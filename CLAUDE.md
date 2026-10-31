@@ -1,0 +1,48 @@
+# CLAUDE.md — shopping（电商平台）
+
+面向美国市场的电商平台。一期自营（平台是唯一卖家，seller_id = 1），二期开放多商家入驻与结算。与用户交流一律使用中文。
+
+## 设计文档（规格的唯一来源）
+设计文档在 `docs/design/`，是开发的规格。写代码前先读相关分页；设计与实现冲突时，先停下来确认，不要在代码里静默偏离；设计需要变更时同步更新文档（主文档在 Claude Docs：https://claude.ai/artifact/ToTtiryhhzxCwbFeEVBfW4 ，`docs/design/` 是 2026-10-31 的导出快照）。
+
+阅读顺序：
+1. `docs/开发交接说明.md` —— 已确认决策的摘要
+2. `docs/design/01-总纲/00-总纲.md` —— 范围、架构、模块调用矩阵、通用约定（§11）
+3. `docs/design/01-总纲/02-一期实施计划.md` —— 迭代范围与退出标准
+4. `docs/design/01-总纲/16-工程与规范/` —— 工程与交付、API 与鉴权、买家端前端架构、非功能与安全基线
+5. 当前任务涉及的领域页（`docs/design/01-总纲/0x-*.md`）与专题页（`docs/design/01-总纲/15-跨领域专题/`）
+6. 页面与交互：`docs/design/02-角色与交互/`（买家端、管理后台（一期）；商家端为二期）
+
+图表：`docs/design/images/*.png`（交互版源码为同名 `.jsx`）。整份合并版：`docs/design/全部文档合并.md`。
+
+## 一期架构约束（必须遵守）
+- 单仓 Maven 多模块；groupId `com.yuanyuan`；基础包 `com.yuanyuan.{module}`，模块内分 `api` / `domain` / `application` / `infrastructure`；artifactId 用模块名（如 shop-common、shop-pricing-core、trade、shop-app）。
+- 一个后端应用：JDK 25 + Spring Boot 4 + Spring Modulith 模块化单体。模块之间只能通过对方的 `api` 包交互；用 Modulith verify 测试与 ArchUnit 守住边界。
+- 数据：一个 MySQL；表归属模块，禁止跨模块 join 与外键；Flyway 迁移只做前向兼容变更。
+- 事件：一期不用 MQ，用 Spring Modulith 事件发布登记（与业务同事务落库、失败重试）；事件名以设计文档“系统交互”§5 的事件目录为准。
+- 定时任务：Spring 调度 + ShedLock；截止时间以业务表字段为准，扫表 + 读时判定（见“超时与定时任务”专题）。
+- 配置：Parameter Store + Secrets Manager；可热调参数放 `sys_config` 表，功能开关放 `feature_flag` 表。一期不引入 Nacos、XXL-JOB、RocketMQ、K8s。
+- 接口模块：web-buyer（/api/buyer/v1）、web-admin（/api/admin/v1）、web-open（/open/…，发品协议与 MCP）、web-hook（/webhooks/…）。外部渠道只经 channel-payment（Stripe、PayPal 直连）、channel-logistics（EasyPost）、channel-open 接入。
+- 前端：`frontend/buyer-web`（Next.js App Router）、`frontend/admin-web`（React + Vite + Ant Design，管理后台按角色菜单）。
+- 部署：AWS ECS Fargate，同一镜像分 web 与 worker 两种角色；基础设施 Terraform（`infra/`）；CI 用 GitHub Actions。
+
+## 编码约定
+- 金额：Java 用 `Money`（BigDecimal + Currency），库里 DECIMAL(18,2) + currency CHAR(3)，禁止 double；数量用 `Quantity`。
+- 时间：DATETIME(3) 一律 UTC；业务日按 America/Los_Angeles。
+- 并发更新用条件更新（WHERE 当前状态 + version），影响 0 行即冲突。
+- 幂等：对外写接口支持 Idempotency-Key，内部按业务幂等键去重。
+- 错误：抛 `BizException(code, message)`，code 用模块前缀（见总纲 §11 与“API 与鉴权规范”）。
+- 日志、事件、链路中不得出现明文个人信息（邮箱、电话、地址、卡信息）；使用 common 模块的掩码组件。
+- 展示与执行共用同一套判定（如 OrderActionPolicy），不要在接口层另写一套。
+- 钱货互锁：先锁货再退钱，先收钱再发货（见“交易状态机与钱货一致性”专题）。
+
+## 工作方式
+- 每个模块建立自己的 `CLAUDE.md`：模块职责、对外 api、依赖的模块、引用的设计分页。
+- 先写测试与契约，再写实现；提交前本地跑单测与 Modulith 校验。
+- 生成的代码必须通过 CI 门禁（单测、Modulith 校验、集成测试 Testcontainers、依赖扫描）。
+- 外部服务（Stripe、PayPal、EasyPost、Stripe Tax、SES）开发与测试只用沙箱或测试模式。
+- 提交信息用 Conventional Commits。
+
+## 当前进度
+- 2026-11-02 开工，迭代 0：工程底座（多模块骨架、common 模块、CI/CD 到 ECS dev、Terraform、Flyway、可观测性、两个前端脚手架、外部账号开通）。
+- 常用命令（脚手架建好后补充）：构建、测试、本地启动（docker-compose）、前端启动。
