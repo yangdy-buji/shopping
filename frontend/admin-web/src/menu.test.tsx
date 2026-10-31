@@ -1,0 +1,15 @@
+import { describe, expect, it } from "vitest";
+import { MENU, filterMenu } from "./menu";
+
+describe("filterMenu", () => {
+  it("shows only menus the staff has permission for", () => {
+    const menu = filterMenu(MENU, new Set(["trade:order:read"]));
+    expect(menu.map((m) => m.key)).toEqual(["dashboard", "trade"]);
+    expect(menu[1].children?.map((c) => c.key)).toEqual(["orders"]);
+  });
+
+  it("hides parents whose children are all hidden", () => {
+    const menu = filterMenu(MENU, new Set());
+    expect(menu.map((m) => m.key)).toEqual(["dashboard"]);
+  });
+});

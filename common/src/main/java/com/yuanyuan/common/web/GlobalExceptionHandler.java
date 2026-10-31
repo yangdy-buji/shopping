@@ -3,6 +3,8 @@ package com.yuanyuan.common.web;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.ErrorCategory;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,8 +93,15 @@ public class GlobalExceptionHandler {
                 .body(new ErrorBody(code.code(), message, details, traceId()));
     }
 
-    /** OpenTelemetry Java Agent 注入的 MDC 键为 trace_id；Micrometer Tracing 为 traceId。 */
+    /**
+     * 当前请求的 traceId：优先取 OpenTelemetry 当前 Span（Java Agent 桥接 API）；
+     * agent 只把 trace_id 写进日志事件的 MDC 而非线程 MDC，故 MDC 仅作兜底。
+     */
     static String traceId() {
+        SpanContext ctx = Span.current().getSpanContext();
+        if (ctx.isValid()) {
+            return ctx.getTraceId();
+        }
         String id = MDC.get("trace_id");
         return id != null ? id : MDC.get("traceId");
     }

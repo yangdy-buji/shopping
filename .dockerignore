@@ -1,0 +1,11 @@
+**/target/
+**/node_modules/
+**/.next/
+**/dist/
+.git/
+.idea/
+docs/
+infra/
+frontend/
+*.md
+!**/CLAUDE.md

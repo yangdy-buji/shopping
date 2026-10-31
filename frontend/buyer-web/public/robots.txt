@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /checkout
+Disallow: /cart
+Disallow: /account
+Disallow: /orders
