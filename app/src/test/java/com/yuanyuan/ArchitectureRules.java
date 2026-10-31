@@ -43,6 +43,8 @@ final class ArchitectureRules {
                         .dependOnClassesThat()
                         .resideInAPackage(web)
                         .as("任何领域模块不得调用接口模块"),
+                channelOnlyFrom(root, "payment", "payment"),
+                channelOnlyFrom(root, "logistics", "fulfillment"),
                 forbid(root, "payment", "trade"),
                 forbid(root, "fulfillment", "aftersale"),
                 forbid(root, "promotion", "inventory"),
@@ -76,6 +78,19 @@ final class ArchitectureRules {
                         .resideInAPackage("..infrastructure..")
                         .allowEmptyShould(true)
                         .as("持久化（MyBatis Mapper）只放在模块的 infrastructure 包"));
+    }
+
+    /** channel 模块只被对应领域模块与 web-hook 调用（channel-open 等其余渠道的对应关系待渠道清单确定后补充）。 */
+    private static ArchRule channelOnlyFrom(String root, String channel, String domain) {
+        return classes()
+                .that()
+                .resideInAPackage(root + ".channel." + channel + "..")
+                .should()
+                .onlyHaveDependentClassesThat()
+                .resideInAnyPackage(
+                        root + ".channel." + channel + "..", root + "." + domain + "..", root + ".web.hook..")
+                .allowEmptyShould(true)
+                .as("channel-" + channel + " 只被 " + domain + " 与 web-hook 调用");
     }
 
     private static ArchRule forbid(String root, String from, String to) {

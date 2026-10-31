@@ -32,6 +32,7 @@ class ArchitectureRulesTest {
         assertThat(violated)
                 .anyMatch(d -> d.startsWith("web 模块不得直接访问"))
                 .anyMatch(d -> d.startsWith("channel 模块只被"))
+                .anyMatch(d -> d.startsWith("channel-payment 只被 payment"))
                 .anyMatch(d -> d.startsWith("payment 不得调用 trade"))
                 .anyMatch(d -> d.startsWith("金额用 Money"));
     }

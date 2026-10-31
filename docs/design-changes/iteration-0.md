@@ -45,3 +45,9 @@ Maven 层面同样无法双向依赖（每个领域一个 jar 时）。
 - 雪花 id 的 worker id 分配：当前用 MyBatis-Plus 默认生成器（按 MAC / 进程推导，多容器有小概率冲突），迭代 1 建业务表前改为数据库租约分配。
 - CI 平台：仓库远端为 Gogs（无内置 CI）。可选：迁移到 Gitea / Forgejo（兼容 Actions，可直接用 `.github/workflows`）、镜像到 GitHub、或接 Woodpecker / Drone。
 - 新代码覆盖率门禁（≥ 70%）：已生成 JaCoCo 报告，按 diff 判定的门禁待 CI 平台确定后接入。
+- ArchUnit 渠道规则弱于规格：已限定 channel-payment 只被 payment / web-hook、channel-logistics 只被 fulfillment / web-hook 调用；channel-open 与税务、邮件短信渠道待清单确定后补。总纲 §3 调用矩阵“未列出的方向一律禁止”尚未用 `@ApplicationModule(allowedDependencies)` 强制（目前只禁止了 4 个明确列出的方向），待 A 节方案确定后补齐。
+- PII 第二层（链路属性白名单）未做：OTel Java Agent 会采集带查询参数的 URL 等属性；AWS 阶段在 ADOT Collector 配置白名单，Docker 阶段需在 agent 或 collector 上加属性过滤，迭代 1 有带个人信息的接口前完成。
+- 测试数据构造器（common 的 Builder，工程与交付规范 §6）未做：已配置 shop-common test-jar，迭代 1 随第一批领域对象补充。
+- staging 环境未建（一期实施计划允许迭代 1 补齐）。
+- CI 工作流只做过 YAML 语法校验，未在任何平台运行；首次运行可能需要调整（如组织账号下 gitleaks-action 需要 GITLEAKS_LICENSE；Trivy 文件系统扫描可能因传递依赖的高危漏洞失败）。
+

@@ -27,9 +27,13 @@
 
 ## 本地开发
 
-前置：JDK 25、Node 22+、Docker。macOS 上用 Colima 时，Testcontainers 需要：
+前置：JDK 25、Node 22+、Docker。
 
 ```bash
+# Homebrew 的 openjdk@25 是 keg-only，需要指定 JAVA_HOME（可写进 ~/.zshrc），
+# 或执行 sudo ln -sfn /opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk /Library/Java/JavaVirtualMachines/openjdk-25.jdk
+export JAVA_HOME=/opt/homebrew/opt/openjdk@25
+# macOS 上用 Colima 时，Testcontainers 需要
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 ```
 
