@@ -1,6 +1,13 @@
 # shopping（电商平台）
 
-面向美国市场的电商平台，一期自营。规格以设计文档为准：`docs/design/`（阅读顺序见 `CLAUDE.md`）。
+面向美国市场的电商平台（一期自营，二期多商家）。
+
+- 设计文档：`docs/design/`（从 Claude Docs 导出的快照，主文档持续更新：https://claude.ai/artifact/ToTtiryhhzxCwbFeEVBfW4）
+- 开发交接说明：`docs/开发交接说明.md`
+- Claude Code 工作约定：`CLAUDE.md`（含阅读顺序）
+- 迭代 0 设计变更与待确认事项：`docs/design-changes/iteration-0.md`
+
+目录结构按“工程与交付规范”§1：Maven 各模块直接放在仓库根目录（未使用早期规划的 `backend/` 子目录）。
 
 ## 目录
 
