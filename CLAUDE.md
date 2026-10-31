@@ -45,4 +45,11 @@
 
 ## 当前进度
 - 2026-11-02 开工，迭代 0：工程底座（多模块骨架、common 模块、CI/CD 到 ECS dev、Terraform、Flyway、可观测性、两个前端脚手架、外部账号开通）。
-- 常用命令（脚手架建好后补充）：构建、测试、本地启动（docker-compose）、前端启动。
+- 2026-10-31 迭代 0 工程底座已完成首版（分支 feat/iteration-0）：后端骨架与 common、边界校验、Flyway、Docker 部署、两个前端脚手架、CI 工作流。待确认事项与需回写设计的变更见 `docs/design-changes/iteration-0.md`。
+- 一期 AWS 就绪前先用 Docker 部署（compose），Terraform 推后。
+- 常用命令（详见 README.md）：
+  - 依赖：`docker compose up -d`；全套部署：`docker compose --profile app up -d --build`
+  - 构建与全部测试：`./mvnw verify`（Colima 需 `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`）；格式化：`./mvnw spotless:apply`
+  - 表归属校验：`python3 scripts/check-table-owners.py`
+  - 本地后端：`java -jar app/target/shop-app.jar --spring.profiles.active=web,local`
+  - 前端：`cd frontend && npm ci && npm run dev -w buyer-web`（或 admin-web）；接口变更后 `npm run api:generate`

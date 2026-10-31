@@ -101,6 +101,7 @@ services:
       OTEL_SERVICE_NAME: shop-worker
 
   buyer-web:
+    image: ${BUYER_WEB_IMAGE:-shop-buyer-web:local}
     build:
       context: frontend
       dockerfile: buyer-web/Dockerfile
@@ -113,6 +114,7 @@ services:
     profiles: [app]
 
   admin-web:
+    image: ${ADMIN_WEB_IMAGE:-shop-admin-web:local}
     build:
       context: frontend
       dockerfile: admin-web/Dockerfile

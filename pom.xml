@@ -57,6 +57,7 @@
     <logstash-logback.version>9.0</logstash-logback.version>
     <spotless.version>3.10.4</spotless.version>
     <cyclonedx.version>2.9.3</cyclonedx.version>
+    <jacoco.version>0.8.16</jacoco.version>
   </properties>
 
   <dependencyManagement>
@@ -151,6 +152,23 @@
       </plugins>
     </pluginManagement>
     <plugins>
+      <!-- 覆盖率报告（工程与交付规范 §5：新代码行覆盖率 ≥ 70%；金额、状态机、幂等分支覆盖 ≥ 90%，由 CI 读取报告判定） -->
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>${jacoco.version}</version>
+        <executions>
+          <execution>
+            <id>prepare-agent</id>
+            <goals><goal>prepare-agent</goal></goals>
+          </execution>
+          <execution>
+            <id>report</id>
+            <phase>verify</phase>
+            <goals><goal>report</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>com.diffplug.spotless</groupId>
         <artifactId>spotless-maven-plugin</artifactId>

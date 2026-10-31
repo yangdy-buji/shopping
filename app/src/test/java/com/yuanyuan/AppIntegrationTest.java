@@ -7,6 +7,8 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -15,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalManagementPort;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -25,6 +28,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 集成测试（Testcontainers：MySQL 8 + Redis）：Flyway 从空库执行、应用启动、健康检查、
@@ -102,6 +108,31 @@ class AppIntegrationTest {
 
     @LocalManagementPort
     int managementPort;
+
+    @LocalServerPort
+    int serverPort;
+
+    /**
+     * 契约检查第一步：已提交的 OpenAPI 文档（frontend/api-client/openapi）必须与代码一致；
+     * 第二步由 CI 用 oasdiff 与基线分支比对破坏性变更（API 与鉴权规范 §6）。
+     */
+    @Test
+    void committedOpenApiSpecsAreUpToDate() throws Exception {
+        JsonMapper json = JsonMapper.builder().build();
+        for (String group : new String[] {"buyer", "admin"}) {
+            JsonNode actual = json.readTree(RestClient.create()
+                    .get()
+                    .uri("http://localhost:" + serverPort + "/v3/api-docs/" + group)
+                    .retrieve()
+                    .body(String.class));
+            ((ObjectNode) actual).remove("servers");
+            Path file = Path.of("..", "frontend", "api-client", "openapi", group + ".json");
+            JsonNode committed = json.readTree(Files.readString(file));
+            assertThat(actual)
+                    .as("OpenAPI '%s' changed: start the backend and run `npm run api:generate` in frontend/", group)
+                    .isEqualTo(committed);
+        }
+    }
 
     @Test
     void healthEndpointIsUp() {

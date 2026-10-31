@@ -1,0 +1,73 @@
+# 合并到 main 后自动部署 dev（一期 AWS 就绪前：Docker 部署到 dev 主机；迭代 0 退出标准）。
+# 流程：构建镜像 → 推送镜像仓库 → 在 dev 主机上执行迁移任务后滚动重启 web / worker / 前端 → 冒烟。
+# 所需配置（仓库 Secrets / Variables）：
+#   REGISTRY（如 ghcr.io/<org>）、REGISTRY_USERNAME、REGISTRY_PASSWORD
+#   DEV_SSH_HOST、DEV_SSH_USER、DEV_SSH_KEY（dev 主机上已放好 compose.yaml 与 deploy/，目录为 DEV_DEPLOY_DIR）
+# 未配置 DEV_SSH_HOST 时只构建并推送镜像，跳过部署。
+name: deploy-dev
+
+on:
+  workflow_run:
+    workflows: [ci]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.sha }}
+      REGISTRY: ${{ vars.REGISTRY }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        if: env.REGISTRY != ''
+        with:
+          registry: ${{ vars.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+      - name: 构建并推送镜像
+        run: |
+          set -euo pipefail
+          PUSH=$([ -n "$REGISTRY" ] && echo "--push" || echo "--load")
+          P=${REGISTRY:-local}
+          docker buildx build $PUSH -f app/Dockerfile -t $P/shop-app:$TAG .
+          docker buildx build $PUSH -f frontend/buyer-web/Dockerfile -t $P/shop-buyer-web:$TAG frontend
+          docker buildx build $PUSH -f frontend/admin-web/Dockerfile -t $P/shop-admin-web:$TAG frontend
+      - name: 镜像漏洞扫描（高危阻断）
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.REGISTRY || 'local' }}/shop-app:${{ env.TAG }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: 部署到 dev 主机
+        if: vars.DEV_SSH_HOST != ''
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        with:
+          host: ${{ vars.DEV_SSH_HOST }}
+          username: ${{ vars.DEV_SSH_USER }}
+          key: ${{ secrets.DEV_SSH_KEY }}
+          envs: TAG,REGISTRY
+          script: |
+            set -euo pipefail
+            cd ${{ vars.DEV_DEPLOY_DIR }}
+            export SHOP_IMAGE=$REGISTRY/shop-app:$TAG
+            export BUYER_WEB_IMAGE=$REGISTRY/shop-buyer-web:$TAG
+            export ADMIN_WEB_IMAGE=$REGISTRY/shop-admin-web:$TAG
+            docker compose --profile app pull migrate web worker buyer-web admin-web
+            docker compose --profile app run --rm migrate
+            docker compose --profile app up -d --no-build --no-deps web worker buyer-web admin-web gateway
+            for i in $(seq 1 30); do curl -fs http://localhost:8000/healthz >/dev/null && curl -fs http://localhost:8000/ >/dev/null && exit 0; sleep 5; done
+            echo "smoke check failed"; exit 1

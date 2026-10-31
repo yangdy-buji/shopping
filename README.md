@@ -1,20 +1,72 @@
-# shopping
+# shopping（电商平台）
 
-面向美国市场的电商平台（一期自营，二期多商家）。
+面向美国市场的电商平台，一期自营。规格以设计文档为准：`docs/design/`（阅读顺序见 `CLAUDE.md`）。
 
-- 设计文档：`docs/design/`（从 Claude Docs 导出的快照，主文档持续更新：https://claude.ai/artifact/ToTtiryhhzxCwbFeEVBfW4）
-- 开发交接说明：`docs/开发交接说明.md`
-- Claude Code 工作约定：`CLAUDE.md`
+## 目录
 
-## 计划中的目录结构
+| 路径 | 内容 |
+| --- | --- |
+| `common/` | shop-common：Money、Quantity、BizException 与错误码、分页、DomainEvent、PII 掩码、幂等、配置与开关接口 |
+| `pricing-core/` | shop-pricing-core：计价、分摊、退款计算（纯函数，迭代 2） |
+| `modules/` | 领域与支撑模块（user、product、trade……、platform-config） |
+| `channel/` | 外部渠道适配（Stripe / PayPal、EasyPost、客服工具等） |
+| `web/` | 接口模块：web-buyer、web-admin、web-open、web-hook |
+| `app/` | shop-app：组装全部模块的可部署应用（web / worker / migrate 三种角色） |
+| `db/migration/` | Flyway 脚本，命名 `V{yyyyMMddHHmm}__{owner}__{desc}.sql`；表归属登记在 `db/table-owners.yml` |
+| `frontend/` | npm workspaces：buyer-web（Next.js）、admin-web（Vite + Ant Design）、api-client |
+| `deploy/docker/` | Docker 部署的网关与日志采集配置 |
+| `infra/` | Terraform（AWS 就绪后补齐） |
+| `docs/` | 设计文档快照、runbook、安全清单、设计变更记录 |
+
+## 本地开发
+
+前置：JDK 25、Node 22+、Docker。macOS 上用 Colima 时，Testcontainers 需要：
+
+```bash
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 ```
-shopping/
-├── backend/            # Maven 多模块（com.yuanyuan），一个 Spring Boot 应用
-├── frontend/
-│   ├── buyer-web/      # Next.js 买家端
-│   └── admin-web/      # 管理后台
-├── infra/              # Terraform（AWS ECS Fargate、RDS、Redis、OpenSearch 等）
-└── docs/
-    ├── design/         # 设计文档
-    └── 开发交接说明.md
+
+```bash
+# 依赖：MySQL 8.4、Redis 7.4、OpenSearch 2.19
+docker compose up -d
+
+# 后端（local profile 启动时自动执行 Flyway；Swagger UI: http://localhost:8080/swagger-ui.html）
+./mvnw -pl app -am install -DskipTests
+java -jar app/target/shop-app.jar --spring.profiles.active=web,local
+#   worker 角色：--spring.profiles.active=worker,local --server.port=8090 --management.server.port=8091
+
+# 前端
+cd frontend && npm ci
+npm run dev -w buyer-web      # http://localhost:3000
+npm run dev -w admin-web      # http://localhost:5173（/api/admin 转发到 8080）
+npm run api:generate          # 后端启动后，从 OpenAPI 重新生成 TypeScript 类型（接口变更时必须执行并提交）
 ```
+
+## 测试与校验（提交前本地执行，与 CI 门禁一致）
+
+```bash
+./mvnw spotless:apply                  # 格式化
+./mvnw verify                          # 单测、Modulith / ArchUnit 边界校验、Testcontainers 集成测试、OpenAPI 一致性
+python3 scripts/check-table-owners.py  # 表归属校验
+
+cd frontend
+npm run lint && npm run typecheck && npm test && npm run build
+cd buyer-web && npx playwright test    # E2E 冒烟 + axe 无障碍
+```
+
+## Docker 部署（AWS 就绪前的 dev 环境）
+
+```bash
+docker compose --profile app up -d --build                 # 迁移 → web + worker → 前端 → 网关
+docker compose --profile app --profile obs up -d --build   # 加 Grafana（链路 / 指标 / 日志）；需设 OTEL_SDK_DISABLED=false
+```
+
+| 地址 | 内容 |
+| --- | --- |
+| http://localhost:8000 | 买家站（/api/buyer、/open、/webhooks 转发后端） |
+| http://localhost:8001 | 管理后台（/api/admin 转发后端） |
+| http://localhost:8000/healthz | 后端就绪探针 |
+| http://localhost:3001 | Grafana（Tempo 链路、Prometheus 指标、Loki 日志） |
+
+同一后端镜像按 `SPRING_PROFILES_ACTIVE` 运行：`migrate`（执行 Flyway 后退出，部署前一次性任务）、`web`（接口）、`worker`（定时任务、事件补投）。
+合并到 main 后由 `.github/workflows/deploy-dev.yml` 构建镜像并部署到 dev 主机（需配置仓库变量，见文件头注释）。回滚见 `docs/runbook/rollback.md`。
