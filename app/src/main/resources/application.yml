@@ -1,0 +1,133 @@
+# 第一层配置：代码默认值。环境配置来自环境变量（docker compose / ECS 任务定义；AWS 阶段由 Parameter Store 注入），
+# 密钥只来自环境变量或 Secrets Manager，不写在这里（工程与交付规范 §4）。
+spring:
+  application:
+    name: shop
+  profiles:
+    # 角色：web | worker | migrate；本地开发加 local
+    default: web
+  threads:
+    virtual:
+      enabled: true
+  main:
+    banner-mode: off
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:shop}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8&useSSL=${DB_SSL:false}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:true}
+    username: ${DB_USERNAME:shop}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      connection-timeout: 3000
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+  flyway:
+    # 迁移由 migrate 角色执行（部署前的一次性任务）；web / worker 启动时不迁移
+    enabled: false
+    locations: classpath:db/migration
+    validate-on-migrate: true
+  jackson:
+    time-zone: UTC
+  modulith:
+    detection-strategy: explicitly-annotated
+    events:
+      jdbc:
+        # event_publication 由 Flyway 建表（db/migration），不让 Modulith 自动建表
+        schema-initialization:
+          enabled: false
+      completion-mode: update
+      republish-outstanding-events-on-restart: false
+      staleness:
+        processing: PT5M
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: framework
+  error:
+    include-stacktrace: never
+    include-message: never
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    default-enum-type-handler: org.apache.ibatis.type.EnumTypeHandler
+  global-config:
+    banner: false
+    db-config:
+      # 雪花 id（总纲 §11 主键）；多实例 worker id 分配见迭代 1 待办
+      id-type: assign_id
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: ${SWAGGER_UI_ENABLED:false}
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,modulith
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  health:
+    redis:
+      enabled: true
+  metrics:
+    tags:
+      application: shop
+      env: ${shop.env}
+      role: ${shop.role}
+
+shop:
+  # 环境：local | dev | staging | prod（功能开关按环境判定）
+  env: ${SHOP_ENV:local}
+  role: web
+  events:
+    resubmit-older-than: PT5M
+    retain-completed: P7D
+
+---
+spring:
+  config:
+    activate:
+      on-profile: worker
+  modulith:
+    events:
+      republish-outstanding-events-on-restart: true
+shop:
+  role: worker
+
+---
+spring:
+  config:
+    activate:
+      on-profile: migrate
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
+shop:
+  role: migrate
+
+---
+# 本地开发：docker compose 起依赖（MySQL、Redis、OpenSearch），启动时自动迁移，日志用可读格式
+spring:
+  config:
+    activate:
+      on-profile: local
+  flyway:
+    enabled: true
+  datasource:
+    password: ${DB_PASSWORD:shop}
+springdoc:
+  swagger-ui:
+    enabled: true

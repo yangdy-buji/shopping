@@ -10,19 +10,23 @@ target/
 .vscode/
 .DS_Store
 
-# Node / Next.js
+# Node
 node_modules/
 .next/
 dist/
 coverage/
-
-# Env & secrets
-.env
-.env.*
-!.env.example
+playwright-report/
+test-results/
+*.tsbuildinfo
 
 # Terraform
 .terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars
+!*.example.tfvars
+
+# 本地环境与密钥
+.env
+.env.*
+!.env.example

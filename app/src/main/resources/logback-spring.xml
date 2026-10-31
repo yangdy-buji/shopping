@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  日志（“非功能与安全基线”§5）：JSON 结构化日志输出到 stdout，字段含 trace_id、span_id（OpenTelemetry Java Agent 注入 MDC）。
+  输出前由 PiiLogValueMasker 掩码：按字段名（email、phone、name、address…）+ 对所有字符串值兜底扫描邮箱、卡号、电话。
+  只有 local profile 使用可读的文本格式。
+-->
+<configuration>
+  <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+  <springProperty scope="context" name="appName" source="spring.application.name" defaultValue="shop"/>
+  <springProperty scope="context" name="role" source="shop.role" defaultValue="web"/>
+  <springProperty scope="context" name="env" source="shop.env" defaultValue="local"/>
+
+  <springProfile name="local">
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+    <root level="INFO">
+      <appender-ref ref="CONSOLE"/>
+    </root>
+  </springProfile>
+
+  <springProfile name="!local">
+    <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+      <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+        <includeContext>true</includeContext>
+        <throwableConverter class="net.logstash.logback.stacktrace.ShortenedThrowableConverter">
+          <maxDepthPerThrowable>30</maxDepthPerThrowable>
+          <rootCauseFirst>true</rootCauseFirst>
+        </throwableConverter>
+        <decorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+          <valueMasker class="com.yuanyuan.common.pii.PiiLogValueMasker"/>
+        </decorator>
+      </encoder>
+    </appender>
+    <appender name="ASYNC" class="ch.qos.logback.classic.AsyncAppender">
+      <appender-ref ref="JSON"/>
+      <queueSize>8192</queueSize>
+      <discardingThreshold>0</discardingThreshold>
+      <neverBlock>true</neverBlock>
+    </appender>
+    <root level="INFO">
+      <appender-ref ref="ASYNC"/>
+    </root>
+  </springProfile>
+</configuration>

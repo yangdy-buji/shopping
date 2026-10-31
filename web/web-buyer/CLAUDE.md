@@ -1,0 +1,24 @@
+# web-buyer — 买家接口 /api/buyer/v1
+
+> 迭代 0 骨架，随功能开发补全。规格以设计文档为准：`docs/design/01-总纲/`。
+
+## 职责
+买家接口 /api/buyer/v1。详见设计分页：16-工程与规范/02-API 与鉴权规范；02-角色与交互/01-买家端。
+
+## 包结构
+- `com.yuanyuan.web.buyer.api`：对外接口（interface）、DTO（record，命令以 Command 结尾，查询结果以 View 结尾）——其他模块唯一可依赖的包（`@NamedInterface("api")`）
+- `com.yuanyuan.web.buyer.api.event`：本模块发布的领域事件（实现 `DomainEvent` 的 record，`@NamedInterface("event")`）
+- `com.yuanyuan.web.buyer.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
+
+## 对外 api
+（暂无）
+
+## 依赖的模块
+任意领域模块与支撑模块的 api 包；不得访问 domain / infrastructure（ArchUnit 守护）。
+
+## 归属的表
+登记在 `db/table-owners.yml`（module: web-buyer）。
+
+## 禁止事项
+- 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
+- 不编排资金链路（由交易模块 CheckoutApplicationService 完成）；不另写一套可执行操作判定，原样透传各领域 ActionPolicy

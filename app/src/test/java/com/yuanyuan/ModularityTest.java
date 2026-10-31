@@ -1,0 +1,81 @@
+package com.yuanyuan;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.tngtech.archunit.core.importer.ImportOption;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+import org.springframework.modulith.core.ApplicationModule;
+import org.springframework.modulith.core.ApplicationModules;
+import org.springframework.modulith.docs.Documenter;
+
+/**
+ * Spring Modulith 边界校验（工程与交付规范 §2）：循环依赖或访问其他模块内部包即失败。
+ * 反例 fixture 证明校验确实能拦住跨模块访问内部包（迭代 0 退出标准）。
+ */
+class ModularityTest {
+
+    static final ApplicationModules MODULES = ApplicationModules.of(ShopApplication.class);
+
+    static final Set<String> EXPECTED_MODULES = Set.of(
+            "config",
+            "user",
+            "merchant",
+            "product",
+            "inventory",
+            "search",
+            "listing",
+            "trade",
+            "promotion",
+            "payment",
+            "aftersale",
+            "fulfillment",
+            "cs",
+            "settlement",
+            "notification",
+            "report",
+            "channel-payment",
+            "channel-logistics",
+            "channel-open",
+            "web-buyer",
+            "web-admin",
+            "web-open",
+            "web-hook");
+
+    /** 测试类所在目录也要导入（fixture 在 test-classes 中）。 */
+    static final ImportOption INCLUDE_ALL = location -> true;
+
+    @Test
+    void verifiesModuleBoundaries() {
+        MODULES.verify();
+    }
+
+    @Test
+    void detectsExactlyTheAnnotatedModules() {
+        Set<String> ids = MODULES.stream()
+                .map(ApplicationModule::getIdentifier)
+                .map(Object::toString)
+                .collect(Collectors.toSet());
+        assertThat(ids).isEqualTo(EXPECTED_MODULES);
+    }
+
+    @Test
+    void rejectsAccessToAnotherModulesInternalPackage() {
+        ApplicationModules fixture = ApplicationModules.of("fixture.modulith.violation", INCLUDE_ALL);
+        assertThatThrownBy(fixture::verify).hasMessageContaining("beta").hasMessageContaining("AlphaSecret");
+    }
+
+    @Test
+    void allowsAccessThroughNamedInterface() {
+        ApplicationModules fixture = ApplicationModules.of("fixture.modulith.legal", INCLUDE_ALL);
+        assertThatCode(fixture::verify).doesNotThrowAnyException();
+    }
+
+    @Test
+    void writesModuleDocumentation() {
+        new Documenter(MODULES).writeModulesAsPlantUml().writeIndividualModulesAsPlantUml();
+    }
+}

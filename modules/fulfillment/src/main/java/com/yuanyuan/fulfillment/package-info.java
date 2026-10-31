@@ -1,0 +1,3 @@
+/** 履约。设计分页：11-履约与物流。 */
+@org.springframework.modulith.ApplicationModule(id = "fulfillment", displayName = "履约")
+package com.yuanyuan.fulfillment;
