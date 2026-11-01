@@ -4,6 +4,8 @@ import { pageFixture } from "@/lib/product.fixture";
 import UnavailablePage, { metadata as unavailableMetadata } from "../product-unavailable/page";
 import ProductPageRoute, { generateMetadata } from "./[slug]/page";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+
 function backend(status: number, body: unknown) {
   const f = vi.fn().mockImplementation(
     async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }),

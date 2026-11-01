@@ -1,0 +1,387 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AddToCart } from "@/components/product/add-to-cart";
+import { cartPage, checkoutPage, orderDetail } from "@/lib/trade.fixture";
+import { CartView, reasonText } from "./cart-view";
+import { CheckoutView } from "./checkout-view";
+import { OrderDetailView, OrdersView, RepayView } from "./orders-view";
+import { PaymentResultView } from "./payment-result-view";
+
+const router = { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
+
+// Stripe.js 与 React 绑定：测试不加载真实脚本
+const stripe = {
+  createConfirmationToken: vi.fn(async () => ({ confirmationToken: { id: "ctoken_1" } })),
+  handleNextAction: vi.fn(async () => ({})),
+};
+const elements = { submit: vi.fn(async () => ({})) };
+vi.mock("@stripe/stripe-js", () => ({ loadStripe: vi.fn(async () => ({})) }));
+vi.mock("@stripe/react-stripe-js", () => ({
+  Elements: ({ children }: { children: React.ReactNode }) => <div data-testid="stripe-elements">{children}</div>,
+  PaymentElement: () => <div data-testid="payment-element" />,
+  useStripe: () => stripe,
+  useElements: () => elements,
+}));
+
+type Route = { method?: string; path: string; status?: number; body?: unknown };
+let routes: Route[] = [];
+const calls: { method: string; path: string; body?: Record<string, unknown> }[] = [];
+
+function serve(...r: Route[]) {
+  routes = r;
+}
+
+beforeEach(() => {
+  calls.length = 0;
+  Object.values(router).forEach((f) => f.mockReset());
+  stripe.createConfirmationToken.mockClear();
+  stripe.handleNextAction.mockClear();
+  vi.stubEnv("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "pk_test_123");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const path = String(url);
+      calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      const hit = [...routes].reverse().find((r) => (r.method ?? "GET") === method && path.startsWith(r.path));
+      const status = hit?.status ?? (hit ? 200 : 404);
+      if (status === 204) return new Response(null, { status });
+      return new Response(JSON.stringify(hit?.body ?? { code: "COMMON_NOT_FOUND", message: "Not found" }), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+
+const session = { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } };
+
+describe("CartView", () => {
+  it("按店铺分组、失效行与合计；勾选、删除、清理失效与留言各发一次操作", async () => {
+    serve(session, { path: "/api/buyer/v1/cart", body: cartPage() }, { method: "POST", path: "/api/buyer/v1/cart/actions", body: cartPage({ version: 4 }) });
+    render(<CartView />);
+    expect(await screen.findByText("Yuanyuan Store")).toBeTruthy();
+    expect(screen.getByText("Air Purifier")).toBeTruthy();
+    expect(screen.getByText("Price dropped")).toBeTruthy();
+    expect(screen.getByText("Out of stock")).toBeTruthy();
+    expect(screen.getByText("Only 10 available.")).toBeTruthy();
+    expect(screen.getByTestId("cart-subtotal").textContent).toBe("$258.00");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Air Purifier" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    const unselect = calls.find((c) => c.method === "POST")!;
+    expect(unselect.body).toMatchObject({ expectVersion: 3, actions: [{ type: "UNSELECT", lineKeys: ["101"] }] });
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove all" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select all items from/ }));
+    const gift = screen.getByLabelText("Gift message");
+    fireEvent.change(gift, { target: { value: "Happy birthday" } });
+    fireEvent.blur(gift);
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST").length).toBe(6));
+    const types = calls.filter((c) => c.method === "POST").map((c) => (c.body?.actions as { type: string }[])[0].type);
+    expect(types).toEqual(["UNSELECT", "CLEAR_INVALID", "REMOVE", "SELECT_ALL", "SELECT_SHOP", "SET_FIELD"]);
+  });
+
+  it("数量连点只发最后一次（防抖 300 毫秒）", async () => {
+    serve(session, { path: "/api/buyer/v1/cart", body: cartPage() }, { method: "POST", path: "/api/buyer/v1/cart/actions", body: cartPage({ version: 4 }) });
+    render(<CartView />);
+    await screen.findByText("Air Purifier");
+    vi.useFakeTimers();
+    const plus = screen.getByRole("button", { name: "Increase quantity" });
+    fireEvent.click(plus);
+    fireEvent.click(plus);
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+    vi.useRealTimers();
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST").length).toBe(1));
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ actions: [{ type: "CHANGE_QTY", lineKey: "101", quantity: "4" }] });
+  });
+
+  it("去结算：已登录创建会话并跳到结算页；未登录跳登录", async () => {
+    serve(session, { path: "/api/buyer/v1/cart", body: cartPage() }, { method: "POST", path: "/api/buyer/v1/checkout/sessions", body: checkoutPage() });
+    render(<CartView />);
+    await screen.findByText("Air Purifier");
+    await waitFor(() => expect(calls.some((c) => c.path.includes("auth/session"))).toBe(true));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Check out" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout?sid=sid-1"));
+    expect(calls.find((c) => c.path.endsWith("/checkout/sessions"))?.body).toEqual({ source: "FROM_CART", cartItemIds: ["101"] });
+  });
+
+  it("空购物车与加载失败", async () => {
+    serve({ path: "/api/buyer/v1/cart", body: { ...cartPage(), components: {}, hierarchy: { root: "page", children: { page: [] } } } });
+    render(<CartView />);
+    expect(await screen.findByText("Your cart is empty")).toBeTruthy();
+    cleanup();
+    serve({ path: "/api/buyer/v1/cart", status: 500, body: { code: "COMMON_INTERNAL", message: "boom" } });
+    render(<CartView />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  it("失效原因文案", () => {
+    expect(reasonText("LIMIT_EXCEEDED")).toBe("Purchase limit reached");
+    expect(reasonText("GIFT_ONLY")).toBe("Available only as a gift");
+    expect(reasonText("SALE_MODE_UNSUPPORTED")).toBe("Pre-orders aren't supported yet");
+    expect(reasonText("OFFER_UNAVAILABLE")).toBe("No longer available");
+  });
+});
+
+describe("CheckoutView", () => {
+  const addresses = { path: "/api/buyer/v1/addresses", body: [{ id: "11", address: { receiverName: "Ann", line1: "1 Main St", city: "Austin", region: "TX" } }, { id: "12", address: { receiverName: "Ann", line1: "2 Bay St", city: "SF", region: "CA" } }] };
+
+  it("分组、运费、税与合计；改配送方式、改地址、优惠码与礼物选项", async () => {
+    serve(session, addresses, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() }, { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/actions", body: checkoutPage({ version: 3 }) });
+    render(<CheckoutView sid="sid-1" />);
+    expect(await screen.findByText(/Shipment 1 of 2/)).toBeTruthy();
+    expect(screen.getByText(/Ships from NJ/)).toBeTruthy();
+    expect(screen.getByTestId("pay-amount").textContent).toBe("$166.48");
+    expect(screen.getByText("Ships in 2 packages, one payment.")).toBeTruthy();
+    expect(screen.getByText("Shipping +$9.00")).toBeTruthy();
+    expect(screen.getByTestId("payment-element")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Expedited" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST").length).toBe(1));
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ expectVersion: 2, actions: [{ type: "SET_SHIPPING", groupKey: "G1", method: "EXPEDITED" }] });
+
+    await screen.findByRole("option", { name: /2 Bay St/ });
+    fireEvent.change(screen.getByLabelText("Ship to"), { target: { value: "12" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Promo code" }), { target: { value: "save5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /This order is a gift/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST").length).toBe(4));
+    const types = calls.filter((c) => c.method === "POST").map((c) => (c.body?.actions as { type: string; addressId?: string; code?: string }[])[0]);
+    expect(types[1]).toMatchObject({ type: "SET_ADDRESS", addressId: "12" });
+    expect(types[2]).toMatchObject({ type: "APPLY_PROMO_CODE", code: "save5" });
+    expect(types[3]).toMatchObject({ type: "SET_FIELD", path: "orderAttrs.plat.gift_order", value: "true" });
+  });
+
+  it("版本冲突：用返回的最新组件树重渲染并提示", async () => {
+    serve(
+      session,
+      addresses,
+      { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() },
+      {
+        method: "POST",
+        path: "/api/buyer/v1/checkout/sessions/sid-1/actions",
+        status: 409,
+        body: { code: "CHECKOUT_VERSION_CONFLICT", message: "updated", details: { latest: checkoutPage({ version: 9 }) } },
+      },
+    );
+    render(<CheckoutView sid="sid-1" />);
+    await screen.findByText(/Shipment 1 of 2/);
+    fireEvent.click(screen.getByRole("radio", { name: "Expedited" }));
+    expect(await screen.findByText("This page has been updated.")).toBeTruthy();
+  });
+
+  it("支付：生成确认令牌后提交，3DS 完成后进入结果页", async () => {
+    serve(
+      session,
+      addresses,
+      { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() },
+      { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/submit", body: { parentOrderNo: "P1", paymentStatus: "REQUIRES_ACTION", nextActionClientSecret: "pi_secret" } },
+    );
+    render(<CheckoutView sid="sid-1" />);
+    await screen.findByText(/Shipment 1 of 2/);
+    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P1"));
+    expect(elements.submit).toHaveBeenCalled();
+    expect(stripe.handleNextAction).toHaveBeenCalledWith({ clientSecret: "pi_secret" });
+    expect(calls.find((c) => c.path.endsWith("/submit"))?.body).toEqual({
+      expectVersion: 2,
+      submitToken: "tok-1",
+      expectedPayAmount: { amount: "166.48", currency: "USD" },
+      paymentMethod: { methodType: "CARD", confirmationRef: "ctoken_1" },
+    });
+  });
+
+  it("价格变化：弹出新明细，确认后再付款", async () => {
+    serve(
+      session,
+      addresses,
+      { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() },
+      {
+        method: "POST",
+        path: "/api/buyer/v1/checkout/sessions/sid-1/submit",
+        status: 409,
+        body: { code: "TRADE_PRICE_CHANGED", message: "changed", details: { latest: checkoutPage({ version: 2 }) } },
+      },
+    );
+    render(<CheckoutView sid="sid-1" />);
+    await screen.findByText(/Shipment 1 of 2/);
+    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    expect(await screen.findByText("Prices have changed. Please review your order before paying.")).toBeTruthy();
+    expect(screen.getByText("Review the new total, then pay again.")).toBeTruthy();
+  });
+
+  it("阻断：不能提交并说明原因；未配置 Stripe 时显示“支付未配置”", async () => {
+    vi.stubEnv("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "");
+    serve(session, addresses, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage({}, false) });
+    render(<CheckoutView sid="sid-1" />);
+    expect(await screen.findByTestId("payment-unconfigured")).toBeTruthy();
+    expect(screen.getByText("Limit 2 per customer.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pay" })).toHaveProperty("disabled", true);
+  });
+
+  it("会话过期按来源跳转", async () => {
+    serve(session, { path: "/api/buyer/v1/checkout/sessions/sid-1", status: 410, body: { code: "CHECKOUT_SESSION_EXPIRED", message: "expired", details: { source: "BUY_NOW" } } });
+    render(<CheckoutView sid="sid-1" />);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+  });
+
+  it("新增地址后设为本次收货地址", async () => {
+    serve(
+      session,
+      { path: "/api/buyer/v1/addresses", body: [] },
+      { method: "POST", path: "/api/buyer/v1/addresses", body: { id: "13", address: { receiverName: "Ann", line1: "3 Elm", city: "Reno", region: "NV" } } },
+      { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() },
+      { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/actions", body: checkoutPage({ version: 3 }) },
+    );
+    render(<CheckoutView sid="sid-1" />);
+    await screen.findByText(/Shipment 1 of 2/);
+    fireEvent.click(screen.getByRole("button", { name: "Add a new address" }));
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Ann" } });
+    fireEvent.change(screen.getByLabelText("Address line 1"), { target: { value: "3 Elm" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save address" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/actions"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/actions"))?.body).toMatchObject({ actions: [{ type: "SET_ADDRESS", addressId: "13" }] });
+  });
+});
+
+describe("PaymentResultView", () => {
+  it("处理中轮询直到成功，按发货组展示", async () => {
+    const processing = { status: "PROCESSING", parentOrderNo: "P1", payAmount: { amount: "10.00", currency: "USD" }, orders: [] };
+    const done = { status: "SUCCEEDED", parentOrderNo: "P1", payAmount: { amount: "10.00", currency: "USD" }, orders: [orderDetail({ orderNo: "S1" }), orderDetail({ orderNo: "S2" })] };
+    let n = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(n++ === 0 ? processing : done), { status: 200, headers: { "content-type": "application/json" } })),
+    );
+    render(<PaymentResultView parent="P1" />);
+    expect(await screen.findByText("We're confirming your payment")).toBeTruthy();
+    expect(await screen.findByText("Thank you, your order is placed", {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.getByText(/Shipment 2 of 2/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "View order" }).getAttribute("href")).toBe("/orders/S1");
+  });
+
+  it("失败可重新支付；已关闭说明原因", async () => {
+    serve({ path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", parentOrderNo: "P1", orders: [] } });
+    render(<PaymentResultView parent="P1" />);
+    expect((await screen.findByRole("link", { name: "Try again" })).getAttribute("href")).toBe("/pay?parent=P1");
+    cleanup();
+    serve({ path: "/api/buyer/v1/orders/parents/P2/payment-result", body: { status: "CLOSED", parentOrderNo: "P2", orders: [] } });
+    render(<PaymentResultView parent="P2" />);
+    expect(await screen.findByText("This order was canceled")).toBeTruthy();
+  });
+});
+
+describe("Orders", () => {
+  const cards = {
+    items: [
+      { orderNo: "S1", parentOrderNo: "P1", status: "WAIT_SHIP", statusText: "Ordered", lines: [{ itemId: "1", title: "Air Purifier", quantity: "1" }], payAmount: { amount: "10.00", currency: "USD" }, actions: [] },
+      { orderNo: "S2", parentOrderNo: "P1", status: "WAIT_SHIP", statusText: "Ordered", lines: [{ itemId: "2", title: "HEPA Filter", quantity: "1" }], payAmount: { amount: "5.00", currency: "USD" }, actions: [] },
+      { orderNo: "S3", parentOrderNo: "P3", status: "WAIT_PAY", statusText: "Payment pending", lines: [], payAmount: { amount: "5.00", currency: "USD" }, actions: [] },
+    ],
+    total: 3,
+    page: 1,
+    size: 20,
+  };
+
+  it("一次付款展示为一张订单卡片；待付款可去支付；切换页签", async () => {
+    serve({ path: "/api/buyer/v1/orders", body: cards });
+    render(<OrdersView />);
+    expect(await screen.findByTestId("order-P1")).toBeTruthy();
+    expect(screen.getByText("Air Purifier × 1")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Pay now" }).getAttribute("href")).toBe("/pay?parent=P3");
+    fireEvent.click(screen.getByRole("tab", { name: "Shipped" }));
+    await waitFor(() => expect(calls.some((c) => c.path.includes("tab=SHIPPED"))).toBe(true));
+  });
+
+  it("没有订单", async () => {
+    serve({ path: "/api/buyer/v1/orders", body: { items: [], total: 0, page: 1, size: 20 } });
+    render(<OrdersView />);
+    expect(await screen.findByText("No orders yet")).toBeTruthy();
+  });
+
+  it("详情：价格明细与支付方式；取消与去支付由后端操作决定", async () => {
+    serve(
+      { path: "/api/buyer/v1/orders/S1", body: orderDetail() },
+      { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", status: 204 },
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByText("Payment pending")).toBeTruthy();
+    expect(screen.getByText("Paid with Visa •••• 4242")).toBeTruthy();
+    expect(screen.getByText("State fees")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Pay now" }));
+    expect(router.push).toHaveBeenCalledWith("/pay?parent=P1");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    expect(await screen.findByText("Your order was canceled.")).toBeTruthy();
+  });
+
+  it("取消失败显示原因；订单不存在显示错误", async () => {
+    serve(
+      { path: "/api/buyer/v1/orders/S1", body: orderDetail() },
+      { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", status: 409, body: { code: "TRADE_PAYMENT_IN_PROGRESS", message: "A payment for this order is in progress." } },
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
+    expect(await screen.findByText("A payment for this order is in progress.")).toBeTruthy();
+    cleanup();
+    serve({ path: "/api/buyer/v1/orders/S9", status: 404, body: { code: "TRADE_ORDER_NOT_FOUND", message: "Order not found." } });
+    render(<OrderDetailView orderNo="S9" />);
+    expect(await screen.findByText("Order not found.")).toBeTruthy();
+  });
+
+  it("重新支付：成功后进入结果页；已支付直接跳结果页", async () => {
+    serve(
+      { path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", payAmount: { amount: "12.00", currency: "USD" }, orders: [] } },
+      { method: "POST", path: "/api/buyer/v1/orders/parents/P1/pay", body: { parentOrderNo: "P1", paymentStatus: "SUCCEEDED" } },
+    );
+    render(<RepayView parent="P1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Pay" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P1"));
+    cleanup();
+    serve({ path: "/api/buyer/v1/orders/parents/P2/payment-result", body: { status: "SUCCEEDED", orders: [] } });
+    render(<RepayView parent="P2" />);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/checkout/result?parent=P2"));
+  });
+});
+
+describe("AddToCart", () => {
+  it("加购成功提示；被调整时显示原因", async () => {
+    serve({ method: "POST", path: "/api/buyer/v1/cart/items", body: cartPage() });
+    render(<AddToCart offerId="7001" returnTo="/p/x-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
+    expect(await screen.findByText(/Only 10 available\./)).toBeTruthy();
+    expect(calls[0].body).toEqual({ offerId: "7001", quantity: "1" });
+  });
+
+  it("立即购买：未登录跳登录页，登录后进入结算", async () => {
+    serve({ method: "POST", path: "/api/buyer/v1/checkout/sessions", status: 401, body: { code: "COMMON_UNAUTHENTICATED", message: "Sign in" } });
+    render(<AddToCart offerId="7001" returnTo="/p/x-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Buy now" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/login?next=%2Fp%2Fx-1"));
+    serve({ method: "POST", path: "/api/buyer/v1/checkout/sessions", body: checkoutPage() });
+    fireEvent.click(screen.getByRole("button", { name: "Buy now" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout?sid=sid-1"));
+  });
+
+  it("加购失败显示原因", async () => {
+    serve({ method: "POST", path: "/api/buyer/v1/cart/items", status: 422, body: { code: "TRADE_CART_NOT_ALLOWED", message: "This item is out of stock." } });
+    render(<AddToCart offerId="7001" returnTo="/p/x-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
+    expect(await screen.findByText(/This item is out of stock\./)).toBeTruthy();
+  });
+});

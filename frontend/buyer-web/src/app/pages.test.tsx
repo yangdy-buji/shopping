@@ -34,10 +34,10 @@ describe("路由页面", () => {
     expect(screen.getByRole("link", { name: "Go to homepage" }).getAttribute("href")).toBe("/");
   });
 
-  it("结算页动态渲染且不被搜索引擎收录", () => {
-    render(<CheckoutPage />);
+  it("结算页动态渲染且不被搜索引擎收录；没有 sid 时提示回购物车", async () => {
+    render(await CheckoutPage({ searchParams: Promise.resolve({}) }));
     expect(dynamic).toBe("force-dynamic");
     expect(metadata.robots).toEqual({ index: false });
-    expect(screen.getByRole("heading", { name: "Checkout" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Back to cart" }).getAttribute("href")).toBe("/cart");
   });
 });

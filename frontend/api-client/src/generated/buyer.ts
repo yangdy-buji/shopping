@@ -40,6 +40,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消待支付订单（按父单关闭全部子单；支付处理中 TRADE_PAYMENT_IN_PROGRESS） */
+        post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重新支付待支付父单（不延长付款时限）；Idempotency-Key 复用支付尝试 */
+        post: operations["pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/csp-reports": {
         parameters: {
             query?: never;
@@ -50,6 +84,91 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/checkout/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 创建结算会话（FROM_CART 带勾选的购物车行，BUY_NOW 带商品与数量）并首算 */
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/checkout/sessions/{sid}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提交订单并付款（幂等键 submitToken；价格变化 TRADE_PRICE_CHANGED，details.latest 为最新组件树） */
+        post: operations["submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/checkout/sessions/{sid}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 结算页操作列表（同批原子；版本不一致 CHECKOUT_VERSION_CONFLICT，details.latest 为最新组件树） */
+        post: operations["actions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cart/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 加入购物车（同 offer 合并数量；超可售量或限购按上限加入并提示） */
+        post: operations["add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cart/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 购物车操作列表（勾选、改数量、换规格、删除、清理失效、留言等，同批原子；版本不一致按最新数据执行） */
+        post: operations["actions_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -169,7 +288,7 @@ export interface paths {
         get: operations["list"];
         put?: never;
         /** 新增地址（最多 20 个；第一个自动设为默认） */
-        post: operations["create"];
+        post: operations["create_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -187,6 +306,23 @@ export interface paths {
         put?: never;
         /** 校验地址并返回标准化建议；渠道不可用时 skipped = true */
         post: operations["verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/purchase-limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 限购展示：每人限购与还可买数量（详情页与购物车） */
+        get: operations["purchaseLimits"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -219,6 +355,91 @@ export interface paths {
         };
         /** 详情页路由判定（slug、变体参数、状态），不含价格与库存；供买家端 301 / 410 / 404 判定 */
         get: operations["route"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片） */
+        get: operations["list_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 订单详情（含可执行操作） */
+        get: operations["detail_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/payment-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情 */
+        get: operations["paymentResult"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/checkout/submit-results/{submitToken}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 提交超时后轮询：PROCESSING / CREATED / ABORTED */
+        get: operations["submitResult"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/checkout/sessions/{sid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 刷新结算页：按会话输入与最新价格、库存重算（过期 CHECKOUT_SESSION_EXPIRED，details.source） */
+        get: operations["get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -273,6 +494,57 @@ export interface paths {
         };
         /** 前台类目树 */
         get: operations["categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车 */
+        get: operations["list_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cart/lines/{lineKey}/spec-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 换规格候选：同款其他规格的价格、库存与可选状态 */
+        get: operations["specOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cart/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 购物车角标（行数） */
+        get: operations["count"];
         put?: never;
         post?: never;
         delete?: never;
@@ -397,6 +669,148 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        CancelRequest: {
+            reason?: string;
+        };
+        PayRequest: {
+            paymentMethod?: components["schemas"]["PaymentMethodRequest"];
+            captchaToken?: string;
+        };
+        PaymentMethodRequest: {
+            methodType?: string;
+            confirmationRef?: string;
+        };
+        SubmitResponse: {
+            parentOrderNo?: string;
+            orderNos?: string[];
+            payAmount?: components["schemas"]["TradeMoney"];
+            /** Format: date-time */
+            payDeadline?: string;
+            payNo?: string;
+            paymentStatus?: string;
+            nextActionClientSecret?: string;
+            failReason?: string;
+        };
+        TradeMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        BuyNowLineRequest: {
+            offerId?: string;
+            quantity?: string;
+        };
+        CreateSessionRequest: {
+            source?: string;
+            cartItemIds?: string[];
+            buyNowLines?: components["schemas"]["BuyNowLineRequest"][];
+            addressId?: string;
+        };
+        Component: {
+            id?: string;
+            type?: string;
+            data?: {
+                [key: string]: unknown;
+            };
+            actions?: components["schemas"]["ComponentAction"][];
+            hash?: string;
+        };
+        ComponentAction: {
+            type?: string;
+            fixedParams?: {
+                [key: string]: unknown;
+            };
+            inputParams?: {
+                [key: string]: components["schemas"]["ParamSpec"];
+            };
+            enabled?: boolean;
+            disabledReason?: string;
+        };
+        Hierarchy: {
+            root?: string;
+            children?: {
+                [key: string]: string[];
+            };
+        };
+        PageMessage: {
+            level?: string;
+            code?: string;
+            text?: string;
+            componentId?: string;
+        };
+        PageView: {
+            pageCode?: string;
+            sid?: string;
+            /** Format: int64 */
+            version?: number;
+            /** Format: int64 */
+            requestSeq?: number;
+            components?: {
+                [key: string]: components["schemas"]["Component"];
+            };
+            hierarchy?: components["schemas"]["Hierarchy"];
+            messages?: components["schemas"]["PageMessage"][];
+        };
+        ParamSpec: {
+            valueType?: string;
+            min?: unknown;
+            max?: unknown;
+            options?: unknown[];
+            required?: boolean;
+        };
+        MoneyRequest: {
+            amount?: string;
+            currency?: string;
+        };
+        SubmitRequest: {
+            /** Format: int64 */
+            expectVersion?: number;
+            submitToken?: string;
+            expectedPayAmount?: components["schemas"]["MoneyRequest"];
+            acceptedTermsVersions?: string[];
+            captchaToken?: string;
+            marketingSmsOptIn?: boolean;
+            paymentMethod?: components["schemas"]["PaymentMethodRequest"];
+        };
+        ActionRequest: {
+            type?: string;
+            lineKeys?: string[];
+            lineKey?: string;
+            quantity?: string;
+            sellerId?: string;
+            selected?: boolean;
+            newOfferId?: string;
+            serviceOfferIds?: string[];
+            extAttrs?: {
+                [key: string]: string;
+            };
+            path?: string;
+            value?: string;
+            addressId?: string;
+            groupKey?: string;
+            method?: string;
+            couponId?: string;
+            mode?: string;
+            code?: string;
+            promotionId?: string;
+            giftOfferIds?: string[];
+            serviceOfferId?: string;
+            serviceLineKey?: string;
+            slotId?: string;
+        };
+        ActionsRequest: {
+            /** Format: int64 */
+            expectVersion?: number;
+            /** Format: int64 */
+            requestSeq?: number;
+            actions?: components["schemas"]["ActionRequest"][];
+        };
+        AddCartItemRequest: {
+            offerId?: string;
+            quantity?: string;
+            extAttrs?: {
+                [key: string]: string;
+            };
+        };
         BindRequest: {
             challengeId: string;
             code: string;
@@ -434,6 +848,12 @@ export interface components {
             military?: boolean;
             residential?: boolean;
             messages?: string[];
+        };
+        LimitResponse: {
+            offerId?: string;
+            perOrderMax?: string;
+            perBuyerMax?: string;
+            remaining?: string;
         };
         Attr: {
             code?: string;
@@ -557,6 +977,109 @@ export interface components {
             canonicalUrl?: string;
             url?: string;
         };
+        ActionResponse: {
+            code?: string;
+            enabled?: boolean;
+            reason?: string;
+            /** Format: date-time */
+            deadline?: string;
+        };
+        LineResponse: {
+            itemId?: string;
+            itemType?: string;
+            parentItemId?: string;
+            offerId?: string;
+            productId?: string;
+            title?: string;
+            image?: string;
+            saleAttrs?: string[];
+            unitPrice?: components["schemas"]["TradeMoney"];
+            quantity?: string;
+            discount?: components["schemas"]["TradeMoney"];
+            payAmount?: components["schemas"]["TradeMoney"];
+            aftersaleStatus?: string;
+        };
+        OrderCardResponse: {
+            orderNo?: string;
+            parentOrderNo?: string;
+            status?: string;
+            statusText?: string;
+            lines?: components["schemas"]["LineResponse"][];
+            payAmount?: components["schemas"]["TradeMoney"];
+            actions?: components["schemas"]["ActionResponse"][];
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        OrderPageResponse: {
+            items?: components["schemas"]["OrderCardResponse"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        OrderDetailResponse: {
+            orderNo?: string;
+            parentOrderNo?: string;
+            status?: string;
+            statusText?: string;
+            subText?: string;
+            timeline?: components["schemas"]["TimelineResponse"][];
+            receiver?: components["schemas"]["ReceiverResponse"];
+            lines?: components["schemas"]["LineResponse"][];
+            price?: components["schemas"]["PriceResponse"];
+            paymentMethodBrief?: string;
+            /** Format: date-time */
+            payDeadline?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            paidAt?: string;
+            closeReason?: string;
+            actions?: components["schemas"]["ActionResponse"][];
+        };
+        PriceResponse: {
+            itemAmount?: components["schemas"]["TradeMoney"];
+            orderPromo?: components["schemas"]["TradeMoney"];
+            coupon?: components["schemas"]["TradeMoney"];
+            freight?: components["schemas"]["TradeMoney"];
+            shippingDiscount?: components["schemas"]["TradeMoney"];
+            tax?: components["schemas"]["TradeMoney"];
+            regulatoryFee?: components["schemas"]["TradeMoney"];
+            payAmount?: components["schemas"]["TradeMoney"];
+            saved?: components["schemas"]["TradeMoney"];
+        };
+        ReceiverResponse: {
+            name?: string;
+            phone?: string;
+            line1?: string;
+            line2?: string;
+            city?: string;
+            state?: string;
+            zip?: string;
+            country?: string;
+        };
+        TimelineResponse: {
+            label?: string;
+            /** Format: date-time */
+            at?: string;
+        };
+        PaymentResultResponse: {
+            status?: string;
+            parentOrderNo?: string;
+            payAmount?: components["schemas"]["TradeMoney"];
+            /** Format: date-time */
+            payDeadline?: string;
+            failReason?: string;
+            orders?: components["schemas"]["OrderDetailResponse"][];
+        };
+        SubmitResultResponse: {
+            status?: string;
+            parentOrderNo?: string;
+            order?: components["schemas"]["SubmitResponse"];
+            abortReason?: string;
+        };
         Facet: {
             name?: string;
             key?: string;
@@ -635,6 +1158,26 @@ export interface components {
             slug?: string;
             image?: string;
             children?: components["schemas"]["CategoryNode"][];
+        };
+        SpecOptionResponse: {
+            offerId?: string;
+            saleAttrs?: string[];
+            effectivePrice?: {
+                [key: string]: unknown;
+            };
+            inStock?: boolean;
+            maxPurchasable?: string;
+            selectable?: boolean;
+            unselectableReason?: string;
+        };
+        SpecOptionsResponse: {
+            lineKey?: string;
+            productFamilyId?: string;
+            options?: components["schemas"]["SpecOptionResponse"][];
+        };
+        CountResponse: {
+            /** Format: int32 */
+            count?: number;
         };
         SessionItem: {
             sessionId?: string;
@@ -750,6 +1293,58 @@ export interface operations {
             };
         };
     };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pay: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmitResponse"];
+                };
+            };
+        };
+    };
     report: {
         parameters: {
             query?: never;
@@ -771,6 +1366,130 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageView"];
+                };
+            };
+        };
+    };
+    submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmitResponse"];
+                };
+            };
+        };
+    };
+    actions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActionsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageView"];
+                };
+            };
+        };
+    };
+    add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddCartItemRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageView"];
+                };
+            };
+        };
+    };
+    actions_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActionsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageView"];
+                };
             };
         };
     };
@@ -926,7 +1645,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -970,6 +1689,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["VerifyResponse"];
+                };
+            };
+        };
+    };
+    purchaseLimits: {
+        parameters: {
+            query: {
+                offerIds: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LimitResponse"][];
                 };
             };
         };
@@ -1018,6 +1759,118 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Route"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: {
+                tab?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderPageResponse"];
+                };
+            };
+        };
+    };
+    detail_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderDetailResponse"];
+                };
+            };
+        };
+    };
+    paymentResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PaymentResultResponse"];
+                };
+            };
+        };
+    };
+    submitResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submitToken: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmitResultResponse"];
+                };
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageView"];
                 };
             };
         };
@@ -1093,6 +1946,68 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CategoryNode"][];
+                };
+            };
+        };
+    };
+    list_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageView"];
+                };
+            };
+        };
+    };
+    specOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lineKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SpecOptionsResponse"];
+                };
+            };
+        };
+    };
+    count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CountResponse"];
                 };
             };
         };

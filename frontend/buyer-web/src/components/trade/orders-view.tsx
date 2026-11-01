@@ -1,0 +1,247 @@
+"use client";
+
+import { ApiError } from "@yuanyuan/api-client";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
+import { groupByParent, STATUS_TEXT, tradeApi, type OrderDetail, type OrderPage } from "@/lib/trade";
+import { MoneyText } from "./parts";
+import { PaymentForm, type PaymentHandle } from "./payment-form";
+
+const TABS: [string, string][] = [
+  ["ALL", "All"],
+  ["WAIT_PAY", "Payment pending"],
+  ["WAIT_SHIP", "Ordered"],
+  ["SHIPPED", "Shipped"],
+  ["COMPLETED", "Delivered"],
+  ["AFTERSALE", "Returns & refunds"],
+];
+
+/**
+ * 订单列表（买家端 #10）：一次付款（父单）展示为一张订单卡片，卡片内按子单列出商品与各自状态；卡片状态取进度最靠前的子单；
+ * 可执行操作原样来自后端（OrderActionPolicy）。
+ */
+export function OrdersView() {
+  const [tab, setTab] = useState("ALL");
+  const [page, setPage] = useState<OrderPage | null>(null);
+  const [error, setError] = useState<unknown>(null);
+
+  useEffect(() => {
+    tradeApi.orders(tab).then(setPage, setError);
+  }, [tab]);
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-semibold">Your orders</h1>
+      <div role="tablist" className="flex flex-wrap gap-2">
+        {TABS.map(([code, label]) => (
+          <button
+            key={code}
+            role="tab"
+            aria-selected={tab === code}
+            className={tab === code ? "rounded border-b-2 border-brand-600 px-3 py-1 font-medium" : "px-3 py-1"}
+            onClick={() => {
+              setPage(null);
+              setTab(code);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {error ? (
+        <ErrorState error={error} />
+      ) : !page ? (
+        <PageSkeleton />
+      ) : (page.items ?? []).length === 0 ? (
+        <EmptyState title="No orders yet" action={{ label: "Start shopping", href: "/" }} />
+      ) : (
+        <ul className="space-y-4">
+          {groupByParent(page.items ?? []).map((g) => (
+            <li key={g.parentOrderNo} className="rounded-lg border border-line p-4" data-testid={`order-${g.parentOrderNo}`}>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="font-semibold">{STATUS_TEXT[g.status] ?? g.status}</p>
+                <p className="text-sm text-ink-muted">Order {g.parentOrderNo}</p>
+              </div>
+              {g.cards.map((c) => (
+                <div key={c.orderNo} className="mt-3 border-t border-line pt-3">
+                  {g.cards.length > 1 && <p className="text-sm text-ink-muted">{c.statusText}</p>}
+                  <ul className="text-sm">
+                    {(c.lines ?? []).map((l) => (
+                      <li key={l.itemId}>
+                        {l.title} × {l.quantity}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-2 flex items-center justify-between">
+                    <MoneyText value={c.payAmount} />
+                    <a className="text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(c.orderNo ?? "")}`}>
+                      View details
+                    </a>
+                  </div>
+                </div>
+              ))}
+              {g.status === "WAIT_PAY" && (
+                <Button asChild className="mt-3">
+                  <a href={`/pay?parent=${encodeURIComponent(g.parentOrderNo)}`}>Pay now</a>
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** 订单详情（买家端 #11）：状态时间线、收货地址、商品、价格明细、支付方式；去支付、取消（只在后端给出可执行时显示）。 */
+export function OrderDetailView({ orderNo }: { orderNo: string }) {
+  const [order, setOrder] = useState<OrderDetail | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const router = useRouter();
+
+  const load = () => tradeApi.order(orderNo).then(setOrder, setError);
+  useEffect(() => {
+    tradeApi.order(orderNo).then(setOrder, setError);
+  }, [orderNo]);
+
+  if (error) return <ErrorState error={error} />;
+  if (!order) return <PageSkeleton />;
+
+  const action = (code: string) => order.actions?.find((a) => a.code === code);
+  const pay = action("PAY");
+  const cancel = action("CANCEL");
+  const p = order.price;
+
+  const doCancel = async () => {
+    try {
+      await tradeApi.cancel(orderNo);
+      await load();
+      setNotice("Your order was canceled.");
+    } catch (e) {
+      setNotice(e instanceof ApiError ? e.message : "We couldn't cancel this order.");
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold">{order.statusText}</h1>
+        <p className="text-sm text-ink-muted">Order {order.parentOrderNo}</p>
+        {order.subText && <p className="text-sm">{order.subText}</p>}
+      </div>
+      {notice && <p role="status" className="text-sm">{notice}</p>}
+      <ol className="flex flex-wrap gap-4 text-sm" aria-label="Order timeline">
+        {(order.timeline ?? []).map((t) => (
+          <li key={t.label}>
+            <span className="font-medium">{t.label}</span>{" "}
+            <time dateTime={t.at}>{t.at ? new Date(t.at).toLocaleString("en-US") : ""}</time>
+          </li>
+        ))}
+      </ol>
+      {order.receiver && (
+        <section aria-label="Shipping address" className="text-sm">
+          <h2 className="font-semibold">Ship to</h2>
+          <p>
+            {order.receiver.name}, {order.receiver.line1}, {order.receiver.city}, {order.receiver.state} {order.receiver.zip}
+          </p>
+        </section>
+      )}
+      <section aria-label="Items" className="space-y-2">
+        {(order.lines ?? []).map((l) => (
+          <div key={l.itemId} className="flex justify-between border-t border-line pt-2 text-sm">
+            <span>
+              {l.title}
+              {l.saleAttrs && l.saleAttrs.length > 0 ? ` (${l.saleAttrs.join(" · ")})` : ""} × {l.quantity}
+              {l.itemType === "GIFT" ? " · Free gift" : ""}
+            </span>
+            <MoneyText value={l.payAmount} />
+          </div>
+        ))}
+      </section>
+      {p && (
+        <dl className="max-w-sm space-y-1 text-sm" aria-label="Price details">
+          <div className="flex justify-between"><dt>Items</dt><dd><MoneyText value={p.itemAmount} /></dd></div>
+          <div className="flex justify-between"><dt>Shipping</dt><dd><MoneyText value={p.freight} /></dd></div>
+          <div className="flex justify-between"><dt>Sales tax</dt><dd><MoneyText value={p.tax} /></dd></div>
+          {p.regulatoryFee && p.regulatoryFee.amount !== "0.00" && (
+            <div className="flex justify-between"><dt>State fees</dt><dd><MoneyText value={p.regulatoryFee} /></dd></div>
+          )}
+          <div className="flex justify-between font-semibold"><dt>Total</dt><dd><MoneyText value={p.payAmount} /></dd></div>
+          {order.paymentMethodBrief && <p className="text-ink-muted">Paid with {order.paymentMethodBrief}</p>}
+        </dl>
+      )}
+      <div className="flex gap-3">
+        {pay?.enabled && (
+          <Button onClick={() => router.push(`/pay?parent=${encodeURIComponent(order.parentOrderNo ?? "")}`)}>Pay now</Button>
+        )}
+        {cancel?.enabled && (
+          <Button variant="secondary" onClick={doCancel}>
+            Cancel order
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 重新支付（待付款订单“去支付”）：不延长付款时限；支付方式先收集再确认。 */
+export function RepayView({ parent }: { parent: string }) {
+  const [amount, setAmount] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const payment = useRef<PaymentHandle>(null);
+  const router = useRouter();
+
+  useEffect(() => {
+    tradeApi.paymentResult(parent).then((r) => {
+      if (r.status === "SUCCEEDED" || r.status === "CLOSED") {
+        router.replace(`/checkout/result?parent=${encodeURIComponent(parent)}`);
+        return;
+      }
+      setAmount(r.payAmount?.amount ?? "0");
+    }, setError);
+  }, [parent, router]);
+
+  if (error) return <ErrorState error={error} />;
+  if (amount === null) return <PageSkeleton />;
+
+  const pay = async () => {
+    if (!payment.current) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const token = await payment.current.createConfirmationToken();
+      if (!token.token) {
+        setNotice(token.error ?? "Please check your payment details.");
+        return;
+      }
+      const r = await tradeApi.pay(parent, token.token);
+      if (r.paymentStatus === "REQUIRES_ACTION" && r.nextActionClientSecret) {
+        await payment.current.handleNextAction(r.nextActionClientSecret);
+      }
+      router.push(`/checkout/result?parent=${encodeURIComponent(parent)}`);
+    } catch (e) {
+      setNotice(e instanceof ApiError ? e.message : "Payment failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="max-w-xl space-y-4">
+      <h1 className="text-2xl font-semibold">Complete your payment</h1>
+      <p>
+        Order {parent} · <MoneyText value={{ amount, currency: "USD" }} />
+      </p>
+      {notice && <p role="alert" className="text-sm text-danger-600">{notice}</p>}
+      <PaymentForm ref={payment} amount={amount} />
+      <Button loading={busy} onClick={pay}>
+        Pay
+      </Button>
+    </div>
+  );
+}

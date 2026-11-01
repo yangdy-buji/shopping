@@ -506,6 +506,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/purchase-limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 限购规则列表（商品编辑页按 OFFER 查询） */
+        get: operations["limits"];
+        put?: never;
+        /** 新建或修改限购规则（写审计） */
+        post: operations["saveLimit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/product-reviews/submissions/{submissionId}/review": {
         parameters: {
             query?: never;
@@ -1520,6 +1538,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 订单查询（订单号、父单号、买家 id、状态、创建时间） */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/orders/{orderNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 订单详情（收货人默认脱敏，持有 user:read 显示明文） */
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/orders/{orderNo}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单状态日志 */
+        get: operations["logs_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/listing/submissions": {
         parameters: {
             query?: never;
@@ -1596,7 +1665,7 @@ export interface paths {
             cookie?: never;
         };
         /** 库存流水 */
-        get: operations["logs_1"];
+        get: operations["logs_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1949,6 +2018,26 @@ export interface components {
         };
         RiskRemoveBlockRequest: {
             reason?: string;
+        };
+        LimitRequest: {
+            id?: string;
+            scope?: string;
+            scopeId?: string;
+            perOrderMax?: string;
+            perBuyerMax?: string;
+            window?: string;
+            dimensions?: string[];
+            refundReturns?: boolean;
+            hot?: boolean;
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+            /** Format: int32 */
+            priority?: number;
+        };
+        LimitIdResponse: {
+            id?: string;
         };
         ReviewRequest: {
             approve?: boolean;
@@ -2344,6 +2433,16 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
+        LimitItem: {
+            id?: string;
+            scope?: string;
+            scopeId?: string;
+            perOrderMax?: string;
+            perBuyerMax?: string;
+            window?: string;
+            hot?: boolean;
+            status?: string;
+        };
         PageResultSubmissionItem: {
             items?: components["schemas"]["SubmissionItem"][];
             /** Format: int64 */
@@ -2664,6 +2763,95 @@ export interface components {
             reason?: string;
             /** Format: date-time */
             createdAt?: string;
+        };
+        OrderMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        OrderPage: {
+            items?: components["schemas"]["OrderRow"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        OrderRow: {
+            orderNo?: string;
+            parentOrderNo?: string;
+            status?: string;
+            buyerMasked?: string;
+            /** Format: int32 */
+            itemCount?: number;
+            payAmount?: components["schemas"]["OrderMoney"];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            paidAt?: string;
+        };
+        OrderAction: {
+            code?: string;
+            enabled?: boolean;
+            reason?: string;
+        };
+        OrderDetail: {
+            orderNo?: string;
+            parentOrderNo?: string;
+            sellerId?: string;
+            status?: string;
+            statusText?: string;
+            receiver?: components["schemas"]["OrderReceiver"];
+            lines?: components["schemas"]["OrderLine"][];
+            price?: components["schemas"]["OrderPrice"];
+            paymentMethodBrief?: string;
+            /** Format: date-time */
+            payDeadline?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            paidAt?: string;
+            closeReason?: string;
+            actions?: components["schemas"]["OrderAction"][];
+        };
+        OrderLine: {
+            itemId?: string;
+            itemType?: string;
+            offerId?: string;
+            title?: string;
+            saleAttrs?: string[];
+            unitPrice?: components["schemas"]["OrderMoney"];
+            quantity?: string;
+            discount?: components["schemas"]["OrderMoney"];
+            payAmount?: components["schemas"]["OrderMoney"];
+        };
+        OrderPrice: {
+            itemAmount?: components["schemas"]["OrderMoney"];
+            orderPromo?: components["schemas"]["OrderMoney"];
+            coupon?: components["schemas"]["OrderMoney"];
+            freight?: components["schemas"]["OrderMoney"];
+            shippingDiscount?: components["schemas"]["OrderMoney"];
+            tax?: components["schemas"]["OrderMoney"];
+            regulatoryFee?: components["schemas"]["OrderMoney"];
+            payAmount?: components["schemas"]["OrderMoney"];
+        };
+        OrderReceiver: {
+            name?: string;
+            phone?: string;
+            email?: string;
+            address?: string;
+            state?: string;
+            zip?: string;
+        };
+        OrderLogItem: {
+            event?: string;
+            from?: string;
+            to?: string;
+            operatorType?: string;
+            operatorId?: string;
+            remark?: string;
+            /** Format: date-time */
+            at?: string;
         };
         OfferDetail: {
             offerId?: string;
@@ -3830,6 +4018,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    limits: {
+        parameters: {
+            query?: {
+                scope?: string;
+                scopeId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LimitItem"][];
+                };
+            };
+        };
+    };
+    saveLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LimitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LimitIdResponse"];
+                };
             };
         };
     };
@@ -5465,6 +5700,79 @@ export interface operations {
             };
         };
     };
+    search: {
+        parameters: {
+            query?: {
+                orderNo?: string;
+                parentOrderNo?: string;
+                userId?: string;
+                statuses?: string[];
+                createdFrom?: string;
+                createdTo?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderPage"];
+                };
+            };
+        };
+    };
+    detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderDetail"];
+                };
+            };
+        };
+    };
+    logs_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderLogItem"][];
+                };
+            };
+        };
+    };
     list_3: {
         parameters: {
             query?: {
@@ -5563,7 +5871,7 @@ export interface operations {
             };
         };
     };
-    logs_1: {
+    logs_2: {
         parameters: {
             query?: {
                 offerId?: string;

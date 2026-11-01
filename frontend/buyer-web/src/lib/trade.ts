@@ -1,0 +1,115 @@
+import { request, newIdempotencyKey, type BuyerComponents } from "@yuanyuan/api-client";
+
+type S = BuyerComponents["schemas"];
+export type PageView = S["PageView"];
+export type PageComponent = S["Component"];
+export type ComponentAction = S["ComponentAction"];
+export type PageMessage = S["PageMessage"];
+export type SubmitResponse = S["SubmitResponse"];
+export type SubmitResultResponse = S["SubmitResultResponse"];
+export type OrderPage = S["OrderPageResponse"];
+export type OrderCard = S["OrderCardResponse"];
+export type OrderDetail = S["OrderDetailResponse"];
+export type PaymentResult = S["PaymentResultResponse"];
+export type SpecOptions = S["SpecOptionsResponse"];
+export type TradeMoney = S["TradeMoney"];
+
+/** 购物车或结算页的一个操作（type 与后端 CartAction / CheckoutAction 的判别值一致；id 与数量为字符串）。 */
+export type Action = { type: string } & Record<string, unknown>;
+
+/** 组件数据里的金额：{amount, currency}。 */
+export interface MoneyData {
+  amount: string;
+  currency: string;
+}
+
+const BUYER = "/api/buyer/v1";
+
+/** 交易接口（浏览器直接调用同域 /api/buyer，带会话 Cookie 与 XSRF 头；游客购物车令牌在 HttpOnly Cookie 中）。 */
+export const tradeApi = {
+  cart: () => request<PageView>(`${BUYER}/cart`),
+  cartCount: () => request<{ count: number }>(`${BUYER}/cart/count`),
+  addToCart: (offerId: string, quantity: string) =>
+    request<PageView>(`${BUYER}/cart/items`, { method: "POST", body: { offerId, quantity } }),
+  cartActions: (expectVersion: number, requestSeq: number, actions: Action[]) =>
+    request<PageView>(`${BUYER}/cart/actions`, { method: "POST", body: { expectVersion, requestSeq, actions } }),
+  specOptions: (lineKey: string) => request<SpecOptions>(`${BUYER}/cart/lines/${encodeURIComponent(lineKey)}/spec-options`),
+  createFromCart: (cartItemIds: string[]) =>
+    request<PageView>(`${BUYER}/checkout/sessions`, { method: "POST", body: { source: "FROM_CART", cartItemIds } }),
+  buyNow: (offerId: string, quantity: string) =>
+    request<PageView>(`${BUYER}/checkout/sessions`, {
+      method: "POST",
+      body: { source: "BUY_NOW", buyNowLines: [{ offerId, quantity }] },
+    }),
+  session: (sid: string) => request<PageView>(`${BUYER}/checkout/sessions/${encodeURIComponent(sid)}`),
+  checkoutActions: (sid: string, expectVersion: number, requestSeq: number, actions: Action[]) =>
+    request<PageView>(`${BUYER}/checkout/sessions/${encodeURIComponent(sid)}/actions`, {
+      method: "POST",
+      body: { expectVersion, requestSeq, actions },
+    }),
+  submit: (
+    sid: string,
+    body: { expectVersion: number; submitToken: string; expectedPayAmount: MoneyData; paymentMethod: { methodType: string; confirmationRef: string } },
+  ) => request<SubmitResponse>(`${BUYER}/checkout/sessions/${encodeURIComponent(sid)}/submit`, { method: "POST", body }),
+  submitResult: (token: string) => request<SubmitResultResponse>(`${BUYER}/checkout/submit-results/${encodeURIComponent(token)}`),
+  orders: (tab: string, page = 1) => request<OrderPage>(`${BUYER}/orders?tab=${tab}&page=${page}&size=20`),
+  order: (orderNo: string) => request<OrderDetail>(`${BUYER}/orders/${encodeURIComponent(orderNo)}`),
+  cancel: (orderNo: string) => request<void>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/cancel`, { method: "POST", body: {} }),
+  pay: (parentOrderNo: string, confirmationRef: string) =>
+    request<SubmitResponse>(`${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/pay`, {
+      method: "POST",
+      body: { paymentMethod: { methodType: "CARD", confirmationRef } },
+      idempotencyKey: newIdempotencyKey(),
+    }),
+  paymentResult: (parentOrderNo: string) =>
+    request<PaymentResult>(`${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/payment-result`),
+};
+
+/** 按层级取子组件（父组件 id → 子组件 id 列表，有序）。 */
+export function children(page: PageView, parent: string): PageComponent[] {
+  const ids = page.hierarchy?.children?.[parent] ?? [];
+  return ids.map((id) => page.components?.[id]).filter((c): c is PageComponent => c !== undefined);
+}
+
+export function findAction(c: PageComponent | undefined, type: string): ComponentAction | undefined {
+  return c?.actions?.find((a) => a.type === type);
+}
+
+/** 组件操作 → 请求操作：type + fixedParams + 用户输入。 */
+export function toAction(a: ComponentAction, input: Record<string, unknown> = {}): Action {
+  return { type: a.type ?? "", ...(a.fixedParams ?? {}), ...input };
+}
+
+export function data<T = Record<string, unknown>>(c: PageComponent | undefined): T {
+  return (c?.data ?? {}) as T;
+}
+
+/** 消息按组件分组（componentId 为空的是页面级）。 */
+export function messagesFor(page: PageView, componentId: string | null): PageMessage[] {
+  return (page.messages ?? []).filter((m) => (m.componentId ?? null) === componentId);
+}
+
+/** 买家可见的状态标签（买家端全局规范）。 */
+export const STATUS_TEXT: Record<string, string> = {
+  WAIT_PAY: "Payment pending",
+  WAIT_SHIP: "Ordered",
+  SHIPPED: "Shipped",
+  COMPLETED: "Delivered",
+  CLOSED: "Canceled",
+};
+
+/** 一次付款对买家是一张订单：子单卡片按父单分组，状态取进度最靠前的子单。 */
+export function groupByParent(cards: OrderCard[]): { parentOrderNo: string; cards: OrderCard[]; status: string }[] {
+  const order = ["WAIT_PAY", "WAIT_SHIP", "SHIPPED", "COMPLETED", "CLOSED"];
+  const groups = new Map<string, OrderCard[]>();
+  for (const c of cards) {
+    const key = c.parentOrderNo ?? c.orderNo ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), c]);
+  }
+  return [...groups.entries()].map(([parentOrderNo, list]) => {
+    const statuses = list.map((c) => c.status ?? "WAIT_PAY");
+    const open = statuses.filter((s) => s !== "CLOSED");
+    const status = open.length === 0 ? "CLOSED" : open.sort((a, b) => order.indexOf(a) - order.indexOf(b))[0];
+    return { parentOrderNo, cards: list, status };
+  });
+}
