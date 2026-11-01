@@ -1,0 +1,151 @@
+package com.yuanyuan.channel.logistics.application;
+
+import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.TrackingEvent;
+import com.yuanyuan.channel.logistics.api.LogisticsProvider;
+import com.yuanyuan.channel.logistics.api.LogisticsProvider.TrackingNotification;
+import com.yuanyuan.channel.logistics.api.LogisticsWebhookApi;
+import com.yuanyuan.channel.logistics.api.NotificationKind;
+import com.yuanyuan.channel.logistics.infrastructure.LogisticsInboxMapper;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.crypto.SecretCipher;
+import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.events.channel.logistics.ChannelCostAdjustedEvent;
+import com.yuanyuan.events.channel.logistics.ChannelTrackingEvent;
+import com.yuanyuan.events.channel.logistics.ChannelVoidResultEvent;
+import com.yuanyuan.events.channel.logistics.TrackingPoint;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 物流入站 webhook（变更 iteration-3 #13）：验签 → 原文密文写 logistics_webhook_inbox（(provider, provider_event_id) 唯一，重复投递 DUPLICATE）
+ * → 同一事务发布 ChannelTrackingEvent / ChannelCostAdjustedEvent / ChannelVoidResultEvent。
+ * 测试模式事件（mode = test）只有 shop.channel.easypost.accept-test-events = true（dev / staging 对接模拟服务）时才发布，生产环境记 IGNORED（履约“测试事件进入生产环境一律丢弃”）。
+ * 没有可用轨迹点（只有 unknown）的 tracker 事件记 IGNORED。
+ */
+@Service
+class LogisticsWebhookService implements LogisticsWebhookApi {
+
+    private static final Logger log = LoggerFactory.getLogger(LogisticsWebhookService.class);
+
+    private final ChannelLogisticsService channels;
+    private final LogisticsInboxMapper inbox;
+    private final ApplicationEventPublisher publisher;
+    private final SecretCipher cipher;
+    private final IdGenerator ids;
+    private final TransactionTemplate tx;
+    private final Clock clock;
+    private final boolean acceptTestEvents;
+
+    LogisticsWebhookService(
+            ChannelLogisticsService channels,
+            LogisticsInboxMapper inbox,
+            ApplicationEventPublisher publisher,
+            @Lazy SecretCipher cipher,
+            IdGenerator ids,
+            TransactionTemplate tx,
+            Clock clock,
+            @Value("${shop.channel.easypost.accept-test-events:false}") boolean acceptTestEvents) {
+        this.channels = channels;
+        this.inbox = inbox;
+        this.publisher = publisher;
+        this.cipher = cipher;
+        this.ids = ids;
+        this.tx = tx;
+        this.clock = clock;
+        this.acceptTestEvents = acceptTestEvents;
+    }
+
+    @Override
+    public WebhookAck receive(String provider, Map<String, String> headers, byte[] body) {
+        LogisticsProvider p = channels.provider(provider);
+        TrackingNotification n = p.parseWebhook(new LogisticsProvider.WebhookRequest(headers, body));
+        DomainEvent event = (n.testMode() && !acceptTestEvents) ? null : toEvent(p.code(), n, 0L);
+        String payloadEnc = Base64.getEncoder().encodeToString(cipher.encrypt(body));
+        String eventId = n.providerEventId() == null ? "missing-" + ids.nextId() : n.providerEventId();
+        return tx.execute(s -> {
+            long id = ids.nextId();
+            int rows = inbox.insertIgnore(
+                    id,
+                    p.code(),
+                    eventId,
+                    n.eventType() == null ? "" : n.eventType(),
+                    payloadEnc,
+                    event == null ? "IGNORED" : "PUBLISHED",
+                    LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+            if (rows == 0) {
+                log.info("logistics webhook duplicate: provider={} event={}", p.code(), eventId);
+                return new WebhookAck(p.code(), eventId, "DUPLICATE");
+            }
+            if (event == null) {
+                return new WebhookAck(p.code(), eventId, "IGNORED");
+            }
+            publisher.publishEvent(toEvent(p.code(), n, id));
+            return new WebhookAck(p.code(), eventId, "PUBLISHED");
+        });
+    }
+
+    DomainEvent toEvent(String provider, TrackingNotification n, long inboxId) {
+        if (n.kind() == NotificationKind.TRACKING && !n.events().isEmpty()) {
+            TrackingEvent first = n.events().getFirst();
+            List<TrackingPoint> points = n.events().stream()
+                    .map(e -> new TrackingPoint(
+                            e.eventTime(),
+                            e.stdStatus().name(),
+                            e.rawCode(),
+                            e.description(),
+                            e.location(),
+                            e.zip(),
+                            e.signatureObtained(),
+                            e.deliveryPhotoAvailable()))
+                    .toList();
+            return new ChannelTrackingEvent(
+                    DomainEvent.newEventId(),
+                    first.trackingNo(),
+                    clock.instant(),
+                    provider,
+                    n.providerEventId(),
+                    n.providerShipmentId(),
+                    first.carrierCode(),
+                    first.trackingNo(),
+                    points,
+                    inboxId);
+        }
+        if (n.kind() == NotificationKind.VOID_RESULT && n.providerShipmentId() != null) {
+            return new ChannelVoidResultEvent(
+                    DomainEvent.newEventId(),
+                    n.providerShipmentId(),
+                    clock.instant(),
+                    provider,
+                    n.providerEventId(),
+                    n.providerShipmentId(),
+                    n.voidStatus().name(),
+                    null,
+                    inboxId);
+        }
+        if (n.kind() == NotificationKind.COST_ADJUSTMENT && n.providerShipmentId() != null && n.costAdjustment() != null) {
+            return new ChannelCostAdjustedEvent(
+                    DomainEvent.newEventId(),
+                    n.providerShipmentId(),
+                    clock.instant(),
+                    provider,
+                    n.providerEventId(),
+                    n.providerShipmentId(),
+                    null,
+                    n.costAdjustment(),
+                    n.eventType(),
+                    inboxId);
+        }
+        return null;
+    }
+}
