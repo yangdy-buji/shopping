@@ -2,5 +2,5 @@
 @org.springframework.modulith.ApplicationModule(
         id = "user",
         displayName = "用户（含风控与审计）",
-        allowedDependencies = {"config :: api"})
+        allowedDependencies = {"config :: api", "notification :: api"})
 package com.yuanyuan.user;

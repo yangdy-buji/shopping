@@ -2,7 +2,7 @@
 
 主文档在 Claude Docs，`docs/design/` 是快照。
 
-**2026-10-31 已回写**：第一节 1–16 项与第二节 A 的决定已写入 Claude Docs 主文档（总纲 §3、§11；工程与交付规范 §1、§2、§5、§8、§9；系统交互 §1、§5；API 与鉴权规范 §3；非功能与安全基线 §5；买家端前端架构；一期实施计划迭代 0 退出标准），并同步到 `docs/design/` 快照与 `全部文档合并.md`。
+**2026-10-31 已回写**：第一节 1–20 项与第二节 A 的决定已写入 Claude Docs 主文档（总纲 §3、§11；工程与交付规范 §1、§2、§5、§8、§9；系统交互 §1、§5；API 与鉴权规范 §3；非功能与安全基线 §5；买家端前端架构；一期实施计划迭代 0 退出标准），并同步到 `docs/design/` 快照与 `全部文档合并.md`。
 
 ## 一、实现中做出的决定（已回写）
 
@@ -20,11 +20,14 @@
 | 10 | 一期部署先用 Docker | 同一镜像 + compose（migrate / web / worker / 前端 / 网关 / 可观测性）；AWS 就绪后再上 Terraform + ECS | 用户确认；AWS 账号未就绪 | 一期实施计划 迭代 0；工程与交付规范 §5、§9 |
 | 11 | 前端包管理 | npm workspaces（未用 pnpm） | 少一个工具 | 买家端前端架构 |
 | 12 | 买家端组件库 | Tailwind CSS 4 + Radix UI 原语 | 文档“Radix UI 或 React Aria”二选一 | 买家端前端架构 §6 |
-| 13 | CI 平台与 dev 部署 | 代码镜像到 GitHub（yangdy-buji/shopping，私有），CI 用 GitHub Actions；dev 环境部署在本机 Docker（`scripts/deploy-dev-local.sh`，合并后手动执行），deploy-dev 工作流只保留手动触发 | 用户确认；AWS 未就绪 | 一期实施计划 迭代 0 退出标准（“CI/CD 到 ECS dev”）；工程与交付规范 §5、§9 |
+| 13 | CI 平台与 dev 部署 | 代码镜像到 GitHub（yangdy-buji/shopping，私有），CI 用 GitHub Actions；dev 环境部署在本机 Docker，合并到 main 后由本机的 GitHub 自托管 runner 自动执行 `scripts/deploy-dev-local.sh`（`deploy-dev` 工作流）；远程主机部署保留为手动的 `deploy-dev-remote` | 用户确认；AWS 未就绪 | 一期实施计划 迭代 0 退出标准（“CI/CD 到 ECS dev”）；工程与交付规范 §5、§9 |
 | 14 | 事件契约库（A 的结论） | 领域事件放在 shop-events（`com.yuanyuan.events.{发布模块}`），不属于任何 Modulith 模块；只有发布模块能构造（ArchUnit），契约库只依赖 JDK 与 shop-common-core | 用户确认采用方案 1；`EventCycleProbeTest` 证明可消除循环 | 总纲 §11“包与坐标”“事件”；工程与交付规范 §1、§2；系统交互 §5 |
 | 15 | 纯 Java 公共库 shop-common-core | Money、Quantity、错误码、分页、DomainEvent、PiiMasker、SysConfig / FeatureFlags / IdempotencyStore 接口移入 shop-common-core（包名仍为 com.yuanyuan.common）；shop-pricing-core、shop-events 只依赖它；三者用 maven-enforcer 禁止 Spring | 用户确认“计价核心不依赖 Spring” | 总纲 §11；工程与交付规范 §1、§2 |
 | 16 | 税务与消息渠道模块 | 新增 channel-tax（Stripe Tax，只被 trade 调用）与 channel-messaging（SES、Twilio，只被 notification、report 与 web-hook 调用）；channel-open 仍为客服工具 | 设计已有依据：系统交互 §1 列出 channel 的 tax、cstool、messaging 子包，总纲 §3 调用矩阵有“交易 → 渠道（税务）”“notification、report → 渠道（邮件短信）”；与成熟平台把税务引擎（Avalara、TaxJar、Stripe Tax）和消息供应商各自做成独立适配层的做法一致 | 总纲 §3；工程与交付规范 §1；系统交互 §1 |
 | 17 | 调用矩阵强制 | 各模块 `@ApplicationModule(allowedDependencies = {"x :: api", …})` 按总纲 §3 矩阵配置（所有模块可只读调用 config）；platform-config 由 ArchUnit 禁止依赖其他模块 | A 确定后补齐 | 总纲 §3 |
+| 18 | C1 用户 ↔ 通知同步循环 | 依赖倒置：notification.api 定义 `RecipientResolver`，由用户模块实现；通知模块不调用用户。矩阵新增“用户 → 通知”，notification 行去掉“用户” | 用户确认方案 1 | 总纲 §3 矩阵；通知与统计 §2 |
+| 19 | C2 客服 → 渠道（客服工具） | 矩阵客服行补“渠道（客服工具）”；channel-open 只被 cs 与 web-hook 调用 | 用户确认 | 总纲 §3 矩阵 |
+| 20 | C3 渠道表归属 | 每个渠道模块各建 `{渠道}_webhook_inbox`、`{渠道}_outbound_call_log`，只由本渠道模块读写；收件、验签、去重的公共逻辑放 shop-common | 用户确认 | 系统交互 §2 |
 
 ## 二、需要确认的设计冲突
 
@@ -35,14 +38,9 @@
 
 ### B. 其他待确认
 
-- **C1 用户 ↔ 通知 同步循环（阻塞迭代 1 的登录验证码）**：通知与统计分页规定验证码、账户安全提醒“由用户模块同步调用 NotificationSendApi.sendNow”，而总纲 §3 矩阵是“notification → 用户（只读，收件人信息）”。两个方向都是同步调用，事件契约库解决不了；矩阵也没有列出 user → notification，现在的 allowedDependencies 会拒绝它。两个方案都要改矩阵：
-  - 方案 1（推荐）依赖倒置：notification.api 定义 `RecipientResolver` 接口，由用户模块实现；通知只调用自己的接口。模块边只剩 user → notification（sendNow + 实现接口），个人信息只存在用户模块，隐私删除不用多处处理。
-  - 方案 2 收件人快照：notification 订阅用户资料变更事件，本地存一份加密的收件人信息，不再调用 user。代价是邮箱多存一份，要加密、同步，并纳入隐私删除（PrivacyRequestCreated DELETE）。
-- **C2 客服 → 渠道（客服工具）**：总纲 §3 矩阵的“客服”行没有列出渠道，但客服模块负责“外部客服工具（Gorgias / Zendesk）绑定”，出站调用需要 channel-open。建议矩阵补“客服 → 渠道（客服工具）”。确认前 cs 的 allowedDependencies 不含 channel-open。
-- **C3 webhook_inbox 与 outbound_call_log 的归属**：系统交互 §2 把这两张表归“渠道模块”，一期渠道拆成 5 个 Maven 模块后需要定归属。建议每个渠道模块各自建表（如 `payment_webhook_inbox`），共用的收件与验签逻辑放 shop-common；迭代 2 接 Stripe webhook 前确定。
+- C1、C2、C3 已由用户确认并回写，见第一节第 18–20 项。
 - 雪花 id 的 worker id 分配：当前用 MyBatis-Plus 默认生成器（按 MAC / 进程推导，多容器有小概率冲突），迭代 1 建业务表前改为数据库租约分配。
 - 新代码覆盖率门禁（≥ 70%）：已生成 JaCoCo 报告，按 diff 判定的门禁待 CI 平台确定后接入。
-- ArchUnit 渠道规则：channel-payment、channel-logistics、channel-tax、channel-messaging 已限定调用方；channel-open 待 C2 确认后补。
 - PII 第二层（链路属性白名单）未做：OTel Java Agent 会采集带查询参数的 URL 等属性；AWS 阶段在 ADOT Collector 配置白名单，Docker 阶段需在 agent 或 collector 上加属性过滤，迭代 1 有带个人信息的接口前完成。
 - 测试数据构造器（common 的 Builder，工程与交付规范 §6）未做：已配置 shop-common test-jar，迭代 1 随第一批领域对象补充。
 - staging 环境未建（一期实施计划允许迭代 1 补齐）。

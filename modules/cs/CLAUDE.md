@@ -14,7 +14,7 @@
 （暂无）
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、trade、fulfillment、user、product、promotion。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、trade、fulfillment、user、product、promotion、channel-open（外部客服工具，设计变更 C2）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 登记在 `db/table-owners.yml`（module: cs）。

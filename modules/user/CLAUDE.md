@@ -14,7 +14,7 @@
 （暂无）
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、notification（sendNow 发验证码与账户安全提醒；实现 notification 的 `RecipientResolver`）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 登记在 `db/table-owners.yml`（module: user）。

@@ -56,6 +56,7 @@ final class ArchitectureRules {
                 channelOnlyFrom(root, "logistics", "fulfillment"),
                 channelOnlyFrom(root, "tax", "trade"),
                 channelOnlyFrom(root, "messaging", "notification", "report"),
+                channelOnlyFrom(root, "open", "cs"),
                 noClasses()
                         .that()
                         .resideInAPackage(root + ".config..")
@@ -114,8 +115,7 @@ final class ArchitectureRules {
     }
 
     /**
-     * channel 模块只被对应领域模块与 web-hook 调用（总纲 §3 调用矩阵）。channel-open（客服工具）在矩阵中没有领域调用方，
-     * 待设计确认 cs → 渠道（客服工具）后补充。
+     * channel 模块只被对应领域模块与 web-hook 调用（总纲 §3 调用矩阵；cs → channel-open 见设计变更 C2）。
      */
     private static ArchRule channelOnlyFrom(String root, String channel, String... domains) {
         List<String> allowed = new ArrayList<>(List.of(root + ".channel." + channel + "..", root + ".web.hook.."));

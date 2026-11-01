@@ -2,5 +2,5 @@
 @org.springframework.modulith.ApplicationModule(
         id = "notification",
         displayName = "通知",
-        allowedDependencies = {"config :: api", "user :: api", "merchant :: api", "channel-messaging :: api"})
+        allowedDependencies = {"config :: api", "merchant :: api", "channel-messaging :: api"})
 package com.yuanyuan.notification;

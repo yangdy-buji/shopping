@@ -8,6 +8,7 @@
             "fulfillment :: api",
             "user :: api",
             "product :: api",
-            "promotion :: api"
+            "promotion :: api",
+            "channel-open :: api"
         })
 package com.yuanyuan.cs;
