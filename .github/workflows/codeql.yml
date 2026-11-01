@@ -9,6 +9,7 @@ on:
     - cron: '23 6 * * 1'
 
 permissions:
+  actions: read # analyze 需要读取所在工作流运行信息
   contents: read
   security-events: write
 
