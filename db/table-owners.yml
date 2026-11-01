@@ -27,6 +27,7 @@ user:
   - admin_role
   - admin_account_role
   - operation_log
+  - open_api_key
 merchant:
   - seller
   - shop
@@ -77,3 +78,5 @@ product:
   - offer
   - brand_authorization
   - product_request_log
+  - listing_submission
+  - listing_submission_offer

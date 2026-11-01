@@ -1,0 +1,96 @@
+package com.yuanyuan.product.domain.listing;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** 发品协议读取的类目、属性模板、品牌与产品库映射（只读快照，由 catalog 子域经端口提供）。 */
+public final class ListingCatalog {
+
+    private ListingCatalog() {}
+
+    /** 一期不售：restricted_type 为这些值的类目拒绝发品（PHASE1_CATEGORY_NOT_ALLOWED）。 */
+    public static final Set<String> PHASE1_RESTRICTED = Set.of("AGE", "FOOD", "PERISHABLE");
+
+    /**
+     * 类目及其属性模板。
+     *
+     * @param path 名称路径，如 Electronics &gt; Computer Accessories &gt; Keyboards
+     * @param restrictedType AGE / FOOD / PERISHABLE，无限制为空
+     * @param complianceFlags 类目合规必填：PROP65、HAZMAT、CHILDREN、BATTERIES
+     * @param netContentRequired 是否要求 netContent（单位价格类目）
+     * @param attributes 类目模板（仅叶子类目有），按 sort 排序
+     */
+    public record Category(
+            long id,
+            String name,
+            String path,
+            boolean leaf,
+            boolean enabled,
+            String restrictedType,
+            Set<String> complianceFlags,
+            boolean netContentRequired,
+            List<Attribute> attributes) {
+
+        public Category {
+            complianceFlags = complianceFlags == null ? Set.of() : Set.copyOf(complianceFlags);
+            attributes = attributes == null ? List.of() : List.copyOf(attributes);
+        }
+
+        public List<Attribute> variantAttributes() {
+            return attributes.stream().filter(Attribute::isVariant).toList();
+        }
+
+        public List<Attribute> nonVariantAttributes() {
+            return attributes.stream().filter(a -> !a.isVariant()).toList();
+        }
+
+        public java.util.Optional<Attribute> attribute(String code) {
+            return attributes.stream().filter(a -> a.code().equals(code)).findFirst();
+        }
+    }
+
+    /**
+     * 类目模板中的属性。
+     *
+     * @param code 稳定编码（attribute.code），文档中引用
+     * @param type KEY / VARIANT / NORMAL
+     * @param inputType SINGLE / MULTI / TEXT / NUMBER
+     * @param unit 数值属性的单位（如 BTU、GB），无单位为空
+     * @param allowedValues SINGLE / MULTI 的可选值
+     */
+    public record Attribute(
+            String code,
+            String name,
+            String type,
+            String inputType,
+            String unit,
+            boolean required,
+            List<String> allowedValues) {
+
+        public Attribute {
+            allowedValues = allowedValues == null ? List.of() : List.copyOf(allowedValues);
+        }
+
+        public boolean isVariant() {
+            return "VARIANT".equals(type);
+        }
+
+        public boolean isEnum() {
+            return "SINGLE".equals(inputType) || "MULTI".equals(inputType);
+        }
+    }
+
+    public record Brand(long id, String name) {}
+
+    /** GTIN 在产品库中的映射；variantAttrs 为属性编码 → 值。 */
+    public record GtinMapping(long productId, long familyId, Long brandId, Map<String, String> variantAttrs) {
+
+        public GtinMapping {
+            variantAttrs = variantAttrs == null ? Map.of() : Map.copyOf(variantAttrs);
+        }
+    }
+
+    /** 商家已有的 offer（按 sellerSku）。 */
+    public record SkuOwner(long offerId, Long productId, Long familyId) {}
+}

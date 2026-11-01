@@ -1,0 +1,69 @@
+import { useQuery } from "@tanstack/react-query";
+import { Button, Card, Form, Input, Select, Space, Table, Tag } from "antd";
+import { useState } from "react";
+import { Link } from "react-router";
+import { adminApi, type ListingSubmission, type SubmissionFilter } from "../../api";
+import { CLIENT, STATUS, StatusTag } from "./listing";
+
+/** 发品 / 提交记录：全部发品协议提交（开放接口、MCP、站内助手、导入），按单号、款编号、状态、来源筛选。 */
+export function SubmissionsPage() {
+  const [page, setPage] = useState(1);
+  const [filter, setFilter] = useState<SubmissionFilter>({});
+  const list = useQuery({
+    queryKey: ["listing-submissions", page, filter],
+    queryFn: () => adminApi.listingSubmissions(page, 20, filter),
+  });
+  return (
+    <Card title="发品提交记录">
+      <Form
+        layout="inline"
+        style={{ marginBottom: 16 }}
+        onFinish={(v: SubmissionFilter) => {
+          setPage(1);
+          setFilter(v);
+        }}
+      >
+        <Form.Item name="submissionNo" label="提交单号">
+          <Input allowClear placeholder="LS…" />
+        </Form.Item>
+        <Form.Item name="externalRef" label="款编号">
+          <Input allowClear placeholder="externalRef" />
+        </Form.Item>
+        <Form.Item name="status" label="状态">
+          <Select allowClear style={{ width: 160 }} options={Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label }))} />
+        </Form.Item>
+        <Form.Item name="clientType" label="来源">
+          <Select allowClear style={{ width: 140 }} options={Object.entries(CLIENT).map(([value, label]) => ({ value, label }))} />
+        </Form.Item>
+        <Form.Item>
+          <Button type="primary" htmlType="submit">查询</Button>
+        </Form.Item>
+      </Form>
+      <Table<ListingSubmission>
+        rowKey="submissionNo"
+        loading={list.isPending}
+        dataSource={list.data?.items}
+        pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
+        columns={[
+          { title: "提交单号", dataIndex: "submissionNo", render: (no: string) => <Link to={`/listing/submissions/${no}`}>{no}</Link> },
+          { title: "款编号", render: (_, s) => `${s.externalRef} · 第 ${s.revision} 版` },
+          { title: "类目", dataIndex: "categoryId" },
+          { title: "来源", dataIndex: "clientType", render: (c: string) => CLIENT[c] ?? c },
+          { title: "状态", dataIndex: "status", render: (s: string) => <StatusTag status={s} /> },
+          {
+            title: "问题",
+            render: (_, s) => (
+              <Space size={4}>
+                {s.errorCount ? <Tag color="red">{s.errorCount} 个错误</Tag> : null}
+                {s.warningCount ? <Tag color="gold">{s.warningCount} 个提示</Tag> : null}
+                {!s.errorCount && !s.warningCount ? "无" : null}
+              </Space>
+            ),
+          },
+          { title: "商品", render: (_, s) => `${s.offers?.length ?? 0} 个 offer` },
+          { title: "提交时间", dataIndex: "createdAt", render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "") },
+        ]}
+      />
+    </Card>
+  );
+}

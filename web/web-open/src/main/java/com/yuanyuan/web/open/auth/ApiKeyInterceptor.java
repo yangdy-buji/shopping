@@ -1,0 +1,96 @@
+package com.yuanyuan.web.open.auth;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.user.api.OpenApiKeyApi;
+import com.yuanyuan.user.api.OpenApiKeyApi.ApiKeyPrincipal;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerInterceptor;
+
+/**
+ * /open/** 鉴权（API 与鉴权规范 §9）：默认拒绝；{@link OpenAccess#public_()} 放行；其余要求
+ * {@code Authorization: Bearer <key>}，经 open-auth 校验后按 scope 授权并按 Key 限流。
+ * 调用日志只记 Key 前缀、接口与结果，不记明文 Key 与请求体。
+ */
+public class ApiKeyInterceptor implements HandlerInterceptor {
+
+    public static final String PRINCIPAL_ATTR = "shop.open.principal";
+    private static final Logger log = LoggerFactory.getLogger(ApiKeyInterceptor.class);
+
+    private final OpenApiKeyApi keys;
+    private final OpenRateLimiter limiter;
+
+    public ApiKeyInterceptor(OpenApiKeyApi keys, OpenRateLimiter limiter) {
+        this.keys = keys;
+        this.limiter = limiter;
+    }
+
+    public static ApiKeyPrincipal principal(HttpServletRequest request) {
+        Object p = request.getAttribute(PRINCIPAL_ATTR);
+        if (p instanceof ApiKeyPrincipal a) {
+            return a;
+        }
+        throw new BizException(OpenError.OPEN_UNAUTHENTICATED);
+    }
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        if (!(handler instanceof HandlerMethod hm)) {
+            return true;
+        }
+        OpenAccess access = AnnotatedElementUtils.findMergedAnnotation(hm.getMethod(), OpenAccess.class);
+        if (access == null) {
+            access = AnnotatedElementUtils.findMergedAnnotation(hm.getBeanType(), OpenAccess.class);
+        }
+        if (access == null) {
+            log.warn("open endpoint without access declaration denied: {}", hm.getShortLogMessage());
+            throw new BizException(OpenError.OPEN_ENDPOINT_NOT_DECLARED);
+        }
+        if (access.public_()) {
+            return true;
+        }
+        String header = request.getHeader("Authorization");
+        String presented = header != null && header.regionMatches(true, 0, "Bearer ", 0, 7)
+                ? header.substring(7).trim()
+                : null;
+        Optional<ApiKeyPrincipal> principal = presented == null ? Optional.empty() : keys.authenticate(presented);
+        if (principal.isEmpty()) {
+            throw new BizException(OpenError.OPEN_UNAUTHENTICATED);
+        }
+        ApiKeyPrincipal p = principal.get();
+        request.setAttribute(PRINCIPAL_ATTR, p);
+        if (access.scopes().length > 0) {
+            boolean allowed = false;
+            for (String s : access.scopes()) {
+                allowed |= p.scopes().contains(s);
+            }
+            if (!allowed) {
+                throw new BizException(
+                        OpenError.OPEN_SCOPE_MISSING,
+                        OpenError.OPEN_SCOPE_MISSING.defaultMessage(),
+                        java.util.Map.of("requiredScopes", java.util.List.of(access.scopes())));
+            }
+        }
+        limiter.perKey(p.prefix());
+        return true;
+    }
+
+    @Override
+    public void afterCompletion(
+            HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
+        if (request.getAttribute(PRINCIPAL_ATTR) instanceof ApiKeyPrincipal p) {
+            log.info(
+                    "open call key={} seller={} {} {} -> {}",
+                    p.prefix(),
+                    p.sellerId(),
+                    request.getMethod(),
+                    request.getRequestURI(),
+                    response.getStatus());
+        }
+    }
+}

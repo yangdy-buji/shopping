@@ -20,7 +20,11 @@ public enum UserError implements ErrorCode {
     USER_ADDRESS_LIMIT(ErrorCategory.BUSINESS_RULE, "You can save up to 20 addresses."),
     USER_ADMIN_EMAIL_TAKEN(ErrorCategory.CONFLICT, "An account with this email already exists."),
     USER_ROLE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Role not found."),
-    USER_ADMIN_NOT_FOUND(ErrorCategory.NOT_FOUND, "Account not found.");
+    USER_ADMIN_NOT_FOUND(ErrorCategory.NOT_FOUND, "Account not found."),
+    USER_API_KEY_NOT_FOUND(ErrorCategory.NOT_FOUND, "API key not found."),
+    USER_API_KEY_INVALID(
+            ErrorCategory.INVALID_ARGUMENT, "Choose a name, at least one known scope and a future expiry date."),
+    USER_API_KEY_NOT_ACTIVE(ErrorCategory.CONFLICT, "Only active API keys can be rotated.");
 
     private final ErrorCategory category;
     private final String message;

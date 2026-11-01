@@ -56,6 +56,11 @@
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>
+    <!-- 发品协议 listing-md/v1 头部解析（需要节点行号，用 SnakeYAML 的 compose） -->
+    <dependency>
+      <groupId>org.yaml</groupId>
+      <artifactId>snakeyaml</artifactId>
+    </dependency>
   </dependencies>
 
   <build>
