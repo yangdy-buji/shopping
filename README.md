@@ -13,10 +13,12 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `common/` | shop-common：Money、Quantity、BizException 与错误码、分页、DomainEvent、PII 掩码、幂等、配置与开关接口 |
+| `common-core/` | shop-common-core：Money、Quantity、BizException 与错误码、分页、DomainEvent、PII 掩码、配置与幂等接口（纯 Java，无 Spring） |
+| `common/` | shop-common：依赖 Spring 的公共组件（事件消费去重、Redis 幂等、日志掩码、任务心跳、统一错误体） |
+| `events/` | shop-events：领域事件契约库，`com.yuanyuan.events.{发布模块}`（纯 Java，只有发布模块能构造事件） |
 | `pricing-core/` | shop-pricing-core：计价、分摊、退款计算（纯函数，迭代 2） |
 | `modules/` | 领域与支撑模块（user、product、trade……、platform-config） |
-| `channel/` | 外部渠道适配（Stripe / PayPal、EasyPost、客服工具等） |
+| `channel/` | 外部渠道适配：channel-payment（Stripe、PayPal）、channel-logistics（EasyPost）、channel-tax（Stripe Tax）、channel-messaging（SES、Twilio）、channel-open（客服工具） |
 | `web/` | 接口模块：web-buyer、web-admin、web-open、web-hook |
 | `app/` | shop-app：组装全部模块的可部署应用（web / worker / migrate 三种角色） |
 | `db/migration/` | Flyway 脚本，命名 `V{yyyyMMddHHmm}__{owner}__{desc}.sql`；表归属登记在 `db/table-owners.yml` |

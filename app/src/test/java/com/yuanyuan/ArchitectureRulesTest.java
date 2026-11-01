@@ -34,6 +34,21 @@ class ArchitectureRulesTest {
                 .anyMatch(d -> d.startsWith("channel 模块只被"))
                 .anyMatch(d -> d.startsWith("channel-payment 只被 payment"))
                 .anyMatch(d -> d.startsWith("payment 不得调用 trade"))
-                .anyMatch(d -> d.startsWith("金额用 Money"));
+                .anyMatch(d -> d.startsWith("金额用 Money"))
+                .anyMatch(d -> d.startsWith("channel-tax 只被 trade"))
+                .anyMatch(d -> d.startsWith("事件只能由所属的发布模块构造"))
+                .anyMatch(d -> d.startsWith("事件契约库只依赖"));
+    }
+
+    @Test
+    void eventOwnershipRuleFlagsOnlyForeignCreators() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        ArchRule rule = ArchitectureRules.forRoot("fixture.arch").stream()
+                .filter(r -> r.getDescription().startsWith("事件只能由所属的发布模块构造"))
+                .findFirst()
+                .orElseThrow();
+        String report = rule.evaluate(fixture).getFailureReport().toString();
+        assertThat(report).contains("OrderPaidMailer").doesNotContain("OrderPaidPublisher");
+        assertThat(rule.evaluate(fixture).getFailureReport().getDetails()).hasSize(2);
     }
 }

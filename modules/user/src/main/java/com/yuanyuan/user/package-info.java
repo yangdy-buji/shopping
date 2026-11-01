@@ -1,3 +1,6 @@
 /** 用户（含风控与审计）。设计分页：01-用户、商家与权限。 */
-@org.springframework.modulith.ApplicationModule(id = "user", displayName = "用户（含风控与审计）")
+@org.springframework.modulith.ApplicationModule(
+        id = "user",
+        displayName = "用户（含风控与审计）",
+        allowedDependencies = {"config :: api"})
 package com.yuanyuan.user;

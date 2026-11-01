@@ -18,7 +18,9 @@
   <name>yuanyuan-parent</name>
 
   <modules>
+    <module>common-core</module>
     <module>common</module>
+    <module>events</module>
     <module>pricing-core</module>
     <module>modules/platform-config</module>
     <module>modules/user</module>
@@ -39,6 +41,8 @@
     <module>channel/channel-payment</module>
     <module>channel/channel-logistics</module>
     <module>channel/channel-open</module>
+    <module>channel/channel-tax</module>
+    <module>channel/channel-messaging</module>
     <module>web/web-buyer</module>
     <module>web/web-admin</module>
     <module>web/web-open</module>
@@ -99,9 +103,11 @@
         <version>${logstash-logback.version}</version>
       </dependency>
       <!-- 内部模块 -->
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common-core</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version><type>test-jar</type><scope>test</scope></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-pricing-core</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-events</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>platform-config</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>user</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>merchant</artifactId><version>${project.version}</version></dependency>
@@ -121,6 +127,8 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-payment</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-logistics</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-open</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-tax</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-messaging</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-buyer</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-admin</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-open</artifactId><version>${project.version}</version></dependency>

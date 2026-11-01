@@ -20,6 +20,10 @@
     </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-events</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
       <artifactId>platform-config</artifactId>
     </dependency>
     <dependency>
@@ -93,6 +97,14 @@
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-open</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>channel-tax</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>channel-messaging</artifactId>
     </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>

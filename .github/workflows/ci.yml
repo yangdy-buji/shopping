@@ -31,6 +31,8 @@ jobs:
               - 'pom.xml'
               - '.mvn/**'
               - 'common/**'
+              - 'common-core/**'
+              - 'events/**'
               - 'pricing-core/**'
               - 'modules/**'
               - 'channel/**'

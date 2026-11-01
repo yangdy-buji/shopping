@@ -11,9 +11,14 @@
   </parent>
   <artifactId>shop-common</artifactId>
   <name>shop-common</name>
-  <description>公共库：Money、Quantity、BizException 与错误码、分页、领域事件、PII 掩码、幂等、配置与开关接口</description>
+  <description>公共库（依赖 Spring 的部分）：事件消费去重、Redis 幂等、日志 PII 掩码、任务心跳、统一错误体；纯值对象见 shop-common-core</description>
 
   <dependencies>
+    <!-- 纯 Java 值对象（Money、错误码、DomainEvent 等）在 shop-common-core，经本模块传递给各业务模块 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-common-core</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.modulith</groupId>
       <artifactId>spring-modulith-api</artifactId>

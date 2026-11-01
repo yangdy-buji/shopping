@@ -4,8 +4,17 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import com.tngtech.archunit.core.domain.AccessTarget;
+import com.tngtech.archunit.core.domain.JavaAccess;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * ArchUnit 补充规则（工程与交付规范 §2；总纲 §3“明确禁止”）。规则按根包参数化，便于用 fixture 做反例测试。
@@ -45,6 +54,30 @@ final class ArchitectureRules {
                         .as("任何领域模块不得调用接口模块"),
                 channelOnlyFrom(root, "payment", "payment"),
                 channelOnlyFrom(root, "logistics", "fulfillment"),
+                channelOnlyFrom(root, "tax", "trade"),
+                channelOnlyFrom(root, "messaging", "notification", "report"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + ".config..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAnyPackage(otherModulePackages(root, "config"))
+                        .allowEmptyShould(true)
+                        .as("platform-config 是最底层模块，不依赖其他模块"),
+                classes()
+                        .that()
+                        .resideInAPackage(root + ".events..")
+                        .should()
+                        .onlyDependOnClassesThat()
+                        .resideInAnyPackage("java..", root + ".common..", root + ".events..")
+                        .allowEmptyShould(true)
+                        .as("事件契约库只依赖 JDK 与 shop-common-core，不依赖任何模块"),
+                classes()
+                        .that()
+                        .resideInAPackage(root + ".events.*..")
+                        .should(beCreatedOnlyByPublisher(root))
+                        .allowEmptyShould(true)
+                        .as("事件只能由所属的发布模块构造（events.{模块} ← com.yuanyuan.{模块}）"),
                 forbid(root, "payment", "trade"),
                 forbid(root, "fulfillment", "aftersale"),
                 forbid(root, "promotion", "inventory"),
@@ -80,17 +113,82 @@ final class ArchitectureRules {
                         .as("持久化（MyBatis Mapper）只放在模块的 infrastructure 包"));
     }
 
-    /** channel 模块只被对应领域模块与 web-hook 调用（channel-open 等其余渠道的对应关系待渠道清单确定后补充）。 */
-    private static ArchRule channelOnlyFrom(String root, String channel, String domain) {
+    /**
+     * channel 模块只被对应领域模块与 web-hook 调用（总纲 §3 调用矩阵）。channel-open（客服工具）在矩阵中没有领域调用方，
+     * 待设计确认 cs → 渠道（客服工具）后补充。
+     */
+    private static ArchRule channelOnlyFrom(String root, String channel, String... domains) {
+        List<String> allowed = new ArrayList<>(List.of(root + ".channel." + channel + "..", root + ".web.hook.."));
+        for (String d : domains) {
+            allowed.add(root + "." + d + "..");
+        }
         return classes()
                 .that()
                 .resideInAPackage(root + ".channel." + channel + "..")
                 .should()
                 .onlyHaveDependentClassesThat()
-                .resideInAnyPackage(
-                        root + ".channel." + channel + "..", root + "." + domain + "..", root + ".web.hook..")
+                .resideInAnyPackage(allowed.toArray(String[]::new))
                 .allowEmptyShould(true)
-                .as("channel-" + channel + " 只被 " + domain + " 与 web-hook 调用");
+                .as("channel-" + channel + " 只被 " + String.join("、", domains) + " 与 web-hook 调用");
+    }
+
+    private static final List<String> MODULE_PACKAGES = List.of(
+            "config",
+            "user",
+            "merchant",
+            "product",
+            "inventory",
+            "search",
+            "listing",
+            "trade",
+            "promotion",
+            "payment",
+            "aftersale",
+            "fulfillment",
+            "cs",
+            "settlement",
+            "notification",
+            "report",
+            "channel",
+            "web");
+
+    private static String[] otherModulePackages(String root, String self) {
+        return MODULE_PACKAGES.stream()
+                .filter(m -> !m.equals(self))
+                .map(m -> root + "." + m + "..")
+                .toArray(String[]::new);
+    }
+
+    /** events.{x} 中的类只能由 {root}.{x} 包（或契约库自身）调用构造器与静态工厂。 */
+    private static ArchCondition<JavaClass> beCreatedOnlyByPublisher(String root) {
+        String eventsPrefix = root + ".events.";
+        return new ArchCondition<>("be created only by their publisher module") {
+            @Override
+            public void check(JavaClass event, ConditionEvents events) {
+                String publisher = root + "." + event.getPackageName().substring(eventsPrefix.length());
+                Stream<JavaAccess<?>> creations = Stream.concat(
+                        event.getConstructorCallsToSelf().stream(),
+                        event.getMethodCallsToSelf().stream()
+                                .filter(call -> call.getTarget()
+                                        .resolveMember()
+                                        .map(m -> m.getModifiers().contains(JavaModifier.STATIC))
+                                        .orElse(false)));
+                creations.forEach(access -> {
+                    String origin = access.getOriginOwner().getPackageName();
+                    boolean ok = origin.equals(publisher)
+                            || origin.startsWith(publisher + ".")
+                            || origin.startsWith(root + ".events");
+                    if (!ok) {
+                        AccessTarget target = access.getTarget();
+                        events.add(SimpleConditionEvent.violated(
+                                access,
+                                access.getOriginOwner().getName() + " creates "
+                                        + target.getOwner().getName() + " owned by " + publisher + " "
+                                        + access.getSourceCodeLocation()));
+                    }
+                });
+            }
+        };
     }
 
     private static ArchRule forbid(String root, String from, String to) {

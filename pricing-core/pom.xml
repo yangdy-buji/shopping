@@ -15,9 +15,39 @@
   <!-- 迭代 2 实现；迭代 0 只建模块。禁止引入 Spring 依赖（ArchUnit 守护）。 -->
   <dependencies>
     <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-common-core</artifactId>
+    </dependency>
+    <dependency>
       <groupId>com.tngtech.archunit</groupId>
       <artifactId>archunit-junit5</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>
+  <build>
+    <plugins>
+      <!-- 纯 Java 库：编译与运行期禁止依赖 Spring（含传递依赖）；测试范围不限 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>no-spring</id>
+            <goals><goal>enforce</goal></goals>
+            <configuration>
+              <rules>
+                <bannedDependencies>
+                  <excludes>
+                    <exclude>org.springframework*:*:*:*:compile</exclude>
+                    <exclude>org.springframework*:*:*:*:runtime</exclude>
+                    <exclude>org.springframework*:*:*:*:provided</exclude>
+                  </excludes>
+                </bannedDependencies>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

@@ -10,9 +10,9 @@
 - `local`：本地开发叠加，启动时迁移、可读日志、开启 Swagger UI
 
 ## 架构测试（在这里跑，因为只有这里的 classpath 有全部模块）
-- `ModularityTest`：Modulith verify + 反例 fixture
+- `ModularityTest`：Modulith verify（含按总纲 §3 调用矩阵配置的 `allowedDependencies`）+ 反例 fixture
 - `ArchitectureRulesTest`：ArchUnit 规则 + 反例 fixture
-- `EventCycleProbeTest`：记录反向事件订阅与循环检测的冲突（待设计确认）
+- `EventCycleProbeTest`：证明事件放在发布模块内会形成循环、放在契约库 shop-events 则不会（设计变更 A）
 - `AppIntegrationTest`：Testcontainers 集成测试、OpenAPI 与提交版本一致
 
 ## 规则

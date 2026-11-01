@@ -7,7 +7,7 @@
 
 ## 包结构
 - `com.yuanyuan.config.api`：对外接口（interface）、DTO（record，命令以 Command 结尾，查询结果以 View 结尾）——其他模块唯一可依赖的包（`@NamedInterface("api")`）
-- `com.yuanyuan.config.api.event`：本模块发布的领域事件（实现 `DomainEvent` 的 record，`@NamedInterface("event")`）
+- 领域事件：不放在本模块，放在事件契约库 shop-events 的 `com.yuanyuan.events.config` 包（实现 `DomainEvent` 的 record；只有本模块能构造，设计变更 A）
 - `com.yuanyuan.config.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api

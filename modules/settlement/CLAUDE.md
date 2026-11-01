@@ -7,14 +7,14 @@
 
 ## 包结构
 - `com.yuanyuan.settlement.api`：对外接口（interface）、DTO（record，命令以 Command 结尾，查询结果以 View 结尾）——其他模块唯一可依赖的包（`@NamedInterface("api")`）
-- `com.yuanyuan.settlement.api.event`：本模块发布的领域事件（实现 `DomainEvent` 的 record，`@NamedInterface("event")`）
+- 领域事件：不放在本模块，放在事件契约库 shop-events 的 `com.yuanyuan.events.settlement` 包（实现 `DomainEvent` 的 record；只有本模块能构造，设计变更 A）
 - `com.yuanyuan.settlement.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
 （暂无）
 
 ## 依赖的模块
-按总纲 §3“模块间 api 调用矩阵”，只能同步调用矩阵中列出的模块的 api 包。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、payment。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 登记在 `db/table-owners.yml`（module: settlement）。

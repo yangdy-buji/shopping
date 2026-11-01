@@ -18,5 +18,9 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-common</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-events</artifactId>
+    </dependency>
   </dependencies>
 </project>

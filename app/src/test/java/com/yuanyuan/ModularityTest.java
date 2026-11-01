@@ -40,6 +40,8 @@ class ModularityTest {
             "channel-payment",
             "channel-logistics",
             "channel-open",
+            "channel-tax",
+            "channel-messaging",
             "web-buyer",
             "web-admin",
             "web-open",
@@ -72,6 +74,13 @@ class ModularityTest {
     void allowsAccessThroughNamedInterface() {
         ApplicationModules fixture = ApplicationModules.of("fixture.modulith.legal", INCLUDE_ALL);
         assertThatCode(fixture::verify).doesNotThrowAnyException();
+    }
+
+    /** 总纲 §3 调用矩阵用 allowedDependencies 表达：矩阵外的方向即使走对方 api 包也失败。 */
+    @Test
+    void rejectsDependencyOutsideTheCallMatrix() {
+        ApplicationModules fixture = ApplicationModules.of("fixture.modulith.matrix", INCLUDE_ALL);
+        assertThatThrownBy(fixture::verify).hasMessageContaining("gamma").hasMessageContaining("BetaApi");
     }
 
     @Test
