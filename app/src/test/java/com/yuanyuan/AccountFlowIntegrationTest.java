@@ -236,12 +236,18 @@ class AccountFlowIntegrationTest {
         loginBuyer(laptop, email);
         String alert = mail.last("ann.flow@example.test").textBody();
         assertThat(mail.last("ann.flow@example.test").subject()).contains("New sign-in");
-        String revokeUrl = match(alert, "(http\\S+/auth/sessions/revoke\\?token=\\S+)")
-                .replace("http://localhost", "http://localhost:" + port);
+        String token = match(alert, "/account/sessions/revoke\\?token=(\\S+)");
         assertThat(body(phone.get("/api/buyer/v1/auth/sessions"))).hasSize(2);
-        HttpResponse<String> revoked = new Browser().get(revokeUrl);
-        assertThat(revoked.statusCode()).isEqualTo(302);
-        assertThat(revoked.headers().firstValue("Location").orElseThrow()).endsWith("/login?revoked=1");
+        // 邮件链接打开的是买家站确认页；页面 POST 令牌才登出（邮件网关的 GET 预取不会误登出）
+        Browser mailClient = new Browser();
+        HttpResponse<String> revoked =
+                mailClient.post("/api/buyer/v1/auth/sessions/revoke", "{\"token\":\"" + token + "\"}");
+        assertThat(revoked.statusCode()).as(revoked.body()).isEqualTo(200);
+        assertThat(body(revoked).get("revoked").asBoolean()).isTrue();
+        assertThat(body(mailClient.post("/api/buyer/v1/auth/sessions/revoke", "{\"token\":\"" + token + "\"}"))
+                        .get("revoked")
+                        .asBoolean())
+                .isFalse();
         assertThat(laptop.get("/api/buyer/v1/auth/session").statusCode()).isEqualTo(401);
         assertThat(phone.get("/api/buyer/v1/auth/session").statusCode()).isEqualTo(200);
 

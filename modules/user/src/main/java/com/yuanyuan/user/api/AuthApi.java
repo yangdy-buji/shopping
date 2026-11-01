@@ -34,7 +34,7 @@ public interface AuthApi {
 
     void revokeSession(String accountType, long accountId, long authSessionId);
 
-    /** “不是我”邮件链接；令牌一次性。返回是否找到并登出。 */
+    /** “不是我”：邮件链接打开买家站确认页，页面 POST 令牌；令牌一次性。返回是否找到并登出。 */
     boolean revokeByToken(String token);
 
     void revokeAll(String accountType, long accountId);

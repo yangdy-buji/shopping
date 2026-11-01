@@ -36,10 +36,10 @@ import org.springframework.web.bind.annotation.RestController;
 class SocialLoginController {
 
     private static final Logger log = LoggerFactory.getLogger(SocialLoginController.class);
-    private static final String PENDING_ATTR = "shop.oidc.pending";
     private static final String BIND_ATTR = "shop.oidc.bind";
 
     private final OidcClient oidc;
+    private final OidcStateStore states;
     private final OidcConfiguration.OidcProviders providers;
     private final AuthApi auth;
     private final BuyerAuthController login;
@@ -49,6 +49,7 @@ class SocialLoginController {
 
     SocialLoginController(
             OidcClient oidc,
+            OidcStateStore states,
             OidcConfiguration.OidcProviders providers,
             AuthApi auth,
             BuyerAuthController login,
@@ -56,6 +57,7 @@ class SocialLoginController {
             @Value("${shop.legal.terms-version:2026-11-01}") String termsVersion,
             @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion) {
         this.oidc = oidc;
+        this.states = states;
         this.providers = providers;
         this.auth = auth;
         this.login = login;
@@ -89,7 +91,7 @@ class SocialLoginController {
             throws IOException {
         OidcProvider p = enabled(provider);
         OidcClient.Pending pending = oidc.newPending(provider, safeNext(next));
-        http.getSession(true).setAttribute(PENDING_ATTR, pending);
+        states.save(pending);
         res.sendRedirect(oidc.authorizationUrl(p, pending, redirectUri(provider)));
     }
 
@@ -105,16 +107,9 @@ class SocialLoginController {
             HttpServletRequest http,
             HttpServletResponse res)
             throws IOException {
-        HttpSession session = http.getSession(false);
-        OidcClient.Pending pending = session == null ? null : (OidcClient.Pending) session.getAttribute(PENDING_ATTR);
-        if (session != null) {
-            session.removeAttribute(PENDING_ATTR);
-        }
-        if (error != null
-                || pending == null
-                || code == null
-                || !provider.equals(pending.provider())
-                || !pending.state().equals(state)) {
+        // 取出即删：state 只能用一次；过期、重放或伪造的 state 找不到
+        OidcClient.Pending pending = states.take(state);
+        if (error != null || pending == null || code == null || !provider.equals(pending.provider())) {
             res.sendRedirect("/login?social=error");
             return;
         }
@@ -163,7 +158,9 @@ class SocialLoginController {
         String token = session == null ? null : (String) session.getAttribute(BIND_ATTR);
         AuthApi.BuyerLoginResult r =
                 auth.confirmSocialBind(BuyerAuthController.parseId(req.challengeId()), req.code(), token);
-        session.removeAttribute(BIND_ATTR);
+        if (session != null) {
+            session.removeAttribute(BIND_ATTR);
+        }
         login.establish(r, http, res);
         return new BuyerAuthController.BuyerSessionResponse(String.valueOf(r.userId()), r.displayName(), false);
     }

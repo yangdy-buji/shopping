@@ -31,6 +31,21 @@ class CsrfFilterTest {
     }
 
     @Test
+    void issuesTokenEvenWhenRejecting() throws Exception {
+        MockHttpServletResponse res = run("POST", "/api/admin/v1/auth/login", null, null);
+        assertThat(res.getStatus()).isEqualTo(403);
+        assertThat(res.getHeader("Set-Cookie")).startsWith("XSRF-TOKEN=");
+    }
+
+    @Test
+    void oidcCallbackIsProtectedByStateNotCsrf() throws Exception {
+        assertThat(run("POST", "/api/buyer/v1/auth/apple/callback", null, null).getStatus())
+                .isEqualTo(200);
+        assertThat(run("POST", "/api/buyer/v1/auth/social/bind", null, null).getStatus())
+                .isEqualTo(403);
+    }
+
+    @Test
     void ignoresOpenApiAndWebhooks() throws Exception {
         assertThat(run("POST", "/open/listing/v1/x", null, null).getStatus()).isEqualTo(200);
         assertThat(run("POST", "/webhooks/stripe", null, null).getStatus()).isEqualTo(200);

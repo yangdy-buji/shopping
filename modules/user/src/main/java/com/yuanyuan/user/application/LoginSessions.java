@@ -95,7 +95,7 @@ class LoginSessions {
                                 "device",
                                 row.deviceLabel,
                                 "revokeUrl",
-                                buyerBaseUrl + "/api/buyer/v1/auth/sessions/revoke?token=" + revokeToken)));
+                                buyerBaseUrl + "/account/sessions/revoke?token=" + revokeToken)));
             }
         }
         return new LoginRecord(row.id, newDevice);

@@ -15,12 +15,17 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * CSRF 双提交令牌（API 与鉴权规范 §7）：/api/buyer 与 /api/admin 的非安全方法要求请求头 X-XSRF-TOKEN 等于可读 Cookie XSRF-TOKEN。
  * 没有该 Cookie 时在响应中下发（SameSite=Lax、非 HttpOnly，前端 api-client 读取后放进请求头）。
  * /open（API Key）与 /webhooks（渠道签名）不走会话，也不校验 CSRF。
+ * OIDC 回调（/api/buyer/v1/auth/{provider}/callback）不校验：Apple 以跨站 form_post 回调，OAuth 的 state 校验即其 CSRF 防护。
+ * 校验失败时同样下发令牌 Cookie，前端重试一次即可（api-client 自动处理）。
  */
 public class CsrfFilter extends OncePerRequestFilter {
 
     public static final String COOKIE = "XSRF-TOKEN";
     public static final String HEADER = "X-XSRF-TOKEN";
     private static final Set<String> SAFE = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
+
+    private static final java.util.regex.Pattern OIDC_CALLBACK =
+            java.util.regex.Pattern.compile("^/api/buyer/v1/auth/[a-z]+/callback$");
 
     private final boolean secureCookie;
 
@@ -31,7 +36,8 @@ public class CsrfFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String p = request.getRequestURI();
-        return !(p.startsWith("/api/buyer/") || p.startsWith("/api/admin/"));
+        return !(p.startsWith("/api/buyer/") || p.startsWith("/api/admin/"))
+                || OIDC_CALLBACK.matcher(p).matches();
     }
 
     @Override
@@ -41,6 +47,9 @@ public class CsrfFilter extends OncePerRequestFilter {
         if (!SAFE.contains(request.getMethod())) {
             String header = request.getHeader(HEADER);
             if (cookieToken == null || !Hashes.constantTimeEquals(cookieToken, header)) {
+                if (cookieToken == null) {
+                    issue(response);
+                }
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.setContentType("application/json");
                 response.getWriter()
@@ -50,15 +59,19 @@ public class CsrfFilter extends OncePerRequestFilter {
             }
         }
         if (cookieToken == null) {
-            ResponseCookie c = ResponseCookie.from(COOKIE, Hashes.randomToken())
-                    .path("/")
-                    .sameSite("Lax")
-                    .secure(secureCookie)
-                    .httpOnly(false)
-                    .build();
-            response.addHeader("Set-Cookie", c.toString());
+            issue(response);
         }
         chain.doFilter(request, response);
+    }
+
+    private void issue(HttpServletResponse response) {
+        ResponseCookie c = ResponseCookie.from(COOKIE, Hashes.randomToken())
+                .path("/")
+                .sameSite("Lax")
+                .secure(secureCookie)
+                .httpOnly(false)
+                .build();
+        response.addHeader("Set-Cookie", c.toString());
     }
 
     private static String readCookie(HttpServletRequest request) {

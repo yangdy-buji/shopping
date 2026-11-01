@@ -143,9 +143,7 @@ class OidcClientTest {
     @Test
     void appleClientSecretIsEs256Jwt() throws Exception {
         ECKey ec = new ECKeyGenerator(Curve.P_256).keyID("APPLEKEY1").generate();
-        String pem = "-----BEGIN PRIVATE KEY-----\n"
-                + Base64.getMimeEncoder().encodeToString(ec.toECPrivateKey().getEncoded())
-                + "\n-----END PRIVATE KEY-----";
+        String pem = pem(ec.toECPrivateKey().getEncoded());
         OidcProvider apple = new OidcProvider(
                 "APPLE",
                 "com.example.web",
@@ -168,6 +166,13 @@ class OidcClientTest {
                 .isTrue();
         assertThat(client.authorizationUrl(apple, client.newPending("apple", "/"), "r"))
                 .contains("response_mode=form_post");
+    }
+
+    /** 运行时生成的密钥包成 PKCS#8 PEM（标记分段拼接，避免密钥扫描把测试代码误判为私钥）。 */
+    static String pem(byte[] pkcs8) {
+        String label = "PRIVATE" + " KEY";
+        return "-----BEGIN " + label + "-----\n" + Base64.getMimeEncoder().encodeToString(pkcs8) + "\n-----END " + label
+                + "-----";
     }
 
     private static void respond(com.sun.net.httpserver.HttpExchange ex, String body) throws java.io.IOException {

@@ -154,12 +154,18 @@ class BuyerAuthController {
         auth.revokeSession(p.accountType(), p.accountId(), parseId(sessionId));
     }
 
-    @Operation(summary = "新设备提醒邮件中的“不是我”链接：登出该设备后跳转登录页")
-    @GetMapping("/sessions/revoke")
-    void revokeByLink(@org.springframework.web.bind.annotation.RequestParam String token, HttpServletResponse res)
-            throws java.io.IOException {
-        boolean done = auth.revokeByToken(token);
-        res.sendRedirect("/login?revoked=" + (done ? "1" : "0"));
+    record RevokeByTokenRequest(@NotBlank String token) {}
+
+    record RevokeByTokenResponse(boolean revoked) {}
+
+    /**
+     * 新设备提醒邮件中的“不是我”：邮件链接指向买家站确认页（/account/sessions/revoke?token=…），由页面 POST 到这里。
+     * 不用 GET 直接登出：邮件安全网关会预取链接，GET 会误登出买家自己的新设备。令牌一次性。
+     */
+    @Operation(summary = "“不是我”：凭邮件中的一次性令牌登出该设备")
+    @PostMapping("/sessions/revoke")
+    RevokeByTokenResponse revokeByToken(@Valid @RequestBody RevokeByTokenRequest req) {
+        return new RevokeByTokenResponse(auth.revokeByToken(req.token()));
     }
 
     // ---------- 供社交登录回调复用 ----------

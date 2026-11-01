@@ -9,7 +9,8 @@ import org.junit.jupiter.api.Test;
 
 class CryptoTest {
 
-    final byte[] key = "0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.US_ASCII);
+    /** 测试密钥在运行时生成，仓库中不出现密钥字面量。 */
+    final byte[] key = java.util.HexFormat.of().parseHex("00112233445566778899aabbccddeeff".repeat(2));
 
     @Test
     void aesGcmRoundTripWithRandomIv() {

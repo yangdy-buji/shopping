@@ -225,6 +225,37 @@
         }
       }
     },
+    "/api/buyer/v1/auth/sessions/revoke": {
+      "post": {
+        "tags": [
+          "buyer-auth"
+        ],
+        "summary": "“不是我”：凭邮件中的一次性令牌登出该设备",
+        "operationId": "revokeByToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeByTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeByTokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/auth/otp/verify": {
       "post": {
         "tags": [
@@ -455,30 +486,6 @@
         }
       }
     },
-    "/api/buyer/v1/auth/sessions/revoke": {
-      "get": {
-        "tags": [
-          "buyer-auth"
-        ],
-        "summary": "新设备提醒邮件中的“不是我”链接：登出该设备后跳转登录页",
-        "operationId": "revokeByLink",
-        "parameters": [
-          {
-            "name": "token",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/buyer/v1/auth/session": {
       "get": {
         "tags": [
@@ -649,6 +656,26 @@
             "type": "string"
           },
           "newlyRegistered": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RevokeByTokenRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "RevokeByTokenResponse": {
+        "type": "object",
+        "properties": {
+          "revoked": {
             "type": "boolean"
           }
         }

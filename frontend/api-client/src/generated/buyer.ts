@@ -73,6 +73,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/auth/sessions/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** “不是我”：凭邮件中的一次性令牌登出该设备 */
+        post: operations["revokeByToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/auth/otp/verify": {
         parameters: {
             query?: never;
@@ -210,23 +227,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/auth/sessions/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 新设备提醒邮件中的“不是我”链接：登出该设备后跳转登录页 */
-        get: operations["revokeByLink"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/buyer/v1/auth/session": {
         parameters: {
             query?: never;
@@ -317,6 +317,12 @@ export interface components {
             userId?: string;
             displayName?: string;
             newlyRegistered?: boolean;
+        };
+        RevokeByTokenRequest: {
+            token: string;
+        };
+        RevokeByTokenResponse: {
+            revoked?: boolean;
         };
         VerifyOtpRequest: {
             challengeId: string;
@@ -499,6 +505,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["BuyerSessionResponse"];
+                };
+            };
+        };
+    };
+    revokeByToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeByTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RevokeByTokenResponse"];
                 };
             };
         };
@@ -694,26 +724,6 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["SessionItem"][];
                 };
-            };
-        };
-    };
-    revokeByLink: {
-        parameters: {
-            query: {
-                token: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

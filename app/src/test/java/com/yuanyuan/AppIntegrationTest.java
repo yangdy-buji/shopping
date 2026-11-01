@@ -137,9 +137,16 @@ class AppIntegrationTest {
                     .body(String.class));
             ((ObjectNode) actual).remove("servers");
             Path file = Path.of("..", "frontend", "api-client", "openapi", group + ".json");
+            if (Boolean.getBoolean("openapi.write")) {
+                // 生成模式：./mvnw -pl app verify -Dtest=AppIntegrationTest -Dopenapi.write=true（在 Testcontainers 中启动，不连共享库）
+                Files.writeString(file, json.writerWithDefaultPrettyPrinter().writeValueAsString(actual) + "\n");
+                continue;
+            }
             JsonNode committed = json.readTree(Files.readString(file));
             assertThat(actual)
-                    .as("OpenAPI '%s' changed: start the backend and run `npm run api:generate` in frontend/", group)
+                    .as(
+                            "OpenAPI '%s' changed: run ./mvnw -pl app verify -Dtest=AppIntegrationTest -Dopenapi.write=true, then npm run api:types in frontend/",
+                            group)
                     .isEqualTo(committed);
         }
     }
