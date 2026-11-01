@@ -182,7 +182,16 @@ class CheckoutService implements CheckoutApi {
         CheckoutResult previous = store.lastResult(sid);
         CheckoutSnapshot old = s.currentToken() == null ? null : store.snapshot(s.currentToken());
         CheckoutCalculator.Calculation calc = calculator.compute(
-                s, s.input(), PricingMode.CONFIRM, null, reuse(old), previous, List.of(), 0, s.version(), verdictOf(old));
+                s,
+                s.input(),
+                PricingMode.CONFIRM,
+                null,
+                reuse(old),
+                previous,
+                List.of(),
+                0,
+                s.version(),
+                verdictOf(old));
         persist(s, calc, s.version(), s.version());
         return calc.result();
     }
@@ -243,7 +252,16 @@ class CheckoutService implements CheckoutApi {
         }
         CheckoutSnapshot old = s.currentToken() == null ? null : store.snapshot(s.currentToken());
         CheckoutCalculator.Calculation calc = calculator.compute(
-                s, input, PricingMode.CONFIRM, cmd.clientIp(), reuse(old), last, notices, cmd.requestSeq(), next, verdictOf(old));
+                s,
+                input,
+                PricingMode.CONFIRM,
+                cmd.clientIp(),
+                reuse(old),
+                last,
+                notices,
+                cmd.requestSeq(),
+                next,
+                verdictOf(old));
         persist(s, calc, s.version(), next);
         return calc.result();
     }

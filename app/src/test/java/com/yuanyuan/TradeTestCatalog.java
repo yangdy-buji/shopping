@@ -229,6 +229,7 @@ final class TradeTestCatalog {
         volatile boolean multiWarehouse;
         /** 多仓模式下预占时全部分到 NJ（与预演不一致，验证提交时重拆按价格变化处理）。 */
         volatile boolean lockInSecondWarehouse;
+
         final java.util.Set<Long> secondWarehouseOffers = ConcurrentHashMap.newKeySet();
         final List<String> deducted = new CopyOnWriteArrayList<>();
         final List<String> unlocked = new CopyOnWriteArrayList<>();

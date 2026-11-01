@@ -394,8 +394,18 @@
         "tags": [
           "buyer-cart"
         ],
-        "summary": "加入购物车（同 offer 合并数量；超可售量或限购按上限加入并提示）",
+        "summary": "加入购物车（同 offer 合并数量；超可售量或限购按上限加入并提示；Idempotency-Key 防重试重复加量）",
         "operationId": "add",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

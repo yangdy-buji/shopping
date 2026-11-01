@@ -150,7 +150,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 加入购物车（同 offer 合并数量；超可售量或限购按上限加入并提示） */
+        /** 加入购物车（同 offer 合并数量；超可售量或限购按上限加入并提示；Idempotency-Key 防重试重复加量） */
         post: operations["add"];
         delete?: never;
         options?: never;
@@ -1448,7 +1448,9 @@ export interface operations {
     add: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };

@@ -300,10 +300,17 @@ class OrderAdminController {
     @RequirePermission(Permissions.PRODUCT_OFFER)
     LimitIdResponse saveLimit(
             @RequestBody LimitRequest req,
-            @org.springframework.web.bind.annotation.RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "Idempotency-Key", required = false)
+                    String idempotencyKey,
             HttpServletRequest http) {
         SessionPrincipal p = Auth.admin(http);
-        return idempotency.run("admin:" + p.accountId(), "purchase-limit.save", idempotencyKey, req, LimitIdResponse.class, () -> saveLimitNow(req, p));
+        return idempotency.run(
+                "admin:" + p.accountId(),
+                "purchase-limit.save",
+                idempotencyKey,
+                req,
+                LimitIdResponse.class,
+                () -> saveLimitNow(req, p));
     }
 
     private LimitIdResponse saveLimitNow(LimitRequest req, SessionPrincipal p) {

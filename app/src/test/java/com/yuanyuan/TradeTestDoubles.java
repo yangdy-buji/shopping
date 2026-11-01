@@ -35,9 +35,7 @@ public final class TradeTestDoubles {
 
     private TradeTestDoubles() {}
 
-
     // ---------------------------------------------------------------- 履约（运费 / 预计送达）
-
 
     /** 运费：STANDARD $5.99 / EXPEDITED $14.99（每个“卖家 + 配送方 + 配送方式”一次）；blockedStates 中的州不可配送。 */
     public static final class StubFulfillment implements FulfillmentApi {
@@ -72,7 +70,6 @@ public final class TradeTestDoubles {
 
     // ---------------------------------------------------------------- 营销（空实现 + 优惠码桩）
 
-
     public static final class StubPromotion implements PromotionCalcApi {
         public final List<String> locked = new CopyOnWriteArrayList<>();
         /** 设置后对第一行送一件该 offer 的赠品（买赠，赠品原价 $5.00、平台出资），收货地不可配送时 quote 带回缺货。 */
@@ -89,13 +86,34 @@ public final class TradeTestDoubles {
             Long gift = giftOfferId;
             if (gift != null && !r.lines().isEmpty()) {
                 String trigger = r.lines().getFirst().lineKey();
-                boolean available = r.unavailableGiftOfferIds() == null || !r.unavailableGiftOfferIds().contains(gift);
-                giftGroups = List.of(new GiftGroup(9L, "Free gift", 1, 1, false, List.of(trigger),
-                        List.of(new GiftOptionView(gift, "Gift", null, Money.usd("5.00"), com.yuanyuan.common.Quantity.ONE, available, null, true)),
+                boolean available = r.unavailableGiftOfferIds() == null
+                        || !r.unavailableGiftOfferIds().contains(gift);
+                giftGroups = List.of(new GiftGroup(
+                        9L,
+                        "Free gift",
+                        1,
+                        1,
+                        false,
+                        List.of(trigger),
+                        List.of(new GiftOptionView(
+                                gift,
+                                "Gift",
+                                null,
+                                Money.usd("5.00"),
+                                com.yuanyuan.common.Quantity.ONE,
+                                available,
+                                null,
+                                true)),
                         null));
                 if (available) {
-                    giftLines = List.of(new GiftLine("gift:9:" + gift, 9L, gift, com.yuanyuan.common.Quantity.ONE, Money.usd("5.00"),
-                            List.of(trigger), com.yuanyuan.promotion.api.Bearer.PLATFORM));
+                    giftLines = List.of(new GiftLine(
+                            "gift:9:" + gift,
+                            9L,
+                            gift,
+                            com.yuanyuan.common.Quantity.ONE,
+                            Money.usd("5.00"),
+                            List.of(trigger),
+                            com.yuanyuan.promotion.api.Bearer.PLATFORM));
                 }
             }
             return new QuoteResult(
@@ -144,7 +162,6 @@ public final class TradeTestDoubles {
 
     // ---------------------------------------------------------------- 税
 
-
     /** 按州税率（默认 7.25%，含运费）逐行计算；estimated 为 true 时模拟引擎不可用降级；记录 quote 与 commit 调用。 */
     public static final class StubTax implements TaxProvider {
         public volatile BigDecimal rate = new BigDecimal("0.0725");
@@ -192,7 +209,6 @@ public final class TradeTestDoubles {
     }
 
     // ---------------------------------------------------------------- 支付
-
 
     /**
      * 支付替身：确认令牌 tok_success → SUCCEEDED，tok_3ds → 需要 3DS（PROCESSING + CLIENT_SECRET），tok_decline → FAILED。

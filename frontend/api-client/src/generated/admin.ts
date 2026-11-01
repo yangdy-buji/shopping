@@ -516,7 +516,7 @@ export interface paths {
         /** 限购规则列表（商品编辑页按 OFFER 查询） */
         get: operations["limits"];
         put?: never;
-        /** 新建或修改限购规则（写审计） */
+        /** 新建或修改限购规则（写审计；Idempotency-Key 防重试重复建规则） */
         post: operations["saveLimit"];
         delete?: never;
         options?: never;
@@ -4047,7 +4047,9 @@ export interface operations {
     saveLimit: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };

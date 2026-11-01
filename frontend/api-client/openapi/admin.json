@@ -1264,8 +1264,18 @@
         "tags": [
           "admin-trade"
         ],
-        "summary": "新建或修改限购规则（写审计）",
+        "summary": "新建或修改限购规则（写审计；Idempotency-Key 防重试重复建规则）",
         "operationId": "saveLimit",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

@@ -29,7 +29,8 @@ class AdminIdempotency {
             return action.get();
         }
         if (!IdempotencyKey.isValidClientKey(clientKey)) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Idempotency-Key must be 8-64 characters of [A-Za-z0-9_-].");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT, "Idempotency-Key must be 8-64 characters of [A-Za-z0-9_-].");
         }
         IdempotencyKey key = new IdempotencyKey(caller, endpoint, clientKey);
         String fingerprint = Hashes.sha256Hex(json.writeValueAsString(body));

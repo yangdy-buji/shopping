@@ -45,7 +45,12 @@ class CartController {
 
     private final BuyerIdempotency idempotency;
 
-    CartController(CartApi carts, PurchaseLimitApi limits, CartPageAssembler pages, TradeWeb web, BuyerIdempotency idempotency) {
+    CartController(
+            CartApi carts,
+            PurchaseLimitApi limits,
+            CartPageAssembler pages,
+            TradeWeb web,
+            BuyerIdempotency idempotency) {
         this.carts = carts;
         this.limits = limits;
         this.pages = pages;
@@ -86,7 +91,8 @@ class CartController {
     @PostMapping("/cart/items")
     PageView add(
             @RequestBody TradeRequests.AddCartItemRequest req,
-            @org.springframework.web.bind.annotation.RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "Idempotency-Key", required = false)
+                    String idempotencyKey,
             HttpServletRequest http,
             HttpServletResponse res) {
         if (req == null || req.offerId() == null) {
@@ -95,7 +101,9 @@ class CartController {
         CartApi.CartOwner owner = web.owner(http, res, true).orElseThrow();
         String caller = owner.userId() != null
                 ? "buyer:" + owner.userId()
-                : "guest:" + com.yuanyuan.common.crypto.Hashes.sha256Hex(owner.guestCartToken()).substring(0, 32);
+                : "guest:"
+                        + com.yuanyuan.common.crypto.Hashes.sha256Hex(owner.guestCartToken())
+                                .substring(0, 32);
         return idempotency.run(caller, "cart.add", idempotencyKey, req, PageView.class, () -> addNow(owner, req));
     }
 

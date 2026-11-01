@@ -875,45 +875,73 @@ class TradeFlowIntegrationTest {
         promotion.giftOfferId = OFFER_GIFT;
         try {
             JsonNode page = buyNow(caAddressId, OFFER_B);
-            assertThat(lines(page)).extracting(l -> l.get("data").get("itemType").asString()).contains("GIFT");
-            JsonNode r = body(buyer.post("/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+            assertThat(lines(page))
+                    .extracting(l -> l.get("data").get("itemType").asString())
+                    .contains("GIFT");
+            JsonNode r = body(buyer.post(
+                    "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
                     submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success")));
             String orderNo = r.get("orderNos").get(0).asString();
-            assertThat(jdbc.sql("SELECT pay_amount FROM order_item WHERE order_no = ? AND item_type = 'GIFT'").param(orderNo)
-                    .query(BigDecimal.class).single()).isEqualByComparingTo("0");
-            assertThat(jdbc.sql("SELECT COUNT(*) FROM order_amount_detail WHERE order_no = ? AND type = 'GIFT_PROMO'").param(orderNo)
-                    .query(Long.class).single()).isEqualTo(1L);
+            assertThat(jdbc.sql("SELECT pay_amount FROM order_item WHERE order_no = ? AND item_type = 'GIFT'")
+                            .param(orderNo)
+                            .query(BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo("0");
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM order_amount_detail WHERE order_no = ? AND type = 'GIFT_PROMO'")
+                            .param(orderNo)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(1L);
         } finally {
             promotion.giftOfferId = null;
         }
 
         // 详情页预估到手价与购物车小计（营销空实现：到手价 = 有效价）
-        var display = priceCalc.display(new com.yuanyuan.trade.api.PriceCalcApi.DisplayPriceQuery(List.of(OFFER_A, 999_999L), null, null));
+        var display = priceCalc.display(
+                new com.yuanyuan.trade.api.PriceCalcApi.DisplayPriceQuery(List.of(OFFER_A, 999_999L), null, null));
         assertThat(display).hasSize(1);
         assertThat(display.getFirst().estimatedFinalPrice()).isEqualTo(Money.usd("129.00"));
-        var cart = priceCalc.cart(null, List.of(
-                new com.yuanyuan.trade.api.PriceCalcApi.CartLineInput("x", OFFER_A, null, List.of(), com.yuanyuan.common.Quantity.of(2), true),
-                new com.yuanyuan.trade.api.PriceCalcApi.CartLineInput("y", OFFER_B, null, List.of(), com.yuanyuan.common.Quantity.ONE, false)));
+        var cart = priceCalc.cart(
+                null,
+                List.of(
+                        new com.yuanyuan.trade.api.PriceCalcApi.CartLineInput(
+                                "x", OFFER_A, null, List.of(), com.yuanyuan.common.Quantity.of(2), true),
+                        new com.yuanyuan.trade.api.PriceCalcApi.CartLineInput(
+                                "y", OFFER_B, null, List.of(), com.yuanyuan.common.Quantity.ONE, false)));
         assertThat(cart.itemAmount()).isEqualTo(Money.usd("258.00"));
         assertThat(priceCalc.cart(null, List.of()).itemAmount()).isEqualTo(Money.zero());
 
         // 卖家视角（管理后台自营 seller_id = 1）
-        var rows = sellerOrders.list(new com.yuanyuan.trade.api.SellerOrderApi.SellerOrderQuery(1L,
-                java.util.Set.of(com.yuanyuan.trade.api.OrderStatus.WAIT_SHIP), "PHYSICAL", null, null, null, paidParent,
+        var rows = sellerOrders.list(new com.yuanyuan.trade.api.SellerOrderApi.SellerOrderQuery(
+                1L,
+                java.util.Set.of(com.yuanyuan.trade.api.OrderStatus.WAIT_SHIP),
+                "PHYSICAL",
+                null,
+                null,
+                null,
+                paidParent,
                 new com.yuanyuan.common.PageQuery(1, 20)));
         assertThat(rows.total()).isEqualTo(1);
-        assertThat(sellerOrders.detail(1L, rows.items().getFirst().orderNo()).status()).isEqualTo(com.yuanyuan.trade.api.OrderStatus.WAIT_SHIP);
+        assertThat(sellerOrders.detail(1L, rows.items().getFirst().orderNo()).status())
+                .isEqualTo(com.yuanyuan.trade.api.OrderStatus.WAIT_SHIP);
 
         // 提交结果：未提交、处理中
-        assertThat(body(buyer.get("/api/buyer/v1/checkout/submit-results/never-submitted")).get("abortReason").asString()).isEqualTo("NOT_SUBMITTED");
+        assertThat(body(buyer.get("/api/buyer/v1/checkout/submit-results/never-submitted"))
+                        .get("abortReason")
+                        .asString())
+                .isEqualTo("NOT_SUBMITTED");
         redis.opsForValue().set("trade:submit_token:busy-token:processing", "1", Duration.ofMinutes(1));
-        assertThat(body(buyer.get("/api/buyer/v1/checkout/submit-results/busy-token")).get("status").asString()).isEqualTo("PROCESSING");
+        assertThat(body(buyer.get("/api/buyer/v1/checkout/submit-results/busy-token"))
+                        .get("status")
+                        .asString())
+                .isEqualTo("PROCESSING");
 
         // 付款前按支付方式身份复核不通过：风控票据 BLOCK，支付失败、订单停在待付款
         promotion.identityAllowed = false;
         try {
             JsonNode page = buyNow(caAddressId, OFFER_B);
-            JsonNode blocked = body(buyer.post("/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+            JsonNode blocked = body(buyer.post(
+                    "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
                     submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success")));
             assertThat(blocked.get("paymentStatus").asString()).isEqualTo("FAILED");
             assertThat(blocked.get("failReason").asString()).isEqualTo("RISK_BLOCKED");
@@ -929,11 +957,13 @@ class TradeFlowIntegrationTest {
         stock.lockInSecondWarehouse = true;
         try {
             JsonNode page = buyNow(caAddressId, OFFER_A);
-            HttpResponse<String> r = buyer.post("/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+            HttpResponse<String> r = buyer.post(
+                    "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
                     submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
             assertThat(r.statusCode()).as(r.body()).isEqualTo(409);
             assertThat(body(r).get("details").get("reasons").toString()).contains("GROUP_CHANGED");
-            assertThat(body(r).get("details").get("latest").get("messages").toString()).contains("GROUP_CHANGED");
+            assertThat(body(r).get("details").get("latest").get("messages").toString())
+                    .contains("GROUP_CHANGED");
         } finally {
             stock.multiWarehouse = false;
             stock.lockInSecondWarehouse = false;
