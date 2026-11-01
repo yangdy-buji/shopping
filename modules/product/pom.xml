@@ -22,6 +22,7 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <!-- 上架前置条件读库存可售（StockQueryApi） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>inventory</artifactId>
@@ -33,6 +34,16 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jackson</artifactId>
+    </dependency>
+    <!-- 产品图文 detailHtml 白名单净化（设计：存“已净化的 HTML”） -->
+    <dependency>
+      <groupId>org.jsoup</groupId>
+      <artifactId>jsoup</artifactId>
+    </dependency>
+    <!-- @ApplicationModuleListener（publish_intent 监听价格与库存事件） -->
+    <dependency>
+      <groupId>org.springframework.modulith</groupId>
+      <artifactId>spring-modulith-events-api</artifactId>
     </dependency>
     <!-- 价格定时任务（限时价到点、每日快照）：@SchedulerLock 注解 -->
     <dependency>

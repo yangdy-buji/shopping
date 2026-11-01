@@ -1,0 +1,232 @@
+package com.yuanyuan.product.domain.offer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.yuanyuan.product.api.BrandAuthStatus;
+import com.yuanyuan.product.api.ContentReviewStatus;
+import com.yuanyuan.product.api.ItemCondition;
+import com.yuanyuan.product.api.OfferStatus;
+import com.yuanyuan.product.api.ProductStatus;
+import com.yuanyuan.product.api.ReturnPolicy;
+import com.yuanyuan.product.api.SaleMode;
+import com.yuanyuan.product.api.ShelfBlocker;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class OfferDomainTest {
+
+    static final ReturnPolicy RETURNS = new ReturnPolicy(true, 30, false, "v1");
+
+    static OfferShelfPolicy.Facts ready() {
+        return new OfferShelfPolicy.Facts(
+                OfferStatus.DRAFT,
+                ProductStatus.ACTIVE,
+                ContentReviewStatus.APPROVED,
+                true,
+                true,
+                "PHYSICAL",
+                SaleMode.IN_STOCK,
+                ItemCondition.NEW,
+                RETURNS,
+                null,
+                null,
+                null,
+                new BigDecimal("12.5"),
+                0);
+    }
+
+    static List<String> codes(OfferShelfPolicy.Facts f) {
+        return OfferShelfPolicy.evaluate(f).stream()
+                .map(b -> b.code() + (b.field() == null ? "" : ":" + b.field()))
+                .toList();
+    }
+
+    @Test
+    void readyPhysicalOfferHasNoBlockers() {
+        assertThat(OfferShelfPolicy.evaluate(ready())).isEmpty();
+    }
+
+    @Test
+    void listsEveryUnmetPrecondition() {
+        OfferShelfPolicy.Facts f = new OfferShelfPolicy.Facts(
+                OfferStatus.DRAFT,
+                ProductStatus.RETIRED,
+                ContentReviewStatus.PENDING,
+                false,
+                false,
+                "PHYSICAL",
+                SaleMode.PRE_ORDER,
+                ItemCondition.USED,
+                new ReturnPolicy(true, 0, false, "v1"),
+                List.of("SELLER", "DRONE"),
+                null,
+                null,
+                null,
+                OfferShelfPolicy.CAP_NOT_SELLABLE);
+        assertThat(codes(f))
+                .containsExactly(
+                        "PRODUCT_NOT_ACTIVE:productId",
+                        "CONTENT_NOT_APPROVED:contentReviewStatus",
+                        "NO_EFFECTIVE_PRICE:price",
+                        "OUT_OF_STOCK:stock",
+                        "NOT_SUPPORTED_YET:saleMode",
+                        "NOT_SUPPORTED_YET:condition",
+                        "CONFIG_INCOMPLETE:returnPolicy.returnDays",
+                        "CONFIG_INCOMPLETE:deliveryModes",
+                        "CONFIG_INCOMPLETE:handlingDays",
+                        "CONFIG_INCOMPLETE:product.weightLb",
+                        "CAPABILITY_DENIED:capFlags");
+    }
+
+    @Test
+    void pendingProductBannedAndNonPhysicalCases() {
+        OfferShelfPolicy.Facts r = ready();
+        OfferShelfPolicy.Facts pending = new OfferShelfPolicy.Facts(
+                r.status(),
+                null,
+                ContentReviewStatus.REJECTED,
+                false,
+                null,
+                "PHYSICAL",
+                r.saleMode(),
+                r.condition(),
+                null,
+                null,
+                null,
+                null,
+                r.productWeightLb(),
+                0);
+        assertThat(codes(pending))
+                .contains("PRODUCT_PENDING_REVIEW:productId", "CONFIG_INCOMPLETE:returnPolicy", "OUT_OF_STOCK:stock");
+        assertThat(OfferShelfPolicy.evaluate(pending).get(1).message()).contains("rejected");
+
+        OfferShelfPolicy.Facts banned = new OfferShelfPolicy.Facts(
+                OfferStatus.BANNED,
+                r.productStatus(),
+                r.contentReviewStatus(),
+                true,
+                true,
+                "PHYSICAL",
+                r.saleMode(),
+                r.condition(),
+                RETURNS,
+                null,
+                null,
+                null,
+                r.productWeightLb(),
+                0);
+        assertThat(OfferShelfPolicy.evaluate(banned))
+                .extracting(ShelfBlocker::code)
+                .containsExactly("BANNED");
+
+        OfferShelfPolicy.Facts onShelf = new OfferShelfPolicy.Facts(
+                OfferStatus.ON_SHELF,
+                null,
+                ContentReviewStatus.PENDING,
+                false,
+                false,
+                "PHYSICAL",
+                r.saleMode(),
+                r.condition(),
+                RETURNS,
+                null,
+                null,
+                null,
+                null,
+                0);
+        assertThat(OfferShelfPolicy.evaluate(onShelf)).isEmpty();
+
+        OfferShelfPolicy.Facts voucher = new OfferShelfPolicy.Facts(
+                OfferStatus.OFF_SHELF,
+                ProductStatus.ACTIVE,
+                ContentReviewStatus.APPROVED,
+                true,
+                null,
+                "VOUCHER",
+                r.saleMode(),
+                r.condition(),
+                RETURNS,
+                null,
+                Map.of(),
+                null,
+                null,
+                0);
+        assertThat(codes(voucher)).containsExactly("CONFIG_INCOMPLETE:fulfillmentConfig");
+        OfferShelfPolicy.Facts voucherOk = new OfferShelfPolicy.Facts(
+                OfferStatus.OFF_SHELF,
+                ProductStatus.ACTIVE,
+                ContentReviewStatus.APPROVED,
+                true,
+                null,
+                "VOUCHER",
+                r.saleMode(),
+                r.condition(),
+                RETURNS,
+                null,
+                Map.of("validDays", 365),
+                null,
+                null,
+                0);
+        assertThat(OfferShelfPolicy.evaluate(voucherOk)).isEmpty();
+
+        OfferShelfPolicy.Facts onSite = new OfferShelfPolicy.Facts(
+                OfferStatus.DRAFT,
+                ProductStatus.ACTIVE,
+                ContentReviewStatus.APPROVED,
+                true,
+                null,
+                "ON_SITE_SERVICE",
+                r.saleMode(),
+                r.condition(),
+                new ReturnPolicy(false, 0, false, "v1"),
+                null,
+                null,
+                null,
+                null,
+                0);
+        assertThat(codes(onSite)).containsExactly("NOT_SUPPORTED_YET:fulfillmentType");
+    }
+
+    @Test
+    void transitions() {
+        OfferRules.requireCanOnShelf(OfferStatus.DRAFT);
+        OfferRules.requireCanOnShelf(OfferStatus.OFF_SHELF);
+        assertThatThrownBy(() -> OfferRules.requireCanOnShelf(OfferStatus.BANNED))
+                .hasFieldOrPropertyWithValue("code", "PRODUCT_OFFER_BANNED");
+        assertThatThrownBy(() -> OfferRules.requireCanOnShelf(OfferStatus.ON_SHELF))
+                .hasFieldOrPropertyWithValue("code", "PRODUCT_ILLEGAL_STATE");
+        OfferRules.requireCanOffShelf(OfferStatus.ON_SHELF);
+        assertThatThrownBy(() -> OfferRules.requireCanOffShelf(OfferStatus.DRAFT))
+                .hasFieldOrPropertyWithValue("code", "PRODUCT_ILLEGAL_STATE");
+        OfferRules.requireCanBan(OfferStatus.ON_SHELF);
+        assertThatThrownBy(() -> OfferRules.requireCanBan(OfferStatus.BANNED))
+                .hasFieldOrPropertyWithValue("code", "PRODUCT_ILLEGAL_STATE");
+        OfferRules.requireCanUnban(OfferStatus.BANNED);
+        assertThatThrownBy(() -> OfferRules.requireCanUnban(OfferStatus.OFF_SHELF))
+                .hasFieldOrPropertyWithValue("code", "PRODUCT_ILLEGAL_STATE");
+    }
+
+    @Test
+    void fastTrackRequiresActiveProductAndEffectiveAuthorization() {
+        LocalDate today = LocalDate.of(2026, 11, 10);
+        assertThat(OfferRules.authorizationEffective(BrandAuthStatus.ACTIVE, null, today))
+                .isTrue();
+        assertThat(OfferRules.authorizationEffective(BrandAuthStatus.ACTIVE, today, today))
+                .isTrue();
+        assertThat(OfferRules.authorizationEffective(BrandAuthStatus.ACTIVE, today.minusDays(1), today))
+                .isFalse();
+        assertThat(OfferRules.authorizationEffective(BrandAuthStatus.PENDING, null, today))
+                .isFalse();
+        assertThat(OfferRules.displayStatus(BrandAuthStatus.ACTIVE, today.minusDays(1), today))
+                .isEqualTo(BrandAuthStatus.EXPIRED);
+        assertThat(OfferRules.displayStatus(BrandAuthStatus.REVOKED, null, today))
+                .isEqualTo(BrandAuthStatus.REVOKED);
+        assertThat(OfferRules.initialReview(ProductStatus.ACTIVE, true)).isEqualTo(ContentReviewStatus.APPROVED);
+        assertThat(OfferRules.initialReview(ProductStatus.ACTIVE, false)).isEqualTo(ContentReviewStatus.PENDING);
+        assertThat(OfferRules.initialReview(null, true)).isEqualTo(ContentReviewStatus.PENDING);
+    }
+}

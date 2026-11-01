@@ -1,0 +1,63 @@
+package com.yuanyuan.product.api;
+
+import com.yuanyuan.common.ErrorCategory;
+import com.yuanyuan.common.ErrorCode;
+
+/** 商品模块错误码（前缀 PRODUCT_；价格子域用 PRICE_）。message 是面向用户的英文文案。 */
+public enum ProductError implements ErrorCode {
+    PRODUCT_CATEGORY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Category not found."),
+    PRODUCT_CATEGORY_IN_USE(
+            ErrorCategory.BUSINESS_RULE, "This category already has products and can't be changed this way."),
+    PRODUCT_CATEGORY_NOT_LEAF(ErrorCategory.BUSINESS_RULE, "Please choose a leaf category."),
+    PRODUCT_CATEGORY_DEPTH(ErrorCategory.BUSINESS_RULE, "Categories can be at most 3 levels deep."),
+    PRODUCT_CATEGORY_DISABLED(ErrorCategory.BUSINESS_RULE, "This category is disabled."),
+    PRODUCT_CATEGORY_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "Products in this category can't be listed yet."),
+    PRODUCT_ATTRIBUTE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Attribute not found."),
+    PRODUCT_ATTRIBUTE_CODE_TAKEN(ErrorCategory.CONFLICT, "An attribute with this code already exists."),
+    PRODUCT_BRAND_NOT_FOUND(ErrorCategory.NOT_FOUND, "Brand not found."),
+    PRODUCT_BRAND_NAME_TAKEN(ErrorCategory.CONFLICT, "A brand with this name already exists."),
+    PRODUCT_FRONTEND_CATEGORY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Frontend category not found."),
+    PRODUCT_FAMILY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Product family not found."),
+    PRODUCT_NOT_FOUND(ErrorCategory.NOT_FOUND, "Product not found."),
+    PRODUCT_GTIN_INVALID(ErrorCategory.INVALID_ARGUMENT, "The GTIN/UPC is not valid."),
+    PRODUCT_GTIN_TAKEN(ErrorCategory.CONFLICT, "A product with this GTIN already exists."),
+    PRODUCT_VARIANT_DUPLICATED(ErrorCategory.CONFLICT, "This variant already exists in the family."),
+    PRODUCT_REQUIRED_ATTRIBUTE_MISSING(ErrorCategory.INVALID_ARGUMENT, "Some required attributes are missing."),
+    PRODUCT_SOURCE_PRIORITY(ErrorCategory.FORBIDDEN, "This product is maintained by a higher-priority source."),
+    PRODUCT_ILLEGAL_STATE(ErrorCategory.CONFLICT, "This action isn't allowed in the current status."),
+    PRODUCT_VERSION_CONFLICT(
+            ErrorCategory.CONFLICT, "This item was changed by someone else. Please refresh and try again."),
+    PRODUCT_SUBMISSION_NOT_FOUND(ErrorCategory.NOT_FOUND, "Submission not found."),
+    PRODUCT_OFFER_NOT_FOUND(ErrorCategory.NOT_FOUND, "Offer not found."),
+    PRODUCT_OFFER_SKU_TAKEN(ErrorCategory.CONFLICT, "This seller SKU is already used."),
+    PRODUCT_OFFER_DUPLICATED(ErrorCategory.CONFLICT, "You already have an offer for this product in this condition."),
+    PRODUCT_OFFER_BANNED(ErrorCategory.FORBIDDEN, "This offer has been suspended and can't be listed."),
+    PRODUCT_OFFER_NOT_READY(ErrorCategory.BUSINESS_RULE, "This offer isn't ready to go on sale yet."),
+    PRODUCT_NOT_SUPPORTED_YET(ErrorCategory.BUSINESS_RULE, "This option isn't available yet."),
+    PRODUCT_WARRANTY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Warranty terms not found."),
+    PRODUCT_BRAND_AUTH_NOT_FOUND(ErrorCategory.NOT_FOUND, "Brand authorization not found."),
+    PRODUCT_MEDIA_INVALID(ErrorCategory.INVALID_ARGUMENT, "Only JPEG, PNG or WebP images up to 10 MB are supported.");
+
+    private final ErrorCategory category;
+    private final String message;
+
+    ProductError(ErrorCategory category, String message) {
+        this.category = category;
+        this.message = message;
+    }
+
+    @Override
+    public String code() {
+        return name();
+    }
+
+    @Override
+    public ErrorCategory category() {
+        return category;
+    }
+
+    @Override
+    public String defaultMessage() {
+        return message;
+    }
+}

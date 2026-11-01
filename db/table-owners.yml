@@ -59,3 +59,21 @@ product:
   - price_change_log
   - price_daily
   - offer_reference_price
+  - category
+  - attribute
+  - attribute_value
+  - category_attribute
+  - brand
+  - frontend_category
+  - frontend_category_rel
+  - product_family
+  - product
+  - product_attribute_value
+  - product_media
+  - product_detail
+  - product_version
+  - product_submission
+  - warranty_terms
+  - offer
+  - brand_authorization
+  - product_request_log

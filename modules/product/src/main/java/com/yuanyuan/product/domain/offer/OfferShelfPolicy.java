@@ -1,0 +1,132 @@
+package com.yuanyuan.product.domain.offer;
+
+import com.yuanyuan.product.api.ContentReviewStatus;
+import com.yuanyuan.product.api.ItemCondition;
+import com.yuanyuan.product.api.OfferStatus;
+import com.yuanyuan.product.api.ProductStatus;
+import com.yuanyuan.product.api.ReturnPolicy;
+import com.yuanyuan.product.api.SaleMode;
+import com.yuanyuan.product.api.ShelfBlocker;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 上架前置条件的唯一判定（商品领域页“状态”：产品 ACTIVE、内容审核 APPROVED、有有效价格、实物可售量 &gt; 0、
+ * 履约与售后配置完整、未被锁定、能力判定未拒绝）。编辑页展示原因、手动上架、publish_intent 自动上架都调用这里。
+ */
+public final class OfferShelfPolicy {
+
+    /** 一期支持的履约类型；ON_SITE_SERVICE（独立上门服务）二期，SERVICE_APPOINTMENT 只能作为附属服务挂在主商品下（迭代 6）。 */
+    public static final Set<String> PHASE1_FULFILLMENT = Set.of("PHYSICAL", "VOUCHER", "CREDENTIAL");
+
+    public static final Set<String> DELIVERY_MODES = Set.of("PLATFORM", "SELLER");
+
+    /** cap_flags 位 2：不可售（模型扩展与打标；一期恒为 0）。 */
+    static final long CAP_NOT_SELLABLE = 1L << 2;
+
+    private OfferShelfPolicy() {}
+
+    /**
+     * 判定所需的事实（由应用层从 offer、产品、PriceQueryApi、StockQueryApi 汇总）。
+     *
+     * @param productStatus 未绑定产品（待审核）时为空
+     * @param hasEffectivePrice 未绑定产品时为 false（不能设价）
+     * @param inStock 实物 offer 的库存可售标志；非实物为空
+     * @param productWeightLb 实物需要标准毛重（运费与面单计算）
+     */
+    public record Facts(
+            OfferStatus status,
+            ProductStatus productStatus,
+            ContentReviewStatus contentReviewStatus,
+            boolean hasEffectivePrice,
+            Boolean inStock,
+            String fulfillmentType,
+            SaleMode saleMode,
+            ItemCondition condition,
+            ReturnPolicy returnPolicy,
+            List<String> deliveryModes,
+            Map<String, Object> fulfillmentConfig,
+            Integer handlingDays,
+            BigDecimal productWeightLb,
+            long capFlags) {}
+
+    public static List<ShelfBlocker> evaluate(Facts f) {
+        List<ShelfBlocker> out = new ArrayList<>();
+        if (f.status() == OfferStatus.BANNED) {
+            out.add(new ShelfBlocker("BANNED", null, "The offer is suspended by the platform."));
+            return out;
+        }
+        if (f.status() == OfferStatus.ON_SHELF) {
+            return out;
+        }
+        if (f.productStatus() == null) {
+            out.add(new ShelfBlocker("PRODUCT_PENDING_REVIEW", "productId", "The new product is still under review."));
+        } else if (f.productStatus() != ProductStatus.ACTIVE) {
+            out.add(new ShelfBlocker(
+                    "PRODUCT_NOT_ACTIVE",
+                    "productId",
+                    "The product is " + f.productStatus().name().toLowerCase() + "."));
+        }
+        if (f.contentReviewStatus() != ContentReviewStatus.APPROVED) {
+            out.add(new ShelfBlocker(
+                    "CONTENT_NOT_APPROVED",
+                    "contentReviewStatus",
+                    f.contentReviewStatus() == ContentReviewStatus.REJECTED
+                            ? "The content review was rejected."
+                            : "The content is waiting for review."));
+        }
+        if (!f.hasEffectivePrice()) {
+            out.add(new ShelfBlocker("NO_EFFECTIVE_PRICE", "price", "Set a price first."));
+        }
+        boolean physical = "PHYSICAL".equals(f.fulfillmentType());
+        if (physical && !Boolean.TRUE.equals(f.inStock())) {
+            out.add(new ShelfBlocker("OUT_OF_STOCK", "stock", "No sellable stock."));
+        }
+        incompleteConfig(f, physical, out);
+        if ((f.capFlags() & CAP_NOT_SELLABLE) != 0) {
+            out.add(new ShelfBlocker("CAPABILITY_DENIED", "capFlags", "The offer is marked as not sellable."));
+        }
+        return out;
+    }
+
+    private static void incompleteConfig(Facts f, boolean physical, List<ShelfBlocker> out) {
+        if (f.saleMode() != SaleMode.IN_STOCK) {
+            out.add(new ShelfBlocker("NOT_SUPPORTED_YET", "saleMode", "Only in-stock selling is available."));
+        }
+        if (f.condition() != ItemCondition.NEW) {
+            out.add(new ShelfBlocker("NOT_SUPPORTED_YET", "condition", "Only new items are available."));
+        }
+        if (!PHASE1_FULFILLMENT.contains(f.fulfillmentType())) {
+            out.add(new ShelfBlocker(
+                    "NOT_SUPPORTED_YET", "fulfillmentType", "This fulfillment type isn't available yet."));
+        }
+        ReturnPolicy rp = f.returnPolicy();
+        if (rp == null) {
+            out.add(missing("returnPolicy"));
+        } else if (rp.returnable() && rp.returnDays() <= 0) {
+            out.add(missing("returnPolicy.returnDays"));
+        }
+        if (physical) {
+            if (f.deliveryModes() != null && !DELIVERY_MODES.containsAll(f.deliveryModes())) {
+                out.add(missing("deliveryModes"));
+            }
+            if (f.deliveryModes() != null && f.deliveryModes().contains("SELLER") && f.handlingDays() == null) {
+                // 商家配送须填备货天数（管理后台“商品编辑”）
+                out.add(missing("handlingDays"));
+            }
+            if (f.productWeightLb() == null || f.productWeightLb().signum() <= 0) {
+                out.add(missing("product.weightLb"));
+            }
+        } else if (PHASE1_FULFILLMENT.contains(f.fulfillmentType())
+                && (f.fulfillmentConfig() == null || f.fulfillmentConfig().isEmpty())) {
+            out.add(missing("fulfillmentConfig"));
+        }
+    }
+
+    private static ShelfBlocker missing(String field) {
+        return new ShelfBlocker("CONFIG_INCOMPLETE", field, "Missing " + field + ".");
+    }
+}

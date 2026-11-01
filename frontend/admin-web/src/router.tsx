@@ -6,6 +6,9 @@ import { ChangePasswordPage } from "./pages/ChangePasswordPage";
 import { LoginPage } from "./pages/LoginPage";
 import { InventoryPage } from "./pages/inventory/InventoryPage";
 import { PricesPage } from "./pages/price/PricesPage";
+import { CategoriesPage } from "./pages/product/CategoriesPage";
+import { OffersPage } from "./pages/product/OffersPage";
+import { ReviewPage } from "./pages/product/ReviewPage";
 import { AccountsPage } from "./pages/system/AccountsPage";
 import { AuditPage } from "./pages/system/AuditPage";
 import { RolesPage } from "./pages/system/RolesPage";
@@ -20,6 +23,9 @@ export const router = createBrowserRouter([
       { path: "account/password", element: <ChangePasswordPage /> },
       { path: "inventory", element: <InventoryPage /> },
       { path: "prices", element: <PricesPage /> },
+      { path: "categories", element: <CategoriesPage /> },
+      { path: "offers", element: <OffersPage /> },
+      { path: "product-reviews", element: <ReviewPage /> },
       { path: "system/accounts", element: <AccountsPage /> },
       { path: "system/roles", element: <RolesPage /> },
       { path: "system/audit", element: <AuditPage /> },
