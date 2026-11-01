@@ -390,6 +390,71 @@
         }
       }
     },
+    "/api/admin/v1/cms/home/floors/{floorId}": {
+      "put": {
+        "tags": [
+          "admin-cms"
+        ],
+        "summary": "编辑楼层（version 乐观锁；已发布楼层修改后立即生效）",
+        "operationId": "update_1",
+        "parameters": [
+          {
+            "name": "floorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveFloorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cms/home/floors/order": {
+      "put": {
+        "tags": [
+          "admin-cms"
+        ],
+        "summary": "调整楼层顺序",
+        "operationId": "reorder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/admin/v1/catalog/frontend-categories/{id}": {
       "put": {
         "tags": [
@@ -930,6 +995,51 @@
         "parameters": [
           {
             "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/search/index/rebuild": {
+      "post": {
+        "tags": [
+          "admin-search-index"
+        ],
+        "summary": "触发全量重建（异步；已有重建在进行时 409）",
+        "operationId": "rebuild",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuildResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/search/index/products/{productId}/reindex": {
+      "post": {
+        "tags": [
+          "admin-search-index"
+        ],
+        "summary": "重建单个产品的索引文档",
+        "operationId": "reindex",
+        "parameters": [
+          {
+            "name": "productId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2360,6 +2470,138 @@
         }
       }
     },
+    "/api/admin/v1/cms/home/floors": {
+      "get": {
+        "tags": [
+          "admin-cms"
+        ],
+        "summary": "楼层列表（全部状态，按排序）",
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "HOME"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FloorItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-cms"
+        ],
+        "summary": "新建楼层（草稿，排在最后）",
+        "operationId": "create_2",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveFloorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cms/home/floors/{floorId}/publish": {
+      "post": {
+        "tags": [
+          "admin-cms"
+        ],
+        "summary": "发布楼层",
+        "operationId": "publish",
+        "parameters": [
+          {
+            "name": "floorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cms/home/floors/{floorId}/offline": {
+      "post": {
+        "tags": [
+          "admin-cms"
+        ],
+        "summary": "下线楼层",
+        "operationId": "offline",
+        "parameters": [
+          {
+            "name": "floorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/admin/v1/catalog/frontend-categories": {
       "get": {
         "tags": [
@@ -2801,6 +3043,27 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/StaffSession"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/search/index": {
+      "get": {
+        "tags": [
+          "admin-search-index"
+        ],
+        "summary": "索引状态",
+        "operationId": "status",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexStatus"
                 }
               }
             }
@@ -3540,6 +3803,47 @@
           }
         }
       }
+    },
+    "/api/admin/v1/cms/home/preview": {
+      "get": {
+        "tags": [
+          "admin-cms"
+        ],
+        "summary": "预览：按给定时刻展示草稿与已发布楼层（at 为空取当前时间）",
+        "operationId": "preview_1",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "HOME"
+            }
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4130,6 +4434,111 @@
           "warehouseId"
         ]
       },
+      "SaveFloorRequest": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "BANNER",
+              "CATEGORY_ENTRY",
+              "PRODUCT_LIST",
+              "RECENTLY_VIEWED",
+              "COUPON_ENTRY"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FloorItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "BANNER",
+              "CATEGORY_ENTRY",
+              "PRODUCT_LIST",
+              "RECENTLY_VIEWED",
+              "COUPON_ENTRY"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReorderRequest": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "floorIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "SaveFrontendCategoryRequest": {
         "type": "object",
         "properties": {
@@ -4405,6 +4814,14 @@
             "type": "string"
           },
           "initialPassword": {
+            "type": "string"
+          }
+        }
+      },
+      "RebuildResponse": {
+        "type": "object",
+        "properties": {
+          "index": {
             "type": "string"
           }
         }
@@ -5183,6 +5600,15 @@
           }
         }
       },
+      "VersionRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ChangePasswordRequest": {
         "type": "object",
         "properties": {
@@ -5438,6 +5864,37 @@
           "size": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "IndexStatus": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "aliasIndex": {
+            "type": "string"
+          },
+          "documentCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "indices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lastRebuildIndex": {
+            "type": "string"
+          },
+          "lastRebuildAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastRebuildResult": {
+            "type": "string"
           }
         }
       },
@@ -6891,6 +7348,104 @@
           "size": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "BannerView": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "alt": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          }
+        }
+      },
+      "PreviewFloor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "BANNER",
+              "CATEGORY_ENTRY",
+              "PRODUCT_LIST",
+              "RECENTLY_VIEWED",
+              "COUPON_ENTRY"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "banners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BannerView"
+            }
+          },
+          "categoryNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewItem"
+            }
+          }
+        }
+      },
+      "PreviewItem": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "mainImage": {
+            "type": "string"
+          },
+          "minPrice": {
+            "$ref": "#/components/schemas/PreviewMoney"
+          },
+          "inStock": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PreviewMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "PreviewResponse": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "floors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewFloor"
+            }
           }
         }
       },

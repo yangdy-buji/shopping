@@ -80,3 +80,5 @@ product:
   - product_request_log
   - listing_submission
   - listing_submission_offer
+search:
+  - home_config

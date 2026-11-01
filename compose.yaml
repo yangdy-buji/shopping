@@ -18,6 +18,9 @@ x-backend: &backend
     DB_USERNAME: shop
     DB_PASSWORD: ${DB_PASSWORD:-shop}
     REDIS_HOST: redis
+    # 搜索索引（search 模块）；单节点无副本。OpenSearch 不可用不阻止后端启动，健康指示器 opensearch 如实反映
+    OPENSEARCH_URL: http://opensearch:9200
+    OPENSEARCH_REPLICAS: "0"
     # 密钥与初始管理员密码：由 scripts/deploy-dev-local.sh 首次部署时生成，存在仓库外 ~/.config/yuanyuan/{env}.secrets
     SHOP_DATA_KEY: ${SHOP_DATA_KEY:-}
     SHOP_HMAC_KEY: ${SHOP_HMAC_KEY:-}
@@ -82,15 +85,29 @@ services:
       timeout: 3s
       retries: 20
 
+  # 搜索索引（单节点）。安全插件只在本机 Docker（local / dev / staging，端口仅绑 127.0.0.1）关闭；AWS 阶段用托管 OpenSearch + TLS + 认证
   opensearch:
     image: opensearchproject/opensearch:2.19.7
     environment:
       discovery.type: single-node
       DISABLE_SECURITY_PLUGIN: "true"
       DISABLE_INSTALL_DEMO_CONFIG: "true"
-      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+      # 内存按 8GB Colima 上 dev 与 staging 两套同时运行来定：堆 320m，容器上限 768m（堆 + 直接内存（默认堆的一半）+ 元空间与线程）。
+      # 2026-11-01 实测：按 item-index.json 映射灌 1 万条合成文档、折叠 + 分面查询后约 655MiB，余量约 110MiB；原 512m 堆、不设上限时约 900MiB，
+      # 两套加测试容器曾触发 Colima 虚拟机 OOM（dev 的 OpenSearch 被杀）。
+      OPENSEARCH_JAVA_OPTS: -Xms${OPENSEARCH_HEAP:-320m} -Xmx${OPENSEARCH_HEAP:-320m}
+    mem_limit: ${OPENSEARCH_MEM_LIMIT:-768m}
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
     ports: ["127.0.0.1:${OPENSEARCH_HOST_PORT:-9200}:9200"]
     volumes: [opensearch-data:/usr/share/opensearch/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
 
   # 本地邮件收件箱（模拟 SES，设计变更 iteration-1 #1）：验证码等邮件在 http://localhost:8025 查看
   mailpit:
@@ -156,6 +173,8 @@ services:
       dockerfile: buyer-web/Dockerfile
     environment:
       API_INTERNAL_URL: http://web:8080
+      # canonical 与结构化数据的站点地址（ISR 再生成与动态页在运行时读取）
+      SITE_URL: http://localhost:${BUYER_PORT:-8000}
     depends_on:
       web:
         condition: service_healthy

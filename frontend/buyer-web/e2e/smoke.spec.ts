@@ -39,3 +39,32 @@ test("login page is accessible and not cached", async ({ page, request }) => {
   const res = await request.get("/login");
   expect(res.headers()["cache-control"]).toContain("no-store");
 });
+
+// 冒烟不启动后端：导购页面在接口不可用时仍返回结构完整的页面（只断言结构、robots 与缓存头，不断言数据）
+test("search page renders, is not indexed and not cached", async ({ page, request }) => {
+  await page.goto("/search?q=mug");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("mug");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  await expect(page.getByRole("search")).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
+  const res = await request.get("/search?q=mug");
+  expect(res.headers()["cache-control"]).toContain("no-store");
+});
+
+test("header search box submits to the search page", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Search products").fill("kettle");
+  await page.getByLabel("Search products").press("Enter");
+  await expect(page).toHaveURL(/\/search\?q=kettle/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("kettle");
+});
+
+test("category pages render and are CDN-cacheable", async ({ page, request }) => {
+  await page.goto("/c");
+  await expect(page.getByRole("heading", { level: 1, name: "All categories" })).toBeVisible();
+  const res = await request.get("/c/kitchen-1");
+  expect(res.status()).toBeLessThan(500);
+  expect(res.headers()["cache-control"]).toContain("s-maxage=60");
+});

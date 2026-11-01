@@ -144,6 +144,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/cms/home/floors/{floorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 编辑楼层（version 乐观锁；已发布楼层修改后立即生效） */
+        put: operations["update_1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cms/home/floors/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 调整楼层顺序 */
+        put: operations["reorder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/catalog/frontend-categories/{id}": {
         parameters: {
             query?: never;
@@ -380,6 +414,40 @@ export interface paths {
         put?: never;
         /** 停用员工（立即清除其会话） */
         post: operations["disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/index/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 触发全量重建（异步；已有重建在进行时 409） */
+        post: operations["rebuild"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/index/products/{productId}/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重建单个产品的索引文档 */
+        post: operations["reindex"];
         delete?: never;
         options?: never;
         head?: never;
@@ -953,6 +1021,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/cms/home/floors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 楼层列表（全部状态，按排序） */
+        get: operations["list_1"];
+        put?: never;
+        /** 新建楼层（草稿，排在最后） */
+        post: operations["create_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cms/home/floors/{floorId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布楼层 */
+        post: operations["publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cms/home/floors/{floorId}/offline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 下线楼层 */
+        post: operations["offline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/catalog/frontend-categories": {
         parameters: {
             query?: never;
@@ -1153,6 +1273,23 @@ export interface paths {
         };
         /** 当前员工会话（员工信息、权限点）；未登录返回 401 */
         get: operations["session"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 索引状态 */
+        get: operations["status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1382,6 +1519,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/cms/home/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 预览：按给定时刻展示草稿与已发布楼层（at 为空取当前时间） */
+        get: operations["preview_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1566,6 +1720,47 @@ export interface components {
             safetyStock: string;
             lowStockThreshold?: string;
         };
+        SaveFloorRequest: {
+            page?: string;
+            /** @enum {string} */
+            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY";
+            title?: string;
+            content?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        FloorItem: {
+            id?: string;
+            page?: string;
+            /** @enum {string} */
+            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY";
+            title?: string;
+            content?: {
+                [key: string]: unknown;
+            };
+            /** Format: int32 */
+            sort?: number;
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+            updatedBy?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        ReorderRequest: {
+            page?: string;
+            floorIds?: string[];
+        };
         SaveFrontendCategoryRequest: {
             parentId?: string;
             name: string;
@@ -1645,6 +1840,9 @@ export interface components {
         CreatedAccountResponse: {
             accountId?: string;
             initialPassword?: string;
+        };
+        RebuildResponse: {
+            index?: string;
         };
         ReviewRequest: {
             approve?: boolean;
@@ -1879,6 +2077,10 @@ export interface components {
         SubmitAdjustmentResponse: {
             adjustmentNo?: string;
         };
+        VersionRequest: {
+            /** Format: int32 */
+            version?: number;
+        };
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
@@ -1965,6 +2167,17 @@ export interface components {
             page?: number;
             /** Format: int32 */
             size?: number;
+        };
+        IndexStatus: {
+            available?: boolean;
+            aliasIndex?: string;
+            /** Format: int64 */
+            documentCount?: number;
+            indices?: string[];
+            lastRebuildIndex?: string;
+            /** Format: date-time */
+            lastRebuildAt?: string;
+            lastRebuildResult?: string;
         };
         PageResultSubmissionItem: {
             items?: components["schemas"]["SubmissionItem"][];
@@ -2467,6 +2680,35 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
+        BannerView: {
+            image?: string;
+            alt?: string;
+            link?: string;
+        };
+        PreviewFloor: {
+            id?: string;
+            /** @enum {string} */
+            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY";
+            title?: string;
+            banners?: components["schemas"]["BannerView"][];
+            categoryNames?: string[];
+            items?: components["schemas"]["PreviewItem"][];
+        };
+        PreviewItem: {
+            productId?: string;
+            title?: string;
+            mainImage?: string;
+            minPrice?: components["schemas"]["PreviewMoney"];
+            inStock?: boolean;
+        };
+        PreviewMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        PreviewResponse: {
+            page?: string;
+            floors?: components["schemas"]["PreviewFloor"][];
+        };
         FrontendCategoryItem: {
             frontendCategoryId?: string;
             parentId?: string;
@@ -2819,6 +3061,54 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SafetyStockRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                floorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveFloorRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FloorItem"];
+                };
+            };
+        };
+    };
+    reorder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderRequest"];
             };
         };
         responses: {
@@ -3226,6 +3516,46 @@ export interface operations {
             header?: never;
             path: {
                 accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rebuild: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RebuildResponse"];
+                };
+            };
+        };
+    };
+    reindex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
             };
             cookie?: never;
         };
@@ -4168,6 +4498,100 @@ export interface operations {
             };
         };
     };
+    list_1: {
+        parameters: {
+            query?: {
+                page?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FloorItem"][];
+                };
+            };
+        };
+    };
+    create_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveFloorRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FloorItem"];
+                };
+            };
+        };
+    };
+    publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                floorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    offline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                floorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     frontendCategories: {
         parameters: {
             query?: never;
@@ -4518,6 +4942,26 @@ export interface operations {
             };
         };
     };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IndexStatus"];
+                };
+            };
+        };
+    };
     submissions: {
         parameters: {
             query?: {
@@ -4832,6 +5276,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResultStockLogItem"];
+                };
+            };
+        };
+    };
+    preview_1: {
+        parameters: {
+            query?: {
+                page?: string;
+                at?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreviewResponse"];
                 };
             };
         };

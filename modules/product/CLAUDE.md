@@ -19,8 +19,8 @@
 - `CatalogAdminApi`（运营）：类目 / 属性 / 模板 / 品牌 / 前台类目、款与产品（运营建品创建即 ACTIVE，requestId 幂等，version 乐观锁）、停产（在售 offer 下架）、封禁（全部 offer BANNED）、品牌授权审核、offer 内容审核、提交审核（通过时同一事务建品并回填 offer、发 PRODUCT_BOUND）、封禁 / 解封 offer、查询；`openRecall` 迭代 5
 - `ProductSubmissionApi`（商家视角）：`matchProducts`（GTIN 精确 → 品牌 + 型号 + 关键属性 → 关键词模糊）、`submitNewProduct`、`suggestEdit`、`withdraw`、`mySubmissions`
 - `OfferSellerApi`（商家视角）：`saveOffer`（productId 或 submissionId；快速通道；publishNow / publishIntent）、`onShelf` / `offShelf`（逐个判定）、保修条款、`getOfferForEdit`（含 `blockers`）、`submitBrandAuthorization`；scheduleShelf / bindServices / listApplicableServices 不在本迭代
-- `ProductBuyerApi`：`getProductDetail`（BLOCKED 照常返回，web-buyer 映射 410）、`getFrontendCategoryTree`、`batchGetCards`
-- `OfferInternalApi`：`batchGetOfferSnapshot`（≤ 200）、`listOnShelfOffersByProduct`、`getProductForIndex`、`listIndexableProductIds`
+- `ProductBuyerApi`：`getProductDetail`（BLOCKED 照常返回，web-buyer 映射 410）、`getFrontendCategoryTree`（节点带由名称生成的 slug）、`batchGetCards`
+- `OfferInternalApi`：`batchGetOfferSnapshot`（≤ 200）、`listOnShelfOffersByProduct`、`getProductForIndex`、`getProductsForIndex`（≤ 200，搜索回查批量版，不存在的不返回）、`listIndexableProductIds`；`ProductIndexView.searchableAttrValues`（模板 searchable 的属性值，带 valueId）与 `OfferSnapshotView.firstOnShelfAt` 为切片 4 追加（设计变更 #84、#85）
 - `ProductMediaApi`：`createImageUpload`（预签名 PUT，key `product/yyyy/MM/{id}.{ext}`，jpeg/png/webp ≤ 10 MB）
 - 价格：`PriceQueryApi`、`PriceSellerApi`、`PriceAdminApi`，见下文“价格（子域）”
 - 事件：`ProductChanged`（CREATED / EDITED / RETIRED / BLOCKED）、`OfferChanged`（CREATED / EDITED 带 changedFields / ON_SHELF / OFF_SHELF / BANNED / UNBANNED / PRODUCT_BOUND）、`ProductSubmissionReviewed`；业务事务内经 ApplicationEventPublisher 发布
@@ -32,6 +32,7 @@
 - 快速通道：产品 ACTIVE 且品牌在本商家授权清单中（ACTIVE 且 valid_to ≥ 今天，按 LA 业务日）→ 内容审核直接 APPROVED，否则 PENDING
 - 新产品提交审核通过：建款与全部变体（来源 SELLER）；表单发品的关联 offer 绑定到第一个变体，发品协议的多变体提交（variantSellerSkus）按 offer.sellerSku 绑定到各自变体
 - publish_intent 上架后清零（手动下架不会被事件再次自动上架）；停产与封禁也清零
+- `on_shelf_at` 为最近一次上架时间；`first_on_shelf_at` 只在首次上架时写入（搜索新品排序，迁移 V202611130900）
 - 并发：款、产品、offer、提交、授权都用 version 条件更新，影响 0 行抛 PRODUCT_VERSION_CONFLICT（409）
 - 幂等：saveProduct / saveOffer / submitNewProduct / suggestEdit 的 requestId 记在 `product_request_log`（与业务同事务）
 - product 与 offer 不物理删除；产品每次变更写 `product_version` 快照

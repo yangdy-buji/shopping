@@ -1,0 +1,371 @@
+package com.yuanyuan.search.infrastructure;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.search.api.SearchApi.Facet;
+import com.yuanyuan.search.api.SearchApi.FacetBucket;
+import com.yuanyuan.search.api.SearchApi.ItemCardView;
+import com.yuanyuan.search.api.SortType;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 查询构造与结果解析（搜索与导购“查询能力”“同款折叠与代表变体”）：
+ * <ul>
+ *   <li>筛选作用在产品文档上，再按 family_id 折叠；外层排序决定款的先后，代表变体经 inner_hits 取：有货 → 有效价最低 → product_id
+ *   <li>total 为 family_id 的 cardinality（1 万量级精确）；分面按产品文档计数
+ *   <li>关键词：title（最高权重）、brand_name、bullet_points（低权重）跨字段匹配，gtin / 型号精确命中；综合排序叠加 log1p(销量)
+ * </ul>
+ */
+public class ItemSearcher {
+
+    private static final int FACET_BRANDS = 30;
+    private static final int FACET_ATTRS = 20;
+    private static final int FACET_VALUES = 30;
+
+    private final ItemIndexStore store;
+    private final JsonMapper json;
+
+    public ItemSearcher(ItemIndexStore store, JsonMapper json) {
+        this.store = store;
+        this.json = json;
+    }
+
+    /**
+     * @param backendCategoryIds 前台类目展开后的后台类目；为空不过滤，空集合表示类目下没有映射（无结果）
+     * @param productIds 按 id 取（首页商品楼层）：不折叠、不算分面
+     * @param categoryFacet 类目分面只统计这些前台类目（id → 名称），为空不出类目分面
+     * @param relaxed 减少匹配词重试（至少匹配一半的词）
+     * @param withSuggest 附带拼写建议
+     */
+    public record Criteria(
+            String keyword,
+            boolean relaxed,
+            Collection<Long> backendCategoryIds,
+            List<Long> brandIds,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Map<Long, List<Long>> attrFilters,
+            boolean inStockOnly,
+            String fulfillmentType,
+            String deliveryBy,
+            List<Long> productIds,
+            SortType sort,
+            int from,
+            int size,
+            Map<Long, String> categoryFacet,
+            boolean withSuggest) {}
+
+    public record Result(long total, List<ItemCardView> items, List<Facet> facets, String didYouMean) {}
+
+    public Result search(Criteria c) {
+        if (c.backendCategoryIds() != null && c.backendCategoryIds().isEmpty()) {
+            return new Result(0, List.of(), List.of(), null);
+        }
+        JsonNode res = store.search(buildRequest(c));
+        if (res == null) {
+            return new Result(0, List.of(), List.of(), null);
+        }
+        return parse(res, c);
+    }
+
+    ObjectNode buildRequest(Criteria c) {
+        boolean byIds = c.productIds() != null;
+        ObjectNode req = json.createObjectNode();
+        req.put("from", c.from());
+        req.put("size", c.size());
+        req.put("track_total_hits", byIds);
+
+        ObjectNode bool = json.createObjectNode();
+        ObjectNode b = bool.putObject("bool");
+        ArrayNode filter = b.putArray("filter");
+        String keyword = c.keyword() == null ? "" : c.keyword().trim();
+        if (!keyword.isEmpty()) {
+            ObjectNode inner = b.putArray("must").addObject().putObject("bool");
+            ArrayNode should = inner.putArray("should");
+            ObjectNode mm = should.addObject().putObject("multi_match");
+            mm.put("query", keyword);
+            mm.put("type", "cross_fields");
+            mm.putArray("fields").add("title^3").add("brand_name^2").add("bullet_points^0.5");
+            if (c.relaxed()) {
+                mm.put("minimum_should_match", "50%");
+            } else {
+                mm.put("operator", "and");
+            }
+            should.addObject()
+                    .putObject("term")
+                    .putObject("gtin")
+                    .put("value", keyword)
+                    .put("boost", 10);
+            should.addObject()
+                    .putObject("term")
+                    .putObject("model_number")
+                    .put("value", keyword.toLowerCase(java.util.Locale.ROOT))
+                    .put("boost", 10);
+            inner.put("minimum_should_match", 1);
+        }
+        if (byIds) {
+            terms(filter, "product_id", c.productIds());
+        }
+        if (c.backendCategoryIds() != null) {
+            terms(filter, "category_ids", c.backendCategoryIds());
+        }
+        if (c.brandIds() != null && !c.brandIds().isEmpty()) {
+            terms(filter, "brand_id", c.brandIds());
+        }
+        if (c.minPrice() != null || c.maxPrice() != null) {
+            ObjectNode range = filter.addObject().putObject("range").putObject("min_price");
+            if (c.minPrice() != null) {
+                range.put("gte", c.minPrice());
+            }
+            if (c.maxPrice() != null) {
+                range.put("lte", c.maxPrice());
+            }
+        }
+        if (c.attrFilters() != null) {
+            for (var e : c.attrFilters().entrySet()) {
+                if (e.getValue() == null || e.getValue().isEmpty()) {
+                    continue;
+                }
+                ObjectNode nested = filter.addObject().putObject("nested");
+                nested.put("path", "attrs");
+                ArrayNode nf = nested.putObject("query").putObject("bool").putArray("filter");
+                nf.addObject().putObject("term").put("attrs.attr_id", String.valueOf(e.getKey()));
+                terms(nf, "attrs.value_id", e.getValue());
+            }
+        }
+        if (c.inStockOnly()) {
+            filter.addObject().putObject("term").put("in_stock", true);
+        }
+        if (c.fulfillmentType() != null && !c.fulfillmentType().isBlank()) {
+            filter.addObject().putObject("term").put("fulfillment_types", c.fulfillmentType());
+        }
+        if (c.deliveryBy() != null && !c.deliveryBy().isBlank()) {
+            filter.addObject().putObject("term").put("delivery_modes", c.deliveryBy());
+        }
+
+        SortType sort = c.sort() == null ? SortType.RELEVANCE : c.sort();
+        ArrayNode sorts = req.putArray("sort");
+        if (sort == SortType.RELEVANCE && !byIds) {
+            ObjectNode fs = json.createObjectNode();
+            ObjectNode f = fs.putObject("function_score");
+            f.set("query", bool);
+            f.putArray("functions")
+                    .addObject()
+                    .putObject("field_value_factor")
+                    .put("field", "sales")
+                    .put("modifier", "log1p")
+                    .put("factor", 1)
+                    .put("missing", 0);
+            f.put("boost_mode", "sum");
+            req.set("query", fs);
+            sorts.addObject().put("_score", "desc");
+        } else {
+            req.set("query", bool);
+            switch (sort) {
+                case SALES -> sorts.addObject().put("sales", "desc");
+                case PRICE_ASC -> sorts.addObject().put("min_price", "asc");
+                case PRICE_DESC -> sorts.addObject().put("min_price", "desc");
+                case NEWEST ->
+                    sorts.addObject()
+                            .putObject("first_on_shelf_time")
+                            .put("order", "desc")
+                            .put("missing", "_last");
+                case RATING -> sorts.addObject().put("rating_sort", "desc");
+                case RELEVANCE -> {}
+            }
+            sorts.addObject().put("_score", "desc");
+        }
+        sorts.addObject().put("product_id", "asc");
+
+        if (byIds) {
+            return req;
+        }
+        ObjectNode collapse = req.putObject("collapse");
+        collapse.put("field", "family_id");
+        ObjectNode inner = collapse.putObject("inner_hits");
+        inner.put("name", "rep");
+        inner.put("size", 1);
+        ArrayNode innerSort = inner.putArray("sort");
+        innerSort.addObject().put("in_stock", "desc");
+        innerSort.addObject().put("min_price", "asc");
+        innerSort.addObject().put("product_id", "asc");
+
+        ObjectNode aggs = req.putObject("aggs");
+        aggs.putObject("families")
+                .putObject("cardinality")
+                .put("field", "family_id")
+                .put("precision_threshold", 40000);
+        ObjectNode brands = aggs.putObject("brands");
+        brands.putObject("terms").put("field", "brand_id").put("size", FACET_BRANDS);
+        brands.putObject("aggs")
+                .putObject("label")
+                .putObject("terms")
+                .put("field", "brand_name.keyword")
+                .put("size", 1);
+        if (c.categoryFacet() != null && !c.categoryFacet().isEmpty()) {
+            ObjectNode t = aggs.putObject("categories").putObject("terms");
+            t.put("field", "frontend_category_ids")
+                    .put("size", c.categoryFacet().size());
+            ArrayNode include = t.putArray("include");
+            c.categoryFacet().keySet().forEach(id -> include.add(String.valueOf(id)));
+        }
+        ObjectNode attrs = aggs.putObject("attrs");
+        attrs.putObject("nested").put("path", "attrs");
+        ObjectNode byAttr = attrs.putObject("aggs").putObject("by_attr");
+        byAttr.putObject("terms").put("field", "attrs.attr_id").put("size", FACET_ATTRS);
+        ObjectNode byAttrAggs = byAttr.putObject("aggs");
+        byAttrAggs
+                .putObject("name")
+                .putObject("terms")
+                .put("field", "attrs.attr_name")
+                .put("size", 1);
+        ObjectNode values = byAttrAggs.putObject("values");
+        values.putObject("terms").put("field", "attrs.value_id").put("size", FACET_VALUES);
+        values.putObject("aggs")
+                .putObject("label")
+                .putObject("terms")
+                .put("field", "attrs.value")
+                .put("size", 1);
+
+        if (c.withSuggest() && !keyword.isEmpty()) {
+            ObjectNode s = req.putObject("suggest").putObject("dym");
+            s.put("text", keyword);
+            s.putObject("term")
+                    .put("field", "title.plain")
+                    .put("suggest_mode", "missing")
+                    .put("size", 1);
+        }
+        return req;
+    }
+
+    private static void terms(ArrayNode filter, String field, Collection<Long> ids) {
+        ArrayNode arr = filter.addObject().putObject("terms").putArray(field);
+        ids.forEach(id -> arr.add(String.valueOf(id)));
+    }
+
+    Result parse(JsonNode res, Criteria c) {
+        boolean byIds = c.productIds() != null;
+        List<ItemCardView> items = new ArrayList<>();
+        for (JsonNode hit : res.path("hits").path("hits")) {
+            JsonNode rep = hit.path("inner_hits").path("rep").path("hits");
+            JsonNode repHit = rep.path("hits").path(0);
+            JsonNode src = repHit.isMissingNode() ? hit.path("_source") : repHit.path("_source");
+            int variants = repHit.isMissingNode()
+                    ? 1
+                    : (int) rep.path("total").path("value").asLong(1);
+            items.add(card(src, variants));
+        }
+        long total = byIds
+                ? res.path("hits").path("total").path("value").asLong(items.size())
+                : res.path("aggregations").path("families").path("value").asLong(0);
+        List<Facet> facets = new ArrayList<>();
+        JsonNode aggs = res.path("aggregations");
+        if (!byIds) {
+            List<FacetBucket> brandBuckets = new ArrayList<>();
+            for (JsonNode bk : aggs.path("brands").path("buckets")) {
+                brandBuckets.add(new FacetBucket(
+                        bk.path("key").asString(),
+                        firstKey(bk.path("label"), bk.path("key").asString()),
+                        bk.path("doc_count").asLong()));
+            }
+            if (!brandBuckets.isEmpty()) {
+                facets.add(new Facet("Brand", "brand", brandBuckets));
+            }
+            if (c.categoryFacet() != null) {
+                List<FacetBucket> catBuckets = new ArrayList<>();
+                for (JsonNode bk : aggs.path("categories").path("buckets")) {
+                    String id = bk.path("key").asString();
+                    String label = c.categoryFacet().get(Long.parseLong(id));
+                    catBuckets.add(new FacetBucket(
+                            id, label == null ? id : label, bk.path("doc_count").asLong()));
+                }
+                if (!catBuckets.isEmpty()) {
+                    facets.add(new Facet("Category", "category", catBuckets));
+                }
+            }
+            for (JsonNode attr : aggs.path("attrs").path("by_attr").path("buckets")) {
+                String attrId = attr.path("key").asString();
+                List<FacetBucket> vb = new ArrayList<>();
+                for (JsonNode v : attr.path("values").path("buckets")) {
+                    vb.add(new FacetBucket(
+                            v.path("key").asString(),
+                            firstKey(v.path("label"), v.path("key").asString()),
+                            v.path("doc_count").asLong()));
+                }
+                if (!vb.isEmpty()) {
+                    facets.add(new Facet(firstKey(attr.path("name"), attrId), "attr:" + attrId, vb));
+                }
+            }
+        }
+        return new Result(total, items, facets, didYouMean(res.path("suggest").path("dym")));
+    }
+
+    private static String firstKey(JsonNode termsAgg, String fallback) {
+        JsonNode b = termsAgg.path("buckets").path(0);
+        return b.isMissingNode() ? fallback : b.path("key").asString(fallback);
+    }
+
+    /** 把有建议的词替换为首个建议；没有任何替换时返回 null。 */
+    static String didYouMean(JsonNode entries) {
+        if (!entries.isArray() || entries.isEmpty()) {
+            return null;
+        }
+        List<String> words = new ArrayList<>();
+        boolean changed = false;
+        for (JsonNode e : entries) {
+            JsonNode opt = e.path("options").path(0);
+            if (opt.isMissingNode()) {
+                words.add(e.path("text").asString());
+            } else {
+                words.add(opt.path("text").asString());
+                changed = true;
+            }
+        }
+        return changed ? String.join(" ", words) : null;
+    }
+
+    private static ItemCardView card(JsonNode s, int variants) {
+        boolean priceHidden = s.path("price_hidden").asBoolean(false);
+        List<String> tags = new ArrayList<>();
+        s.path("tags").forEach(t -> tags.add(t.asString()));
+        return new ItemCardView(
+                Long.parseLong(s.path("product_id").asString()),
+                Long.parseLong(s.path("family_id").asString()),
+                text(s.path("slug")),
+                parseLong(s.path("lowest_offer_id")),
+                text(s.path("title")),
+                text(s.path("main_image")),
+                text(s.path("brand_name")),
+                priceHidden ? null : money(s.path("min_price")),
+                priceHidden ? null : money(s.path("min_strike_price")),
+                priceHidden,
+                s.path("offer_count").asInt(1),
+                Math.max(variants, 1),
+                s.path("in_stock").asBoolean(false),
+                s.path("has_install_service").asBoolean(false),
+                tags);
+    }
+
+    private static String text(JsonNode n) {
+        return n.isNull() || n.isMissingNode() ? null : n.asString();
+    }
+
+    private static long parseLong(JsonNode n) {
+        String t = text(n);
+        return t == null || t.isBlank() ? 0 : Long.parseLong(t);
+    }
+
+    private static Money money(JsonNode n) {
+        if (n.isNull() || n.isMissingNode()) {
+            return null;
+        }
+        return Money.usd(n.decimalValue());
+    }
+}
