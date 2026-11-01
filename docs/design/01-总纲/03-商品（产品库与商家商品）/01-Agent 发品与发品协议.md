@@ -1,20 +1,17 @@
 
 
-## 迭代 1 实现细化（2026-11，以代码与迁移脚本为准）
+## 退出演示后的修订（技能包 1.1.0，2026-11-01）
 
-明细见代码库 docs/design-changes/iteration-1.md #43–#69。
+明细见代码库 docs/design-changes/iteration-1.md #100–#115，演示记录见 docs/demos/iteration-1/。
 
-- **开放接口鉴权（open-auth）**：OpenApiKeyApi 放 user.api（Modulith 命名接口不覆盖子包）；authenticate 无效时不区分原因；库里只存前缀与 HMAC；轮换 = 签发新 Key、旧 Key 重叠 24 小时后过期（open_api_key 增 rotated_from、version）；新权限点 open:manage（敏感，仅管理员）。
-- **限流（数值待用户确认）**：每 Key 每分钟 120、validate 每商家每分钟 60、submit 每商家每日 500 / 每 externalRef 每日 20，sys_config 可调。
-- **提交规则（待用户确认）**：无可识别 externalRef / revision 不落记录（422）；同一 revision 不同内容 409；新版本通过同步校验时才把旧的审核中版本置 SUPERSEDED。
-- **原文存储（待用户确认）**：listing_submission 增 content（原文暂存库中，迁到对象存储留后续）、reviewer_id；listing_submission_offer 冗余 seller_id、external_ref。
-- **问题代码**：新增 SPECIFICATION_CONFLICT（WARNING）；设计未给代码的规则映射到已有代码（标题超长 / 卖点条数 → FIELD_TYPE，全大写 → CONTENT_PROHIBITED_WORD 警告，正文外链 → CONTENT_HTML，文档内 GTIN / sellerSku 重复 → GTIN_IN_USE / SKU_CONFLICT）。
-- **格式细化**：hazmat 可写 NONE 或 {hazmatClass, unNumber}；数值可带单位；gtin 须为加引号字符串；内置锂电池 + hazmat NONE 合法。
-- **先匹配口径（待用户确认）**：GTIN 精确；否则品牌 + 型号 + 变体维度全部一致且唯一的 ACTIVE 产品；GTIN 命中停产 / 封禁产品整单 409；部分命中时未命中变体进新款。
-- **多变体绑定（待用户确认，同商品页“多变体提交”）**：SubmitProductCommand 增 listingSubmissionNo、variantSellerSkus，审核通过按 sellerSku 绑定对应变体并回填 listing_submission_offer.product_id；表单单变体路径不变。
-- **修改建议范围（待用户确认）**：比较标题、卖点、包装清单、图文、型号、毛重；不比较图片；属性与包装尺寸暂不能提议。
-- **合规与净含量来源（待用户确认）**：合规必填取类目 compliance_flags；“要求净含量”用 compliance_flags 中的 NET_CONTENT 标记。
-- **图片（是否改经 channel 待用户确认）**：URL 抓取与转存在商品模块 infrastructure（SSRF 防护：解析一次并固定连接到已校验地址，逐跳重定向复验；支持 JPEG / PNG / GIF / WebP），转存到对象存储（key 为内容 sha256），转存前复验尺寸与白底；uploadId 预签名上传暂未开放。
-- **图文**：Description 用 CommonMark 渲染（原始 HTML 转义）后经白名单净化写 detailHtml。
-- **技能包**：dev 由 web-open 提供 /skills/listing/…、/.well-known/agent-skills.json、/llms.txt；zip 内容不变则 sha256 不变；listing_skill_release 表与发布双人复核未做（待用户确认）。
-- **其他**：提交单号 LS + 雪花 id 的 36 进制（避免 19 位数字被日志当作卡号掩码）；open 分组 OpenAPI 进 CI 做破坏性变更比对；提交记录“通过”时联动命中产品库 offer 的内容审核。
+- **示例与模板**：示例按真实类目运行时生成（保证通过校验）；模板不预填合规事实，类目要求的合规字段留空并注明须按来源填写，不填报 COMPLIANCE_REQUIRED。
+- **id 类型**：categoryId 等 19 位 id 在字段表、spec 与 JSON Schema 中为字符串（不带引号的数字仍接受）；spec 新增对象形式的 frontmatterSchema，字符串形式弃用；类目必填（合规、必填属性、净含量）进入 Schema 的 required。
+- **内容规则**：违禁词表扩充（best、greatest、#1、number one 等，常见中性用法除外）与全大写单词（≥ 4 个字母，标题与卖点）；每处命中各报一条、行号为原文实际行；金额消息给出完整金额，“2 cents”等数字 + 货币单位一律报出。
+- **主图（贴边为 WARNING，待用户确认）**：背景不白为 ERROR；背景白但主体贴边或边距不足为 WARNING，建议四周留 ≥ 3% 白边。
+- **规格对应**：Specifications 行按规范化名称匹配属性，数值按“数字 + 单位”比较（单位别名等价，不换算）。
+- **revision**：validate 与 submit 同口径，同 revision 同内容为 WARNING（等同重试），内容不同为 ERROR“Expected revision N”。
+- **类目搜索**：按相关度排序（叶子名相同优先），limit 默认 10、最大 50。
+- **图片来源**：source 表示权利来源；零售商 CDN 上的厂商图标 MANUFACTURER，图片所在页面写进 Sources；不新增 RETAILER。
+- **GTIN 与包装尺寸**：品牌商品找不到可核实的 GTIN 时省略并告知商家，仍可提交（按品牌 + 型号 + 变体匹配，未命中进人工审核）；包装重量与尺寸可取自包装标签、零售商页面结构化数据、厂商规格表。
+- **公网 OpenAPI**：网关只转发 /v3/api-docs/open。
+- **技能包版本**：只托管当前版本（不可变版本目录随“技能包发布”上线）。
