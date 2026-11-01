@@ -73,7 +73,7 @@ echo "==> [${DEPLOY_ENV}] 构建镜像（标签 ${TAG}，compose 项目 ${COMPOS
 docker compose "${PROFILES[@]}" build migrate buyer-web admin-web
 
 echo "==> 启动依赖并执行迁移"
-docker compose up -d mysql redis opensearch mailpit
+docker compose up -d mysql redis opensearch mailpit minio
 docker compose "${PROFILES[@]}" run --rm migrate
 
 if [ "${OBS:-0}" = "1" ]; then
@@ -83,6 +83,8 @@ fi
 
 echo "==> 重启应用"
 docker compose "${PROFILES[@]}" up -d --no-build web worker buyer-web admin-web gateway
+# 网关配置是挂载文件，内容变化不会触发重建：每次部署重载一次，让配置改动生效
+docker compose "${PROFILES[@]}" exec -T gateway nginx -s reload
 
 echo "==> 冒烟"
 for _ in $(seq 1 30); do
