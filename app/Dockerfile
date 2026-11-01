@@ -1,13 +1,13 @@
 # 后端镜像：同一镜像按 SPRING_PROFILES_ACTIVE 以 web / worker / migrate 角色运行（工程与交付规范 §10）。
 # 构建上下文为仓库根目录：docker build -f app/Dockerfile .
 
-FROM eclipse-temurin:25.0.5_8-jdk-noble AS build
+FROM eclipse-temurin:26.0.2_10-jdk-noble AS build
 WORKDIR /src
 COPY . .
 RUN ./mvnw -B -q -DskipTests package \
  && java -Djarmode=tools -jar app/target/shop-app.jar extract --layers --launcher --destination /extracted
 
-FROM eclipse-temurin:25.0.5_8-jre-noble
+FROM eclipse-temurin:26.0.2_10-jre-noble
 ARG OTEL_AGENT_VERSION=2.33.1
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
