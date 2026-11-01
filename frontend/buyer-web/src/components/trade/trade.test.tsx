@@ -235,6 +235,17 @@ describe("CheckoutView", () => {
     expect(screen.getByRole("button", { name: "Pay" })).toHaveProperty("disabled", true);
   });
 
+  it("可提交但未配置 Stripe：Pay 禁用，不会生成确认令牌", async () => {
+    vi.stubEnv("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "");
+    serve(session, addresses, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage({}, true) });
+    render(<CheckoutView sid="sid-1" />);
+    expect(await screen.findByTestId("payment-unconfigured")).toBeTruthy();
+    const pay = screen.getByRole("button", { name: "Pay" });
+    expect(pay).toHaveProperty("disabled", true);
+    fireEvent.click(pay);
+    expect(stripe.createConfirmationToken).not.toHaveBeenCalled();
+  });
+
   it("会话过期按来源跳转", async () => {
     serve(session, { path: "/api/buyer/v1/checkout/sessions/sid-1", status: 410, body: { code: "CHECKOUT_SESSION_EXPIRED", message: "expired", details: { source: "BUY_NOW" } } });
     render(<CheckoutView sid="sid-1" />);

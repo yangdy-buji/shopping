@@ -63,3 +63,13 @@ TOTP 已绑定时用 `E2E_ADMIN_TOTP_SECRET` 传入密钥：
 E2E_BASE_URL=http://localhost:8000 E2E_BACKEND_URL=http://localhost:8001 E2E_BUYER_API_URL=http://localhost:8000 \
   E2E_ADMIN_PASSWORD=<dev.secrets 中的初始密码> npx playwright test e2e/product.spec.ts
 ```
+
+### 结算 E2E（需要真实后端、经网关的买家站与 Mailpit）
+
+`e2e/checkout.spec.ts`：买家 OTP 登录（验证码从 Mailpit 读）→ 加购 → 结算页显示运费、销售税与应付 → 未配置 Stripe 可发布密钥时“支付未配置”且 Pay 禁用
+→ 同一会话经后端提交到 stripe-mock 收银台 → 支付结果页显示状态。浏览器直接调用同域 `/api/buyer`，所以 `E2E_BASE_URL` 必须是经网关的买家站；缺任一变量时跳过：
+
+```bash
+E2E_BASE_URL=http://localhost:8000 E2E_BACKEND_URL=http://localhost:8001 E2E_BUYER_API_URL=http://localhost:8000 \
+  E2E_MAILPIT_URL=http://localhost:8025 E2E_ADMIN_PASSWORD=<dev.secrets 中的初始密码> npx playwright test e2e/checkout.spec.ts
+```

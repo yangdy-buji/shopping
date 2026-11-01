@@ -43,6 +43,13 @@ if ! grep -q '^MINIO_ROOT_USER=' "$SECRETS_FILE"; then
   } >> "$SECRETS_FILE"
   echo "已为 ${DEPLOY_ENV} 生成对象存储（MinIO）凭证：${SECRETS_FILE}"
 fi
+if ! grep -q '^STRIPE_WEBHOOK_SECRET=' "$SECRETS_FILE"; then
+  # stripe-mock 阶段的 webhook 签名密钥（演示脚本据此自签 payment_intent.succeeded）；切换真实 Stripe 测试环境时改为
+  # stripe listen / Dashboard 给出的 whsec_…，并同时设 STRIPE_BASE_URL 与 STRIPE_API_KEY（docs/runbook/stripe-test-mode.md）
+  umask 077
+  echo "STRIPE_WEBHOOK_SECRET=whsec_$(openssl rand -hex 24)" >> "$SECRETS_FILE"
+  echo "已为 ${DEPLOY_ENV} 生成 Stripe webhook 签名密钥：${SECRETS_FILE}"
+fi
 set -a
 # shellcheck source=/dev/null
 . "$SECRETS_FILE"
@@ -73,7 +80,7 @@ echo "==> [${DEPLOY_ENV}] 构建镜像（标签 ${TAG}，compose 项目 ${COMPOS
 docker compose "${PROFILES[@]}" build migrate buyer-web admin-web
 
 echo "==> 启动依赖并执行迁移"
-docker compose up -d mysql redis opensearch mailpit minio
+docker compose up -d mysql redis opensearch mailpit minio stripe-mock
 docker compose "${PROFILES[@]}" run --rm migrate
 
 if [ "${OBS:-0}" = "1" ]; then

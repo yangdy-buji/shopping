@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeAll;
@@ -470,6 +471,7 @@ class TradeFlowIntegrationTest {
 
     String sessionSid;
     String paidParent;
+    Browser admin;
 
     @Test
     @Order(4)
@@ -816,7 +818,7 @@ class TradeFlowIntegrationTest {
     @Test
     @Order(10)
     void purchaseLimitBlocksSubmitAndAdminSeesOrders() throws Exception {
-        Browser admin = new Browser();
+        admin = new Browser();
         adminLogin(admin);
         HttpResponse<String> saved = admin.post(
                 "/api/admin/v1/purchase-limits",
@@ -968,6 +970,151 @@ class TradeFlowIntegrationTest {
             stock.multiWarehouse = false;
             stock.lockInSecondWarehouse = false;
         }
+    }
+
+    // ---------------------------------------------------------------- 切片 5：税务补算与计数校正
+
+    @Autowired
+    com.yuanyuan.trade.application.tax.TaxRecalcService taxRecalc;
+
+    @Autowired
+    com.yuanyuan.trade.application.limit.CounterReconciler reconciler;
+
+    @Test
+    @Order(13)
+    void estimatedTaxIsRecalculatedWhenEngineIsBackAndDifferenceIsReported() throws Exception {
+        tax.estimated = true;
+        String parent;
+        String orderNo;
+        BigDecimal estimatedTax;
+        try {
+            JsonNode page = buyNow(caAddressId, OFFER_B);
+            JsonNode r = body(buyer.post(
+                    "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                    submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success")));
+            parent = r.get("parentOrderNo").asString();
+            orderNo = r.get("orderNos").get(0).asString();
+            estimatedTax = jdbc.sql("SELECT tax_amount FROM trade_order WHERE order_no = ?")
+                    .param(orderNo)
+                    .query(BigDecimal.class)
+                    .single();
+            publishPaid(parent, total(parent));
+            // OrderPaid（tax_estimated）→ 登记补算，不提交税务
+            await().atMost(Duration.ofSeconds(20))
+                    .until(() -> jdbc.sql("SELECT COUNT(*) FROM order_tax_recalc WHERE order_no = ?")
+                                    .param(orderNo)
+                                    .query(Long.class)
+                                    .single()
+                            == 1L);
+            assertThat(tax.committed).noneMatch(c -> c.endsWith("@" + orderNo));
+            // 引擎仍不可用（估算）：留在 PENDING，记一次尝试
+            taxRecalc.runOnce();
+            assertThat(recalcRow(orderNo).get("status")).isEqualTo("PENDING");
+            assertThat(((Number) recalcRow(orderNo).get("attempts")).intValue()).isEqualTo(1);
+            assertThat(recalcRow(orderNo).get("last_error")).isEqualTo("ENGINE_UNAVAILABLE");
+        } finally {
+            tax.estimated = false;
+        }
+        // 引擎恢复（税率与估算不同）：按父单重算、记录差异、用新计算 ID 提交；订单金额不变
+        BigDecimal payBefore = total(parent);
+        tax.rate = new BigDecimal("0.0800");
+        try {
+            com.yuanyuan.trade.application.tax.TaxRecalcService.RunResult run = taxRecalc.runOnce();
+            assertThat(run.committed()).isGreaterThanOrEqualTo(1);
+        } finally {
+            tax.rate = new BigDecimal("0.0725");
+        }
+        Map<String, Object> row = recalcRow(orderNo);
+        assertThat(row.get("status")).isEqualTo("COMMITTED");
+        // 19.99 × 8% = 1.60；运费税另计
+        BigDecimal engineTax = (BigDecimal) row.get("engine_tax");
+        assertThat(engineTax).isGreaterThan(estimatedTax);
+        assertThat((BigDecimal) row.get("diff_amount")).isEqualByComparingTo(engineTax.subtract(estimatedTax));
+        assertThat(tax.committed).contains(row.get("calculation_id") + "@" + orderNo);
+        assertThat(total(parent)).isEqualByComparingTo(payBefore);
+        // 再跑一轮：已提交的不再处理
+        int commitsBefore = tax.committed.size();
+        taxRecalc.runOnce();
+        assertThat(tax.committed).hasSize(commitsBefore);
+
+        // 管理后台差异报表（settlement:read）
+        HttpResponse<String> list = admin.get("/api/admin/v1/settlement/tax-recalc?orderNo=" + parent);
+        assertThat(list.statusCode()).as(list.body()).isEqualTo(200);
+        JsonNode item = body(list).get("items").get(0);
+        assertThat(item.get("orderNo").asString()).isEqualTo(orderNo);
+        assertThat(item.get("status").asString()).isEqualTo("COMMITTED");
+        assertThat(item.get("shipToState").asString()).isEqualTo("CA");
+        assertThat(new BigDecimal(item.get("difference").get("amount").asString()))
+                .isEqualByComparingTo(engineTax.subtract(estimatedTax));
+        JsonNode summary = body(admin.get("/api/admin/v1/settlement/tax-recalc/summary?status=COMMITTED"));
+        assertThat(summary.get("recalculated").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(summary.get("pending").asLong()).isZero();
+        assertThat(new BigDecimal(summary.get("differenceTotal").get("amount").asString()))
+                .isGreaterThanOrEqualTo(engineTax.subtract(estimatedTax));
+        assertThat(admin.get("/api/admin/v1/settlement/tax-recalc?status=NOPE").statusCode())
+                .isEqualTo(400);
+        assertThat(admin.get("/api/admin/v1/settlement/tax-recalc?paidFrom=bad").statusCode())
+                .isEqualTo(400);
+        // 买家与无权限员工不可访问
+        assertThat(buyer.get("/api/admin/v1/settlement/tax-recalc").statusCode())
+                .isIn(401, 403);
+    }
+
+    @Test
+    @Order(14)
+    void countersAreCorrectedFromOrdersAfterTwoConsistentObservations() throws Exception {
+        String accountKey = "trade:unpaid:ACCOUNT:" + buyerId;
+        long unpaid = jdbc.sql("SELECT COUNT(*) FROM parent_order WHERE pay_status = 'UNPAID' AND user_id = ?")
+                .param(Long.parseLong(buyerId))
+                .query(Long.class)
+                .single();
+        // 残留：进程中断留下的多计数、没有订单对应的设备键
+        redis.opsForValue().set(accountKey, String.valueOf(unpaid + 4));
+        redis.opsForValue().set("trade:unpaid:DEVICE:stray-device-hash", "2");
+        var first = reconciler.reconcileUnpaid();
+        assertThat(first.mismatched()).isGreaterThanOrEqualTo(2);
+        assertThat(first.corrected()).isZero();
+        assertThat(redis.opsForValue().get(accountKey)).isEqualTo(String.valueOf(unpaid + 4));
+        // 两轮之间计数又变了（在途提交）：不修正，重新观察
+        redis.opsForValue().increment(accountKey);
+        var second = reconciler.reconcileUnpaid();
+        assertThat(redis.opsForValue().get(accountKey)).isEqualTo(String.valueOf(unpaid + 5));
+        assertThat(redis.hasKey("trade:unpaid:DEVICE:stray-device-hash")).isFalse();
+        assertThat(second.corrected()).isGreaterThanOrEqualTo(1);
+        // 连续两轮同一差异：按待付款父单数修正
+        reconciler.reconcileUnpaid();
+        assertThat(redis.opsForValue().get(accountKey)).isEqualTo(unpaid == 0 ? null : String.valueOf(unpaid));
+        assertThat(reconciler.reconcileUnpaid().mismatched()).isZero();
+
+        // 限购计数（Order 10 的 DAY 规则）：多计 3 件 → 两轮后回到 purchase_record 合计
+        String limitKey = null;
+        try (var c = redis.scan(org.springframework.data.redis.core.ScanOptions.scanOptions()
+                .match("trade:limit:*:ACCOUNT:" + buyerId)
+                .build())) {
+            if (c.hasNext()) {
+                limitKey = c.next();
+            }
+        }
+        assertThat(limitKey).isNotNull();
+        String[] p = limitKey.split(":");
+        BigDecimal counted = jdbc.sql("SELECT COALESCE(SUM(quantity), 0) FROM purchase_record WHERE limit_id = ?"
+                        + " AND window_key = ? AND user_id = ? AND status = 'COUNTED'")
+                .params(Long.parseLong(p[2]), p[3], Long.parseLong(buyerId))
+                .query(BigDecimal.class)
+                .single();
+        redis.opsForValue().set(limitKey, counted.add(new BigDecimal("3")).toPlainString(), Duration.ofDays(400));
+        assertThat(reconciler.reconcileLimits().corrected()).isZero();
+        assertThat(reconciler.reconcileLimits().corrected()).isEqualTo(1);
+        assertThat(new BigDecimal(redis.opsForValue().get(limitKey))).isEqualByComparingTo(counted);
+        // 修正保留原过期时间（KEEPTTL）
+        assertThat(redis.getExpire(limitKey)).isGreaterThan(Duration.ofDays(399).toSeconds());
+    }
+
+    Map<String, Object> recalcRow(String orderNo) {
+        return jdbc.sql("SELECT * FROM order_tax_recalc WHERE order_no = ?")
+                .param(orderNo)
+                .query()
+                .singleRow();
     }
 
     // ---------------------------------------------------------------- 工具

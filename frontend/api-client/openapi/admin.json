@@ -3726,6 +3726,152 @@
         }
       }
     },
+    "/api/admin/v1/settlement/tax-recalc": {
+      "get": {
+        "tags": [
+          "admin-settlement-tax-recalc"
+        ],
+        "summary": "补算记录（status：PENDING 等 Stripe Tax 可用 / QUOTED 已重算待提交 / COMMITTED 已提交；orderNo 可为子单或父单号）",
+        "operationId": "list_4",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "paidFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "paidTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultTaxRecalcRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/settlement/tax-recalc/summary": {
+      "get": {
+        "tags": [
+          "admin-settlement-tax-recalc"
+        ],
+        "summary": "按同一条件汇总：笔数、待补算笔数、已重算笔数与已重算行的估算 / 重算 / 差异合计（差异正数为少收、平台承担）",
+        "operationId": "summary",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "paidFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "paidTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxRecalcSummaryJson"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/settlement/ledger/journals": {
       "get": {
         "tags": [
@@ -4585,7 +4731,7 @@
           "admin-listing"
         ],
         "summary": "发品提交记录列表",
-        "operationId": "list_4",
+        "operationId": "list_5",
         "parameters": [
           {
             "name": "submissionNo",
@@ -7601,6 +7747,120 @@
           }
         }
       },
+      "MoneyJson": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "PageResultTaxRecalcRow": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxRecalcRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TaxRecalcRow": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "shipToState": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "estimatedTax": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "estimatedRegulatoryFee": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "engineTax": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "engineRegulatoryFee": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "calculationId": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quotedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "committedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TaxRecalcSummaryJson": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recalculated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estimatedTotal": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "engineTotal": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "differenceTotal": {
+            "$ref": "#/components/schemas/MoneyJson"
+          }
+        }
+      },
       "JournalJson": {
         "type": "object",
         "properties": {
@@ -7628,17 +7888,6 @@
             "items": {
               "$ref": "#/components/schemas/PostingJson"
             }
-          }
-        }
-      },
-      "MoneyJson": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "string"
-          },
-          "currency": {
-            "type": "string"
           }
         }
       },

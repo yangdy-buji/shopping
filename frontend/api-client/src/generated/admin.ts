@@ -1525,6 +1525,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/settlement/tax-recalc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 补算记录（status：PENDING 等 Stripe Tax 可用 / QUOTED 已重算待提交 / COMMITTED 已提交；orderNo 可为子单或父单号） */
+        get: operations["list_4"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/tax-recalc/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按同一条件汇总：笔数、待补算笔数、已重算笔数与已重算行的估算 / 重算 / 差异合计（差异正数为少收、平台承担） */
+        get: operations["summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/settlement/ledger/journals": {
         parameters: {
             query?: never;
@@ -1839,7 +1873,7 @@ export interface paths {
             cookie?: never;
         };
         /** 发品提交记录列表 */
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2740,6 +2774,51 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
+        MoneyJson: {
+            amount?: string;
+            currency?: string;
+        };
+        PageResultTaxRecalcRow: {
+            items?: components["schemas"]["TaxRecalcRow"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        TaxRecalcRow: {
+            orderNo?: string;
+            parentOrderNo?: string;
+            shipToState?: string;
+            status?: string;
+            estimatedTax?: components["schemas"]["MoneyJson"];
+            estimatedRegulatoryFee?: components["schemas"]["MoneyJson"];
+            engineTax?: components["schemas"]["MoneyJson"];
+            engineRegulatoryFee?: components["schemas"]["MoneyJson"];
+            difference?: components["schemas"]["MoneyJson"];
+            calculationId?: string;
+            /** Format: int32 */
+            attempts?: number;
+            lastError?: string;
+            /** Format: date-time */
+            paidAt?: string;
+            /** Format: date-time */
+            quotedAt?: string;
+            /** Format: date-time */
+            committedAt?: string;
+        };
+        TaxRecalcSummaryJson: {
+            /** Format: int64 */
+            count?: number;
+            /** Format: int64 */
+            pending?: number;
+            /** Format: int64 */
+            recalculated?: number;
+            estimatedTotal?: components["schemas"]["MoneyJson"];
+            engineTotal?: components["schemas"]["MoneyJson"];
+            differenceTotal?: components["schemas"]["MoneyJson"];
+        };
         JournalJson: {
             journalNo?: string;
             bizType?: string;
@@ -2749,10 +2828,6 @@ export interface components {
             /** Format: date-time */
             occurredAt?: string;
             postings?: components["schemas"]["PostingJson"][];
-        };
-        MoneyJson: {
-            amount?: string;
-            currency?: string;
         };
         PostingJson: {
             accountCode?: string;
@@ -6245,6 +6320,60 @@ export interface operations {
             };
         };
     };
+    list_4: {
+        parameters: {
+            query?: {
+                status?: string;
+                orderNo?: string;
+                state?: string;
+                paidFrom?: string;
+                paidTo?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultTaxRecalcRow"];
+                };
+            };
+        };
+    };
+    summary: {
+        parameters: {
+            query?: {
+                status?: string;
+                orderNo?: string;
+                state?: string;
+                paidFrom?: string;
+                paidTo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaxRecalcSummaryJson"];
+                };
+            };
+        };
+    };
     journals: {
         parameters: {
             query: {
@@ -6666,7 +6795,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: {
                 submissionNo?: string;

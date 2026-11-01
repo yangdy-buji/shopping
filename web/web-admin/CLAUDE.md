@@ -30,10 +30,11 @@
 - `/api/admin/v1/cms/home`（cms:home）：楼层列表、新建、编辑（version）、`publish`、`offline`、`order`、`preview?at=`
 - `/api/admin/v1/search/index`（system:config，记审计）：状态、`rebuild`（异步，202；已有重建在进行时 409）、`products/{id}/reindex`。部署后的首次全量重建由 worker 自动触发（search 的 `IndexBootstrapJob`），无需在这里手动执行
 - `/api/admin/v1/settlement/ledger`（settlement:read，只读）：`journals?bizNo=&bizType=`、`balances?accountPrefix=&asOf=`、`daily-summary?businessDay=`；金额 `MoneyJson`（amount 字符串）
+- `/api/admin/v1/settlement/tax-recalc`（`TaxRecalcAdminController`，settlement:read，只读；迭代 2 切片 5）：降级估算税的补算记录（status、orderNo 子单或父单、state、paidFrom / paidTo、分页）与 `summary`（笔数、待补算、已重算，估算 / 重算 / 差异合计）；数据来自交易 TaxRecalcQueryApi
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 测试
-- 集成：订单查询与限购设置见 app 的 `TradeFlowIntegrationTest#purchaseLimitBlocksSubmitAndAdminSeesOrders`
+- 集成：订单查询与限购设置见 app 的 `TradeFlowIntegrationTest#purchaseLimitBlocksSubmitAndAdminSeesOrders`；税务补算差异见 `TradeFlowIntegrationTest#estimatedTaxIsRecalculatedWhenEngineIsBackAndDifferenceIsReported`；账本与建仓、商品、运费模板的真实链路见 `TradeChainIntegrationTest`
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。

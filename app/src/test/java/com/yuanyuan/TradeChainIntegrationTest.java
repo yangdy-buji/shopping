@@ -1,0 +1,976 @@
+package com.yuanyuan;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.yuanyuan.channel.messaging.api.EmailSender;
+import com.yuanyuan.channel.tax.api.TaxProvider;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.config.application.DbSysConfig;
+import com.yuanyuan.events.payment.PaySucceeded;
+import com.yuanyuan.events.trade.OrderClosed;
+import com.yuanyuan.events.trade.OrderCreated;
+import com.yuanyuan.events.trade.OrderPaid;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.inventory.api.StockApi;
+import com.yuanyuan.payment.api.PaymentApi;
+import com.yuanyuan.product.api.OfferInternalApi;
+import com.yuanyuan.product.api.PriceQueryApi;
+import com.yuanyuan.promotion.api.PromotionCalcApi;
+import com.yuanyuan.settlement.api.LedgerQueryApi;
+import com.yuanyuan.trade.application.limit.CounterReconciler;
+import com.yuanyuan.trade.application.tax.TaxRecalcService;
+import java.lang.reflect.Method;
+import java.math.BigDecimal;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.event.EventListener;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.mysql.MySQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 迭代 2 退出标准全链路（不用任何替身）：MySQL + Redis + stripe-mock v0.206.0 + Mailpit（SMTP 收件箱）容器，全部经真实 HTTP。
+ *
+ * <ol>
+ *   <li>管理后台：建两个不同州的仓（NJ、TX）→ 类目 / 品牌 / 款 / 两个产品 → offer → 内容审核 → 设价 → A 只入 NJ 仓、B 只入 TX 仓（一张订单必须拆仓）
+ *       → 自动上架；平台配送默认运费模板改为固定运费
+ *   <li>买家：OTP 登录（验证码从 Mailpit 读取）→ 加购 A、B → 去结算（真实计价：取价、选仓预演、运费、科罗拉多州基础税率降级计税、零售配送费、分摊）
+ *       → 提交（多仓拆两张子单、两仓分别预占）→ 支付经 stripe-mock 创建 / 确认 → 用 webhook 密钥自签 payment_intent.succeeded 投递到 /webhooks/stripe
+ *   <li>结果：父单已支付、两张子单待发货、两仓库存扣减、OrderPaid ×2、订单确认邮件（Mailpit）一封；账本按父单 / 子单借贷平衡，合同负债 = 子单商品与运费净额，
+ *       应交销售税 = 子单税额 + 州规定费用（逐笔一致），降级估算的子单不提交税务
+ *   <li>另一张订单不支付：付款时限经 sys_config 调短（可热调参数，设计允许）→ 真实的付款超时关单任务 → 两仓库存释放、OrderClosed、待付款配额回减
+ * </ol>
+ */
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"spring.flyway.enabled=true", "management.server.port=0"})
+@ActiveProfiles({"web", "test"})
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class TradeChainIntegrationTest {
+
+    static final String WEBHOOK_SECRET = "whsec_test_local_only";
+    static final String BUYER_EMAIL = "chain.buyer@example.test";
+
+    @SuppressWarnings("resource")
+    static final GenericContainer<?> STRIPE_MOCK = new GenericContainer<>("stripe/stripe-mock:v0.206.0")
+            .withExposedPorts(12111)
+            .waitingFor(Wait.forListeningPort());
+
+    @SuppressWarnings("resource")
+    static final GenericContainer<?> MAILPIT = new GenericContainer<>("axllent/mailpit:v1.31.6")
+            .withExposedPorts(1025, 8025)
+            .waitingFor(Wait.forHttp("/livez").forPort(8025));
+
+    @DynamicPropertySource
+    static void externals(DynamicPropertyRegistry r) {
+        STRIPE_MOCK.start();
+        MAILPIT.start();
+        r.add(
+                "shop.channel.stripe.base-url",
+                () -> "http://" + STRIPE_MOCK.getHost() + ":" + STRIPE_MOCK.getMappedPort(12111));
+        r.add("shop.channel.stripe.api-key", () -> "sk_test_123");
+        r.add("spring.mail.host", MAILPIT::getHost);
+        r.add("spring.mail.port", () -> MAILPIT.getMappedPort(1025));
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Infra {
+        @Bean
+        @ServiceConnection
+        MySQLContainer mysql() {
+            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+        }
+
+        @Bean
+        @ServiceConnection(name = "redis")
+        GenericContainer<?> redis() {
+            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+        }
+
+        @Bean
+        ChainEvents chainEvents() {
+            return new ChainEvents();
+        }
+    }
+
+    /** 只记录事件（发布时同步收到），不替代任何实现。 */
+    static class ChainEvents {
+        final List<DomainEvent> received = new CopyOnWriteArrayList<>();
+
+        @EventListener
+        public void on(OrderCreated e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(OrderPaid e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(OrderClosed e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(PaySucceeded e) {
+            received.add(e);
+        }
+
+        <T> List<T> of(Class<T> type) {
+            return received.stream().filter(type::isInstance).map(type::cast).toList();
+        }
+    }
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    ApplicationContext ctx;
+
+    @Autowired
+    ChainEvents events;
+
+    @Autowired
+    DbSysConfig sysConfig;
+
+    @Autowired
+    StringRedisTemplate redis;
+
+    @Autowired
+    TaxRecalcService taxRecalc;
+
+    @Autowired
+    CounterReconciler reconciler;
+
+    final JsonMapper json = JsonMapper.builder().build();
+    final String tag = UUID.randomUUID().toString().substring(0, 6);
+    Browser admin;
+    Browser buyer;
+    String buyerId;
+    String addressId;
+    long nj;
+    long tx;
+    String offerA;
+    String offerB;
+    String paidParent;
+    List<String> paidOrders;
+
+    // ---------------------------------------------------------------- 0. 没有替身
+
+    @Test
+    @Order(0)
+    void everyCollaboratorIsTheRealImplementation() {
+        Map<Class<?>, String> expected = new HashMap<>();
+        expected.put(PaymentApi.class, "com.yuanyuan.payment.");
+        expected.put(TaxProvider.class, "com.yuanyuan.channel.tax.");
+        expected.put(FulfillmentApi.class, "com.yuanyuan.fulfillment.");
+        expected.put(StockApi.class, "com.yuanyuan.inventory.");
+        expected.put(OfferInternalApi.class, "com.yuanyuan.product.");
+        expected.put(PriceQueryApi.class, "com.yuanyuan.product.");
+        expected.put(PromotionCalcApi.class, "com.yuanyuan.promotion.");
+        expected.put(LedgerQueryApi.class, "com.yuanyuan.settlement.");
+        expected.put(EmailSender.class, "com.yuanyuan.channel.messaging.");
+        expected.forEach((api, pkg) -> {
+            Map<String, ?> beans = ctx.getBeansOfType(api);
+            assertThat(beans).as(api.getSimpleName()).hasSize(1);
+            Class<?> impl = AopUtils.getTargetClass(beans.values().iterator().next());
+            assertThat(impl.getName())
+                    .as(api.getSimpleName())
+                    .startsWith(pkg)
+                    .doesNotContain("Stub", "Pending", "Test");
+        });
+    }
+
+    // ---------------------------------------------------------------- 1. 后台准备：两仓、商品、价格、库存、运费模板
+
+    @Test
+    @Order(1)
+    void adminSetsUpTwoWarehousesProductsPricesStockAndFreight() throws Exception {
+        admin = new Browser();
+        adminLogin(admin);
+        nj = createWarehouse("NJ" + tag, "Edison NJ " + tag, "NJ", "Edison", "08817", "America/New_York");
+        tx = createWarehouse("TX" + tag, "Dallas TX " + tag, "TX", "Dallas", "75201", "America/Chicago");
+
+        String root = adminOk("POST", "/api/admin/v1/catalog/categories", Map.of("name", "Home " + tag))
+                .get("id")
+                .asString();
+        String leaf = adminOk(
+                        "POST",
+                        "/api/admin/v1/catalog/categories",
+                        Map.of("parentId", root, "name", "Air Care " + tag, "taxCode", "txcd_99999999"))
+                .get("id")
+                .asString();
+        String brand = adminOk("POST", "/api/admin/v1/catalog/brands", Map.of("name", "Chainair " + tag))
+                .get("id")
+                .asString();
+        offerA = offer(family(leaf, brand, "Purifier"), "PUR", "Chainair Purifier " + tag, 10);
+        offerB = offer(family(leaf, brand, "Filter"), "FLT", "Chainair HEPA Filter " + tag, 2);
+        adminOk("POST", "/api/admin/v1/prices/changes", priceChange(offerA, "129.00"));
+        adminOk("POST", "/api/admin/v1/prices/changes", priceChange(offerB, "19.99"));
+        // A 只在 NJ 仓、B 只在 TX 仓：同时买 A 与 B 必须拆成两张子单（默认仓 OAK1 只有 OfferChanged 建的 0 库存行）
+        inbound(nj, offerA, 50);
+        inbound(tx, offerB, 50);
+        for (String o : List.of(offerA, offerB)) {
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(adminOk("GET", "/api/admin/v1/offers/" + o, null)
+                                    .get("status")
+                                    .asString())
+                            .isEqualTo("ON_SHELF"));
+        }
+
+        // 平台配送默认运费模板：固定 6.99（多仓同一卖家 + 配送方 + 配送方式只算一次，按重量分摊到子单）
+        JsonNode t = adminOk(
+                "POST",
+                "/api/admin/v1/fulfillment/freight-templates",
+                json.readTree(
+                        "{\"name\":\"Chain flat " + tag + "\",\"deliveryBy\":\"PLATFORM\",\"chargeMode\":\"FIXED\","
+                                + "\"isDefault\":true,\"rules\":[{\"serviceLevel\":\"STANDARD\",\"regionType\":\"ALL\","
+                                + "\"undeliverable\":false,\"firstUnit\":\"1\",\"firstFee\":{\"amount\":\"6.99\",\"currency\":\"USD\"},"
+                                + "\"priority\":10},{\"serviceLevel\":\"EXPEDITED\",\"regionType\":\"ALL\",\"undeliverable\":false,"
+                                + "\"firstUnit\":\"1\",\"firstFee\":{\"amount\":\"14.99\",\"currency\":\"USD\"},\"priority\":10}]}"));
+        assertThat(t.get("templateId").asString()).isNotBlank();
+    }
+
+    // ---------------------------------------------------------------- 2. 买家下单并经 stripe-mock + webhook 支付
+
+    @Test
+    @Order(2)
+    void buyerChecksOutSplitOrderAndPaysThroughStripeWebhook() throws Exception {
+        buyer = new Browser();
+        buyerId = login(buyer, BUYER_EMAIL);
+        addressId = createAddress(buyer, "CO", "80202", "Denver");
+        add(offerA, 1);
+        add(offerB, 2);
+
+        JsonNode page = checkoutFromCart();
+        JsonNode summary = component(page, "summary").get("data");
+        // 129.00 + 2 × 19.99 = 168.98；固定运费 6.99；科罗拉多按州基础税率降级估算并收零售配送费
+        assertThat(money(summary, "itemAmount")).isEqualByComparingTo("168.98");
+        assertThat(money(summary, "freight")).isEqualByComparingTo("6.99");
+        assertThat(money(summary, "tax")).isPositive();
+        assertThat(money(summary, "regulatoryFee")).isEqualByComparingTo("0.29");
+        assertThat(money(summary, "payAmount"))
+                .isEqualByComparingTo(money(summary, "itemAmount")
+                        .add(money(summary, "freight"))
+                        .add(money(summary, "tax"))
+                        .add(money(summary, "regulatoryFee")));
+        assertThat(page.get("messages").toString()).contains("TAX_ESTIMATED");
+        assertThat(component(page, "submitBar").get("data").get("orderCount").asInt())
+                .isEqualTo(2);
+
+        JsonNode r = submit(page, "ctoken_chain_paid");
+        paidParent = r.get("parentOrderNo").asString();
+        paidOrders = new ArrayList<>();
+        r.get("orderNos").forEach(n -> paidOrders.add(n.asString()));
+        assertThat(paidOrders).hasSize(2);
+        // stripe-mock 的确认返回固定样例（requires_payment_method），本次确认按失败返回；真实结果由 webhook 推进
+        assertThat(r.get("paymentStatus").asString()).isIn("FAILED", "PROCESSING", "REQUIRES_ACTION");
+        assertThat(column("SELECT pay_status FROM parent_order WHERE parent_order_no = ?", paidParent))
+                .isEqualTo("UNPAID");
+        // 拆单：两张子单分别从 NJ 与 TX 发货，两仓各自预占
+        assertThat(jdbc.sql("SELECT warehouse_id FROM trade_order WHERE parent_order_no = ? ORDER BY warehouse_id")
+                        .param(paidParent)
+                        .query(Long.class)
+                        .list())
+                .containsExactlyInAnyOrder(nj, tx);
+        assertThat(stock(offerA, nj, "locked")).isEqualByComparingTo("1");
+        assertThat(stock(offerB, tx, "locked")).isEqualByComparingTo("2");
+        // 付款时限默认 15 分钟（库存充足）
+        assertThat(Duration.between(
+                        dbTime("SELECT created_at FROM parent_order WHERE parent_order_no = ?", paidParent),
+                        dbTime("SELECT pay_deadline FROM parent_order WHERE parent_order_no = ?", paidParent)))
+                .isEqualTo(Duration.ofMinutes(15));
+
+        // 自签 webhook：金额与父单应付一致（分）
+        String pi = paymentIntentOf(paidParent);
+        long cents = total(paidParent).movePointRight(2).longValueExact();
+        HttpResponse<String> hook = webhook(succeeded("evt_" + UUID.randomUUID(), pi, cents, "ch_" + tag));
+        assertThat(hook.statusCode()).as(hook.body()).isEqualTo(200);
+        assertThat(body(hook).get("status").asString()).isEqualTo("PUBLISHED");
+
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(column("SELECT pay_status FROM parent_order WHERE parent_order_no = ?", paidParent))
+                    .isEqualTo("PAID");
+            assertThat(jdbc.sql("SELECT status FROM trade_order WHERE parent_order_no = ?")
+                            .param(paidParent)
+                            .query(String.class)
+                            .list())
+                    .containsOnly("WAIT_SHIP");
+            assertThat(stock(offerA, nj, "committed")).isEqualByComparingTo("1");
+            assertThat(stock(offerB, tx, "committed")).isEqualByComparingTo("2");
+        });
+        assertThat(stock(offerA, nj, "locked")).isEqualByComparingTo("0");
+        assertThat(stock(offerB, tx, "locked")).isEqualByComparingTo("0");
+        assertThat(stock(offerA, nj, "available")).isEqualByComparingTo("49");
+        assertThat(stock(offerB, tx, "available")).isEqualByComparingTo("48");
+        assertThat(events.of(OrderPaid.class).stream()
+                        .filter(e -> e.parentOrderNo().equals(paidParent))
+                        .map(OrderPaid::bizNo))
+                .containsExactlyInAnyOrderElementsOf(paidOrders);
+
+        // 订单确认邮件按父单聚合，一封（真实 SMTP → Mailpit）
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(mails(BUYER_EMAIL).stream()
+                                .filter(m -> m.subject().equals("Order confirmed: " + paidParent))
+                                .count())
+                        .isEqualTo(1));
+        Mail confirmation = mails(BUYER_EMAIL).stream()
+                .filter(m -> m.subject().equals("Order confirmed: " + paidParent))
+                .findFirst()
+                .orElseThrow();
+        assertThat(mailText(confirmation.id()))
+                .contains("2 shipments")
+                .contains("Chainair Purifier " + tag)
+                .contains("Chainair HEPA Filter " + tag)
+                .contains("Order total: $" + total(paidParent).toPlainString())
+                .contains("(estimated)");
+
+        // 买家看到已支付
+        JsonNode result = body(buyer.get("/api/buyer/v1/orders/parents/" + paidParent + "/payment-result"));
+        assertThat(result.get("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(result.get("orders")).hasSize(2);
+    }
+
+    // ---------------------------------------------------------------- 3. 账本逐笔一致
+
+    @Test
+    @Order(3)
+    void ledgerMatchesOrderAmountsTaxAndContractLiabilityLineByLine() throws Exception {
+        BigDecimal payAmount = total(paidParent);
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(journals(paidParent)).hasSize(1);
+            for (String o : paidOrders) {
+                assertThat(journals(o)).hasSize(1);
+            }
+        });
+        // 父单：收款（借 渠道清算 / 贷 待匹配收款）= 父单应付
+        JsonNode collect = journals(paidParent).get(0);
+        assertBalanced(collect);
+        assertThat(posting(collect, "PLATFORM_CLEARING:STRIPE", "D")).isEqualByComparingTo(payAmount);
+        assertThat(posting(collect, "BUYER_RECEIPT_SUSPENSE", "C")).isEqualByComparingTo(payAmount);
+
+        BigDecimal suspense = posting(collect, "BUYER_RECEIPT_SUSPENSE", "D").subtract(payAmount);
+        BigDecimal feeTotal = BigDecimal.ZERO;
+        int estimated = 0;
+        for (String o : paidOrders) {
+            Map<String, Object> order = jdbc.sql(
+                            "SELECT item_amount, discount_amount, freight_amount, shipping_discount_amount, tax_amount,"
+                                    + " regulatory_fee_amount, pay_amount, tax_estimated FROM trade_order WHERE order_no = ?")
+                    .param(o)
+                    .query()
+                    .singleRow();
+            BigDecimal contract = dec(order, "item_amount")
+                    .subtract(dec(order, "discount_amount"))
+                    .add(dec(order, "freight_amount"))
+                    .subtract(dec(order, "shipping_discount_amount"));
+            BigDecimal taxes = dec(order, "tax_amount").add(dec(order, "regulatory_fee_amount"));
+            // 子单金额自洽：商品与运费净额 + 税 + 州规定费用 = 子单应付；与金额明细之和一致
+            assertThat(contract.add(taxes)).isEqualByComparingTo(dec(order, "pay_amount"));
+            assertThat(jdbc.sql("SELECT SUM(amount) FROM order_amount_detail WHERE order_no = ?")
+                            .param(o)
+                            .query(BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo(dec(order, "pay_amount"));
+
+            JsonNode j = journals(o).get(0);
+            assertBalanced(j);
+            assertThat(posting(j, "BUYER_RECEIPT_SUSPENSE", "D")).isEqualByComparingTo(dec(order, "pay_amount"));
+            assertThat(posting(j, "DEFERRED_REVENUE", "C")).as("合同负债 " + o).isEqualByComparingTo(contract);
+            assertThat(posting(j, "SALES_TAX_PAYABLE", "C")).as("应交销售税 " + o).isEqualByComparingTo(taxes);
+            suspense = suspense.add(posting(j, "BUYER_RECEIPT_SUSPENSE", "D"));
+            feeTotal = feeTotal.add(dec(order, "regulatory_fee_amount"));
+            if (Boolean.TRUE.equals(order.get("tax_estimated"))
+                    || Integer.valueOf(1).equals(order.get("tax_estimated"))) {
+                estimated++;
+            }
+        }
+        // 待匹配收款在父单上抵消为 0：Σ 子单实付 = 父单实付
+        assertThat(suspense).isEqualByComparingTo("0");
+        // 州规定费用（CO 零售配送费，每笔零售一次）只落在一张子单
+        assertThat(feeTotal).isEqualByComparingTo("0.29");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM trade_order WHERE parent_order_no = ? AND regulatory_fee_amount > 0")
+                        .param(paidParent)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        // 降级估算：两张子单都打标，且不提交税务交易（等补算，变更 #99）
+        assertThat(estimated).isEqualTo(2);
+        assertThat(column("SELECT tax_estimated FROM parent_order WHERE parent_order_no = ?", paidParent))
+                .isIn("1", "true");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM tax_transaction WHERE order_no IN (?, ?)")
+                        .params(paidOrders.get(0), paidOrders.get(1))
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertNoStuckEventListeners();
+
+        // 两张子单登记税务补算；stripe-mock 下 Stripe Tax 仍不可用（功能开关关闭 → 估算），补算任务不提交、留在 PENDING
+        assertThat(jdbc.sql("SELECT status FROM order_tax_recalc WHERE parent_order_no = ?")
+                        .param(paidParent)
+                        .query(String.class)
+                        .list())
+                .containsExactly("PENDING", "PENDING");
+        TaxRecalcService.RunResult run = taxRecalc.runOnce();
+        assertThat(run.committed()).isZero();
+        assertThat(jdbc.sql(
+                                "SELECT status FROM order_tax_recalc WHERE parent_order_no = ? AND last_error = 'ENGINE_UNAVAILABLE'")
+                        .param(paidParent)
+                        .query(String.class)
+                        .list())
+                .containsExactly("PENDING", "PENDING");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM tax_transaction WHERE order_no IN (?, ?)")
+                        .params(paidOrders.get(0), paidOrders.get(1))
+                        .query(Long.class)
+                        .single())
+                .isZero();
+    }
+
+    // ---------------------------------------------------------------- 4. 不付款：超时关单释放库存
+
+    @Test
+    @Order(4)
+    void unpaidOrderIsClosedByTheTimeoutJobAndReleasesStockInBothWarehouses() throws Exception {
+        // 付款时限是可热调运行参数（sys_config trade.pay-timeout）：演示与测试临时调短，15 分钟默认值已在上一单验证
+        setConfig("trade.pay-timeout", "PT15S", "DURATION");
+        setConfig("trade.pay-timeout-grace", "PT1S", "DURATION");
+        try {
+            add(offerA, 2);
+            add(offerB, 1);
+            JsonNode page = checkoutFromCart();
+            JsonNode r = submit(page, "ctoken_chain_unpaid");
+            String parent = r.get("parentOrderNo").asString();
+            assertThat(r.get("orderNos")).hasSize(2);
+            assertThat(stock(offerA, nj, "locked")).isEqualByComparingTo("2");
+            assertThat(stock(offerB, tx, "locked")).isEqualByComparingTo("1");
+            assertThat(redis.opsForValue().get("trade:unpaid:ACCOUNT:" + buyerId))
+                    .isEqualTo("1");
+            assertThat(Duration.between(
+                            dbTime("SELECT created_at FROM parent_order WHERE parent_order_no = ?", parent),
+                            dbTime("SELECT pay_deadline FROM parent_order WHERE parent_order_no = ?", parent)))
+                    .isEqualTo(Duration.ofSeconds(15));
+
+            // 未到期：任务不关单
+            assertThat(runPayTimeoutJob()).isZero();
+            assertThat(column("SELECT pay_status FROM parent_order WHERE parent_order_no = ?", parent))
+                    .isEqualTo("UNPAID");
+
+            // 到期 + 宽限后：真实的付款超时关单任务（先 tryClose 再关单、unlock、回退配额、发 OrderClosed）
+            await().atMost(Duration.ofSeconds(60))
+                    .pollInterval(Duration.ofSeconds(2))
+                    .untilAsserted(() -> {
+                        runPayTimeoutJob();
+                        assertThat(column("SELECT pay_status FROM parent_order WHERE parent_order_no = ?", parent))
+                                .isEqualTo("CLOSED");
+                    });
+            assertThat(jdbc.sql("SELECT status FROM trade_order WHERE parent_order_no = ?")
+                            .param(parent)
+                            .query(String.class)
+                            .list())
+                    .containsOnly("CLOSED");
+            assertThat(jdbc.sql("SELECT close_reason FROM trade_order WHERE parent_order_no = ?")
+                            .param(parent)
+                            .query(String.class)
+                            .list())
+                    .containsOnly("PAY_TIMEOUT");
+            assertThat(stock(offerA, nj, "locked")).isEqualByComparingTo("0");
+            assertThat(stock(offerB, tx, "locked")).isEqualByComparingTo("0");
+            assertThat(stock(offerA, nj, "available")).isEqualByComparingTo("49");
+            assertThat(stock(offerB, tx, "available")).isEqualByComparingTo("48");
+            await().atMost(Duration.ofSeconds(10))
+                    .untilAsserted(() -> assertThat(events.of(OrderClosed.class).stream()
+                                    .filter(e -> e.parentOrderNo().equals(parent))
+                                    .count())
+                            .isEqualTo(2));
+            await().atMost(Duration.ofSeconds(10))
+                    .untilAsserted(() -> assertThat(redis.opsForValue().get("trade:unpaid:ACCOUNT:" + buyerId))
+                            .isEqualTo("0"));
+            // 支付单关闭（tryClose）：之后不能再付款
+            assertThat(column("SELECT status FROM pay_order WHERE parent_order_no = ?", parent))
+                    .isEqualTo("CLOSED");
+            assertNoStuckEventListeners();
+            // 计数与订单一致：校正任务没有差异
+            assertThat(reconciler.reconcileUnpaid().mismatched()).isZero();
+            assertThat(reconciler.reconcileLimits().mismatched()).isZero();
+        } finally {
+            jdbc.sql("DELETE FROM sys_config WHERE config_key IN ('trade.pay-timeout', 'trade.pay-timeout-grace')")
+                    .update();
+            sysConfig.invalidate();
+        }
+    }
+
+    /**
+     * 各模块之间的事件监听全部完成（事件发布登记没有未完成项）；搜索索引监听除外（本测试不启动 OpenSearch，测试配置指向不可达地址）。
+     */
+    void assertNoStuckEventListeners() {
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(
+                                jdbc.sql("SELECT listener_id FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                                                + " AND listener_id NOT LIKE 'com.yuanyuan.search.%'")
+                                        .query(String.class)
+                                        .list())
+                        .isEmpty());
+    }
+
+    // ---------------------------------------------------------------- 工具：后台
+
+    String family(String leaf, String brand, String name) throws Exception {
+        return adminOk(
+                        "POST",
+                        "/api/admin/v1/product-library/families",
+                        Map.of(
+                                "categoryId",
+                                leaf,
+                                "brandId",
+                                brand,
+                                "name",
+                                name + " " + tag,
+                                "variantAttrIds",
+                                List.of()))
+                .get("id")
+                .asString();
+    }
+
+    String offer(String family, String sku, String title, int weightLb) throws Exception {
+        Map<String, Object> product = new HashMap<>();
+        product.put("requestId", "chain-" + tag + "-" + sku);
+        product.put("familyId", family);
+        product.put("type", "GOODS");
+        product.put("modelNumber", "CHN-" + tag + "-" + sku);
+        product.put("title", title);
+        product.put("variantAttrs", List.of());
+        product.put("attrs", List.of());
+        product.put("weightLb", weightLb);
+        product.put("mainImage", "http://localhost:9100/shop-media/product/" + sku + ".jpg");
+        String productId = adminOk("POST", "/api/admin/v1/product-library/products", product)
+                .get("productId")
+                .asString();
+        Map<String, Object> offer = new HashMap<>();
+        offer.put("sellerSku", "CHN-" + tag + "-" + sku);
+        offer.put("productId", productId);
+        offer.put("fulfillmentType", "PHYSICAL");
+        offer.put(
+                "returnPolicy",
+                Map.of("returnable", true, "returnDays", 30, "buyerPaysReturnShipping", false, "policyVersion", "v1"));
+        offer.put("publishIntent", true);
+        String offerId =
+                adminOk("POST", "/api/admin/v1/offers", offer).get("offerId").asString();
+        // 库存监听 OfferChanged 在默认仓建 0 库存行后才能在其他仓首次入库
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> jdbc.sql("SELECT COUNT(*) FROM stock WHERE offer_id = ?")
+                                .param(Long.parseLong(offerId))
+                                .query(Long.class)
+                                .single()
+                        > 0);
+        adminOk("POST", "/api/admin/v1/product-reviews/offers/" + offerId + "/content-review", Map.of("approve", true));
+        return offerId;
+    }
+
+    static Map<String, Object> priceChange(String offerId, String amount) {
+        return Map.of(
+                "requestId",
+                UUID.randomUUID().toString(),
+                "reason",
+                "chain",
+                "items",
+                List.of(Map.of(
+                        "offerId", offerId, "type", "REGULAR", "amount", Map.of("amount", amount, "currency", "USD"))));
+    }
+
+    long createWarehouse(String code, String name, String state, String city, String zip, String tz) throws Exception {
+        JsonNode r = adminOk(
+                "POST",
+                "/api/admin/v1/inventory/warehouses",
+                json.readTree("{\"code\":\"" + code + "\",\"name\":\"" + name
+                        + "\",\"type\":\"SELF_OPERATED\",\"operatorType\":\"PLATFORM\",\"line1\":\"1 Main St\",\"city\":\""
+                        + city + "\",\"state\":\"" + state + "\",\"postalCode\":\"" + zip + "\",\"timezone\":\"" + tz
+                        + "\",\"cutoffTime\":\"14:00\",\"handlingDays\":1,\"capabilities\":[],\"priority\":100}"));
+        return Long.parseLong(r.get("warehouseId").asString());
+    }
+
+    void inbound(long warehouseId, String offerId, int qty) throws Exception {
+        String no = adminOk(
+                        "POST",
+                        "/api/admin/v1/inventory/adjustments",
+                        Map.of(
+                                "requestId", UUID.randomUUID().toString(),
+                                "warehouseId", String.valueOf(warehouseId),
+                                "type", "INBOUND",
+                                "supplierName", "Chain Supplier",
+                                "lines",
+                                        List.of(Map.of(
+                                                "offerId",
+                                                offerId,
+                                                "quantity",
+                                                String.valueOf(qty),
+                                                "unitCost",
+                                                "50.00"))))
+                .get("adjustmentNo")
+                .asString();
+        adminOk("POST", "/api/admin/v1/inventory/adjustments/" + no + "/confirm", null);
+    }
+
+    JsonNode journals(String bizNo) throws Exception {
+        return adminOk("GET", "/api/admin/v1/settlement/ledger/journals?bizType=PAY&bizNo=" + bizNo, null);
+    }
+
+    static BigDecimal posting(JsonNode journal, String account, String direction) {
+        BigDecimal sum = BigDecimal.ZERO;
+        for (JsonNode p : journal.get("postings")) {
+            if (p.get("accountCode").asString().equals(account)
+                    && p.get("direction").asString().equals(direction)) {
+                sum = sum.add(new BigDecimal(p.get("amount").get("amount").asString()));
+            }
+        }
+        return sum;
+    }
+
+    static void assertBalanced(JsonNode journal) {
+        BigDecimal d = BigDecimal.ZERO;
+        BigDecimal c = BigDecimal.ZERO;
+        for (JsonNode p : journal.get("postings")) {
+            BigDecimal a = new BigDecimal(p.get("amount").get("amount").asString());
+            if ("D".equals(p.get("direction").asString())) {
+                d = d.add(a);
+            } else {
+                c = c.add(a);
+            }
+        }
+        assertThat(d).as("借贷平衡 " + journal.get("bizNo").asString()).isEqualByComparingTo(c);
+    }
+
+    void adminLogin(Browser b) throws Exception {
+        JsonNode first = body(b.post(
+                "/api/admin/v1/auth/login",
+                "{\"email\":\"admin@example.test\",\"password\":\"Test-Admin-Password-1\"}"));
+        HttpResponse<String> enrolled = b.post(
+                "/api/admin/v1/auth/mfa/enroll",
+                "{\"enrollToken\":\"" + first.get("enrollToken").asString() + "\",\"totp\":\""
+                        + AccountFlowIntegrationTest.totp(
+                                first.get("totpSecret").asString(), 0) + "\"}");
+        assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
+    }
+
+    JsonNode adminOk(String method, String path, Object payload) throws Exception {
+        String text = payload == null ? null : json.writeValueAsString(payload);
+        HttpResponse<String> r = admin.send(method, path, text, !"GET".equals(method));
+        assertThat(r.statusCode()).as(method + " " + path + " → " + r.body()).isBetween(200, 299);
+        return r.body().isEmpty() ? null : json.readTree(r.body());
+    }
+
+    /** 运行参数热调：写 sys_config 后让本实例立即生效（其他实例最迟 30 秒）。 */
+    void setConfig(String key, String value, String type) {
+        jdbc.sql("INSERT INTO sys_config (config_key, config_value, value_type, created_at, updated_at)"
+                        + " VALUES (?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))"
+                        + " ON DUPLICATE KEY UPDATE config_value = VALUES(config_value), updated_at = UTC_TIMESTAMP(3)")
+                .params(key, value, type)
+                .update();
+        sysConfig.invalidate();
+    }
+
+    /**
+     * 执行真实的付款超时关单任务（trade.pay-timeout-close）：任务只在 worker 角色装配，这里按同一类与依赖创建实例后调用其入口
+     * （不经 ShedLock 代理），返回本轮关闭的父单数。
+     */
+    int runPayTimeoutJob() throws Exception {
+        Class<?> type = Class.forName("com.yuanyuan.trade.application.order.PayTimeoutCloseJob");
+        Object job = ctx.getAutowireCapableBeanFactory().createBean(type);
+        Method scan = type.getDeclaredMethod("scan");
+        scan.setAccessible(true);
+        Method run = type.getDeclaredMethod("run");
+        run.setAccessible(true);
+        int closed = (int) scan.invoke(job);
+        run.invoke(job); // 入口（含心跳）再跑一轮：已关的父单条件更新不再生效
+        return closed;
+    }
+
+    // ---------------------------------------------------------------- 工具：买家
+
+    String login(Browser b, String email) throws Exception {
+        HttpResponse<String> sent = b.post("/api/buyer/v1/auth/otp/send", "{\"email\":\"" + email + "\"}");
+        assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
+        String challengeId = body(sent).get("challengeId").asString();
+        String code = await().atMost(Duration.ofSeconds(20))
+                .until(
+                        () -> mails(email).stream()
+                                .map(m -> {
+                                    Matcher mm = Pattern.compile("(\\d{6})").matcher(m.subject());
+                                    return mm.find() ? mm.group(1) : null;
+                                })
+                                .filter(c -> c != null)
+                                .findFirst()
+                                .orElse(null),
+                        c -> c != null);
+        HttpResponse<String> verified = b.post(
+                "/api/buyer/v1/auth/otp/verify",
+                "{\"challengeId\":\"" + challengeId + "\",\"email\":\"" + email + "\",\"code\":\"" + code + "\"}");
+        assertThat(verified.statusCode()).as(verified.body()).isEqualTo(200);
+        return body(verified).get("userId").asString();
+    }
+
+    String createAddress(Browser b, String state, String zip, String city) throws Exception {
+        HttpResponse<String> r = b.post(
+                "/api/buyer/v1/addresses",
+                "{\"address\":{\"receiverName\":\"Chain Buyer\",\"phone\":\"+13035550100\",\"country\":\"US\",\"region\":\""
+                        + state + "\",\"city\":\"" + city + "\",\"line1\":\"1600 Glenarm Pl\",\"postalCode\":\"" + zip
+                        + "\"},\"verified\":false}");
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(201);
+        return body(r).get("id").asString();
+    }
+
+    void add(String offerId, int qty) throws Exception {
+        HttpResponse<String> r = buyer.post(
+                "/api/buyer/v1/cart/items", "{\"offerId\":\"" + offerId + "\",\"quantity\":\"" + qty + "\"}");
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+    }
+
+    JsonNode checkoutFromCart() throws Exception {
+        JsonNode cart = body(buyer.get("/api/buyer/v1/cart"));
+        List<String> ids = new ArrayList<>();
+        cart.get("components").forEach(c -> {
+            if ("line".equals(c.get("type").asString())) {
+                ids.add("\"" + c.get("data").get("cartItemId").asString() + "\"");
+            }
+        });
+        assertThat(ids).hasSize(2);
+        HttpResponse<String> created = buyer.post(
+                "/api/buyer/v1/checkout/sessions",
+                "{\"source\":\"FROM_CART\",\"cartItemIds\":[" + String.join(",", ids) + "],\"addressId\":\"" + addressId
+                        + "\"}");
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
+        return body(created);
+    }
+
+    JsonNode submit(JsonNode page, String confirmationToken) throws Exception {
+        String sid = page.get("sid").asString();
+        String token =
+                component(page, "submitBar").get("data").get("submitToken").asString();
+        String pay = component(page, "summary")
+                .get("data")
+                .get("payAmount")
+                .get("amount")
+                .asString();
+        HttpResponse<String> r = buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + sid + "/submit",
+                "{\"expectVersion\":" + page.get("version").asLong() + ",\"submitToken\":\"" + token
+                        + "\",\"expectedPayAmount\":{\"amount\":\"" + pay + "\",\"currency\":\"USD\"},"
+                        + "\"paymentMethod\":{\"methodType\":\"CARD\",\"confirmationRef\":\"" + confirmationToken
+                        + "\"}}");
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        return body(r);
+    }
+
+    // ---------------------------------------------------------------- 工具：Stripe webhook（录制样本形态，用 webhook 密钥自签）
+
+    String paymentIntentOf(String parent) {
+        return jdbc.sql("SELECT t.channel_payment_id FROM pay_transaction t JOIN pay_order o ON o.pay_no = t.pay_no"
+                        + " WHERE o.parent_order_no = ? ORDER BY t.attempt_no DESC LIMIT 1")
+                .param(parent)
+                .query(String.class)
+                .single();
+    }
+
+    static String succeeded(String id, String pi, long amount, String charge) {
+        return "{\"id\":\"" + id + "\",\"object\":\"event\",\"api_version\":\"2026-09-30.preview\","
+                + "\"type\":\"payment_intent.succeeded\",\"created\":"
+                + Instant.now().getEpochSecond()
+                + ",\"data\":{\"object\":{\"id\":\"" + pi + "\",\"object\":\"payment_intent\",\"amount\":" + amount
+                + ",\"amount_received\":" + amount
+                + ",\"currency\":\"usd\",\"status\":\"succeeded\",\"latest_charge\":\""
+                + charge + "\",\"metadata\":{}}}}";
+    }
+
+    HttpResponse<String> webhook(String payload) throws Exception {
+        long ts = Instant.now().getEpochSecond();
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(WEBHOOK_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        String sig = HexFormat.of().formatHex(mac.doFinal((ts + "." + payload).getBytes(StandardCharsets.UTF_8)));
+        return HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/webhooks/stripe"))
+                                .header("Content-Type", "application/json")
+                                .header("Stripe-Signature", "t=" + ts + ",v1=" + sig)
+                                .POST(HttpRequest.BodyPublishers.ofString(payload))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+    }
+
+    // ---------------------------------------------------------------- 工具：Mailpit
+
+    record Mail(String id, String subject) {}
+
+    List<Mail> mails(String to) throws Exception {
+        String q = URLEncoder.encode("to:\"" + to + "\"", StandardCharsets.UTF_8);
+        HttpResponse<String> r = HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(mailpit("/api/v1/search?query=" + q))
+                                .GET()
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+        List<Mail> out = new ArrayList<>();
+        for (JsonNode m : json.readTree(r.body()).path("messages")) {
+            out.add(new Mail(m.get("ID").asString(), m.get("Subject").asString()));
+        }
+        return out;
+    }
+
+    String mailText(String id) throws Exception {
+        HttpResponse<String> r = HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(mailpit("/api/v1/message/" + id))
+                                .GET()
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+        return json.readTree(r.body()).get("Text").asString();
+    }
+
+    static URI mailpit(String path) {
+        return URI.create("http://" + MAILPIT.getHost() + ":" + MAILPIT.getMappedPort(8025) + path);
+    }
+
+    // ---------------------------------------------------------------- 工具：通用
+
+    BigDecimal stock(String offerId, long warehouseId, String col) {
+        return jdbc.sql("SELECT " + col + " FROM stock WHERE offer_id = ? AND warehouse_id = ?")
+                .params(Long.parseLong(offerId), warehouseId)
+                .query(BigDecimal.class)
+                .single();
+    }
+
+    BigDecimal total(String parent) {
+        return jdbc.sql("SELECT total_pay_amount FROM parent_order WHERE parent_order_no = ?")
+                .param(parent)
+                .query(BigDecimal.class)
+                .single();
+    }
+
+    String column(String sql, String param) {
+        return jdbc.sql(sql).param(param).query(String.class).single();
+    }
+
+    LocalDateTime dbTime(String sql, String param) {
+        return jdbc.sql(sql).param(param).query(LocalDateTime.class).single();
+    }
+
+    static BigDecimal dec(Map<String, Object> row, String col) {
+        return (BigDecimal) row.get(col);
+    }
+
+    static BigDecimal money(JsonNode data, String field) {
+        JsonNode m = data.get(field);
+        return m == null || m.isNull()
+                ? BigDecimal.ZERO
+                : new BigDecimal(m.get("amount").asString());
+    }
+
+    static JsonNode component(JsonNode page, String id) {
+        JsonNode c = page.get("components").get(id);
+        assertThat(c).as("component " + id).isNotNull();
+        return c;
+    }
+
+    JsonNode body(HttpResponse<String> r) {
+        return json.readTree(r.body());
+    }
+
+    /** 一个浏览器：独立 Cookie 存储，自动带 XSRF 请求头。 */
+    class Browser {
+        final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        final HttpClient http = HttpClient.newBuilder()
+                .cookieHandler(cookies)
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+
+        HttpResponse<String> get(String path) throws Exception {
+            return send("GET", path, null, false);
+        }
+
+        HttpResponse<String> post(String path, String body) throws Exception {
+            return send("POST", path, body, true);
+        }
+
+        HttpResponse<String> send(String method, String path, String body, boolean withCsrf) throws Exception {
+            if (cookie("XSRF-TOKEN") == null) {
+                http.send(
+                        HttpRequest.newBuilder(uri("/api/buyer/v1/auth/providers"))
+                                .GET()
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+                http.send(
+                        HttpRequest.newBuilder(uri("/api/admin/v1/session"))
+                                .GET()
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+            }
+            HttpRequest.Builder b = HttpRequest.newBuilder(uri(path))
+                    .header("Content-Type", "application/json")
+                    .header("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) Chrome/130.0 Safari/537.36")
+                    .method(
+                            method,
+                            body == null
+                                    ? HttpRequest.BodyPublishers.noBody()
+                                    : HttpRequest.BodyPublishers.ofString(body));
+            if (withCsrf) {
+                b.header("X-XSRF-TOKEN", cookie("XSRF-TOKEN"));
+            }
+            return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        }
+
+        String cookie(String name) {
+            return cookies.getCookieStore().getCookies().stream()
+                    .filter(c -> c.getName().equals(name) && !c.getValue().isEmpty())
+                    .map(java.net.HttpCookie::getValue)
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        URI uri(String path) {
+            return URI.create("http://localhost:" + port + path);
+        }
+    }
+}
