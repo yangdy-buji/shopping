@@ -83,6 +83,34 @@ public final class ListingCatalog {
 
     public record Brand(long id, String name) {}
 
+    /**
+     * 类目搜索的相关度档位（越小越相关，-1 为不命中）：0 叶子名与查询词相同（忽略大小写与单复数，fan = Fans）；1 叶子名中有一个词与查询词
+     * 相同（Tower Fans）；2 叶子名包含查询词；3 只有路径包含查询词。空查询为 3。
+     */
+    public static int searchRank(String name, String path, String query) {
+        String q = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
+        if (q.isEmpty()) {
+            return 3;
+        }
+        String n = name.toLowerCase(java.util.Locale.ROOT).trim();
+        if (sameWord(n, q)) {
+            return 0;
+        }
+        for (String w : n.split("[^a-z0-9%]+")) {
+            if (!w.isEmpty() && sameWord(w, q)) {
+                return 1;
+            }
+        }
+        if (n.contains(q)) {
+            return 2;
+        }
+        return path.toLowerCase(java.util.Locale.ROOT).contains(q) ? 3 : -1;
+    }
+
+    private static boolean sameWord(String a, String b) {
+        return a.equals(b) || a.equals(b + "s") || a.equals(b + "es") || b.equals(a + "s") || b.equals(a + "es");
+    }
+
     /** GTIN 在产品库中的映射；variantAttrs 为属性编码 → 值。 */
     public record GtinMapping(long productId, long familyId, Long brandId, Map<String, String> variantAttrs) {
 

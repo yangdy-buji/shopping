@@ -166,17 +166,8 @@ class CatalogListingSource implements ListingCatalogSource {
                 continue;
             }
             String path = pathNames(c, byId);
-            String name = c.name.toLowerCase(Locale.ROOT);
-            int rank;
-            if (q.isEmpty()) {
-                rank = 3;
-            } else if (name.equals(q)) {
-                rank = 0;
-            } else if (name.contains(q)) {
-                rank = 1;
-            } else if (path.toLowerCase(Locale.ROOT).contains(q)) {
-                rank = 2;
-            } else {
+            int rank = ListingCatalog.searchRank(c.name, path, q);
+            if (rank < 0) {
                 continue;
             }
             hits.add(new Hit(c, path, rank));

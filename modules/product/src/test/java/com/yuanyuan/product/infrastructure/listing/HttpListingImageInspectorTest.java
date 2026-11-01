@@ -97,6 +97,27 @@ class HttpListingImageInspectorTest {
         ImageCheck grey = HttpListingImageInspector.analyze(png(2400, 2400, Color.GRAY, Color.BLACK));
         assertThat(grey.width()).isEqualTo(2400); // 缩样读取，仍报告原始尺寸
         assertThat(grey.whiteBorderPermille()).isZero();
+        assertThat(ok.whiteCorners()).isEqualTo(4);
+        assertThat(grey.whiteCorners()).isZero();
+        assertThat(grey.whiteBackground()).isFalse();
+    }
+
+    @Test
+    void productTouchingTheEdgeKeepsWhiteCorners() throws Exception {
+        // 白底，键盘横向贴满左右两边（上下留白）：边缘白色比例不足，但四角是白的
+        BufferedImage img = new BufferedImage(1600, 1000, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 1600, 1000);
+        g.setColor(Color.DARK_GRAY);
+        g.fillRect(0, 100, 1600, 800);
+        g.dispose();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        ImageCheck edge = HttpListingImageInspector.analyze(out.toByteArray());
+        assertThat(edge.whiteBorderPermille()).isLessThan(900);
+        assertThat(edge.whiteCorners()).isEqualTo(4);
+        assertThat(edge.whiteBackground()).isTrue();
     }
 
     @Test
