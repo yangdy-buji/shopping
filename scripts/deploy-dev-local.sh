@@ -50,6 +50,13 @@ if ! grep -q '^STRIPE_WEBHOOK_SECRET=' "$SECRETS_FILE"; then
   echo "STRIPE_WEBHOOK_SECRET=whsec_$(openssl rand -hex 24)" >> "$SECRETS_FILE"
   echo "已为 ${DEPLOY_ENV} 生成 Stripe webhook 签名密钥：${SECRETS_FILE}"
 fi
+if ! grep -q '^EASYPOST_WEBHOOK_SECRET=' "$SECRETS_FILE"; then
+  # easypost-mock 阶段的 webhook 签名密钥（模拟服务据此给轨迹 webhook 签名，后端据此验签）；切换真实 EasyPost 测试环境时
+  # 改为创建 webhook 时设置的 webhook_secret，并同时设 EASYPOST_BASE_URL 与 EASYPOST_API_KEY（docs/runbook/easypost-test-mode.md）
+  umask 077
+  echo "EASYPOST_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> "$SECRETS_FILE"
+  echo "已为 ${DEPLOY_ENV} 生成 EasyPost webhook 签名密钥：${SECRETS_FILE}"
+fi
 set -a
 # shellcheck source=/dev/null
 . "$SECRETS_FILE"
@@ -77,10 +84,11 @@ if [ "${OBS:-0}" = "1" ]; then
 fi
 
 echo "==> [${DEPLOY_ENV}] 构建镜像（标签 ${TAG}，compose 项目 ${COMPOSE_PROJECT_NAME}）"
-docker compose "${PROFILES[@]}" build migrate buyer-web admin-web
+# easypost-mock 是本仓库构建的镜像（不同于拉取的 stripe-mock）：随部署重建，server.mjs 的改动才会生效
+docker compose "${PROFILES[@]}" build migrate buyer-web admin-web easypost-mock
 
 echo "==> 启动依赖并执行迁移"
-docker compose up -d mysql redis opensearch mailpit minio stripe-mock
+docker compose up -d mysql redis opensearch mailpit minio stripe-mock easypost-mock
 docker compose "${PROFILES[@]}" run --rm migrate
 
 if [ "${OBS:-0}" = "1" ]; then

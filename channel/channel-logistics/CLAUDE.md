@@ -12,6 +12,7 @@
 
 ## 对外 api
 - `AddressVerifier`：地址校验。`shop.channel.logistics.address-verifier=stub`（默认，EasyPost 测试 key 到位前）或 `easypost`（`EASYPOST_API_KEY`）；超时 3 秒、不重试，失败抛 `CHANNEL_ADDRESS_VERIFY_UNAVAILABLE`
+- EasyPost 连接配置 `shop.channel.easypost.{base-url, api-key, webhook-secret}`（环境变量 `EASYPOST_BASE_URL` / `EASYPOST_API_KEY` / `EASYPOST_WEBHOOK_SECRET`）。dev / staging 在测试 key 到位前指向本地模拟服务 easypost-mock（`deploy/docker/easypost-mock`，接口子集、可预测失败与 webhook 签名见其 README）；切换见 `docs/runbook/easypost-test-mode.md`
 - 只被 fulfillment、user（地址校验，设计变更 iteration-1 #4）与 web-hook 调用（ArchUnit）
 
 ## 依赖的模块

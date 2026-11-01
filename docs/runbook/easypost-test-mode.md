@@ -1,0 +1,94 @@
+# 切换到 EasyPost 测试环境
+
+开发期还没有 EasyPost 账号和 key，dev / staging 先对接本地模拟服务 easypost-mock（`deploy/docker/easypost-mock`，接口清单见同目录 README）。轨迹 webhook 由模拟服务按 EasyPost 的签名方式自签，投递到网关的 `/webhooks/easypost`（迭代 3 用户决定 #1）。
+
+用户提供 EasyPost **测试模式** API key（`EZTK…`）后，按本页切换。只用测试 key，不要放生产 key（`EZAK…`）。测试模式买的面单不扣费，也不会真的寄出。
+
+## 需要用户提供 / 在 EasyPost Dashboard 完成
+
+| 项目 | 说明 |
+| --- | --- |
+| 测试 API key `EZTK…` | Dashboard → Account Settings → API Keys → Test API Key。后端用它调用地址校验、Shipment、Tracker 接口 |
+| 承运商账户 | 测试模式默认带 USPS；UPS 需在 Dashboard → Carriers 中启用 EasyPost 的 UPS 账户（一期按费率付费，不必签合同） |
+| Webhook 与 `webhook_secret` | 创建 webhook 时设置 `webhook_secret`，EasyPost 用它在 `X-Hmac-Signature` 头里签名；后端用同一个值验签。URL 必须是公网 HTTPS，见第 1 步 |
+
+## 1. 让 EasyPost 能访问本机的 webhook 入口
+
+EasyPost 没有 `stripe listen` 那样的本机转发工具，webhook 只会投递到公网地址，所以要用隧道把网关暴露出去。dev 网关端口为 8000，staging 为 9000；网关把 `/webhooks/` 转发到后端 web。
+
+```bash
+brew install cloudflared
+cloudflared tunnel --url http://localhost:8000      # 打印 https://<随机名>.trycloudflare.com；保持该进程运行
+# 也可以用 ngrok：ngrok http 8000
+```
+
+然后用测试 key 创建 webhook（`webhook_secret` 自己生成，记下它）：
+
+```bash
+WEBHOOK_SECRET=$(openssl rand -hex 32)
+# EASYPOST_TEST_KEY 只在当前终端里 export，不要写进文件；HTTP Basic：key 作用户名、密码为空
+curl -s https://api.easypost.com/v2/webhooks \
+  -H "Authorization: Basic $(printf '%s:' "$EASYPOST_TEST_KEY" | base64)" \
+  -H 'Content-Type: application/json' \
+  -d "{\"webhook\":{\"url\":\"https://<随机名>.trycloudflare.com/webhooks/easypost\",\"webhook_secret\":\"$WEBHOOK_SECRET\"}}"
+# 返回 hook_… ；隧道地址每次重启都会变，变了要 PATCH /v2/webhooks/{id} 更新 url，或删掉重建
+```
+
+也可以在 Dashboard → Webhooks 中创建，同样要设置 secret。
+
+## 2. 写入 secrets 并重新部署
+
+密钥只放在仓库外的 `~/.config/yuanyuan/{env}.secrets`，不要写进 `deploy/env` 或 `compose.yaml`。部署脚本先读 `deploy/env/{env}.env`（其中 `EASYPOST_API_KEY=mock_easypost_key` 是模拟阶段的占位值），再读 secrets 文件，因此 secrets 里的同名项会覆盖占位值。编辑 dev 的文件：
+
+```bash
+# ~/.config/yuanyuan/dev.secrets（权限 600）
+EASYPOST_BASE_URL=https://api.easypost.com
+EASYPOST_API_KEY=EZTK…                 # 用户提供的测试 key
+EASYPOST_WEBHOOK_SECRET=…              # 替换部署脚本为模拟阶段生成的那一行，改成第 1 步的 WEBHOOK_SECRET
+ADDRESS_VERIFIER=easypost              # 可选：买家地址校验也改走 EasyPost（默认为本地桩）
+```
+
+然后部署：合并到 main 后由自托管 runner 自动执行，也可以手动执行 `scripts/deploy-dev-local.sh`。
+
+- 后端读取 `EASYPOST_BASE_URL`、`EASYPOST_API_KEY`、`EASYPOST_WEBHOOK_SECRET`，对应 `application.yml` 的 `shop.channel.easypost.*`。
+- easypost-mock 容器仍会启动，但已不在调用链上。它的签名密钥与后端同源，所以也会变成新值；这无害，它投递的 test 事件只在你手动推进时才会产生。
+
+## 3. 演示与核对
+
+1. 下单付款，冷静期过后自动打单（或在管理后台发货中心手动打单）。
+2. 发货中心能看到运单号；面单链接指向 EasyPost 托管的面单文件（测试面单不能实际使用）。
+3. 轨迹：测试模式下 EasyPost 对测试面单与测试运单号推送模拟轨迹（推送节奏以实际为准，不能手动推进）。验证各状态映射时，用官方测试运单号单独建 tracker：`EZ1000000001`…`EZ7000000007`，依次对应 pre_transit、in_transit、out_for_delivery、delivered、return_to_sender、failure、unknown。
+4. 隧道终端和后端日志中应能看到 `POST /webhooks/easypost` 返回 2xx。验签失败多半是 `EASYPOST_WEBHOOK_SECRET` 与创建 webhook 时设置的值不一致。
+5. 作废：出库前拦截或改地址时调用 `POST /v2/shipments/{id}/refund`，结果先是 `submitted`，之后异步变为 `refunded` / `rejected`（生产环境 USPS 退费至少 15 天）。
+
+事件中 `mode` 为 `test`。按设计，生产环境丢弃 test 事件，dev / staging 正常处理。
+
+## 4. 切回 easypost-mock
+
+1. 删除 secrets 文件里的 `EASYPOST_BASE_URL`、`EASYPOST_API_KEY` 两行（`ADDRESS_VERIFIER` 视需要保留或删除）。
+2. 处理 `EASYPOST_WEBHOOK_SECRET`：换回任意随机值，或删掉该行让部署脚本重新生成。
+3. 重新部署。
+
+compose 的默认值就是模拟服务：`EASYPOST_BASE_URL=http://easypost-mock:12112`，key 用 `deploy/env` 中的占位值。不再使用的 webhook 在 EasyPost Dashboard 中删除。
+
+## 模拟服务的常用操作
+
+```bash
+# 推进轨迹（dev 本机端口 12112，staging 22112）；投递带签名的 tracker.updated 到网关
+curl -X POST "http://localhost:12112/_mock/trackers/{运单号}/advance?status=in_transit"
+curl -X POST "http://localhost:12112/_mock/trackers/{运单号}/advance?status=delivered"
+# 作废结果（refund 申请后）
+curl -X POST "http://localhost:12112/_mock/shipments/{shp_id}/refund?status=refunded"
+# 最近的 webhook 投递记录
+curl http://localhost:12112/_mock/webhooks
+```
+
+- 演示时想让轨迹自动走完，可在 `deploy/env/{env}.env` 中设 `EASYPOST_MOCK_AUTO_ADVANCE_SECONDS=30`（买面单 30 秒后 in_transit，60 秒后 delivered），然后重新部署。
+- 打单失败分支的触发条件（特定邮编或重量）见 `deploy/docker/easypost-mock/README.md` 的“可预测失败”。
+- 模拟服务的状态在内存中，容器重启后之前的运单都查不到。这时已打单包裹的轨迹查询会返回 404，须重新打单。
+
+## 注意
+
+- 不要把 `EZTK…` / `EZAK…` 或 webhook secret 写进仓库、Issue、PR 描述或聊天记录。轮换方法：在 Dashboard → API Keys 中重新生成，更新 secrets 文件，然后重新部署。
+- 日志、事件、链路中不出现收件人姓名、电话、地址（模拟服务同样只打印方法、路径和状态码）。
+- webhook 签名：`X-Hmac-Signature: hmac-sha256-hex=<HMAC-SHA256(NFKD(webhook_secret), 原始请求体)>`，与官方 SDK 的 `validate_webhook` 一致。EasyPost 另有 v2 签名头（`X-Hmac-Signature-V2` + `X-Timestamp` + `X-Path`），模拟服务没有实现；切到真实环境后以实际收到的请求头为准。
