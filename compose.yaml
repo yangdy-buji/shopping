@@ -156,6 +156,8 @@ services:
       dockerfile: buyer-web/Dockerfile
     environment:
       API_INTERNAL_URL: http://web:8080
+      # 买家站对外地址：canonical、Open Graph、JSON-LD 的绝对地址（与后端 BUYER_BASE_URL 同源）
+      SITE_URL: http://localhost:${BUYER_PORT:-8000}
     depends_on:
       web:
         condition: service_healthy

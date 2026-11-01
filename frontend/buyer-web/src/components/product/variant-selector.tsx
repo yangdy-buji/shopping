@@ -29,7 +29,7 @@ export function VariantSelector({ groups }: { groups: VariantGroup[] }) {
                 return (
                   <li key={c.value}>
                     {c.href ? (
-                      <Link href={c.href} scroll={false} className={cls}>
+                      <Link href={c.href} scroll={false} prefetch={false} className={cls}>
                         {text}
                       </Link>
                     ) : (
