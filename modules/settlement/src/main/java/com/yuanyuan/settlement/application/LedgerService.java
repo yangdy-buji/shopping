@@ -1,0 +1,158 @@
+package com.yuanyuan.settlement.application;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.events.payment.PayFlowRecorded;
+import com.yuanyuan.events.trade.OrderPaid;
+import com.yuanyuan.settlement.api.LedgerQueryApi;
+import com.yuanyuan.settlement.api.SettlementError;
+import com.yuanyuan.settlement.domain.Journal;
+import com.yuanyuan.settlement.domain.Posting;
+import com.yuanyuan.settlement.domain.PostingRules;
+import com.yuanyuan.settlement.infrastructure.LedgerMapper;
+import com.yuanyuan.settlement.infrastructure.LedgerMapper.BalanceRow;
+import com.yuanyuan.settlement.infrastructure.LedgerMapper.JournalRow;
+import com.yuanyuan.settlement.infrastructure.LedgerMapper.PostingRow;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.Currency;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.stereotype.Service;
+
+/**
+ * 账本最小版（资金与结算 §5、§6；决定 #3）：订阅 PayFlowRecorded（现金侧）与 OrderPaid（业务侧，按子单）生成借贷平衡的凭证，
+ * 以来源 eventId 幂等（uk_source_event），只追加不修改；LedgerQueryApi 只读查询。
+ */
+@Service
+class LedgerService implements LedgerQueryApi {
+
+    private static final Logger log = LoggerFactory.getLogger(LedgerService.class);
+    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+
+    private final LedgerMapper ledger;
+    private final IdGenerator ids;
+    private final Clock clock;
+
+    LedgerService(LedgerMapper ledger, IdGenerator ids, Clock clock) {
+        this.ledger = ledger;
+        this.ids = ids;
+        this.clock = clock;
+    }
+
+    @ApplicationModuleListener
+    void on(PayFlowRecorded e) {
+        Journal j = PostingRules.forPayFlow(e);
+        if (j == null) {
+            log.info("pay flow {} type {} not posted in iteration 2", e.flowNo(), e.type());
+            return;
+        }
+        post(j);
+    }
+
+    @ApplicationModuleListener
+    void on(OrderPaid e) {
+        try {
+            post(PostingRules.forOrderPaid(e));
+        } catch (BizException ex) {
+            // 明细与实付不一致：消费失败、告警，事件留在发布登记中待人工处理
+            log.error("ledger posting for OrderPaid {} failed: {}", e.bizNo(), ex.getMessage());
+            throw ex;
+        }
+    }
+
+    /** 写凭证与分录（在监听器事务内）；重复事件影响 0 行直接返回。 */
+    boolean post(Journal j) {
+        String journalNo = "JN" + ids.nextId();
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        LocalDateTime at = j.occurredAt() == null ? now : LocalDateTime.ofInstant(j.occurredAt(), ZoneOffset.UTC);
+        if (ledger.insertJournalIgnore(ids.nextId(), journalNo, j.bizType(), j.bizNo(), j.sourceEventId(), at, now)
+                == 0) {
+            return false;
+        }
+        for (Posting p : j.postings()) {
+            ledger.insertPosting(
+                    ids.nextId(),
+                    journalNo,
+                    p.accountCode(),
+                    p.direction(),
+                    p.amount().amount(),
+                    p.amount().currency().getCurrencyCode());
+        }
+        return true;
+    }
+
+    @Override
+    public List<JournalView> journalsByBiz(String bizType, String bizNo) {
+        if (bizNo == null || bizNo.isBlank()) {
+            return List.of();
+        }
+        List<JournalRow> js = ledger.journalsByBiz(bizType == null || bizType.isBlank() ? null : bizType, bizNo.trim());
+        if (js.isEmpty()) {
+            return List.of();
+        }
+        Map<String, List<PostingRow>> ps = ledger
+                .postingsOf(js.stream().map(j -> j.journalNo).toList())
+                .stream()
+                .collect(Collectors.groupingBy(p -> p.journalNo));
+        return js.stream()
+                .map(j -> new JournalView(
+                        j.journalNo,
+                        j.bizType,
+                        j.bizNo,
+                        j.sourceEventId,
+                        j.reversalOfJournalNo,
+                        j.occurredAt.toInstant(ZoneOffset.UTC),
+                        ps.getOrDefault(j.journalNo, List.of()).stream()
+                                .map(p -> new PostingView(p.accountCode, p.direction, money(p.amount, p.currency)))
+                                .toList()))
+                .toList();
+    }
+
+    @Override
+    public List<AccountBalanceView> balances(Instant asOf, String accountPrefix) {
+        Instant t = asOf == null ? clock.instant() : asOf;
+        String prefix = accountPrefix == null || accountPrefix.isBlank() ? null : accountPrefix.trim();
+        return ledger.balances(LocalDateTime.ofInstant(t, ZoneOffset.UTC), prefix).stream()
+                .map(LedgerService::view)
+                .toList();
+    }
+
+    @Override
+    public List<AccountBalanceView> dailySummary(LocalDate businessDay) {
+        LocalDateTime from =
+                LocalDateTime.ofInstant(businessDay.atStartOfDay(BUSINESS_ZONE).toInstant(), ZoneOffset.UTC);
+        LocalDateTime to = LocalDateTime.ofInstant(
+                businessDay.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant(), ZoneOffset.UTC);
+        List<AccountBalanceView> rows =
+                ledger.movements(from, to).stream().map(LedgerService::view).toList();
+        Money zero = Money.zero();
+        Money d = rows.stream().map(AccountBalanceView::debit).reduce(zero, Money::plus);
+        Money c = rows.stream().map(AccountBalanceView::credit).reduce(zero, Money::plus);
+        if (d.compareTo(c) != 0) {
+            log.error("ledger unbalanced on {}: debit {} credit {}", businessDay, d.toPlainString(), c.toPlainString());
+            throw new BizException(SettlementError.SETTLE_LEDGER_UNBALANCED);
+        }
+        return rows;
+    }
+
+    private static AccountBalanceView view(BalanceRow r) {
+        Money d = money(r.debit, r.currency);
+        Money c = money(r.credit, r.currency);
+        return new AccountBalanceView(r.accountCode, d, c, d.minus(c));
+    }
+
+    private static Money money(java.math.BigDecimal a, String currency) {
+        return Money.of(
+                a == null ? java.math.BigDecimal.ZERO : a, Currency.getInstance(currency == null ? "USD" : currency));
+    }
+}

@@ -1,0 +1,82 @@
+package com.yuanyuan.payment.application;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.crypto.SecretCipher;
+import com.yuanyuan.common.crypto.SecurityKeys;
+import com.yuanyuan.common.paytoken.PayTokenSigner;
+import com.yuanyuan.common.paytoken.PayableToken;
+import com.yuanyuan.common.paytoken.RiskTicket;
+import com.yuanyuan.payment.api.PaymentError;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
+
+/**
+ * 令牌与敏感值：payableToken / riskTicket 验签（common.paytoken.PayTokenSigner，变更 #60）、支付方式身份哈希、client_secret 加解密。
+ * 密钥懒加载（SecurityKeys / SecretCipher），migrate 角色不需要。
+ */
+@Component
+class PayTokens {
+
+    private final ObjectProvider<PayTokenSigner> signers;
+    private final ObjectProvider<SecurityKeys> keyProvider;
+    private final ObjectProvider<SecretCipher> ciphers;
+
+    PayTokens(
+            ObjectProvider<PayTokenSigner> signers,
+            ObjectProvider<SecurityKeys> keyProvider,
+            ObjectProvider<SecretCipher> ciphers) {
+        this.signers = signers;
+        this.keyProvider = keyProvider;
+        this.ciphers = ciphers;
+    }
+
+    /** 验签并做读时判定：payDeadline 已过抛 PAY_DEADLINE_EXCEEDED（即使关单扫描失效也不会对超时订单扣款）。 */
+    void verifyPayable(PayableToken t, Instant now) {
+        if (t == null
+                || t.parentOrderNo() == null
+                || t.amount() == null
+                || t.payDeadline() == null
+                || !t.amount().isPositive()
+                || !signers.getObject().verify(t)) {
+            throw new BizException(PaymentError.PAY_TOKEN_INVALID);
+        }
+        if (!now.isBefore(t.payDeadline())) {
+            throw new BizException(PaymentError.PAY_DEADLINE_EXCEEDED);
+        }
+    }
+
+    /** riskTicket：验签、未过期（5 分钟）、绑定父单号与 txnNo；支付方式身份不一致视为风控拒绝（对买家只给通用提示）。 */
+    void verifyRisk(RiskTicket r, String parentOrderNo, String txnNo, String identity, Instant now) {
+        if (r == null || !signers.getObject().verify(r) || r.expiresAt() == null || !now.isBefore(r.expiresAt())) {
+            throw new BizException(PaymentError.PAY_TOKEN_INVALID);
+        }
+        if (!parentOrderNo.equals(r.parentOrderNo()) || !txnNo.equals(r.txnNo())) {
+            throw new BizException(PaymentError.PAY_TOKEN_INVALID);
+        }
+        if (identity == null || !Hashes.constantTimeEquals(identity, r.paymentIdentity())) {
+            throw new BizException(PaymentError.PAY_RISK_REJECTED);
+        }
+    }
+
+    /** 支付方式身份：HMAC(hmac-key, "pmid:" + 渠道指纹)，64 位十六进制；交易据此限购、风控（不出现原始指纹）。 */
+    String identity(String fingerprint) {
+        return Hashes.hmacSha256Hex(keyProvider.getObject().hmacKey(), "pmid:" + fingerprint);
+    }
+
+    String encrypt(String plain) {
+        return plain == null
+                ? null
+                : Base64.getEncoder()
+                        .encodeToString(ciphers.getObject().encrypt(plain.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    String decrypt(String enc) {
+        return enc == null
+                ? null
+                : new String(ciphers.getObject().decrypt(Base64.getDecoder().decode(enc)), StandardCharsets.UTF_8);
+    }
+}

@@ -10,7 +10,8 @@
 - `common.pii`：`PiiMasker`、`@Pii` + `PiiRedactor`
 - `common.config`：`SysConfig`、`FeatureFlags`、`FlagContext` 接口（实现在 platform-config）
 - `common.idempotency`：`IdempotencyStore`、`IdempotencyKey` 接口（Redis 实现在 shop-common）
-- `common.paytoken`：`PayableToken`、`RiskTicket`、`PayerType`（交易签发、支付验签；`canonicalPayload()` 是签名规范化顺序，签发与验签共用，`PayTokenCanonicalTest` 守护；签名组件随迭代 2 切片 3 / 4 实现）
+- `common.paytoken`：`PayableToken`、`RiskTicket`、`PayerType`（交易签发、支付验签；`canonicalPayload()` 是签名规范化顺序，签发与验签共用，`PayTokenCanonicalTest` 守护；签名组件见下条）
+- `common.paytoken.PayTokenSigner`：签发与验签共用的签名实现（HMAC-SHA256，派生密钥 + 类型前缀，变更 #60），`PayTokenSignerTest` 守护固定算法；shop-common 装配为懒加载 Bean
 
 ## 规则
 - 只依赖 JDK：maven-enforcer 禁止编译期与运行期出现 `org.springframework*`（含传递依赖）。

@@ -17,6 +17,7 @@ import { ApiKeysPage } from "./pages/system/ApiKeysPage";
 import { RiskPage } from "./pages/risk/RiskPage";
 import { SubmissionDetailPage } from "./pages/listing/SubmissionDetailPage";
 import { SubmissionsPage } from "./pages/listing/SubmissionsPage";
+import { LedgerPage } from "./pages/settlement/LedgerPage";
 
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
@@ -39,6 +40,7 @@ export const router = createBrowserRouter([
       { path: "risk", element: <RiskPage /> },
       { path: "listing/submissions", element: <SubmissionsPage /> },
       { path: "listing/submissions/:submissionNo", element: <SubmissionDetailPage /> },
+      { path: "settlement/ledger", element: <LedgerPage /> },
       { path: "403", element: <ForbiddenPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

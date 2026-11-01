@@ -1,0 +1,125 @@
+package com.yuanyuan.payment.infrastructure;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+/**
+ * 支付尝试。状态机（设计 TxnStatus）：CREATED → PROCESSING → SUCCEEDED / FAILED / CANCELED；FAILED 的尝试可复用（换卡再确认，回到 PROCESSING）；
+ * 已 SUCCEEDED 不再迁移。所有迁移以 WHERE status IN (...) AND version 条件更新，乱序、重复的渠道事件影响 0 行即忽略。
+ */
+@Mapper
+public interface PayTransactionMapper extends BaseMapper<PayTransactionRow> {
+
+    @Select("SELECT * FROM pay_transaction WHERE txn_no = #{txnNo}")
+    PayTransactionRow findByTxnNo(@Param("txnNo") String txnNo);
+
+    @Select("SELECT * FROM pay_transaction WHERE txn_no = #{txnNo} FOR UPDATE")
+    PayTransactionRow lockByTxnNo(@Param("txnNo") String txnNo);
+
+    @Select("SELECT * FROM pay_transaction WHERE pay_no = #{payNo} ORDER BY id")
+    List<PayTransactionRow> listByPayNo(@Param("payNo") String payNo);
+
+    @Select("SELECT * FROM pay_transaction WHERE provider = #{provider} AND channel_payment_id = #{id}")
+    PayTransactionRow findByChannelPayment(@Param("provider") String provider, @Param("id") String channelPaymentId);
+
+    @Select("SELECT * FROM pay_transaction WHERE provider = #{provider} AND channel_charge_id = #{id} LIMIT 1")
+    PayTransactionRow findByCharge(@Param("provider") String provider, @Param("id") String chargeId);
+
+    @Update("UPDATE pay_transaction SET channel_payment_id = #{channelPaymentId}, client_secret_enc = #{secret},"
+            + " updated_at = #{now}, version = version + 1 WHERE txn_no = #{txnNo} AND status = 'CREATED'")
+    int bindChannelPayment(
+            @Param("txnNo") String txnNo,
+            @Param("channelPaymentId") String channelPaymentId,
+            @Param("secret") String clientSecretEnc,
+            @Param("now") LocalDateTime now);
+
+    @Update("UPDATE pay_transaction SET method = #{method}, card_fingerprint = #{identity}, card_brand = #{brand},"
+            + " card_last4 = #{last4}, updated_at = #{now}, version = version + 1"
+            + " WHERE txn_no = #{txnNo} AND status IN ('CREATED', 'FAILED')")
+    int updatePaymentMethod(
+            @Param("txnNo") String txnNo,
+            @Param("method") String method,
+            @Param("identity") String identity,
+            @Param("brand") String brand,
+            @Param("last4") String last4,
+            @Param("now") LocalDateTime now);
+
+    /** 提交确认：CREATED / FAILED（复用）→ PROCESSING，记录确认令牌哈希与提交时间。 */
+    @Update("UPDATE pay_transaction SET status = 'PROCESSING', confirm_token_hash = #{tokenHash},"
+            + " confirm_submitted_at = #{now}, fail_code = NULL, channel_fail_code = NULL, client_ip = #{ip},"
+            + " session_id = #{sessionId}, updated_at = #{now}, version = version + 1"
+            + " WHERE txn_no = #{txnNo} AND status IN ('CREATED', 'FAILED')")
+    int markConfirmSubmitted(
+            @Param("txnNo") String txnNo,
+            @Param("tokenHash") String tokenHash,
+            @Param("ip") String ip,
+            @Param("sessionId") String sessionId,
+            @Param("now") LocalDateTime now);
+
+    @Update("UPDATE pay_transaction SET status = 'PROCESSING', updated_at = #{now}, version = version + 1"
+            + " WHERE id = #{id} AND version = #{version} AND status = 'CREATED'")
+    int markProcessing(@Param("id") long id, @Param("version") int version, @Param("now") LocalDateTime now);
+
+    @Update(
+            "UPDATE pay_transaction SET status = 'SUCCEEDED', channel_charge_id = COALESCE(#{chargeId}, channel_charge_id),"
+                    + " balance_txn_id = COALESCE(#{balanceTxnId}, balance_txn_id), fail_code = NULL, succeeded_at = #{now},"
+                    + " updated_at = #{now}, version = version + 1"
+                    + " WHERE id = #{id} AND version = #{version} AND status <> 'SUCCEEDED'")
+    int markSucceeded(
+            @Param("id") long id,
+            @Param("version") int version,
+            @Param("chargeId") String chargeId,
+            @Param("balanceTxnId") String balanceTxnId,
+            @Param("now") LocalDateTime now);
+
+    @Update(
+            "UPDATE pay_transaction SET status = 'FAILED', fail_code = #{failCode}, channel_fail_code = #{channelFailCode},"
+                    + " updated_at = #{now}, version = version + 1"
+                    + " WHERE id = #{id} AND version = #{version} AND status IN ('CREATED', 'PROCESSING')")
+    int markFailed(
+            @Param("id") long id,
+            @Param("version") int version,
+            @Param("failCode") String failCode,
+            @Param("channelFailCode") String channelFailCode,
+            @Param("now") LocalDateTime now);
+
+    /** 风控拦截：未扣款的尝试（含复用中的 FAILED）置 FAILED(RISK_BLOCKED)，之后不再复用。 */
+    @Update("UPDATE pay_transaction SET status = 'FAILED', fail_code = 'RISK_BLOCKED', updated_at = #{now},"
+            + " version = version + 1 WHERE id = #{id} AND version = #{version} AND status IN ('CREATED', 'FAILED')")
+    int markRiskBlocked(@Param("id") long id, @Param("version") int version, @Param("now") LocalDateTime now);
+
+    @Update("UPDATE pay_transaction SET status = 'CANCELED', updated_at = #{now}, version = version + 1"
+            + " WHERE id = #{id} AND version = #{version} AND status IN ('CREATED', 'PROCESSING', 'FAILED')")
+    int markCanceled(@Param("id") long id, @Param("version") int version, @Param("now") LocalDateTime now);
+
+    /** 退款预留：可退 = 实收 − 已退 − 退款中 − 拒付已扣回；拒付中（refund_hold）不允许。影响 0 行即超额或暂停。 */
+    @Update("UPDATE pay_transaction SET refunding_amount = refunding_amount + #{amount}, updated_at = #{now},"
+            + " version = version + 1 WHERE txn_no = #{txnNo} AND status = 'SUCCEEDED' AND refund_hold = 0"
+            + " AND amount - refunded_amount - refunding_amount - dispute_lost_amount >= #{amount}")
+    int reserveRefund(
+            @Param("txnNo") String txnNo, @Param("amount") BigDecimal amount, @Param("now") LocalDateTime now);
+
+    @Update(
+            "UPDATE pay_transaction SET refunding_amount = refunding_amount - #{amount}, refunded_amount = refunded_amount"
+                    + " + #{amount}, updated_at = #{now}, version = version + 1 WHERE txn_no = #{txnNo}"
+                    + " AND refunding_amount >= #{amount}")
+    int confirmRefund(
+            @Param("txnNo") String txnNo, @Param("amount") BigDecimal amount, @Param("now") LocalDateTime now);
+
+    @Update("UPDATE pay_transaction SET refunding_amount = refunding_amount - #{amount}, updated_at = #{now},"
+            + " version = version + 1 WHERE txn_no = #{txnNo} AND refunding_amount >= #{amount}")
+    int releaseRefund(
+            @Param("txnNo") String txnNo, @Param("amount") BigDecimal amount, @Param("now") LocalDateTime now);
+
+    /** 兜底查询：处理中超过阈值，或已提交确认仍为 CREATED 超过阈值。 */
+    @Select("SELECT * FROM pay_transaction WHERE (status = 'PROCESSING' AND updated_at < #{before})"
+            + " OR (status = 'CREATED' AND confirm_submitted_at IS NOT NULL AND confirm_submitted_at < #{before})"
+            + " ORDER BY id LIMIT #{limit}")
+    List<PayTransactionRow> findStale(@Param("before") LocalDateTime before, @Param("limit") int limit);
+}

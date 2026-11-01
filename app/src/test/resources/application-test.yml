@@ -21,3 +21,11 @@ shop:
       url: http://127.0.0.1:1
     index:
       replicas: 0
+  channel:
+    stripe:
+      # 默认指向不可达地址，绝不连真实 Stripe；需要渠道的测试用 stripe-mock 容器覆盖 base-url
+      base-url: http://127.0.0.1:1
+      api-key: sk_test_dummy
+      # 测试专用的 webhook 签名密钥（不是秘密），测试用它自签录制样本
+      webhook-secret: whsec_test_local_only
+      max-network-retries: 0

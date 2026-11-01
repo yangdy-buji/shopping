@@ -37,7 +37,8 @@ class ArchitectureRulesTest {
                 .anyMatch(d -> d.startsWith("金额用 Money"))
                 .anyMatch(d -> d.startsWith("channel-tax 只被 trade"))
                 .anyMatch(d -> d.startsWith("事件只能由所属的发布模块构造"))
-                .anyMatch(d -> d.startsWith("事件契约库只依赖"));
+                .anyMatch(d -> d.startsWith("事件契约库只依赖"))
+                .anyMatch(d -> d.startsWith("Stripe SDK 只在 channel-payment"));
     }
 
     @Test

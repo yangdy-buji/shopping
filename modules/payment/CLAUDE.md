@@ -23,6 +23,17 @@
 - 订阅：`ChannelPaymentEvent`（推进尝试与支付单）；交易 `OrderClosed`（兜底关闭）、`PaidAfterClosed`（按该笔交易全额退款）
 - 后续：offSessionCharge、FundTransferApi、SavedMethodApi、PaymentAdminApi
 
+## 实现（迭代 2 切片 3）
+- `application.PaymentApiService`（PaymentApi）→ `CheckoutPaymentService`（start / prepare / confirm）、`PayCloseService`（tryClose）、`RefundEngine`（退款）
+- `PaymentResultProcessor`：尝试与支付单的唯一状态推进入口（webhook、同步确认、兜底查询、tryClose 共用），每个迁移一个 REQUIRES_NEW 事务（`PaySupport.tx`），条件更新保证乱序 / 重复只生效一次；成功：锁支付单 → 锁尝试 → 校验实收 → COLLECT 流水 + PayFlowRecorded → WAIT_PAY → PAID + PaySucceeded；支付单已关闭 / 已被另一笔支付 → 不发 PaySucceeded，自动全额退款 PAID_AFTER_CLOSED / DUPLICATE_PAYMENT（变更 #63）
+- `ChannelEventProcessor`：订阅 ChannelPaymentEvent（监听器 NOT_SUPPORTED，不占外层连接），channel_event (provider, event_id) 去重，处理失败置 FAILED 由重试任务再处理
+- `TradeEventListener`：OrderClosed 兜底 tryClose（提交后执行）、PaidAfterClosed 退款（与支付侧退款同一幂等键）
+- 渠道调用一律在数据库事务之外；事务提交后的渠道请求经 `PaySupport.afterCommit`，失败由兜底任务补偿
+- 令牌：`PayTokens` 用 common-core `PayTokenSigner` 验签（变更 #60）；支付方式身份 = HMAC(hmac-key, "pmid:" + 指纹)
+- Redis（`infrastructure.PayRedis`）：pay_no 锁、付款失败计数（5 次要求人机验证、10 次暂停 24 小时；变更 #65）
+- 定时任务（worker，`PaymentJobs` → 逻辑 `PaymentCompensation`）：payment.pending-txn-query、payment.pending-refund-query、payment.event-backfill、payment.channel-event-retry
+- 一期渠道固定 stripe（ChannelRouter / provider_route 随 PayPal 加入）；拒付、早期欺诈预警、卡更新事件本迭代记 IGNORED
+
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、channel-payment。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 

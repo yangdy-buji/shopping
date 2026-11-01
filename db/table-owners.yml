@@ -85,6 +85,18 @@ product:
   - listing_submission_offer
 search:
   - home_config
+payment:
+  - pay_order
+  - pay_transaction
+  - refund_order
+  - refund_attempt
+  - channel_event
+  - pay_flow
+channel-payment:
+  - payment_webhook_inbox
+settlement:
+  - ledger_journal
+  - ledger_posting
 promotion:
   - promotion_order_lock
 channel-tax:
