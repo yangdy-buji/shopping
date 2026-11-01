@@ -30,5 +30,13 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-messaging</artifactId>
     </dependency>
+    <dependency>
+      <groupId>org.springframework.modulith</groupId>
+      <artifactId>spring-modulith-events-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jackson</artifactId>
+    </dependency>
   </dependencies>
 </project>

@@ -1,0 +1,44 @@
+package com.yuanyuan.user.application;
+
+import com.yuanyuan.notification.api.RecipientResolver;
+import com.yuanyuan.user.infrastructure.AdminAccountMapper;
+import com.yuanyuan.user.infrastructure.AdminAccountRow;
+import com.yuanyuan.user.infrastructure.UserMapper;
+import com.yuanyuan.user.infrastructure.UserRow;
+import java.util.Optional;
+import org.springframework.stereotype.Component;
+
+/**
+ * 通知收件人解析（设计变更 C1 依赖倒置：接口在 notification.api，由用户模块实现；迭代 1 推迟到迭代 2）。
+ * 先按买家解析（状态 CLOSED 视为注销，不返回），再按员工解析（只返回 ACTIVE）。一期买家只有邮箱渠道，phone 为空，locale 固定 en-US。
+ * 返回值含明文邮箱：只交给通知模块用于本次发送，不写日志与事件（Recipient.toString 已掩码）。
+ */
+@Component
+class UserRecipientResolver implements RecipientResolver {
+
+    static final String LOCALE = "en-US";
+
+    private final UserMapper users;
+    private final AdminAccountMapper admins;
+
+    UserRecipientResolver(UserMapper users, AdminAccountMapper admins) {
+        this.users = users;
+        this.admins = admins;
+    }
+
+    @Override
+    public Optional<Recipient> resolve(long userId) {
+        UserRow u = users.selectById(userId);
+        if (u != null) {
+            if ("CLOSED".equals(u.status) || u.email == null || u.email.isBlank()) {
+                return Optional.empty();
+            }
+            return Optional.of(new Recipient(u.id, u.email, null, LOCALE));
+        }
+        AdminAccountRow a = admins.selectById(userId);
+        if (a != null && "ACTIVE".equals(a.status) && a.loginEmail != null) {
+            return Optional.of(new Recipient(a.id, a.loginEmail, null, LOCALE));
+        }
+        return Optional.empty();
+    }
+}
