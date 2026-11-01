@@ -12,4 +12,9 @@ describe("filterMenu", () => {
     const menu = filterMenu(MENU, new Set());
     expect(menu.map((m) => m.key)).toEqual(["dashboard"]);
   });
+
+  it("treats * as all permissions", () => {
+    const menu = filterMenu(MENU, new Set(["*"]));
+    expect(menu.map((m) => m.key)).toEqual(MENU.map((m) => m.key));
+  });
 });

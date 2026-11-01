@@ -65,6 +65,6 @@ INSERT INTO admin_role (id, name, permissions, preset, created_at, updated_at) V
   (2, '自营运营', JSON_ARRAY('product:category', 'product:offer', 'product:price', 'product:review',
       'inventory:adjust', 'listing:submission', 'cms:home'), 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
   (3, '仓库', JSON_ARRAY('inventory:adjust', 'fulfillment:ship'), 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
-  (4, '客服', JSON_ARRAY('trade:order:read', 'aftersale:handle', 'user:read'), 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
+  (4, '客服', JSON_ARRAY('trade:order:read', 'aftersale:handle', 'cs:case', 'user:read'), 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
   (5, '财务', JSON_ARRAY('trade:order:read', 'settlement:read'), 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
   (6, '合规', JSON_ARRAY('product:review', 'privacy:handle', 'system:audit'), 1, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3));

@@ -73,7 +73,7 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 
 ## 7. 买家鉴权
 
-- 登录方式：邮箱验证码；Google 与 Apple 登录（OIDC 授权码 + PKCE，回调由 web-buyer 处理）。社交账号与已有同邮箱账号合并时，要求对方邮箱已验证，并向该邮箱发验证码确认；Apple 隐藏邮箱按独立邮箱处理。
+- 登录方式：邮箱验证码；Google 与 Apple 登录（OIDC 授权码 + PKCE，回调由 web-buyer 处理：web-buyer 换码并校验 id\_token 的签名、iss、aud、exp、nonce，只把校验后的身份交给用户模块，领域模块不直接访问身份提供方）。社交账号与已有同邮箱账号合并时，要求对方邮箱已验证，并向该邮箱发验证码确认；Apple 隐藏邮箱按独立邮箱处理。
 - 会话：服务端会话，会话数据存 Redis（Spring Session），浏览器只持有随机会话 ID。Cookie 属性：HttpOnly、Secure、SameSite=Lax、Path=/、域为买家站主域。滑动过期 30 天，绝对过期 90 天；支付、改邮箱、改地址等敏感操作要求最近 15 分钟内登录或重新验证。
 - 会话管理：登录、改邮箱、登出全部设备时轮换会话 ID；账号页可查看会话列表并远程登出；新设备登录发邮件提醒。
 - CSRF：SameSite=Lax + 双提交令牌（可读 Cookie XSRF-TOKEN 与请求头 X-XSRF-TOKEN 一致），对所有非 GET 请求生效。

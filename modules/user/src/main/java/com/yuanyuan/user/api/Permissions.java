@@ -17,6 +17,7 @@ public final class Permissions {
     public static final String CMS_HOME = "cms:home";
     public static final String TRADE_ORDER_READ = "trade:order:read";
     public static final String AFTERSALE_HANDLE = "aftersale:handle";
+    public static final String CS_CASE = "cs:case";
     public static final String FULFILLMENT_SHIP = "fulfillment:ship";
     public static final String USER_READ = "user:read";
     public static final String SETTLEMENT_READ = "settlement:read";
@@ -38,6 +39,7 @@ public final class Permissions {
             new Definition(CMS_HOME, "首页配置", false),
             new Definition(TRADE_ORDER_READ, "订单查看", false),
             new Definition(AFTERSALE_HANDLE, "售后处理", false),
+            new Definition(CS_CASE, "客服工单", false),
             new Definition(FULFILLMENT_SHIP, "发货", false),
             new Definition(USER_READ, "用户查询", true),
             new Definition(SETTLEMENT_READ, "资金查看", true),

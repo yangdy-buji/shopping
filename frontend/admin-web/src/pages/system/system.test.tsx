@@ -1,0 +1,101 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { calls, renderPage, serve } from "../../test-utils";
+import { AccountsPage } from "./AccountsPage";
+import { AuditPage } from "./AuditPage";
+import { RolesPage } from "./RolesPage";
+
+const roles = [
+  { roleId: "1", name: "管理员", permissions: ["*"], preset: true },
+  { roleId: "2", name: "自营运营", permissions: ["product:offer"], preset: true },
+];
+const accounts = {
+  items: [
+    { accountId: "11", loginEmail: "ops@example.test", name: "Ops", status: "ACTIVE", mfaEnrolled: true, roles: [roles[1]] },
+    { accountId: "12", loginEmail: "old@example.test", name: "Old", status: "DISABLED", mfaEnrolled: false, roles: [] },
+  ],
+  total: 2,
+  page: 1,
+  size: 20,
+};
+
+describe("系统设置", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("员工账号：列表、停用、启用、新建后显示一次性初始密码", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/system/accounts/11/disable", status: 204 },
+      { method: "POST", path: "/api/admin/v1/system/accounts/12/enable", status: 204 },
+      { method: "POST", path: "/api/admin/v1/system/accounts", status: 201, body: { accountId: "13", initialPassword: "Init-Pass-123" } },
+      { path: "/api/admin/v1/system/accounts", body: accounts },
+      { path: "/api/admin/v1/system/roles", body: roles },
+    );
+    renderPage(<AccountsPage />);
+    expect(await screen.findByText("ops@example.test")).toBeTruthy();
+    expect(screen.getByText("待绑定")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /停\s*用/ }));
+    fireEvent.click(screen.getByRole("button", { name: /启\s*用/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST").length).toBe(2));
+
+    fireEvent.click(screen.getByRole("button", { name: "新建员工" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("邮箱"), { target: { value: "new@example.test" } });
+    fireEvent.change(within(dialog).getByLabelText("姓名"), { target: { value: "New" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /创\s*建/ }));
+    expect(await screen.findByText("Init-Pass-123")).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/admin/v1/system/accounts")!.body).toEqual({ loginEmail: "new@example.test", name: "New", roleIds: [] });
+  });
+
+  it("员工账号：设置角色与重置密码", async () => {
+    serve(
+      { method: "PUT", path: "/api/admin/v1/system/accounts/11/roles", status: 204 },
+      { method: "POST", path: "/api/admin/v1/system/accounts/11/reset", body: { accountId: "11", initialPassword: "Reset-Pass-456" } },
+      { path: "/api/admin/v1/system/accounts", body: accounts },
+      { path: "/api/admin/v1/system/roles", body: roles },
+    );
+    renderPage(<AccountsPage />);
+    fireEvent.click((await screen.findAllByRole("button", { name: /角\s*色/ }))[0]);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ roleIds: ["2"] });
+
+    fireEvent.click(screen.getAllByRole("button", { name: /重\s*置/ })[0]);
+    fireEvent.click(await screen.findByRole("button", { name: /确\s*定|OK/ }));
+    expect(await screen.findByText("Reset-Pass-456")).toBeTruthy();
+  });
+
+  it("角色：管理员角色不可编辑，新建角色勾选权限点", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/system/roles", status: 201, body: { roleId: "9", name: "客服主管", permissions: ["cs:case"] } },
+      { path: "/api/admin/v1/system/roles", body: roles },
+      { path: "/api/admin/v1/system/permissions", body: [{ code: "cs:case", name: "客服工单", sensitive: false }, { code: "system:account", name: "员工账号", sensitive: true }] },
+    );
+    renderPage(<RolesPage />);
+    expect(await screen.findByText("全部权限")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /编\s*辑/ })[0]).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "新建角色" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("角色名称"), { target: { value: "客服主管" } });
+    fireEvent.click(await within(dialog).findByLabelText("客服工单"));
+    expect(within(dialog).getByText("员工账号（敏感）")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ name: "客服主管", permissions: ["cs:case"] });
+  });
+
+  it("审计日志按动作筛选", async () => {
+    serve({ path: "/api/admin/v1/system/audit-logs", body: { items: [{ id: "1", accountId: "7", action: "system:account:create", targetType: "ADMIN_ACCOUNT", targetId: "11", detail: { roleIds: [2] }, createdAt: "2026-11-09T00:00:00Z" }], total: 1, page: 1, size: 50 } });
+    renderPage(<AuditPage />);
+    expect(await screen.findByText("system:account:create")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("按动作筛选"), { target: { value: "system:role:save" } });
+    fireEvent.keyDown(screen.getByLabelText("按动作筛选"), { key: "Enter", code: "Enter" });
+    await waitFor(() => expect(calls.some((c) => c.path.includes("action=system%3Arole%3Asave"))).toBe(true));
+  });
+});

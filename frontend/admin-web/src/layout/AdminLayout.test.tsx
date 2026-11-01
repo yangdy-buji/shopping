@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { AdminLayout } from "./AdminLayout";
@@ -20,6 +20,7 @@ function renderAt(path: string) {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/login" element={<p>login page</p>} />
+          <Route path="/account/password" element={<p>change password</p>} />
           <Route path="/" element={<AdminLayout />}>
             <Route index element={<p>dashboard</p>} />
           </Route>
@@ -46,6 +47,26 @@ describe("AdminLayout", () => {
   it("未登录跳转登录页", async () => {
     respond(401, { code: "AUTH_UNAUTHENTICATED", message: "Sign in" });
     renderAt("/");
+    expect(await screen.findByText("login page")).toBeTruthy();
+  });
+
+  it("初始密码未修改时强制跳到修改密码；可退出登录", async () => {
+    respond(200, { staffId: "1", displayName: "Ops Ann", roles: [], permissions: [], mustChangePassword: true });
+    renderAt("/");
+    expect(await screen.findByText("change password")).toBeTruthy();
+  });
+
+  it("退出登录回到登录页", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).endsWith("/logout")
+          ? new Response(null, { status: 204 })
+          : new Response(JSON.stringify({ staffId: "1", displayName: "Ops Ann", permissions: ["*"] }), { status: 200, headers: { "content-type": "application/json" } }),
+      ),
+    );
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("button", { name: /退\s*出/ }));
     expect(await screen.findByText("login page")).toBeTruthy();
   });
 

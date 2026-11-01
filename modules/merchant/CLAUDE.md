@@ -11,7 +11,7 @@
 - `com.yuanyuan.merchant.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+- `MerchantApi`：`getSeller`、`getShop`；常量 `SELF_SELLER_ID = 1`、`SELF_SHOP_ID = 1`（一期唯一的自营卖家与店铺，迁移脚本预置）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）。监听其他模块的事件只依赖 shop-events，不算模块依赖。

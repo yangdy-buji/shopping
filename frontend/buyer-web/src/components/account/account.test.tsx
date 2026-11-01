@@ -1,0 +1,218 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { safeNext } from "@/lib/account";
+import { AccountNav } from "./account-nav";
+import { AccountOverview } from "./account-overview";
+import { AddressBook } from "./address-book";
+import { LoginForm } from "./login-form";
+import { RequireBuyer } from "./require-buyer";
+
+const router = { replace: vi.fn(), refresh: vi.fn(), push: vi.fn() };
+let search = new URLSearchParams();
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  useSearchParams: () => search,
+}));
+
+type Route = { method?: string; path: string; status?: number; body?: unknown };
+let routes: Route[] = [];
+const calls: { method: string; path: string; body?: unknown }[] = [];
+
+function serve(...r: Route[]) {
+  routes = r;
+}
+
+beforeEach(() => {
+  search = new URLSearchParams();
+  calls.length = 0;
+  Object.values(router).forEach((f) => f.mockReset());
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const path = String(url);
+      calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      const hit = routes.find((r) => (r.method ?? "GET") === method && path.startsWith(r.path));
+      const status = hit?.status ?? (hit ? 200 : 404);
+      if (status === 204) return new Response(null, { status });
+      return new Response(JSON.stringify(hit?.body ?? { code: "COMMON_NOT_FOUND", message: "Not found" }), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("LoginForm", () => {
+  it("发送验证码后输入验证码登录，并回到 next 页面", async () => {
+    search = new URLSearchParams("next=/cart");
+    serve(
+      { path: "/api/buyer/v1/auth/providers", body: { providers: ["google"] } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/send", body: { challengeId: "9007199254740993", cooldownSeconds: 60 } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/verify", body: { userId: "1", displayName: "ann", newlyRegistered: true } },
+    );
+    render(<LoginForm />);
+    expect(await screen.findByRole("link", { name: "Continue with Google" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: "ann@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const codeInput = await screen.findByLabelText(/Verification code/);
+    expect(screen.getByRole("button", { name: /Resend in/ })).toHaveProperty("disabled", true);
+    fireEvent.change(codeInput, { target: { value: "12a3456" } });
+    fireEvent.click(screen.getByLabelText(/Email me deals/));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/cart"));
+    const verify = calls.find((c) => c.path.endsWith("/otp/verify"))!;
+    expect(verify.body).toEqual({ challengeId: "9007199254740993", email: "ann@example.test", code: "123456", marketingEmailOptIn: true });
+  });
+
+  it("展示后端错误文案（如冷却中）", async () => {
+    serve(
+      { path: "/api/buyer/v1/auth/providers", body: { providers: [] } },
+      { method: "POST", path: "/api/buyer/v1/auth/otp/send", status: 429, body: { code: "AUTH_OTP_COOLDOWN", message: "Please wait a moment" } },
+    );
+    render(<LoginForm />);
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: "ann@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Please wait a moment");
+  });
+
+  it("社交账号绑定：输入发到已有邮箱的验证码", async () => {
+    search = new URLSearchParams("social=bind&challengeId=55&email=a***@example.test&next=/orders");
+    serve(
+      { path: "/api/buyer/v1/auth/providers", body: { providers: [] } },
+      { method: "POST", path: "/api/buyer/v1/auth/social/bind", body: { userId: "1", displayName: "ann" } },
+    );
+    render(<LoginForm />);
+    expect(screen.getByRole("heading", { name: "Confirm it's you" })).toBeTruthy();
+    expect(screen.getByText("a***@example.test")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Verification code/), { target: { value: "654321" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and sign in" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/orders"));
+  });
+
+  it("社交登录失败与“不是我”登出提示", () => {
+    search = new URLSearchParams("social=error&revoked=1");
+    serve({ path: "/api/buyer/v1/auth/providers", body: { providers: [] } });
+    render(<LoginForm />);
+    expect(screen.getByRole("alert").textContent).toContain("couldn't sign you in");
+    expect(screen.getByRole("status").textContent).toContain("signed out");
+  });
+});
+
+describe("AddressBook", () => {
+  const suggested = { receiverName: "Ann", phone: "+14155550101", country: "US", region: "CA", city: "SAN FRANCISCO", line1: "417 MONTGOMERY ST", postalCode: "94104" };
+
+  it("新增地址：校验后采用标准化建议", async () => {
+    serve(
+      { path: "/api/buyer/v1/addresses/verify", method: "POST", body: { deliverable: true, skipped: false, suggested, poBox: false, military: false, messages: [] } },
+      { path: "/api/buyer/v1/addresses", method: "POST", status: 201, body: { id: "1" } },
+      { path: "/api/buyer/v1/addresses", body: [] },
+    );
+    render(<AddressBook />);
+    expect(await screen.findByText("No saved addresses")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add address" }));
+    fireEvent.change(screen.getByLabelText(/Full name/), { target: { value: "Ann" } });
+    fireEvent.change(screen.getByLabelText(/Phone number/), { target: { value: "+14155550101" } });
+    fireEvent.change(screen.getByLabelText(/Street address/), { target: { value: "417 Montgomery Street" } });
+    fireEvent.change(screen.getByLabelText(/^City/), { target: { value: "San Francisco" } });
+    fireEvent.change(screen.getByLabelText(/State/), { target: { value: "CA" } });
+    fireEvent.change(screen.getByLabelText(/ZIP code/), { target: { value: "94104" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save address" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Use 417 MONTGOMERY ST/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/api/buyer/v1/addresses")).toBe(true));
+    const created = calls.find((c) => c.method === "POST" && c.path === "/api/buyer/v1/addresses")!;
+    expect(created.body).toMatchObject({ address: suggested, verified: true, isDefault: true });
+  });
+
+  it("字段错误定位到输入框；校验不可用时可保留原输入", async () => {
+    serve(
+      { path: "/api/buyer/v1/addresses/verify", method: "POST", status: 400, body: { code: "COMMON_INVALID_ARGUMENT", message: "Some fields are invalid.", details: { fields: { postalCode: "Enter a 5-digit ZIP code." } } } },
+      { path: "/api/buyer/v1/addresses", body: [{ id: "7", version: 2, isDefault: true, address: suggested }] },
+    );
+    render(<AddressBook />);
+    expect(await screen.findByText("Default")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save address" }));
+    expect(await screen.findByText("Enter a 5-digit ZIP code.")).toBeTruthy();
+
+    serve(
+      { path: "/api/buyer/v1/addresses/verify", method: "POST", body: { deliverable: false, skipped: true, poBox: true, military: false, messages: [] } },
+      { path: "/api/buyer/v1/addresses/7", method: "PUT", body: { id: "7" } },
+      { path: "/api/buyer/v1/addresses", body: [] },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save address" }));
+    expect(await screen.findByText(/couldn't verify this address/)).toBeTruthy();
+    expect(screen.getByText(/PO Box/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep as entered" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({ verified: false, version: 2 });
+  });
+
+  it("删除地址", async () => {
+    serve(
+      { path: "/api/buyer/v1/addresses/7", method: "DELETE", status: 204 },
+      { path: "/api/buyer/v1/addresses", body: [{ id: "7", version: 0, isDefault: false, address: suggested }] },
+    );
+    render(<AddressBook />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
+  });
+});
+
+describe("账号页与页头", () => {
+  it("设备列表可远程登出其他设备，可登出全部设备", async () => {
+    serve(
+      {
+        path: "/api/buyer/v1/auth/sessions",
+        body: [
+          { sessionId: "1", deviceLabel: "Safari on iOS", current: true, createdAt: "2026-11-09T00:00:00Z" },
+          { sessionId: "2", deviceLabel: "Chrome on Windows", current: false, createdAt: "2026-11-08T00:00:00Z" },
+        ],
+      },
+      { path: "/api/buyer/v1/auth/sessions/2", method: "DELETE", status: 204 },
+      { path: "/api/buyer/v1/auth/logout-all", method: "POST", status: 204 },
+    );
+    render(<AccountOverview />);
+    expect(await screen.findByText(/this device/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path.endsWith("/sessions/2"))).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out of all devices" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/login"));
+  });
+
+  it("页头：未登录显示 Sign in，登录后显示名字并可登出", async () => {
+    serve({ path: "/api/buyer/v1/auth/session", status: 401, body: { code: "COMMON_UNAUTHENTICATED", message: "Sign in" } });
+    const { unmount } = render(<AccountNav />);
+    expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy();
+    unmount();
+    serve(
+      { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "Ann" } },
+      { path: "/api/buyer/v1/auth/logout", method: "POST", status: 204 },
+    );
+    render(<AccountNav />);
+    expect(await screen.findByRole("link", { name: "Hi, Ann" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/"));
+  });
+
+  it("需要登录的页面：未登录跳登录页，登录后显示内容", async () => {
+    serve({ path: "/api/buyer/v1/auth/session", status: 401, body: { code: "COMMON_UNAUTHENTICATED", message: "Sign in" } });
+    const { unmount } = render(<RequireBuyer next="/account">secret</RequireBuyer>);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login?next=%2Faccount"));
+    unmount();
+    serve({ path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "Ann" } });
+    render(<RequireBuyer next="/account">secret</RequireBuyer>);
+    expect(await screen.findByText("secret")).toBeTruthy();
+  });
+
+  it("safeNext 只允许站内路径", () => {
+    expect(safeNext("//evil.com")).toBe("/");
+    expect(safeNext(null)).toBe("/");
+    expect(safeNext("/cart")).toBe("/cart");
+  });
+});

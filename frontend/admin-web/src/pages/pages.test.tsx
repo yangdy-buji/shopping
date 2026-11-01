@@ -3,13 +3,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MemoryRouter } from "react-router";
 import { DashboardPage } from "./DashboardPage";
 import { LoginPage } from "./LoginPage";
+import { renderPage } from "../test-utils";
 import { ForbiddenPage, NotFoundPage } from "./ResultPages";
 
 describe("管理后台页面", () => {
   afterEach(cleanup);
 
   it("登录页要求邮箱、密码与 TOTP", () => {
-    render(<LoginPage />);
+    renderPage(<LoginPage />, "/login");
     expect(screen.getByLabelText("邮箱")).toBeTruthy();
     expect(screen.getByLabelText("密码")).toBeTruthy();
     expect(screen.getByLabelText("动态验证码（TOTP）").getAttribute("autocomplete")).toBe("one-time-code");

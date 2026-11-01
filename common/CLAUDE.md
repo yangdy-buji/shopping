@@ -12,6 +12,8 @@
 - `common.event`：`ConsumedEventGuard`（监听器按 eventId 幂等，consumed_event 表）
 - `common.job`：`JobHeartbeat`（定时任务心跳指标）
 - `common.web`：`ErrorBody`、`GlobalExceptionHandler`
+- `common.web.auth`：会话主体 `SessionPrincipal`、`Auth`（读会话）、`SessionLogin`（登录时轮换会话 id、写主体索引）、注解 `@RequirePermission` / `@StaffOnly` / `@BuyerOnly` / `@PublicEndpoint`、`AccessInterceptor`（/api/admin 默认拒绝、绝对过期）、`CsrfFilter`（双提交令牌）
+- `common.crypto`：`AesGcmSecretCipher`、`SecurityKeys`（`shop.security.data-key` / `hmac-key`，懒加载，只有用到的模块要求配置）
 - `CommonConfiguration`：自动装配以上组件
 
 ## 归属的表

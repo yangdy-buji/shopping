@@ -9,11 +9,16 @@
 - `migrate`：执行 Flyway 后退出（部署前一次性任务）
 - `local`：本地开发叠加，启动时迁移、可读日志、开启 Swagger UI
 
+## 装配
+- `SessionConfiguration`：Spring Session（Redis indexed）按路径选择 Cookie：/api/admin → `SHOP_ADMIN_SID`，其余 → `SHOP_SID`
+- `app/id`：雪花 id worker 租约（`id_worker_lease`）
+
 ## 架构测试（在这里跑，因为只有这里的 classpath 有全部模块）
 - `ModularityTest`：Modulith verify（含按总纲 §3 调用矩阵配置的 `allowedDependencies`）+ 反例 fixture
 - `ArchitectureRulesTest`：ArchUnit 规则 + 反例 fixture
 - `EventCycleProbeTest`：证明事件放在发布模块内会形成循环、放在契约库 shop-events 则不会（设计变更 A）
 - `AppIntegrationTest`：Testcontainers 集成测试、OpenAPI 与提交版本一致
+- `AccountFlowIntegrationTest`：账号切片端到端（真实 HTTP + Cookie）：CSRF、验证码限流与注册、地址、新设备“不是我”、员工 TOTP、默认拒绝、停用即下线
 
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。

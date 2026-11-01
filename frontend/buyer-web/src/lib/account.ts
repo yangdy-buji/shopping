@@ -1,0 +1,49 @@
+import { request, type BuyerComponents } from "@yuanyuan/api-client";
+
+type S = BuyerComponents["schemas"];
+export type SendOtpResponse = S["SendOtpResponse"];
+export type BuyerSession = S["BuyerSessionResponse"];
+export type AddressDto = S["AddressDto"];
+export type AddressResponse = S["AddressResponse"];
+export type VerifyResponse = S["VerifyResponse"];
+export type SessionItem = S["SessionItem"];
+
+/** 账号相关接口（浏览器直接调用同域 /api/buyer，带会话 Cookie 与 XSRF 头）。 */
+export const accountApi = {
+  providers: () => request<S["ProvidersResponse"]>("/api/buyer/v1/auth/providers"),
+  sendOtp: (email: string) => request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { email } }),
+  verifyOtp: (body: { challengeId: string; email: string; code: string; marketingEmailOptIn: boolean }) =>
+    request<BuyerSession>("/api/buyer/v1/auth/otp/verify", { method: "POST", body }),
+  confirmSocialBind: (challengeId: string, code: string) =>
+    request<BuyerSession>("/api/buyer/v1/auth/social/bind", { method: "POST", body: { challengeId, code } }),
+  logout: () => request<void>("/api/buyer/v1/auth/logout", { method: "POST" }),
+  logoutAll: () => request<void>("/api/buyer/v1/auth/logout-all", { method: "POST" }),
+  sessions: () => request<SessionItem[]>("/api/buyer/v1/auth/sessions"),
+  revokeSession: (id: string) => request<void>(`/api/buyer/v1/auth/sessions/${id}`, { method: "DELETE" }),
+  addresses: () => request<AddressResponse[]>("/api/buyer/v1/addresses"),
+  verifyAddress: (address: AddressDto) => request<VerifyResponse>("/api/buyer/v1/addresses/verify", { method: "POST", body: address }),
+  createAddress: (address: AddressDto, verified: boolean, isDefault: boolean) =>
+    request<AddressResponse>("/api/buyer/v1/addresses", { method: "POST", body: { address, verified, isDefault } }),
+  updateAddress: (id: string, address: AddressDto, verified: boolean, isDefault: boolean, version: number) =>
+    request<AddressResponse>(`/api/buyer/v1/addresses/${id}`, { method: "PUT", body: { address, verified, isDefault, version } }),
+  deleteAddress: (id: string) => request<void>(`/api/buyer/v1/addresses/${id}`, { method: "DELETE" }),
+};
+
+/** 只允许站内相对路径，防开放重定向（与后端 safeNext 一致）。 */
+export function safeNext(next: string | null | undefined): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return "/";
+  return next;
+}
+
+export const US_STATES: [string, string][] = [
+  ["AL", "Alabama"], ["AK", "Alaska"], ["AZ", "Arizona"], ["AR", "Arkansas"], ["CA", "California"], ["CO", "Colorado"],
+  ["CT", "Connecticut"], ["DE", "Delaware"], ["DC", "District of Columbia"], ["FL", "Florida"], ["GA", "Georgia"],
+  ["HI", "Hawaii"], ["ID", "Idaho"], ["IL", "Illinois"], ["IN", "Indiana"], ["IA", "Iowa"], ["KS", "Kansas"],
+  ["KY", "Kentucky"], ["LA", "Louisiana"], ["ME", "Maine"], ["MD", "Maryland"], ["MA", "Massachusetts"],
+  ["MI", "Michigan"], ["MN", "Minnesota"], ["MS", "Mississippi"], ["MO", "Missouri"], ["MT", "Montana"],
+  ["NE", "Nebraska"], ["NV", "Nevada"], ["NH", "New Hampshire"], ["NJ", "New Jersey"], ["NM", "New Mexico"],
+  ["NY", "New York"], ["NC", "North Carolina"], ["ND", "North Dakota"], ["OH", "Ohio"], ["OK", "Oklahoma"],
+  ["OR", "Oregon"], ["PA", "Pennsylvania"], ["RI", "Rhode Island"], ["SC", "South Carolina"], ["SD", "South Dakota"],
+  ["TN", "Tennessee"], ["TX", "Texas"], ["UT", "Utah"], ["VT", "Vermont"], ["VA", "Virginia"], ["WA", "Washington"],
+  ["WV", "West Virginia"], ["WI", "Wisconsin"], ["WY", "Wyoming"],
+];
