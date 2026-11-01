@@ -799,8 +799,13 @@ public final class ListingMarkdownParser {
             if (y == null || y instanceof YScalar s && s.isNull()) {
                 return null;
             }
-            if (y instanceof YScalar s && s.value().trim().matches("\\d{1,18}")) {
-                return Long.parseLong(s.value().trim());
+            // 雪花 id 为 19 位（类目、保修条款、offer 的 id 都是）；超出 long 范围按类型错误
+            if (y instanceof YScalar s && s.value().trim().matches("\\d{1,19}")) {
+                try {
+                    return Long.parseLong(s.value().trim());
+                } catch (NumberFormatException ex) {
+                    // 落到下面
+                }
             }
             typeError(path, "a positive integer id");
             return null;

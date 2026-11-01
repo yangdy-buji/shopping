@@ -8,6 +8,7 @@ import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.events.product.OfferChanged;
 import com.yuanyuan.events.product.ProductSubmissionReviewed;
 import com.yuanyuan.product.application.listing.ListingImageInspector;
+import com.yuanyuan.product.application.listing.ListingImageStore;
 import com.yuanyuan.product.domain.listing.ValidationLookups.ImageCheck;
 import java.io.InputStream;
 import java.net.CookieManager;
@@ -92,6 +93,13 @@ class ListingProtocolIntegrationTest {
                     return ImageCheck.failed("not found");
                 }
             };
+        }
+
+        /** 不访问外网与对象存储：转存地址为固定前缀（真实转存见 ListingCatalogIntegrationTest）。 */
+        @Bean
+        @Primary
+        ListingImageStore fakeImageStore() {
+            return url -> java.util.Optional.of("https://media.example.test/" + Integer.toHexString(url.hashCode()));
         }
     }
 

@@ -9,6 +9,7 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -30,6 +31,7 @@ public class S3ObjectStorage implements ObjectStorage {
     private final StorageProperties props;
     private final S3Presigner presigner;
     private final Clock clock;
+    private volatile S3Client client;
 
     public S3ObjectStorage(StorageProperties props, Clock clock) {
         this.props = props;
@@ -61,16 +63,30 @@ public class S3ObjectStorage implements ObjectStorage {
     }
 
     @Override
-    public String publicUrl(String key) {
-        String base = props.publicBaseUrl();
-        if (base == null || base.isBlank()) {
-            base = trimSlash(props.publicEndpoint()) + "/" + props.bucket();
-        }
-        return trimSlash(base) + "/" + key;
+    public void put(String key, String contentType, byte[] content) {
+        client().putObject(
+                        o -> o.bucket(props.bucket())
+                                .key(key)
+                                .contentType(contentType)
+                                .contentLength((long) content.length),
+                        RequestBody.fromBytes(content));
     }
 
-    /** 本地与 dev：bucket 不存在时创建，并允许匿名读取（商品图片公开）。AWS 阶段由 Terraform 建桶，关闭此开关。 */
-    public boolean ensureBucket() {
+    /** 服务端操作用的客户端（内部端点），首次使用时创建并复用。 */
+    private S3Client client() {
+        S3Client c = client;
+        if (c == null) {
+            synchronized (this) {
+                if (client == null) {
+                    client = newClient();
+                }
+                c = client;
+            }
+        }
+        return c;
+    }
+
+    private S3Client newClient() {
         S3ClientBuilder b = S3Client.builder()
                 .region(Region.of(props.region()))
                 .credentialsProvider(credentials(props))
@@ -81,7 +97,21 @@ public class S3ObjectStorage implements ObjectStorage {
         if (props.endpoint() != null && !props.endpoint().isBlank()) {
             b.endpointOverride(URI.create(props.endpoint()));
         }
-        try (S3Client s3 = b.build()) {
+        return b.build();
+    }
+
+    @Override
+    public String publicUrl(String key) {
+        String base = props.publicBaseUrl();
+        if (base == null || base.isBlank()) {
+            base = trimSlash(props.publicEndpoint()) + "/" + props.bucket();
+        }
+        return trimSlash(base) + "/" + key;
+    }
+
+    /** 本地与 dev：bucket 不存在时创建，并允许匿名读取（商品图片公开）。AWS 阶段由 Terraform 建桶，关闭此开关。 */
+    public boolean ensureBucket() {
+        try (S3Client s3 = newClient()) {
             try {
                 s3.headBucket(h -> h.bucket(props.bucket()));
                 return true;

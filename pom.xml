@@ -70,6 +70,10 @@
     <aws-sdk.version>2.55.10</aws-sdk.version>
     <!-- 商品图文 HTML 白名单净化 -->
     <jsoup.version>1.23.2</jsoup.version>
+    <!-- 发品协议：Description（Markdown）渲染为 HTML 后再经 jsoup 白名单净化 -->
+    <commonmark.version>0.30.1</commonmark.version>
+    <!-- 发品协议抓图：ImageIO 的 WebP 解码插件 -->
+    <imageio-webp.version>3.15.3</imageio-webp.version>
   </properties>
 
   <dependencyManagement>
@@ -78,6 +82,16 @@
         <groupId>org.jsoup</groupId>
         <artifactId>jsoup</artifactId>
         <version>${jsoup.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.commonmark</groupId>
+        <artifactId>commonmark</artifactId>
+        <version>${commonmark.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.twelvemonkeys.imageio</groupId>
+        <artifactId>imageio-webp</artifactId>
+        <version>${imageio-webp.version}</version>
       </dependency>
       <dependency>
         <groupId>software.amazon.awssdk</groupId>

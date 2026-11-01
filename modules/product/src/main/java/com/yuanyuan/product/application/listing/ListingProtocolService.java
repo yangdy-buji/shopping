@@ -57,6 +57,7 @@ class ListingProtocolService implements ListingProtocolApi {
     private final ListingCatalogSource catalog;
     private final ListingConverter converter;
     private final ListingImageInspector images;
+    private final ListingImageStore imageStore;
     private final ListingSubmissions store;
     private final IdGenerator ids;
     private final TransactionTemplate tx;
@@ -69,6 +70,7 @@ class ListingProtocolService implements ListingProtocolApi {
             ListingCatalogSource catalog,
             ListingConverter converter,
             ListingImageInspector images,
+            ListingImageStore imageStore,
             ListingSubmissions store,
             IdGenerator ids,
             TransactionTemplate tx,
@@ -76,6 +78,7 @@ class ListingProtocolService implements ListingProtocolApi {
         this.catalog = catalog;
         this.converter = converter;
         this.images = images;
+        this.imageStore = imageStore;
         this.store = store;
         this.ids = ids;
         this.tx = tx;
@@ -265,8 +268,10 @@ class ListingProtocolService implements ListingProtocolApi {
         boolean passed = v.passed();
         boolean publishIntent =
                 d.publish() && caller.scopes() != null && caller.scopes().contains(SCOPE_PUBLISH);
+        // 通过校验的文档：外部图片在事务外转存到平台存储（网络 I/O 不放进事务）
+        Map<String, String> rehosted = passed ? rehostImages(parsed, v.doc()) : Map.of();
         try {
-            return tx.execute(s -> persist(caller, markdown, sha, v, passed, publishIntent));
+            return tx.execute(s -> persist(caller, markdown, sha, v, passed, publishIntent, rehosted));
         } catch (DuplicateKeyException e) {
             // 并发的同一 revision：返回先落库的那一条
             return store.byRevision(sellerId, d.externalRef(), d.revision())
@@ -274,6 +279,38 @@ class ListingProtocolService implements ListingProtocolApi {
                     .map(store::view)
                     .orElseThrow(() -> revisionConflict(sellerId, parsed, null));
         }
+    }
+
+    /**
+     * 转存文档中的外部图片（原地址 → 平台地址）。校验之后图片又抓不到时不落记录，按 422 返回 IMAGE_FETCH_FAILED
+     * （revision 未被占用，客户端修正后可用同一 revision 重试）。
+     */
+    private Map<String, String> rehostImages(ListingMarkdownParser.Parsed parsed, ListingDocument d) {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        Issues failed = new Issues(parsed.fieldLines(), parsed.sectionLines());
+        for (int i = 0; i < d.images().size(); i++) {
+            String url = d.images().get(i).url();
+            if (url == null || out.containsKey(url)) {
+                continue;
+            }
+            Optional<String> stored = imageStore.rehost(url);
+            if (stored.isPresent()) {
+                out.put(url, stored.get());
+            } else {
+                failed.field(
+                        IssueCode.IMAGE_FETCH_FAILED,
+                        "images[" + i + "].url",
+                        "The image could not be downloaded and stored; check that the URL is public and stable.",
+                        "a public http(s) URL to a JPEG, PNG, GIF or WebP image");
+            }
+        }
+        if (!failed.list().isEmpty()) {
+            throw new BizException(
+                    ListingError.LISTING_VALIDATION_FAILED,
+                    ListingError.LISTING_VALIDATION_FAILED.defaultMessage(),
+                    Map.of("issues", failed.list()));
+        }
+        return out;
     }
 
     /** 409：details 带当前最新版本号与定位到 revision 字段的 REVISION_CONFLICT 问题。 */
@@ -297,7 +334,8 @@ class ListingProtocolService implements ListingProtocolApi {
             String sha,
             ListingValidator.Validated v,
             boolean passed,
-            boolean publishIntent) {
+            boolean publishIntent,
+            Map<String, String> rehosted) {
         ListingDocument d = v.doc();
         LocalDateTime now = store.now();
         long id = ids.nextId();
@@ -358,7 +396,8 @@ class ListingProtocolService implements ListingProtocolApi {
                 caller.listingTaskId(),
                 publishIntent,
                 brandId,
-                d));
+                d,
+                rehosted));
         for (OfferLink link : result.offers()) {
             ListingSubmissionOfferRow o = new ListingSubmissionOfferRow();
             o.submissionNo = r.submissionNo;

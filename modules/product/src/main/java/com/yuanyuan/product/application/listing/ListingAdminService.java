@@ -184,6 +184,8 @@ class ListingAdminService implements ListingProtocolAdminApi {
         r.reviewedAt = now;
         List<Long> offerIds =
                 store.offersOf(r.submissionNo).stream().map(o -> o.offerId).toList();
+        // 命中产品库但未走快速通道的 offer：发品审核通过即内容审核通过（否则永远满足不了上架前置条件）
+        converter.approve(r.sellerId, r.submissionNo, offerIds, reviewerId);
         events.publishEvent(new ListingSubmissionApproved(
                 DomainEvent.newEventId(),
                 r.submissionNo,

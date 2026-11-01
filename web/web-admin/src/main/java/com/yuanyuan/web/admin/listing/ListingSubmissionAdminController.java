@@ -45,7 +45,8 @@ class ListingSubmissionAdminController {
         this.protocol = protocol;
     }
 
-    record ListingOfferItem(String sellerSku, String offerId, String productId, String matchResult, String offerStatus) {}
+    record ListingOfferItem(
+            String sellerSku, String offerId, String productId, String matchResult, String offerStatus) {}
 
     record ListingSubmissionItem(
             String submissionNo,
@@ -126,7 +127,8 @@ class ListingSubmissionAdminController {
     @Operation(summary = "驳回（须按字段或章节标注 Issue）")
     @RequirePermission(Permissions.PRODUCT_REVIEW)
     @PostMapping("/submissions/{submissionNo}/reject")
-    ListingSubmissionItem reject(@PathVariable String submissionNo, @RequestBody ListingRejectRequest req, HttpServletRequest http) {
+    ListingSubmissionItem reject(
+            @PathVariable String submissionNo, @RequestBody ListingRejectRequest req, HttpServletRequest http) {
         return item(admin.reject(submissionNo, Auth.admin(http).accountId(), req.issues()));
     }
 

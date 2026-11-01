@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** 发品协议模块内端口的测试替身（内存类目、记录调用的转换器）；集成测试与 {@link PendingSliceStubsListing} 共用。 */
+/** 发品协议模块内端口的测试替身（内存类目、记录调用的转换器），只供 {@link ListingProtocolIntegrationTest} 隔离协议层行为。 */
 public final class ListingPortDoubles {
 
     private ListingPortDoubles() {}
@@ -127,6 +127,7 @@ public final class ListingPortDoubles {
         public final List<ConversionRequest> requests = new CopyOnWriteArrayList<>();
         public final List<String> withdrawn = new CopyOnWriteArrayList<>();
         public final List<String> rejected = new CopyOnWriteArrayList<>();
+        public final List<String> approved = new CopyOnWriteArrayList<>();
         private final AtomicLong ids = new AtomicLong(900_000);
 
         @Override
@@ -149,6 +150,11 @@ public final class ListingPortDoubles {
         public void reject(
                 long sellerId, String submissionNo, Long productSubmissionId, long reviewerId, String reviewNote) {
             rejected.add(submissionNo);
+        }
+
+        @Override
+        public void approve(long sellerId, String submissionNo, List<Long> offerIds, Long reviewerId) {
+            approved.add(submissionNo);
         }
     }
 }

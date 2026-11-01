@@ -63,6 +63,7 @@ public class SubmissionService implements ProductSubmissionApi {
     private final CategoryService catalog;
     private final OfferShelfService shelf;
     private final ProductSupport support;
+    private final ListingProductBinding listingBinding;
 
     SubmissionService(
             ProductSubmissionMapper submissions,
@@ -72,7 +73,8 @@ public class SubmissionService implements ProductSubmissionApi {
             ProductLibraryService library,
             CategoryService catalog,
             OfferShelfService shelf,
-            ProductSupport support) {
+            ProductSupport support,
+            ListingProductBinding listingBinding) {
         this.submissions = submissions;
         this.products = products;
         this.attrValues = attrValues;
@@ -81,6 +83,7 @@ public class SubmissionService implements ProductSubmissionApi {
         this.catalog = catalog;
         this.shelf = shelf;
         this.support = support;
+        this.listingBinding = listingBinding;
     }
 
     // ---------- 匹配 ----------
@@ -212,6 +215,14 @@ public class SubmissionService implements ProductSubmissionApi {
             if (cmd.brandId() != null) {
                 catalog.brand(cmd.brandId());
             }
+            if (cmd.variantSellerSkus() != null) {
+                ProductSupport.require(
+                        cmd.variantSellerSkus().size() == cmd.variants().size()
+                                && cmd.variantSellerSkus().stream().noneMatch(ProductSupport::blank)
+                                && Set.copyOf(cmd.variantSellerSkus()).size()
+                                        == cmd.variantSellerSkus().size(),
+                        "variantSellerSkus must give one distinct seller SKU per variant.");
+            }
             for (SaveProductCommand v : cmd.variants()) {
                 ProductSupport.require(
                         !ProductSupport.blank(v.title()) && v.type() != null, "Each variant needs a title and type.");
@@ -227,7 +238,8 @@ public class SubmissionService implements ProductSubmissionApi {
                     null,
                     support.write(cmd),
                     cmd.evidenceUrls(),
-                    cmd.listingTaskId());
+                    cmd.listingTaskId(),
+                    cmd.listingSubmissionNo());
         });
     }
 
@@ -247,6 +259,7 @@ public class SubmissionService implements ProductSubmissionApi {
                     cmd.productId(),
                     support.write(cmd.fields()),
                     cmd.evidenceUrls(),
+                    null,
                     null);
         });
     }
@@ -257,7 +270,8 @@ public class SubmissionService implements ProductSubmissionApi {
             Long target,
             String payload,
             List<String> evidence,
-            Long listingTaskId) {
+            Long listingTaskId,
+            String listingSubmissionNo) {
         LocalDateTime now = support.now();
         ProductSubmissionRow s = new ProductSubmissionRow();
         s.id = support.nextId();
@@ -267,6 +281,7 @@ public class SubmissionService implements ProductSubmissionApi {
         s.payload = payload;
         s.evidence = support.write(evidence);
         s.listingTaskId = listingTaskId;
+        s.listingSubmissionNo = listingSubmissionNo;
         s.status = SubmissionStatus.PENDING.name();
         s.version = 0;
         s.createdAt = now;
@@ -347,6 +362,8 @@ public class SubmissionService implements ProductSubmissionApi {
             return new ReviewResult(s.id, SubmissionStatus.REJECTED, null, List.of());
         }
         ProductRow result;
+        // sellerSku → 变体：仅发品协议的多变体提交有（按 offer.sellerSku 绑定）；为空时全部绑定到 result（第一个变体）
+        Map<String, ProductRow> bySku = Map.of();
         if (SubmissionType.EDIT_SUGGESTION.name().equals(s.submissionType)) {
             result = library.applyEdit(s.targetProductId, support.read(s.payload, MAP), cmd.reviewerId());
         } else if (cmd.mergeIntoProductId() != null) {
@@ -356,29 +373,42 @@ public class SubmissionService implements ProductSubmissionApi {
                 throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "Merge target must be an active product.");
             }
         } else {
-            result = createFromSubmission(s, cmd.reviewerId());
+            SubmitProductCommand payload = support.read(s.payload, SubmitProductCommand.class);
+            List<ProductRow> created = createFromSubmission(payload, cmd.reviewerId());
+            result = created.getFirst();
+            if (payload.variantSellerSkus() != null
+                    && payload.variantSellerSkus().size() == created.size()) {
+                bySku = new HashMap<>();
+                for (int i = 0; i < created.size(); i++) {
+                    bySku.put(payload.variantSellerSkus().get(i), created.get(i));
+                }
+            }
         }
         transition(s, SubmissionStatus.APPROVED, cmd.note(), cmd.reviewerId(), result.id);
         List<Long> bound = List.of();
         if (SubmissionType.NEW_PRODUCT.name().equals(s.submissionType)) {
-            List<Long> pending = offers
-                    .selectList(new QueryWrapper<OfferRow>()
-                            .select("id")
-                            .eq("submission_id", s.id)
-                            .isNull("product_id")
-                            .orderByAsc("id"))
-                    .stream()
-                    .map(o -> o.id)
-                    .toList();
-            bound = shelf.bindApprovedProduct(pending, result.id, result.familyId);
+            List<OfferRow> pending = offers.selectList(new QueryWrapper<OfferRow>()
+                    .select("id", "seller_sku")
+                    .eq("submission_id", s.id)
+                    .isNull("product_id")
+                    .orderByAsc("id"));
+            Map<Long, ProductRow> targets = new LinkedHashMap<>();
+            for (OfferRow o : pending) {
+                targets.put(o.id, bySku.getOrDefault(o.sellerSku, result));
+            }
+            bound = shelf.bindApprovedProducts(targets);
+            if (s.listingSubmissionNo != null && !bound.isEmpty()) {
+                Map<Long, Long> offerToProduct = new LinkedHashMap<>();
+                bound.forEach(id -> offerToProduct.put(id, targets.get(id).id));
+                listingBinding.productsBound(s.listingSubmissionNo, offerToProduct);
+            }
         }
         support.submissionReviewed(s.id, s.sellerId, true, result.id, s.listingTaskId);
         return new ReviewResult(s.id, SubmissionStatus.APPROVED, result.id, bound);
     }
 
-    /** 建款与全部变体（来源 SELLER），返回第一个变体：表单发品一次提交一个在售变体，关联 offer 绑定到它。 */
-    private ProductRow createFromSubmission(ProductSubmissionRow s, long reviewerId) {
-        SubmitProductCommand cmd = support.read(s.payload, SubmitProductCommand.class);
+    /** 建款与全部变体（来源 SELLER），按提交中的变体顺序返回。 */
+    private List<ProductRow> createFromSubmission(SubmitProductCommand cmd, long reviewerId) {
         long familyId = library.saveFamily(new SaveFamilyCommand(
                 null,
                 null,
@@ -418,7 +448,7 @@ public class SubmissionService implements ProductSubmissionApi {
                     reviewerId);
             created.add(library.doSave(c, familyId));
         }
-        return created.getFirst();
+        return created;
     }
 
     private void transition(

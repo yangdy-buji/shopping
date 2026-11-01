@@ -34,6 +34,12 @@ public interface ListingConverter {
     /** 提交被撤回（IN_REVIEW → WITHDRAWN）：撤回对应的 product_submission（若有）；offer 草稿保留。 */
     void withdraw(long sellerId, String submissionNo, Long productSubmissionId);
 
+    /**
+     * 发品提交审核通过（运营在提交记录中通过，或其新产品提交审核通过）：命中产品库、内容审核仍为 PENDING 的 offer 置 APPROVED
+     * （之后按 publish_intent 自动上架）；已通过的不变。
+     */
+    void approve(long sellerId, String submissionNo, List<Long> offerIds, Long reviewerId);
+
     /** 运营驳回发品提交：同时驳回对应的 product_submission（若有，reviewNote 为问题摘要）；offer 草稿保留。 */
     void reject(long sellerId, String submissionNo, Long productSubmissionId, long reviewerId, String reviewNote);
 
@@ -42,6 +48,7 @@ public interface ListingConverter {
      * @param brandId 品牌库命中时的品牌 id；未命中为空（新品牌，按 document.brand 名称处理）
      * @param publishIntent 文档 publish = true 且调用方持有 listing:publish
      * @param operatorId 站内提交时的员工；开放接口为空
+     * @param rehostedImages 外部图片原地址 → 平台对象存储地址（提交事务前已转存）；产品媒体写平台地址
      */
     record ConversionRequest(
             String submissionNo,
@@ -51,7 +58,13 @@ public interface ListingConverter {
             Long listingTaskId,
             boolean publishIntent,
             Long brandId,
-            ListingDocument document) {}
+            ListingDocument document,
+            java.util.Map<String, String> rehostedImages) {
+
+        public ConversionRequest {
+            rehostedImages = rehostedImages == null ? java.util.Map.of() : java.util.Map.copyOf(rehostedImages);
+        }
+    }
 
     /**
      * @param productSubmissionId 生成的 NEW_PRODUCT 产品提交；全部命中时为空

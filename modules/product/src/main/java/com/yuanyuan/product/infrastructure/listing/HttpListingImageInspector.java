@@ -5,48 +5,36 @@ import com.yuanyuan.product.domain.listing.ValidationLookups.ImageCheck;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.Inet6Address;
-import java.net.InetAddress;
-import java.net.URI;
-import java.net.UnknownHostException;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * 按 URL 抓图检查（设计“公网访问与发布 / 安全”）：只允许 http/https；解析后的地址禁止内网、回环、链路本地与保留地址（防 SSRF），
- * 跟随重定向时逐跳复查；限制大小（15 MB）与超时；只解码 JPEG / PNG / GIF / BMP；按缩样计算尺寸与主图白底比例。结果缓存 10 分钟。
- *
- * <p>一期只做检查，不转存；转存到平台存储随预签名上传（uploadImage）一起上线。
+ * 按 URL 抓图检查（设计“公网访问与发布 / 安全”）：抓取由 {@link SafeImageFetcher} 完成（SSRF 与 DNS rebinding 防护、15 MB、超时、
+ * 逐跳复查重定向）；解码 JPEG / PNG / GIF / WebP（WebP 由 TwelveMonkeys ImageIO 插件提供）；按缩样计算尺寸与主图白底比例。
+ * 结果缓存：成功 10 分钟；失败 60 秒（对方修好图片后能较快重试通过）。
  */
 @Component
 class HttpListingImageInspector implements ListingImageInspector {
 
-    private static final Logger log = LoggerFactory.getLogger(HttpListingImageInspector.class);
-    static final long MAX_BYTES = 15L * 1024 * 1024;
-    private static final int MAX_REDIRECTS = 3;
-    private static final Duration CACHE_TTL = Duration.ofMinutes(10);
+    static final Duration OK_TTL = Duration.ofMinutes(10);
+    static final Duration FAILED_TTL = Duration.ofSeconds(60);
+    /** 接受的格式（ImageIO 读取器的格式名）。 */
+    static final java.util.Set<String> FORMATS = java.util.Set.of("jpeg", "jpg", "png", "gif", "webp");
 
-    private final HttpClient http = HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .connectTimeout(Duration.ofSeconds(5))
-            .build();
-    private final boolean allowPrivate;
+    static {
+        // fat jar 下 ServiceLoader 的插件发现依赖类加载器；显式扫描一次，确保 WebP 读取器已注册
+        ImageIO.scanForPlugins();
+    }
+
+    private final SafeImageFetcher fetcher;
     private final Map<String, Cached> cache = new LinkedHashMap<>(256, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Cached> eldest) {
@@ -54,10 +42,10 @@ class HttpListingImageInspector implements ListingImageInspector {
         }
     };
 
-    private record Cached(ImageCheck check, Instant at) {}
+    private record Cached(ImageCheck check, Instant expiresAt) {}
 
-    HttpListingImageInspector(@Value("${shop.listing.images.allow-private-hosts:false}") boolean allowPrivate) {
-        this.allowPrivate = allowPrivate;
+    HttpListingImageInspector(SafeImageFetcher fetcher) {
+        this.fetcher = fetcher;
     }
 
     @Override
@@ -68,125 +56,19 @@ class HttpListingImageInspector implements ListingImageInspector {
 
     @Override
     public ImageCheck inspectUrl(String url) {
+        Instant now = Instant.now();
         synchronized (cache) {
             Cached c = cache.get(url);
-            if (c != null && c.at().plus(CACHE_TTL).isAfter(Instant.now())) {
+            if (c != null && c.expiresAt().isAfter(now)) {
                 return c.check();
             }
         }
-        ImageCheck check = fetchAndAnalyze(url);
+        SafeImageFetcher.Fetched f = fetcher.fetch(url);
+        ImageCheck check = f.ok() ? analyze(f.bytes()) : ImageCheck.failed(f.failure());
         synchronized (cache) {
-            cache.put(url, new Cached(check, Instant.now()));
+            cache.put(url, new Cached(check, now.plus(check.fetched() ? OK_TTL : FAILED_TTL)));
         }
         return check;
-    }
-
-    private ImageCheck fetchAndAnalyze(String url) {
-        URI uri;
-        try {
-            uri = URI.create(url.trim());
-        } catch (IllegalArgumentException e) {
-            return ImageCheck.failed("the URL is malformed");
-        }
-        for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
-            String blocked = checkTarget(uri);
-            if (blocked != null) {
-                return ImageCheck.failed(blocked);
-            }
-            try {
-                HttpResponse<InputStream> resp = http.send(
-                        HttpRequest.newBuilder(uri)
-                                .timeout(Duration.ofSeconds(10))
-                                .header("User-Agent", "YuanyuanListingBot/1.0")
-                                .header("Accept", "image/jpeg,image/png,image/gif")
-                                .GET()
-                                .build(),
-                        HttpResponse.BodyHandlers.ofInputStream());
-                int status = resp.statusCode();
-                if (status >= 300 && status < 400) {
-                    resp.body().close();
-                    String location = resp.headers().firstValue("Location").orElse(null);
-                    if (location == null) {
-                        return ImageCheck.failed("redirect without Location");
-                    }
-                    uri = uri.resolve(location);
-                    continue;
-                }
-                if (status != 200) {
-                    resp.body().close();
-                    return ImageCheck.failed("HTTP " + status);
-                }
-                long declared =
-                        resp.headers().firstValueAsLong("Content-Length").orElse(-1);
-                if (declared > MAX_BYTES) {
-                    resp.body().close();
-                    return ImageCheck.failed("the image is larger than 15 MB");
-                }
-                byte[] bytes;
-                try (InputStream in = resp.body()) {
-                    bytes = in.readNBytes((int) MAX_BYTES + 1);
-                }
-                if (bytes.length > MAX_BYTES) {
-                    return ImageCheck.failed("the image is larger than 15 MB");
-                }
-                return analyze(bytes);
-            } catch (IOException e) {
-                log.info(
-                        "listing image fetch failed host={} error={}",
-                        uri.getHost(),
-                        e.getClass().getSimpleName());
-                return ImageCheck.failed("the image can't be downloaded");
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return ImageCheck.failed("the download was interrupted");
-            }
-        }
-        return ImageCheck.failed("too many redirects");
-    }
-
-    /** 返回拒绝原因；允许时返回 null。 */
-    String checkTarget(URI uri) {
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        if (!scheme.equals("http") && !scheme.equals("https")) {
-            return "only http and https URLs are allowed";
-        }
-        if (uri.getHost() == null || uri.getUserInfo() != null) {
-            return "the URL host is invalid";
-        }
-        if (allowPrivate) {
-            return null;
-        }
-        try {
-            for (InetAddress a : InetAddress.getAllByName(uri.getHost())) {
-                if (isPrivate(a)) {
-                    return "the URL points to a private or reserved address";
-                }
-            }
-        } catch (UnknownHostException e) {
-            return "the host can't be resolved";
-        }
-        return null;
-    }
-
-    static boolean isPrivate(InetAddress a) {
-        if (a.isAnyLocalAddress()
-                || a.isLoopbackAddress()
-                || a.isLinkLocalAddress()
-                || a.isSiteLocalAddress()
-                || a.isMulticastAddress()) {
-            return true;
-        }
-        byte[] b = a.getAddress();
-        if (a instanceof Inet6Address) {
-            return (b[0] & 0xFE) == 0xFC; // fc00::/7 唯一本地地址
-        }
-        int first = b[0] & 0xFF;
-        int second = b[1] & 0xFF;
-        return first == 0 // 0.0.0.0/8
-                || (first == 100 && second >= 64 && second <= 127) // 100.64.0.0/10 运营商 NAT
-                || (first == 192 && second == 0 && (b[2] & 0xFF) == 0) // 192.0.0.0/24
-                || (first == 198 && (second == 18 || second == 19)) // 基准测试
-                || first >= 240; // 保留与广播
     }
 
     /** 解码并计算尺寸与边缘白色比例（大图按缩样读取，最长边约 1000 像素）。 */
@@ -197,10 +79,13 @@ class HttpListingImageInspector implements ListingImageInspector {
             }
             Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
             if (!readers.hasNext()) {
-                return ImageCheck.failed("unsupported image format (use JPEG or PNG)");
+                return ImageCheck.failed("unsupported image format (use JPEG, PNG, GIF or WebP)");
             }
             ImageReader reader = readers.next();
             try {
+                if (!FORMATS.contains(reader.getFormatName().toLowerCase(java.util.Locale.ROOT))) {
+                    return ImageCheck.failed("unsupported image format (use JPEG, PNG, GIF or WebP)");
+                }
                 reader.setInput(in, true, true);
                 int w = reader.getWidth(0);
                 int h = reader.getHeight(0);

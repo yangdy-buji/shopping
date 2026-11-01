@@ -1,0 +1,577 @@
+package com.yuanyuan.product.application.listing;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.product.api.AttrValue;
+import com.yuanyuan.product.api.CatalogAdminApi.ReviewSubmissionCommand;
+import com.yuanyuan.product.api.CatalogAdminApi.SaveProductCommand;
+import com.yuanyuan.product.api.Compliance;
+import com.yuanyuan.product.api.ContentReviewStatus;
+import com.yuanyuan.product.api.CreatedVia;
+import com.yuanyuan.product.api.DataSource;
+import com.yuanyuan.product.api.ItemCondition;
+import com.yuanyuan.product.api.ListingProtocolApi.ClientType;
+import com.yuanyuan.product.api.MediaInput;
+import com.yuanyuan.product.api.NetContent;
+import com.yuanyuan.product.api.OfferSellerApi;
+import com.yuanyuan.product.api.OfferSellerApi.CategoryTemplateView;
+import com.yuanyuan.product.api.OfferSellerApi.SaveOfferCommand;
+import com.yuanyuan.product.api.OfferSellerApi.TemplateAttr;
+import com.yuanyuan.product.api.ProductError;
+import com.yuanyuan.product.api.ProductStatus;
+import com.yuanyuan.product.api.ProductSubmissionApi.SubmitProductCommand;
+import com.yuanyuan.product.api.ProductSubmissionApi.SuggestEditCommand;
+import com.yuanyuan.product.api.ProductType;
+import com.yuanyuan.product.api.ReturnPolicy;
+import com.yuanyuan.product.api.ShipRestriction;
+import com.yuanyuan.product.api.SubmissionStatus;
+import com.yuanyuan.product.api.VariantAttr;
+import com.yuanyuan.product.application.ProductSupport;
+import com.yuanyuan.product.application.catalog.CategoryService;
+import com.yuanyuan.product.application.catalog.ProductLibraryService;
+import com.yuanyuan.product.application.catalog.SubmissionService;
+import com.yuanyuan.product.application.offer.BrandAuthorizationService;
+import com.yuanyuan.product.application.offer.OfferShelfService;
+import com.yuanyuan.product.domain.catalog.ProductMatching;
+import com.yuanyuan.product.domain.listing.ListingDocument;
+import com.yuanyuan.product.domain.listing.ListingDocument.Image;
+import com.yuanyuan.product.domain.listing.ListingDocument.Variant;
+import com.yuanyuan.product.infrastructure.catalog.CategoryRow;
+import com.yuanyuan.product.infrastructure.catalog.ProductMapper;
+import com.yuanyuan.product.infrastructure.catalog.ProductRow;
+import com.yuanyuan.product.infrastructure.catalog.ProductSubmissionMapper;
+import com.yuanyuan.product.infrastructure.catalog.ProductSubmissionRow;
+import com.yuanyuan.product.infrastructure.offer.OfferMapper;
+import com.yuanyuan.product.infrastructure.offer.OfferRow;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
+
+/**
+ * {@link ListingConverter} 的实现：经产品提交与 offer 子域（商品数据唯一写入方）生成 offer 草稿与 product_submission。
+ *
+ * <p>匹配顺序（设计“转换为商品数据”）：GTIN 精确命中产品库；否则品牌 + 型号 + 变体维度全部一致且唯一的 ACTIVE 产品；
+ * 同一 sellerSku（或 variants[].offerId）已有并已绑定产品的 offer 视为命中该产品。幂等：产品提交、offer 与修改建议的
+ * requestId 都由 submissionNo 派生，重复调用返回同一批记录。
+ */
+@Component
+class CatalogListingConverter implements ListingConverter {
+
+    private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
+
+    private final ProductMapper products;
+    private final OfferMapper offers;
+    private final ProductSubmissionMapper productSubmissions;
+    private final CategoryService categories;
+    private final ProductLibraryService library;
+    private final SubmissionService submissions;
+    private final OfferSellerApi offerApi;
+    private final OfferShelfService shelf;
+    private final BrandAuthorizationService brandAuth;
+    private final ProductSupport support;
+
+    CatalogListingConverter(
+            ProductMapper products,
+            OfferMapper offers,
+            ProductSubmissionMapper productSubmissions,
+            CategoryService categories,
+            ProductLibraryService library,
+            SubmissionService submissions,
+            OfferSellerApi offerApi,
+            OfferShelfService shelf,
+            BrandAuthorizationService brandAuth,
+            ProductSupport support) {
+        this.products = products;
+        this.offers = offers;
+        this.productSubmissions = productSubmissions;
+        this.categories = categories;
+        this.library = library;
+        this.submissions = submissions;
+        this.offerApi = offerApi;
+        this.shelf = shelf;
+        this.brandAuth = brandAuth;
+        this.support = support;
+    }
+
+    // ------------------------------------------------------------------ 转换
+
+    @Override
+    public ConversionResult convert(ConversionRequest req) {
+        ListingDocument d = req.document();
+        long sellerId = req.sellerId();
+        CategoryRow category = categories.category(d.categoryId());
+        CategoryTemplateView template = categories.getCategoryTemplate(category.id);
+        String detailHtml = ListingContentRenderer.detailHtml(d.description(), d.specifications());
+
+        // 1. 先匹配
+        int n = d.variants().size();
+        List<ProductRow> matched = new ArrayList<>(n);
+        List<OfferRow> existing = new ArrayList<>(n);
+        for (Variant v : d.variants()) {
+            OfferRow owner = existingOffer(sellerId, v);
+            ProductRow p = match(v, req.brandId(), d.modelNumber());
+            if (owner != null && owner.productId != null) {
+                if (p != null && !p.id.equals(owner.productId)) {
+                    throw new BizException(
+                            ProductError.PRODUCT_ILLEGAL_STATE,
+                            "sellerSku " + v.sellerSku() + " is already bound to another product.");
+                }
+                p = p != null ? p : products.selectById(owner.productId);
+            }
+            if (p != null && !ProductStatus.ACTIVE.name().equals(p.status)) {
+                // 停产 / 封禁的产品不能再建 offer：整个提交失败，由调用方收到 409（不静默改为新产品）
+                throw new BizException(
+                        ProductError.PRODUCT_ILLEGAL_STATE,
+                        "The catalog product for sellerSku " + v.sellerSku() + " is no longer sold.");
+            }
+            matched.add(p);
+            existing.add(owner);
+        }
+
+        // 2. 未命中的变体合并为一个 NEW_PRODUCT 产品提交
+        List<Integer> unmatched = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            if (matched.get(i) == null) {
+                unmatched.add(i);
+            }
+        }
+        Long productSubmissionId = null;
+        if (!unmatched.isEmpty()) {
+            List<SaveProductCommand> variants = new ArrayList<>();
+            List<String> skus = new ArrayList<>();
+            for (int i : unmatched) {
+                Variant v = d.variants().get(i);
+                variants.add(productCommand(d, v, req, template, detailHtml));
+                skus.add(v.sellerSku());
+            }
+            productSubmissionId = submissions.submitNewProduct(
+                    sellerId,
+                    new SubmitProductCommand(
+                            requestId(req, "new"),
+                            category.id,
+                            req.brandId(),
+                            d.title(),
+                            variantAttrIds(d, template),
+                            variants,
+                            evidence(d),
+                            req.listingTaskId(),
+                            req.submissionNo(),
+                            skus));
+        }
+
+        // 3. 每个变体一个 offer 草稿（同一 sellerSku 已有则更新）
+        List<OfferLink> links = new ArrayList<>();
+        Set<Long> offerIds = new LinkedHashSet<>();
+        for (int i = 0; i < n; i++) {
+            Variant v = d.variants().get(i);
+            ProductRow p = matched.get(i);
+            OfferRow owner = existing.get(i);
+            if (owner != null && owner.productId == null) {
+                if (p != null) {
+                    // 此前版本未命中、本版命中产品库：改绑已有产品，内容审核按快速通道规则
+                    shelf.bindExistingProduct(owner.id, p, brandAuth.initialReview(sellerId, p));
+                } else {
+                    // 上一版被驳回 / 撤回后的新版本：沿用草稿，改挂到本版的产品提交
+                    shelf.relinkSubmission(owner.id, productSubmissionId);
+                }
+            }
+            long offerId = offerApi.saveOffer(
+                            sellerId, offerCommand(req, d, v, i, owner, p, productSubmissionId, category))
+                    .offerId();
+            offerIds.add(offerId);
+            Long editId = p == null ? null : suggestEdit(req, d, v, i, p, detailHtml);
+            links.add(new OfferLink(
+                    v.sellerSku(),
+                    offerId,
+                    p == null ? null : p.id,
+                    p == null ? MatchResult.NEW_PRODUCT : MatchResult.MATCHED,
+                    editId));
+        }
+
+        // 4. 快速通道：全部命中产品库且各 offer 内容审核已直接通过（品牌在本商家已授权清单中，与 saveOffer 同一判定）
+        boolean fastTrack = unmatched.isEmpty()
+                && !offerIds.isEmpty()
+                && offers.selectByIds(offerIds).stream()
+                        .allMatch(o -> ContentReviewStatus.APPROVED.name().equals(o.contentReviewStatus));
+        return new ConversionResult(productSubmissionId, links, fastTrack);
+    }
+
+    private OfferRow existingOffer(long sellerId, Variant v) {
+        if (v.offerId() != null) {
+            OfferRow o = offers.selectById(v.offerId());
+            if (o == null || o.sellerId != sellerId) {
+                throw new BizException(ProductError.PRODUCT_OFFER_NOT_FOUND);
+            }
+            return o;
+        }
+        return offers.selectOne(new QueryWrapper<OfferRow>()
+                .eq("seller_id", sellerId)
+                .eq("seller_sku", v.sellerSku())
+                .last("LIMIT 1"));
+    }
+
+    /** GTIN 精确；否则品牌 + 型号 + 变体维度全部一致且唯一的 ACTIVE 产品（同型号不同颜色不会绑错）。 */
+    private ProductRow match(Variant v, Long brandId, String modelNumber) {
+        if (v.gtin() != null) {
+            ProductRow p = products.selectOne(
+                    new QueryWrapper<ProductRow>().eq("gtin", v.gtin()).last("LIMIT 1"));
+            if (p != null) {
+                return p;
+            }
+        }
+        if (brandId == null || ProductSupport.blank(modelNumber)) {
+            return null;
+        }
+        String model = ProductMatching.normalizeModel(modelNumber);
+        List<ProductRow> hits = new ArrayList<>();
+        for (ProductRow p : products.selectList(new QueryWrapper<ProductRow>()
+                .eq("brand_id", brandId)
+                .eq("status", ProductStatus.ACTIVE.name())
+                .isNotNull("model_number")
+                .last("LIMIT 500"))) {
+            if (ProductMatching.normalizeModel(p.modelNumber).equals(model) && sameVariant(p, v)) {
+                hits.add(p);
+            }
+        }
+        return hits.size() == 1 ? hits.getFirst() : null;
+    }
+
+    private boolean sameVariant(ProductRow p, Variant v) {
+        List<VariantAttr> attrs = support.readList(p.variantAttrs, ProductLibraryService.VARIANTS);
+        Map<Long, com.yuanyuan.product.infrastructure.catalog.AttributeRow> defs = categories.attributesById(
+                attrs.stream().map(VariantAttr::attrId).toList());
+        if (attrs.size() != v.variantAttrs().size()) {
+            return false;
+        }
+        for (VariantAttr a : attrs) {
+            var def = defs.get(a.attrId());
+            String mine = def == null ? null : v.variantAttrs().get(def.code);
+            if (mine == null || !mine.equalsIgnoreCase(a.value())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private SaveOfferCommand offerCommand(
+            ConversionRequest req,
+            ListingDocument d,
+            Variant v,
+            int index,
+            OfferRow owner,
+            ProductRow product,
+            Long productSubmissionId,
+            CategoryRow category) {
+        ListingDocument.Offer o = d.offer();
+        ReturnPolicy rp = returnPolicy(o == null ? null : o.returnPolicy(), category);
+        Integer handling = v.handlingDays() != null ? v.handlingDays() : category.defaultHandlingDays;
+        boolean create = owner == null;
+        return new SaveOfferCommand(
+                requestId(req, "o" + index),
+                create ? null : owner.id,
+                null,
+                create && product != null ? product.id : null,
+                create && product == null ? productSubmissionId : null,
+                v.sellerSku(),
+                o == null || o.itemCondition() == null ? ItemCondition.NEW : ItemCondition.valueOf(o.itemCondition()),
+                null,
+                o == null ? null : o.fulfillmentType(),
+                null,
+                o == null ? null : o.deliveryModes(),
+                o == null ? null : o.freightTemplateId(),
+                handling,
+                o == null ? null : o.warrantyTermsId(),
+                rp,
+                false,
+                o == null ? null : o.titleSuffix(),
+                createdVia(req.clientType()),
+                false,
+                req.publishIntent());
+    }
+
+    /** 文档未写退货政策用类目默认（offer 子域只在已绑定产品时回落类目默认，待审核产品的草稿须在这里补上）。 */
+    private ReturnPolicy returnPolicy(ListingDocument.ReturnPolicy doc, CategoryRow category) {
+        ReturnPolicy def = support.read(category.defaultReturnPolicy, ReturnPolicy.class);
+        if (doc == null) {
+            return def;
+        }
+        boolean returnable = doc.returnable() != null ? doc.returnable() : def == null || def.returnable();
+        int days = doc.returnDays() != null ? doc.returnDays() : def == null ? 0 : def.returnDays();
+        boolean buyerPays = doc.buyerPaysReturnShipping() != null
+                ? doc.buyerPaysReturnShipping()
+                : def != null && def.buyerPaysReturnShipping();
+        return new ReturnPolicy(returnable, days, buyerPays, def == null ? null : def.policyVersion());
+    }
+
+    static CreatedVia createdVia(ClientType t) {
+        return switch (t) {
+            case API, MCP -> CreatedVia.OPEN_API;
+            case AGENT_INTERNAL -> CreatedVia.AGENT;
+            case WORKBENCH -> CreatedVia.IMPORT;
+        };
+    }
+
+    private static String requestId(ConversionRequest req, String suffix) {
+        return "listing:" + req.submissionNo() + ":" + suffix;
+    }
+
+    // ------------------------------------------------------------------ 产品内容映射
+
+    private SaveProductCommand productCommand(
+            ListingDocument d, Variant v, ConversionRequest req, CategoryTemplateView template, String detailHtml) {
+        String fulfillment = d.offer() == null ? null : d.offer().fulfillmentType();
+        ProductType type =
+                fulfillment == null || "PHYSICAL".equals(fulfillment) ? ProductType.GOODS : ProductType.VIRTUAL;
+        List<MediaInput> media = media(d, v, req.rehostedImages());
+        return new SaveProductCommand(
+                null,
+                null,
+                null,
+                0,
+                type,
+                v.gtin(),
+                req.brandId(),
+                d.modelNumber(),
+                d.title(),
+                variantAttrs(v, template),
+                attrValues(d, template),
+                media.isEmpty() ? null : media.getFirst().url(),
+                media,
+                detailHtml,
+                null,
+                v.weightLb(),
+                null,
+                compliance(d.compliance()),
+                shipRestriction(d),
+                DataSource.SELLER,
+                d.keyFeatures(),
+                d.inTheBox().isEmpty() ? null : d.inTheBox(),
+                d.netContent() == null
+                        ? null
+                        : new NetContent(
+                                d.netContent().value(),
+                                d.netContent().unit(),
+                                d.netContent().unitCount()),
+                req.operatorId() == null ? 0L : req.operatorId());
+    }
+
+    /** 适用于该变体的图片（variantSkus 为空表示全部变体），主图在前；地址换成转存后的平台地址。 */
+    static List<MediaInput> media(ListingDocument d, Variant v, Map<String, String> rehosted) {
+        List<MediaInput> main = new ArrayList<>();
+        List<MediaInput> gallery = new ArrayList<>();
+        for (Image img : d.images()) {
+            if (img.url() == null
+                    || (!img.variantSkus().isEmpty() && !img.variantSkus().contains(v.sellerSku()))) {
+                continue;
+            }
+            MediaInput m = new MediaInput("IMAGE", rehosted.getOrDefault(img.url(), img.url()), img.altText());
+            ("MAIN".equals(img.role()) ? main : gallery).add(m);
+        }
+        List<MediaInput> out = new ArrayList<>(main);
+        out.addAll(gallery);
+        return out;
+    }
+
+    private static List<Long> variantAttrIds(ListingDocument d, CategoryTemplateView template) {
+        Set<String> codes = d.variants().isEmpty()
+                ? Set.of()
+                : d.variants().getFirst().variantAttrs().keySet();
+        return template.attributes().stream()
+                .filter(a -> codes.contains(a.code()))
+                .map(TemplateAttr::attributeId)
+                .toList();
+    }
+
+    private static List<VariantAttr> variantAttrs(Variant v, CategoryTemplateView template) {
+        List<VariantAttr> out = new ArrayList<>();
+        for (Map.Entry<String, String> e : v.variantAttrs().entrySet()) {
+            TemplateAttr a = attr(template, e.getKey());
+            out.add(new VariantAttr(a.attributeId(), valueId(a, e.getValue()), e.getValue()));
+        }
+        return out;
+    }
+
+    private static List<AttrValue> attrValues(ListingDocument d, CategoryTemplateView template) {
+        List<AttrValue> out = new ArrayList<>();
+        for (Map.Entry<String, ListingDocument.AttrValue> e : d.attributes().entrySet()) {
+            TemplateAttr a = attr(template, e.getKey());
+            ListingDocument.AttrValue v = e.getValue();
+            switch (a.inputType()) {
+                case SINGLE, MULTI ->
+                    out.add(new AttrValue(
+                            a.attributeId(),
+                            v.values().stream().map(x -> valueId(a, x)).toList(),
+                            null,
+                            null));
+                case NUMBER -> out.add(new AttrValue(a.attributeId(), List.of(), null, v.number()));
+                default -> out.add(new AttrValue(a.attributeId(), List.of(), String.join(", ", v.values()), null));
+            }
+        }
+        return out;
+    }
+
+    private static TemplateAttr attr(CategoryTemplateView template, String code) {
+        return template.attributes().stream()
+                .filter(a -> a.code().equals(code))
+                .findFirst()
+                .orElseThrow(() -> new BizException(
+                        ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND, "Attribute " + code + " is not in the category."));
+    }
+
+    private static long valueId(TemplateAttr a, String value) {
+        return a.values().stream()
+                .filter(x -> x.value().equalsIgnoreCase(value.trim()))
+                .findFirst()
+                .orElseThrow(() -> new BizException(
+                        ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND,
+                        "\"" + value + "\" is not an allowed value of " + a.code() + "."))
+                .valueId();
+    }
+
+    static Compliance compliance(ListingDocument.Compliance c) {
+        if (c == null) {
+            return null;
+        }
+        return new Compliance(
+                c.prop65() == null
+                        ? null
+                        : new Compliance.Prop65(
+                                Boolean.TRUE.equals(c.prop65().required()),
+                                c.prop65().warningType(),
+                                c.prop65().chemicals()),
+                c.hazmat() == null
+                        ? null
+                        : new Compliance.Hazmat(
+                                c.hazmat().hazmat(),
+                                c.hazmat().hazmatClass(),
+                                c.hazmat().unNumber()),
+                c.batteries() == null
+                        ? null
+                        : new Compliance.Batteries(
+                                c.batteries().type(),
+                                c.batteries().packing(),
+                                c.batteries().wattHours()),
+                c.children() == null
+                        ? null
+                        : new Compliance.Children(
+                                Boolean.TRUE.equals(c.children().childrenProduct()),
+                                c.children().cpsiaCertNo(),
+                                c.children().minAgeMonths()),
+                c.ageRestricted() == null || c.ageRestricted().minAge() == null
+                        ? null
+                        : new Compliance.AgeRestriction(c.ageRestricted().minAge()),
+                null);
+    }
+
+    static ShipRestriction shipRestriction(ListingDocument d) {
+        ListingDocument.ShipRestriction s = d.shipRestriction();
+        String hazmatClass = d.compliance() == null || d.compliance().hazmat() == null
+                ? null
+                : d.compliance().hazmat().hazmatClass();
+        if (s == null && hazmatClass == null) {
+            return null;
+        }
+        return new ShipRestriction(
+                s == null ? Set.of() : s.blockedStates(),
+                s != null && Boolean.TRUE.equals(s.noPoBox()),
+                s != null && Boolean.TRUE.equals(s.noApoFpo()),
+                hazmatClass);
+    }
+
+    /** Sources 中的网址作为审核证据（其余条目只在原文中保留）。 */
+    private static List<String> evidence(ListingDocument d) {
+        List<String> out = new ArrayList<>();
+        for (String s : d.sources()) {
+            String first = s.trim().split("\\s+")[0];
+            if (first.startsWith("http://") || first.startsWith("https://")) {
+                out.add(first.length() > 512 ? first.substring(0, 512) : first);
+            }
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ 修改建议
+
+    /**
+     * 命中产品库时，文档中的产品内容（标题、卖点、包装清单、图文、型号、毛重）与产品库不一致则生成 EDIT_SUGGESTION，不阻塞 offer。
+     * 图片不比较（转存后地址必然不同，图片修改走运营或后续的图片比对）。
+     */
+    private Long suggestEdit(
+            ConversionRequest req, ListingDocument d, Variant v, int index, ProductRow p, String detailHtml) {
+        Map<String, Object> fields = diff(d, v, p, detailHtml, library.detailOf(p.id));
+        if (fields.isEmpty()) {
+            return null;
+        }
+        return submissions.suggestEdit(
+                req.sellerId(), new SuggestEditCommand(requestId(req, "e" + index), p.id, fields, evidence(d)));
+    }
+
+    Map<String, Object> diff(ListingDocument d, Variant v, ProductRow p, String detailHtml, String currentDetail) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        if (d.title() != null && !d.title().trim().equals(p.title)) {
+            fields.put("title", d.title().trim());
+        }
+        if (!d.keyFeatures().isEmpty() && !d.keyFeatures().equals(support.readList(p.bulletPoints, STRINGS))) {
+            fields.put("bulletPoints", d.keyFeatures());
+        }
+        if (!d.inTheBox().isEmpty() && !d.inTheBox().equals(support.readList(p.inTheBox, STRINGS))) {
+            fields.put("inTheBox", d.inTheBox());
+        }
+        if (!ProductSupport.blank(detailHtml) && !detailHtml.equals(currentDetail)) {
+            fields.put("detailHtml", detailHtml);
+        }
+        if (!ProductSupport.blank(d.modelNumber()) && !d.modelNumber().equals(p.modelNumber)) {
+            fields.put("modelNumber", d.modelNumber());
+        }
+        if (v.weightLb() != null && (p.weightLb == null || v.weightLb().compareTo(p.weightLb) != 0)) {
+            fields.put("weightLb", v.weightLb());
+        }
+        return fields;
+    }
+
+    // ------------------------------------------------------------------ 联动
+
+    @Override
+    public void withdraw(long sellerId, String submissionNo, Long productSubmissionId) {
+        if (pending(productSubmissionId)) {
+            submissions.withdraw(sellerId, productSubmissionId);
+        }
+    }
+
+    @Override
+    public void reject(
+            long sellerId, String submissionNo, Long productSubmissionId, long reviewerId, String reviewNote) {
+        if (pending(productSubmissionId)) {
+            submissions.review(new ReviewSubmissionCommand(
+                    productSubmissionId,
+                    false,
+                    ProductSupport.blank(reviewNote) ? "Rejected in listing review." : reviewNote,
+                    null,
+                    reviewerId));
+        }
+    }
+
+    @Override
+    public void approve(long sellerId, String submissionNo, List<Long> offerIds, Long reviewerId) {
+        for (OfferRow o : offerIds.isEmpty() ? List.<OfferRow>of() : offers.selectByIds(offerIds)) {
+            if (o.sellerId == sellerId
+                    && o.productId != null
+                    && ContentReviewStatus.PENDING.name().equals(o.contentReviewStatus)) {
+                shelf.reviewContent(o.id, true, "Approved with listing " + submissionNo + ".");
+            }
+        }
+    }
+
+    private boolean pending(Long productSubmissionId) {
+        if (productSubmissionId == null) {
+            return false;
+        }
+        ProductSubmissionRow s = productSubmissions.selectById(productSubmissionId);
+        return s != null && SubmissionStatus.PENDING.name().equals(s.status);
+    }
+}

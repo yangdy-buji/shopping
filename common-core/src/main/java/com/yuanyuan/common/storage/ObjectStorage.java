@@ -16,6 +16,12 @@ public interface ObjectStorage {
      */
     PresignedPut presignPut(String key, String contentType, long contentLength, Duration ttl);
 
+    /**
+     * 服务端直接写入对象（用于后端抓取后转存的小文件，如发品协议按 URL 抓取的商品图片）；同 key 覆盖。
+     * 浏览器与 Agent 上传仍用预签名 PUT，不经后端转发。
+     */
+    void put(String key, String contentType, byte[] content);
+
     /** 对象的公开访问地址（本地为 MinIO 公网端点 + bucket，AWS 阶段为 CloudFront 域名）。 */
     String publicUrl(String key);
 
