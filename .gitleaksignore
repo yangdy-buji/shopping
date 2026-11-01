@@ -1,2 +1,5 @@
 # 误报：单元测试中的幂等键示例值，不是密钥
 851ccae3046e801ed4f775fe777dc6c4089291d7:frontend/api-client/test/http.test.ts:generic-api-key:47
+# 测试代码中的误报（已改为运行时生成，仅历史提交中仍可见）：CryptoTest 的固定测试密钥、OidcClientTest 运行时生成私钥的 PEM 拼装
+596e7af09ef81ace6321637396ad5b05091b1b4f:common/src/test/java/com/yuanyuan/common/crypto/CryptoTest.java:generic-api-key:12
+596e7af09ef81ace6321637396ad5b05091b1b4f:web/web-buyer/src/test/java/com/yuanyuan/web/buyer/auth/OidcClientTest.java:private-key:146
