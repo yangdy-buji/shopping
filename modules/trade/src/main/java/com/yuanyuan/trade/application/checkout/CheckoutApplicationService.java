@@ -23,7 +23,8 @@ import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.application.limit.PurchaseLimitService;
 import com.yuanyuan.trade.application.order.OrderLines;
 import com.yuanyuan.trade.domain.CheckoutSession;
-import com.yuanyuan.trade.domain.PriceSnapshot;
+import com.yuanyuan.trade.domain.CheckoutSnapshot;
+import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradeKeys;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
@@ -52,7 +53,7 @@ import tools.jackson.core.type.TypeReference;
  * “下单即支付”编排（交易“提交订单 submit”“下单即支付”；专题“结算页与购物车组件化协议”§4.5、“废单与资源补偿”）。本方法不在事务内：
  * <ol>
  *   <li>幂等：同一 submitToken 已落单直接返回首次结果（支付状态按支付模块当前状态）；submitToken 原子置为处理中（防并发重复提交）</li>
- *   <li>校验 submitToken 属于会话当前版本；快照已过期按价格变化处理；试算要求人机验证时调 verifyChallenge</li>
+ *   <li>校验 submitToken 属于会话当前版本；快照已过期按价格变化处理；每次提交重新调风控 assess（CHALLENGE 迭代 2 按稍后再试拒绝、BLOCK 拒绝）</li>
  *   <li>SUBMIT 模式重算并与快照、expectedPayAmount 比对：不一致返回 TRADE_PRICE_CHANGED（details.latest = 最新结果与新 submitToken，会话保留）；
  *       阻断类警告返回 TRADE_SUBMIT_BLOCKED</li>
  *   <li>{@link OrderPlacementService#place} 同一本地事务预占资源并落单（失败整体回滚、记废单并发 SubmitAborted）</li>
@@ -139,30 +140,36 @@ public class CheckoutApplicationService {
         OrderPlacementService.Attempt attempt = new OrderPlacementService.Attempt();
         OrderPlacementService.Placed placed;
         try {
-            PriceSnapshot snapshot = store.snapshot(cmd.submitToken());
-            if (snapshot != null && snapshot.riskBlocked()) {
-                abort(parentOrderNo, s, cmd.submitToken(), "RISK_BLOCKED", attempt);
-                throw new BizException(TradeError.TRADE_RISK_BLOCKED);
-            }
-            if (snapshot != null && snapshot.challengeRequired()) {
-                boolean passed = cmd.captchaToken() != null
-                        && !cmd.captchaToken().isBlank()
-                        && risk.verifyChallenge(s.sid() + ":" + s.version(), cmd.captchaToken(), cmd.clientIp());
-                if (!passed) {
-                    throw new BizException(TradeError.TRADE_CHALLENGE_REQUIRED);
-                }
-            }
+            CheckoutSnapshot snapshot = store.snapshot(cmd.submitToken());
             CheckoutApi.CheckoutResult previous = store.lastResult(s.sid());
-            CheckoutCalculator.Calculation calc = calculator.compute(
-                    s, s.input(), PricingMode.SUBMIT, cmd.clientIp(), CheckoutService.reuse(snapshot), previous, List.of(), 0, s.version());
-            Money pay = calc.priced().result().totals().pay();
+            CheckoutCalculator.Calculation calc;
+            try {
+                calc = calculator.compute(
+                        s, s.input(), PricingMode.SUBMIT, cmd.clientIp(), CheckoutService.reuse(snapshot), previous, List.of(), 0, s.version());
+            } catch (BizException e) {
+                // SUBMIT 遇阻断类警告（计价 SUMMARY 步骤）：废单
+                abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
+                throw e;
+            }
+            // 风控（每次提交重新判定）：迭代 2 CHALLENGE 按“稍后再试”拒绝，BLOCK 拒绝（变更 iteration-2 #72）
+            String verdict = calc.snapshot().riskVerdict();
+            if (RiskApi.RiskVerdict.BLOCK.name().equals(verdict)) {
+                abort(parentOrderNo, s, cmd.submitToken(), "RISK_BLOCKED", attempt);
+                throw new BizException(UserError.RISK_BLOCKED);
+            }
+            if (RiskApi.RiskVerdict.CHALLENGE.name().equals(verdict)) {
+                abort(parentOrderNo, s, cmd.submitToken(), "RISK_BLOCKED", attempt);
+                throw new BizException(UserError.RISK_CHALLENGE_REQUIRED);
+            }
+            Money pay = calc.snapshot().payAmount();
             boolean changed = snapshot == null
-                    || !snapshot.payAmount().equals(pay)
-                    || (cmd.expectedPayAmount() != null && !cmd.expectedPayAmount().equals(pay));
+                    || !snapshot.amounts().samePayAmount(calc.snapshot().amounts())
+                    || (cmd.expectedPayAmount() != null && cmd.expectedPayAmount().compareTo(pay) != 0);
             if (changed) {
                 persistLatest(s, calc);
                 abort(parentOrderNo, s, cmd.submitToken(), "PRICE_CHANGED", attempt);
-                throw priceChanged(calc.result());
+                throw priceChanged(calc.result(), snapshot == null ? List.of("SNAPSHOT_EXPIRED")
+                        : snapshot.amounts().changesTo(calc.snapshot().amounts()).stream().map(Enum::name).toList());
             }
             PriceWarning blocking = PriceWarnings.firstBlocking(calc.result().warnings()).orElse(null);
             if (blocking != null) {
@@ -182,7 +189,7 @@ public class CheckoutApplicationService {
                         0, s.version());
                 persistLatest(s, fresh);
                 abort(parentOrderNo, s, cmd.submitToken(), "STOCK_SHORT", attempt);
-                throw priceChanged(fresh.result());
+                throw priceChanged(fresh.result(), List.of("GROUP_CHANGED"));
             } catch (BizException e) {
                 abort(parentOrderNo, s, cmd.submitToken(), abortReason(e), attempt);
                 throw e;
@@ -206,9 +213,10 @@ public class CheckoutApplicationService {
         }
     }
 
-    private static BizException priceChanged(CheckoutApi.CheckoutResult latest) {
+    private static BizException priceChanged(CheckoutApi.CheckoutResult latest, List<String> reasons) {
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("latest", latest);
+        details.put("reasons", reasons);
         details.put("submitToken", latest.submitToken());
         return new BizException(TradeError.TRADE_PRICE_CHANGED, TradeError.TRADE_PRICE_CHANGED.defaultMessage(), details);
     }
@@ -298,12 +306,9 @@ public class CheckoutApplicationService {
         }
     }
 
+    /** 迭代 2 只有卡：Apple Pay / Google Pay 是卡的钱包形态，一律按 CARD 发起（变更 iteration-2 #61）。 */
     static PaymentMethodType methodOf(String type) {
-        try {
-            return type == null ? PaymentMethodType.CARD : PaymentMethodType.valueOf(type);
-        } catch (IllegalArgumentException e) {
-            return PaymentMethodType.CARD;
-        }
+        return PaymentMethodType.CARD;
     }
 
     static String status(TxnStatus s, PaymentApi.FrontAction next) {
@@ -385,13 +390,15 @@ public class CheckoutApplicationService {
         if ("ALLOW".equals(decision)) {
             try {
                 RiskApi.RiskAssessment a = risk.assess(new RiskApi.RiskAssessRequest(
-                        cmd.parentOrderNo() + ":" + cmd.txnNo(), RiskApi.RiskScene.CONFIRM_PAYMENT, "BUYER", String.valueOf(cmd.userId()),
+                        UUID.randomUUID().toString(), RiskApi.RiskScene.CONFIRM_PAYMENT, "BUYER", String.valueOf(cmd.userId()),
                         null, null, cmd.clientIp(), cmd.deviceId(), cmd.parentOrderNo(),
-                        cmd.paymentIdentity() == null ? Map.of() : Map.of("paymentIdentity", cmd.paymentIdentity())));
+                        cmd.paymentIdentity() == null
+                                ? Map.of()
+                                : Map.of(RiskApi.ATTR_PAYMENT_TYPE, "CARD", RiskApi.ATTR_PAYMENT_HASH, cmd.paymentIdentity())));
                 if (a != null && a.verdict() != RiskApi.RiskVerdict.ALLOW) {
                     decision = a.verdict().name();
                     reason = a.reasonCodes() == null || a.reasonCodes().isEmpty() ? null : a.reasonCodes().getFirst();
-                    message = a.verdict() == RiskApi.RiskVerdict.BLOCK ? TradeError.TRADE_RISK_BLOCKED.defaultMessage() : "Please complete the verification.";
+                    message = a.verdict() == RiskApi.RiskVerdict.BLOCK ? UserError.RISK_BLOCKED.defaultMessage() : UserError.RISK_CHALLENGE_REQUIRED.defaultMessage();
                 }
             } catch (RuntimeException e) {
                 log.warn("payment risk assess degraded to ALLOW: parent={}", cmd.parentOrderNo());

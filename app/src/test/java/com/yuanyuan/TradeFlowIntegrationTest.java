@@ -59,7 +59,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 切片 4 交易主链路端到端（MySQL + Redis 容器，真实 HTTP + Cookie）：游客加购 → 登录合并 → 购物车操作 → 结算会话（改地址、改配送方式、版本冲突）
  * → 提交并付款（库存预占、限购计数、幂等）→ PaySucceeded → 已支付、库存扣减、OrderPaid、订单确认邮件按父单聚合、税务提交；多仓拆单；
  * 价格变化提示；超时关单释放库存；关单与到账竞态（PaidAfterClosed、退款账本）；限购阻断；订单列表与详情（只能看自己的）；管理后台订单查询与限购设置。
- * 商品与价格用 {@link TradeTestCatalog} 内存替身；库存为真实单仓实现（多仓用开关模拟）；计价引擎、运费、税、营销、支付、风控用 {@link PendingI2StubsTrade}。
+ * 商品与价格用 {@link TradeTestCatalog} 内存替身；库存为真实单仓实现（多仓用开关模拟）；运费、税、营销、支付用 {@link PendingI2StubsTrade}；计价引擎与风控为真实实现。
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -181,9 +181,6 @@ class TradeFlowIntegrationTest {
 
     @Autowired
     PendingI2StubsTrade.StubFulfillment fulfillment;
-
-    @Autowired
-    PendingI2StubsTrade.StubRisk risk;
 
     @Autowired
     TradeEvents events;

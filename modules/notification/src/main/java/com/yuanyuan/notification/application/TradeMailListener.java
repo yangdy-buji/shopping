@@ -7,7 +7,8 @@ import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.events.trade.OrderPaid;
-import com.yuanyuan.events.trade.PaidAfterClosed;
+import com.yuanyuan.events.payment.RefundSucceeded;
+import com.yuanyuan.events.trade.OrderCreated;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.api.RecipientResolver;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
@@ -40,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <ul>
  *   <li>ORDER_CONFIRMED（含收据）：OrderPaid 按子单到达，先在 notification_order_digest 登记子单摘要，收齐 orderCountInParent 个子单、
  *       且已收到同父单 PaySucceeded 的支付方式摘要后，按父单发一封；两类事件都可能是最后到达者，都会尝试发送，发送按 requestId（ORDER_CONFIRMED:父单号）幂等</li>
- *   <li>PAID_AFTER_CLOSED：说明订单已关闭、款项自动原路退回</li>
+ *   <li>PAID_AFTER_CLOSED：说明订单已关闭、款项自动原路退回；由 RefundSucceeded（PAID_AFTER_CLOSED）触发，买家取自 OrderCreated 登记</li>
  * </ul>
  * 映射以 event_template_mapping 为准（停用即不发）；收件地址经 RecipientResolver 由用户模块解析，本模块不留存邮箱，发送日志只存地址哈希。
  */
@@ -231,24 +232,42 @@ class TradeMailListener {
         return v;
     }
 
+    /** 下单时登记父单号 → 买家（退款事件不带买家）。 */
     @ApplicationModuleListener
-    void on(PaidAfterClosed e) {
-        if (!guard.firstTime(e.eventId(), "notification.paidAfterClosed")) {
+    void on(OrderCreated e) {
+        if (!guard.firstTime(e.eventId(), "notification.orderCreated")) {
             return;
         }
-        if (!mappings.templates("PaidAfterClosed", "BUYER").contains("PAID_AFTER_CLOSED")) {
+        digests.insertIgnore(ids.nextId(), e.bizNo(), "", "CREATED", e.userId(), 0, "{}", now());
+    }
+
+    /** 关单后到账：支付侧全额自动退款（RefundSucceeded，refundBizType = PAID_AFTER_CLOSED）后给买家发说明邮件（决定 #63）。 */
+    @ApplicationModuleListener
+    void on(RefundSucceeded e) {
+        if (!"PAID_AFTER_CLOSED".equals(e.refundBizType()) || !guard.firstTime(e.eventId(), "notification.paidAfterClosed")) {
             return;
         }
-        Optional<RecipientResolver.Recipient> to = recipients.resolve(e.userId());
+        if (!mappings.templates("RefundSucceeded", "BUYER").contains("PAID_AFTER_CLOSED")) {
+            return;
+        }
+        OrderDigestRow created = digests.selectOne(new QueryWrapper<OrderDigestRow>()
+                .eq("parent_order_no", e.parentOrderNo())
+                .eq("order_no", "")
+                .eq("kind", "CREATED"));
+        if (created == null) {
+            log.warn("paid-after-closed mail skipped, buyer unknown: parent={}", e.parentOrderNo());
+            return;
+        }
+        Optional<RecipientResolver.Recipient> to = recipients.resolve(created.userId);
         if (to.isEmpty() || to.get().email() == null) {
             return;
         }
         Map<String, String> v = new LinkedHashMap<>();
-        v.put("parentOrderNo", e.bizNo());
-        v.put("paidAmount", usd(e.paidAmount().amount()));
+        v.put("parentOrderNo", e.parentOrderNo());
+        v.put("paidAmount", usd(e.amount().amount()));
         v.put("shopUrl", buyerBaseUrl);
         sender.sendNow(new NotificationSendApi.SendNowCommand(
-                "PAID_AFTER_CLOSED:" + e.bizNo(), "PAID_AFTER_CLOSED", "EMAIL", "BUYER", e.userId(), to.get().email(), v));
+                "PAID_AFTER_CLOSED:" + e.parentOrderNo(), "PAID_AFTER_CLOSED", "EMAIL", "BUYER", created.userId, to.get().email(), v));
     }
 
     static String usd(BigDecimal amount) {

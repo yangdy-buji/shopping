@@ -27,7 +27,8 @@ import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.SaleAttr;
 import com.yuanyuan.trade.application.pricing.PricingService;
 import com.yuanyuan.trade.domain.CheckoutSession;
-import com.yuanyuan.trade.domain.PriceSnapshot;
+import com.yuanyuan.pricing.core.PriceSnapshot;
+import com.yuanyuan.trade.domain.CheckoutSnapshot;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradePriceContext;
 import com.yuanyuan.trade.domain.TradePricingFacts;
@@ -77,7 +78,7 @@ public class CheckoutCalculator {
             CheckoutSession.Input input,
             CheckoutResult result,
             PricingService.Priced priced,
-            PriceSnapshot snapshot,
+            CheckoutSnapshot snapshot,
             String token,
             ReceiverSnapshot receiver) {
 
@@ -108,26 +109,13 @@ public class CheckoutCalculator {
         String token = Hashes.randomToken();
         Instant now = clock.instant();
         CheckoutResult result = assemble(s, input, priced, receiver, verdict, token, previous, changes, requestSeq, resultVersion, now);
-        PriceResult r = priced.result();
-        Map<String, Money> lineAmounts = new LinkedHashMap<>();
-        r.lines().forEach(l -> lineAmounts.put(l.lineKey(), l.payAmount()));
-        Map<String, Money> freights = new LinkedHashMap<>();
-        r.groups().forEach(g -> freights.put(g.groupKey(), g.freight()));
-        PriceSnapshot snapshot = new PriceSnapshot(
+        CheckoutSnapshot snapshot = new CheckoutSnapshot(
                 s.sid(),
                 s.userId(),
                 resultVersion,
-                r.totals().pay(),
-                r.totals().tax(),
-                lineAmounts,
-                freights,
-                r.quoteId(),
-                r.promotionVersionDigest(),
-                priced.context().facts().taxInputDigest,
+                PriceSnapshot.from(priced.result(), priced.context().facts().taxInputDigest),
                 priced.context().facts().taxResultForReuse,
-                verdict != null && verdict.verdict() == RiskApi.RiskVerdict.CHALLENGE,
-                verdict != null && verdict.verdict() == RiskApi.RiskVerdict.BLOCK,
-                null,
+                verdict == null ? RiskApi.RiskVerdict.ALLOW.name() : verdict.verdict().name(),
                 now);
         return new Calculation(input, result, priced, snapshot, token, receiver);
     }
@@ -191,7 +179,7 @@ public class CheckoutCalculator {
             CheckoutSession s, CheckoutSession.Input input, String ip, boolean lowStock, ReceiverSnapshot receiver) {
         try {
             return risk.assess(new RiskApi.RiskAssessRequest(
-                    s.sid() + ":" + s.version(),
+                    java.util.UUID.randomUUID().toString(),
                     RiskApi.RiskScene.SUBMIT_ORDER,
                     "BUYER",
                     String.valueOf(s.userId()),
@@ -200,7 +188,7 @@ public class CheckoutCalculator {
                     ip,
                     s.deviceId(),
                     s.sid(),
-                    Map.of("lowStock", String.valueOf(lowStock))));
+                    Map.of(RiskApi.ATTR_LOW_STOCK, String.valueOf(lowStock))));
         } catch (RuntimeException e) {
             // 风控超时或不可用按 ALLOW 降级并告警（RiskApi 契约）
             log.warn("risk assess degraded to ALLOW: sid={}, error={}", s.sid(), e.getClass().getSimpleName());
@@ -267,7 +255,10 @@ public class CheckoutCalculator {
             warnings.add(PriceWarnings.of(PriceWarnings.ADDRESS_REQUIRED, null, "Please add a shipping address."));
         }
         if (verdict != null && verdict.verdict() == RiskApi.RiskVerdict.BLOCK) {
-            warnings.add(new PriceWarning("RISK_BLOCKED", null, "We couldn't process this order. Please contact customer support.", true));
+            warnings.add(new PriceWarning("RISK_BLOCKED", null, "We can't complete this request. Please contact support.", true));
+        } else if (verdict != null && verdict.verdict() == RiskApi.RiskVerdict.CHALLENGE && verdict.challengeProvider() == null) {
+            // 迭代 2 没有人机验证：按“稍后再试”提示，提交时拒绝（RISK_CHALLENGE_REQUIRED，变更 iteration-2 #72）
+            warnings.add(new PriceWarning("RISK_CHALLENGE", null, "Too many attempts. Please try again later.", true));
         }
 
         List<SplitGroupView> groups = new ArrayList<>();
@@ -362,8 +353,8 @@ public class CheckoutCalculator {
             promoCodes.add(new PromoCodeView(code, o != null && o.valid(), o == null ? "This code isn't valid." : o.message()));
         }
         changes.addAll(diff(previous, groups, price));
-        RiskChallenge challenge = verdict != null && verdict.verdict() == RiskApi.RiskVerdict.CHALLENGE
-                ? new RiskChallenge(verdict.challengeProvider() == null ? "TURNSTILE" : verdict.challengeProvider(), null)
+        RiskChallenge challenge = verdict != null && verdict.verdict() == RiskApi.RiskVerdict.CHALLENGE && verdict.challengeProvider() != null
+                ? new RiskChallenge(verdict.challengeProvider(), null)
                 : null;
         return new CheckoutResult(
                 s.sid(),

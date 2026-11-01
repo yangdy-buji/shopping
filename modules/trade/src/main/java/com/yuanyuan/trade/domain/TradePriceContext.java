@@ -1,11 +1,11 @@
 package com.yuanyuan.trade.domain;
 
 import com.yuanyuan.common.Money;
-import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.AmountDetail;
 import com.yuanyuan.pricing.core.PriceContext;
 import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.pricing.core.PriceResult;
+import com.yuanyuan.pricing.core.PriceResultAssembler;
 import com.yuanyuan.pricing.core.PriceWarning;
 import com.yuanyuan.pricing.core.PricingMode;
 import com.yuanyuan.pricing.core.PromotionQuote;
@@ -16,26 +16,20 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Currency;
-import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * 交易的计价上下文（pricing-core {@link PriceContext} 的实现）：除通用事实外携带交易输入（{@link TradePricingInput}：收货地址快照、
  * offer 快照、按分组选择的配送方式、优惠码、可复用的税务结果等），交易实现的步骤经 {@link #trade(PriceContext)} 读取。
  *
- * <p>{@link #toResult()} 只按明细（{@link AmountDetail}）汇总：行明细之和 = 行实付；子单实付 = Σ 行实付 + 子单运费、运费优惠、运费税与州规定费用；
- * 父单应付 = Σ 子单实付（专题“价格与金额一致性”§4.3）。明细由落账步骤写入（纯计算步骤归 shop-pricing-core，变更 #10）。
+ * <p>{@link #toResult()} 按明细汇总（shop-pricing-core PriceResultAssembler）；明细只由本库的落账步骤写入，交易步骤不写金额组件。
+ * shop-pricing-core 的 DefaultPriceContext 没有交易输入的位置，交易自带上下文实现（变更 #80）。
  */
 public final class TradePriceContext implements PriceContext {
-
-    private static final Set<AmountComponent> LINE_DISCOUNTS =
-            EnumSet.of(AmountComponent.ORDER_PROMO, AmountComponent.COUPON, AmountComponent.GIFT_PROMO, AmountComponent.ITEM_PROMO);
 
     private final PricingMode mode;
     private final Long buyerId;
@@ -207,119 +201,9 @@ public final class TradePriceContext implements PriceContext {
         return groups.stream().filter(g -> g.lineKeys().contains(lineKey)).findFirst();
     }
 
+    /** 结果按明细汇总，与 shop-pricing-core 的上下文同一实现（PriceResultAssembler）。 */
     @Override
     public PriceResult toResult() {
-        Money zero = Money.zero(currency);
-        Map<String, String> lineGroup = new HashMap<>();
-        for (SplitGroup g : groups) {
-            g.lineKeys().forEach(k -> lineGroup.put(k, g.groupKey()));
-        }
-        List<PriceResult.LineResult> lineResults = new ArrayList<>();
-        for (PriceLine l : lines.values()) {
-            Money item = sum(l.lineKey(), null, EnumSet.of(AmountComponent.ITEM_PRICE));
-            Money discount = sum(l.lineKey(), null, LINE_DISCOUNTS).negate();
-            Money tax = sum(l.lineKey(), null, EnumSet.of(AmountComponent.TAX));
-            lineResults.add(new PriceResult.LineResult(
-                    l.lineKey(),
-                    l.itemType(),
-                    l.parentLineKey(),
-                    lineGroup.get(l.lineKey()),
-                    l.offerId(),
-                    l.productId(),
-                    l.unitPrice() == null ? zero : l.unitPrice(),
-                    l.regularPrice() == null ? zero : l.regularPrice(),
-                    l.priceSource(),
-                    l.priceVersion(),
-                    item,
-                    discount,
-                    tax,
-                    item.minus(discount).plus(tax)));
-        }
-        List<PriceResult.GroupResult> groupResults = new ArrayList<>();
-        for (SplitGroup g : groups) {
-            Money item = zero;
-            Money discount = zero;
-            Money lineTax = zero;
-            Money linePay = zero;
-            for (PriceResult.LineResult lr : lineResults) {
-                if (g.groupKey().equals(lr.groupKey())) {
-                    item = item.plus(lr.itemAmount());
-                    discount = discount.plus(lr.discountAmount());
-                    lineTax = lineTax.plus(lr.taxAmount());
-                    linePay = linePay.plus(lr.payAmount());
-                }
-            }
-            Money freight = sum(null, g.groupKey(), EnumSet.of(AmountComponent.FREIGHT));
-            Money shipDiscount = sum(null, g.groupKey(), EnumSet.of(AmountComponent.SHIPPING_PROMO)).negate();
-            Money freightTax = sum(null, g.groupKey(), EnumSet.of(AmountComponent.TAX));
-            Money regFee = sum(null, g.groupKey(), EnumSet.of(AmountComponent.REGULATORY_FEE));
-            groupResults.add(new PriceResult.GroupResult(
-                    g.groupKey(),
-                    g.sellerId(),
-                    item,
-                    discount,
-                    freight,
-                    shipDiscount,
-                    freightTax,
-                    regFee,
-                    lineTax.plus(freightTax),
-                    linePay.plus(freight).minus(shipDiscount).plus(freightTax).plus(regFee)));
-        }
-        Money tItem = zero;
-        Money tDiscount = zero;
-        Money tTax = zero;
-        Money tPay = zero;
-        for (PriceResult.LineResult lr : lineResults) {
-            tItem = tItem.plus(lr.itemAmount());
-            tDiscount = tDiscount.plus(lr.discountAmount());
-            tTax = tTax.plus(lr.taxAmount());
-            tPay = tPay.plus(lr.payAmount());
-        }
-        Money tFreight = zero;
-        Money tShip = zero;
-        Money tReg = zero;
-        for (PriceResult.GroupResult gr : groupResults) {
-            tFreight = tFreight.plus(gr.freight());
-            tShip = tShip.plus(gr.shippingDiscount());
-            tTax = tTax.plus(gr.freightTax());
-            tReg = tReg.plus(gr.regulatoryFee());
-            tPay = tPay.plus(gr.freight()).minus(gr.shippingDiscount()).plus(gr.freightTax()).plus(gr.regulatoryFee());
-        }
-        Map<String, String> calcIds = new LinkedHashMap<>();
-        boolean estimated = false;
-        if (taxResult != null) {
-            estimated = taxResult.estimated();
-            for (TaxResult.GroupTax gt : taxResult.groups()) {
-                if (gt.calculationId() != null && !gt.calculationId().isBlank()) {
-                    calcIds.put(gt.groupKey(), gt.calculationId());
-                }
-            }
-        }
-        return new PriceResult(
-                mode,
-                List.copyOf(lineResults),
-                List.copyOf(groupResults),
-                new PriceResult.Totals(tItem, tDiscount, tFreight, tShip, tTax, tReg, tPay),
-                List.copyOf(details),
-                List.copyOf(warnings),
-                Map.copyOf(calcIds),
-                estimated,
-                promotionQuote == null ? null : promotionQuote.quoteId(),
-                promotionQuote == null ? null : promotionQuote.promotionVersionDigest());
-    }
-
-    private Money sum(String lineKey, String groupKey, Set<AmountComponent> components) {
-        Money total = Money.zero(currency);
-        for (AmountDetail d : details) {
-            if (!components.contains(d.component())) {
-                continue;
-            }
-            if (lineKey != null && lineKey.equals(d.lineKey())) {
-                total = total.plus(d.amount());
-            } else if (lineKey == null && d.lineKey() == null && groupKey != null && groupKey.equals(d.groupKey())) {
-                total = total.plus(d.amount());
-            }
-        }
-        return total;
+        return PriceResultAssembler.assemble(this);
     }
 }

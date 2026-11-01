@@ -2,30 +2,27 @@ package com.yuanyuan.trade.application.pricing;
 
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.Money;
-import com.yuanyuan.common.crypto.Hashes;
-import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.PriceContext;
 import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.pricing.core.PriceStep;
 import com.yuanyuan.pricing.core.PricingMode;
-import com.yuanyuan.pricing.core.PromotionQuote;
 import com.yuanyuan.pricing.core.ShipToAddress;
 import com.yuanyuan.pricing.core.SplitGroup;
 import com.yuanyuan.pricing.core.StepOrder;
+import com.yuanyuan.pricing.core.TaxBases;
 import com.yuanyuan.pricing.core.TaxResult;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradePriceContext;
 import com.yuanyuan.trade.domain.TradePricingInput;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
- * 60 TAX：按分组（子单，发货地不同）调渠道 TaxProvider.quote（变更 #12、#13）：行的应税基数 = 原价 − 分摊优惠（赠品传原价与 100% 折扣），
- * 运费基数 = 基础运费 − 运费优惠。同一会话“收货地址 + 应税行金额 + 发货地”摘要不变时复用上次结果、不调外部引擎；
+ * 60 TAX：按分组（子单，发货地不同）调渠道 TaxProvider.quote（变更 #12、#13）：计税基数取自已落账的明细（shop-pricing-core TaxBases：
+ * 行原价与优惠、子单运费扣运费优惠）。计税输入摘要（TaxBases.inputDigest）与上次计算一致时复用其结果与 calculationId、不调外部引擎；
  * 降级估算（estimated）不拒单，订单打标 tax_estimated 并给出 TAX_ESTIMATED 提示。结果写入上下文，TAX / REGULATORY_FEE 落账由纯计算步骤完成。
  */
 @Component
@@ -53,41 +50,22 @@ public class TaxStep implements PriceStep {
         if (ctx.shipTo() == null || ctx.groups().isEmpty()) {
             return;
         }
-        Map<String, Money> discounts = new HashMap<>();
-        Map<String, Money> shipDiscounts = new HashMap<>();
-        Money zero = Money.zero(ctx.currency());
-        ctx.promotionQuote().ifPresent(q -> {
-            for (PromotionQuote.LineAllocation a : q.lineAllocations()) {
-                discounts.merge(a.lineKey(), a.amount(), Money::plus);
-            }
-            for (PromotionQuote.GroupAllocation g : q.freightAllocations()) {
-                shipDiscounts.merge(g.groupKey(), g.amount(), Money::plus);
-            }
-        });
         TaxProvider.TaxAddress to = address(ctx.shipTo());
         List<TaxProvider.TaxGroup> groups = new ArrayList<>();
-        StringBuilder digest = new StringBuilder(to.state() + "|" + to.zip() + "|" + to.city() + "|" + to.line1());
         for (SplitGroup g : ctx.groups()) {
             List<TaxProvider.TaxLine> lines = new ArrayList<>();
             for (String key : g.lineKeys()) {
                 PriceLine l = ctx.line(key).orElseThrow();
-                Money item = l.unitPrice() == null ? zero : l.unitPrice().times(l.quantity().value());
-                Money discount = discounts.getOrDefault(key, zero);
-                boolean gift = l.itemType() == ItemType.GIFT;
-                Money amount = gift ? item : item.minus(discount).max(zero);
-                lines.add(new TaxProvider.TaxLine(key, l.quantity(), amount, gift ? item : discount, l.taxCode()));
-                digest.append('|').append(key).append('=').append(amount.toPlainString()).append('/').append(l.taxCode());
+                // 约定：amount 为原价、discount 为分摊优惠，引擎按 amount − discount 计税；赠品原价与 100% 折扣（GIFT_PROMO）同样由明细给出
+                TaxBases.LineBase base = TaxBases.line(ctx, key);
+                lines.add(new TaxProvider.TaxLine(key, l.quantity(), base.gross(), base.discount(), l.taxCode()));
             }
-            Money freight = ctx.groupFreights().getOrDefault(g.groupKey(), zero)
-                    .minus(shipDiscounts.getOrDefault(g.groupKey(), zero))
-                    .max(zero);
             TaxProvider.TaxAddress from = g.shipFromZip() == null
                     ? null
                     : new TaxProvider.TaxAddress(null, null, null, g.shipFromState(), g.shipFromZip(), "US");
-            groups.add(new TaxProvider.TaxGroup(g.groupKey(), from, lines, freight));
-            digest.append("|G").append(g.groupKey()).append('@').append(g.shipFromZip()).append('+').append(freight.toPlainString());
+            groups.add(new TaxProvider.TaxGroup(g.groupKey(), from, lines, TaxBases.freight(ctx, g.groupKey())));
         }
-        String inputDigest = Hashes.sha256Hex(digest.toString());
+        String inputDigest = TaxBases.inputDigest(ctx);
         t.facts().taxInputDigest = inputDigest;
         TradePricingInput.TaxReuse reuse = t.input().reusableTax();
         TaxResult result;

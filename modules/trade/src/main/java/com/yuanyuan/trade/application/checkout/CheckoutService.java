@@ -13,7 +13,7 @@ import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.application.cart.CartModel;
 import com.yuanyuan.trade.application.cart.CartStores;
 import com.yuanyuan.trade.domain.CheckoutSession;
-import com.yuanyuan.trade.domain.PriceSnapshot;
+import com.yuanyuan.trade.domain.CheckoutSnapshot;
 import com.yuanyuan.trade.domain.TradeKeys;
 import com.yuanyuan.trade.domain.TradePricingInput;
 import java.time.Clock;
@@ -157,7 +157,7 @@ class CheckoutService implements CheckoutApi {
     public CheckoutResult getSession(long userId, String sid) {
         CheckoutSession s = owned(userId, sid);
         CheckoutResult previous = store.lastResult(sid);
-        PriceSnapshot old = s.currentToken() == null ? null : store.snapshot(s.currentToken());
+        CheckoutSnapshot old = s.currentToken() == null ? null : store.snapshot(s.currentToken());
         CheckoutCalculator.Calculation calc = calculator.compute(
                 s, s.input(), PricingMode.CONFIRM, null, reuse(old), previous, List.of(), 0, s.version());
         persist(s, calc, s.version(), s.version());
@@ -209,13 +209,13 @@ class CheckoutService implements CheckoutApi {
                 throw conflict(store.lastResult(s.sid()));
             }
             store.saveResult(s.sid(), r);
-            PriceSnapshot snap = s.currentToken() == null ? null : store.snapshot(s.currentToken());
+            CheckoutSnapshot snap = s.currentToken() == null ? null : store.snapshot(s.currentToken());
             if (snap != null) {
-                store.saveSnapshot(s.currentToken(), withVersion(snap, next));
+                store.saveSnapshot(s.currentToken(), snap.withVersion(next));
             }
             return r;
         }
-        PriceSnapshot old = s.currentToken() == null ? null : store.snapshot(s.currentToken());
+        CheckoutSnapshot old = s.currentToken() == null ? null : store.snapshot(s.currentToken());
         CheckoutCalculator.Calculation calc = calculator.compute(
                 s, input, PricingMode.CONFIRM, cmd.clientIp(), reuse(old), last, notices, cmd.requestSeq(), next);
         persist(s, calc, s.version(), next);
@@ -244,22 +244,16 @@ class CheckoutService implements CheckoutApi {
         store.touch(s.sid());
     }
 
-    static TradePricingInput.TaxReuse reuse(PriceSnapshot snap) {
-        return snap == null || snap.taxInputDigest() == null || snap.taxResult() == null
+    static TradePricingInput.TaxReuse reuse(CheckoutSnapshot snap) {
+        return snap == null || snap.amounts().taxInputDigest() == null || snap.taxResult() == null
                 ? null
-                : new TradePricingInput.TaxReuse(snap.taxInputDigest(), snap.taxResult());
+                : new TradePricingInput.TaxReuse(snap.amounts().taxInputDigest(), snap.taxResult());
     }
 
     private static CheckoutResult reuseResult(CheckoutResult r, long version, long requestSeq, String token) {
         return new CheckoutResult(
                 r.sid(), r.source(), version, r.expireAt(), token, r.addressId(), r.shipTo(), r.groups(), r.price(),
                 r.couponOptions(), r.promoCodes(), r.warnings(), r.riskChallenge(), requestSeq, List.of(), r.allowedActions());
-    }
-
-    private static PriceSnapshot withVersion(PriceSnapshot p, long version) {
-        return new PriceSnapshot(p.sid(), p.userId(), version, p.payAmount(), p.taxAmount(), p.lineAmounts(), p.groupFreights(),
-                p.quoteId(), p.promotionVersionDigest(), p.taxInputDigest(), p.taxResult(), p.challengeRequired(), p.riskBlocked(),
-                p.riskDecisionId(), p.createdAt());
     }
 
     static BizException conflict(CheckoutResult latest) {

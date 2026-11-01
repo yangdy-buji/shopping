@@ -92,8 +92,9 @@ class NotificationSendService implements NotificationSendApi {
         try {
             sendLogs.insert(row);
         } catch (DuplicateKeyException e) {
+            // 并发的同一请求：另一方已占位（其事务可能尚未提交，读不到时按处理中返回，不重复发送）
             SendLogRow first = findExisting(cmd);
-            return new SendResult(first.messageNo, first.status);
+            return first == null ? new SendResult(row.messageNo, "PENDING") : new SendResult(first.messageNo, first.status);
         }
         if ("SUPPRESSED".equals(row.status)) {
             return new SendResult(row.messageNo, row.status);

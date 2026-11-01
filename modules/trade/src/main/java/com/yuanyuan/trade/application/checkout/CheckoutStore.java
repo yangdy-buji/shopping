@@ -2,7 +2,7 @@ package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.domain.CheckoutSession;
-import com.yuanyuan.trade.domain.PriceSnapshot;
+import com.yuanyuan.trade.domain.CheckoutSnapshot;
 import com.yuanyuan.trade.infrastructure.TradeJson;
 import java.time.Duration;
 import java.util.List;
@@ -77,11 +77,11 @@ public class CheckoutStore {
         redis.opsForValue().set(resultKey(sid), TradeJson.write(r), SESSION_TTL);
     }
 
-    public PriceSnapshot snapshot(String token) {
-        return TradeJson.read(redis.opsForValue().get(tokenKey(token)), PriceSnapshot.class);
+    public CheckoutSnapshot snapshot(String token) {
+        return TradeJson.read(redis.opsForValue().get(tokenKey(token)), CheckoutSnapshot.class);
     }
 
-    public void saveSnapshot(String token, PriceSnapshot s) {
+    public void saveSnapshot(String token, CheckoutSnapshot s) {
         redis.opsForValue().set(tokenKey(token), TradeJson.write(s), TOKEN_TTL);
     }
 
