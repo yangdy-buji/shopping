@@ -6,6 +6,7 @@
      脚本中 CREATE / ALTER / DROP / RENAME 的表必须归属于该 owner。
   2. 迁移中出现的每张表都必须在 db/table-owners.yml 登记，且只登记一次。
   3. 各模块源码（Java、Mapper XML）中以 SQL 方式引用的表必须归属本模块（禁止跨模块访问表、跨模块 join）。
+  4. dev 演示数据 db/seed/dev/{序号}_{owner}_{描述}.sql 只能写 owner 自己的表。
 
 只依赖 Python 标准库；退出码非 0 表示失败。
 """
@@ -18,6 +19,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MIGRATIONS = ROOT / "db" / "migration"
 OWNERS_FILE = ROOT / "db" / "table-owners.yml"
+SEEDS = ROOT / "db" / "seed" / "dev"
+SEED_NAME = re.compile(r"^\d{2}_([a-z][a-z0-9-]*)_[A-Za-z0-9_]+\.sql$")
 
 MIGRATION_NAME = re.compile(r"^V\d+(?:[._]\d+)*__([a-z][a-z0-9-]*)__[A-Za-z0-9_]+\.sql$")
 DDL_TABLE = re.compile(
@@ -94,6 +97,23 @@ def main() -> int:
                 errors.append(f"{f.name}: table '{table}' is not registered in db/table-owners.yml")
             elif registered != owner:
                 errors.append(f"{f.name}: table '{table}' belongs to '{registered}', not '{owner}'")
+
+    # 规则 4：dev 演示数据
+    for f in sorted(SEEDS.glob("*.sql")) if SEEDS.exists() else []:
+        m = SEED_NAME.match(f.name)
+        if not m:
+            errors.append(f"seed {f.name}: name must be NN_<owner>_<desc>.sql")
+            continue
+        owner = m.group(1)
+        for table in DDL_TABLE.findall(strip_sql_comments(f.read_text(encoding="utf-8"))):
+            table = table.lower()
+            if table in STOPWORDS:
+                continue
+            registered = owners.get(table)
+            if registered is None:
+                errors.append(f"seed {f.name}: table '{table}' is not registered in db/table-owners.yml")
+            elif registered != owner:
+                errors.append(f"seed {f.name}: table '{table}' belongs to '{registered}', not '{owner}'")
 
     # 规则 3：模块源码中的表引用
     for module, dirs in module_dirs().items():
