@@ -361,10 +361,13 @@ class Demo:
     # ------------------------------------------------ 数据库（只用于模拟 Stripe 与 --fast-timeout）
 
     def sql(self, statement: str) -> str:
+        if not re.fullmatch(r"shop(-staging)?", self.project):
+            raise DemoError(f"unexpected compose project: {self.project}")
         container = f"{self.project}-mysql-1"
-        password = os.environ.get("DB_PASSWORD", "shop")
-        cmd = ["docker", "exec", "-e", f"MYSQL_PWD={password}", container, "mysql", "-ushop", "-N", "-B", "shop", "-e", statement]
-        out = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        # 密码经子进程环境传给 docker（`-e MYSQL_PWD` 不带值时继承调用方环境），不出现在命令行参数与进程列表中
+        env = {**os.environ, "MYSQL_PWD": os.environ.get("DB_PASSWORD", "shop")}
+        cmd = ["docker", "exec", "-e", "MYSQL_PWD", container, "mysql", "-ushop", "-N", "-B", "shop", "-e", statement]
+        out = subprocess.run(cmd, capture_output=True, text=True, check=False, env=env)
         if out.returncode != 0:
             raise DemoError(f"查询 {container} 失败：{out.stderr.strip()[:200]}")
         return out.stdout.strip()
