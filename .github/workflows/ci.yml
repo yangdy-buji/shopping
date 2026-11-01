@@ -1,5 +1,5 @@
 # CI 门禁（工程与交付规范 §5；一期实施计划 §8）。按改动路径决定执行哪些作业。
-# 注：仓库远端当前为 Gogs（无内置 CI）。本文件按 GitHub Actions 语法编写，可原样用于 GitHub 或 Gitea / Forgejo Actions。
+# 运行在 GitHub Actions（yangdy-buji/shopping）；内部 Gogs 远端无 CI。
 name: ci
 
 on:
@@ -13,6 +13,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read # paths-filter、commitlint、gitleaks 需读取 PR 的文件与提交列表
 
 jobs:
   changes:
