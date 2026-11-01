@@ -38,6 +38,7 @@
 | 29 | TradeInternalApi 的调用方向 | 迭代 2 不放 TradeInternalApi | 设计写“售后、支付查可退余额 getRefundable”，但支付 → 交易被明确禁止；getOrderForFulfillment 需要履约 → 交易，调用矩阵未列（履约订阅 OrderPaid，同时同步调交易会形成依赖环） | 交易“服务接口”internal；总纲 §3 | 已决定：迭代 2 不放 TradeInternalApi；可退余额只给售后（迭代 3），履约查订单方向另议（迭代 3 前定） |
 | 30 | 通知邮件的聚合粒度 | OrderPaid 按子单发、ORDER_CONFIRMED 按父单一封：通知按 parentOrderNo 聚合，收齐 orderCountInParent 条后发送 | 一张父单多仓拆单会有多条 OrderPaid | 通知与统计 §2 | 已决定：下单确认邮件按父单聚合，收齐 orderCountInParent 个子单后发一封 |
 | 31 | LedgerQueryApi 的调用方 | 迭代 2 只给 web-admin 调用（退出演示核对） | 资金与结算 §7 写“报表模块经只读接口 LedgerQueryApi 导出财务报表”，但总纲 §3 调用矩阵中 report 只能调商家、用户与渠道（消息），report 的 allowedDependencies 也没有 settlement | 总纲 §3；资金与结算 §7 | 已决定：迭代 2 只给 web-admin；report → settlement 的矩阵调整随报表需求再定 |
+| 33 | 数据库事务隔离级别 | 应用连接池设为 READ COMMITTED（hikari transaction-isolation） | Modulith 事件完成标记的 UPDATE 在 REPEATABLE READ 下锁住该监听器全部未完成行及间隙，监听器增多后并发发布事件的 INSERT 锁等待超时（CI 复现）；业务并发控制均为显式行锁、条件更新与唯一键，不依赖间隙锁 | 工程与交付规范 / 非功能与安全基线（数据库） | 记录于此 |
 | 32 | 契约包不计入新代码覆盖率门禁 | scripts/diff-coverage.sh 后端排除 `*/api/*.java` 与 `events/`；契约中含逻辑的类型（如 OrderStatus 迁移判定）由实现模块单测 | 契约先行（一期实施计划 §6）的 PR 只有接口与枚举，按门禁必然 0%；实现合并后这些类型自然被覆盖 | 工程与交付规范 §5 | 记录于此 |
 
 ### 切片 2 计价与税
