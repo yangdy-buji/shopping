@@ -874,7 +874,7 @@ class StockOrderService implements StockApi {
         transition(source, from, after, source.shippedQuantity, released, now);
 
         OrderAllocationRow dest = rows.stream()
-                .filter(a -> a.warehouseId == target.id)
+                .filter(a -> a.warehouseId.longValue() == target.id.longValue())
                 .findFirst()
                 .orElse(null);
         if (dest == null) {
