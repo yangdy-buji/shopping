@@ -73,7 +73,7 @@ echo "==> [${DEPLOY_ENV}] 构建镜像（标签 ${TAG}，compose 项目 ${COMPOS
 docker compose "${PROFILES[@]}" build migrate buyer-web admin-web
 
 echo "==> 启动依赖并执行迁移"
-docker compose up -d mysql redis opensearch mailpit
+docker compose up -d mysql redis opensearch mailpit minio
 docker compose "${PROFILES[@]}" run --rm migrate
 
 if [ "${OBS:-0}" = "1" ]; then
@@ -82,7 +82,10 @@ if [ "${OBS:-0}" = "1" ]; then
 fi
 
 echo "==> 重启应用"
-docker compose "${PROFILES[@]}" up -d --no-build web worker buyer-web admin-web gateway
+docker compose "${PROFILES[@]}" up -d --no-build web worker buyer-web admin-web
+# 网关配置是单文件挂载：git 更新文件会换 inode，运行中的容器仍看到旧文件（nginx -s reload 读不到新配置），
+# 内容变化也不会触发 compose 重建，所以每次部署强制重建网关（无状态，秒级）
+docker compose "${PROFILES[@]}" up -d --no-build --force-recreate gateway
 
 echo "==> 冒烟"
 for _ in $(seq 1 30); do

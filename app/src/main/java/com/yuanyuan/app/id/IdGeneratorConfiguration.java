@@ -1,5 +1,6 @@
 package com.yuanyuan.app.id;
 
+import com.yuanyuan.common.id.IdGenerator;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.UUID;
@@ -14,10 +15,22 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * 租约 10 分钟、每分钟续约；超过 9 分钟没续约成功即停止发号（留 1 分钟余量给时钟误差与续约耗时）。
  */
 @Configuration(proxyBeanMethods = false)
-@Profile("!migrate")
 public class IdGeneratorConfiguration {
 
+    /**
+     * migrate 角色只跑 Flyway 后退出，不占用 worker id 租约；但领域模块的 Bean 构造时会注入 IdGenerator，
+     * 这里给一个拒绝发号的实现，让上下文能启动，误用时立即失败。
+     */
     @Bean
+    @Profile("migrate")
+    IdGenerator migrateIdGenerator() {
+        return () -> {
+            throw new IllegalStateException("migrate 角色不发号");
+        };
+    }
+
+    @Bean
+    @Profile("!migrate")
     LeasedIdGenerator idGenerator(
             JdbcClient jdbc,
             @Value("${shop.id.lease-duration:PT10M}") Duration leaseDuration,
