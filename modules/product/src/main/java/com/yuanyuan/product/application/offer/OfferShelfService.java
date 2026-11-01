@@ -1,0 +1,427 @@
+package com.yuanyuan.product.application.offer;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.events.product.OfferChangeType;
+import com.yuanyuan.inventory.api.StockQueryApi;
+import com.yuanyuan.product.api.BatchResult;
+import com.yuanyuan.product.api.ContentReviewStatus;
+import com.yuanyuan.product.api.ItemCondition;
+import com.yuanyuan.product.api.OfferStatus;
+import com.yuanyuan.product.api.PriceQueryApi;
+import com.yuanyuan.product.api.ProductError;
+import com.yuanyuan.product.api.ProductStatus;
+import com.yuanyuan.product.api.ReturnPolicy;
+import com.yuanyuan.product.api.SaleMode;
+import com.yuanyuan.product.api.ShelfBlocker;
+import com.yuanyuan.product.application.ProductSupport;
+import com.yuanyuan.product.domain.offer.OfferRules;
+import com.yuanyuan.product.domain.offer.OfferShelfPolicy;
+import com.yuanyuan.product.infrastructure.catalog.ProductMapper;
+import com.yuanyuan.product.infrastructure.catalog.ProductRow;
+import com.yuanyuan.product.infrastructure.catalog.ProductSubmissionMapper;
+import com.yuanyuan.product.infrastructure.catalog.ProductSubmissionRow;
+import com.yuanyuan.product.infrastructure.offer.OfferMapper;
+import com.yuanyuan.product.infrastructure.offer.OfferRow;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
+
+/**
+ * offer 上下架、封禁与自动上架（publish_intent）。上架前置条件一律经 {@link OfferShelfPolicy} 判定：
+ * 编辑页展示、手动上架、审核通过后与监听价格 / 库存事件的自动上架共用同一份事实与判定。
+ */
+@Service
+public class OfferShelfService {
+
+    static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
+    static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
+
+    private final OfferMapper offers;
+    private final ProductMapper products;
+    private final ProductSubmissionMapper submissions;
+    private final PriceQueryApi prices;
+    private final StockQueryApi stock;
+    private final ProductSupport support;
+
+    OfferShelfService(
+            OfferMapper offers,
+            ProductMapper products,
+            ProductSubmissionMapper submissions,
+            PriceQueryApi prices,
+            StockQueryApi stock,
+            ProductSupport support) {
+        this.offers = offers;
+        this.products = products;
+        this.submissions = submissions;
+        this.prices = prices;
+        this.stock = stock;
+        this.support = support;
+    }
+
+    // ---------- 判定 ----------
+
+    /** 批量取判定所需的事实：产品、有效价格（PriceQueryApi）、实物库存可售（StockQueryApi）。 */
+    public Map<Long, List<ShelfBlocker>> blockers(Collection<OfferRow> rows) {
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> bound =
+                rows.stream().filter(o -> o.productId != null).map(o -> o.id).toList();
+        Map<Long, ProductRow> productById = productsOf(rows);
+        Map<Long, Boolean> priced = bound.isEmpty() ? Map.of() : prices.hasEffectivePrice(bound, support.instant());
+        List<Long> physical = rows.stream()
+                .filter(o -> o.productId != null && "PHYSICAL".equals(o.fulfillmentType))
+                .map(o -> o.id)
+                .toList();
+        Map<Long, Boolean> inStock = physical.isEmpty()
+                ? Map.of()
+                : stock.batchGetStock(physical).stream()
+                        .collect(Collectors.toMap(
+                                StockQueryApi.OfferStockView::offerId,
+                                StockQueryApi.OfferStockView::inStock,
+                                (a, b) -> a));
+        Map<Long, List<ShelfBlocker>> out = new LinkedHashMap<>();
+        for (OfferRow o : rows) {
+            ProductRow p = o.productId == null ? null : productById.get(o.productId);
+            out.put(
+                    o.id,
+                    OfferShelfPolicy.evaluate(facts(o, p, Boolean.TRUE.equals(priced.get(o.id)), inStock.get(o.id))));
+        }
+        return out;
+    }
+
+    public List<ShelfBlocker> blockers(OfferRow row) {
+        return blockers(List.of(row)).get(row.id);
+    }
+
+    private OfferShelfPolicy.Facts facts(OfferRow o, ProductRow p, boolean priced, Boolean inStock) {
+        boolean physical = "PHYSICAL".equals(o.fulfillmentType);
+        return new OfferShelfPolicy.Facts(
+                OfferStatus.valueOf(o.status),
+                p == null ? null : ProductStatus.valueOf(p.status),
+                ContentReviewStatus.valueOf(o.contentReviewStatus),
+                p != null && priced,
+                physical ? (inStock == null ? Boolean.FALSE : inStock) : null,
+                o.fulfillmentType,
+                SaleMode.valueOf(o.saleMode),
+                ItemCondition.valueOf(o.itemCondition),
+                support.read(o.returnPolicy, ReturnPolicy.class),
+                o.deliveryModes == null ? null : support.readList(o.deliveryModes, STRINGS),
+                support.read(o.fulfillmentConfig, MAP),
+                o.handlingDays,
+                p == null ? null : p.weightLb,
+                o.capFlags == null ? 0 : o.capFlags);
+    }
+
+    private Map<Long, ProductRow> productsOf(Collection<OfferRow> rows) {
+        List<Long> ids = rows.stream()
+                .map(o -> o.productId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        return ids.isEmpty()
+                ? Map.of()
+                : products.selectByIds(ids).stream().collect(Collectors.toMap(p -> p.id, Function.identity()));
+    }
+
+    // ---------- 上下架 ----------
+
+    @Transactional
+    public BatchResult onShelf(long sellerId, List<Long> offerIds) {
+        List<Long> ok = new ArrayList<>();
+        Map<Long, String> failed = new LinkedHashMap<>();
+        Map<Long, OfferRow> rows = mine(sellerId, offerIds);
+        Map<Long, List<ShelfBlocker>> blockers = blockers(rows.values());
+        for (Long id : offerIds) {
+            OfferRow o = rows.get(id);
+            if (o == null) {
+                failed.put(id, ProductError.PRODUCT_OFFER_NOT_FOUND.name());
+                continue;
+            }
+            if (OfferStatus.ON_SHELF.name().equals(o.status)) {
+                ok.add(id);
+                continue;
+            }
+            List<ShelfBlocker> b = blockers.get(id);
+            if (!b.isEmpty()) {
+                failed.put(id, b.stream().map(ShelfBlocker::code).distinct().collect(Collectors.joining(",")));
+                continue;
+            }
+            putOnShelf(o);
+            ok.add(id);
+        }
+        return new BatchResult(ok, failed);
+    }
+
+    /** 前置条件满足则上架并返回 true（调用方已判定或此处重新判定）。 */
+    @Transactional
+    public boolean tryOnShelf(OfferRow o) {
+        if (OfferStatus.ON_SHELF.name().equals(o.status) || !blockers(o).isEmpty()) {
+            return false;
+        }
+        putOnShelf(o);
+        return true;
+    }
+
+    private void putOnShelf(OfferRow o) {
+        OfferRules.requireCanOnShelf(OfferStatus.valueOf(o.status));
+        LocalDateTime now = support.now();
+        // 上架后清除 publish_intent：之后手动下架不会被事件再次自动上架
+        update(
+                o,
+                w -> w.set("status", OfferStatus.ON_SHELF.name())
+                        .set("on_shelf_at", now)
+                        .set("publish_intent", false));
+        o.status = OfferStatus.ON_SHELF.name();
+        o.onShelfAt = now;
+        o.publishIntent = false;
+        emit(o, OfferChangeType.ON_SHELF, Set.of());
+    }
+
+    /** publish_intent 为真且前置条件满足时自动上架（价格、库存事件，内容审核通过，产品审核通过后调用）。 */
+    @Transactional
+    public boolean tryAutoPublish(long offerId) {
+        OfferRow o = offers.selectById(offerId);
+        if (o == null || !Boolean.TRUE.equals(o.publishIntent)) {
+            return false;
+        }
+        String s = o.status;
+        if (OfferStatus.BANNED.name().equals(s) || OfferStatus.ON_SHELF.name().equals(s)) {
+            return false;
+        }
+        return tryOnShelf(o);
+    }
+
+    @Transactional
+    public BatchResult offShelf(long sellerId, List<Long> offerIds, String reason) {
+        List<Long> ok = new ArrayList<>();
+        Map<Long, String> failed = new LinkedHashMap<>();
+        Map<Long, OfferRow> rows = mine(sellerId, offerIds);
+        for (Long id : offerIds) {
+            OfferRow o = rows.get(id);
+            if (o == null) {
+                failed.put(id, ProductError.PRODUCT_OFFER_NOT_FOUND.name());
+            } else if (!OfferStatus.ON_SHELF.name().equals(o.status)) {
+                failed.put(id, ProductError.PRODUCT_ILLEGAL_STATE.name());
+            } else {
+                takeOff(o);
+                ok.add(id);
+            }
+        }
+        return new BatchResult(ok, failed);
+    }
+
+    private void takeOff(OfferRow o) {
+        OfferRules.requireCanOffShelf(OfferStatus.valueOf(o.status));
+        update(o, w -> w.set("status", OfferStatus.OFF_SHELF.name()).set("publish_intent", false));
+        o.status = OfferStatus.OFF_SHELF.name();
+        emit(o, OfferChangeType.OFF_SHELF, Set.of());
+    }
+
+    /** 产品停产：在售 offer 自动下架。 */
+    @Transactional
+    public void offShelfAllOfProduct(long productId, String reason) {
+        for (OfferRow o : offers.selectList(
+                new QueryWrapper<OfferRow>().eq("product_id", productId).eq("status", OfferStatus.ON_SHELF.name()))) {
+            takeOff(o);
+        }
+        offers.update(
+                null, new UpdateWrapper<OfferRow>().eq("product_id", productId).set("publish_intent", false));
+    }
+
+    /** 产品封禁：全部 offer 强制封禁并锁定。 */
+    @Transactional
+    public void banAllOfProduct(long productId, String reason, long operatorId) {
+        for (OfferRow o : offers.selectList(
+                new QueryWrapper<OfferRow>().eq("product_id", productId).ne("status", OfferStatus.BANNED.name()))) {
+            doBan(o, reason);
+        }
+    }
+
+    @Transactional
+    public BatchResult ban(List<Long> offerIds, String reason) {
+        ProductSupport.require(!ProductSupport.blank(reason), "A reason is required.");
+        List<Long> ok = new ArrayList<>();
+        Map<Long, String> failed = new LinkedHashMap<>();
+        for (Long id : offerIds) {
+            OfferRow o = offers.selectById(id);
+            if (o == null) {
+                failed.put(id, ProductError.PRODUCT_OFFER_NOT_FOUND.name());
+            } else if (OfferStatus.BANNED.name().equals(o.status)) {
+                failed.put(id, ProductError.PRODUCT_ILLEGAL_STATE.name());
+            } else {
+                doBan(o, reason);
+                ok.add(id);
+            }
+        }
+        return new BatchResult(ok, failed);
+    }
+
+    private void doBan(OfferRow o, String reason) {
+        OfferRules.requireCanBan(OfferStatus.valueOf(o.status));
+        String r = reason.length() > 255 ? reason.substring(0, 255) : reason;
+        update(
+                o,
+                w -> w.set("status", OfferStatus.BANNED.name())
+                        .set("ban_reason", r)
+                        .set("publish_intent", false));
+        o.status = OfferStatus.BANNED.name();
+        o.banReason = r;
+        emit(o, OfferChangeType.BANNED, Set.of());
+    }
+
+    /** 解封：BANNED → OFF_SHELF；所属产品仍为 BLOCKED 的不能解封。 */
+    @Transactional
+    public BatchResult unban(List<Long> offerIds) {
+        List<Long> ok = new ArrayList<>();
+        Map<Long, String> failed = new LinkedHashMap<>();
+        for (Long id : offerIds) {
+            OfferRow o = offers.selectById(id);
+            if (o == null) {
+                failed.put(id, ProductError.PRODUCT_OFFER_NOT_FOUND.name());
+                continue;
+            }
+            if (!OfferStatus.BANNED.name().equals(o.status)) {
+                failed.put(id, ProductError.PRODUCT_ILLEGAL_STATE.name());
+                continue;
+            }
+            ProductRow p = o.productId == null ? null : products.selectById(o.productId);
+            if (p != null && ProductStatus.BLOCKED.name().equals(p.status)) {
+                failed.put(id, "PRODUCT_BLOCKED");
+                continue;
+            }
+            OfferRules.requireCanUnban(OfferStatus.BANNED);
+            update(o, w -> w.set("status", OfferStatus.OFF_SHELF.name()).set("ban_reason", null));
+            o.status = OfferStatus.OFF_SHELF.name();
+            emit(o, OfferChangeType.UNBANNED, Set.of());
+            ok.add(id);
+        }
+        return new BatchResult(ok, failed);
+    }
+
+    // ---------- 审核联动 ----------
+
+    /** 内容审核：PENDING → APPROVED / REJECTED；通过后按 publish_intent 自动上架。 */
+    @Transactional
+    public void reviewContent(long offerId, boolean approve, String note) {
+        OfferRow o = offers.selectById(offerId);
+        if (o == null) {
+            throw new BizException(ProductError.PRODUCT_OFFER_NOT_FOUND);
+        }
+        if (!ContentReviewStatus.PENDING.name().equals(o.contentReviewStatus)) {
+            throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE);
+        }
+        ContentReviewStatus to = approve ? ContentReviewStatus.APPROVED : ContentReviewStatus.REJECTED;
+        update(o, w -> w.set("content_review_status", to.name()).set("content_review_note", note));
+        o.contentReviewStatus = to.name();
+        emit(o, OfferChangeType.EDITED, Set.of("contentReviewStatus"));
+        if (approve) {
+            tryAutoPublish(o.id);
+        }
+    }
+
+    /**
+     * 新产品审核通过：与审核同一事务回填 product_id、family_id，内容审核置 APPROVED，发 OfferChanged(PRODUCT_BOUND)；
+     * publish_intent 且前置条件满足时随即上架（此时通常还没有价格与库存，由之后的价格 / 库存事件触发）。
+     *
+     * @param offerIds 关联该提交的 offer（调用方已选定要绑定到 productId 的那些）
+     */
+    @Transactional
+    public List<Long> bindApprovedProduct(List<Long> offerIds, long productId, long familyId) {
+        List<Long> bound = new ArrayList<>();
+        for (Long id : offerIds) {
+            OfferRow o = offers.selectById(id);
+            if (o == null || o.productId != null) {
+                continue;
+            }
+            update(
+                    o,
+                    w -> w.set("product_id", productId)
+                            .set("family_id", familyId)
+                            .set("content_review_status", ContentReviewStatus.APPROVED.name()));
+            o.productId = productId;
+            o.familyId = familyId;
+            o.contentReviewStatus = ContentReviewStatus.APPROVED.name();
+            emit(o, OfferChangeType.PRODUCT_BOUND, Set.of("productId"));
+            bound.add(id);
+        }
+        bound.forEach(this::tryAutoPublish);
+        return bound;
+    }
+
+    // ---------- 公共 ----------
+
+    /** 条件更新（WHERE id + version），影响 0 行即版本冲突；成功后 o.version 自增。 */
+    void update(OfferRow o, Consumer<UpdateWrapper<OfferRow>> sets) {
+        UpdateWrapper<OfferRow> w = new UpdateWrapper<OfferRow>().eq("id", o.id).eq("version", o.version);
+        sets.accept(w);
+        LocalDateTime now = support.now();
+        w.set("version", o.version + 1).set("updated_at", now);
+        if (offers.update(null, w) == 0) {
+            throw new BizException(ProductError.PRODUCT_VERSION_CONFLICT);
+        }
+        o.version = o.version + 1;
+        o.updatedAt = now;
+    }
+
+    void emit(OfferRow o, OfferChangeType type, Set<String> changedFields) {
+        support.offerChanged(
+                o.id,
+                o.productId,
+                o.sellerId,
+                type,
+                productTypeOf(o),
+                o.fulfillmentType,
+                Boolean.TRUE.equals(o.giftOnly),
+                changedFields,
+                o.version);
+    }
+
+    /** 产品类型：已绑定取产品，待审核取提交草稿的第一个变体。 */
+    String productTypeOf(OfferRow o) {
+        if (o.productId != null) {
+            ProductRow p = products.selectById(o.productId);
+            return p == null ? null : p.productType;
+        }
+        if (o.submissionId != null) {
+            ProductSubmissionRow s = submissions.selectById(o.submissionId);
+            if (s != null) {
+                Map<String, Object> payload = support.read(s.payload, MAP);
+                Object variants = payload == null ? null : payload.get("variants");
+                if (variants instanceof List<?> l
+                        && !l.isEmpty()
+                        && l.getFirst() instanceof Map<?, ?> m
+                        && m.get("type") != null) {
+                    return String.valueOf(m.get("type"));
+                }
+            }
+        }
+        return null;
+    }
+
+    private Map<Long, OfferRow> mine(long sellerId, List<Long> offerIds) {
+        if (offerIds == null || offerIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, OfferRow> out = new HashMap<>();
+        for (OfferRow o : offers.selectByIds(offerIds)) {
+            if (o.sellerId == sellerId) {
+                out.put(o.id, o);
+            }
+        }
+        return out;
+    }
+}

@@ -38,6 +38,180 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/product-library/products/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 产品详情 */
+        get: operations["product"];
+        /** 编辑产品（version 乐观锁；停产与封禁的不能编辑） */
+        put: operations["updateProduct"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-library/families/{familyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 款详情 */
+        get: operations["family"];
+        /** 修改款（version 乐观锁） */
+        put: operations["updateFamily"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/offers/{offerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商品编辑页数据（含上架前置条件未满足的原因） */
+        get: operations["get"];
+        /** 编辑 offer（version 乐观锁；交易配置即时生效，只影响之后的订单） */
+        put: operations["update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/offers/warranty-terms/{termsId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改保修条款（文本变化即新版本） */
+        put: operations["updateWarranty"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/catalog/frontend-categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改前台类目 */
+        put: operations["updateFrontend"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/catalog/frontend-categories/{id}/bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 绑定后台叶子类目（整体替换） */
+        put: operations["bind"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/catalog/categories/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改类目 */
+        put: operations["updateCategory"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/catalog/categories/{categoryId}/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 类目属性模板（发品表单按此渲染） */
+        get: operations["template"];
+        /** 保存类目属性模板（只能是叶子类目；整体替换） */
+        put: operations["saveTemplate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/catalog/brands/{brandId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改品牌 */
+        put: operations["updateBrand"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/catalog/attributes/{attributeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改属性与可选值 */
+        put: operations["updateAttribute"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/system/roles": {
         parameters: {
             query?: never;
@@ -119,6 +293,423 @@ export interface paths {
         put?: never;
         /** 停用员工（立即清除其会话） */
         post: operations["disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-reviews/submissions/{submissionId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 审核提交：通过则建品（或合并到已有产品）并回填关联 offer；驳回须填原因 */
+        post: operations["review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-reviews/offers/{offerId}/content-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** offer 内容审核（通过后按 publish_intent 自动上架） */
+        post: operations["reviewContent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-reviews/offers/unban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 解封 offer（回到已下架） */
+        post: operations["unban"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-reviews/offers/ban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 封禁 offer（运营强制下架并锁定） */
+        post: operations["ban"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-reviews/brand-authorizations/{authId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 审核品牌授权 */
+        post: operations["reviewBrandAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-library/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的提交 */
+        get: operations["mySubmissions"];
+        put?: never;
+        /** 未命中产品库：提交新产品（PENDING，进入商品审核） */
+        post: operations["submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-library/submissions/{submissionId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 撤回提交 */
+        post: operations["withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-library/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 产品列表（按款、类目、品牌、状态、关键词：标题 / GTIN / 型号） */
+        get: operations["products"];
+        put?: never;
+        /** 运营直接建品（创建即 ACTIVE）；requestId 幂等 */
+        post: operations["createProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-library/products/{productId}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 停产：在售 offer 自动下架 */
+        post: operations["retire"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-library/products/{productId}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 封禁（召回或违规）：全部 offer 强制封禁 */
+        post: operations["block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-library/media/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 签发商品图片预签名上传地址（浏览器直传对象存储，PUT 时带相同 Content-Type） */
+        post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-library/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 先匹配：GTIN 精确，否则品牌 + 型号 + 关键属性，再否则关键词模糊 */
+        post: operations["match"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-library/families": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 款列表 */
+        get: operations["families"];
+        put?: never;
+        /** 新建款（变体维度只能是 VARIANT 属性） */
+        post: operations["createFamily"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-library/edit-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 对已有产品提交修改建议（审核通过后生效） */
+        post: operations["suggest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商品列表（状态、审核状态、类目、关键词：SKU / 标题） */
+        get: operations["list"];
+        put?: never;
+        /** 新建 offer（productId 为匹配到的产品，或 submissionId 关联待审核产品）；requestId 幂等 */
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/offers/warranty-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 店铺保修条款 */
+        get: operations["warranties"];
+        put?: never;
+        /** 新建保修条款（购买前可见） */
+        post: operations["createWarranty"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/offers/on-shelf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 上架（逐个判定前置条件，不满足的进 failed） */
+        post: operations["onShelf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/offers/off-shelf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 下架 */
+        post: operations["offShelf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/offers/brand-authorizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提交品牌授权材料（运营在商品审核中审核；通过后命中产品库的发品走快速通道） */
+        post: operations["submitBrandAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/catalog/frontend-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 前台类目树（含绑定的后台叶子类目） */
+        get: operations["frontendCategories"];
+        put?: never;
+        /** 新建前台类目 */
+        post: operations["createFrontend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/catalog/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 后台类目树 */
+        get: operations["categories"];
+        put?: never;
+        /** 新建类目（父类目变为非叶子；已挂产品的不允许） */
+        post: operations["createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/catalog/categories/{categoryId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 停用类目（含子类目） */
+        post: operations["disableCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/catalog/brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 品牌列表 */
+        get: operations["brands"];
+        put?: never;
+        /** 新建品牌 */
+        post: operations["createBrand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/catalog/attributes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 属性列表（含可选值） */
+        get: operations["attributes"];
+        put?: never;
+        /** 新建属性（code 创建后不可改） */
+        post: operations["createAttribute"];
         delete?: never;
         options?: never;
         head?: never;
@@ -244,6 +835,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/product-reviews/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 产品提交审核队列（先进先出） */
+        get: operations["submissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-reviews/submissions/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 提交详情 */
+        get: operations["submission"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-reviews/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 全部商家的 offer（内容审核队列、巡检） */
+        get: operations["offers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/product-reviews/brand-authorizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 品牌授权列表（到期按读时判定显示 EXPIRED） */
+        get: operations["brandAuthorizations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -254,6 +913,209 @@ export interface components {
         };
         AssignRolesRequest: {
             roleIds?: string[];
+        };
+        AgeRestriction: {
+            /** Format: int32 */
+            minAge?: number;
+        };
+        AttrValueDto: {
+            attrId: string;
+            valueIds?: string[];
+            text?: string;
+            number?: number;
+        };
+        Batteries: {
+            type?: string;
+            packing?: string;
+            wattHours?: number;
+        };
+        Children: {
+            childrenProduct?: boolean;
+            cpsiaCertNo?: string;
+            /** Format: int32 */
+            minAgeMonths?: number;
+        };
+        Compliance: {
+            prop65?: components["schemas"]["Prop65"];
+            hazmat?: components["schemas"]["Hazmat"];
+            batteries?: components["schemas"]["Batteries"];
+            children?: components["schemas"]["Children"];
+            ageRestricted?: components["schemas"]["AgeRestriction"];
+            recallNo?: string;
+        };
+        Hazmat: {
+            hazmat?: boolean;
+            hazmatClass?: string;
+            unNumber?: string;
+        };
+        MediaInput: {
+            mediaType?: string;
+            url?: string;
+            altText?: string;
+        };
+        NetContent: {
+            value?: number;
+            unit?: string;
+            /** Format: int32 */
+            unitCount?: number;
+        };
+        Prop65: {
+            required?: boolean;
+            warningType?: string;
+            chemicals?: string[];
+        };
+        SaveProductRequest: {
+            requestId?: string;
+            /** Format: int32 */
+            version?: number;
+            familyId: string;
+            /** @enum {string} */
+            type: "GOODS" | "SERVICE" | "VIRTUAL";
+            gtin?: string;
+            brandId?: string;
+            modelNumber?: string;
+            title: string;
+            variantAttrs?: components["schemas"]["VariantAttrDto"][];
+            attrs?: components["schemas"]["AttrValueDto"][];
+            mainImage?: string;
+            media?: components["schemas"]["MediaInput"][];
+            detailHtml?: string;
+            taxCode?: string;
+            weightLb?: number;
+            compliance?: components["schemas"]["Compliance"];
+            shipRestriction?: components["schemas"]["ShipRestriction"];
+            bulletPoints?: string[];
+            inTheBox?: string[];
+            netContent?: components["schemas"]["NetContent"];
+        };
+        ShipRestriction: {
+            blockedStates?: string[];
+            noPoBox?: boolean;
+            noApoFpo?: boolean;
+            hazmatClass?: string;
+        };
+        VariantAttrDto: {
+            attrId: string;
+            valueId: string;
+            value?: string;
+        };
+        SaveProductResponse: {
+            productId?: string;
+            /** Format: int32 */
+            version?: number;
+            issues?: components["schemas"]["ValidationIssue"][];
+        };
+        ValidationIssue: {
+            fieldPath?: string;
+            code?: string;
+            message?: string;
+        };
+        SaveFamilyRequest: {
+            /** Format: int32 */
+            version?: number;
+            categoryId: string;
+            brandId?: string;
+            name: string;
+            modelSeries?: string;
+            variantAttrIds?: string[];
+            commonAttrs?: components["schemas"]["AttrValueDto"][];
+        };
+        ReturnPolicy: {
+            returnable?: boolean;
+            /** Format: int32 */
+            returnDays?: number;
+            buyerPaysReturnShipping?: boolean;
+            policyVersion?: string;
+        };
+        SaveOfferRequest: {
+            requestId?: string;
+            /** Format: int32 */
+            version?: number;
+            productId?: string;
+            submissionId?: string;
+            sellerSku: string;
+            /** @enum {string} */
+            condition?: "NEW" | "REFURBISHED" | "USED";
+            /** @enum {string} */
+            saleMode?: "IN_STOCK" | "SUBSCRIPTION" | "PRE_ORDER" | "DEPOSIT_PRESALE";
+            fulfillmentType: string;
+            fulfillmentConfig?: {
+                [key: string]: unknown;
+            };
+            deliveryModes?: string[];
+            freightTemplateId?: string;
+            /** Format: int32 */
+            handlingDays?: number;
+            warrantyTermsId?: string;
+            returnPolicy?: components["schemas"]["ReturnPolicy"];
+            giftOnly?: boolean;
+            titleSuffix?: string;
+            publishNow?: boolean;
+            publishIntent?: boolean;
+        };
+        SaveOfferResponse: {
+            offerId?: string;
+            /** Format: int32 */
+            version?: number;
+            issues?: components["schemas"]["ValidationIssue"][];
+            onShelf?: boolean;
+        };
+        SaveWarrantyRequest: {
+            name: string;
+            /** Format: int32 */
+            durationDays?: number;
+            coverage: string;
+            enabled?: boolean;
+        };
+        SaveFrontendCategoryRequest: {
+            parentId?: string;
+            name: string;
+            icon?: string;
+            /** Format: int32 */
+            sort?: number;
+            enabled?: boolean;
+        };
+        BindRequest: {
+            categoryIds?: string[];
+        };
+        SaveCategoryRequest: {
+            parentId?: string;
+            name: string;
+            /** Format: int32 */
+            sort?: number;
+            taxCode?: string;
+            defaultReturnPolicy?: components["schemas"]["ReturnPolicy"];
+            /** Format: int32 */
+            defaultHandlingDays?: number;
+            complianceFlags?: string[];
+            shipRestriction?: components["schemas"]["ShipRestriction"];
+            /** @enum {string} */
+            restrictedType?: "AGE" | "FOOD" | "PERISHABLE";
+        };
+        SaveTemplateRequest: {
+            items?: components["schemas"]["TemplateItemRequest"][];
+        };
+        TemplateItemRequest: {
+            attributeId: string;
+            required?: boolean;
+            searchable?: boolean;
+            /** Format: int32 */
+            sort?: number;
+        };
+        SaveBrandRequest: {
+            name: string;
+            logo?: string;
+            enabled?: boolean;
+        };
+        SaveAttributeRequest: {
+            code: string;
+            name: string;
+            /** @enum {string} */
+            type: "KEY" | "VARIANT" | "NORMAL";
+            /** @enum {string} */
+            inputType: "SINGLE" | "MULTI" | "TEXT" | "NUMBER";
+            unit?: string;
+            values?: string[];
         };
         RoleItem: {
             roleId?: string;
@@ -269,6 +1131,109 @@ export interface components {
         CreatedAccountResponse: {
             accountId?: string;
             initialPassword?: string;
+        };
+        ReviewRequest: {
+            approve?: boolean;
+            note?: string;
+            mergeIntoProductId?: string;
+        };
+        ReviewResponse: {
+            submissionId?: string;
+            /** @enum {string} */
+            status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+            productId?: string;
+            boundOfferIds?: string[];
+        };
+        OfferIdsRequest: {
+            offerIds?: string[];
+            reason?: string;
+        };
+        BatchResponse: {
+            succeeded?: string[];
+            failed?: {
+                [key: string]: string;
+            };
+        };
+        SubmitProductRequest: {
+            requestId?: string;
+            categoryId: string;
+            brandId?: string;
+            familyName: string;
+            variantAttrIds?: string[];
+            variants: components["schemas"]["SubmitVariantRequest"][];
+            evidenceUrls?: string[];
+        };
+        SubmitVariantRequest: {
+            /** @enum {string} */
+            type: "GOODS" | "SERVICE" | "VIRTUAL";
+            gtin?: string;
+            modelNumber?: string;
+            title: string;
+            variantAttrs?: components["schemas"]["VariantAttrDto"][];
+            attrs?: components["schemas"]["AttrValueDto"][];
+            mainImage?: string;
+            media?: components["schemas"]["MediaInput"][];
+            detailHtml?: string;
+            weightLb?: number;
+            compliance?: components["schemas"]["Compliance"];
+            bulletPoints?: string[];
+            inTheBox?: string[];
+        };
+        IdResponse: {
+            id?: string;
+        };
+        StatusRequest: {
+            reason: string;
+        };
+        UploadRequest: {
+            fileName?: string;
+            contentType: string;
+            /** Format: int64 */
+            sizeBytes?: number;
+        };
+        UploadTicket: {
+            objectKey?: string;
+            putUrl?: string;
+            publicUrl?: string;
+            contentType?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        MatchRequest: {
+            gtin?: string;
+            brandId?: string;
+            modelNumber?: string;
+            categoryId?: string;
+            keyAttrs?: components["schemas"]["AttrValueDto"][];
+            keyword?: string;
+        };
+        MatchItem: {
+            productId?: string;
+            familyId?: string;
+            title?: string;
+            gtin?: string;
+            mainImage?: string;
+            variantAttrs?: components["schemas"]["VariantAttrDto"][];
+            score?: number;
+            matchedBy?: string;
+            alreadyHasMyOffer?: boolean;
+            /** @enum {string} */
+            status?: "DRAFT" | "ACTIVE" | "RETIRED" | "BLOCKED";
+        };
+        SuggestEditRequest: {
+            requestId?: string;
+            productId: string;
+            fields: {
+                [key: string]: unknown;
+            };
+            evidenceUrls?: string[];
+        };
+        BrandAuthorizationRequest: {
+            brandId: string;
+            authType: string;
+            evidence?: string[];
+            /** Format: date */
+            validTo?: string;
         };
         ChangePasswordRequest: {
             currentPassword: string;
@@ -343,6 +1308,306 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
+        PageResultSubmissionItem: {
+            items?: components["schemas"]["SubmissionItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        SubmissionItem: {
+            submissionId?: string;
+            sellerId?: string;
+            type?: string;
+            targetProductId?: string;
+            payload?: string;
+            evidenceUrls?: string[];
+            /** @enum {string} */
+            status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+            reviewNote?: string;
+            resultProductId?: string;
+            offerIds?: string[];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        OfferItem: {
+            offerId?: string;
+            productId?: string;
+            submissionId?: string;
+            sellerSku?: string;
+            title?: string;
+            mainImage?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "ON_SHELF" | "OFF_SHELF" | "BANNED";
+            /** @enum {string} */
+            contentReviewStatus?: "PENDING" | "APPROVED" | "REJECTED";
+            contentReviewNote?: string;
+            publishIntent?: boolean;
+            giftOnly?: boolean;
+            fulfillmentType?: string;
+            banReason?: string;
+            /** Format: date-time */
+            onShelfAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        PageResultOfferItem: {
+            items?: components["schemas"]["OfferItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        BrandAuthItem: {
+            authId?: string;
+            sellerId?: string;
+            brandId?: string;
+            brandName?: string;
+            authType?: string;
+            evidence?: string[];
+            /** Format: date */
+            validTo?: string;
+            /** @enum {string} */
+            status?: "PENDING" | "ACTIVE" | "EXPIRED" | "REVOKED";
+            reviewNote?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        PageResultBrandAuthItem: {
+            items?: components["schemas"]["BrandAuthItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        PageResultProductItem: {
+            items?: components["schemas"]["ProductItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        ProductItem: {
+            productId?: string;
+            familyId?: string;
+            categoryId?: string;
+            title?: string;
+            gtin?: string;
+            brandId?: string;
+            modelNumber?: string;
+            mainImage?: string;
+            variantAttrs?: components["schemas"]["VariantAttrDto"][];
+            /** @enum {string} */
+            type?: "GOODS" | "SERVICE" | "VIRTUAL";
+            /** @enum {string} */
+            status?: "DRAFT" | "ACTIVE" | "RETIRED" | "BLOCKED";
+            /** Format: int32 */
+            version?: number;
+        };
+        MediaItem: {
+            mediaId?: string;
+            mediaType?: string;
+            url?: string;
+            altText?: string;
+            /** Format: int32 */
+            sort?: number;
+        };
+        ProductDetail: {
+            productId?: string;
+            familyId?: string;
+            categoryId?: string;
+            /** @enum {string} */
+            type?: "GOODS" | "SERVICE" | "VIRTUAL";
+            gtin?: string;
+            brandId?: string;
+            modelNumber?: string;
+            title?: string;
+            variantAttrs?: components["schemas"]["VariantAttrDto"][];
+            attrs?: components["schemas"]["AttrValueDto"][];
+            mainImage?: string;
+            media?: components["schemas"]["MediaItem"][];
+            detailHtml?: string;
+            taxCode?: string;
+            weightLb?: number;
+            compliance?: components["schemas"]["Compliance"];
+            shipRestriction?: components["schemas"]["ShipRestriction"];
+            bulletPoints?: string[];
+            inTheBox?: string[];
+            netContent?: components["schemas"]["NetContent"];
+            slug?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "ACTIVE" | "RETIRED" | "BLOCKED";
+            statusReason?: string;
+            /** @enum {string} */
+            dataSource?: "BRAND" | "PLATFORM" | "SELLER";
+            /** Format: int32 */
+            version?: number;
+        };
+        FamilyItem: {
+            familyId?: string;
+            categoryId?: string;
+            brandId?: string;
+            brandName?: string;
+            name?: string;
+            modelSeries?: string;
+            slug?: string;
+            variantAttrIds?: string[];
+            commonAttrs?: components["schemas"]["AttrValueDto"][];
+            /** @enum {string} */
+            status?: "DRAFT" | "ACTIVE" | "RETIRED";
+            /** Format: int32 */
+            version?: number;
+            /** Format: int32 */
+            productCount?: number;
+        };
+        PageResultFamilyItem: {
+            items?: components["schemas"]["FamilyItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        OfferDetail: {
+            offerId?: string;
+            productId?: string;
+            familyId?: string;
+            submissionId?: string;
+            sellerSku?: string;
+            /** @enum {string} */
+            condition?: "NEW" | "REFURBISHED" | "USED";
+            /** @enum {string} */
+            saleMode?: "IN_STOCK" | "SUBSCRIPTION" | "PRE_ORDER" | "DEPOSIT_PRESALE";
+            fulfillmentType?: string;
+            fulfillmentConfig?: {
+                [key: string]: unknown;
+            };
+            deliveryModes?: string[];
+            freightTemplateId?: string;
+            /** Format: int32 */
+            handlingDays?: number;
+            warrantyTermsId?: string;
+            returnPolicy?: components["schemas"]["ReturnPolicy"];
+            giftOnly?: boolean;
+            titleSuffix?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "ON_SHELF" | "OFF_SHELF" | "BANNED";
+            banReason?: string;
+            /** @enum {string} */
+            contentReviewStatus?: "PENDING" | "APPROVED" | "REJECTED";
+            contentReviewNote?: string;
+            publishIntent?: boolean;
+            /** @enum {string} */
+            createdVia?: "FORM" | "AGENT" | "IMPORT" | "OPEN_API";
+            /** Format: date-time */
+            onShelfAt?: string;
+            /** Format: int32 */
+            version?: number;
+            product?: components["schemas"]["ProductItem"];
+            blockers?: components["schemas"]["ShelfBlocker"][];
+        };
+        ShelfBlocker: {
+            code?: string;
+            field?: string;
+            message?: string;
+        };
+        WarrantyItem: {
+            termsId?: string;
+            name?: string;
+            /** Format: int32 */
+            durationDays?: number;
+            coverage?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        FrontendCategoryItem: {
+            frontendCategoryId?: string;
+            parentId?: string;
+            name?: string;
+            icon?: string;
+            /** Format: int32 */
+            sort?: number;
+            status?: string;
+            categoryIds?: string[];
+            children?: components["schemas"]["FrontendCategoryItem"][];
+        };
+        CategoryItem: {
+            categoryId?: string;
+            parentId?: string;
+            /** Format: int32 */
+            level?: number;
+            name?: string;
+            leaf?: boolean;
+            /** Format: int32 */
+            sort?: number;
+            status?: string;
+            taxCode?: string;
+            defaultReturnPolicy?: components["schemas"]["ReturnPolicy"];
+            /** Format: int32 */
+            defaultHandlingDays?: number;
+            complianceFlags?: string[];
+            shipRestriction?: components["schemas"]["ShipRestriction"];
+            /** @enum {string} */
+            restrictedType?: "AGE" | "FOOD" | "PERISHABLE";
+            children?: components["schemas"]["CategoryItem"][];
+        };
+        AttributeValueItem: {
+            valueId?: string;
+            value?: string;
+        };
+        TemplateAttrItem: {
+            attributeId?: string;
+            code?: string;
+            name?: string;
+            /** @enum {string} */
+            type?: "KEY" | "VARIANT" | "NORMAL";
+            /** @enum {string} */
+            inputType?: "SINGLE" | "MULTI" | "TEXT" | "NUMBER";
+            unit?: string;
+            required?: boolean;
+            searchable?: boolean;
+            /** Format: int32 */
+            sort?: number;
+            values?: components["schemas"]["AttributeValueItem"][];
+        };
+        TemplateResponse: {
+            categoryId?: string;
+            categoryPath?: string;
+            leaf?: boolean;
+            /** @enum {string} */
+            restrictedType?: "AGE" | "FOOD" | "PERISHABLE";
+            attributes?: components["schemas"]["TemplateAttrItem"][];
+        };
+        BrandItem: {
+            brandId?: string;
+            name?: string;
+            logo?: string;
+            status?: string;
+        };
+        AttributeItem: {
+            attributeId?: string;
+            code?: string;
+            name?: string;
+            /** @enum {string} */
+            type?: "KEY" | "VARIANT" | "NORMAL";
+            /** @enum {string} */
+            inputType?: "SINGLE" | "MULTI" | "TEXT" | "NUMBER";
+            unit?: string;
+            values?: components["schemas"]["AttributeValueItem"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -388,6 +1653,338 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AssignRolesRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    product: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProductDetail"];
+                };
+            };
+        };
+    };
+    updateProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProductRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SaveProductResponse"];
+                };
+            };
+        };
+    };
+    family: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FamilyItem"];
+                };
+            };
+        };
+    };
+    updateFamily: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveFamilyRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OfferDetail"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveOfferRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SaveOfferResponse"];
+                };
+            };
+        };
+    };
+    updateWarranty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                termsId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveWarrantyRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateFrontend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveFrontendCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TemplateResponse"];
+                };
+            };
+        };
+    };
+    saveTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateBrand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveBrandRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateAttribute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attributeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAttributeRequest"];
             };
         };
         responses: {
@@ -553,6 +2150,782 @@ export interface operations {
             };
         };
     };
+    review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReviewResponse"];
+                };
+            };
+        };
+    };
+    reviewContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unban: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchResponse"];
+                };
+            };
+        };
+    };
+    ban: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchResponse"];
+                };
+            };
+        };
+    };
+    reviewBrandAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                authId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mySubmissions: {
+        parameters: {
+            query?: {
+                status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSubmissionItem"];
+                };
+            };
+        };
+    };
+    submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitProductRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    products: {
+        parameters: {
+            query?: {
+                familyId?: string;
+                categoryId?: string;
+                brandId?: string;
+                status?: "DRAFT" | "ACTIVE" | "RETIRED" | "BLOCKED";
+                keyword?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultProductItem"];
+                };
+            };
+        };
+    };
+    createProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProductRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SaveProductResponse"];
+                };
+            };
+        };
+    };
+    retire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UploadTicket"];
+                };
+            };
+        };
+    };
+    match: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MatchItem"][];
+                };
+            };
+        };
+    };
+    families: {
+        parameters: {
+            query?: {
+                categoryId?: string;
+                brandId?: string;
+                keyword?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultFamilyItem"];
+                };
+            };
+        };
+    };
+    createFamily: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveFamilyRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    suggest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: {
+                status?: "DRAFT" | "ON_SHELF" | "OFF_SHELF" | "BANNED";
+                contentReviewStatus?: "PENDING" | "APPROVED" | "REJECTED";
+                productId?: string;
+                categoryId?: string;
+                keyword?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultOfferItem"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveOfferRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SaveOfferResponse"];
+                };
+            };
+        };
+    };
+    warranties: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WarrantyItem"][];
+                };
+            };
+        };
+    };
+    createWarranty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveWarrantyRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    onShelf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchResponse"];
+                };
+            };
+        };
+    };
+    offShelf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchResponse"];
+                };
+            };
+        };
+    };
+    submitBrandAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandAuthorizationRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    frontendCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FrontendCategoryItem"][];
+                };
+            };
+        };
+    };
+    createFrontend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveFrontendCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CategoryItem"][];
+                };
+            };
+        };
+    };
+    createCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    disableCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    brands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BrandItem"][];
+                };
+            };
+        };
+    };
+    createBrand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveBrandRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    attributes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AttributeItem"][];
+                };
+            };
+        };
+    };
+    createAttribute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAttributeRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
     changePassword: {
         parameters: {
             query?: never;
@@ -703,6 +3076,103 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["StaffSession"];
+                };
+            };
+        };
+    };
+    submissions: {
+        parameters: {
+            query?: {
+                status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+                type?: "NEW_PRODUCT" | "EDIT_SUGGESTION";
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSubmissionItem"];
+                };
+            };
+        };
+    };
+    submission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmissionItem"];
+                };
+            };
+        };
+    };
+    offers: {
+        parameters: {
+            query?: {
+                status?: "DRAFT" | "ON_SHELF" | "OFF_SHELF" | "BANNED";
+                contentReviewStatus?: "PENDING" | "APPROVED" | "REJECTED";
+                keyword?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultOfferItem"];
+                };
+            };
+        };
+    };
+    brandAuthorizations: {
+        parameters: {
+            query?: {
+                status?: "PENDING" | "ACTIVE" | "EXPIRED" | "REVOKED";
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultBrandAuthItem"];
                 };
             };
         };

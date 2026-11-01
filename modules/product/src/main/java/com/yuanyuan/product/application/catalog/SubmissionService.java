@@ -1,0 +1,454 @@
+package com.yuanyuan.product.application.catalog;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.PageResult;
+import com.yuanyuan.product.api.AttrValue;
+import com.yuanyuan.product.api.CatalogAdminApi.ReviewResult;
+import com.yuanyuan.product.api.CatalogAdminApi.ReviewSubmissionCommand;
+import com.yuanyuan.product.api.CatalogAdminApi.SaveFamilyCommand;
+import com.yuanyuan.product.api.CatalogAdminApi.SaveProductCommand;
+import com.yuanyuan.product.api.CatalogAdminApi.SubmissionQuery;
+import com.yuanyuan.product.api.CatalogAdminApi.SubmissionView;
+import com.yuanyuan.product.api.DataSource;
+import com.yuanyuan.product.api.ProductError;
+import com.yuanyuan.product.api.ProductStatus;
+import com.yuanyuan.product.api.ProductSubmissionApi;
+import com.yuanyuan.product.api.SubmissionStatus;
+import com.yuanyuan.product.api.SubmissionType;
+import com.yuanyuan.product.application.ProductSupport;
+import com.yuanyuan.product.application.offer.OfferShelfService;
+import com.yuanyuan.product.domain.catalog.Gtins;
+import com.yuanyuan.product.domain.catalog.ProductMatching;
+import com.yuanyuan.product.infrastructure.catalog.ProductAttributeValueMapper;
+import com.yuanyuan.product.infrastructure.catalog.ProductAttributeValueRow;
+import com.yuanyuan.product.infrastructure.catalog.ProductMapper;
+import com.yuanyuan.product.infrastructure.catalog.ProductRow;
+import com.yuanyuan.product.infrastructure.catalog.ProductSubmissionMapper;
+import com.yuanyuan.product.infrastructure.catalog.ProductSubmissionRow;
+import com.yuanyuan.product.infrastructure.offer.OfferMapper;
+import com.yuanyuan.product.infrastructure.offer.OfferRow;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
+
+/** 先匹配后建品：匹配、新产品提交与修改建议、运营审核（通过时同一事务建品并回填关联 offer）。 */
+@Service
+public class SubmissionService implements ProductSubmissionApi {
+
+    private static final int MAX_MATCHES = 20;
+    private static final Set<String> EDITABLE = Set.of(
+            "title", "modelNumber", "mainImage", "bulletPoints", "inTheBox", "detailHtml", "weightLb", "taxCode");
+    private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
+    private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
+
+    private final ProductSubmissionMapper submissions;
+    private final ProductMapper products;
+    private final ProductAttributeValueMapper attrValues;
+    private final OfferMapper offers;
+    private final ProductLibraryService library;
+    private final CategoryService catalog;
+    private final OfferShelfService shelf;
+    private final ProductSupport support;
+
+    SubmissionService(
+            ProductSubmissionMapper submissions,
+            ProductMapper products,
+            ProductAttributeValueMapper attrValues,
+            OfferMapper offers,
+            ProductLibraryService library,
+            CategoryService catalog,
+            OfferShelfService shelf,
+            ProductSupport support) {
+        this.submissions = submissions;
+        this.products = products;
+        this.attrValues = attrValues;
+        this.offers = offers;
+        this.library = library;
+        this.catalog = catalog;
+        this.shelf = shelf;
+        this.support = support;
+    }
+
+    // ---------- 匹配 ----------
+
+    @Override
+    public List<ProductMatchView> matchProducts(long sellerId, ProductMatchQuery q) {
+        Map<Long, ProductMatchView> out = new LinkedHashMap<>();
+        Map<Long, BigDecimal> scores = new HashMap<>();
+        Map<Long, String> by = new HashMap<>();
+        Map<Long, ProductRow> rows = new HashMap<>();
+        if (!ProductSupport.blank(q.gtin())) {
+            String gtin = Gtins.normalize(q.gtin());
+            ProductRow p = products.selectOne(new QueryWrapper<ProductRow>().eq("gtin", gtin));
+            if (p != null) {
+                rows.put(p.id, p);
+                scores.put(p.id, BigDecimal.ONE.setScale(2));
+                by.put(p.id, ProductMatching.BY_GTIN);
+            }
+        }
+        if (rows.isEmpty() && q.brandId() != null && !ProductSupport.blank(q.modelNumber())) {
+            String model = ProductMatching.normalizeModel(q.modelNumber());
+            List<ProductRow> candidates = products.selectList(new QueryWrapper<ProductRow>()
+                    .eq("brand_id", q.brandId())
+                    .isNotNull("model_number")
+                    .eq(q.categoryId() != null, "category_id", q.categoryId())
+                    .last("LIMIT 500"));
+            Map<Long, String> wanted = normalizedAttrs(q.keyAttrs());
+            for (ProductRow p : candidates) {
+                if (ProductMatching.normalizeModel(p.modelNumber).equals(model)) {
+                    rows.put(p.id, p);
+                    scores.put(p.id, ProductMatching.modelScore(wanted, actualAttrs(p.id)));
+                    by.put(p.id, ProductMatching.BY_MODEL);
+                }
+            }
+        }
+        if (rows.isEmpty()) {
+            String text = ProductSupport.blank(q.keyword()) ? q.modelNumber() : q.keyword();
+            if (!ProductSupport.blank(text)) {
+                String longest = java.util.Arrays.stream(text.split("[^A-Za-z0-9]+"))
+                        .max(Comparator.comparingInt(String::length))
+                        .orElse(text);
+                List<ProductRow> candidates = products.selectList(new QueryWrapper<ProductRow>()
+                        .eq(q.categoryId() != null, "category_id", q.categoryId())
+                        .eq(q.brandId() != null, "brand_id", q.brandId())
+                        .and(w -> w.like("title", longest).or().like("model_number", longest))
+                        .last("LIMIT 200"));
+                for (ProductRow p : candidates) {
+                    BigDecimal s = ProductMatching.fuzzyScore(
+                            text, p.title + " " + (p.modelNumber == null ? "" : p.modelNumber));
+                    if (s.signum() > 0) {
+                        rows.put(p.id, p);
+                        scores.put(p.id, s);
+                        by.put(p.id, ProductMatching.BY_FUZZY);
+                    }
+                }
+            }
+        }
+        rows.values().removeIf(p -> ProductStatus.BLOCKED.name().equals(p.status));
+        Set<Long> mine = rows.isEmpty()
+                ? Set.of()
+                : offers
+                        .selectList(new QueryWrapper<OfferRow>()
+                                .select("product_id")
+                                .eq("seller_id", sellerId)
+                                .in("product_id", rows.keySet()))
+                        .stream()
+                        .map(o -> o.productId)
+                        .collect(Collectors.toSet());
+        rows.values().stream()
+                .sorted(Comparator.comparing((ProductRow p) -> scores.get(p.id))
+                        .reversed()
+                        .thenComparing(p -> p.id))
+                .limit(MAX_MATCHES)
+                .forEach(p -> out.put(
+                        p.id,
+                        new ProductMatchView(
+                                p.id,
+                                p.familyId,
+                                p.title,
+                                p.gtin,
+                                p.mainImage,
+                                support.readList(p.variantAttrs, ProductLibraryService.VARIANTS),
+                                scores.get(p.id),
+                                by.get(p.id),
+                                mine.contains(p.id),
+                                ProductStatus.valueOf(p.status))));
+        return List.copyOf(out.values());
+    }
+
+    private static Map<Long, String> normalizedAttrs(List<AttrValue> attrs) {
+        Map<Long, String> out = new HashMap<>();
+        if (attrs != null) {
+            for (AttrValue a : attrs) {
+                String v = a.valueIds() != null && !a.valueIds().isEmpty()
+                        ? String.valueOf(a.valueIds().getFirst())
+                        : a.number() != null ? a.number().stripTrailingZeros().toPlainString() : a.text();
+                if (v != null) {
+                    out.put(a.attrId(), v.trim().toUpperCase(Locale.ROOT));
+                }
+            }
+        }
+        return out;
+    }
+
+    private Map<Long, String> actualAttrs(long productId) {
+        Map<Long, String> out = new HashMap<>();
+        for (ProductAttributeValueRow r :
+                attrValues.selectList(new QueryWrapper<ProductAttributeValueRow>().eq("product_id", productId))) {
+            String v = r.valueId != null
+                    ? String.valueOf(r.valueId)
+                    : r.numValue != null ? r.numValue.stripTrailingZeros().toPlainString() : r.textValue;
+            if (v != null) {
+                out.putIfAbsent(r.attributeId, v.trim().toUpperCase(Locale.ROOT));
+            }
+        }
+        return out;
+    }
+
+    // ---------- 提交 ----------
+
+    @Override
+    @Transactional
+    public long submitNewProduct(long sellerId, SubmitProductCommand cmd) {
+        return support.idempotent(cmd.requestId(), "SUBMIT_PRODUCT", () -> {
+            catalog.listableLeaf(cmd.categoryId());
+            ProductSupport.require(!ProductSupport.blank(cmd.familyName()), "Family name is required.");
+            ProductSupport.require(
+                    cmd.variants() != null && !cmd.variants().isEmpty(), "At least one variant is required.");
+            if (cmd.brandId() != null) {
+                catalog.brand(cmd.brandId());
+            }
+            for (SaveProductCommand v : cmd.variants()) {
+                ProductSupport.require(
+                        !ProductSupport.blank(v.title()) && v.type() != null, "Each variant needs a title and type.");
+                String gtin = Gtins.normalize(v.gtin());
+                if (gtin != null && products.selectCount(new QueryWrapper<ProductRow>().eq("gtin", gtin)) > 0) {
+                    // GTIN 命中产品库应直接建 offer，而不是提交新产品
+                    throw new BizException(ProductError.PRODUCT_GTIN_TAKEN);
+                }
+            }
+            return insert(
+                    sellerId,
+                    SubmissionType.NEW_PRODUCT,
+                    null,
+                    support.write(cmd),
+                    cmd.evidenceUrls(),
+                    cmd.listingTaskId());
+        });
+    }
+
+    @Override
+    @Transactional
+    public long suggestEdit(long sellerId, SuggestEditCommand cmd) {
+        return support.idempotent(cmd.requestId(), "SUGGEST_EDIT", () -> {
+            library.product(cmd.productId());
+            ProductSupport.require(
+                    cmd.fields() != null
+                            && !cmd.fields().isEmpty()
+                            && EDITABLE.containsAll(cmd.fields().keySet()),
+                    "Only title, modelNumber, mainImage, bulletPoints, inTheBox, detailHtml, weightLb and taxCode can be suggested.");
+            return insert(
+                    sellerId,
+                    SubmissionType.EDIT_SUGGESTION,
+                    cmd.productId(),
+                    support.write(cmd.fields()),
+                    cmd.evidenceUrls(),
+                    null);
+        });
+    }
+
+    private long insert(
+            long sellerId,
+            SubmissionType type,
+            Long target,
+            String payload,
+            List<String> evidence,
+            Long listingTaskId) {
+        LocalDateTime now = support.now();
+        ProductSubmissionRow s = new ProductSubmissionRow();
+        s.id = support.nextId();
+        s.sellerId = sellerId;
+        s.submissionType = type.name();
+        s.targetProductId = target;
+        s.payload = payload;
+        s.evidence = support.write(evidence);
+        s.listingTaskId = listingTaskId;
+        s.status = SubmissionStatus.PENDING.name();
+        s.version = 0;
+        s.createdAt = now;
+        s.updatedAt = now;
+        submissions.insert(s);
+        return s.id;
+    }
+
+    @Override
+    @Transactional
+    public void withdraw(long sellerId, long submissionId) {
+        ProductSubmissionRow s = submission(submissionId);
+        if (s.sellerId != sellerId) {
+            throw new BizException(ProductError.PRODUCT_SUBMISSION_NOT_FOUND);
+        }
+        transition(s, SubmissionStatus.WITHDRAWN, null, null, null);
+    }
+
+    @Override
+    public PageResult<SubmissionView> mySubmissions(long sellerId, SubmissionStatus status, PageQuery page) {
+        return list(new SubmissionQuery(status, null, sellerId), page);
+    }
+
+    public PageResult<SubmissionView> list(SubmissionQuery q, PageQuery page) {
+        QueryWrapper<ProductSubmissionRow> w = new QueryWrapper<ProductSubmissionRow>()
+                .eq(
+                        q.status() != null,
+                        "status",
+                        q.status() == null ? null : q.status().name())
+                .eq(
+                        q.type() != null,
+                        "submission_type",
+                        q.type() == null ? null : q.type().name())
+                .eq(q.sellerId() != null, "seller_id", q.sellerId());
+        long total = submissions.selectCount(w);
+        List<ProductSubmissionRow> rows =
+                submissions.selectList(w.orderByAsc("created_at").last(ProductLibraryService.limit(page)));
+        return PageResult.of(rows.stream().map(this::view).toList(), total, page);
+    }
+
+    public SubmissionView get(long submissionId) {
+        return view(submission(submissionId));
+    }
+
+    private SubmissionView view(ProductSubmissionRow s) {
+        List<Long> offerIds =
+                offers.selectList(new QueryWrapper<OfferRow>().select("id").eq("submission_id", s.id)).stream()
+                        .map(o -> o.id)
+                        .toList();
+        return new SubmissionView(
+                s.id,
+                s.sellerId,
+                SubmissionType.valueOf(s.submissionType),
+                s.targetProductId,
+                s.payload,
+                support.readList(s.evidence, STRINGS),
+                SubmissionStatus.valueOf(s.status),
+                s.reviewNote,
+                s.resultProductId,
+                s.listingTaskId,
+                offerIds,
+                ProductSupport.instant(s.createdAt),
+                ProductSupport.instant(s.updatedAt));
+    }
+
+    // ---------- 审核 ----------
+
+    @Transactional
+    public ReviewResult review(ReviewSubmissionCommand cmd) {
+        ProductSubmissionRow s = submission(cmd.submissionId());
+        if (!SubmissionStatus.PENDING.name().equals(s.status)) {
+            throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE);
+        }
+        if (!cmd.approve()) {
+            ProductSupport.require(!ProductSupport.blank(cmd.note()), "A rejection note is required.");
+            transition(s, SubmissionStatus.REJECTED, cmd.note(), cmd.reviewerId(), null);
+            support.submissionReviewed(s.id, s.sellerId, false, null, s.listingTaskId);
+            return new ReviewResult(s.id, SubmissionStatus.REJECTED, null, List.of());
+        }
+        ProductRow result;
+        if (SubmissionType.EDIT_SUGGESTION.name().equals(s.submissionType)) {
+            result = library.applyEdit(s.targetProductId, support.read(s.payload, MAP), cmd.reviewerId());
+        } else if (cmd.mergeIntoProductId() != null) {
+            // 重复产品合并：提交的产品已在库中，直接绑定到已有产品
+            result = library.product(cmd.mergeIntoProductId());
+            if (!ProductStatus.ACTIVE.name().equals(result.status)) {
+                throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "Merge target must be an active product.");
+            }
+        } else {
+            result = createFromSubmission(s, cmd.reviewerId());
+        }
+        transition(s, SubmissionStatus.APPROVED, cmd.note(), cmd.reviewerId(), result.id);
+        List<Long> bound = List.of();
+        if (SubmissionType.NEW_PRODUCT.name().equals(s.submissionType)) {
+            List<Long> pending = offers
+                    .selectList(new QueryWrapper<OfferRow>()
+                            .select("id")
+                            .eq("submission_id", s.id)
+                            .isNull("product_id")
+                            .orderByAsc("id"))
+                    .stream()
+                    .map(o -> o.id)
+                    .toList();
+            bound = shelf.bindApprovedProduct(pending, result.id, result.familyId);
+        }
+        support.submissionReviewed(s.id, s.sellerId, true, result.id, s.listingTaskId);
+        return new ReviewResult(s.id, SubmissionStatus.APPROVED, result.id, bound);
+    }
+
+    /** 建款与全部变体（来源 SELLER），返回第一个变体：表单发品一次提交一个在售变体，关联 offer 绑定到它。 */
+    private ProductRow createFromSubmission(ProductSubmissionRow s, long reviewerId) {
+        SubmitProductCommand cmd = support.read(s.payload, SubmitProductCommand.class);
+        long familyId = library.saveFamily(new SaveFamilyCommand(
+                null,
+                null,
+                cmd.categoryId(),
+                cmd.brandId(),
+                cmd.familyName(),
+                null,
+                cmd.variantAttrIds(),
+                null,
+                reviewerId));
+        List<ProductRow> created = new ArrayList<>();
+        for (SaveProductCommand v : cmd.variants()) {
+            SaveProductCommand c = new SaveProductCommand(
+                    null,
+                    null,
+                    null,
+                    familyId,
+                    v.type(),
+                    v.gtin(),
+                    v.brandId() != null ? v.brandId() : cmd.brandId(),
+                    v.modelNumber(),
+                    v.title(),
+                    v.variantAttrs(),
+                    v.attrs(),
+                    v.mainImage(),
+                    v.media(),
+                    v.detailHtml(),
+                    v.taxCode(),
+                    v.weightLb(),
+                    v.serviceSpec(),
+                    v.compliance(),
+                    v.shipRestriction(),
+                    DataSource.SELLER,
+                    v.bulletPoints(),
+                    v.inTheBox(),
+                    v.netContent(),
+                    reviewerId);
+            created.add(library.doSave(c, familyId));
+        }
+        return created.getFirst();
+    }
+
+    private void transition(
+            ProductSubmissionRow s, SubmissionStatus to, String note, Long reviewerId, Long resultProductId) {
+        if (!SubmissionStatus.PENDING.name().equals(s.status)) {
+            throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE);
+        }
+        int n = submissions.update(
+                null,
+                new UpdateWrapper<ProductSubmissionRow>()
+                        .eq("id", s.id)
+                        .eq("version", s.version)
+                        .set("status", to.name())
+                        .set("review_note", note)
+                        .set("reviewer_id", reviewerId)
+                        .set("result_product_id", resultProductId)
+                        .set("version", s.version + 1)
+                        .set("updated_at", support.now()));
+        if (n == 0) {
+            throw new BizException(ProductError.PRODUCT_VERSION_CONFLICT);
+        }
+        s.status = to.name();
+        s.version = s.version + 1;
+    }
+
+    private ProductSubmissionRow submission(long id) {
+        ProductSubmissionRow s = submissions.selectById(id);
+        if (s == null) {
+            throw new BizException(ProductError.PRODUCT_SUBMISSION_NOT_FOUND);
+        }
+        return s;
+    }
+}

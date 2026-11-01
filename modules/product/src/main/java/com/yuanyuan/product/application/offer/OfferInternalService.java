@@ -1,0 +1,257 @@
+package com.yuanyuan.product.application.offer;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.CursorPage;
+import com.yuanyuan.product.api.BillingMode;
+import com.yuanyuan.product.api.Compliance;
+import com.yuanyuan.product.api.ItemCondition;
+import com.yuanyuan.product.api.OfferInternalApi;
+import com.yuanyuan.product.api.OfferStatus;
+import com.yuanyuan.product.api.ProductError;
+import com.yuanyuan.product.api.ProductStatus;
+import com.yuanyuan.product.api.ProductType;
+import com.yuanyuan.product.api.ReturnPolicy;
+import com.yuanyuan.product.api.SaleMode;
+import com.yuanyuan.product.api.ServiceSpec;
+import com.yuanyuan.product.api.ShipRestriction;
+import com.yuanyuan.product.api.VariantAttr;
+import com.yuanyuan.product.api.WarrantyView;
+import com.yuanyuan.product.application.ProductSupport;
+import com.yuanyuan.product.application.catalog.CategoryService;
+import com.yuanyuan.product.application.catalog.ProductLibraryService;
+import com.yuanyuan.product.infrastructure.catalog.CategoryMapper;
+import com.yuanyuan.product.infrastructure.catalog.CategoryRow;
+import com.yuanyuan.product.infrastructure.catalog.ProductFamilyRow;
+import com.yuanyuan.product.infrastructure.catalog.ProductMapper;
+import com.yuanyuan.product.infrastructure.catalog.ProductRow;
+import com.yuanyuan.product.infrastructure.offer.OfferMapper;
+import com.yuanyuan.product.infrastructure.offer.OfferRow;
+import com.yuanyuan.product.infrastructure.offer.WarrantyTermsMapper;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
+
+/** 内部调用：下单快照（交易、售后、履约、营销）与搜索索引回查。 */
+@Service
+public class OfferInternalService implements OfferInternalApi {
+
+    private static final int MAX_BATCH = 200;
+    private static final TypeReference<List<VariantAttr>> VARIANTS = new TypeReference<>() {};
+    private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
+    private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
+
+    private final OfferMapper offers;
+    private final ProductMapper products;
+    private final CategoryMapper categories;
+    private final WarrantyTermsMapper warranties;
+    private final ProductLibraryService library;
+    private final CategoryService catalog;
+    private final ProductSupport support;
+
+    OfferInternalService(
+            OfferMapper offers,
+            ProductMapper products,
+            CategoryMapper categories,
+            WarrantyTermsMapper warranties,
+            ProductLibraryService library,
+            CategoryService catalog,
+            ProductSupport support) {
+        this.offers = offers;
+        this.products = products;
+        this.categories = categories;
+        this.warranties = warranties;
+        this.library = library;
+        this.catalog = catalog;
+        this.support = support;
+    }
+
+    @Override
+    public List<OfferSnapshotView> batchGetOfferSnapshot(List<Long> offerIds) {
+        if (offerIds == null || offerIds.isEmpty()) {
+            return List.of();
+        }
+        if (offerIds.size() > MAX_BATCH) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At most 200 offers per call.");
+        }
+        Map<Long, OfferRow> byId =
+                offers.selectByIds(offerIds).stream().collect(Collectors.toMap(o -> o.id, Function.identity()));
+        List<OfferRow> ordered = offerIds.stream()
+                .distinct()
+                .map(byId::get)
+                .filter(o -> o != null && o.productId != null)
+                .toList();
+        return snapshots(ordered);
+    }
+
+    @Override
+    public List<OfferSnapshotView> listOnShelfOffersByProduct(long productId) {
+        return snapshots(onShelf(productId));
+    }
+
+    List<OfferRow> onShelf(long productId) {
+        return offers.selectList(new QueryWrapper<OfferRow>()
+                .eq("product_id", productId)
+                .eq("status", OfferStatus.ON_SHELF.name())
+                .orderByAsc("id"));
+    }
+
+    /** 批量组装快照：产品、类目（税码与配送限制的默认值）、保修条款一次取齐。 */
+    public List<OfferSnapshotView> snapshots(List<OfferRow> rows) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, ProductRow> ps =
+                products
+                        .selectByIds(
+                                rows.stream().map(o -> o.productId).distinct().toList())
+                        .stream()
+                        .collect(Collectors.toMap(p -> p.id, Function.identity()));
+        Map<Long, CategoryRow> cs =
+                categories
+                        .selectByIds(ps.values().stream()
+                                .map(p -> p.categoryId)
+                                .distinct()
+                                .toList())
+                        .stream()
+                        .collect(Collectors.toMap(c -> c.id, Function.identity()));
+        List<Long> warrantyIds = rows.stream()
+                .map(o -> o.warrantyTermsId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, WarrantyView> ws = warrantyIds.isEmpty()
+                ? Map.of()
+                : warranties.selectByIds(warrantyIds).stream()
+                        .collect(Collectors.toMap(w -> w.id, OfferService::warrantyView));
+        return rows.stream()
+                .filter(o -> ps.containsKey(o.productId))
+                .map(o -> snapshot(
+                        o,
+                        ps.get(o.productId),
+                        cs.get(ps.get(o.productId).categoryId),
+                        o.warrantyTermsId == null ? null : ws.get(o.warrantyTermsId)))
+                .toList();
+    }
+
+    private OfferSnapshotView snapshot(OfferRow o, ProductRow p, CategoryRow c, WarrantyView warranty) {
+        SaleMode saleMode = SaleMode.valueOf(o.saleMode);
+        ShipRestriction ship = support.read(p.shipRestriction, ShipRestriction.class);
+        if (ship == null && c != null) {
+            ship = support.read(c.shipRestriction, ShipRestriction.class);
+        }
+        List<String> deliveryModes = o.deliveryModes == null ? List.of() : support.readList(o.deliveryModes, STRINGS);
+        if (deliveryModes.isEmpty() && "PHYSICAL".equals(o.fulfillmentType)) {
+            // 为空按商家默认：自营为平台配送
+            deliveryModes = List.of("PLATFORM");
+        }
+        return new OfferSnapshotView(
+                o.id,
+                p.id,
+                p.familyId,
+                p.categoryId,
+                o.sellerId,
+                o.shopId,
+                o.sellerSku,
+                p.title,
+                o.titleSuffix,
+                p.mainImage,
+                support.readList(p.variantAttrs, VARIANTS),
+                ProductType.valueOf(p.productType),
+                p.gtin,
+                ItemCondition.valueOf(o.itemCondition),
+                saleMode,
+                saleMode == SaleMode.SUBSCRIPTION ? BillingMode.RECURRING : BillingMode.ONE_TIME,
+                o.fulfillmentType,
+                support.read(o.fulfillmentConfig, MAP),
+                deliveryModes,
+                p.taxCode != null ? p.taxCode : c == null ? null : c.taxCode,
+                o.freightTemplateId,
+                p.weightLb,
+                o.handlingDays,
+                support.read(o.returnPolicy, ReturnPolicy.class),
+                warranty,
+                Boolean.TRUE.equals(o.giftOnly),
+                support.read(p.serviceSpec, ServiceSpec.class),
+                List.of(),
+                support.read(p.compliance, Compliance.class),
+                ship,
+                Map.of(),
+                List.of(),
+                o.capFlags == null ? 0 : o.capFlags,
+                Map.of(),
+                OfferStatus.valueOf(o.status),
+                ProductStatus.valueOf(p.status),
+                o.version,
+                p.version);
+    }
+
+    @Override
+    public ProductIndexView getProductForIndex(long productId) {
+        ProductRow p = products.selectById(productId);
+        if (p == null) {
+            throw new BizException(ProductError.PRODUCT_NOT_FOUND);
+        }
+        ProductFamilyRow f = library.family(p.familyId);
+        CategoryRow leaf = catalog.category(p.categoryId);
+        List<CategoryRow> path = catalog.pathOf(leaf);
+        String brandName = p.brandId == null
+                ? null
+                : catalog.brandNames(List.of(p.brandId)).get(p.brandId);
+        return new ProductIndexView(
+                p.id,
+                f.id,
+                f.name,
+                f.slug,
+                p.categoryId,
+                path.stream().map(c -> c.id).toList(),
+                path.stream().map(c -> c.name).toList(),
+                catalog.frontendCategoriesOf(p.categoryId),
+                p.brandId,
+                brandName,
+                ProductType.valueOf(p.productType),
+                p.title,
+                p.gtin,
+                p.modelNumber,
+                p.mainImage,
+                p.slug,
+                productUrl(f, p.id),
+                support.readList(p.variantAttrs, VARIANTS),
+                library.attrDisplays(p),
+                support.readList(p.bulletPoints, STRINGS),
+                ProductStatus.valueOf(p.status),
+                p.version,
+                ProductSupport.instant(p.createdAt),
+                ProductSupport.instant(p.updatedAt),
+                listOnShelfOffersByProduct(p.id));
+    }
+
+    public static String canonicalUrl(ProductFamilyRow f) {
+        return "/p/" + f.slug + "-" + f.id;
+    }
+
+    public static String productUrl(ProductFamilyRow f, long productId) {
+        return canonicalUrl(f) + "?v=" + productId;
+    }
+
+    @Override
+    public CursorPage<Long> listIndexableProductIds(Long afterId, int size) {
+        int n = Math.max(1, Math.min(size, 1000));
+        List<Long> ids = products
+                .selectList(new QueryWrapper<ProductRow>()
+                        .select("id")
+                        .eq("status", ProductStatus.ACTIVE.name())
+                        .gt(afterId != null, "id", afterId)
+                        .orderByAsc("id")
+                        .last("LIMIT " + n))
+                .stream()
+                .map(p -> p.id)
+                .toList();
+        return new CursorPage<>(ids, ids.size() < n ? null : String.valueOf(ids.getLast()));
+    }
+}

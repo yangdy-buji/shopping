@@ -34,3 +34,22 @@ notification:
   - notification_template
   - notification_send_log
   - suppression_list
+product:
+  - category
+  - attribute
+  - attribute_value
+  - category_attribute
+  - brand
+  - frontend_category
+  - frontend_category_rel
+  - product_family
+  - product
+  - product_attribute_value
+  - product_media
+  - product_detail
+  - product_version
+  - product_submission
+  - warranty_terms
+  - offer
+  - brand_authorization
+  - product_request_log
