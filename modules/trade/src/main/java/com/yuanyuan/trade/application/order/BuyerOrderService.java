@@ -1,0 +1,149 @@
+package com.yuanyuan.trade.application.order;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.paytoken.PayableToken;
+import com.yuanyuan.trade.api.BuyerOrderApi;
+import com.yuanyuan.trade.api.BuyerOrderTab;
+import com.yuanyuan.trade.api.CloseReason;
+import com.yuanyuan.trade.api.OperatorType;
+import com.yuanyuan.trade.api.OrderActionCodes;
+import com.yuanyuan.trade.api.OrderActionPolicy;
+import com.yuanyuan.trade.api.OrderDetailView;
+import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.api.TradeError;
+import com.yuanyuan.trade.api.Viewer;
+import com.yuanyuan.trade.application.checkout.CheckoutApplicationService;
+import com.yuanyuan.trade.domain.BuiltinFlow;
+import com.yuanyuan.trade.domain.DefaultOrderActionPolicy;
+import com.yuanyuan.trade.infrastructure.OrderItemRow;
+import com.yuanyuan.trade.infrastructure.ParentOrderRow;
+import com.yuanyuan.trade.infrastructure.TradeOrderMapper;
+import com.yuanyuan.trade.infrastructure.TradeOrderRow;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+
+/**
+ * 买家订单（交易“服务接口”BuyerOrderApi）：子单卡片列表、详情（含可执行操作）、待支付取消（先 tryClose，按父单关闭全部子单）、
+ * 去支付前校验（签发 PayableToken，不延长 pay_deadline）。订单不属于该用户时 TRADE_ORDER_NOT_FOUND。取消前用 OrderActionPolicy.check 校验（展示与执行同一判定）。
+ */
+@Service
+class BuyerOrderService implements BuyerOrderApi {
+
+    private final TradeOrderMapper orderMapper;
+    private final OrderLines orders;
+    private final OrderViews views;
+    private final OrderActionPolicy policy;
+    private final OrderCloseService closer;
+    private final CheckoutApplicationService checkout;
+    private final Clock clock;
+
+    BuyerOrderService(
+            TradeOrderMapper orderMapper,
+            OrderLines orders,
+            OrderViews views,
+            OrderActionPolicy policy,
+            OrderCloseService closer,
+            CheckoutApplicationService checkout,
+            Clock clock) {
+        this.orderMapper = orderMapper;
+        this.orders = orders;
+        this.views = views;
+        this.policy = policy;
+        this.closer = closer;
+        this.checkout = checkout;
+        this.clock = clock;
+    }
+
+    @Override
+    public PageResult<OrderCardView> list(long userId, BuyerOrderTab tab, PageQuery page) {
+        QueryWrapper<TradeOrderRow> q = new QueryWrapper<TradeOrderRow>().eq("user_id", userId);
+        BuyerOrderTab t = tab == null ? BuyerOrderTab.ALL : tab;
+        switch (t) {
+            case WAIT_PAY -> q.eq("status", OrderStatus.WAIT_PAY.name());
+            case WAIT_SHIP -> q.eq("status", OrderStatus.WAIT_SHIP.name());
+            case SHIPPED -> q.eq("status", OrderStatus.SHIPPED.name());
+            case COMPLETED -> q.eq("status", OrderStatus.COMPLETED.name());
+            case AFTERSALE -> q.and(w -> w.ne("aftersale_status", "NONE").or().ne("refund_status", "NONE"));
+            case ALL -> {}
+        }
+        long total = orderMapper.selectCount(q);
+        q.orderByDesc("created_at").orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset());
+        List<TradeOrderRow> rows = orderMapper.selectList(q);
+        Map<String, List<OrderItemRow>> items = orders.itemsOf(rows.stream().map(o -> o.orderNo).toList()).stream()
+                .collect(Collectors.groupingBy(i -> i.orderNo));
+        Map<String, ParentOrderRow> parents = new HashMap<>();
+        List<OrderCardView> cards = rows.stream().map(o -> {
+            ParentOrderRow parent = parents.computeIfAbsent(o.parentOrderNo, orders::parent);
+            OrderStatus status = OrderStatus.valueOf(o.status);
+            return new OrderCardView(
+                    o.orderNo,
+                    o.parentOrderNo,
+                    status,
+                    BuiltinFlow.buyerStatusText(status),
+                    views.lines(items.getOrDefault(o.orderNo, List.of())),
+                    Money.usd(o.payAmount),
+                    views.actions(o, parent, Viewer.BUYER),
+                    o.createdAt.toInstant(ZoneOffset.UTC));
+        }).toList();
+        return PageResult.of(cards, total, page);
+    }
+
+    @Override
+    public OrderDetailView detail(long userId, String orderNo) {
+        TradeOrderRow o = owned(userId, orderNo);
+        return views.detail(o, orders.parent(o.parentOrderNo), Viewer.BUYER);
+    }
+
+    @Override
+    public void cancel(long userId, String orderNo, String reason) {
+        TradeOrderRow o = owned(userId, orderNo);
+        if (OrderStatus.CLOSED.name().equals(o.status)) {
+            return; // 幂等：已关闭直接返回
+        }
+        ParentOrderRow p = orders.parent(o.parentOrderNo);
+        policy.check(
+                OrderActionCodes.CANCEL,
+                DefaultOrderActionPolicy.context(o.fulfillmentType, OrderStatus.valueOf(o.status), p.payDeadline.toInstant(ZoneOffset.UTC)),
+                Viewer.BUYER,
+                clock.instant());
+        closer.close(o.parentOrderNo, CloseReason.BUYER_CANCEL, OperatorType.BUYER, userId);
+    }
+
+    @Override
+    public PayableView checkPayable(long userId, String parentOrderNo) {
+        ParentOrderRow p = orders.parent(parentOrderNo);
+        if (p == null || p.userId != userId) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
+        Money amount = Money.usd(p.totalPayAmount);
+        Instant deadline = p.payDeadline.toInstant(ZoneOffset.UTC);
+        String reason = null;
+        if ("PAID".equals(p.payStatus)) {
+            reason = "PAID";
+        } else if ("CLOSED".equals(p.payStatus)) {
+            reason = "CLOSED";
+        } else if (!clock.instant().isBefore(deadline)) {
+            reason = "DEADLINE_PASSED";
+        }
+        PayableToken token = reason == null ? checkout.issue(parentOrderNo, userId, amount, deadline) : null;
+        return new PayableView(parentOrderNo, userId, amount, deadline, reason == null, reason, p.bizType, token);
+    }
+
+    private TradeOrderRow owned(long userId, String orderNo) {
+        TradeOrderRow o = orders.order(orderNo);
+        if (o == null || o.userId != userId) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
+        return o;
+    }
+}
