@@ -1,0 +1,50 @@
+package com.yuanyuan.trade.api;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 唯一的可执行操作判定（专题“交易状态机与钱货一致性”§4、§5；交易流程定制）：展示（{@link OrderActionCalculator}）与执行共用，
+ * 领域命令执行前再调 {@link #check}，接口层不另写一套。
+ */
+public interface OrderActionPolicy {
+
+    /** @param actionCode 见 {@link OrderActionCodes} */
+    ActionView evaluate(String actionCode, OrderActionContext ctx, Viewer viewer, Instant now);
+
+    /** 不允许时抛 TRADE_ACTION_NOT_ALLOWED，原因同 evaluate。 */
+    void check(String actionCode, OrderActionContext ctx, Viewer viewer, Instant now);
+
+    /**
+     * 判定所需的订单事实。迭代 2 交易流程定制未启用：flowCode 固定内置实物流程，stageActions 为该流程当前阶段的默认白名单。
+     *
+     * @param stageActions 当前阶段配置的可执行动作（按查看方），计算以它为白名单再叠加订单事实
+     * @param packageOutbound 任一发货单已出库（迭代 3 起有值）
+     * @param autoCompleteAt 自动完成时间（迭代 3 起有值）
+     * @param services 服务行（服务类商品随迭代 6），一期为空
+     */
+    record OrderActionContext(
+            OrderStatus status,
+            String flowCode,
+            String stage,
+            Map<Viewer, Set<String>> stageActions,
+            String fulfillmentType,
+            int addressChangeCount,
+            int addressVersion,
+            boolean disputeHold,
+            boolean packageOutbound,
+            Instant payDeadline,
+            Instant autoCompleteAt,
+            boolean autoCompleteHeld,
+            Instant aftersaleDeadline,
+            boolean hasOpenAftersale,
+            boolean hasReceipt,
+            List<ServiceActionHint> services) {}
+
+    /**
+     * @param workOrderStatus 履约 WorkOrderStatus：PENDING_SCHEDULE / SCHEDULED / DISPATCHED / IN_PROGRESS / COMPLETED / FAILED / CANCELLED
+     */
+    record ServiceActionHint(long itemId, String workOrderStatus, boolean deliveryInstall, boolean goodsDelivered) {}
+}

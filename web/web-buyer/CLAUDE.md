@@ -21,6 +21,7 @@
 - 详情与路由判定都是 `Cache-Control: no-cache`，不做任何结果缓存：运营改价、上下架下一次请求即生效（设计变更 #90）
 - 组装在 `product/ProductPageAssembler`；能力位（隐藏价格、不可加购）由商品模块判定后给出，这里不读 cap_flags 位图
 - id 一律以字符串返回（雪花 id 超出 JavaScript 安全整数）
+- 迭代 2 切片 0 契约：`page/PageView`（组件树：Component、ComponentAction、ParamSpec、Hierarchy、PageMessage）与 `page/ComponentProvider`（专题“结算页与购物车组件化协议”§5.2）；切片 4 实现 CheckoutPageAssembler / CartPageAssembler 与 /checkout/sessions、/cart 路由，CartAction / CheckoutAction 的 JSON 多态（判别字段 type = 各子类型 `type()`）在这里映射
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。

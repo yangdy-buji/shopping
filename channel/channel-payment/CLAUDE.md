@@ -11,7 +11,13 @@
 - `com.yuanyuan.channel.payment.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+迭代 2 切片 0 契约（实现随切片 3：Stripe 卡、Apple Pay、Google Pay，开发期 stripe-mock）。设计：08-支付“渠道扩展：Provider SPI”“领域模型与 Provider SPI”“Stripe 对接映射”；专题 01-系统交互 §2；`docs/design-changes/iteration-2.md` #18、#19。
+- `ChannelPaymentApi`（只被 payment 调用）：`createPayment`（幂等键 txnNo，transfer_group = 父单号，显式 payment_method_types）、`inspectPaymentMethod`（取卡指纹等，不扣款）、`confirmPayment`（ConfirmationToken 服务端确认）、`queryPayment`、`cancelPayment`、`refund`（幂等键 attemptNo）、`queryRefund`、`listEvents`（补拉，只返回不发布）
+- `PaymentWebhookApi.receive(provider, headers, body)`（只被 web-hook 调用）：验签 → 写 payment_webhook_inbox（去重）→ 同事务发布 `ChannelPaymentEvent` → 返回 `WebhookAck`
+- 枚举：`PaymentMethodType`、`ChannelStatus`、`FailReason`、`RefundChannelStatus`、`StandardEventType`、`SetupFutureUsage`、`CaptureMode`（payment.api 另有自己的同名枚举，payment 映射，调用方不接触渠道类型）
+- `ChannelPaymentError`（CHANNEL_PAYMENT_*）
+- 事件：`com.yuanyuan.events.channel.payment.ChannelPaymentEvent`（payment 唯一消费方；不带原始负载）
+- 后续：拒付查询、对账文件、代扣、Connect 转账
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）。监听其他模块的事件只依赖 shop-events，不算模块依赖。

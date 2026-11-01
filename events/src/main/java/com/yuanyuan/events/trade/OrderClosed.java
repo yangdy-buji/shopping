@@ -1,0 +1,25 @@
+package com.yuanyuan.events.trade;
+
+import com.yuanyuan.common.DomainEvent;
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * 子单关闭（trade-events，每个子单一条）。订阅：promotion（释放券、名额、预算）、payment（兜底关闭支付单）、fulfillment（已付关闭时拦截未出库，迭代 3）、
+ * user（风控关单次数计数）、notification（ORDER_CLOSED 站内信）。bizNo = orderNo。
+ * 库存释放不经事件：关单在同一事务内同步调用 StockApi.unlock。
+ *
+ * @param reason CloseReason 名称（BUYER_CANCEL / PAY_TIMEOUT / OPS_CLOSE / ...）
+ * @param lines 订单行（事件目录要求，设计 record 缺，变更 #27）
+ */
+public record OrderClosed(
+        String eventId,
+        String bizNo,
+        Instant occurredAt,
+        String parentOrderNo,
+        long userId,
+        long sellerId,
+        String reason,
+        boolean wasPaid,
+        List<OrderLineBrief> lines)
+        implements DomainEvent {}

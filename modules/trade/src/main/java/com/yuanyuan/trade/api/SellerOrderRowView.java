@@ -1,0 +1,21 @@
+package com.yuanyuan.trade.api;
+
+import com.yuanyuan.common.Money;
+import java.time.Instant;
+
+/**
+ * 管理后台订单列表行（卖家视角与运营视角共用）。
+ *
+ * @param buyerMasked 掩码后的买家标识（如 j***@gmail.com），不返回明文
+ * @param promisedShipBy 承诺发货时间（迭代 3 起有值）
+ */
+public record SellerOrderRowView(
+        String orderNo,
+        String parentOrderNo,
+        OrderStatus status,
+        String buyerMasked,
+        int itemCount,
+        Money payAmount,
+        Instant createdAt,
+        Instant paidAt,
+        Instant promisedShipBy) {}

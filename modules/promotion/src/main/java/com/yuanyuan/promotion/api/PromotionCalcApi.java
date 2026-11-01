@@ -1,0 +1,188 @@
+package com.yuanyuan.promotion.api;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 优惠计算与占用（营销“服务接口（Java）”PromotionCalcApi）：调用方为交易计价流水线（ORDER_PROMOTION 步骤）与提交订单；lock 在交易提交的本地事务内同步调用。
+ * 核销（OrderPaid）与释放（OrderClosed）由事件监听驱动，markUsed / release 供补偿与人工修复。本模块不调用库存：赠品是否有货由交易传入 unavailableGiftOfferIds。
+ *
+ * <p>迭代 2：由空实现提供（quote 不命中任何活动、券候选为空；优惠码只做 SPI 桩：返回 valid = false 与提示；lock 只登记占用以支持幂等与释放）。
+ * 满减、优惠券、包邮、优惠码真实规则随迭代 3；售后用的 checkGiftReturn / onRefund 与买家券、运营接口随迭代 3 加入。
+ */
+public interface PromotionCalcApi {
+
+    /** 无副作用试算；DISPLAY / CART / CONFIRM / SUBMIT 同一份逻辑，按 request.mode 裁剪范围；行级分摊用 shop-pricing-core Allocator。 */
+    QuoteResult quote(QuoteRequest request);
+
+    /**
+     * 提交订单时重算并锁定（券、预算、赠品份数、每人限领、新客名额，均为条件更新）；幂等键 parentOrderNo。在交易限购计数之后、库存 sourceAndLock 之前调用；
+     * 金额与 expectedDiscount 不一致抛 PROMO_QUOTE_CHANGED；赠品变少不算变化，以返回的 giftLines 为准；父单已释放（tombstone）抛 PROMO_ORDER_ABORTED。
+     */
+    QuoteResult lock(LockCommand command);
+
+    /** 库存只缺赠品（onlyGiftShort）时由交易调用：去掉该赠品行并释放份数。幂等键 parentOrderNo + giftLineKey。 */
+    void dropGift(String parentOrderNo, String giftLineKey);
+
+    /**
+     * 付款确认前由交易 checkPaymentRisk 调用：按支付方式身份哈希复核本父单用到的新人券、限领券与买赠限领；超限返回 allowed = false。
+     * 幂等键 parentOrderNo + identityHash。
+     */
+    IdentityCheckResult checkIdentityOnPay(String parentOrderNo, String identityHash);
+
+    /** 补偿入口（正常由 OrderPaid 驱动）；幂等键 parentOrderNo。 */
+    void markUsed(String parentOrderNo);
+
+    /** 补偿入口（正常由 OrderClosed 驱动）；未锁定也返回成功并写 tombstone，之后同父单号的 lock 拒绝。 */
+    void release(String parentOrderNo);
+
+    /** 按父单号查询占用：NONE / LOCKED / USED / RELEASED，供交易补偿任务判定疑似废单。 */
+    UsageStatusView getUsage(String parentOrderNo);
+
+    /**
+     * @param buyerId DISPLAY 可空
+     * @param freights CONFIRM / SUBMIT 为各拆单分组的基础运费；DISPLAY / CART 为空
+     * @param selection null 表示自动选最优
+     * @param promoCode 结算页输入的优惠码，可空
+     * @param shipTo 判断赠品能否送达；购物车阶段可为默认地址
+     * @param unavailableGiftOfferIds 交易按库存可售结果传入的缺货赠品 offer；首次试算为空
+     */
+    record QuoteRequest(
+            QuoteMode mode,
+            Long buyerId,
+            String currency,
+            Instant at,
+            List<QuoteLine> lines,
+            List<FreightGroup> freights,
+            Selection selection,
+            String promoCode,
+            ShipTo shipTo,
+            ClientContext client,
+            Set<Long> unavailableGiftOfferIds) {}
+
+    /**
+     * @param lineKey 交易侧行标识，分摊结果按它回写
+     * @param lineType GOODS / SERVICE；SERVICE 默认不参与
+     * @param amount 基础价 × 数量
+     * @param tagCodes 行级标签（一期标签未启用，为空）
+     */
+    record QuoteLine(
+            String lineKey,
+            Long sellerId,
+            Long productId,
+            Long offerId,
+            Long categoryId,
+            Long brandId,
+            LineType lineType,
+            String parentLineKey,
+            String fulfillmentType,
+            boolean subscriptionRenewal,
+            boolean salePrice,
+            Quantity quantity,
+            Money amount,
+            Set<String> tagCodes) {}
+
+    /** groupKey = 交易拆单分组键；freight 为分摊到该分组的基础运费。 */
+    record FreightGroup(String groupKey, Long sellerId, String shippingMethod, Money freight) {}
+
+    /** giftPicks：promotionId → 买家选中的赠品 offerId；缺省选第一个有货的。 */
+    record Selection(Long couponId, Long shippingCouponId, boolean noCoupon, Map<Long, List<Long>> giftPicks) {}
+
+    record ShipTo(String country, String state, String zip) {}
+
+    record ClientContext(String deviceId, String ip) {}
+
+    /**
+     * @param lineAllocations 含赠品行的 GIFT_PROMO
+     * @param totalDiscount 不含 GIFT_PROMO
+     * @param quoteId 本次试算 ID，交易存入计价快照
+     * @param promotionVersionDigest 命中活动与券模板 version 的摘要
+     */
+    record QuoteResult(
+            List<AppliedPromo> applied,
+            List<LineAllocation> lineAllocations,
+            List<FreightAllocation> freightAllocations,
+            List<CouponOption> couponOptions,
+            List<CouponOption> shippingCouponOptions,
+            List<GiftGroup> giftGroups,
+            List<GiftLine> giftLines,
+            Selection chosen,
+            List<Nudge> nudges,
+            PromoCodeOutcome promoCode,
+            Money totalDiscount,
+            String quoteId,
+            String promotionVersionDigest) {}
+
+    record AppliedPromo(PromoKind kind, String refType, Long refId, String name, Money amount, Bearer bearer) {}
+
+    /** amount 为正数的优惠额；purpose 仅 COUPON。 */
+    record LineAllocation(
+            String lineKey,
+            PromoKind kind,
+            String refType,
+            Long refId,
+            Money amount,
+            Bearer bearer,
+            CouponPurpose purpose) {}
+
+    record FreightAllocation(String groupKey, String refType, Long refId, Money amount, Bearer bearer) {}
+
+    record CouponOption(
+            Long couponId,
+            Long templateId,
+            String name,
+            CouponType type,
+            boolean usable,
+            Money expectedDiscount,
+            UnusableReason reason,
+            Money shortfall,
+            Instant validTo) {}
+
+    record GiftGroup(
+            Long promotionId,
+            String name,
+            int sets,
+            int chooseCount,
+            boolean exclusive,
+            List<String> triggerLineKeys,
+            List<GiftOptionView> options,
+            String returnPolicyText) {}
+
+    record GiftOptionView(
+            Long offerId,
+            String title,
+            String imageUrl,
+            Money unitValue,
+            Quantity qtyPerSet,
+            boolean available,
+            GiftUnavailableReason reason,
+            boolean selected) {}
+
+    /** 赠品行：原价入账，lineAllocations 中有等额 GIFT_PROMO 抵扣到 0。 */
+    record GiftLine(
+            String giftLineKey,
+            Long promotionId,
+            Long offerId,
+            Quantity quantity,
+            Money unitValue,
+            List<String> triggerLineKeys,
+            Bearer bearer) {}
+
+    /** 凑单提示，如“再买 $6.03 减 $5”。 */
+    record Nudge(PromoKind kind, Long promotionId, Money shortfall, Money reward, String text) {}
+
+    /** quote 只校验，不兑换、不占用；lock 时兑换并生成绑定券。 */
+    record PromoCodeOutcome(String code, boolean valid, String message) {}
+
+    record LockCommand(String parentOrderNo, QuoteRequest request, Money expectedDiscount) {}
+
+    /** @param aborted 已有 tombstone */
+    record UsageStatusView(String parentOrderNo, String status, boolean aborted) {}
+
+    /** @param reasonCode 如 PROMO_CLAIM_LIMIT_BY_PAYMENT */
+    record IdentityCheckResult(boolean allowed, String reasonCode, List<Long> refIds) {}
+}

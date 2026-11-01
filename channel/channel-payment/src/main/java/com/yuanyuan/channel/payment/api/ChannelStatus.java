@@ -1,0 +1,11 @@
+package com.yuanyuan.channel.payment.api;
+
+/** 渠道侧支付状态。payment 映射到 TxnStatus：REQUIRES_PAYMENT_METHOD → CREATED / FAILED；REQUIRES_ACTION、PROCESSING → PROCESSING；SUCCEEDED → SUCCEEDED；CANCELED → CANCELED。 */
+public enum ChannelStatus {
+    REQUIRES_PAYMENT_METHOD,
+    REQUIRES_ACTION,
+    PROCESSING,
+    SUCCEEDED,
+    FAILED,
+    CANCELED
+}

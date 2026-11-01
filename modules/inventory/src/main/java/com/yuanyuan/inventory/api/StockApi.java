@@ -11,7 +11,8 @@ import java.util.Set;
  * 库存写接口（库存与仓储“服务接口”StockApi）：交易、售后、履约在同一应用内同步调用，与调用方同一本地事务（REQUIRED）。
  * 所有接口以业务单号幂等：重复调用直接返回上次结果。只读汇总 batchGetStock 在 {@link StockQueryApi}。
  *
- * <p>一期单仓：选仓只走“只有一个候选仓”（商家 PLATFORM 默认仓）；运营改派 reallocate 随多仓（迭代 2）提供。
+ * <p>迭代 1 单仓：选仓只走“只有一个候选仓”（商家 PLATFORM 默认仓）；迭代 2 切片 1 启用选仓规则链、拆仓（同一卖家最多 3 个发货仓）
+ * 与运营改派 reallocate（契约已加，默认实现抛 UnsupportedOperationException）。
  */
 public interface StockApi {
 
@@ -48,6 +49,15 @@ public interface StockApi {
 
     /** 售后补发：在默认仓扣减（available − n、committed + n，RESHIP_DEDUCT），返回分配供履约建补发发货单。幂等键 aftersaleNo。 */
     List<AllocationView> deductForReship(ReshipDeductCommand cmd);
+
+    /**
+     * 运营改派发货仓（迭代 2 切片 1）：释放原仓预占（已扣减的释放 committed），在新仓预占（已扣减则新仓直接扣减），更新分配并记流水，
+     * 发 AllocationReallocated（履约据此更新未出库发货单）。原仓已出库的数量不动。幂等键 requestId。
+     * 目标仓不足抛 {@link StockShortageException}；分配已全部出库或已释放抛 INV_ALLOCATION_STATE。
+     */
+    default AllocationView reallocate(ReallocateCommand cmd) {
+        throw new UnsupportedOperationException("迭代 2 切片 1 实现");
+    }
 
     List<AllocationView> getAllocations(String orderNo);
 
@@ -144,4 +154,14 @@ public interface StockApi {
             String aftersaleNo, String orderNo, long sellerId, List<ReshipLine> lines, ShipToDto shipTo) {}
 
     record LockedByUnpaidView(long offerId, BigDecimal lockedByUnpaid, BigDecimal available) {}
+
+    /** @param quantity 改派数量；为空表示该行在原仓尚未出库的全部数量 */
+    record ReallocateCommand(
+            String requestId,
+            String orderNo,
+            long itemId,
+            long toWarehouseId,
+            Quantity quantity,
+            String reason,
+            long operatorId) {}
 }

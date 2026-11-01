@@ -11,7 +11,13 @@
 - `com.yuanyuan.promotion.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+迭代 2 切片 0 契约。设计：10-营销与优惠“与交易的协作”“服务接口（Java）”；专题 04-价格与金额一致性 §4.4；一期实施计划迭代 2“营销只接空实现与优惠码 SPI 桩”。
+- `PromotionCalcApi`（调用方：交易计价流水线与提交订单）：`quote`（无副作用，按 QuoteMode 裁剪）、`lock`（幂等键父单号，PROMO_QUOTE_CHANGED / PROMO_ORDER_ABORTED）、`dropGift`、`checkIdentityOnPay`、`markUsed`、`release`、`getUsage`
+  - 迭代 2 由空实现提供：quote 不命中活动、券候选为空；优惠码桩返回 valid = false；lock 只登记占用（幂等、可释放）
+- 枚举：`QuoteMode`、`LineType`、`PromoKind`、`Bearer`、`CouponPurpose`、`CouponType`、`UnusableReason`、`GiftUnavailableReason`（设计在 domain，api DTO 引用故放 api）
+- `PromotionError`（PROMO_）
+- 订阅（迭代 2 空实现可只记日志）：交易 `OrderPaid`（锁定 → 已使用）、`OrderClosed`（释放）
+- 后续（迭代 3）：真实满减 / 券 / 包邮 / 优惠码规则，checkGiftReturn、onRefund，PromotionQueryApi、BuyerCouponApi、PromotionAdminApi，事件 PromotionChanged 等
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、product、user。监听其他模块的事件只依赖 shop-events，不算模块依赖。

@@ -11,7 +11,13 @@
 - `com.yuanyuan.fulfillment.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+迭代 2 切片 0 契约（实现随切片 1）。设计：11-履约与物流“服务接口（Java）”“交互校验补充：预计送达”、表 freight_template / freight_template_rule；专题 04-价格与金额一致性 §4.3（运费按“卖家 + 配送方式”汇总、按重量分摊到子单）；`docs/design-changes/iteration-2.md` #15。
+- `FulfillmentApi`（调用方：交易）：
+  - `calculateFreight(List<FreightQuery>)`：纯计算；每个“卖家 + 配送方 + 配送方式”一个 query，按 queryKey 回填；不在配送范围 deliverable = false
+  - `estimateDelivery`：按库存返回的仓（截单、备货天数、时区）算预计送达
+- `SellerFulfillmentApi`（调用方：web-admin；listing 只读）：`saveFreightTemplate`、`listFreightTemplates`、`disableFreightTemplate`
+- `FulfillmentError`（FUL_）
+- 后续：fulfill / updateReceiver / 售后协作（迭代 3，订阅 OrderPaid 建履约单）、发货中心与商家配送（迭代 3）、ServiceAppointmentApi（服务类商品）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、inventory、channel-logistics。监听其他模块的事件只依赖 shop-events，不算模块依赖。

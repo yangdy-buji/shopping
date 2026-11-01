@@ -20,8 +20,13 @@
   - `previewSourcing`（只读，不记日志）、`unlock`（只释放 LOCKED；整父单或从未锁定时写 tombstone 7 天）、`getLockByOrder`（NONE / LOCKED / RELEASED / CONFIRMED）
   - `deduct`（幂等键 orderNo；全部 RELEASED 抛 INV_ALLOCATION_STATE）、`ship`（幂等键 deliveryNo + itemId，可分多次出库）、`restore`（分配仍有未出库数量 → 释放 committed；否则退货入仓 available / defective + n，目标仓无行先建；从未出库的分配拒绝 INV_ALLOCATION_STATE）、`deductForReship`（默认仓，幂等键 aftersaleNo）、`getAllocations`、`lockedByUnpaid`
 - `StockManageApi`：`listStock`（keyword 只匹配 offerId / productId 数字；offerIds 供接口层按商品搜索后传入）、`submitAdjustment`（DRAFT，幂等键 (sellerId, requestId)）、`confirmAdjustment` / `cancelAdjustment`（带 sellerId）、`listAdjustments`、`setSafetyStock`、`listLogs`
-- `WarehouseAdminApi.listWarehouses`（仓库维护、规则链、模拟、选仓日志随迭代 2）
-- 事件：`StockChanged`（offer 级“有货 ⇄ 无货”切换时，含安全库存变化）、`StockLow`（可售从不低于阈值变为低于阈值时；阈值 = 行上 low_stock_threshold，否则 sourcing_setting 默认 10）
+- `WarehouseAdminApi.listWarehouses`
+- 迭代 2 切片 0 契约（default 方法抛 UnsupportedOperationException，切片 1 覆盖；设计：04-库存与仓储“选仓（订单寻源）”“服务接口”；`docs/design-changes/iteration-2.md` #14、#16）：
+  - `StockApi.reallocate(ReallocateCommand)`：运营改派，幂等键 requestId，发 `AllocationReallocated`
+  - `WarehouseAdminApi`：`createWarehouse`（幂等键 (sellerId, code)）、`updateWarehouse`（expectedVersion）、`changeStatus`、`replaceServiceAreas`、`replaceServiceCapabilities`、`getRuleChain`（`RuleChainView` 含 maxPackages / allowSafetyStockFallback / version）、`saveRuleChain`、`simulate`、`sourcingLogs`；规则参数与日志明细用 `Map<String, Object>`（设计 JsonNode）
+  - 错误码新增 INV_WAREHOUSE_DEFAULT_REQUIRED、INV_WAREHOUSE_CODE_DUPLICATE、INV_RULE_CHAIN_INVALID
+  - 多仓：sourceAndLock / previewSourcing 走规则链（资格过滤 → 整单优先 → 就近分区 → 截单 → 覆盖天数 → 优先级 → 编号），无仓整单则拆仓（同卖家最多 maxPackages 个仓）；previewSourcing 入参只有 shipToZip，配送区域按州判断时由 zip 推导州（变更 #14）
+- 事件：`StockChanged`（offer 级“有货 ⇄ 无货”切换时，含安全库存变化）、`StockLow`（可售从不低于阈值变为低于阈值时；阈值 = 行上 low_stock_threshold，否则 sourcing_setting 默认 10）、`AllocationReallocated`（迭代 2，改派）
 - 订阅：`OfferChanged` 的 GOODS 且 productId 非空的 CREATED、或 PRODUCT_BOUND → 默认仓建 0 库存行 + INIT 流水（`ConsumedEventGuard` 消费者 `inventory.initStock`，按 offer_id + warehouse_id 幂等；无默认仓记告警跳过）
 
 ## 关键规则

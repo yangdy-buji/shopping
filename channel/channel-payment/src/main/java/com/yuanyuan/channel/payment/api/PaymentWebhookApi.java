@@ -1,0 +1,27 @@
+package com.yuanyuan.channel.payment.api;
+
+import java.util.Map;
+
+/**
+ * 入站 webhook（专题“系统交互”§2 入站流水线；支付“webhook 处理”）。只被 web-hook 调用：/webhooks/{provider} 收到请求后原样转交。
+ * 本模块验签（Stripe-Signature + 时间戳防重放）→ 原文写 payment_webhook_inbox（(provider, channel_event_id) 唯一，重复投递直接返回成功）
+ * → 转为标准事件并在同一事务内发布 {@code com.yuanyuan.events.channel.payment.ChannelPaymentEvent}（只有本模块能构造）→ 返回，
+ * web-hook 据结果快速回 2xx。
+ *
+ * <p>设计只写“web-hook 写收件箱再由渠道模块发应用事件”，未给入口签名；事件只能由本模块构造，因此由本接口承接（变更 #19）。
+ */
+public interface PaymentWebhookApi {
+
+    /**
+     * @param provider stripe / paypal
+     * @param headers 原始请求头（名称小写）
+     * @param body 原始请求体（验签需要逐字节原文）
+     * @throws com.yuanyuan.common.BizException CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID（web-hook 回 400）
+     */
+    WebhookAck receive(String provider, Map<String, String> headers, byte[] body);
+
+    /**
+     * @param status RECEIVED / PUBLISHED / DUPLICATE / IGNORED（不关心的事件类型）
+     */
+    record WebhookAck(String provider, String channelEventId, String status) {}
+}
