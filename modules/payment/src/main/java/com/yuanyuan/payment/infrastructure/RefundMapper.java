@@ -1,0 +1,88 @@
+package com.yuanyuan.payment.infrastructure;
+
+import com.yuanyuan.payment.infrastructure.RefundRows.RefundAttemptRow;
+import com.yuanyuan.payment.infrastructure.RefundRows.RefundOrderRow;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+/** 退款单（(biz_type, biz_no) 唯一保证幂等）与退款尝试（attempt_no 作渠道 Idempotency-Key，每次渠道请求新建）。 */
+@Mapper
+public interface RefundMapper {
+
+    @Insert(
+            "INSERT IGNORE INTO refund_order (id, refund_no, pay_no, txn_no, biz_type, biz_no, amount, currency, provider,"
+                    + " refund_method, status, reason, attempt_count, created_at, updated_at, version) VALUES (#{r.id}, #{r.refundNo},"
+                    + " #{r.payNo}, #{r.txnNo}, #{r.bizType}, #{r.bizNo}, #{r.amount}, #{r.currency}, #{r.provider}, 'ONLINE',"
+                    + " 'PROCESSING', #{r.reason}, 1, #{r.createdAt}, #{r.createdAt}, 0)")
+    int insertIgnoreOrder(@Param("r") RefundOrderRow row);
+
+    @Select("SELECT * FROM refund_order WHERE biz_type = #{bizType} AND biz_no = #{bizNo}")
+    RefundOrderRow findByBiz(@Param("bizType") String bizType, @Param("bizNo") String bizNo);
+
+    @Select("SELECT * FROM refund_order WHERE refund_no = #{refundNo}")
+    RefundOrderRow findByRefundNo(@Param("refundNo") String refundNo);
+
+    @Select("SELECT * FROM refund_order WHERE refund_no = #{refundNo} FOR UPDATE")
+    RefundOrderRow lockByRefundNo(@Param("refundNo") String refundNo);
+
+    @Update("UPDATE refund_order SET channel_refund_id = #{channelRefundId}, updated_at = #{now}"
+            + " WHERE refund_no = #{refundNo} AND status = 'PROCESSING'")
+    int bindOrderChannelRefund(
+            @Param("refundNo") String refundNo,
+            @Param("channelRefundId") String channelRefundId,
+            @Param("now") LocalDateTime now);
+
+    @Update(
+            "UPDATE refund_order SET status = #{status}, fail_code = #{failCode}, finished_at = #{now}, updated_at = #{now},"
+                    + " version = version + 1 WHERE refund_no = #{refundNo} AND status = 'PROCESSING'")
+    int finishOrder(
+            @Param("refundNo") String refundNo,
+            @Param("status") String status,
+            @Param("failCode") String failCode,
+            @Param("now") LocalDateTime now);
+
+    @Insert(
+            "INSERT INTO refund_attempt (id, attempt_no, refund_no, seq, status, permanent_failure, operator_id, created_at,"
+                    + " updated_at) VALUES (#{a.id}, #{a.attemptNo}, #{a.refundNo}, #{a.seq}, 'PROCESSING', 0, #{a.operatorId},"
+                    + " #{a.createdAt}, #{a.createdAt})")
+    int insertAttempt(@Param("a") RefundAttemptRow row);
+
+    @Select("SELECT * FROM refund_attempt WHERE attempt_no = #{attemptNo}")
+    RefundAttemptRow findAttempt(@Param("attemptNo") String attemptNo);
+
+    @Select("SELECT * FROM refund_attempt WHERE channel_refund_id = #{channelRefundId} LIMIT 1")
+    RefundAttemptRow findAttemptByChannelRefund(@Param("channelRefundId") String channelRefundId);
+
+    @Select("SELECT * FROM refund_attempt WHERE refund_no = #{refundNo} ORDER BY seq DESC LIMIT 1")
+    RefundAttemptRow latestAttempt(@Param("refundNo") String refundNo);
+
+    @Update("UPDATE refund_attempt SET channel_refund_id = #{channelRefundId}, updated_at = #{now}"
+            + " WHERE attempt_no = #{attemptNo} AND status = 'PROCESSING'")
+    int bindAttemptChannelRefund(
+            @Param("attemptNo") String attemptNo,
+            @Param("channelRefundId") String channelRefundId,
+            @Param("now") LocalDateTime now);
+
+    @Update("UPDATE refund_attempt SET status = #{status}, fail_code = #{failCode}, permanent_failure = #{permanent},"
+            + " updated_at = #{now} WHERE attempt_no = #{attemptNo} AND status = 'PROCESSING'")
+    int finishAttempt(
+            @Param("attemptNo") String attemptNo,
+            @Param("status") String status,
+            @Param("failCode") String failCode,
+            @Param("permanent") boolean permanent,
+            @Param("now") LocalDateTime now);
+
+    /** 兜底：未拿到渠道退款 ID 的尝试（渠道调用失败或进程中断）按同一 attemptNo 重发；处理中超时的按渠道退款 ID 查询。 */
+    @Select("SELECT * FROM refund_attempt WHERE status = 'PROCESSING' AND ((channel_refund_id IS NULL AND created_at <"
+            + " #{unsubmittedBefore}) OR (channel_refund_id IS NOT NULL AND updated_at < #{pendingBefore}))"
+            + " ORDER BY id LIMIT #{limit}")
+    List<RefundAttemptRow> findStaleAttempts(
+            @Param("unsubmittedBefore") LocalDateTime unsubmittedBefore,
+            @Param("pendingBefore") LocalDateTime pendingBefore,
+            @Param("limit") int limit);
+}

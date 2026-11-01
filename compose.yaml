@@ -40,6 +40,11 @@ x-backend: &backend
     S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio-dev-secret}
     S3_AUTO_CREATE_BUCKET: "true"
     EASYPOST_API_KEY: ${EASYPOST_API_KEY:-}
+    # 支付渠道：Stripe 测试 key 到位前指向 stripe-mock（设计变更 iteration-2 决定 #1）；到位后设 STRIPE_BASE_URL=https://api.stripe.com
+    # 与 STRIPE_API_KEY / STRIPE_WEBHOOK_SECRET（存在仓库外的 secrets 文件）
+    STRIPE_BASE_URL: ${STRIPE_BASE_URL:-http://stripe-mock:12111}
+    STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_123}
+    STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
@@ -130,6 +135,11 @@ services:
       - "127.0.0.1:${MINIO_HOST_PORT:-9100}:9000"
       - "127.0.0.1:${MINIO_CONSOLE_PORT:-9101}:9001"
     volumes: [minio-data:/home/minio]
+
+  # Stripe 官方模拟服务（无状态，返回固定样例）：开发期支付适配器对接它（设计变更 iteration-2 决定 #1）
+  stripe-mock:
+    image: stripe/stripe-mock:v0.206.0
+    profiles: [app]
 
   # 部署前的一次性迁移任务（工程与交付规范 §5）
   migrate:

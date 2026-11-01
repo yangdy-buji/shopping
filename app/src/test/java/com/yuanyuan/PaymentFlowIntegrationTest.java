@@ -1,0 +1,970 @@
+package com.yuanyuan;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.paytoken.PayTokenSigner;
+import com.yuanyuan.common.paytoken.PayableToken;
+import com.yuanyuan.common.paytoken.PayerType;
+import com.yuanyuan.common.paytoken.RiskTicket;
+import com.yuanyuan.events.payment.PayFailed;
+import com.yuanyuan.events.payment.PayFlowRecorded;
+import com.yuanyuan.events.payment.PaySucceeded;
+import com.yuanyuan.events.payment.RefundSucceeded;
+import com.yuanyuan.events.trade.OrderClosed;
+import com.yuanyuan.events.trade.OrderLineBrief;
+import com.yuanyuan.events.trade.OrderPaid;
+import com.yuanyuan.events.trade.PaidAfterClosed;
+import com.yuanyuan.payment.api.CloseOutcome;
+import com.yuanyuan.payment.api.FailReason;
+import com.yuanyuan.payment.api.PayOrderStatus;
+import com.yuanyuan.payment.api.PaymentApi;
+import com.yuanyuan.payment.api.PaymentApi.PaymentConfirmView;
+import com.yuanyuan.payment.api.PaymentApi.PaymentMethodPreviewView;
+import com.yuanyuan.payment.api.PaymentApi.PaymentStartView;
+import com.yuanyuan.payment.api.PaymentMethodType;
+import com.yuanyuan.payment.api.RefundBizType;
+import com.yuanyuan.payment.api.RefundStatus;
+import com.yuanyuan.payment.api.TxnStatus;
+import com.yuanyuan.payment.application.PaymentCompensation;
+import com.yuanyuan.settlement.api.LedgerQueryApi;
+import com.yuanyuan.settlement.api.LedgerQueryApi.JournalView;
+import com.yuanyuan.settlement.api.LedgerQueryApi.PostingView;
+import java.math.BigDecimal;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.mysql.MySQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 支付切片端到端（MySQL + Redis + stripe-mock v0.206.0 容器）：
+ *
+ * <ul>
+ *   <li>Stripe 适配器经 stripe-mock：创建 PaymentIntent、inspect 确认令牌、确认、查询、取消、退款（stripe-mock 无状态，状态迁移由自签 webhook 样本驱动）
+ *   <li>webhook：正确签名推进到 PAID 并发 PaySucceeded / PayFlowRecorded；错误签名 400；重放幂等（DUPLICATE）；乱序（succeeded 先于 processing / failed）
+ *   <li>账本：PayFlowRecorded（COLLECT）与 OrderPaid 生成借贷平衡的凭证，合同负债 = 商品与运费扣优惠净额；后台账本接口（settlement:read）
+ *   <li>tryClose：已支付 → PAYING；关单后到账 → 支付单保持 CLOSED、不发 PaySucceeded、自动全额退款 PAID_AFTER_CLOSED（与交易 PaidAfterClosed 只退一次）；
+ *       未发起支付即关单 → 墓碑，旧令牌不能再支付
+ *   <li>令牌：payableToken 篡改 / 过期、riskTicket BLOCK；退款幂等与超额；兜底查询、补拉与事件重试
+ * </ul>
+ */
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"spring.flyway.enabled=true", "management.server.port=0"})
+@ActiveProfiles({"web", "test"})
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class PaymentFlowIntegrationTest {
+
+    static final String WEBHOOK_SECRET = "whsec_test_local_only";
+    static final long BUYER = 42L;
+
+    @SuppressWarnings("resource")
+    static final GenericContainer<?> STRIPE_MOCK = new GenericContainer<>("stripe/stripe-mock:v0.206.0")
+            .withExposedPorts(12111)
+            .waitingFor(Wait.forListeningPort());
+
+    @DynamicPropertySource
+    static void stripe(DynamicPropertyRegistry r) {
+        STRIPE_MOCK.start();
+        r.add(
+                "shop.channel.stripe.base-url",
+                () -> "http://" + STRIPE_MOCK.getHost() + ":" + STRIPE_MOCK.getMappedPort(12111));
+        r.add("shop.channel.stripe.api-key", () -> "sk_test_123");
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Infra {
+        @Bean
+        @ServiceConnection
+        MySQLContainer mysql() {
+            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+        }
+
+        @Bean
+        @ServiceConnection(name = "redis")
+        GenericContainer<?> redis() {
+            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+        }
+
+        @Bean
+        PaymentEvents paymentEvents() {
+            return new PaymentEvents();
+        }
+    }
+
+    /** 记录支付发出的事件（发布时同步收到）。 */
+    static class PaymentEvents {
+        final List<DomainEvent> received = new CopyOnWriteArrayList<>();
+
+        @EventListener
+        public void on(PaySucceeded e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(PayFailed e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(PayFlowRecorded e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(RefundSucceeded e) {
+            received.add(e);
+        }
+
+        <T> List<T> of(Class<T> type, String parentOrderNo) {
+            return received.stream()
+                    .filter(type::isInstance)
+                    .map(type::cast)
+                    .filter(e -> switch (e) {
+                        case PaySucceeded p -> p.parentOrderNo().equals(parentOrderNo);
+                        case PayFailed p -> p.parentOrderNo().equals(parentOrderNo);
+                        case PayFlowRecorded p -> parentOrderNo.equals(p.parentOrderNo());
+                        case RefundSucceeded p -> parentOrderNo.equals(p.parentOrderNo());
+                        default -> false;
+                    })
+                    .toList();
+        }
+    }
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    ApplicationEventPublisher publisher;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    @Autowired
+    PaymentApi payments;
+
+    @Autowired
+    LedgerQueryApi ledger;
+
+    @Autowired
+    PayTokenSigner signer;
+
+    @Autowired
+    PaymentCompensation compensation;
+
+    @Autowired
+    PaymentEvents events;
+
+    @Autowired
+    org.springframework.data.redis.core.StringRedisTemplate redis;
+
+    final JsonMapper json = JsonMapper.builder().build();
+    final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+    final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+
+    /** 第一笔：已支付的父单，后续用例复用。 */
+    String paidParent;
+
+    String paidPayNo;
+    String paidTxnNo;
+
+    @BeforeAll
+    void loginAdmin() throws Exception {
+        JsonNode first = body(send(
+                "POST",
+                "/api/admin/v1/auth/login",
+                "{\"email\":\"admin@example.test\",\"password\":\"Test-Admin-Password-1\"}"));
+        HttpResponse<String> enrolled = send(
+                "POST",
+                "/api/admin/v1/auth/mfa/enroll",
+                "{\"enrollToken\":\"" + first.get("enrollToken").asString() + "\",\"totp\":\""
+                        + AccountFlowIntegrationTest.totp(
+                                first.get("totpSecret").asString(), 0) + "\"}");
+        assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
+    }
+
+    // ---------------------------------------------------------------- 收银台经 stripe-mock
+
+    @Test
+    @Order(1)
+    void startPrepareConfirmThroughStripeMockThenWebhookSucceeds() throws Exception {
+        paidParent = parent();
+        PaymentStartView start = start(paidParent, "109.59");
+        paidPayNo = start.payNo();
+        paidTxnNo = start.txnNo();
+        assertThat(start.provider()).isEqualTo("stripe");
+        assertThat(start.serverConfirmation()).isTrue();
+        assertThat(start.amount()).isEqualTo(Money.usd("109.59"));
+        assertThat(start.frontAction().type()).isEqualTo("CLIENT_SECRET");
+        assertThat(start.frontAction().value()).contains("_secret_");
+        String pi = channelPaymentId(paidTxnNo);
+        assertThat(pi).startsWith("pi_");
+        // client_secret 以密文保存
+        assertThat(jdbc.sql("SELECT client_secret_enc FROM pay_transaction WHERE txn_no = ?")
+                        .param(paidTxnNo)
+                        .query(String.class)
+                        .single())
+                .doesNotContain("_secret_");
+
+        // 重复发起（同一金额）复用同一尝试，返回原前端动作
+        PaymentStartView again = start(paidParent, "109.59");
+        assertThat(again.txnNo()).isEqualTo(paidTxnNo);
+        assertThat(again.frontAction().value()).isEqualTo(start.frontAction().value());
+
+        PaymentMethodPreviewView preview = prepare(start, "ctoken_123");
+        assertThat(preview.captchaRequired()).isFalse();
+        assertThat(preview.paymentIdentity()).hasSize(64).doesNotContain("AuoSJ18zsVWV9SPc");
+
+        // stripe-mock 的确认返回固定样例（回到 requires_payment_method），映射为本次确认失败；真实结果由 webhook 推进
+        PaymentConfirmView confirmed = confirm(start, preview.paymentIdentity(), "ALLOW", "ctoken_123");
+        assertThat(confirmed.status()).isIn(TxnStatus.FAILED, TxnStatus.PROCESSING);
+
+        HttpResponse<String> r =
+                webhook(paymentIntentEvent("evt_" + uuid(), "payment_intent.succeeded", pi, 10959, "ch_" + uuid()));
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        assertThat(body(r).get("status").asString()).isEqualTo("PUBLISHED");
+
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(payOrderStatus(paidParent)).isEqualTo("PAID"));
+        assertThat(events.of(PaySucceeded.class, paidParent)).singleElement().satisfies(e -> {
+            assertThat(e.txnNo()).isEqualTo(paidTxnNo);
+            assertThat(e.amount()).isEqualTo(Money.usd("109.59"));
+            assertThat(e.channelChargeId()).startsWith("ch_");
+            assertThat(e.bizNo()).isEqualTo(paidParent);
+        });
+        assertThat(events.of(PayFlowRecorded.class, paidParent)).singleElement().satisfies(e -> {
+            assertThat(e.type()).isEqualTo("COLLECT");
+            assertThat(e.direction()).isEqualTo(1);
+            assertThat(e.amount()).isEqualTo(Money.usd("109.59"));
+        });
+
+        PaymentApi.PayOrderView v = payments.queryByParentOrder(paidParent);
+        assertThat(v.status()).isEqualTo(PayOrderStatus.PAID);
+        assertThat(v.paidTxnNo()).isEqualTo(paidTxnNo);
+        assertThat(v.paidAmount()).isEqualTo(Money.usd("109.59"));
+        assertThat(v.transactions())
+                .singleElement()
+                .satisfies(t -> assertThat(t.status()).isEqualTo(TxnStatus.SUCCEEDED));
+
+        // 已支付后再发起：PAY_ALREADY_PAID
+        assertThatThrownBy(() -> start(paidParent, "109.59"))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo("PAY_ALREADY_PAID");
+    }
+
+    @Test
+    @Order(2)
+    void webhookReplayIsIdempotentAndBadSignatureIs400() throws Exception {
+        String pi = channelPaymentId(paidTxnNo);
+        String evt = "evt_" + uuid();
+        String payload = paymentIntentEvent(evt, "payment_intent.succeeded", pi, 10959, "ch_replay");
+        assertThat(body(webhook(payload)).get("status").asString()).isEqualTo("PUBLISHED");
+        // 同一事件重放：收件箱去重
+        assertThat(body(webhook(payload)).get("status").asString()).isEqualTo("DUPLICATE");
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT process_status FROM channel_event WHERE event_id = ?")
+                                .param(evt)
+                                .query(String.class)
+                                .single())
+                        .isEqualTo("IGNORED"));
+        assertThat(events.of(PaySucceeded.class, paidParent)).hasSize(1);
+        assertThat(count("SELECT COUNT(*) FROM payment_webhook_inbox WHERE channel_event_id = '" + evt + "'"))
+                .isEqualTo(1);
+
+        // 错误签名 / 缺签名 / 过期时间戳：400，不落收件箱
+        String bad = paymentIntentEvent("evt_bad_" + uuid(), "payment_intent.succeeded", pi, 10959, "ch_x");
+        HttpResponse<String> wrong = postWebhook(bad, "t=" + Instant.now().getEpochSecond() + ",v1=deadbeef");
+        assertThat(wrong.statusCode()).isEqualTo(400);
+        assertThat(body(wrong).get("code").asString()).isEqualTo("CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID");
+        assertThat(postWebhook(bad, null).statusCode()).isEqualTo(400);
+        long old = Instant.now().minus(Duration.ofMinutes(10)).getEpochSecond();
+        assertThat(postWebhook(bad, signature(bad, old)).statusCode()).isEqualTo(400);
+        assertThat(count("SELECT COUNT(*) FROM payment_webhook_inbox WHERE channel_event_id LIKE 'evt_bad_%'"))
+                .isZero();
+
+        // 不关心的事件类型：落收件箱、不发布
+        assertThat(body(webhook("{\"id\":\"evt_" + uuid() + "\",\"type\":\"customer.created\",\"created\":"
+                                + Instant.now().getEpochSecond() + ",\"data\":{\"object\":{\"id\":\"cus_1\"}}}"))
+                        .get("status")
+                        .asString())
+                .isEqualTo("IGNORED");
+    }
+
+    @Test
+    @Order(3)
+    void outOfOrderEventsOnlyApplyLegalTransitions() throws Exception {
+        String p = parent();
+        PaymentStartView start = start(p, "25.00");
+        String pi = channelPaymentId(start.txnNo());
+        webhook(paymentIntentEvent("evt_" + uuid(), "payment_intent.succeeded", pi, 2500, "ch_" + uuid()));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(payOrderStatus(p)).isEqualTo("PAID"));
+
+        // processing 与 payment_failed 晚于 succeeded 到达：不迁移，记 IGNORED
+        String late1 = "evt_" + uuid();
+        String late2 = "evt_" + uuid();
+        webhook(paymentIntentEvent(late1, "payment_intent.processing", pi, 2500, null));
+        webhook(failedEvent(late2, pi, 2500));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(jdbc.sql("SELECT process_status FROM channel_event WHERE event_id IN (?, ?)")
+                                        .params(late1, late2)
+                                        .query(String.class)
+                                        .list())
+                                .containsOnly("IGNORED")
+                                .hasSize(2));
+        assertThat(txnStatus(start.txnNo())).isEqualTo("SUCCEEDED");
+        assertThat(events.of(PayFailed.class, p)).isEmpty();
+
+        // 金额不一致：不推进，AMOUNT_MISMATCH
+        String p2 = parent();
+        PaymentStartView s2 = start(p2, "30.00");
+        String mismatch = "evt_" + uuid();
+        webhook(paymentIntentEvent(mismatch, "payment_intent.succeeded", channelPaymentId(s2.txnNo()), 100, "ch_m"));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT process_status FROM channel_event WHERE event_id = ?")
+                                .param(mismatch)
+                                .query(String.class)
+                                .single())
+                        .isEqualTo("AMOUNT_MISMATCH"));
+        assertThat(payOrderStatus(p2)).isEqualTo("WAIT_PAY");
+
+        // 失败事件：CREATED → FAILED，发 PayFailed；随后的 processing（旧事件）不覆盖
+        webhook(failedEvent("evt_" + uuid(), channelPaymentId(s2.txnNo()), 3000));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(txnStatus(s2.txnNo())).isEqualTo("FAILED"));
+        assertThat(events.of(PayFailed.class, p2))
+                .singleElement()
+                .satisfies(e -> assertThat(e.failReason()).isEqualTo("INSUFFICIENT_FUNDS"));
+        webhook(paymentIntentEvent(
+                "evt_" + uuid(), "payment_intent.processing", channelPaymentId(s2.txnNo()), 3000, null));
+        Thread.sleep(500);
+        assertThat(txnStatus(s2.txnNo())).isEqualTo("FAILED");
+        // 失败的尝试可复用（换卡再确认）：再次发起返回同一尝试
+        assertThat(start(p2, "30.00").txnNo()).isEqualTo(s2.txnNo());
+    }
+
+    // ---------------------------------------------------------------- 账本
+
+    @Test
+    @Order(4)
+    void collectAndOrderPaidPostBalancedJournals() throws Exception {
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() ->
+                        assertThat(ledger.journalsByBiz("PAY", paidParent)).hasSize(1));
+        JournalView collect = ledger.journalsByBiz("PAY", paidParent).getFirst();
+        assertThat(collect.postings())
+                .containsExactlyInAnyOrder(
+                        new PostingView("PLATFORM_CLEARING:STRIPE", "D", Money.usd("109.59")),
+                        new PostingView("BUYER_RECEIPT_SUSPENSE", "C", Money.usd("109.59")));
+
+        // 交易按子单发 OrderPaid（这里两张子单）：借 BUYER_RECEIPT_SUSPENSE / 贷 SALES_TAX_PAYABLE、DEFERRED_REVENUE
+        String o1 = paidParent + "-1";
+        String o2 = paidParent + "-2";
+        OrderPaid paid1 = orderPaid(
+                o1,
+                List.of(
+                        detail(1L, "ITEM_PRICE", "79.98", null),
+                        detail(1L, "ORDER_PROMO", "-5.00", null),
+                        detail(null, "FREIGHT", "5.99", null),
+                        detail(null, "SHIPPING_PROMO", "-5.99", null),
+                        detail(1L, "TAX", "6.19", null),
+                        detail(null, "REGULATORY_FEE", "0.28", null)),
+                "81.45");
+        OrderPaid paid2 = orderPaid(
+                o2,
+                List.of(
+                        detail(2L, "ITEM_PRICE", "25.00", null),
+                        detail(null, "FREIGHT", "1.00", null),
+                        detail(2L, "TAX", "2.14", null)),
+                "28.14");
+        publishInTx(paid1);
+        publishInTx(paid1); // 重复投递：凭证按 eventId 幂等
+        publishInTx(paid2);
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(ledger.journalsByBiz("PAY", o1)).hasSize(1);
+            assertThat(ledger.journalsByBiz("PAY", o2)).hasSize(1);
+        });
+        assertThat(ledger.journalsByBiz(null, o1).getFirst().postings())
+                .containsExactlyInAnyOrder(
+                        new PostingView("BUYER_RECEIPT_SUSPENSE", "D", Money.usd("81.45")),
+                        new PostingView("SALES_TAX_PAYABLE", "C", Money.usd("6.47")),
+                        new PostingView("DEFERRED_REVENUE", "C", Money.usd("74.98")));
+        // 父单实付 = Σ 子单实付：待匹配收款科目在该父单上抵消为 0；每张凭证借贷平衡
+        Money suspense = Money.zero();
+        for (String biz : List.of(paidParent, o1, o2)) {
+            for (JournalView j : ledger.journalsByBiz("PAY", biz)) {
+                Money d = Money.zero();
+                Money c = Money.zero();
+                for (PostingView p : j.postings()) {
+                    if ("D".equals(p.direction())) {
+                        d = d.plus(p.amount());
+                    } else {
+                        c = c.plus(p.amount());
+                    }
+                    if (p.accountCode().equals("BUYER_RECEIPT_SUSPENSE")) {
+                        suspense = "D".equals(p.direction()) ? suspense.plus(p.amount()) : suspense.minus(p.amount());
+                    }
+                }
+                assertThat(d).isEqualTo(c);
+            }
+        }
+        assertThat(suspense.isZero()).isTrue();
+        assertThat(ledger.balances(null, "DEFERRED_REVENUE"))
+                .singleElement()
+                .satisfies(b -> assertThat(b.credit().amount()).isGreaterThanOrEqualTo(new BigDecimal("100.98")));
+        LocalDate today = LocalDate.now(ZoneId.of("America/Los_Angeles"));
+        assertThat(ledger.dailySummary(today)).isNotEmpty();
+
+        // 明细之和 ≠ 实付：不记账（消费失败、告警）
+        String bad = paidParent + "-9";
+        publishInTx(orderPaid(bad, List.of(detail(1L, "ITEM_PRICE", "10.00", null)), "11.00"));
+        Thread.sleep(1000);
+        assertThat(ledger.journalsByBiz("PAY", bad)).isEmpty();
+
+        // 管理后台账本接口（settlement:read）
+        HttpResponse<String> js = send("GET", "/api/admin/v1/settlement/ledger/journals?bizNo=" + o1, null);
+        assertThat(js.statusCode()).as(js.body()).isEqualTo(200);
+        JsonNode j0 = body(js).get(0);
+        assertThat(j0.get("bizType").asString()).isEqualTo("PAY");
+        assertThat(j0.get("postings").size()).isEqualTo(3);
+        assertThat(j0.get("postings").get(0).get("amount").get("amount").isString())
+                .isTrue();
+        HttpResponse<String> bs =
+                send("GET", "/api/admin/v1/settlement/ledger/balances?accountPrefix=PLATFORM_CLEARING", null);
+        assertThat(bs.statusCode()).isEqualTo(200);
+        assertThat(body(bs).get(0).get("accountCode").asString()).isEqualTo("PLATFORM_CLEARING:STRIPE");
+        assertThat(send("GET", "/api/admin/v1/settlement/ledger/balances?asOf=bad", null)
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(send("GET", "/api/admin/v1/settlement/ledger/daily-summary?businessDay=" + today, null)
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(send("GET", "/api/admin/v1/settlement/ledger/daily-summary?businessDay=x", null)
+                        .statusCode())
+                .isEqualTo(400);
+    }
+
+    // ---------------------------------------------------------------- 关单与到账竞态
+
+    @Test
+    @Order(5)
+    void tryCloseAndLatePaymentRace() throws Exception {
+        // 已支付：PAYING，交易顺延关单
+        assertThat(payments.tryClose(paidParent, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+
+        // 未终结尝试：查询 → 取消 → 关闭支付单
+        String p = parent();
+        PaymentStartView start = start(p, "40.00");
+        String pi = channelPaymentId(start.txnNo());
+        assertThat(payments.tryClose(p, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.CLOSABLE);
+        assertThat(payOrderStatus(p)).isEqualTo("CLOSED");
+        assertThat(txnStatus(start.txnNo())).isEqualTo("CANCELED");
+        assertThat(payments.tryClose(p, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.CLOSABLE); // 幂等
+        assertThatThrownBy(() -> start(p, "40.00"))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo("PAY_ORDER_CLOSED");
+
+        // 关单后成功事件才到：支付单保持 CLOSED，不发 PaySucceeded，该笔全额退款 PAID_AFTER_CLOSED
+        String charge = "ch_" + uuid();
+        webhook(paymentIntentEvent("evt_" + uuid(), "payment_intent.succeeded", pi, 4000, charge));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql(
+                                        "SELECT status FROM refund_order WHERE biz_type = 'PAID_AFTER_CLOSED' AND biz_no = ?")
+                                .param(start.txnNo())
+                                .query(String.class)
+                                .optional())
+                        .contains("SUCCEEDED"));
+        assertThat(payOrderStatus(p)).isEqualTo("CLOSED");
+        assertThat(txnStatus(start.txnNo())).isEqualTo("SUCCEEDED");
+        assertThat(events.of(PaySucceeded.class, p)).isEmpty();
+        assertThat(events.of(RefundSucceeded.class, p)).singleElement().satisfies(e -> {
+            assertThat(e.refundBizType()).isEqualTo("PAID_AFTER_CLOSED");
+            assertThat(e.amount()).isEqualTo(Money.usd("40.00"));
+            assertThat(e.bizNo()).isEqualTo(start.txnNo());
+        });
+        assertThat(events.of(PayFlowRecorded.class, p))
+                .extracting(PayFlowRecorded::type)
+                .containsExactlyInAnyOrder("COLLECT", "REFUND");
+        assertThat(jdbc.sql("SELECT refunded_amount FROM pay_transaction WHERE txn_no = ?")
+                        .param(start.txnNo())
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("40.00");
+
+        // 交易随后发 PaidAfterClosed：同一 (biz_type, biz_no)，不重复退款
+        publishInTx(new PaidAfterClosed(
+                DomainEvent.newEventId(), p, Instant.now(), BUYER, start.payNo(), start.txnNo(), Money.usd("40.00")));
+        Thread.sleep(1000);
+        assertThat(count("SELECT COUNT(*) FROM refund_order WHERE txn_no = '" + start.txnNo() + "'"))
+                .isEqualTo(1);
+        // 账本：关单后到账的收款与退款只经过待匹配科目（REFUND 凭证按退款单号）
+        String refundNo = jdbc.sql("SELECT refund_no FROM refund_order WHERE txn_no = ?")
+                .param(start.txnNo())
+                .query(String.class)
+                .single();
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(ledger.journalsByBiz("REFUND", refundNo))
+                        .singleElement()
+                        .satisfies(j -> assertThat(j.postings())
+                                .containsExactlyInAnyOrder(
+                                        new PostingView("REFUND_SUSPENSE", "D", Money.usd("40.00")),
+                                        new PostingView("PLATFORM_CLEARING:STRIPE", "C", Money.usd("40.00")))));
+
+        // 从未发起支付即关单：墓碑，此后旧令牌不能再支付
+        String never = parent();
+        assertThat(payments.tryClose(never, "BUYER_CANCEL")).isEqualTo(CloseOutcome.CLOSABLE);
+        assertThatThrownBy(() -> start(never, "10.00"))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo("PAY_ORDER_CLOSED");
+        assertThatThrownBy(() -> payments.queryByParentOrder(never))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo("PAY_ORDER_NOT_FOUND");
+
+        // OrderClosed 兜底：支付单仍待支付时由支付自行 tryClose
+        String fb = parent();
+        start(fb, "12.00");
+        publishInTx(new OrderClosed(
+                DomainEvent.newEventId(), fb + "-1", Instant.now(), fb, BUYER, 1L, "OPS_CLOSE", false, List.of()));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(payOrderStatus(fb)).isEqualTo("CLOSED"));
+    }
+
+    @Test
+    @Order(6)
+    void duplicatePaymentOnAnotherTxnIsRefunded() throws Exception {
+        String p = parent();
+        PaymentStartView first = start(p, "15.00");
+        String pi1 = channelPaymentId(first.txnNo());
+        // 换金额（交易改价重签令牌）：取消旧尝试、新建尝试
+        PaymentStartView second = start(p, "16.00");
+        assertThat(second.txnNo()).isNotEqualTo(first.txnNo());
+        assertThat(txnStatus(first.txnNo())).isEqualTo("CANCELED");
+        webhook(paymentIntentEvent(
+                "evt_" + uuid(), "payment_intent.succeeded", channelPaymentId(second.txnNo()), 1600, "ch_" + uuid()));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(payOrderStatus(p)).isEqualTo("PAID"));
+        // 旧尝试取消失败后也扣款成功（重复支付）：该笔自动全额退款 DUPLICATE_PAYMENT，只认一笔成功
+        webhook(paymentIntentEvent("evt_" + uuid(), "payment_intent.succeeded", pi1, 1500, "ch_" + uuid()));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql(
+                                        "SELECT status FROM refund_order WHERE biz_type = 'DUPLICATE_PAYMENT' AND biz_no = ?")
+                                .param(first.txnNo())
+                                .query(String.class)
+                                .optional())
+                        .contains("SUCCEEDED"));
+        assertThat(events.of(PaySucceeded.class, p))
+                .singleElement()
+                .satisfies(e -> assertThat(e.txnNo()).isEqualTo(second.txnNo()));
+    }
+
+    // ---------------------------------------------------------------- 令牌、风控、退款
+
+    @Test
+    @Order(7)
+    void tokensRiskAndRefunds() throws Exception {
+        resetFailureCounters();
+        String p = parent();
+        PayableToken good = token(p, "20.00", Instant.now().plus(Duration.ofMinutes(15)));
+        PayableToken tampered = new PayableToken(
+                good.parentOrderNo(),
+                good.payerType(),
+                good.payerId(),
+                Money.usd("1.00"),
+                good.bizType(),
+                good.payDeadline(),
+                good.issuedAt(),
+                good.signature());
+        assertThatThrownBy(() -> payments.startPayment(startCmd(tampered)))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo("PAY_TOKEN_INVALID");
+        PayableToken expired = token(p, "20.00", Instant.now().minusSeconds(1));
+        assertThatThrownBy(() -> payments.startPayment(startCmd(expired)))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo("PAY_DEADLINE_EXCEEDED");
+
+        PaymentStartView s = payments.startPayment(startCmd(good));
+        PaymentMethodPreviewView pv = prepare(s, "ctoken_123");
+        // 不是本人的支付单
+        assertThatThrownBy(() -> payments.preparePaymentMethod(new PaymentApi.PreparePaymentMethodCommand(
+                        BUYER + 1, s.payNo(), s.txnNo(), "ctoken_123", null, "203.0.113.1", "sess")))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo("PAY_ORDER_NOT_FOUND");
+        // riskTicket 身份不一致 / 篡改
+        assertThatThrownBy(() -> confirm(s, "0".repeat(64), "ALLOW", "ctoken_123"))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo("PAY_RISK_REJECTED");
+        RiskTicket forged = new RiskTicket(
+                p, s.txnNo(), pv.paymentIdentity(), "ALLOW", null, Instant.now().plusSeconds(300), "v1.forged");
+        assertThatThrownBy(() -> payments.confirmPayment(new PaymentApi.ConfirmPaymentCommand(
+                        BUYER, s.payNo(), s.txnNo(), "ctoken_123", forged, "203.0.113.1", "sess")))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo("PAY_TOKEN_INVALID");
+        // CHALLENGE：不扣款，要求人机验证
+        assertThatThrownBy(() -> confirm(s, pv.paymentIdentity(), "CHALLENGE", "ctoken_123"))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo("PAY_CAPTCHA_REQUIRED");
+        // BLOCK：尝试 FAILED(RISK_BLOCKED)，通用提示；下次发起不复用被拦截的尝试
+        PaymentConfirmView blocked = confirm(s, pv.paymentIdentity(), "BLOCK", "ctoken_123");
+        assertThat(blocked.status()).isEqualTo(TxnStatus.FAILED);
+        assertThat(blocked.failReason()).isEqualTo(FailReason.RISK_BLOCKED);
+        assertThat(blocked.message()).doesNotContainIgnoringCase("risk");
+        assertThat(events.of(PayFailed.class, p))
+                .extracting(PayFailed::failReason)
+                .contains("RISK_BLOCKED");
+        PaymentStartView renewed = payments.startPayment(startCmd(good));
+        assertThat(renewed.txnNo()).isNotEqualTo(s.txnNo());
+
+        // 付款失败计数：同一账号 / 会话 / IP 1 小时内失败 5 次后要求人机验证（不 inspect）；带令牌放行（校验在用户模块，变更 #65）
+        for (int i = 0; i < 5; i++) {
+            redis.opsForValue()
+                    .increment("pay:fail:USER:"
+                            + com.yuanyuan.common.crypto.Hashes.sha256Hex(String.valueOf(BUYER))
+                                    .substring(0, 32));
+        }
+        assertThat(prepare(renewed, "ctoken_123").captchaRequired()).isTrue();
+        assertThat(payments.preparePaymentMethod(new PaymentApi.PreparePaymentMethodCommand(
+                                BUYER,
+                                renewed.payNo(),
+                                renewed.txnNo(),
+                                "ctoken_123",
+                                "captcha-token",
+                                "203.0.113.1",
+                                "sess-" + BUYER))
+                        .captchaRequired())
+                .isFalse();
+        resetFailureCounters();
+
+        // 退款：幂等键 (bizType, bizNo)；超过可退余额拒绝；stripe-mock 同步返回 succeeded
+        PaymentApi.RefundView r1 = payments.refund(new PaymentApi.RefundRequestCommand(
+                RefundBizType.AFTERSALE, "AS-" + uuid(), paidPayNo, null, Money.usd("10.00"), "return"));
+        assertThat(r1.status()).isEqualTo(RefundStatus.SUCCEEDED);
+        assertThat(r1.txnNo()).isEqualTo(paidTxnNo);
+        assertThat(payments.refund(new PaymentApi.RefundRequestCommand(
+                                RefundBizType.AFTERSALE, r1.bizNo(), paidPayNo, null, Money.usd("10.00"), "return"))
+                        .refundNo())
+                .isEqualTo(r1.refundNo());
+        assertThat(payments.queryRefund(r1.refundNo()).attemptCount()).isEqualTo(1);
+        assertThatThrownBy(() -> payments.refund(new PaymentApi.RefundRequestCommand(
+                        RefundBizType.AFTERSALE, "AS-" + uuid(), paidPayNo, null, Money.usd("100.00"), "too much")))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo("PAY_REFUND_EXCEEDED");
+        assertThat(payments.queryByParentOrder(paidParent).refundedAmount()).isEqualTo(Money.usd("10.00"));
+        assertThatThrownBy(() -> payments.queryRefund("RF-none"))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo("PAY_REFUND_NOT_FOUND");
+        // 退款 webhook 晚到：已成功的尝试不再处理
+        String refundId = jdbc.sql("SELECT channel_refund_id FROM refund_order WHERE refund_no = ?")
+                .param(r1.refundNo())
+                .query(String.class)
+                .single();
+        assertThat(refundId).startsWith("re_");
+        String revt = "evt_" + uuid();
+        webhook("{\"id\":\"" + revt + "\",\"type\":\"refund.updated\",\"created\":"
+                + Instant.now().getEpochSecond()
+                + ",\"data\":{\"object\":{\"id\":\"" + refundId + "\",\"object\":\"refund\",\"status\":\"succeeded\","
+                + "\"amount\":1000,\"currency\":\"usd\",\"payment_intent\":\"" + channelPaymentId(paidTxnNo) + "\"}}}");
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT process_status FROM channel_event WHERE event_id = ?")
+                                .param(revt)
+                                .query(String.class)
+                                .single())
+                        .isEqualTo("DONE"));
+        assertThat(events.of(RefundSucceeded.class, paidParent)).hasSize(1);
+    }
+
+    // ---------------------------------------------------------------- 兜底任务
+
+    @Test
+    @Order(8)
+    void compensationJobs() throws Exception {
+        // 事件先于本地记录渠道单号：FAILED，重试仍找不到则累加重试次数
+        String unknown = "evt_" + uuid();
+        webhook(paymentIntentEvent(unknown, "payment_intent.succeeded", "pi_unknown_" + uuid(), 100, "ch_u"));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT process_status FROM channel_event WHERE event_id = ?")
+                                .param(unknown)
+                                .query(String.class)
+                                .single())
+                        .isEqualTo("FAILED"));
+        assertThat(compensation.retryEvents()).isPositive();
+        assertThat(jdbc.sql("SELECT retry_count FROM channel_event WHERE event_id = ?")
+                        .param(unknown)
+                        .query(Integer.class)
+                        .single())
+                .isGreaterThanOrEqualTo(2);
+
+        // 处理中的尝试：兜底查询（stripe-mock 返回失败样例 → FAILED）
+        String p = parent();
+        PaymentStartView s = start(p, "18.00");
+        jdbc.sql("UPDATE pay_transaction SET status = 'PROCESSING' WHERE txn_no = ?")
+                .param(s.txnNo())
+                .update();
+        assertThat(compensation.queryStaleTxns(
+                        java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusMinutes(1)))
+                .isPositive();
+        assertThat(txnStatus(s.txnNo())).isNotEqualTo("PROCESSING");
+
+        // 补拉：stripe-mock 的事件样例不是支付事件，不产生新处理
+        assertThat(compensation.backfill(Duration.ofHours(2))).isZero();
+        // 退款兜底：没有遗留
+        assertThat(compensation.queryStaleRefunds(
+                        java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(1),
+                        java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(10)))
+                .isZero();
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    void resetFailureCounters() {
+        var keys = redis.keys("pay:*");
+        if (keys != null && !keys.isEmpty()) {
+            redis.delete(keys);
+        }
+    }
+
+    String parent() {
+        return "PO" + System.nanoTime();
+    }
+
+    static String uuid() {
+        return UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+    }
+
+    PayableToken token(String parent, String amount, Instant deadline) {
+        return signer.signed(new PayableToken(
+                parent,
+                PayerType.BUYER,
+                BUYER,
+                Money.usd(amount),
+                "NORMAL",
+                deadline.truncatedTo(ChronoUnit.MILLIS),
+                Instant.now().truncatedTo(ChronoUnit.MILLIS),
+                null));
+    }
+
+    PaymentApi.StartPaymentCommand startCmd(PayableToken t) {
+        return new PaymentApi.StartPaymentCommand(
+                UUID.randomUUID().toString(), t, PaymentMethodType.CARD, null, false, "203.0.113.1", "sess-" + BUYER);
+    }
+
+    PaymentStartView start(String parent, String amount) {
+        return payments.startPayment(
+                startCmd(token(parent, amount, Instant.now().plus(Duration.ofMinutes(15)))));
+    }
+
+    PaymentMethodPreviewView prepare(PaymentStartView s, String ctoken) {
+        return payments.preparePaymentMethod(new PaymentApi.PreparePaymentMethodCommand(
+                BUYER, s.payNo(), s.txnNo(), ctoken, null, "203.0.113.1", "sess-" + BUYER));
+    }
+
+    PaymentConfirmView confirm(PaymentStartView s, String identity, String decision, String ctoken) {
+        String parent = jdbc.sql("SELECT parent_order_no FROM pay_order WHERE pay_no = ?")
+                .param(s.payNo())
+                .query(String.class)
+                .single();
+        RiskTicket t = signer.signed(new RiskTicket(
+                parent, s.txnNo(), identity, decision, null, Instant.now().plusSeconds(300), null));
+        return payments.confirmPayment(new PaymentApi.ConfirmPaymentCommand(
+                BUYER, s.payNo(), s.txnNo(), ctoken, t, "203.0.113.1", "sess-" + BUYER));
+    }
+
+    OrderPaid.AmountDetailBrief detail(Long itemId, String component, String amount, String purpose) {
+        return new OrderPaid.AmountDetailBrief(itemId, component, "", "PLATFORM", purpose, Money.usd(amount));
+    }
+
+    OrderPaid orderPaid(String orderNo, List<OrderPaid.AmountDetailBrief> details, String pay) {
+        return new OrderPaid(
+                DomainEvent.newEventId(),
+                orderNo,
+                Instant.now(),
+                paidParent,
+                2,
+                BUYER,
+                1L,
+                "PHYSICAL",
+                paidPayNo,
+                "ch_x",
+                Money.usd(pay),
+                Instant.now(),
+                details,
+                List.of(new OrderLineBrief(
+                        orderNo,
+                        1L,
+                        "GOODS",
+                        null,
+                        1L,
+                        1L,
+                        "Filter",
+                        null,
+                        Quantity.of(1),
+                        Money.usd(pay),
+                        Money.usd(pay),
+                        Map.of())),
+                Money.usd(pay),
+                Money.zero(),
+                Money.zero(),
+                Money.zero(),
+                Money.zero(),
+                false,
+                true,
+                true,
+                1);
+    }
+
+    void publishInTx(Object event) {
+        tx.executeWithoutResult(s -> publisher.publishEvent(event));
+    }
+
+    String channelPaymentId(String txnNo) {
+        return jdbc.sql("SELECT channel_payment_id FROM pay_transaction WHERE txn_no = ?")
+                .param(txnNo)
+                .query(String.class)
+                .single();
+    }
+
+    String payOrderStatus(String parent) {
+        return jdbc.sql("SELECT status FROM pay_order WHERE parent_order_no = ?")
+                .param(parent)
+                .query(String.class)
+                .single();
+    }
+
+    String txnStatus(String txnNo) {
+        return jdbc.sql("SELECT status FROM pay_transaction WHERE txn_no = ?")
+                .param(txnNo)
+                .query(String.class)
+                .single();
+    }
+
+    long count(String sql) {
+        return jdbc.sql(sql).query(Long.class).single();
+    }
+
+    /** 录制样本形态的 payment_intent 事件（字段与 Stripe 事件一致，id 为 stripe-mock 返回的真实 PaymentIntent）。 */
+    static String paymentIntentEvent(String id, String type, String pi, long amount, String charge) {
+        String status = switch (type) {
+            case "payment_intent.succeeded" -> "succeeded";
+            case "payment_intent.processing" -> "processing";
+            default -> "requires_payment_method";
+        };
+        return "{\"id\":\"" + id + "\",\"object\":\"event\",\"api_version\":\"2026-09-30.preview\",\"type\":\"" + type
+                + "\",\"created\":" + Instant.now().getEpochSecond() + ",\"data\":{\"object\":{\"id\":\"" + pi
+                + "\",\"object\":\"payment_intent\",\"amount\":" + amount + ",\"amount_received\":"
+                + ("succeeded".equals(status) ? amount : 0) + ",\"currency\":\"usd\",\"status\":\"" + status
+                + "\",\"latest_charge\":" + (charge == null ? "null" : "\"" + charge + "\"")
+                + ",\"metadata\":{\"pay_no\":\"P\"}}}}";
+    }
+
+    static String failedEvent(String id, String pi, long amount) {
+        return "{\"id\":\"" + id + "\",\"object\":\"event\",\"type\":\"payment_intent.payment_failed\",\"created\":"
+                + Instant.now().getEpochSecond() + ",\"data\":{\"object\":{\"id\":\"" + pi
+                + "\",\"object\":\"payment_intent\",\"amount\":" + amount
+                + ",\"amount_received\":0,\"currency\":\"usd\",\"status\":\"requires_payment_method\","
+                + "\"last_payment_error\":{\"type\":\"card_error\",\"code\":\"card_declined\","
+                + "\"decline_code\":\"insufficient_funds\"}}}}";
+    }
+
+    static String signature(String payload, long ts) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(WEBHOOK_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        String sig = HexFormat.of().formatHex(mac.doFinal((ts + "." + payload).getBytes(StandardCharsets.UTF_8)));
+        return "t=" + ts + ",v1=" + sig;
+    }
+
+    HttpResponse<String> webhook(String payload) throws Exception {
+        return postWebhook(payload, signature(payload, Instant.now().getEpochSecond()));
+    }
+
+    HttpResponse<String> postWebhook(String payload, String sig) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri("/webhooks/stripe"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload));
+        if (sig != null) {
+            b.header("Stripe-Signature", sig);
+        }
+        return HttpClient.newHttpClient().send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    HttpResponse<String> send(String method, String path, String body) throws Exception {
+        if (xsrf() == null) {
+            http.send(
+                    HttpRequest.newBuilder(uri("/api/buyer/v1/auth/providers"))
+                            .GET()
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+        }
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri(path))
+                .header("Content-Type", "application/json")
+                .header("X-XSRF-TOKEN", xsrf())
+                .method(
+                        method,
+                        body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    String xsrf() {
+        return cookies.getCookieStore().getCookies().stream()
+                .filter(c -> c.getName().equals("XSRF-TOKEN"))
+                .map(java.net.HttpCookie::getValue)
+                .findFirst()
+                .orElse(null);
+    }
+
+    URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    JsonNode body(HttpResponse<String> r) {
+        return json.readTree(r.body());
+    }
+}

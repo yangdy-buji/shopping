@@ -25,6 +25,7 @@
 - `/api/admin/v1/system/open-api-keys`：发品协议 API Key 列表、签发、吊销、轮换（open:manage）
 - `/api/admin/v1/cms/home`（cms:home）：楼层列表、新建、编辑（version）、`publish`、`offline`、`order`、`preview?at=`
 - `/api/admin/v1/search/index`（system:config，记审计）：状态、`rebuild`（异步，202；已有重建在进行时 409）、`products/{id}/reindex`。部署后的首次全量重建由 worker 自动触发（search 的 `IndexBootstrapJob`），无需在这里手动执行
+- `/api/admin/v1/settlement/ledger`（settlement:read，只读）：`journals?bizNo=&bizType=`、`balances?accountPrefix=&asOf=`、`daily-summary?businessDay=`；金额 `MoneyJson`（amount 字符串）
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 依赖的模块

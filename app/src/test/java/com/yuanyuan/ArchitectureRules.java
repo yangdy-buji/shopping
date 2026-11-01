@@ -79,6 +79,16 @@ final class ArchitectureRules {
                         .should(beCreatedOnlyByPublisher(root))
                         .allowEmptyShould(true)
                         .as("事件只能由所属的发布模块构造（events.{模块} ← com.yuanyuan.{模块}）"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
+                        .resideOutsideOfPackage(root + ".channel.payment.infrastructure..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAPackage("com.stripe..")
+                        .as(
+                                "Stripe SDK 只在 channel-payment 的 infrastructure 使用（支付“payment-provider-stripe 唯一依赖 Stripe SDK”）"),
                 forbid(root, "payment", "trade"),
                 forbid(root, "fulfillment", "aftersale"),
                 forbid(root, "promotion", "inventory"),

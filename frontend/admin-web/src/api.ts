@@ -23,6 +23,8 @@ export type ListingSubmission = S["ListingSubmissionItem"];
 export type ListingSubmissionDetail = S["ListingSubmissionDetailView"];
 export type ListingValidation = S["ListingValidationView"];
 export type ApiKeyItem = S["ApiKeyItem"];
+export type LedgerJournal = S["JournalJson"];
+export type LedgerBalance = S["BalanceJson"];
 export type CreatedApiKey = S["CreatedKeyResponse"];
 
 export interface SubmissionFilter {
@@ -107,6 +109,12 @@ export const adminApi = {
   revokeApiKey: (keyId: string) => request<void>(`/api/admin/v1/system/open-api-keys/${keyId}/revoke`, { method: "POST" }),
   rotateApiKey: (keyId: string, overlapHours: number) =>
     request<CreatedApiKey>(`/api/admin/v1/system/open-api-keys/${keyId}/rotate`, { method: "POST", body: { overlapHours } }),
+
+  // 资金与结算 · 账本（settlement:read，只读）
+  ledgerJournals: (bizNo: string, bizType?: string) =>
+    request<LedgerJournal[]>(`/api/admin/v1/settlement/ledger/journals?${qs({ bizNo, bizType })}`),
+  ledgerBalances: (accountPrefix?: string, asOf?: string) =>
+    request<LedgerBalance[]>(`/api/admin/v1/settlement/ledger/balances?${qs({ accountPrefix, asOf })}`),
 };
 
 // ---------- 商品：类目与属性、产品库、商品管理、商品审核 ----------
