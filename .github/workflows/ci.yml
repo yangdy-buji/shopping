@@ -113,11 +113,13 @@ jobs:
           fetch-depth: 0
       # 与基线分支比对破坏性变更；确认后在合并请求上加标签 api-breaking-approved 放行（API 与鉴权规范 §6）
       - name: 取基线版本
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
           # 放在工作区内：oasdiff action 在容器中运行，只挂载工作区
           mkdir -p .ci-base
           for g in buyer admin; do
-            git show origin/${{ github.base_ref }}:frontend/api-client/openapi/$g.json > .ci-base/$g.json 2>/dev/null || cp frontend/api-client/openapi/$g.json .ci-base/$g.json
+            git show "origin/${BASE_REF}":frontend/api-client/openapi/$g.json > .ci-base/$g.json 2>/dev/null || cp frontend/api-client/openapi/$g.json .ci-base/$g.json
           done
       - uses: oasdiff/oasdiff-action/breaking@1c611ffb1253a72924624aa4fb662e302b3565d3 # v0.0.21
         if: ${{ !contains(github.event.pull_request.labels.*.name, 'api-breaking-approved') }}
