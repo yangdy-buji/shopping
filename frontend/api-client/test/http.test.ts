@@ -15,6 +15,15 @@ function mockFetch(status: number, body: unknown, contentType = "application/jso
 afterEach(() => vi.unstubAllGlobals());
 
 describe("request", () => {
+  it("defaults to same-origin cookies but lets server-side callers omit them", async () => {
+    const fn = mockFetch(200, {});
+    await request("/a");
+    await request("/b", { credentials: "omit" });
+    const calls = fn.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0][1].credentials).toBe("include");
+    expect(calls[1][1].credentials).toBe("omit");
+  });
+
   it("returns parsed JSON on success", async () => {
     mockFetch(200, { ok: true });
     await expect(request("/api/buyer/v1/x")).resolves.toEqual({ ok: true });
