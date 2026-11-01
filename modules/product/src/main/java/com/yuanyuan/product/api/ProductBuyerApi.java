@@ -68,13 +68,18 @@ public interface ProductBuyerApi {
             List<OfferServiceView> services,
             List<ExtAttrOption> extAttrOptions) {}
 
+    /**
+     * @param categoryIds 绑定的后台叶子类目
+     * @param slug 由名称生成的 URL 片段（买家类目页 /c/{slug}-{id}，切片 4 新增）；名称无可用字符时为 "c"
+     */
     record FrontendCategoryNode(
             long frontendCategoryId,
             String name,
             String icon,
             int sort,
             List<Long> categoryIds,
-            List<FrontendCategoryNode> children) {}
+            List<FrontendCategoryNode> children,
+            String slug) {}
 
     /** @param onSale 是否有在售 offer（不含 gift_only）；价格由 web-buyer 从 PriceQueryApi 取 */
     record ProductCardView(

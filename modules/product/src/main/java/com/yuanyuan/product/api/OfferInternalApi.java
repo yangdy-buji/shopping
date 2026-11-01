@@ -19,6 +19,12 @@ public interface OfferInternalApi {
     ProductIndexView getProductForIndex(long productId);
 
     /**
+     * 搜索回查的批量版本（全量重建与增量共用，最多 200 个）：不存在的 productId 不在结果中，顺序与入参一致。
+     * 迭代 1 切片 4 新增（设计只有单个的 getProductForIndex，逐个回查 1 万个产品太慢）。
+     */
+    List<ProductIndexView> getProductsForIndex(List<Long> productIds);
+
+    /**
      * 全量重建索引：按 id 升序返回 ACTIVE 产品 id。CursorPage 用 common 的实现，nextCursor 为最后一个 id 的十进制字符串，
      * 无下一页为 null（设计为 CursorPage&lt;Long&gt;(items, Long nextCursor)）。
      */
@@ -30,6 +36,8 @@ public interface OfferInternalApi {
      * @param shipRestriction 已合并类目默认（产品为空时取类目）
      * @param tags 生效标签（一期不启用，恒为空）
      * @param propagatedAttrs 传播到购物车与订单行的商品参数（一期不启用，恒为空）
+     * @param capFlags 能力位图，置位表示被拒绝：0 不可搜索 / 1 不可加购 / 2 不可售 / 3 隐藏价格（ext_capability_bit）
+     * @param firstOnShelfAt 首次上架时间（offer.first_on_shelf_at，再次上架不变；从未上架为空），搜索新品排序用
      */
     record OfferSnapshotView(
             long offerId,
@@ -69,7 +77,8 @@ public interface OfferInternalApi {
             OfferStatus offerStatus,
             ProductStatus productStatus,
             int offerVersion,
-            int productVersion) {}
+            int productVersion,
+            Instant firstOnShelfAt) {}
 
     /**
      * 搜索文档来源（按产品；搜索按 familyId 折叠）。
@@ -77,6 +86,8 @@ public interface OfferInternalApi {
      * @param categoryPathIds 后台类目路径（根到叶）
      * @param frontendCategoryIds 绑定了该叶子类目的前台类目
      * @param offers 在售 offers（含 gift_only，搜索按 giftOnly 排除）
+     * @param searchableAttrValues 类目模板中 searchable 的属性值，每个枚举值一条（带 valueId，供属性筛选与分面）；
+     *     切片 4 新增（attrs 只有展示名，没有 valueId）
      */
     record ProductIndexView(
             long productId,
@@ -103,5 +114,13 @@ public interface OfferInternalApi {
             int version,
             Instant createdAt,
             Instant updatedAt,
-            List<OfferSnapshotView> offers) {}
+            List<OfferSnapshotView> offers,
+            List<IndexAttrValue> searchableAttrValues) {}
+
+    /**
+     * 索引用属性值：枚举属性每个取值一条（valueId 非空）；文本属性 valueId 为空、value 为文本；数值属性 number 非空。
+     *
+     * @param attrName 买家可见的属性名（分面标题）
+     */
+    record IndexAttrValue(long attrId, String attrName, Long valueId, String value, BigDecimal number) {}
 }

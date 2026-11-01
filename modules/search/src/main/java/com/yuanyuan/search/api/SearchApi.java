@@ -21,7 +21,7 @@ public interface SearchApi {
     /**
      * @param keyword 为空时按类目浏览
      * @param attrFilters attrId → valueIds：同一属性内为“或”，不同属性之间为“且”
-     * @param fulfillmentType 履约类型筛选（如 SERVICE_VOUCHER、SUBSCRIPTION）
+     * @param fulfillmentType 履约类型筛选（商品模块取值：PHYSICAL、VOUCHER、CREDENTIAL）
      * @param deliveryBy PLATFORM / SELLER
      * @param sort 为空按 RELEVANCE
      * @param page 从 1 开始

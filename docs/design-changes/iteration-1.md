@@ -59,6 +59,33 @@
 | 41 | 回补 restore 的分支 | 分配仍有未出库数量 → 释放 committed（未发货仅退款）；已出库 → 退货入仓（可售或残次）；从未出库 → 拒绝 | 设计按场景描述，实现按分配状态判定 | 库存与仓储“核心接口与库存流转” | 已回写（实现细化节） |
 | 42 | 单仓下的简化 | 默认仓固定 PLATFORM，订阅 OfferChanged 时不看配送方；previewSourcing 不做 5 分钟缓存；主商品在默认仓无库存行按缺货 | 一期单仓 | 库存与仓储“选仓” | 已回写（实现细化节） |
 
+## 一（续）、切片 4 搜索与 CMS 实现中的细化与偏差（待回写主文档）
+
+| # | 事项 | 实现 | 理由 | 回写位置 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 70 | OpenSearch 访问方式 | search 模块直接以 Spring RestClient + Jackson 3 调 OpenSearch REST，不经 channel 模块，不引入 opensearch-java | 设计写明“索引写入 OpenSearch”，是 search 自有的存储（同 MySQL 之于各模块）；opensearch-java 的 JSON 映射依赖 Jackson 2 或 JSON-B，与仓库的 Jackson 3 冲突，且只用到少量 REST 接口 | 总纲 §3 外部系统接入；搜索与导购“索引设计” | 待确认（模块 CLAUDE.md 的“外部调用一律经 channel”是否把 OpenSearch 视为例外） |
+| 71 | OpenSearch 不可用时 | 搜索接口返回 SEARCH_UNAVAILABLE（503），首页商品楼层不展示；不做“降级为 MySQL 简单查询” | 基线 §4 的降级需要按类目与标题查商品表，search 不拥有商品表、商品模块也无此查询接口 | 非功能与安全基线 §4 | 待确认（是否由商品模块补一个简单查询接口） |
+| 72 | 首页商品楼层取数 | 按 productIds 或查询条件从搜索索引取卡片（与列表同口径的价格与有货），不调商品批量接口 | 设计写“商品服务批量取数”；索引已含卡片所需字段，且与列表同口径 | 搜索与导购“CMS” | 待确认 |
+| 73 | 买家首页楼层视图 | FloorView 按类型给出 banners / categories / items（类型化字段），不是 Map content；BANNER 的 content 存为 {items:[…]} | 前端用生成的类型，不手写解析；JSON 对象便于以后加字段 | 搜索与导购“服务接口” | 记录于此 |
+| 74 | 索引与卡片字段补充 | attrs 增加 attr_name（分面标题）；增加 rating_sort（评价少于 5 条按 0）、title.plain（拼写建议）；ItemCardView 增加 familyId、slug、brandName（拼详情页 URL 与展示） | 设计的 AttrDoc 没有属性名，分面无标题；排序规则“少于 5 条按 0”需要可排序字段 | 搜索与导购“索引设计” | 记录于此 |
+| 75 | 增量同步 | 四类事件都整篇回查重建（含价格、库存），不做局部更新；不做“短时间合并”；写入用 external_gte 版本（回查开始时刻毫秒），旧回查结果不覆盖新写入 | 设计“所有事件归并到重建某个产品的文档”；版本号避免并发乱序 | 搜索与导购“数据同步” | 记录于此 |
+| 76 | 全量重建期间的增量 | 增量写入同时写到全部 item_v* 物理索引（新旧都写），切别名后不丢更新；数量校验：新索引文档数 ≥ 导入数 × 95% 且 ≥ 旧索引 × 50%，否则删新索引、不切换 | 设计只写“校验数量” | 搜索与导购“全量重建” | 记录于此 |
+| 77 | 重建互斥与权限 | 每日 04:20（America/Los_Angeles）worker 定时 + 管理后台 POST /api/admin/v1/search/index/rebuild，两者共用 shedlock 锁 search.rebuild-index（search 自建 provider，web 角色也能拿锁）；后台入口权限用 system:config 并记审计 | 设计未给权限点，“按任务手动执行”在 #16 系统设置 | 管理后台 #16；用户、商家与权限“权限点目录” | 待确认（是否新增 search:index 权限点） |
+| 78 | 公开导购接口与 CSRF Cookie | /api/buyer/v1/catalog/ 下的 GET 不下发 XSRF-TOKEN Cookie（CsrfFilter）；其余路径不变：首个写请求 403 时仍下发令牌 Cookie、客户端重试（AccountFlowIntegrationTest、SocialLoginIntegrationTest 验证） | 首页与类目响应 CDN 缓存 60 秒，缓存的响应不能带 Set-Cookie | API 与鉴权规范 §5 CSRF | 记录于此 |
+| 79 | 翻页 | 页码分页，size ≤ 48、页码 × size ≤ 1000；不做 search_after | 折叠（collapse）与 search_after 只能在按折叠字段排序时一起用 | 搜索与导购“查询” | 记录于此 |
+| 80 | 分面计数 | 分面在应用全部筛选后计数（同一分面内多选不保留其他选项的计数） | 一期简化 | 搜索与导购“查询” | 记录于此 |
+| 81 | 首页楼层编辑 | 已发布楼层修改后立即生效（不另存草稿版本）；预览展示给定时刻的草稿与已发布楼层 | 一期简版 CMS | 搜索与导购“CMS”；管理后台 #3 | 记录于此 |
+| 82 | 定时任务登记 | search.rebuild-index.daily：cron 0 20 4 * * *（America/Los_Angeles），调度锁 search.rebuild-index.daily（最长 1 小时）+ 重建锁 search.rebuild-index（与后台触发互斥）；JobHeartbeat 只在成功切换别名时更新。search.index-bootstrap 见 #87 | app/CLAUDE.md：新任务须登记到专题 | 超时与定时任务“已实现的定时任务登记” | 记录于此（已登记到 docs/design 快照，待回写主文档） |
+| 83 | 结构化数据 | 首页输出 WebSite + SearchAction，类目页输出 BreadcrumbList（JSON-LD，站点地址取 buyer-web 的 SITE_URL）；搜索结果页不输出 | 买家端全局规范“首页、类目、商品详情输出结构化数据” | 买家端前端架构“SEO” | 记录于此 |
+| 84 | 商品读接口补充（供搜索回查） | OfferInternalApi 新增 getProductsForIndex(List<Long>)（≤ 200，不存在的不返回，顺序同入参，在售 offer 一次 IN 查询）；ProductIndexView 增加 searchableAttrValues（IndexAttrValue：attrId、attrName、valueId、value、number，枚举每个取值一条）；OfferSnapshotView 增加 firstOnShelfAt；ProductBuyerApi.FrontendCategoryNode 增加 slug（CatalogRules.slug(name)，空则 "c"）。均为追加字段 / 方法，构造只在商品模块内，JSON 向后兼容 | 设计只有单个 getProductForIndex（重建 1 万产品逐个回查太慢）；属性筛选按 attrId:valueId，AttrDisplay 只有展示名；前台类目表没有 slug 列而买家类目 URL 为 /c/{slug}-{id} | 商品“服务接口”OfferInternalApi、ProductBuyerApi | 记录于此 |
+| 85 | offer 首次上架时间 | 新增列 offer.first_on_shelf_at（迁移 V202611130900，存量按 on_shelf_at 回填），只在为空时写入；on_shelf_at 仍为最近一次上架时间（后台列表展示）。搜索 first_on_shelf_time 取在售 offer 中最早的 firstOnShelfAt | 设计索引字段为 first_on_shelf_time（新品排序），而 on_shelf_at 每次上架都会刷新；不改 on_shelf_at 的现有语义 | 商品“表结构”offer | 记录于此 |
+| 86 | 数据源端口的映射口径 | search.infrastructure.ProductCatalogSource 实现 SearchCatalogSource：slug 取款式 slug；categoryPath 取后台类目路径（根到叶，category.path）；offers 只放 ON_SHELF；cap_flags 置位表示被拒绝（ext_capability_bit），searchable = 第 0 位未置位、priceHidden = 第 3 位置位；hasInstallService = 服务含 INSTALL / DELIVERY_INSTALL（迭代 6 前商品返回空，恒为 false）；前台类目由 getFrontendCategoryTree 拍平（只含启用节点，停用父节点的子树不出现），image 取 icon | 调用矩阵只允许 search → product，端口实现放在 search 内 | 搜索与导购“数据同步” | 记录于此 |
+| 87 | 部署后的首次全量重建 | worker 定时任务 search.index-bootstrap：启动 30 秒后每分钟检测一次（@SchedulerLock），别名不存在或仍指向增量写入自动引导出的 item_v1 时执行一次全量重建（持 search.rebuild-index 锁），成功后本进程不再检测；OpenSearch 不可达或锁被占用时下个周期再试。不在部署脚本里做 | 首次部署后索引为空；只判断“别名不存在”不可靠，因为 web 实例处理事件时会先建出 item_v1；应用内检测对 dev、staging 与以后的 ECS 一致，不依赖人工或部署脚本 | 搜索与导购“全量重建”；超时与定时任务登记表 | 记录于此 |
+| 88 | 前台类目变更的生效延迟 | 搜索侧前台类目树缓存 60 秒（CategoryCache），商品模块没有前台类目变更事件，类目树、类目筛选与文档的 frontendIds 最多滞后 60 秒；文档的 frontendIds 要等该产品下次重建或全量重建才更新（筛选按后台类目路径展开，不受影响） | 设计未定义前台类目事件；一期类目调整频率低 | 搜索与导购“数据同步” | 待确认（是否增加 FrontendCategoryChanged 事件） |
+| 89 | 履约类型取值 | 搜索的 fulfillmentType 筛选与文档 fulfillment_types 使用商品模块的取值 PHYSICAL / VOUCHER / CREDENTIAL（原注释写 SERVICE_VOUCHER、DIGITAL_CODE、SUBSCRIPTION） | 同一概念只用一套取值；订阅一期不做 | 搜索与导购“索引设计”“查询” | 记录于此 |
+
+切片 4 按计划未做（列入后续迭代）：联想词与热搜（G4，含 suggest_term 索引；商品索引已写入 completion 字段）、搜索运营（同义词表 search_synonym、搜索词干预、零结果报表；同义词暂为映射内置的静态列表）、查询日志与 search_query_stat、帮助与政策页 cms_page / cms_page_version（迭代 4 法律页面）、sitemap、活动标签 tags（营销模块未上线）、销量与评分写入（订单与评价上线后）、EntityTagChanged（标签框架本迭代不做）、OpenSearch 熔断（基线 §4 “1 分钟失败率 50% 打开”）。
+
 ## 二、本切片按计划留到后续迭代的内容
 
 | 内容 | 计划迭代 | 原因 |
@@ -73,25 +100,3 @@
 | previewSourcing 结果缓存 | 切片 5 | 详情页高频调用时再加 |
 | 运费模板纳入上架前置条件 | 迭代 2（履约运费） | 运费模板归履约模块，尚未实现 |
 | price_daily.units_sold、成本改读库存移动加权成本 | 迭代 2（交易） | 依赖订单销量与成本接口 |
-
-
-## 三、切片 4（搜索与 CMS）：实现决定与待确认（未回写主文档）
-
-| # | 事项 | 实现 | 依据 / 理由 | 状态 |
-| --- | --- | --- | --- | --- |
-| S1 | OpenSearch 访问方式 | search 模块直接以 Spring RestClient + Jackson 3 调 OpenSearch REST，不经 channel 模块，不引入 opensearch-java | 设计写明“索引写入 OpenSearch”，是 search 自有的存储（同 MySQL 之于各模块）；opensearch-java 的 JSON 映射依赖 Jackson 2 或 JSON-B，与仓库的 Jackson 3 冲突，且只用到少量 REST 接口 | 待确认（模块 CLAUDE.md 的“外部调用一律经 channel”是否把 OpenSearch 视为例外） |
-| S2 | OpenSearch 不可用时 | 搜索接口返回 SEARCH_UNAVAILABLE（503），首页商品楼层不展示；不做“降级为 MySQL 简单查询” | 基线 §4 的降级需要按类目与标题查商品表，search 不拥有商品表、商品模块也无此查询接口 | 待确认（是否由商品模块补一个简单查询接口） |
-| S3 | 首页商品楼层取数 | 按 productIds 或查询条件从搜索索引取卡片（与列表同口径的价格与有货），不调商品批量接口 | 设计写“商品服务批量取数”，商品读接口尚未定稿；索引已含卡片所需字段 | 待确认 |
-| S4 | 买家首页楼层视图 | FloorView 按类型给出 banners / categories / items（类型化字段），不是 Map content；BANNER 的 content 存为 {items:[…]} | 前端用生成的类型，不手写解析；JSON 对象便于以后加字段 | 记录于此 |
-| S5 | 索引与卡片字段补充 | attrs 增加 attr_name（分面标题）；增加 rating_sort（评价少于 5 条按 0）、title.plain（拼写建议）；ItemCardView 增加 familyId、slug、brandName（拼详情页 URL 与展示） | 设计的 AttrDoc 没有属性名，分面无标题；排序规则“少于 5 条按 0”需要可排序字段 | 记录于此 |
-| S6 | 增量同步 | 四类事件都整篇回查重建（含价格、库存），不做局部更新；不做“短时间合并”；写入用 external_gte 版本（回查开始时刻毫秒），旧回查结果不覆盖新写入 | 设计“所有事件归并到重建某个产品的文档”；版本号避免并发乱序 | 记录于此 |
-| S7 | 全量重建期间的增量 | 增量写入同时写到全部 item_v* 物理索引（新旧都写），切别名后不丢更新；数量校验：新索引文档数 ≥ 导入数 × 95% 且 ≥ 旧索引 × 50%，否则删新索引、不切换 | 设计只写“校验数量” | 记录于此 |
-| S8 | 重建互斥与权限 | 每日 04:20（America/Los_Angeles）worker 定时 + 管理后台 POST /api/admin/v1/search/index/rebuild，两者共用 shedlock 锁 search.rebuild-index（search 自建 provider，web 角色也能拿锁）；后台入口权限用 system:config 并记审计 | 设计未给权限点，“按任务手动执行”在 #16 系统设置 | 待确认（是否新增 search:index 权限点） |
-| S9 | 公开导购接口与 CSRF Cookie | /api/buyer/v1/catalog/ 下的 GET 不下发 XSRF-TOKEN Cookie（CsrfFilter） | 首页与类目响应 CDN 缓存 60 秒，缓存的响应不能带 Set-Cookie | 记录于此 |
-| S10 | 翻页 | 页码分页，size ≤ 48、页码 × size ≤ 1000；不做 search_after | 折叠（collapse）与 search_after 只能在按折叠字段排序时一起用 | 记录于此 |
-| S11 | 分面计数 | 分面在应用全部筛选后计数（同一分面内多选不保留其他选项的计数） | 一期简化 | 记录于此 |
-| S13 | 定时任务登记（专题“超时与定时任务”） | search.rebuild-index.daily：cron 0 20 4 * * *（America/Los_Angeles），调度锁 search.rebuild-index.daily（@SchedulerLock，最长 1 小时）+ 重建锁 search.rebuild-index（与后台触发互斥）；JobHeartbeat 只在成功切换别名时更新，因后台重建占锁而跳过或数量校验失败时不更新（连续 3 个周期未成功按基线 P2 告警） | app/CLAUDE.md：新任务须登记到专题 | 待回写专题 |
-| S14 | 结构化数据 | 首页输出 WebSite + SearchAction，类目页输出 BreadcrumbList（JSON-LD，站点地址取 buyer-web 的 SITE_URL）；搜索结果页不输出 | 买家端全局规范“首页、类目、商品详情输出结构化数据” | 记录于此 |
-| S12 | 首页楼层编辑 | 已发布楼层修改后立即生效（不另存草稿版本）；预览展示给定时刻的草稿与已发布楼层 | 一期简版 CMS | 记录于此 |
-
-本切片按计划未做：联想词与热搜（G4，含 suggest_term 索引；商品索引已写入 completion 字段）、搜索运营（同义词表 search_synonym、搜索词干预、零结果报表；同义词暂为映射内置的静态列表）、查询日志与 search_query_stat、帮助与政策页 cms_page / cms_page_version（迭代 4 法律页面）、sitemap、活动标签 tags（营销模块未上线）、销量与评分写入（订单与评价上线后）、EntityTagChanged（标签框架本迭代不做）、OpenSearch 熔断（基线 §4 “1 分钟失败率 50% 打开”）。

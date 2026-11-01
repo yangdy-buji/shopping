@@ -61,7 +61,7 @@ public interface SearchCatalogSource {
     /**
      * @param searchable cap_flags 第 0 位：被标签拒绝 SEARCHABLE 时为 false（一期默认 true）
      * @param priceHidden cap_flags 第 3 位：隐藏价格（MAP 商品）
-     * @param fulfillmentType 如 PHYSICAL、SERVICE_VOUCHER、DIGITAL_CODE
+     * @param fulfillmentType 商品模块的履约类型：PHYSICAL、VOUCHER、CREDENTIAL（一期）
      * @param deliveryModes PLATFORM / SELLER
      * @param hasInstallService 挂了安装或送装服务
      * @param firstOnShelfAt 首次上架时间（新品排序）

@@ -83,6 +83,24 @@ public class IndexRebuildService implements SearchIndexAdminApi {
         }
     }
 
+    /**
+     * 部署后的首次全量重建（worker 的 {@code IndexBootstrapJob} 调用）：别名不存在或仍是增量引导出的 item_v1 时重建一次。
+     * 拿不到重建锁（另一实例或后台正在重建）、OpenSearch 不可达或重建失败时返回 false，由下个周期再试；
+     * 已有全量索引或本次重建成功返回 true，调用方此后不再检测。
+     */
+    public boolean initialBuildIfNeeded() {
+        try {
+            if (!store.needsInitialBuild()) {
+                return true;
+            }
+        } catch (RuntimeException e) {
+            log.warn("search index bootstrap check skipped: {}", e.getMessage());
+            return false;
+        }
+        log.info("search index has never been fully built, starting initial rebuild");
+        return rebuildIfIdle().isPresent();
+    }
+
     /** 同步执行一次重建（调用方已持锁）。返回是否成功切换别名。 */
     boolean runLocked(String index) {
         lastIndex = index;

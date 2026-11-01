@@ -188,7 +188,8 @@ public class OfferInternalService implements OfferInternalApi {
                 OfferStatus.valueOf(o.status),
                 ProductStatus.valueOf(p.status),
                 o.version,
-                p.version);
+                p.version,
+                ProductSupport.instant(o.firstOnShelfAt));
     }
 
     @Override
@@ -197,6 +198,38 @@ public class OfferInternalService implements OfferInternalApi {
         if (p == null) {
             throw new BizException(ProductError.PRODUCT_NOT_FOUND);
         }
+        return indexView(p, listOnShelfOffersByProduct(p.id));
+    }
+
+    @Override
+    public List<ProductIndexView> getProductsForIndex(List<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return List.of();
+        }
+        if (productIds.size() > MAX_BATCH) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At most 200 products per call.");
+        }
+        List<Long> ids = productIds.stream().distinct().toList();
+        Map<Long, ProductRow> byId =
+                products.selectByIds(ids).stream().collect(Collectors.toMap(p -> p.id, Function.identity()));
+        if (byId.isEmpty()) {
+            return List.of();
+        }
+        // 在售 offer 一次取齐（快照组装本身是批量的），再按产品分组
+        Map<Long, List<OfferSnapshotView>> onShelf = snapshots(offers.selectList(new QueryWrapper<OfferRow>()
+                        .in("product_id", byId.keySet())
+                        .eq("status", OfferStatus.ON_SHELF.name())
+                        .orderByAsc("id")))
+                .stream()
+                .collect(Collectors.groupingBy(OfferSnapshotView::productId));
+        return ids.stream()
+                .map(byId::get)
+                .filter(Objects::nonNull)
+                .map(p -> indexView(p, onShelf.getOrDefault(p.id, List.of())))
+                .toList();
+    }
+
+    private ProductIndexView indexView(ProductRow p, List<OfferSnapshotView> onShelf) {
         ProductFamilyRow f = library.family(p.familyId);
         CategoryRow leaf = catalog.category(p.categoryId);
         List<CategoryRow> path = catalog.pathOf(leaf);
@@ -228,7 +261,8 @@ public class OfferInternalService implements OfferInternalApi {
                 p.version,
                 ProductSupport.instant(p.createdAt),
                 ProductSupport.instant(p.updatedAt),
-                listOnShelfOffersByProduct(p.id));
+                onShelf,
+                library.searchableAttrValues(p));
     }
 
     public static String canonicalUrl(ProductFamilyRow f) {

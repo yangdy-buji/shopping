@@ -92,8 +92,11 @@ services:
       discovery.type: single-node
       DISABLE_SECURITY_PLUGIN: "true"
       DISABLE_INSTALL_DEMO_CONFIG: "true"
-      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
-    mem_limit: ${OPENSEARCH_MEM_LIMIT:-1g}
+      # 内存按 8GB Colima 上 dev 与 staging 两套同时运行来定：堆 320m（约 1 万文档绰绰有余），容器上限 768m
+      # （堆 + 直接内存（默认堆的一半）+ 元空间与线程；2026-11-01 实测建索引并查询后约 620MiB）。原 512m 堆、不设上限时约 900MiB，
+      # 两套加测试容器曾触发 Colima 虚拟机 OOM（dev 的 OpenSearch 被杀）。
+      OPENSEARCH_JAVA_OPTS: -Xms${OPENSEARCH_HEAP:-320m} -Xmx${OPENSEARCH_HEAP:-320m}
+    mem_limit: ${OPENSEARCH_MEM_LIMIT:-768m}
     ulimits:
       memlock: { soft: -1, hard: -1 }
       nofile: { soft: 65536, hard: 65536 }

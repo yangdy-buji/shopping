@@ -703,6 +703,40 @@ public class ProductLibraryService {
                 .toList();
     }
 
+    /** 搜索索引用：类目模板中 searchable 的属性值，枚举属性每个取值一条（带 valueId），按模板排序。 */
+    public List<com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue> searchableAttrValues(ProductRow p) {
+        Map<Long, CategoryAttributeRow> template = catalog.templateOf(p.categoryId);
+        List<ProductAttributeValueRow> rows = attrValueRows(p.id).stream()
+                .filter(r -> template.containsKey(r.attributeId)
+                        && Boolean.TRUE.equals(template.get(r.attributeId).searchable))
+                .sorted(Comparator.comparingInt((ProductAttributeValueRow r) -> {
+                            Integer sort = template.get(r.attributeId).sort;
+                            return sort == null ? 0 : sort;
+                        })
+                        .thenComparingLong(r -> r.attributeId))
+                .toList();
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> attrIds =
+                rows.stream().map(r -> r.attributeId).collect(Collectors.toCollection(java.util.LinkedHashSet::new));
+        Map<Long, AttributeRow> attrs = catalog.attributesById(attrIds);
+        Map<Long, Map<Long, String>> names = catalog.valueNames(attrIds);
+        List<com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue> out = new ArrayList<>();
+        for (ProductAttributeValueRow r : rows) {
+            AttributeRow a = attrs.get(r.attributeId);
+            if (a == null) {
+                continue;
+            }
+            String value = r.valueId != null
+                    ? names.getOrDefault(a.id, Map.of()).getOrDefault(r.valueId, String.valueOf(r.valueId))
+                    : r.textValue;
+            out.add(new com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue(
+                    a.id, a.name, r.valueId, value, r.numValue));
+        }
+        return out;
+    }
+
     public List<ProductAttributeValueRow> attrValueRows(long productId) {
         return attrValues.selectList(new QueryWrapper<ProductAttributeValueRow>()
                 .eq("product_id", productId)

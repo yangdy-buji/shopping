@@ -22,7 +22,7 @@
 - `/api/admin/v1/product-reviews`（`product:review`）：产品提交审核、offer 内容审核、品牌授权审核、封禁与解封
 - 商品写接口经 `product/ProductAdminSupport.audited`：业务调用与 `AuditApi.record` 在同一事务（TransactionTemplate）提交，action 形如 `product:offer:save`；JSON 中 id 一律字符串
 - `/api/admin/v1/cms/home`（cms:home）：楼层列表、新建、编辑（version）、`publish`、`offline`、`order`、`preview?at=`
-- `/api/admin/v1/search/index`（system:config，记审计）：状态、`rebuild`（异步，202）、`products/{id}/reindex`
+- `/api/admin/v1/search/index`（system:config，记审计）：状态、`rebuild`（异步，202；已有重建在进行时 409）、`products/{id}/reindex`。部署后的首次全量重建由 worker 自动触发（search 的 `IndexBootstrapJob`），无需在这里手动执行
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 依赖的模块

@@ -103,6 +103,15 @@ public class ItemIndexStore {
         aliasEnsured = true;
     }
 
+    /**
+     * 是否还从未完成过全量重建：别名不存在，或仍指向增量写入时自动引导出的初始索引 item_v1
+     * （全量重建产生的索引名是 item_v{时间戳}，切换后删除 item_v1）。OpenSearch 不可达时抛异常。
+     */
+    public boolean needsInitialBuild() {
+        String current = aliasIndex();
+        return current == null || BOOTSTRAP_INDEX.equals(current);
+    }
+
     /** 别名 item 当前指向的索引；没有别名为空。 */
     public String aliasIndex() {
         Response r = client.query(HttpMethod.GET, "/_alias/" + ALIAS, null);

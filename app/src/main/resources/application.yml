@@ -176,6 +176,10 @@ shop:
       cron: ${SEARCH_REBUILD_CRON:0 20 4 * * *}
       # 新索引文档数低于旧索引的该比例时放弃切换别名
       min-ratio: 0.5
+    bootstrap:
+      # 部署后首次全量重建（worker）：启动后每隔 interval 检测，别名不存在或仍是增量引导的 item_v1 时重建一次，成功后不再检测
+      initial-delay: PT30S
+      interval: PT1M
 
 ---
 spring:

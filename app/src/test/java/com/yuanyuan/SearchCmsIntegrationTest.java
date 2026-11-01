@@ -63,7 +63,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 切片 4 搜索与 CMS 端到端（MySQL + Redis + OpenSearch 容器，商品数据源用内存替身）：
+ * 切片 4 搜索与 CMS 端到端（MySQL + Redis + OpenSearch 容器，商品数据源用内存替身，真实链路见 SearchChainIntegrationTest）：
  * 事件 → 按产品重建文档 → 关键词 / 类目 / 属性 / 排序查询 → 按款折叠与代表变体 → 无货换代表、下架移除 → 全量重建切别名；
  * 首页楼层配置（管理后台 HTTP）→ 买家首页接口；公开接口的缓存头与不下发 Cookie。
  */
@@ -116,7 +116,7 @@ class SearchCmsIntegrationTest {
         }
     }
 
-    /** 可变的商品 / 价格 / 库存替身（商品切片合并前替代 product、inventory 的实现）。 */
+    /** 可变的商品 / 价格 / 库存替身（只测搜索语义，数据完全受控；真实实现串联见 SearchChainIntegrationTest）。 */
     static class FakeCatalog implements SearchCatalogSource {
         final Map<Long, ProductForIndex> products = new ConcurrentSkipListMap<>();
         final Map<Long, PriceQueryApi.ProductPriceSummaryView> summaries = new ConcurrentHashMap<>();
