@@ -68,7 +68,9 @@ public class CommonConfiguration {
     @Bean
     @ConditionalOnMissingBean
     Clock clock() {
-        return Clock.systemUTC();
+        // 按毫秒走：库里时间列一律 DATETIME(3)，MySQL 写入时对多余的小数位四舍五入；带微秒的 now 与刚写入的值比较
+        // （如 updated_at < now）可能得出错误结论（迭代 2 设计变更 #34）
+        return Clock.tick(Clock.systemUTC(), java.time.Duration.ofMillis(1));
     }
 
     /** 对象存储（S3 / MinIO）：配置了 bucket 才装配；预签名不走网络，测试无需 MinIO 容器。 */

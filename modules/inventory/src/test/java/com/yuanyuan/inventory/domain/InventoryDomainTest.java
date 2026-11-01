@@ -7,6 +7,7 @@ import com.yuanyuan.common.BizException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class InventoryDomainTest {
@@ -93,18 +94,23 @@ class InventoryDomainTest {
                 .hasFieldOrPropertyWithValue("code", "INV_ALLOCATION_STATE");
     }
 
-    static SingleWarehouseSourcing.Line line(long item, String type, long offer, long qty) {
-        return new SingleWarehouseSourcing.Line("O1", item, type, type.equals("GIFT") ? 1L : null, offer, d(qty));
+    static RuleChainSourcing.Line line(long item, String type, long offer, long qty) {
+        boolean gift = type.equals("GIFT");
+        return new RuleChainSourcing.Line("O1", item, gift, gift ? 1L : null, offer, d(qty), null, Set.of(), null);
+    }
+
+    /** 只有一个候选仓（迭代 1 单仓行为）。 */
+    static RuleChainSourcing.Plan single(List<RuleChainSourcing.Line> lines, Map<Long, BigDecimal> stock) {
+        RuleChainSourcing.Site site =
+                new RuleChainSourcing.Site(1, "OAK1", true, 1, true, 100, stock, stock, Map.of(), Set.of(), Set.of());
+        return RuleChainSourcing.plan(new RuleChainSourcing.Request(lines, List.of(site), List.of(), 3, false));
     }
 
     @Test
     void sourcingAllocatesGoodsBeforeGifts() {
         // 赠品与主商品同一 offer：先满足主商品
-        var plan = SingleWarehouseSourcing.plan(
-                List.of(line(2, "GIFT", 100, 1), line(1, "GOODS", 100, 2)), Map.of(100L, d(2)));
-        assertThat(plan.allocated())
-                .extracting(SingleWarehouseSourcing.Line::itemId)
-                .containsExactly(1L);
+        var plan = single(List.of(line(2, "GIFT", 100, 1), line(1, "GOODS", 100, 2)), Map.of(100L, d(2)));
+        assertThat(plan.allocations()).extracting(a -> a.line().itemId()).containsExactly(1L);
         assertThat(plan.onlyGiftShort()).isTrue();
         assertThat(plan.fulfilled()).isFalse();
         assertThat(plan.giftShortages().get(0).allocatable()).isEqualByComparingTo("0");
@@ -112,11 +118,10 @@ class InventoryDomainTest {
 
     @Test
     void sourcingReportsGoodsShortageAndMissingRows() {
-        var plan = SingleWarehouseSourcing.plan(
-                List.of(line(1, "GOODS", 100, 3), line(2, "GOODS", 200, 1)), Map.of(100L, d(2)));
+        var plan = single(List.of(line(1, "GOODS", 100, 3), line(2, "GOODS", 200, 1)), Map.of(100L, d(2)));
         assertThat(plan.goodsShortages()).hasSize(2);
         assertThat(plan.onlyGiftShort()).isFalse();
-        var ok = SingleWarehouseSourcing.plan(List.of(line(1, "GOODS", 100, 2)), Map.of(100L, d(2)));
+        var ok = single(List.of(line(1, "GOODS", 100, 2)), Map.of(100L, d(2)));
         assertThat(ok.fulfilled()).isTrue();
     }
 }

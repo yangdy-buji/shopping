@@ -18,6 +18,9 @@ import { RiskPage } from "./pages/risk/RiskPage";
 import { OrdersPage } from "./pages/trade/OrdersPage";
 import { SubmissionDetailPage } from "./pages/listing/SubmissionDetailPage";
 import { SubmissionsPage } from "./pages/listing/SubmissionsPage";
+import { SourcingRulesPage } from "./pages/warehouse/SourcingRulesPage";
+import { WarehousesPage } from "./pages/warehouse/WarehousesPage";
+import { FreightTemplatesPage } from "./pages/fulfillment/FreightTemplatesPage";
 import { LedgerPage } from "./pages/settlement/LedgerPage";
 
 export const router = createBrowserRouter([
@@ -29,6 +32,9 @@ export const router = createBrowserRouter([
       { index: true, element: <DashboardPage /> },
       { path: "account/password", element: <ChangePasswordPage /> },
       { path: "inventory", element: <InventoryPage /> },
+      { path: "warehouses", element: <WarehousesPage /> },
+      { path: "sourcing-rules", element: <SourcingRulesPage /> },
+      { path: "fulfillment/freight-templates", element: <FreightTemplatesPage /> },
       { path: "prices", element: <PricesPage /> },
       { path: "categories", element: <CategoriesPage /> },
       { path: "offers", element: <OffersPage /> },

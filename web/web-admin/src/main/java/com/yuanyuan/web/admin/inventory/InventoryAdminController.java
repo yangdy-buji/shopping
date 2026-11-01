@@ -108,7 +108,10 @@ class InventoryAdminController {
             LocalTime cutoffTime,
             int handlingDays,
             boolean isDefault,
-            String status) {}
+            String status,
+            int priority,
+            List<String> capabilities,
+            int version) {}
 
     record AdjustmentLineRequest(
             @NotBlank String offerId, @NotBlank String quantity, String unitCost) {}
@@ -183,7 +186,10 @@ class InventoryAdminController {
                         w.cutoffTime(),
                         w.handlingDays(),
                         w.isDefault(),
-                        w.status()))
+                        w.status(),
+                        w.priority(),
+                        List.copyOf(w.capabilities()),
+                        w.version()))
                 .toList();
     }
 

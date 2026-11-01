@@ -1,0 +1,113 @@
+package com.yuanyuan.fulfillment.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.yuanyuan.fulfillment.domain.FreightCalculator.ChargeMode;
+import com.yuanyuan.fulfillment.domain.FreightCalculator.Item;
+import com.yuanyuan.fulfillment.domain.FreightCalculator.Rule;
+import com.yuanyuan.fulfillment.domain.FreightCalculator.Template;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class FulfillmentDomainTest {
+
+    static BigDecimal d(String v) {
+        return new BigDecimal(v);
+    }
+
+    static Rule rule(
+            String level,
+            String type,
+            List<String> codes,
+            boolean undeliverable,
+            String first,
+            String fee,
+            String addUnit,
+            String addFee,
+            int priority) {
+        return new Rule(level, type, codes, undeliverable, d(first), d(fee), d(addUnit), d(addFee), priority);
+    }
+
+    static final List<Rule> RULES = List.of(
+            rule("STANDARD", "STATE", List.of("AK", "HI"), false, "16", "12.99", "16", "2.00", 1),
+            rule("STANDARD", "STATE", List.of("AE"), true, "16", "0", "0", "0", 2),
+            rule("STANDARD", "ALL", null, false, "16", "5.99", "16", "1.00", 10),
+            rule("EXPEDITED", "ALL", null, false, "16", "14.99", "16", "2.00", 10));
+
+    @Test
+    void byWeightFirstAndAdditionalSteps() {
+        Template t = new Template(1, ChargeMode.BY_WEIGHT, RULES);
+        // 2 件 × 12 oz = 24 oz：首重 16 oz + 1 个续重单位
+        var r = FreightCalculator.charge(t, "STANDARD", "CA", List.of(new Item(d("2"), d("12"))));
+        assertThat(r.deliverable()).isTrue();
+        assertThat(r.fee()).isEqualByComparingTo("6.99");
+        // 恰好首重内
+        assertThat(FreightCalculator.charge(t, "STANDARD", "CA", List.of(new Item(d("1"), d("16"))))
+                        .fee())
+                .isEqualByComparingTo("5.99");
+        // 州规则优先于 ALL；48 oz → 首重 + 2 个续重
+        assertThat(FreightCalculator.charge(t, "STANDARD", "HI", List.of(new Item(d("3"), d("16"))))
+                        .fee())
+                .isEqualByComparingTo("16.99");
+        // 重量未知按 0
+        assertThat(FreightCalculator.charge(t, "STANDARD", "CA", List.of(new Item(d("1"), null)))
+                        .fee())
+                .isEqualByComparingTo("5.99");
+    }
+
+    @Test
+    void undeliverableRegionAndMissingServiceLevel() {
+        Template t = new Template(1, ChargeMode.BY_WEIGHT, RULES);
+        var ae = FreightCalculator.charge(t, "STANDARD", "AE", List.of(new Item(d("1"), d("1"))));
+        assertThat(ae.deliverable()).isFalse();
+        assertThat(ae.reason()).contains("AE");
+        Template noExpedited = new Template(2, ChargeMode.FIXED, List.of(RULES.get(2)));
+        var missing = FreightCalculator.charge(noExpedited, "EXPEDITED", "CA", List.of(new Item(d("1"), d("1"))));
+        assertThat(missing.deliverable()).isFalse();
+        assertThat(FreightCalculator.charge(noExpedited, "STANDARD", null, List.of(new Item(d("5"), d("99"))))
+                        .fee())
+                .isEqualByComparingTo("5.99");
+    }
+
+    @Test
+    void byQuantity() {
+        Template t = new Template(
+                3, ChargeMode.BY_QUANTITY, List.of(rule("STANDARD", "ALL", null, false, "1", "4.00", "2", "1.50", 1)));
+        // 4 件：首件 + ceil(3/2)=2 个续件单位
+        assertThat(FreightCalculator.charge(t, "STANDARD", "NY", List.of(new Item(d("4"), null)))
+                        .fee())
+                .isEqualByComparingTo("7.00");
+    }
+
+    static final Set<LocalDate> HOLIDAYS = Set.of(LocalDate.of(2026, 11, 26));
+    static final ZoneId LA = ZoneId.of("America/Los_Angeles");
+
+    @Test
+    void beforeCutoffStartsTodayAndAddsHandlingAndTransitBusinessDays() {
+        // 2026-11-23（周一）10:00 PT，截单 14:00，备货 1 天 → 周二发货；时效 2–3 个工作日，跳过感恩节（周四）
+        Instant order = LocalDate.of(2026, 11, 23).atTime(10, 0).atZone(LA).toInstant();
+        var e = DeliveryCalendar.estimate(order, LA, LocalTime.of(14, 0), 1, 2, 3, HOLIDAYS);
+        assertThat(e.beforeCutoff()).isTrue();
+        assertThat(e.shipBy()).isEqualTo(LocalDate.of(2026, 11, 24));
+        assertThat(e.earliest()).isEqualTo(LocalDate.of(2026, 11, 27));
+        assertThat(e.latest()).isEqualTo(LocalDate.of(2026, 11, 30));
+    }
+
+    @Test
+    void afterCutoffAndWeekendRollForward() {
+        // 周五 15:00 截单后 → 顺延到周六 → 滚到周一起算，备货 0 天当天发
+        Instant order = LocalDate.of(2026, 11, 20).atTime(15, 0).atZone(LA).toInstant();
+        var e = DeliveryCalendar.estimate(order, LA, LocalTime.of(14, 0), 0, 1, 2, Set.of());
+        assertThat(e.beforeCutoff()).isFalse();
+        assertThat(e.shipBy()).isEqualTo(LocalDate.of(2026, 11, 23));
+        assertThat(e.latest()).isEqualTo(LocalDate.of(2026, 11, 25));
+        assertThat(DeliveryCalendar.isBusinessDay(LocalDate.of(2026, 11, 26), HOLIDAYS))
+                .isFalse();
+    }
+}

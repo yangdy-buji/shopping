@@ -390,6 +390,137 @@
         }
       }
     },
+    "/api/admin/v1/inventory/warehouses/{warehouseId}": {
+      "get": {
+        "tags": [
+          "admin-warehouse"
+        ],
+        "summary": "仓库详情（含配送区域与到仓提货服务能力）",
+        "operationId": "warehouse",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-warehouse"
+        ],
+        "summary": "修改仓库（version 乐观锁；编码不可改）",
+        "operationId": "updateWarehouse",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehouseSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/inventory/warehouses/{warehouseId}/service-capabilities": {
+      "put": {
+        "tags": [
+          "admin-warehouse"
+        ],
+        "summary": "整体替换到仓提货服务能力",
+        "operationId": "replaceCapabilities",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehouseCapabilitiesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/inventory/warehouses/{warehouseId}/service-areas": {
+      "put": {
+        "tags": [
+          "admin-warehouse"
+        ],
+        "summary": "整体替换配送区域（STATE / ZIP3 / ZIP5，excluded 为排除）",
+        "operationId": "replaceAreas",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehouseAreasRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/admin/v1/inventory/stocks/{offerId}/safety-stock": {
       "put": {
         "tags": [
@@ -424,13 +555,97 @@
         }
       }
     },
+    "/api/admin/v1/inventory/sourcing/rule-chain": {
+      "get": {
+        "tags": [
+          "admin-warehouse"
+        ],
+        "summary": "选仓规则链与设置",
+        "operationId": "ruleChain",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcingRuleChain"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-warehouse"
+        ],
+        "summary": "发布选仓规则链（version 乐观锁；页面发布前二次确认）",
+        "operationId": "saveRuleChain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourcingRuleChainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/freight-templates/{templateId}": {
+      "put": {
+        "tags": [
+          "admin-freight"
+        ],
+        "summary": "修改运费模板（version 乐观锁，规则整体替换）",
+        "operationId": "update_1",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreightTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreightTemplateSaved"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/cms/home/floors/{floorId}": {
       "put": {
         "tags": [
           "admin-cms"
         ],
         "summary": "编辑楼层（version 乐观锁；已发布楼层修改后立即生效）",
-        "operationId": "update_1",
+        "operationId": "update_2",
         "parameters": [
           {
             "name": "floorId",
@@ -2578,6 +2793,165 @@
         }
       }
     },
+    "/api/admin/v1/inventory/warehouses": {
+      "get": {
+        "tags": [
+          "admin-inventory"
+        ],
+        "summary": "仓库列表",
+        "operationId": "warehouses",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WarehouseItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-warehouse"
+        ],
+        "summary": "新建仓库（幂等键：编码）",
+        "operationId": "createWarehouse",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehouseSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseCreated"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/inventory/warehouses/{warehouseId}/status": {
+      "post": {
+        "tags": [
+          "admin-warehouse"
+        ],
+        "summary": "启用 / 暂停 / 关闭仓库（默认仓不可停用）",
+        "operationId": "changeStatus",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehouseStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/inventory/sourcing/simulate": {
+      "post": {
+        "tags": [
+          "admin-warehouse"
+        ],
+        "summary": "选仓模拟：单笔（邮编 + 商品）或历史批量（过去 N 天订单，按当前库存重放）",
+        "operationId": "simulate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourcingSimulateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcingSimulation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/inventory/allocations/reallocate": {
+      "post": {
+        "tags": [
+          "admin-warehouse"
+        ],
+        "summary": "运营改派发货仓（幂等键 requestId 或 Idempotency-Key）",
+        "operationId": "reallocate",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReallocateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReallocatedAllocation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/inventory/adjustments": {
       "get": {
         "tags": [
@@ -2716,13 +3090,90 @@
         }
       }
     },
+    "/api/admin/v1/fulfillment/freight-templates": {
+      "get": {
+        "tags": [
+          "admin-freight"
+        ],
+        "summary": "运费模板列表（含已停用）",
+        "operationId": "list_2",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FreightTemplateItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-freight"
+        ],
+        "summary": "新建运费模板",
+        "operationId": "create_3",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreightTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreightTemplateSaved"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/freight-templates/{templateId}/disable": {
+      "post": {
+        "tags": [
+          "admin-freight"
+        ],
+        "summary": "停用运费模板（默认模板须先另设默认）",
+        "operationId": "disable_1",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/admin/v1/cms/home/floors": {
       "get": {
         "tags": [
           "admin-cms"
         ],
         "summary": "楼层列表（全部状态，按排序）",
-        "operationId": "list_2",
+        "operationId": "list_3",
         "parameters": [
           {
             "name": "page",
@@ -2755,7 +3206,7 @@
           "admin-cms"
         ],
         "summary": "新建楼层（草稿，排在最后）",
-        "operationId": "create_3",
+        "operationId": "create_4",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4134,7 +4585,7 @@
           "admin-listing"
         ],
         "summary": "发品提交记录列表",
-        "operationId": "list_3",
+        "operationId": "list_4",
         "parameters": [
           {
             "name": "submissionNo",
@@ -4276,30 +4727,6 @@
         }
       }
     },
-    "/api/admin/v1/inventory/warehouses": {
-      "get": {
-        "tags": [
-          "admin-inventory"
-        ],
-        "summary": "仓库列表",
-        "operationId": "warehouses",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/WarehouseItem"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/admin/v1/inventory/stocks": {
       "get": {
         "tags": [
@@ -4360,6 +4787,75 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/PageResultStockItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/inventory/sourcing/logs": {
+      "get": {
+        "tags": [
+          "admin-warehouse"
+        ],
+        "summary": "选仓日志（为什么这单从这个仓发）",
+        "operationId": "sourcingLogs",
+        "parameters": [
+          {
+            "name": "bizNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSourcingLogItem"
                 }
               }
             }
@@ -5074,6 +5570,155 @@
           "name"
         ]
       },
+      "WarehouseSaveRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operatorType": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string",
+            "minLength": 1
+          },
+          "line2": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": "string",
+            "minLength": 1
+          },
+          "postalCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cutoffTime": {
+            "type": "string",
+            "minLength": 1
+          },
+          "handlingDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "city",
+          "cutoffTime",
+          "line1",
+          "name",
+          "postalCode",
+          "state",
+          "timezone",
+          "type"
+        ]
+      },
+      "WarehouseCapabilitiesRequest": {
+        "type": "object",
+        "properties": {
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarehouseServiceCapability"
+            }
+          }
+        },
+        "required": [
+          "capabilities"
+        ]
+      },
+      "WarehouseServiceCapability": {
+        "type": "object",
+        "properties": {
+          "serviceType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "providerId": {
+            "type": "string"
+          },
+          "zipPrefixes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "serviceType"
+        ]
+      },
+      "WarehouseAreasRequest": {
+        "type": "object",
+        "properties": {
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarehouseServiceArea"
+            }
+          }
+        },
+        "required": [
+          "areas"
+        ]
+      },
+      "WarehouseServiceArea": {
+        "type": "object",
+        "properties": {
+          "areaType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "areaCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "excluded": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "areaCode",
+          "areaType"
+        ]
+      },
       "SafetyStockRequest": {
         "type": "object",
         "properties": {
@@ -5093,6 +5738,152 @@
           "safetyStock",
           "warehouseId"
         ]
+      },
+      "SourcingRuleChainRequest": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourcingRuleItem"
+            }
+          },
+          "maxPackages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "allowSafetyStockFallback": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "rules"
+        ]
+      },
+      "SourcingRuleItem": {
+        "type": "object",
+        "properties": {
+          "ruleCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "ruleCode"
+        ]
+      },
+      "FreightMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "FreightRuleItem": {
+        "type": "object",
+        "properties": {
+          "serviceLevel": {
+            "type": "string",
+            "minLength": 1
+          },
+          "regionType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "regionCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "undeliverable": {
+            "type": "boolean"
+          },
+          "firstUnit": {
+            "type": "string",
+            "minLength": 1
+          },
+          "firstFee": {
+            "$ref": "#/components/schemas/FreightMoney"
+          },
+          "additionalUnit": {
+            "type": "string"
+          },
+          "additionalFee": {
+            "$ref": "#/components/schemas/FreightMoney"
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "firstUnit",
+          "regionType",
+          "serviceLevel"
+        ]
+      },
+      "FreightTemplateRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "deliveryBy": {
+            "type": "string"
+          },
+          "chargeMode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FreightRuleItem"
+            },
+            "minItems": 1
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "chargeMode",
+          "name",
+          "rules"
+        ]
+      },
+      "FreightTemplateSaved": {
+        "type": "object",
+        "properties": {
+          "templateId": {
+            "type": "string"
+          }
+        }
       },
       "SaveFloorRequest": {
         "type": "object",
@@ -6296,6 +7087,182 @@
           "reviewedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "WarehouseCreated": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string"
+          }
+        }
+      },
+      "WarehouseStatusRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "SourcingLineRequest": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "quantity": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parentOfferId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "offerId",
+          "quantity"
+        ]
+      },
+      "SourcingSimulateRequest": {
+        "type": "object",
+        "properties": {
+          "shipToZip": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourcingLineRequest"
+            }
+          },
+          "historyDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourcingRuleItem"
+            }
+          }
+        }
+      },
+      "SourcingAllocation": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "deliverable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SourcingDecision": {
+        "type": "object",
+        "properties": {
+          "ruleCode": {
+            "type": "string"
+          },
+          "keptWarehouseIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "SourcingSimulation": {
+        "type": "object",
+        "properties": {
+          "trace": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourcingDecision"
+            }
+          },
+          "allocations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourcingAllocation"
+            }
+          },
+          "splitRate": {
+            "type": "string"
+          },
+          "avgZone": {
+            "type": "string"
+          },
+          "sampleSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ReallocateRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "itemId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "toWarehouseId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "itemId",
+          "orderNo",
+          "toWarehouseId"
+        ]
+      },
+      "ReallocatedAllocation": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
           }
         }
       },
@@ -8386,6 +9353,100 @@
           },
           "status": {
             "type": "string"
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "WarehouseDetail": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "operatorType": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "cutoffTime": {
+            "type": "string"
+          },
+          "handlingDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "serviceAreas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarehouseServiceArea"
+            }
+          },
+          "serviceCapabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarehouseServiceCapability"
+            }
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -8462,6 +9523,96 @@
             "format": "int64"
           },
           "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SourcingRuleChain": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourcingRuleItem"
+            }
+          },
+          "maxPackages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "allowSafetyStockFallback": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PageResultSourcingLogItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourcingLogItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SourcingLogItem": {
+        "type": "object",
+        "properties": {
+          "bizNo": {
+            "type": "string"
+          },
+          "shipToZip": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "ruleTrace": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourcingDecision"
+            }
+          },
+          "result": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "split": {
+            "type": "boolean"
+          },
+          "fallbackUsed": {
+            "type": "boolean"
+          },
+          "createdAt": {
             "type": "string",
             "format": "date-time"
           }
@@ -8633,6 +9784,39 @@
           "size": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "FreightTemplateItem": {
+        "type": "object",
+        "properties": {
+          "templateId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "deliveryBy": {
+            "type": "string"
+          },
+          "chargeMode": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FreightRuleItem"
+            }
           }
         }
       },

@@ -1,0 +1,166 @@
+package com.yuanyuan.fulfillment.application;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.domain.DeliveryCalendar;
+import com.yuanyuan.fulfillment.domain.FreightCalculator;
+import com.yuanyuan.fulfillment.infrastructure.FreightTemplateRow;
+import com.yuanyuan.fulfillment.infrastructure.TransitMapper;
+import com.yuanyuan.inventory.api.ShippingZoneQueryApi;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * FulfillmentApi 实现（迭代 2：运费与预计送达，纯计算无副作用）。
+ *
+ * <p>calculateFreight：每个 query 内，各行按 offer 指定模板（停用或不属于该卖家 / 配送方时改用默认模板）分组计费后相加；
+ * 任一组不可配送则整组不可配送。estimateDelivery：每个仓按截单、备货天数与“服务级别 × 运费分区”时效算日期，多仓取最晚。
+ */
+@Service
+class FulfillmentService implements FulfillmentApi {
+
+    static final String DEFAULT_LEVEL = "STANDARD";
+    static final ZoneId FALLBACK_ZONE = ZoneId.of("America/Los_Angeles");
+    static final BigDecimal OZ_PER_LB = BigDecimal.valueOf(16);
+    /** 时效表缺行时的兜底（最慢分区的公布时效）。 */
+    static final int FALLBACK_MIN_DAYS = 5;
+
+    static final int FALLBACK_MAX_DAYS = 8;
+
+    private final FreightTemplates templates;
+    private final TransitMapper transit;
+    private final ShippingZoneQueryApi zones;
+    private final Clock clock;
+
+    FulfillmentService(FreightTemplates templates, TransitMapper transit, ShippingZoneQueryApi zones, Clock clock) {
+        this.templates = templates;
+        this.transit = transit;
+        this.zones = zones;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<FreightQuote> calculateFreight(List<FreightQuery> queries) {
+        if (queries == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        List<FreightQuote> result = new ArrayList<>();
+        for (FreightQuery q : queries) {
+            result.add(quote(q));
+        }
+        return result;
+    }
+
+    private FreightQuote quote(FreightQuery q) {
+        String deliveryBy = q.deliveryBy() == null || q.deliveryBy().isBlank() ? "PLATFORM" : q.deliveryBy();
+        String level = q.serviceLevel() == null || q.serviceLevel().isBlank() ? DEFAULT_LEVEL : q.serviceLevel();
+        String state = q.shipToState() != null && !q.shipToState().isBlank()
+                ? q.shipToState().trim().toUpperCase(Locale.ROOT)
+                : zones.stateOfZip(q.shipToZip());
+        List<FreightLine> lines = q.lines() == null ? List.of() : q.lines();
+        Map<Long, List<FreightCalculator.Item>> byTemplate = new LinkedHashMap<>();
+        Map<Long, FreightTemplateRow> rows = new LinkedHashMap<>();
+        for (FreightLine l : lines) {
+            if (l.quantity() == null || !l.quantity().isPositive()) {
+                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "quantity must be positive.");
+            }
+            FreightTemplateRow t = templates.resolve(q.sellerId(), deliveryBy, l.freightTemplateId());
+            if (t == null) {
+                return new FreightQuote(
+                        q.queryKey(),
+                        q.sellerId(),
+                        false,
+                        Money.zero(),
+                        FulfillmentError.FUL_NO_FREIGHT_TEMPLATE.defaultMessage());
+            }
+            rows.putIfAbsent(t.id, t);
+            byTemplate
+                    .computeIfAbsent(t.id, k -> new ArrayList<>())
+                    .add(new FreightCalculator.Item(l.quantity().value(), weightOz(l)));
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (Map.Entry<Long, List<FreightCalculator.Item>> e : byTemplate.entrySet()) {
+            FreightCalculator.Result r =
+                    FreightCalculator.charge(templates.model(rows.get(e.getKey())), level, state, e.getValue());
+            if (!r.deliverable()) {
+                return new FreightQuote(q.queryKey(), q.sellerId(), false, Money.zero(), r.reason());
+            }
+            total = total.add(r.fee());
+        }
+        return new FreightQuote(q.queryKey(), q.sellerId(), true, Money.usd(total), null);
+    }
+
+    static BigDecimal weightOz(FreightLine l) {
+        if (l.weightOz() != null) {
+            return l.weightOz();
+        }
+        return l.weightLb() == null ? null : l.weightLb().multiply(OZ_PER_LB);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DeliveryEstimate estimateDelivery(EstimateDeliveryQuery query) {
+        if (query == null || query.warehouses() == null || query.warehouses().isEmpty()) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At least one warehouse is required.");
+        }
+        Instant orderTime = query.orderTime() == null ? clock.instant() : query.orderTime();
+        String level =
+                query.serviceLevel() == null || query.serviceLevel().isBlank() ? DEFAULT_LEVEL : query.serviceLevel();
+        LocalDate base = LocalDate.ofInstant(orderTime, ZoneOffset.UTC);
+        Set<LocalDate> holidays = new HashSet<>(transit.holidays(base.minusDays(2), base.plusDays(90)));
+        DeliveryCalendar.Estimate worst = null;
+        boolean allBeforeCutoff = true;
+        for (EstimateWarehouse w : query.warehouses()) {
+            int zone = zones.zone(w.originZip(), query.shipToZip());
+            TransitMapper.TransitRow t = transit.transit(level, zone);
+            if (t == null) {
+                t = transit.transit(level, 9);
+            }
+            int min = t == null ? FALLBACK_MIN_DAYS : t.minDays;
+            int max = t == null ? FALLBACK_MAX_DAYS : t.maxDays;
+            DeliveryCalendar.Estimate e = DeliveryCalendar.estimate(
+                    orderTime, zoneOf(w.timezone()), w.cutoffTime(), w.handlingDays(), min, max, holidays);
+            allBeforeCutoff &= e.beforeCutoff();
+            worst = worst == null ? e : later(worst, e);
+        }
+        return new DeliveryEstimate(worst.shipBy(), worst.earliest(), worst.latest(), allBeforeCutoff);
+    }
+
+    private static DeliveryCalendar.Estimate later(DeliveryCalendar.Estimate a, DeliveryCalendar.Estimate b) {
+        return new DeliveryCalendar.Estimate(
+                max(a.shipBy(), b.shipBy()), max(a.earliest(), b.earliest()), max(a.latest(), b.latest()), false);
+    }
+
+    private static LocalDate max(LocalDate a, LocalDate b) {
+        return a.isAfter(b) ? a : b;
+    }
+
+    static ZoneId zoneOf(String tz) {
+        if (tz == null || tz.isBlank()) {
+            return FALLBACK_ZONE;
+        }
+        try {
+            return ZoneId.of(tz);
+        } catch (DateTimeException e) {
+            return FALLBACK_ZONE;
+        }
+    }
+}

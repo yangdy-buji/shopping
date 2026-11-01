@@ -4,6 +4,7 @@ import {
   LayoutOutlined,
   SettingOutlined,
   ShoppingCartOutlined,
+  HomeOutlined,
   CustomerServiceOutlined,
   AccountBookOutlined,
 } from "@ant-design/icons";
@@ -39,6 +40,15 @@ export const MENU: MenuNode[] = [
     ],
   },
   {
+    key: "warehouse",
+    label: "库存与仓储",
+    icon: <HomeOutlined />,
+    children: [
+      { key: "warehouses", label: "仓库管理", path: "/warehouses", permission: "inventory:warehouse" },
+      { key: "sourcing-rules", label: "选仓规则", path: "/sourcing-rules", permission: "inventory:warehouse" },
+    ],
+  },
+  {
     key: "merch",
     label: "营销与导购",
     icon: <LayoutOutlined />,
@@ -48,7 +58,10 @@ export const MENU: MenuNode[] = [
     key: "trade",
     label: "交易",
     icon: <ShoppingCartOutlined />,
-    children: [{ key: "orders", label: "订单查询", path: "/orders", permission: "trade:order:read" }],
+    children: [
+      { key: "orders", label: "订单查询", path: "/orders", permission: "trade:order:read" },
+      { key: "freight-templates", label: "运费模板", path: "/fulfillment/freight-templates", permission: "fulfillment:setting" },
+    ],
   },
   {
     key: "cs",

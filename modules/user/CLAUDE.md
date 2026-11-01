@@ -16,6 +16,7 @@
 - `AdminAccountApi`：员工账号、角色、权限点目录（`Permissions`，随代码发布、启动时同步）；停用与改角色立即清除其会话
 - `AuditApi`：敏感操作审计（operation_log，只追加，按 requestId 幂等）
 - `OpenApiKeyApi`（open-auth 一期：商家 API Key）：`create` / `revoke` / `rotate`（新旧并存 overlap）/ `list` / `authenticate`（web-open 调用）。Key 格式 `yy_live_<8 位>_<43 位>`，库里只存前缀与 HMAC-SHA256（`shop.security.hmac-key`），明文只在创建与轮换时返回一次；过期读时判定并置 EXPIRED，last_used_at 每分钟最多写一次；创建 / 吊销 / 轮换记审计（open:key:*）。放在 `user.api` 而非设计的 `user.api.open`（Modulith 命名接口不覆盖子包）
+- 权限点新增 `open:manage`（发品协议 API Key，敏感）；迭代 2 切片 1 新增 `inventory:warehouse`（仓库与选仓规则）、`fulfillment:setting`（物流与发货设置）
 - 权限点新增 `open:manage`（发品协议 API Key，敏感）
 - `RiskApi`（迭代 2 最小风控，设计变更 iteration-2 #28、#70–#74）：`assess`（黑名单命中 → BLOCK；否则按场景规则在 Redis 固定窗口计频，超阈值 → CHALLENGE / BLOCK；requestId 幂等不重复计数；限时 `assess.timeout-ms` 默认 150ms，超时或故障按 ALLOW 降级、原因码 RISK_DEGRADED 并告警；判定以独立事务写 risk_decision）、`identityKeys`（HMAC，与同类黑名单 value_hash 相同）、`isBlocked`、`refundRisk`（迭代 2 恒 LOW）、`verifyChallenge`（迭代 2 恒 false）。attributes 键常量 `ATTR_PAYMENT_TYPE` / `ATTR_PAYMENT_HASH` / `ATTR_LOW_STOCK`
   - 迭代 2 处置口径（#72）：CHALLENGE 时 challengeProvider 为 null，调用方按“稍后再试”拒绝（RISK_CHALLENGE_REQUIRED，429），不得放行；BLOCK → RISK_BLOCKED（403）。用户模块自身由 `RiskGate` 处理 SEND_OTP（OtpService，替代迭代 1 的 IP 限流）与 SIGN_UP（验证码注册在消费验证码前、社交注册在建号前）

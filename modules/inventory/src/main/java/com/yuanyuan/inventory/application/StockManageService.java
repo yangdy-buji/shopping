@@ -151,11 +151,7 @@ class StockManageService implements StockManageApi {
                 throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Duplicate offer in adjustment.");
             }
             type.validate(l.quantity(), l.unitCost());
-            StockRow r = stocks.selectOne(new QueryWrapper<StockRow>()
-                    .eq("offer_id", l.offerId())
-                    .eq("warehouse_id", cmd.warehouseId())
-                    .eq("seller_id", cmd.sellerId()));
-            if (r == null) {
+            if (sibling(cmd.sellerId(), l.offerId(), cmd.warehouseId()) == null) {
                 throw new BizException(InventoryError.INV_STOCK_NOT_FOUND);
             }
         }
@@ -201,10 +197,7 @@ class StockManageService implements StockManageApi {
         lines.sort(Comparator.comparingLong(i -> i.offerId));
         String operator = "staff:" + operatorId;
         for (StockAdjustmentItemRow i : lines) {
-            StockRow row = ledger.lock(i.offerId, a.warehouseId);
-            if (row == null) {
-                throw new BizException(InventoryError.INV_STOCK_NOT_FOUND);
-            }
+            StockRow row = rowForAdjustment(a.sellerId, i.offerId, a.warehouseId);
             StockDelta delta = type.delta(row.levels(), i.quantity);
             if (!row.levels().apply(delta).isValid()) {
                 throw new BizException(
@@ -381,5 +374,46 @@ class StockManageService implements StockManageApi {
 
     private static Instant instant(LocalDateTime t) {
         return t == null ? null : t.toInstant(ZoneOffset.UTC);
+    }
+
+    /**
+     * 本仓的库存行；本仓没有时取该商家同一 offer 在其他仓的行（多仓：在新仓首次入库时据此建行，变更 #42）。都没有返回 null
+     * （服务类、待审核未绑定产品或不属于本商家的 offer）。
+     */
+    private StockRow sibling(long sellerId, long offerId, long warehouseId) {
+        List<StockRow> rows = stocks.selectList(new QueryWrapper<StockRow>()
+                .eq("offer_id", offerId)
+                .eq("seller_id", sellerId)
+                .orderByAsc("id"));
+        return rows.stream()
+                .filter(r -> r.warehouseId == warehouseId)
+                .findFirst()
+                .orElse(rows.isEmpty() ? null : rows.get(0));
+    }
+
+    /**
+     * 确认调整单时取本仓库存行并加锁；本仓没有而其他仓有时先建 0 库存行（INSERT … ON DUPLICATE KEY 再加锁，
+     * 不对不存在的行先 SELECT … FOR UPDATE，避免间隙锁死锁）。
+     */
+    private StockRow rowForAdjustment(long sellerId, long offerId, long warehouseId) {
+        StockRow ref = sibling(sellerId, offerId, warehouseId);
+        if (ref == null) {
+            throw new BizException(InventoryError.INV_STOCK_NOT_FOUND);
+        }
+        if (ref.warehouseId == warehouseId) {
+            return ledger.lock(offerId, warehouseId);
+        }
+        StockLedger.Created c = ledger.createZeroRow(sellerId, offerId, ref.productId, warehouseId);
+        if (c.created()) {
+            ledger.apply(
+                    c.row(),
+                    com.yuanyuan.inventory.domain.StockBizType.INIT,
+                    String.valueOf(offerId),
+                    List.of(new StockLedger.Part(offerId, StockDelta.ZERO)),
+                    StockOrderService.SYSTEM,
+                    "FIRST_ADJUSTMENT",
+                    null);
+        }
+        return c.row();
     }
 }
