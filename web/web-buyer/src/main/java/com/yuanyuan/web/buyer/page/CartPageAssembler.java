@@ -1,0 +1,203 @@
+package com.yuanyuan.web.buyer.page;
+
+import static com.yuanyuan.web.buyer.page.PageSupport.actions;
+import static com.yuanyuan.web.buyer.page.PageSupport.component;
+import static com.yuanyuan.web.buyer.page.PageSupport.money;
+import static com.yuanyuan.web.buyer.page.PageSupport.qty;
+
+import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.trade.api.ActionPermission;
+import com.yuanyuan.trade.api.CartApi;
+import com.yuanyuan.trade.api.SaleAttr;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Component;
+
+/**
+ * 购物车页组件树（专题“结算页与购物车组件化协议”§5.2、§6）：按 {@link ComponentProvider}（pageCode = CART）的 order 依次产出组件；
+ * 交易的 CartResult 是领域结果，这里只做展示结构，不计算金额；店铺名经商家模块补充。
+ */
+@Component
+public class CartPageAssembler {
+
+    private final List<ComponentProvider<CartApi.CartResult>> providers;
+
+    CartPageAssembler(List<ComponentProvider<CartApi.CartResult>> providers) {
+        this.providers = providers.stream()
+                .filter(p -> "CART".equals(p.pageCode()))
+                .sorted(Comparator.comparingInt(ComponentProvider::order))
+                .toList();
+    }
+
+    public PageView assemble(CartApi.CartResult r, ComponentProvider.PageContext ctx) {
+        Map<String, PageView.Component> components = new LinkedHashMap<>();
+        Map<String, List<String>> children = new LinkedHashMap<>();
+        List<String> root = new ArrayList<>();
+        for (ComponentProvider<CartApi.CartResult> p : providers) {
+            if (!p.applies(r, ctx)) {
+                continue;
+            }
+            for (PageView.Component c : p.provide(r, ctx)) {
+                components.put(c.id(), c);
+                if (c.id().startsWith("line:")) {
+                    String parent = parentOf(r, c.id().substring(5));
+                    children.computeIfAbsent(parent, k -> new ArrayList<>()).add(c.id());
+                } else {
+                    root.add(c.id());
+                }
+            }
+        }
+        children.put("page", root);
+        List<PageView.PageMessage> messages = new ArrayList<>();
+        for (CartApi.CartAdjustment a : r.adjustments()) {
+            messages.add(new PageView.PageMessage("INFO", a.code(), a.message(), a.lineKey() == null ? null : "line:" + a.lineKey()));
+        }
+        return new PageView("CART", null, r.version(), r.requestSeq(), components, new PageView.Hierarchy("page", children), messages);
+    }
+
+    private static String parentOf(CartApi.CartResult r, String lineKey) {
+        for (CartApi.CartShopGroup g : r.groups()) {
+            if (g.lines().stream().anyMatch(l -> l.lineKey().equals(lineKey))) {
+                return "shop:" + g.sellerId();
+            }
+        }
+        return "invalid";
+    }
+
+    static Map<String, Object> line(CartApi.CartLineView l) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("lineKey", l.lineKey());
+        d.put("cartItemId", String.valueOf(l.cartItemId()));
+        d.put("offerId", String.valueOf(l.offerId()));
+        d.put("productId", String.valueOf(l.productId()));
+        d.put("sellerSku", l.sellerSku());
+        d.put("title", l.title());
+        d.put("image", l.image());
+        d.put("saleAttrs", l.saleAttrs().stream().map(SaleAttr::value).toList());
+        d.put("quantity", qty(l.quantity()));
+        d.put("currentPrice", money(l.currentPrice()));
+        d.put("addPrice", money(l.addPrice()));
+        d.put("priceDropped", l.priceDropped());
+        d.put("selected", l.selected());
+        d.put("invalidReason", l.invalidReason());
+        d.put("maxPurchasable", qty(l.maxPurchasable()));
+        return d;
+    }
+
+    /** 店铺分组与行。 */
+    @Component
+    static class ShopGroups implements ComponentProvider<CartApi.CartResult> {
+        private final MerchantApi merchants;
+
+        ShopGroups(MerchantApi merchants) {
+            this.merchants = merchants;
+        }
+
+        public String pageCode() {
+            return "CART";
+        }
+
+        public int order() {
+            return 10;
+        }
+
+        public boolean applies(CartApi.CartResult r, PageContext ctx) {
+            return !r.groups().isEmpty();
+        }
+
+        public List<PageView.Component> provide(CartApi.CartResult r, PageContext ctx) {
+            List<PageView.Component> out = new ArrayList<>();
+            Map<Long, String> names = new HashMap<>();
+            for (CartApi.CartShopGroup g : r.groups()) {
+                String name = names.computeIfAbsent(g.sellerId(), id -> {
+                    try {
+                        return merchants.getSeller(id).name();
+                    } catch (RuntimeException e) {
+                        return null;
+                    }
+                });
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("sellerId", String.valueOf(g.sellerId()));
+                data.put("shopName", g.shopName() != null ? g.shopName() : name);
+                data.put("promotionHints", g.promotionHints());
+                Map<String, String> attrs = r.sellerAttrs().get(g.sellerId());
+                data.put("deliveryNote", attrs == null ? null : attrs.get("plat.delivery_note"));
+                List<PageView.ComponentAction> acts = new ArrayList<>(actions(r.allowedActions(), String.valueOf(g.sellerId()), "sellerId", "SELECT_SHOP"));
+                acts.add(new PageView.ComponentAction("SET_FIELD", Map.of("path", "sellerAttrs." + g.sellerId() + ".plat.delivery_note"),
+                        Map.of("value", new PageView.ParamSpec("STRING", null, 240, null, false)), true, null));
+                out.add(component("shop:" + g.sellerId(), "shopGroup", data, acts));
+                for (CartApi.CartLineView l : g.lines()) {
+                    out.add(component("line:" + l.lineKey(), "line", line(l),
+                            actions(r.allowedActions(), l.lineKey(), "lineKey", "SELECT", "UNSELECT", "CHANGE_QTY", "CHANGE_SKU", "REMOVE")));
+                }
+            }
+            return out;
+        }
+    }
+
+    /** 失效行。 */
+    @Component
+    static class InvalidLines implements ComponentProvider<CartApi.CartResult> {
+        public String pageCode() {
+            return "CART";
+        }
+
+        public int order() {
+            return 20;
+        }
+
+        public boolean applies(CartApi.CartResult r, PageContext ctx) {
+            return !r.invalidLines().isEmpty();
+        }
+
+        public List<PageView.Component> provide(CartApi.CartResult r, PageContext ctx) {
+            List<PageView.Component> out = new ArrayList<>();
+            out.add(component("invalid", "invalidLines", Map.of("count", r.invalidLines().size()),
+                    actions(r.allowedActions(), "cart", null, "CLEAR_INVALID")));
+            for (CartApi.CartLineView l : r.invalidLines()) {
+                out.add(component("line:" + l.lineKey(), "line", line(l), actions(r.allowedActions(), l.lineKey(), "lineKey", "REMOVE")));
+            }
+            return out;
+        }
+    }
+
+    /** 礼物留言与合计。 */
+    @Component
+    static class Summary implements ComponentProvider<CartApi.CartResult> {
+        public String pageCode() {
+            return "CART";
+        }
+
+        public int order() {
+            return 90;
+        }
+
+        public boolean applies(CartApi.CartResult r, PageContext ctx) {
+            return true;
+        }
+
+        public List<PageView.Component> provide(CartApi.CartResult r, PageContext ctx) {
+            Map<String, Object> gift = new LinkedHashMap<>();
+            gift.put("label", "Gift message");
+            gift.put("value", r.cartAttrs().get("plat.gift_message"));
+            PageView.Component giftMessage = component("field:giftMessage", "fieldInput", gift, List.of(new PageView.ComponentAction(
+                    "SET_FIELD", Map.of("path", "cartAttrs.plat.gift_message"),
+                    Map.of("value", new PageView.ParamSpec("STRING", null, 240, null, false)), true, null)));
+            CartApi.CartSummary s = r.summary();
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("selectedCount", s.selectedCount());
+            data.put("itemAmount", money(s.itemAmount()));
+            data.put("orderPromo", money(s.orderPromo()));
+            data.put("estimatedCoupon", money(s.estimatedCoupon()));
+            data.put("estimatedSubtotal", money(s.estimatedSubtotal()));
+            data.put("saved", money(s.saved()));
+            data.put("checkoutEnabled", s.selectedCount() > 0);
+            List<ActionPermission> all = r.allowedActions();
+            return List.of(giftMessage, component("summary", "summary", data, actions(all, "cart", null, "SELECT_ALL")));
+        }
+    }
+}

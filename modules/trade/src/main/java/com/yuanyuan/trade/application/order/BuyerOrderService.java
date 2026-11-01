@@ -139,6 +139,22 @@ class BuyerOrderService implements BuyerOrderApi {
         return new PayableView(parentOrderNo, userId, amount, deadline, reason == null, reason, p.bizType, token);
     }
 
+    @Override
+    public com.yuanyuan.trade.api.CheckoutApi.SubmitOrderView pay(PayCommand cmd) {
+        PayableView v = checkPayable(cmd.userId(), cmd.parentOrderNo());
+        if (!v.payable()) {
+            throw "DEADLINE_PASSED".equals(v.notPayableReason())
+                    ? new BizException(TradeError.TRADE_PAY_DEADLINE_PASSED)
+                    : new BizException(TradeError.TRADE_STATUS_INVALID);
+        }
+        List<String> orderNos = orders.ordersOf(cmd.parentOrderNo()).stream().map(o -> o.orderNo).toList();
+        String requestId = cmd.requestId() == null || cmd.requestId().isBlank()
+                ? cmd.parentOrderNo() + ":repay:" + java.util.UUID.randomUUID()
+                : cmd.parentOrderNo() + ":repay:" + cmd.requestId();
+        return checkout.pay(new CheckoutApplicationService.PayRequest(cmd.parentOrderNo(), orderNos, v.amount(), v.payDeadline(),
+                cmd.userId(), cmd.paymentMethod(), cmd.captchaToken(), requestId, cmd.clientIp(), cmd.sessionId(), cmd.deviceId()));
+    }
+
     private TradeOrderRow owned(long userId, String orderNo) {
         TradeOrderRow o = orders.order(orderNo);
         if (o == null || o.userId != userId) {

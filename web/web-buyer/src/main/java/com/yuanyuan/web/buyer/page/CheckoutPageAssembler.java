@@ -1,0 +1,285 @@
+package com.yuanyuan.web.buyer.page;
+
+import static com.yuanyuan.web.buyer.page.PageSupport.actions;
+import static com.yuanyuan.web.buyer.page.PageSupport.component;
+import static com.yuanyuan.web.buyer.page.PageSupport.money;
+import static com.yuanyuan.web.buyer.page.PageSupport.qty;
+
+import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.pricing.core.PriceWarning;
+import com.yuanyuan.trade.api.CheckoutApi;
+import com.yuanyuan.trade.api.ReceiverSnapshot;
+import com.yuanyuan.trade.api.SaleAttr;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Component;
+
+/**
+ * 结算页组件树（专题“结算页与购物车组件化协议”§5）：address / shopGroup（行、配送方式、配送备注）/ promoCode / giftOptions / summary /
+ * riskChallenge / submitBar；警告与变化作为 messages。交易不感知页面结构，这里不计算金额，可执行操作原样来自交易 allowedActions。
+ */
+@Component
+public class CheckoutPageAssembler {
+
+    private final List<ComponentProvider<CheckoutApi.CheckoutResult>> providers;
+
+    CheckoutPageAssembler(List<ComponentProvider<CheckoutApi.CheckoutResult>> providers) {
+        this.providers = providers.stream()
+                .filter(p -> "CHECKOUT".equals(p.pageCode()))
+                .sorted(Comparator.comparingInt(ComponentProvider::order))
+                .toList();
+    }
+
+    public PageView assemble(CheckoutApi.CheckoutResult r, ComponentProvider.PageContext ctx) {
+        Map<String, PageView.Component> components = new LinkedHashMap<>();
+        Map<String, List<String>> children = new LinkedHashMap<>();
+        List<String> root = new ArrayList<>();
+        Map<String, String> parentOf = new HashMap<>();
+        for (CheckoutApi.SplitGroupView g : r.groups()) {
+            g.lines().forEach(l -> parentOf.put("line:" + l.lineKey(), "group:" + g.groupKey()));
+            parentOf.put("shipping:" + g.groupKey(), "group:" + g.groupKey());
+            parentOf.put("note:" + g.groupKey(), "group:" + g.groupKey());
+        }
+        for (ComponentProvider<CheckoutApi.CheckoutResult> p : providers) {
+            if (!p.applies(r, ctx)) {
+                continue;
+            }
+            for (PageView.Component c : p.provide(r, ctx)) {
+                components.put(c.id(), c);
+                String parent = parentOf.get(c.id());
+                if (parent != null) {
+                    children.computeIfAbsent(parent, k -> new ArrayList<>()).add(c.id());
+                } else {
+                    root.add(c.id());
+                }
+            }
+        }
+        children.put("page", root);
+        List<PageView.PageMessage> messages = new ArrayList<>();
+        for (PriceWarning w : r.warnings()) {
+            messages.add(new PageView.PageMessage(w.blocking() ? "BLOCK" : "WARN", w.code(), w.message(), componentOf(w.lineKey())));
+        }
+        for (CheckoutApi.PriceChange c : r.changes()) {
+            messages.add(new PageView.PageMessage("INFO", c.code(), c.message(), c.lineKey() == null ? null : "line:" + c.lineKey()));
+        }
+        return new PageView("CHECKOUT", r.sid(), r.version(), r.requestSeq(), components, new PageView.Hierarchy("page", children), messages);
+    }
+
+    static String componentOf(String lineKey) {
+        if (lineKey == null) {
+            return null;
+        }
+        if (lineKey.startsWith("group:")) {
+            return lineKey;
+        }
+        if (lineKey.startsWith("seller:")) {
+            return null;
+        }
+        return "line:" + lineKey;
+    }
+
+    static Map<String, Object> receiver(ReceiverSnapshot s) {
+        if (s == null) {
+            return null;
+        }
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("name", s.name());
+        d.put("line1", s.line1());
+        d.put("line2", s.line2());
+        d.put("city", s.city());
+        d.put("state", s.state());
+        d.put("zip", s.zip());
+        d.put("country", s.country());
+        d.put("phone", s.phone());
+        return d;
+    }
+
+    @Component
+    static class Address implements ComponentProvider<CheckoutApi.CheckoutResult> {
+        public String pageCode() {
+            return "CHECKOUT";
+        }
+
+        public int order() {
+            return 10;
+        }
+
+        public boolean applies(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            return true;
+        }
+
+        public List<PageView.Component> provide(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("addressId", r.addressId() == null ? null : String.valueOf(r.addressId()));
+            d.put("shipTo", receiver(r.shipTo()));
+            return List.of(component("address", "address", d, actions(r.allowedActions(), "address", null, "SET_ADDRESS")));
+        }
+    }
+
+    @Component
+    static class Groups implements ComponentProvider<CheckoutApi.CheckoutResult> {
+        private final MerchantApi merchants;
+
+        Groups(MerchantApi merchants) {
+            this.merchants = merchants;
+        }
+
+        public String pageCode() {
+            return "CHECKOUT";
+        }
+
+        public int order() {
+            return 20;
+        }
+
+        public boolean applies(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            return !r.groups().isEmpty();
+        }
+
+        public List<PageView.Component> provide(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            List<PageView.Component> out = new ArrayList<>();
+            Map<Long, String> names = new HashMap<>();
+            int index = 0;
+            for (CheckoutApi.SplitGroupView g : r.groups()) {
+                index++;
+                String name = names.computeIfAbsent(g.sellerId(), id -> {
+                    try {
+                        return merchants.getSeller(id).name();
+                    } catch (RuntimeException e) {
+                        return null;
+                    }
+                });
+                Map<String, Object> d = new LinkedHashMap<>();
+                d.put("groupKey", g.groupKey());
+                d.put("index", index);
+                d.put("sellerId", String.valueOf(g.sellerId()));
+                d.put("shopName", g.shopName() != null ? g.shopName() : name);
+                d.put("fulfillmentType", g.fulfillmentType());
+                d.put("deliveryBy", g.deliveryBy());
+                d.put("warehouseDisplayName", g.warehouseDisplayName());
+                d.put("needsShipping", g.needsShipping());
+                out.add(component("group:" + g.groupKey(), "shopGroup", d, List.of()));
+                for (CheckoutApi.CheckoutLineView l : g.lines()) {
+                    Map<String, Object> ld = new LinkedHashMap<>();
+                    ld.put("lineKey", l.lineKey());
+                    ld.put("itemType", l.itemType().name());
+                    ld.put("offerId", String.valueOf(l.offerId()));
+                    ld.put("title", l.title());
+                    ld.put("image", l.image());
+                    ld.put("saleAttrs", l.saleAttrs().stream().map(SaleAttr::value).toList());
+                    ld.put("unitPrice", money(l.unitPrice()));
+                    ld.put("regularPrice", money(l.regularPrice()));
+                    ld.put("quantity", qty(l.quantity()));
+                    ld.put("itemAmount", money(l.itemAmount()));
+                    ld.put("discount", money(l.discount()));
+                    ld.put("payAmount", money(l.payAmount()));
+                    ld.put("maxPurchasable", qty(l.maxPurchasable()));
+                    out.add(component("line:" + l.lineKey(), "line", ld,
+                            actions(r.allowedActions(), l.lineKey(), "lineKey", "CHANGE_QTY", "CHANGE_SKU", "REMOVE_LINE")));
+                }
+                if (g.needsShipping()) {
+                    Map<String, Object> sd = new LinkedHashMap<>();
+                    sd.put("options", g.shippingMethodOptions());
+                    sd.put("method", g.shippingMethod());
+                    sd.put("freight", money(g.freight()));
+                    if (g.deliveryEstimate() != null) {
+                        Map<String, Object> est = new LinkedHashMap<>();
+                        est.put("earliest", String.valueOf(g.deliveryEstimate().earliest()));
+                        est.put("latest", String.valueOf(g.deliveryEstimate().latest()));
+                        sd.put("estimate", est);
+                    }
+                    out.add(component("shipping:" + g.groupKey(), "shipping", sd, actions(r.allowedActions(), g.groupKey(), "groupKey", "SET_SHIPPING")));
+                }
+                String notePath = "groupAttrs." + g.groupKey() + ".plat.delivery_note";
+                out.add(component("note:" + g.groupKey(), "fieldInput", Map.of("label", "Delivery note"),
+                        actions(r.allowedActions(), notePath, null, "SET_FIELD")));
+            }
+            return out;
+        }
+    }
+
+    @Component
+    static class PromoAndGift implements ComponentProvider<CheckoutApi.CheckoutResult> {
+        public String pageCode() {
+            return "CHECKOUT";
+        }
+
+        public int order() {
+            return 50;
+        }
+
+        public boolean applies(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            return true;
+        }
+
+        public List<PageView.Component> provide(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            List<Map<String, Object>> codes = new ArrayList<>();
+            List<PageView.ComponentAction> acts = new ArrayList<>(actions(r.allowedActions(), "promoCode", null, "APPLY_PROMO_CODE"));
+            for (CheckoutApi.PromoCodeView p : r.promoCodes()) {
+                Map<String, Object> c = new LinkedHashMap<>();
+                c.put("code", p.code());
+                c.put("valid", p.valid());
+                c.put("message", p.message());
+                codes.add(c);
+                acts.addAll(actions(r.allowedActions(), p.code(), "code", "REMOVE_PROMO_CODE"));
+            }
+            List<PageView.ComponentAction> gift = new ArrayList<>();
+            gift.addAll(actions(r.allowedActions(), "orderAttrs.plat.gift_order", null, "SET_FIELD"));
+            gift.addAll(actions(r.allowedActions(), "orderAttrs.plat.gift_message", null, "SET_FIELD"));
+            return List.of(
+                    component("promoCode", "promoCode", Map.of("codes", codes), acts),
+                    component("giftOptions", "fieldInput", Map.of("label", "This is a gift"), gift));
+        }
+    }
+
+    @Component
+    static class Summary implements ComponentProvider<CheckoutApi.CheckoutResult> {
+        public String pageCode() {
+            return "CHECKOUT";
+        }
+
+        public int order() {
+            return 90;
+        }
+
+        public boolean applies(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            return true;
+        }
+
+        public List<PageView.Component> provide(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            List<PageView.Component> out = new ArrayList<>();
+            Map<String, Object> s = new LinkedHashMap<>();
+            if (r.price() != null) {
+                s.put("itemAmount", money(r.price().itemAmount()));
+                s.put("orderPromo", money(r.price().orderPromo()));
+                s.put("coupon", money(r.price().coupon()));
+                s.put("freight", money(r.price().freight()));
+                s.put("shippingDiscount", money(r.price().shippingDiscount()));
+                s.put("tax", money(r.price().tax()));
+                s.put("regulatoryFee", money(r.price().regulatoryFee()));
+                s.put("payAmount", money(r.price().payAmount()));
+                s.put("saved", money(r.price().saved()));
+            }
+            out.add(component("summary", "summary", s, List.of()));
+            if (r.riskChallenge() != null) {
+                Map<String, Object> rc = new LinkedHashMap<>();
+                rc.put("type", r.riskChallenge().type());
+                rc.put("siteKey", r.riskChallenge().siteKey());
+                out.add(component("riskChallenge", "riskChallenge", rc, List.of()));
+            }
+            boolean blocked = r.warnings().stream().anyMatch(PriceWarning::blocking);
+            Map<String, Object> bar = new LinkedHashMap<>();
+            bar.put("payAmount", r.price() == null ? null : money(r.price().payAmount()));
+            bar.put("orderCount", r.groups().size());
+            bar.put("submittable", !blocked);
+            bar.put("submitToken", r.submitToken());
+            bar.put("blockReason", r.warnings().stream().filter(PriceWarning::blocking).map(PriceWarning::message).findFirst().orElse(null));
+            out.add(component("submitBar", "submitBar", bar, List.of(new PageView.ComponentAction("SUBMIT", Map.of("submitToken", r.submitToken() == null ? "" : r.submitToken()), Map.of(), !blocked, blocked ? (String) bar.get("blockReason") : null))));
+            return out;
+        }
+    }
+}

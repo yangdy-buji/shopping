@@ -245,34 +245,55 @@ public class CheckoutApplicationService {
     // ---------------------------------------------------------------- 支付编排
 
     private SubmitOrderView pay(OrderPlacementService.Placed placed, long userId, SubmitOrderCommand cmd) {
-        PayableToken token = issue(placed.parentOrderNo(), userId, placed.payAmount(), placed.payDeadline());
-        if (cmd.paymentMethod() == null || cmd.paymentMethod().confirmationRef() == null) {
-            return new SubmitOrderView(placed.parentOrderNo(), placed.orderNos(), placed.payAmount(), placed.payDeadline(), token, null,
+        return pay(new PayRequest(placed.parentOrderNo(), placed.orderNos(), placed.payAmount(), placed.payDeadline(), userId,
+                cmd.paymentMethod(), cmd.captchaToken(), placed.parentOrderNo() + ":" + cmd.submitToken(), cmd.clientIp(),
+                cmd.sessionId(), cmd.deviceId()));
+    }
+
+    /** 支付编排的输入（下单即支付与重新支付共用）。 */
+    public record PayRequest(
+            String parentOrderNo,
+            List<String> orderNos,
+            Money amount,
+            Instant payDeadline,
+            long userId,
+            CheckoutApi.PaymentMethodConfirmation paymentMethod,
+            String captchaToken,
+            String requestId,
+            String clientIp,
+            String sessionId,
+            String deviceId) {}
+
+    /** startPayment → preparePaymentMethod → checkPaymentRisk → confirmPayment；支付失败返回 FAILED，不抛异常（订单已提交）。 */
+    public SubmitOrderView pay(PayRequest req) {
+        PayableToken token = issue(req.parentOrderNo(), req.userId(), req.amount(), req.payDeadline());
+        if (req.paymentMethod() == null || req.paymentMethod().confirmationRef() == null || req.paymentMethod().confirmationRef().isBlank()) {
+            return new SubmitOrderView(req.parentOrderNo(), req.orderNos(), req.amount(), req.payDeadline(), token, null,
                     "FAILED", null, "PAYMENT_METHOD_REQUIRED");
         }
         String payNo = null;
         try {
-            PaymentMethodType method = methodOf(cmd.paymentMethod().methodType());
+            PaymentMethodType method = methodOf(req.paymentMethod().methodType());
             PaymentApi.PaymentStartView start = payment.startPayment(new PaymentApi.StartPaymentCommand(
-                    placed.parentOrderNo() + ":" + cmd.submitToken(), token, method, null, false, cmd.clientIp(), cmd.sessionId()));
+                    req.requestId(), token, method, null, false, req.clientIp(), req.sessionId()));
             payNo = start.payNo();
             String no = payNo;
-            tx.executeWithoutResult(st -> sql.setPayNo(placed.parentOrderNo(), no, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
+            tx.executeWithoutResult(st -> sql.setPayNo(req.parentOrderNo(), no, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
             PaymentApi.PaymentMethodPreviewView preview = payment.preparePaymentMethod(new PaymentApi.PreparePaymentMethodCommand(
-                    userId, start.payNo(), start.txnNo(), cmd.paymentMethod().confirmationRef(), cmd.captchaToken(), cmd.clientIp(), cmd.sessionId()));
+                    req.userId(), start.payNo(), start.txnNo(), req.paymentMethod().confirmationRef(), req.captchaToken(), req.clientIp(), req.sessionId()));
             RiskTicketView ticket = checkPaymentRisk(new CheckPaymentRiskCommand(
-                    userId, placed.parentOrderNo(), start.txnNo(), preview.paymentIdentity(), cmd.clientIp(), cmd.sessionId(), cmd.deviceId()));
+                    req.userId(), req.parentOrderNo(), start.txnNo(), preview.paymentIdentity(), req.clientIp(), req.sessionId(), req.deviceId()));
             PaymentApi.PaymentConfirmView confirm = payment.confirmPayment(new PaymentApi.ConfirmPaymentCommand(
-                    userId, start.payNo(), start.txnNo(), cmd.paymentMethod().confirmationRef(), ticket.riskTicket(), cmd.clientIp(), cmd.sessionId()));
+                    req.userId(), start.payNo(), start.txnNo(), req.paymentMethod().confirmationRef(), ticket.riskTicket(), req.clientIp(), req.sessionId()));
             String status = status(confirm.status(), confirm.nextAction());
             return new SubmitOrderView(
-                    placed.parentOrderNo(), placed.orderNos(), placed.payAmount(), placed.payDeadline(), token, start.payNo(), status,
+                    req.parentOrderNo(), req.orderNos(), req.amount(), req.payDeadline(), token, start.payNo(), status,
                     "REQUIRES_ACTION".equals(status) && confirm.nextAction() != null ? confirm.nextAction().value() : null,
                     confirm.failReason() == null ? null : confirm.failReason().name());
         } catch (BizException e) {
             // 订单已提交：支付失败不影响订单，买家可在 pay_deadline 前重新支付
-            log.info("payment after submit failed: parent={}, code={}", placed.parentOrderNo(), e.code());
-            return new SubmitOrderView(placed.parentOrderNo(), placed.orderNos(), placed.payAmount(), placed.payDeadline(), token, payNo,
+            log.info("payment failed: parent={}, code={}", req.parentOrderNo(), e.code());
+            return new SubmitOrderView(req.parentOrderNo(), req.orderNos(), req.amount(), req.payDeadline(), token, payNo,
                     "FAILED", null, e.code());
         }
     }
