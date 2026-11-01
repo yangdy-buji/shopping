@@ -34,3 +34,21 @@ notification:
   - notification_template
   - notification_send_log
   - suppression_list
+inventory:
+  - warehouse
+  - warehouse_service_area
+  - warehouse_carrier
+  - warehouse_service_capability
+  - warehouse_return_rule
+  - shipping_zone
+  - stock
+  - stock_log
+  - stock_adjustment
+  - stock_adjustment_item
+  - offer_cost
+  - order_allocation
+  - stock_lock_tombstone
+  - sourcing_rule_config
+  - sourcing_setting
+  - sourcing_log
+  - stock_velocity

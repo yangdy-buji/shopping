@@ -1,0 +1,50 @@
+package com.yuanyuan.inventory.api;
+
+import com.yuanyuan.common.ErrorCategory;
+import com.yuanyuan.common.ErrorCode;
+
+/** 库存模块错误码（前缀 INV_）。message 是面向用户的英文文案。 */
+public enum InventoryError implements ErrorCode {
+    /** 主商品行库存不足（{@link StockShortageException}，details.lines 为缺货行）。 */
+    INV_STOCK_NOT_ENOUGH(ErrorCategory.BUSINESS_RULE, "Some items are out of stock."),
+    /** 服务类行（安装、送装一体）不占库存，由交易过滤；误传时拒绝。 */
+    INV_SERVICE_NOT_STOCKED(ErrorCategory.INVALID_ARGUMENT, "Service items are not stocked."),
+    /** 父单已释放（tombstone 未过期），迟到的预占请求拒绝（防悬挂）。 */
+    INV_ORDER_ABORTED(ErrorCategory.CONFLICT, "This order has already been cancelled."),
+    INV_ALLOCATION_STATE(ErrorCategory.CONFLICT, "The stock allocation is not in a valid state for this operation."),
+    INV_ALLOCATION_NOT_FOUND(ErrorCategory.NOT_FOUND, "Stock allocation not found."),
+    /** offer 在该仓没有库存行：服务类 offer、待审核未绑定产品的 offer，或不属于本商家。 */
+    INV_STOCK_NOT_FOUND(ErrorCategory.NOT_FOUND, "This item has no stock record in the warehouse."),
+    INV_WAREHOUSE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Warehouse not found."),
+    INV_QUANTITY_INVALID(ErrorCategory.INVALID_ARGUMENT, "Quantity is invalid."),
+    /** 调整后可售、残次等数量会变为负数。 */
+    INV_ADJUST_INSUFFICIENT(ErrorCategory.BUSINESS_RULE, "Not enough stock for this adjustment."),
+    INV_ADJUSTMENT_NOT_FOUND(ErrorCategory.NOT_FOUND, "Adjustment not found."),
+    INV_ADJUSTMENT_STATE(ErrorCategory.CONFLICT, "This adjustment can no longer be changed."),
+    /** 出库数量超过分配中尚未出库的数量。 */
+    INV_SHIP_EXCEEDS(ErrorCategory.BUSINESS_RULE, "Shipped quantity exceeds the allocated quantity."),
+    INV_CONCURRENT_UPDATE(ErrorCategory.CONFLICT, "Stock was modified. Please refresh and try again.");
+
+    private final ErrorCategory category;
+    private final String message;
+
+    InventoryError(ErrorCategory category, String message) {
+        this.category = category;
+        this.message = message;
+    }
+
+    @Override
+    public String code() {
+        return name();
+    }
+
+    @Override
+    public ErrorCategory category() {
+        return category;
+    }
+
+    @Override
+    public String defaultMessage() {
+        return message;
+    }
+}

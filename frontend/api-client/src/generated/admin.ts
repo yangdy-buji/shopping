@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/inventory/stocks/{offerId}/safety-stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置安全库存与低库存阈值（阈值为空用默认值） */
+        put: operations["safetyStock"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/system/roles": {
         parameters: {
             query?: never;
@@ -119,6 +136,58 @@ export interface paths {
         put?: never;
         /** 停用员工（立即清除其会话） */
         post: operations["disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/inventory/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 调整单列表（含明细） */
+        get: operations["adjustments"];
+        put?: never;
+        /** 提交调整单（DRAFT）；幂等键 requestId 或请求头 Idempotency-Key */
+        post: operations["submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/inventory/adjustments/{adjustmentNo}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 确认调整单（写库存与流水） */
+        post: operations["confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/inventory/adjustments/{adjustmentNo}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消调整单（仅 DRAFT） */
+        post: operations["cancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -244,6 +313,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/inventory/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 仓库列表 */
+        get: operations["warehouses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/inventory/stocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 库存列表（keyword 一期只匹配 offerId / productId） */
+        get: operations["stocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/inventory/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 库存流水 */
+        get: operations["logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -254,6 +374,11 @@ export interface components {
         };
         AssignRolesRequest: {
             roleIds?: string[];
+        };
+        SafetyStockRequest: {
+            warehouseId: string;
+            safetyStock: string;
+            lowStockThreshold?: string;
         };
         RoleItem: {
             roleId?: string;
@@ -269,6 +394,24 @@ export interface components {
         CreatedAccountResponse: {
             accountId?: string;
             initialPassword?: string;
+        };
+        AdjustmentLineRequest: {
+            offerId: string;
+            quantity: string;
+            unitCost?: string;
+        };
+        SubmitAdjustmentRequest: {
+            requestId?: string;
+            warehouseId: string;
+            type: string;
+            lines: components["schemas"]["AdjustmentLineRequest"][];
+            remark?: string;
+            supplierName?: string;
+            poRef?: string;
+            recoveryAmount?: string;
+        };
+        SubmitAdjustmentResponse: {
+            adjustmentNo?: string;
         };
         ChangePasswordRequest: {
             currentPassword: string;
@@ -343,6 +486,113 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
+        WarehouseItem: {
+            warehouseId?: string;
+            code?: string;
+            name?: string;
+            type?: string;
+            operatorType?: string;
+            state?: string;
+            city?: string;
+            postalCode?: string;
+            timezone?: string;
+            /** Format: time-local */
+            cutoffTime?: string;
+            /** Format: int32 */
+            handlingDays?: number;
+            isDefault?: boolean;
+            status?: string;
+        };
+        PageResultStockItem: {
+            items?: components["schemas"]["StockItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        StockItem: {
+            offerId?: string;
+            productId?: string;
+            sellerSku?: string;
+            title?: string;
+            warehouseId?: string;
+            warehouseCode?: string;
+            available?: string;
+            locked?: string;
+            committed?: string;
+            defective?: string;
+            safetyStock?: string;
+            lowStockThreshold?: string;
+            lowStock?: boolean;
+            inStock?: boolean;
+            /** Format: int64 */
+            stockAlertSubscribers?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        PageResultStockLogItem: {
+            items?: components["schemas"]["StockLogItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        StockLogItem: {
+            id?: string;
+            offerId?: string;
+            warehouseId?: string;
+            bizType?: string;
+            bizNo?: string;
+            itemId?: string;
+            deltaAvailable?: string;
+            deltaLocked?: string;
+            deltaCommitted?: string;
+            deltaDefective?: string;
+            afterAvailable?: string;
+            afterLocked?: string;
+            afterCommitted?: string;
+            afterDefective?: string;
+            reason?: string;
+            operator?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        AdjustmentItem: {
+            offerId?: string;
+            quantity?: string;
+            unitCost?: string;
+            beforeAvailable?: string;
+            afterAvailable?: string;
+        };
+        AdjustmentRecord: {
+            adjustmentNo?: string;
+            warehouseId?: string;
+            type?: string;
+            status?: string;
+            remark?: string;
+            supplierName?: string;
+            poRef?: string;
+            recoveryAmount?: string;
+            operatorId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            confirmedAt?: string;
+            items?: components["schemas"]["AdjustmentItem"][];
+        };
+        PageResultAdjustmentRecord: {
+            items?: components["schemas"]["AdjustmentRecord"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -388,6 +638,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AssignRolesRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    safetyStock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SafetyStockRequest"];
             };
         };
         responses: {
@@ -553,6 +827,96 @@ export interface operations {
             };
         };
     };
+    adjustments: {
+        parameters: {
+            query?: {
+                status?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultAdjustmentRecord"];
+                };
+            };
+        };
+    };
+    submit: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitAdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmitAdjustmentResponse"];
+                };
+            };
+        };
+    };
+    confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adjustmentNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adjustmentNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     changePassword: {
         parameters: {
             query?: never;
@@ -703,6 +1067,80 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["StaffSession"];
+                };
+            };
+        };
+    };
+    warehouses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WarehouseItem"][];
+                };
+            };
+        };
+    };
+    stocks: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+                keyword?: string;
+                lowStockOnly?: boolean;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultStockItem"];
+                };
+            };
+        };
+    };
+    logs: {
+        parameters: {
+            query?: {
+                offerId?: string;
+                warehouseId?: string;
+                bizNo?: string;
+                from?: string;
+                to?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultStockLogItem"];
                 };
             };
         };
