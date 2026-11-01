@@ -42,7 +42,8 @@ test.describe("结算", () => {
         country: "US",
         region: "CO",
         city: "Denver",
-        line1: "1600 Glenarm Pl",
+        // 门牌号随机：待付款配额按标准化地址计数（每个地址最多 3 张待付款订单），重复运行不互相占用
+        line1: `${1000 + Math.floor(Math.random() * 8000)} Glenarm Pl`,
         postalCode: "80202",
       },
       verified: false,

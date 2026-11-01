@@ -164,7 +164,14 @@ class Demo:
         body = {"email": email, "password": password}
         if secret:
             body["totp"] = totp(secret)
-        r = self.admin.post("/api/admin/v1/auth/login", body)
+        status, r = self.admin.request("POST", "/api/admin/v1/auth/login", body, check=False)
+        if status == 401 and secret:
+            # 同一验证码在 30 秒窗口内只能用一次（刚跑过 E2E 等）：等到下一个窗口再试一次
+            time.sleep(31 - time.time() % 30)
+            body["totp"] = totp(secret)
+            status, r = self.admin.request("POST", "/api/admin/v1/auth/login", body, check=False)
+        if not 200 <= status < 300:
+            raise DemoError(f"管理员登录失败：{status} {(r or {}).get('code')}")
         if r and r.get("status") == "MFA_ENROLL_REQUIRED":
             self.admin.post(
                 "/api/admin/v1/auth/mfa/enroll", {"enrollToken": r["enrollToken"], "totp": totp(r["totpSecret"])}
@@ -295,7 +302,8 @@ class Demo:
                     "country": "US",
                     "region": "CO",
                     "city": "Denver",
-                    "line1": "1600 Glenarm Pl",
+                    # 门牌号随机：待付款配额按标准化地址计数（每个地址最多 3 张待付款订单），重复执行不互相占用
+                    "line1": f"{1000 + int(self.tag, 16) % 8000} Glenarm Pl",
                     "postalCode": "80202",
                 },
                 "verified": False,
@@ -341,7 +349,12 @@ class Demo:
         )
         print(
             f"  [{label}] 已提交：父单 {r['parentOrderNo']}，子单 {', '.join(r['orderNos'])}，同步确认 {r['paymentStatus']}"
-            + (f"（{r['failReason']}，stripe-mock 固定样例，真实结果由 webhook 推进）" if r.get("failReason") else "")
+            + (
+                f"（{r['failReason']}：stripe-mock 阶段同步确认不会成功——固定样例记 CHANNEL_ERROR，同一小时内累计失败后为人机验证 / "
+                "暂停 PAY_RISK_REJECTED；PaymentIntent 已创建，真实结果由 webhook 推进，见设计变更 #104）"
+                if r.get("failReason")
+                else ""
+            )
         )
         return r
 
@@ -530,7 +543,7 @@ class Demo:
             time.sleep(interval)
         raise DemoError(f"等待超时：{what}（{last}）")
 
-    def report(self):
+    def report(self, aborted: bool = False):
         print("\n## 核对表\n")
         print("| 核对项 | 期望 | 实际 | 结果 |")
         print("| --- | --- | --- | --- |")
@@ -543,6 +556,9 @@ class Demo:
             for o, pay, contract, deferred, taxes, payable, balanced in self.rows:
                 print(f"| {o} | {pay} | {contract} | {deferred} | {taxes} | {payable} | {'是' if balanced else '否'} |")
         failed = [c for c in self.checks if not c[3]]
+        if aborted:
+            print(f"\n结论：演示未完成（已核对 {len(self.checks)} 项，其中 {len(failed)} 项未通过）")
+            return 2
         print(f"\n结论：{'全部通过' if not failed else f'{len(failed)} 项未通过'}（共 {len(self.checks)} 项）")
         return 0 if not failed else 1
 
@@ -572,8 +588,7 @@ def main():
             demo.close_unpaid()
     except DemoError as e:
         print(f"\n演示中止：{e}", file=sys.stderr)
-        demo.report()
-        return 2
+        return demo.report(aborted=True)
     return demo.report()
 
 
