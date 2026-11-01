@@ -35,7 +35,7 @@
 ```
 
 - code：按总纲第 11 节的错误码前缀登记（如 TRADE\_、PAY\_、INV\_、PROMO\_、AFTERSALE\_、CS\_、OPEN\_、COMMON\_，结算会话用 TRADE\_ 下的子前缀 CHECKOUT\_），前端按 code 分支处理；message 是可直接展示给用户的英文文案；details 可选，携带字段级校验错误或最新视图。
-- traceId 来自 OpenTelemetry，用于客服与排障；错误体不得含堆栈、SQL 或个人信息。
+- traceId 来自 OpenTelemetry 当前 Span（Java Agent 不写线程 MDC，取不到时才用 MDC），用于客服与排障；错误体不得含堆栈、SQL 或个人信息。
 
 BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理器统一完成，领域代码只抛业务异常）：
 

@@ -1,0 +1,16 @@
+{
+  "name": "yuanyuan-frontend",
+  "private": true,
+  "workspaces": ["api-client", "buyer-web", "admin-web"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "api:generate": "npm run generate -w @yuanyuan/api-client"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

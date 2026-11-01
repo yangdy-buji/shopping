@@ -1,0 +1,77 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError, formatMoney, readCookie, request } from "../src";
+
+function mockFetch(status: number, body: unknown, contentType = "application/json") {
+  const fn = vi.fn(async () =>
+    new Response(typeof body === "string" ? body : JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": contentType },
+    }),
+  );
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("request", () => {
+  it("returns parsed JSON on success", async () => {
+    mockFetch(200, { ok: true });
+    await expect(request("/api/buyer/v1/x")).resolves.toEqual({ ok: true });
+  });
+
+  it("throws ApiError with code, message and traceId", async () => {
+    mockFetch(422, { code: "TRADE_PRICE_CHANGED", message: "Prices have changed.", traceId: "abc" });
+    const err = await request("/x", { method: "POST" }).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(422);
+    expect(err.code).toBe("TRADE_PRICE_CHANGED");
+    expect(err.traceId).toBe("abc");
+  });
+
+  it("falls back for non-JSON error responses", async () => {
+    mockFetch(502, "<html>Bad gateway</html>", "text/html");
+    const err = await request("/x").catch((e) => e);
+    expect(err.code).toBe("COMMON_INTERNAL");
+  });
+
+  it("maps network failures", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+    const err = await request("/x").catch((e) => e);
+    expect(err.code).toBe("COMMON_NETWORK");
+  });
+
+  it("sends XSRF and Idempotency-Key only on unsafe methods", async () => {
+    vi.stubGlobal("document", { cookie: "a=1; XSRF-TOKEN=tok%3D" });
+    const fn = mockFetch(200, {});
+    await request("/x", { method: "POST", body: { a: 1 }, idempotencyKey: "key-12345678" });
+    const headers = (fn.mock.calls[0] as unknown as [string, RequestInit])[1].headers as Headers;
+    expect(headers.get("X-XSRF-TOKEN")).toBe("tok=");
+    expect(headers.get("Idempotency-Key")).toBe("key-12345678");
+
+    await request("/x");
+    const getHeaders = (fn.mock.calls[1] as unknown as [string, RequestInit])[1].headers as Headers;
+    expect(getHeaders.get("X-XSRF-TOKEN")).toBeNull();
+  });
+
+  it("exposes field errors", () => {
+    const e = new ApiError(400, {
+      code: "COMMON_INVALID_ARGUMENT",
+      message: "Some fields are invalid.",
+      details: { fields: [{ field: "email", message: "must be a valid email" }] },
+    });
+    expect(e.fieldErrors).toEqual({ email: "must be a valid email" });
+  });
+});
+
+describe("helpers", () => {
+  it("reads cookies", () => {
+    expect(readCookie("b", "a=1; b=two")).toBe("two");
+    expect(readCookie("c", "a=1")).toBeUndefined();
+  });
+
+  it("formats money from strings without float drift", () => {
+    expect(formatMoney({ amount: "19.99", currency: "USD" })).toBe("$19.99");
+    expect(formatMoney({ amount: "1234567.10", currency: "USD" })).toBe("$1,234,567.10");
+  });
+});

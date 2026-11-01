@@ -1,0 +1,15 @@
+# 表归属登记（工程与交付规范 §2；总纲 §11：表名不强制前缀，归属在此登记）。
+# 每张表只归一个模块，只有所属模块能读写；禁止跨模块 join 与外键。
+# CI 由 scripts/check-table-owners.py 校验：
+#   1. 迁移脚本名 V{yyyyMMddHHmm}__{owner}__{desc}.sql，脚本中建/改的表必须归属于 {owner}
+#   2. 迁移中出现的每张表都必须在此登记
+#   3. 各模块源码（Java、Mapper XML）中引用的表必须归属本模块
+#
+# owner 取 Modulith 模块 id（与 @ApplicationModule(id) 一致）；infra 为应用基础设施表（由 shop-app / shop-common 访问）。
+infra:
+  - event_publication
+  - consumed_event
+  - shedlock
+config:
+  - sys_config
+  - feature_flag

@@ -1,20 +1,85 @@
-# shopping
+# shopping（电商平台）
 
 面向美国市场的电商平台（一期自营，二期多商家）。
 
 - 设计文档：`docs/design/`（从 Claude Docs 导出的快照，主文档持续更新：https://claude.ai/artifact/ToTtiryhhzxCwbFeEVBfW4）
 - 开发交接说明：`docs/开发交接说明.md`
-- Claude Code 工作约定：`CLAUDE.md`
+- Claude Code 工作约定：`CLAUDE.md`（含阅读顺序）
+- 迭代 0 设计变更与待确认事项：`docs/design-changes/iteration-0.md`
 
-## 计划中的目录结构
+目录结构按“工程与交付规范”§1：Maven 各模块直接放在仓库根目录（未使用早期规划的 `backend/` 子目录）。
+
+## 目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `common-core/` | shop-common-core：Money、Quantity、BizException 与错误码、分页、DomainEvent、PII 掩码、配置与幂等接口（纯 Java，无 Spring） |
+| `common/` | shop-common：依赖 Spring 的公共组件（事件消费去重、Redis 幂等、日志掩码、任务心跳、统一错误体） |
+| `events/` | shop-events：领域事件契约库，`com.yuanyuan.events.{发布模块}`（纯 Java，只有发布模块能构造事件） |
+| `pricing-core/` | shop-pricing-core：计价、分摊、退款计算（纯函数，迭代 2） |
+| `modules/` | 领域与支撑模块（user、product、trade……、platform-config） |
+| `channel/` | 外部渠道适配：channel-payment（Stripe、PayPal）、channel-logistics（EasyPost）、channel-tax（Stripe Tax）、channel-messaging（SES、Twilio）、channel-open（客服工具） |
+| `web/` | 接口模块：web-buyer、web-admin、web-open、web-hook |
+| `app/` | shop-app：组装全部模块的可部署应用（web / worker / migrate 三种角色） |
+| `db/migration/` | Flyway 脚本，命名 `V{yyyyMMddHHmm}__{owner}__{desc}.sql`；表归属登记在 `db/table-owners.yml` |
+| `frontend/` | npm workspaces：buyer-web（Next.js）、admin-web（Vite + Ant Design）、api-client |
+| `deploy/docker/` | Docker 部署的网关与日志采集配置 |
+| `infra/` | Terraform（AWS 就绪后补齐） |
+| `docs/` | 设计文档快照、runbook、安全清单、设计变更记录 |
+
+## 本地开发
+
+前置：JDK 25、Node 22+、Docker。
+
+```bash
+# Homebrew 的 openjdk@25 是 keg-only，需要指定 JAVA_HOME（可写进 ~/.zshrc），
+# 或执行 sudo ln -sfn /opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk /Library/Java/JavaVirtualMachines/openjdk-25.jdk
+export JAVA_HOME=/opt/homebrew/opt/openjdk@25
+# macOS 上用 Colima 时，Testcontainers 需要
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 ```
-shopping/
-├── backend/            # Maven 多模块（com.yuanyuan），一个 Spring Boot 应用
-├── frontend/
-│   ├── buyer-web/      # Next.js 买家端
-│   └── admin-web/      # 管理后台
-├── infra/              # Terraform（AWS ECS Fargate、RDS、Redis、OpenSearch 等）
-└── docs/
-    ├── design/         # 设计文档
-    └── 开发交接说明.md
+
+```bash
+# 依赖：MySQL 8.4、Redis 7.4、OpenSearch 2.19
+docker compose up -d
+
+# 后端（local profile 启动时自动执行 Flyway；Swagger UI: http://localhost:8080/swagger-ui.html）
+./mvnw -pl app -am install -DskipTests
+java -jar app/target/shop-app.jar --spring.profiles.active=web,local
+#   worker 角色：--spring.profiles.active=worker,local --server.port=8090 --management.server.port=8091
+
+# 前端
+cd frontend && npm ci
+npm run dev -w buyer-web      # http://localhost:3000
+npm run dev -w admin-web      # http://localhost:5173（/api/admin 转发到 8080）
+npm run api:generate          # 后端启动后，从 OpenAPI 重新生成 TypeScript 类型（接口变更时必须执行并提交）
 ```
+
+## 测试与校验（提交前本地执行，与 CI 门禁一致）
+
+```bash
+./mvnw spotless:apply                  # 格式化
+./mvnw verify                          # 单测、Modulith / ArchUnit 边界校验、Testcontainers 集成测试、OpenAPI 一致性
+python3 scripts/check-table-owners.py  # 表归属校验
+
+cd frontend
+npm run lint && npm run typecheck && npm test && npm run build
+cd buyer-web && npx playwright test    # E2E 冒烟 + axe 无障碍
+```
+
+## Docker 部署（AWS 就绪前的 dev 环境）
+
+```bash
+docker compose --profile app up -d --build                 # 迁移 → web + worker → 前端 → 网关
+docker compose --profile app --profile obs up -d --build   # 加 Grafana（链路 / 指标 / 日志）；需设 OTEL_SDK_DISABLED=false
+```
+
+| 地址 | 内容 |
+| --- | --- |
+| http://localhost:8000 | 买家站（/api/buyer、/open、/webhooks 转发后端） |
+| http://localhost:8001 | 管理后台（/api/admin 转发后端） |
+| http://localhost:8000/healthz | 后端就绪探针 |
+| http://localhost:3001 | Grafana（Tempo 链路、Prometheus 指标、Loki 日志） |
+
+同一后端镜像按 `SPRING_PROFILES_ACTIVE` 运行：`migrate`（执行 Flyway 后退出，部署前一次性任务）、`web`（接口）、`worker`（定时任务、事件补投）。
+dev 环境部署在本机 Docker：合并到 main 后，`.github/workflows/deploy-dev.yml` 在本机的 GitHub 自托管 runner 上自动执行 `scripts/deploy-dev-local.sh`（镜像标签为 git 短 sha；runner 说明见 `docs/runbook/self-hosted-runner.md`）。也可手动执行该脚本，`OBS=1` 同时起可观测性。回滚见 `docs/runbook/rollback.md`。

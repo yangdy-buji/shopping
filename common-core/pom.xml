@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>yuanyuan-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+  <artifactId>shop-common-core</artifactId>
+  <name>shop-common-core</name>
+  <description>纯 Java 公共值对象：Money、Quantity、错误码与 BizException、分页、DomainEvent、PII 掩码、配置与幂等接口（无 Spring 依赖）</description>
+  <!-- 只允许依赖 JDK。shop-pricing-core 与 shop-events 依赖本模块，禁止引入 Spring 等框架（ArchUnit 守护）。 -->
+  <build>
+    <plugins>
+      <!-- 纯 Java 库：编译与运行期禁止依赖 Spring（含传递依赖）；测试范围不限 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>no-spring</id>
+            <goals><goal>enforce</goal></goals>
+            <configuration>
+              <rules>
+                <bannedDependencies>
+                  <excludes>
+                    <exclude>org.springframework*:*:*:*:compile</exclude>
+                    <exclude>org.springframework*:*:*:*:runtime</exclude>
+                    <exclude>org.springframework*:*:*:*:provided</exclude>
+                  </excludes>
+                </bannedDependencies>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

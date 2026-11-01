@@ -1,0 +1,54 @@
+import { networkError, toApiError } from "./errors";
+
+/**
+ * 统一 fetch 封装（两个前端共用）：
+ * - 同域调用，浏览器自动携带 HttpOnly 会话 Cookie（credentials: "include"）
+ * - 非 GET 请求带 X-XSRF-TOKEN（取自可读 Cookie XSRF-TOKEN；API 与鉴权规范 §7）
+ * - 有副作用的 POST 可带 Idempotency-Key（§5）
+ * - 失败统一抛 ApiError（code、message、traceId）
+ */
+export interface RequestOptions extends Omit<RequestInit, "body"> {
+  body?: unknown;
+  idempotencyKey?: string;
+  /** 服务端渲染时传入后端内网地址；浏览器中留空走同域。 */
+  baseUrl?: string;
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+export function readCookie(name: string, cookie = typeof document === "undefined" ? "" : document.cookie) {
+  const match = cookie.split("; ").find((c) => c.startsWith(name + "="));
+  return match ? decodeURIComponent(match.slice(name.length + 1)) : undefined;
+}
+
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID();
+}
+
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { body, idempotencyKey, baseUrl = "", headers, method = "GET", ...rest } = options;
+  const h = new Headers(headers);
+  h.set("Accept", "application/json");
+  if (body !== undefined) h.set("Content-Type", "application/json");
+  if (!SAFE_METHODS.has(method.toUpperCase())) {
+    const xsrf = readCookie("XSRF-TOKEN");
+    if (xsrf) h.set("X-XSRF-TOKEN", xsrf);
+    if (idempotencyKey) h.set("Idempotency-Key", idempotencyKey);
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(baseUrl + path, {
+      ...rest,
+      method,
+      headers: h,
+      credentials: "include",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw networkError();
+  }
+  if (!res.ok) throw await toApiError(res);
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}

@@ -1,0 +1,18 @@
+# shop-events — 领域事件契约库
+
+> 规格：专题“系统交互”§5 事件目录（事件名、负载、消费方以该表为准）；总纲 §11“事件”；设计变更 A（`docs/design-changes/iteration-0.md`）。
+
+## 为什么单独成库
+设计里有“A 同步调用 B，同时 B 订阅 A 的事件”（商品 → 库存 + 库存订阅 OfferChanged；交易 → 履约 + 履约订阅 OrderPaid）。
+事件若放在发布模块的包里，Spring Modulith 把监听算作对发布模块的依赖，形成循环，verify 失败（见 `EventCycleProbeTest`）。
+事件放在本库后，监听方只依赖契约，不依赖发布模块。
+
+## 约定
+- 包：`com.yuanyuan.events.{发布模块}`，与事件目录的归属对应：trade-events → `events.trade`，渠道支付事件 → `events.channel.payment`，config-events → `events.config`。
+- 事件是实现 `DomainEvent`（eventId、bizNo、occurredAt）的 record；金额用 `Money`，禁止 double / float；负载中不放明文个人信息。
+- 只有发布模块能构造事件（调用构造器或静态工厂）：ArchUnit 规则“事件只能由所属的发布模块构造”。
+- 只依赖 JDK 与 shop-common-core，不引用任何模块的 api 类型（需要的字段直接平铺在事件里）；maven-enforcer 禁止 Spring。
+- 事件名与负载变更按前向兼容处理（只加字段）；二期外部化到消息队列时事件名与负载不变。
+
+## 不是模块
+本库不属于任何 Modulith 应用模块，没有 `@ApplicationModule`，也不登记表。

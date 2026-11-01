@@ -1,0 +1,51 @@
+# SAST：Semgrep CE（LGPL，免费，在 CI 内本地扫描，不上传代码），高危阻断发布（非功能与安全基线 §10）。
+# 取代 CodeQL：CodeQL 扫描私有仓库需要 GitHub Advanced Security / Code Security 授权。
+# 规则集：Java、TypeScript、React、OWASP Top 10、密钥；结果 SARIF 存为制品。
+# 阻断规则：严重程度为 ERROR / HIGH / CRITICAL 的结果使作业失败；WARNING、MEDIUM 等只记录。
+# 误报处理：在代码行尾加 `// nosemgrep: <规则 id>` 并写明原因，评审时确认。
+name: semgrep
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:1.181.0@sha256:81474464c1f07483ba0682a44787fd93c91397419762a04abe2bafaae396304b
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: 扫描
+        run: |
+          semgrep scan --metrics=off \
+            --config p/java --config p/typescript --config p/react \
+            --config p/owasp-top-ten --config p/secrets \
+            --exclude docs --exclude '**/node_modules' --exclude '**/target' \
+            --exclude '**/.next' --exclude '**/dist' \
+            --json --output semgrep.json --sarif-output semgrep.sarif
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: semgrep
+          path: |
+            semgrep.sarif
+            semgrep.json
+          if-no-files-found: ignore
+      - name: 高危结果阻断
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          results = json.load(open('semgrep.json'))['results']
+          for r in results:
+              print(f"{r['extra']['severity']:8} {r['check_id']} {r['path']}:{r['start']['line']}")
+          high = [r for r in results if r['extra']['severity'].upper() in ('ERROR', 'HIGH', 'CRITICAL')]
+          print(f"{len(results)} findings, {len(high)} blocking")
+          sys.exit(1 if high else 0)
+          PY

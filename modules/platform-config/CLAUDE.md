@@ -1,0 +1,24 @@
+# platform-config — 平台配置
+
+> 迭代 0 骨架，随功能开发补全。规格以设计文档为准：`docs/design/01-总纲/`。
+
+## 职责
+平台配置。详见设计分页：专题“模型扩展与打标”；工程与交付规范 §4、§8。
+
+## 包结构
+- `com.yuanyuan.config.api`：对外接口（interface）、DTO（record，命令以 Command 结尾，查询结果以 View 结尾）——其他模块唯一可依赖的包（`@NamedInterface("api")`）
+- 领域事件：不放在本模块，放在事件契约库 shop-events 的 `com.yuanyuan.events.config` 包（实现 `DomainEvent` 的 record；只有本模块能构造，设计变更 A）
+- `com.yuanyuan.config.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
+
+## 对外 api
+（暂无）
+
+## 依赖的模块
+按总纲 §3“模块间 api 调用矩阵”。
+
+## 归属的表
+登记在 `db/table-owners.yml`（module: config）。
+
+## 禁止事项
+- 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
+- 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）

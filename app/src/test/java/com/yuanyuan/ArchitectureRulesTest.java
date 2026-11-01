@@ -1,0 +1,54 @@
+package com.yuanyuan;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchRule;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+
+class ArchitectureRulesTest {
+
+    @Test
+    void productionCodeFollowsRules() {
+        JavaClasses classes = new ClassFileImporter()
+                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                .importPackages("com.yuanyuan");
+        for (ArchRule rule : ArchitectureRules.forRoot("com.yuanyuan")) {
+            rule.allowEmptyShould(true).check(classes);
+        }
+    }
+
+    @Test
+    void rulesCatchViolationsInFixture() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        List<String> violated = ArchitectureRules.forRoot("fixture.arch").stream()
+                .filter(rule -> rule.allowEmptyShould(true).evaluate(fixture).hasViolation())
+                .map(ArchRule::getDescription)
+                .collect(Collectors.toList());
+        assertThat(violated)
+                .anyMatch(d -> d.startsWith("web 模块不得直接访问"))
+                .anyMatch(d -> d.startsWith("channel 模块只被"))
+                .anyMatch(d -> d.startsWith("channel-payment 只被 payment"))
+                .anyMatch(d -> d.startsWith("payment 不得调用 trade"))
+                .anyMatch(d -> d.startsWith("金额用 Money"))
+                .anyMatch(d -> d.startsWith("channel-tax 只被 trade"))
+                .anyMatch(d -> d.startsWith("事件只能由所属的发布模块构造"))
+                .anyMatch(d -> d.startsWith("事件契约库只依赖"));
+    }
+
+    @Test
+    void eventOwnershipRuleFlagsOnlyForeignCreators() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        ArchRule rule = ArchitectureRules.forRoot("fixture.arch").stream()
+                .filter(r -> r.getDescription().startsWith("事件只能由所属的发布模块构造"))
+                .findFirst()
+                .orElseThrow();
+        String report = rule.evaluate(fixture).getFailureReport().toString();
+        assertThat(report).contains("OrderPaidMailer").doesNotContain("OrderPaidPublisher");
+        assertThat(rule.evaluate(fixture).getFailureReport().getDetails()).hasSize(2);
+    }
+}

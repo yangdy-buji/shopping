@@ -1,0 +1,157 @@
+# 本地与 dev 部署（一期 AWS 就绪前先用 Docker 部署；工程与交付规范 §4 的 local 环境）。
+#
+#   docker compose up -d                          # 只起依赖：MySQL、Redis、OpenSearch（本机用 ./mvnw 启动后端）
+#   docker compose --profile app up -d --build    # 全套：迁移、后端 web + worker、两个前端、网关
+#   docker compose --profile app --profile obs up -d --build   # 再加可观测性（Grafana + Tempo + Loki + Prometheus）
+#
+# 买家站 http://localhost:8000 ，管理后台 http://localhost:8001 ，Grafana http://localhost:3001
+name: shop
+
+x-backend: &backend
+  image: ${SHOP_IMAGE:-shop-app:local}
+  environment: &backend-env
+    SHOP_ENV: ${SHOP_ENV:-dev}
+    DB_HOST: mysql
+    DB_USERNAME: shop
+    DB_PASSWORD: ${DB_PASSWORD:-shop}
+    REDIS_HOST: redis
+    OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+    OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+    OTEL_METRICS_EXPORTER: otlp
+    OTEL_TRACES_EXPORTER: otlp
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+  profiles: [app]
+
+services:
+  mysql:
+    image: mysql:8.4.13
+    environment:
+      MYSQL_DATABASE: shop
+      MYSQL_USER: shop
+      MYSQL_PASSWORD: ${DB_PASSWORD:-shop}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      TZ: UTC
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci", "--default-time-zone=+00:00"]
+    ports: ["127.0.0.1:3306:3306"]
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_ROOT_PASSWORD:-root}"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7.4.12-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.7
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ports: ["127.0.0.1:9200:9200"]
+    volumes: [opensearch-data:/usr/share/opensearch/data]
+
+  # 部署前的一次性迁移任务（工程与交付规范 §5）
+  migrate:
+    <<: *backend
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    environment:
+      <<: *backend-env
+      SPRING_PROFILES_ACTIVE: migrate
+      OTEL_SDK_DISABLED: "true"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  web:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      SPRING_PROFILES_ACTIVE: web
+      OTEL_SERVICE_NAME: shop-web
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8081/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+
+  worker:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      SPRING_PROFILES_ACTIVE: worker
+      OTEL_SERVICE_NAME: shop-worker
+
+  buyer-web:
+    image: ${BUYER_WEB_IMAGE:-shop-buyer-web:local}
+    build:
+      context: frontend
+      dockerfile: buyer-web/Dockerfile
+    environment:
+      API_INTERNAL_URL: http://web:8080
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: [app]
+
+  admin-web:
+    image: ${ADMIN_WEB_IMAGE:-shop-admin-web:local}
+    build:
+      context: frontend
+      dockerfile: admin-web/Dockerfile
+    restart: unless-stopped
+    profiles: [app]
+
+  # 网关：模拟 CloudFront / ALB 的同域路径转发（买家端前端架构 §1）
+  gateway:
+    image: nginx:1.30.6-alpine
+    volumes:
+      - ./deploy/docker/nginx/gateway.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/docker/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+    depends_on: [web, buyer-web, admin-web]
+    restart: unless-stopped
+    profiles: [app]
+
+  # 可观测性：OTLP 接收 + Tempo（链路）+ Prometheus（指标）+ Loki（日志）+ Grafana
+  lgtm:
+    image: grafana/otel-lgtm:0.39.0
+    ports: ["127.0.0.1:3001:3000"]
+    volumes: [lgtm-data:/data]
+    profiles: [obs]
+
+  # 采集容器 stdout 的 JSON 日志（已在应用内做 PII 掩码）推送到 Loki
+  alloy:
+    image: grafana/alloy:v1.21.3
+    command: ["run", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./deploy/docker/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [lgtm]
+    profiles: [obs]
+
+volumes:
+  mysql-data:
+  opensearch-data:
+  lgtm-data:

@@ -1,0 +1,61 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+/**
+ * 安全响应头（买家端前端架构 §5）：
+ * - 全站：HSTS、nosniff、Referrer-Policy、frame-ancestors 'none'
+ * - 结算与支付路由：严格 CSP + 每次请求的 nonce，只允许 Stripe 脚本与 iframe（PCI DSS 4.0.1）
+ * - 带会话的个性化页面 Cache-Control: no-store
+ */
+const PAYMENT_ROUTES = ["/checkout", "/pay"];
+const NO_STORE_ROUTES = ["/checkout", "/pay", "/cart", "/account", "/orders"];
+
+export function buildPaymentCsp(nonce: string): string {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://js.stripe.com`,
+    "frame-src https://js.stripe.com https://hooks.stripe.com",
+    "connect-src 'self' https://api.stripe.com",
+    "img-src 'self' data: https://*.stripe.com",
+    "style-src 'self' 'unsafe-inline'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "report-uri /api/buyer/v1/csp-reports",
+  ].join("; ");
+}
+
+function startsWithAny(path: string, prefixes: string[]) {
+  return prefixes.some((p) => path === p || path.startsWith(p + "/"));
+}
+
+export function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const requestHeaders = new Headers(request.headers);
+  let csp: string | undefined;
+
+  if (startsWithAny(path, PAYMENT_ROUTES)) {
+    const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+    csp = buildPaymentCsp(nonce);
+    // Next 读取请求头中的 CSP 自动给框架脚本加 nonce
+    requestHeaders.set("x-nonce", nonce);
+    requestHeaders.set("Content-Security-Policy", csp);
+  }
+
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (csp) {
+    response.headers.set("Content-Security-Policy", csp);
+  } else {
+    response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  }
+  if (startsWithAny(path, NO_STORE_ROUTES)) {
+    response.headers.set("Cache-Control", "no-store");
+  }
+  return response;
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml).*)"],
+};
