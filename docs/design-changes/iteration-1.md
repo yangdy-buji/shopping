@@ -42,6 +42,8 @@
 | S9 | 公开导购接口与 CSRF Cookie | /api/buyer/v1/catalog/ 下的 GET 不下发 XSRF-TOKEN Cookie（CsrfFilter） | 首页与类目响应 CDN 缓存 60 秒，缓存的响应不能带 Set-Cookie | 记录于此 |
 | S10 | 翻页 | 页码分页，size ≤ 48、页码 × size ≤ 1000；不做 search_after | 折叠（collapse）与 search_after 只能在按折叠字段排序时一起用 | 记录于此 |
 | S11 | 分面计数 | 分面在应用全部筛选后计数（同一分面内多选不保留其他选项的计数） | 一期简化 | 记录于此 |
+| S13 | 定时任务登记（专题“超时与定时任务”） | search.rebuild-index.daily：cron 0 20 4 * * *（America/Los_Angeles），调度锁 search.rebuild-index.daily（@SchedulerLock，最长 1 小时）+ 重建锁 search.rebuild-index（与后台触发互斥）；JobHeartbeat 只在成功切换别名时更新，因后台重建占锁而跳过或数量校验失败时不更新（连续 3 个周期未成功按基线 P2 告警） | app/CLAUDE.md：新任务须登记到专题 | 待回写专题 |
+| S14 | 结构化数据 | 首页输出 WebSite + SearchAction，类目页输出 BreadcrumbList（JSON-LD，站点地址取 buyer-web 的 SITE_URL）；搜索结果页不输出 | 买家端全局规范“首页、类目、商品详情输出结构化数据” | 记录于此 |
 | S12 | 首页楼层编辑 | 已发布楼层修改后立即生效（不另存草稿版本）；预览展示给定时刻的草稿与已发布楼层 | 一期简版 CMS | 记录于此 |
 
 本切片按计划未做：联想词与热搜（G4，含 suggest_term 索引；商品索引已写入 completion 字段）、搜索运营（同义词表 search_synonym、搜索词干预、零结果报表；同义词暂为映射内置的静态列表）、查询日志与 search_query_stat、帮助与政策页 cms_page / cms_page_version（迭代 4 法律页面）、sitemap、活动标签 tags（营销模块未上线）、销量与评分写入（订单与评价上线后）、EntityTagChanged（标签框架本迭代不做）、OpenSearch 熔断（基线 §4 “1 分钟失败率 50% 打开”）。

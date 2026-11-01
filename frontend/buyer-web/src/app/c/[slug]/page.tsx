@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SearchResults } from "@/components/catalog/search-results";
+import { breadcrumbJsonLd, JsonLd } from "@/components/seo/json-ld";
 import { EmptyState } from "@/components/ui/states";
 import {
   catalogApi,
@@ -62,6 +63,11 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   }
   return (
     <section aria-labelledby="category-title" className="space-y-6">
+      {path && (
+        <JsonLd
+          data={breadcrumbJsonLd([{ name: "All categories", path: "/c" }, ...path.map((c) => ({ name: c.name, path: categoryHref(c) }))])}
+        />
+      )}
       {path && path.length > 1 && (
         <nav aria-label="Breadcrumb">
           <ol className="flex flex-wrap gap-2 text-sm text-ink-muted">

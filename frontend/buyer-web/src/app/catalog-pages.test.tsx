@@ -49,8 +49,11 @@ describe("导购页面", () => {
 
   it("首页渲染楼层；接口不可用时降级为空态", async () => {
     serve({ "/api/buyer/v1/catalog/home": { page: "HOME", floors: [{ id: "3", type: "PRODUCT_LIST", title: "Top picks", items: [item] }] } });
-    render(await HomePage());
+    const { container } = render(await HomePage());
     expect(screen.getByRole("heading", { level: 1, name: "Welcome" })).toBeTruthy();
+    const site = JSON.parse(container.querySelector('script[type="application/ld+json"]')!.innerHTML);
+    expect(site["@type"]).toBe("WebSite");
+    expect(site.potentialAction.target.urlTemplate).toBe("http://localhost:8000/search?q={search_term_string}");
     expect(screen.getByRole("heading", { name: "Top picks" })).toBeTruthy();
     cleanup();
 
@@ -102,8 +105,12 @@ describe("导购页面", () => {
 
   it("类目列表页：面包屑、按类目查询、子类目链接", async () => {
     serve({ "/api/buyer/v1/catalog/categories": tree, "/api/buyer/v1/catalog/search": { ...result, facets: [] } });
-    render(await CategoryPage(props("drinkware-11", { page: "2" })));
+    const { container } = render(await CategoryPage(props("drinkware-11", { page: "2" })));
     expect(screen.getByRole("heading", { level: 1, name: "Drinkware" })).toBeTruthy();
+    const crumbs = JSON.parse(container.querySelector('script[type="application/ld+json"]')!.innerHTML);
+    expect(crumbs["@type"]).toBe("BreadcrumbList");
+    expect(crumbs.itemListElement.map((i: { name: string }) => i.name)).toEqual(["All categories", "Kitchen", "Drinkware"]);
+    expect(crumbs.itemListElement[2].item).toBe("http://localhost:8000/c/drinkware-11");
     expect(screen.getByRole("navigation", { name: "Breadcrumb" }).textContent).toContain("Kitchen");
     expect(fetchPublic.mock.calls.find((c) => c[0].includes("/search"))![0]).toContain("categoryId=11");
     cleanup();

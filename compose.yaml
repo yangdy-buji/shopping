@@ -146,6 +146,8 @@ services:
       dockerfile: buyer-web/Dockerfile
     environment:
       API_INTERNAL_URL: http://web:8080
+      # canonical 与结构化数据的站点地址（ISR 再生成与动态页在运行时读取）
+      SITE_URL: http://localhost:${BUYER_PORT:-8000}
     depends_on:
       web:
         condition: service_healthy

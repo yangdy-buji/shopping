@@ -1,4 +1,5 @@
 import { HomeFloors } from "@/components/catalog/home-floors";
+import { JsonLd, websiteJsonLd } from "@/components/seo/json-ld";
 import { EmptyState } from "@/components/ui/states";
 import { catalogApi, type Floor } from "@/lib/catalog";
 
@@ -14,6 +15,7 @@ export default async function HomePage() {
   }
   return (
     <section aria-labelledby="home-title" className="space-y-6">
+      <JsonLd data={websiteJsonLd()} />
       <h1 id="home-title" className="text-2xl font-semibold">
         Welcome
       </h1>
