@@ -31,7 +31,7 @@ case "$MODE" in
     ROOTS=()
     while IFS= read -r d; do ROOTS+=("$d"); done < <(ls -d */src/main/java */*/src/main/java 2>/dev/null)
     "${DIFF_COVER[@]}" "$REPORT" --compare-branch="$BASE" --src-roots "${ROOTS[@]}" \
-      --exclude '*/api/*.java' 'events/*' \
+      --exclude '*/api/*.java' '*/yuanyuan/events/*' \
       --fail-under="$FAIL_UNDER" --format "markdown:$OUT/backend.md"
     ;;
   frontend)
