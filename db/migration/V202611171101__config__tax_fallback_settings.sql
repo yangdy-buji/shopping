@@ -2,8 +2,8 @@
 -- 迭代 2 决定 #2：Stripe Tax 不可用时按州基础销售税率降级计税，表放运行参数可热调；降级订单打标，事后用 Stripe Tax 重算对账。
 --
 -- 州基础税率：各州州级（state-level）销售税率百分数，不含县市等地方税，因此估算通常低于实际（差额由平台承担）。
--- 数据口径：截至 2026-01-01 的公开州级税率（Tax Foundation “State and Local Sales Tax Rates, 2026” 州级一栏）；
--- CA 7.25 含全州统一的 1% 地方部分、UT 6.10 与 VA 5.30 含全州统一的地方部分；AK、DE、MT、NH、OR 无州销售税以 0 列出
+-- 数据口径：按公开的州级基础税率整理，未逐项核对来源与生效日；CA 7.25、UT 6.10、VA 5.30 按含全州统一地方部分的口径；
+-- AK、DE、MT、NH、OR 无州销售税以 0 列出
 -- （不在表中的州视为无法估算 → CHANNEL_TAX_UNAVAILABLE）。待税务确认（迭代 2 设计变更 #53）。
 INSERT INTO sys_config (config_key, config_value, value_type, description, version, updated_by, created_at, updated_at) VALUES
 ('tax.fallback.state-rates',
@@ -18,7 +18,8 @@ INSERT INTO sys_config (config_key, config_value, value_type, description, versi
 ('tax.fallback.enabled', 'true',
  'BOOL', 'Stripe Tax 不可用时是否按备用税率估算（false 则计价失败 CHANNEL_TAX_UNAVAILABLE）', 0, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
 -- 州规定费用（REGULATORY_FEE）：设计只点名科罗拉多、明尼苏达零售配送费，金额与口径待税务确认（变更 #54）。
--- CO：含至少一件应税商品的机动车配送零售，每笔零售收一次（2025-07-01 起 0.29）；MN：应税商品满 100 美元的零售配送收 0.50（2024-07-01 起）。
+-- 种子按对现行规则的理解填写，金额、门槛与生效日未核对，均待税务确认：CO 为含至少一件应税商品的配送零售每笔收一次（暂填 0.29）；
+-- MN 为应税商品满 100 美元的零售配送收 0.50。
 ('tax.regulatory-fee.rules',
  '[{"code":"CO_RETAIL_DELIVERY_FEE","state":"CO","amount":"0.29","scope":"ORDER","minTaxableAmount":"0.01","effectiveFrom":"2025-07-01"},{"code":"MN_RETAIL_DELIVERY_FEE","state":"MN","amount":"0.50","scope":"ORDER","minTaxableAmount":"100.00","effectiveFrom":"2024-07-01"}]',
  'JSON', '州规定费用规则：code / state / amount / scope(ORDER|SHIPMENT) / minTaxableAmount / effectiveFrom / effectiveTo', 0, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3));
