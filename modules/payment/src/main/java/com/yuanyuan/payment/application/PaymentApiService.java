@@ -126,6 +126,15 @@ class PaymentApiService implements PaymentApi {
     }
 
     @Override
+    public RefundView retryRefund(String refundNo, long operatorId) {
+        String attemptNo = s.tx(st -> refunds.reopen(refundNo, operatorId));
+        if (attemptNo != null) {
+            refunds.submit(attemptNo);
+        }
+        return queryRefund(refundNo);
+    }
+
+    @Override
     public RefundView queryRefund(String refundNo) {
         RefundOrderRow r = refundNo == null ? null : refundMapper.findByRefundNo(refundNo);
         if (r == null) {

@@ -85,4 +85,10 @@ public interface RefundMapper {
             @Param("unsubmittedBefore") LocalDateTime unsubmittedBefore,
             @Param("pendingBefore") LocalDateTime pendingBefore,
             @Param("limit") int limit);
+
+    /** 人工重试：FAILED 的退款单回到 PROCESSING（尝试次数 + 1）；影响 0 行表示状态已变。 */
+    @Update("UPDATE refund_order SET status = 'PROCESSING', fail_code = NULL, finished_at = NULL,"
+            + " attempt_count = attempt_count + 1, updated_at = #{now}, version = version + 1"
+            + " WHERE refund_no = #{refundNo} AND status = 'FAILED'")
+    int reopenOrder(@Param("refundNo") String refundNo, @Param("now") LocalDateTime now);
 }

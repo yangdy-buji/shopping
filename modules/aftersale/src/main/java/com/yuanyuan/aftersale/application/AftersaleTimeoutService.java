@@ -1,0 +1,185 @@
+package com.yuanyuan.aftersale.application;
+
+import com.yuanyuan.aftersale.api.AftersaleAction;
+import com.yuanyuan.aftersale.api.AftersaleStatus;
+import com.yuanyuan.aftersale.api.InspectResult;
+import com.yuanyuan.aftersale.api.ReturnMethod;
+import com.yuanyuan.aftersale.application.AftersaleFlow.InspectInput;
+import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
+import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
+import com.yuanyuan.aftersale.domain.AftersaleTransitions;
+import com.yuanyuan.aftersale.domain.TimeoutRules.Rule;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.cs.api.Priority;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+/**
+ * 节点超时处理（设计“超时自动处理”、专题“超时与定时任务”）：扫 node_deadline_at（idx_status_deadline，游标翻页、每轮限量），
+ * 逐单在独立事务内读时判定后按 aftersale_timeout_config 执行；动作与人工操作走同一个领域方法，以 SYSTEM 身份记日志。
+ * 告警 / 转客服不迁移状态，处理后清空节点截止时间（避免每分钟重复）。另负责补偿：未发出的退款、未建出的补发单。
+ */
+@Component
+class AftersaleTimeoutService {
+
+    private static final Logger log = LoggerFactory.getLogger(AftersaleTimeoutService.class);
+
+    private final AftersaleSupport s;
+    private final AftersaleStore store;
+    private final AftersaleFlow flow;
+    private final TimeoutConfigs timeouts;
+
+    AftersaleTimeoutService(AftersaleSupport s, AftersaleStore store, AftersaleFlow flow, TimeoutConfigs timeouts) {
+        this.s = s;
+        this.store = store;
+        this.flow = flow;
+        this.timeouts = timeouts;
+    }
+
+    /** @return 本轮处理的单数 */
+    int scan(int maxPerRun) {
+        LocalDateTime now = s.nowUtc();
+        LocalDateTime afterDeadline = LocalDateTime.of(1970, 1, 1, 0, 0);
+        String afterNo = "";
+        int handled = 0;
+        while (handled < maxPerRun) {
+            List<String> due =
+                    store.orders.dueForTimeout(now, afterDeadline, afterNo, Math.min(100, maxPerRun - handled));
+            if (due.isEmpty()) {
+                break;
+            }
+            for (String no : due) {
+                LocalDateTime d = store.orders.deadlineOf(no);
+                if (d != null) {
+                    afterDeadline = d;
+                }
+                afterNo = no;
+                try {
+                    handle(no, false);
+                } catch (RuntimeException e) {
+                    log.error("aftersale timeout {} failed: {}", no, e.toString());
+                }
+                handled++;
+            }
+        }
+        return handled;
+    }
+
+    /** 处理一张单的超时；force = 管理后台按单号重放（不校验截止时间）。返回执行的动作，未执行为空。 */
+    String handle(String no, boolean force) {
+        return s.txNew(st -> {
+            Agg a = store.lock(no);
+            AftersaleStatus status = a.status();
+            if (AftersaleTransitions.isFinal(status)) {
+                return null;
+            }
+            Instant deadline = AftersaleSupport.instant(a.o.nodeDeadlineAt);
+            if (!force && (deadline == null || deadline.isAfter(s.now()) || Boolean.TRUE.equals(a.o.disputeHold))) {
+                return null;
+            }
+            Optional<Rule> rule = timeouts.match(a.o.type, status.name(), a.o.subNode);
+            if (rule.isEmpty()) {
+                return null;
+            }
+            String action = rule.get().action();
+            switch (action) {
+                case "CLOSE" -> flow.close(a, "TIMEOUT", Actor.SYSTEM, AftersaleAction.TIMEOUT, "Closed on timeout");
+                case "AUTO_APPROVE" -> {
+                    if (status != AftersaleStatus.WAIT_SELLER_AUDIT) {
+                        return transfer(a, "AFTERSALE_TRANSFER");
+                    }
+                    flow.approve(
+                            a,
+                            null,
+                            Money.zero(),
+                            a.o.returnMethod == null ? null : ReturnMethod.valueOf(a.o.returnMethod),
+                            null,
+                            false,
+                            false,
+                            Actor.SYSTEM,
+                            "Approved automatically on timeout");
+                }
+                case "AUTO_INSPECT_PASS" -> {
+                    if (status != AftersaleStatus.WAIT_SELLER_RECEIVE || a.o.riskFlag != null) {
+                        return transfer(a, "AFTERSALE_TRANSFER");
+                    }
+                    Map<Long, Boolean> gifts = new HashMap<>();
+                    for (GiftRow g : a.gifts) {
+                        gifts.put(g.giftItemId, true);
+                    }
+                    // 未人工验收：退款，货按残次入库待复核（不直接回补可售，变更 #91）
+                    flow.inspect(
+                            a,
+                            new InspectInput(
+                                    InspectResult.RESELLABLE,
+                                    "Auto-approved: not inspected within 3 business days",
+                                    List.of(),
+                                    List.of(),
+                                    gifts,
+                                    null,
+                                    Actor.SYSTEM));
+                }
+                case "TRANSFER_TO_CS" -> {
+                    String source = status == AftersaleStatus.INTERCEPTING
+                            ? "INTERCEPT_FAILED"
+                            : "IN_TRANSIT".equals(a.o.subNode) ? "RETURN_IN_TRANSIT" : "AFTERSALE_TRANSFER";
+                    return transfer(a, source);
+                }
+                default -> { // ALERT：告警并升级客服组长，不自动同意
+                    log.error("aftersale {} overdue at {} ({})", no, status, a.o.subNode);
+                    store.log(no, Actor.SYSTEM, AftersaleAction.TIMEOUT, null, null, "Overdue, escalated", null, false);
+                    flow.openCase(a, "AFTERSALE_TRANSFER", "Aftersale review overdue", Priority.P2);
+                    store.touchNode(a, a.o.subNode, null);
+                    return "ALERT";
+                }
+            }
+            return action;
+        });
+    }
+
+    private String transfer(Agg a, String sourceType) {
+        store.log(
+                a.no(),
+                Actor.SYSTEM,
+                AftersaleAction.TIMEOUT,
+                null,
+                null,
+                "Transferred to customer service",
+                null,
+                false);
+        flow.openCase(a, sourceType, "Aftersale needs attention: " + a.status() + " " + a.o.subNode, Priority.P2);
+        store.touchNode(a, a.o.subNode, null);
+        return "TRANSFER_TO_CS";
+    }
+
+    /** 补偿：提交后回调中断导致的未发出退款与未建出的补发单。 */
+    int compensate() {
+        LocalDateTime before = s.nowUtc().minusMinutes(2);
+        int n = 0;
+        for (String no : store.orders.undispatchedRefunds(before, 50)) {
+            try {
+                flow.refund.dispatch(no);
+                n++;
+            } catch (RuntimeException e) {
+                log.error("aftersale {} refund dispatch failed: {}", no, e.toString());
+            }
+        }
+        for (String no : store.orders.pendingReships(before, 50)) {
+            try {
+                flow.reship(no);
+                n++;
+            } catch (RuntimeException e) {
+                log.error("aftersale {} reship failed: {}", no, e.toString());
+            }
+        }
+        return n;
+    }
+}

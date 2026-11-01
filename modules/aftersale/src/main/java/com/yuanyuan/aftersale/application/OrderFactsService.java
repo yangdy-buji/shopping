@@ -1,0 +1,202 @@
+package com.yuanyuan.aftersale.application;
+
+import com.yuanyuan.aftersale.api.AftersaleError;
+import com.yuanyuan.aftersale.domain.RefundMath;
+import com.yuanyuan.aftersale.domain.RefundMath.LineFacts;
+import com.yuanyuan.aftersale.domain.RefundMath.OrderFacts;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.LineTiming;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.PolicySnapshot;
+import com.yuanyuan.aftersale.infrastructure.AftersaleOrderMapper;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.LocalAmountRow;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.payment.api.PaymentApi;
+import com.yuanyuan.pricing.core.AmountComponent;
+import com.yuanyuan.pricing.core.ComponentBalance;
+import com.yuanyuan.trade.api.TradeInternalApi;
+import com.yuanyuan.trade.api.TradeInternalApi.ItemForAftersale;
+import com.yuanyuan.trade.api.TradeInternalApi.LineBalance;
+import com.yuanyuan.trade.api.TradeInternalApi.OrderForAftersaleView;
+import com.yuanyuan.trade.api.TradeInternalApi.RefundableView;
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * 订单事实（OrderGateway）：交易 getOrderForAftersale / getRefundable 的快照 + 本模块尚未反映到交易退款账本的退款，得到四层上限的输入。
+ * 交易按 AftersaleRefunded 异步写退款账本，可能滞后；本模块已成功的退款取两者较大者，退款中的另行扣除（{@link RefundMath#effective}）。
+ */
+@Component
+class OrderFactsService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderFactsService.class);
+    private static final String REFUNDED = "REFUNDED";
+
+    private final TradeInternalApi trade;
+    private final PaymentApi payment;
+    private final AftersaleOrderMapper orders;
+
+    OrderFactsService(TradeInternalApi trade, PaymentApi payment, AftersaleOrderMapper orders) {
+        this.trade = trade;
+        this.payment = payment;
+        this.orders = orders;
+    }
+
+    /** 一张子单的售后上下文。 */
+    record OrderContext(
+            OrderForAftersaleView order,
+            RefundableView refundable,
+            Map<Long, ItemForAftersale> items,
+            Map<Long, LineFacts> lines,
+            OrderFacts facts) {
+
+        ItemForAftersale item(long itemId) {
+            ItemForAftersale it = items.get(itemId);
+            if (it == null) {
+                throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND, "item " + itemId);
+            }
+            return it;
+        }
+
+        LineFacts line(long itemId) {
+            LineFacts l = lines.get(itemId);
+            if (l == null) {
+                throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND, "item " + itemId);
+            }
+            return l;
+        }
+
+        LineTiming timing(long itemId) {
+            ItemForAftersale it = item(itemId);
+            return new LineTiming(order.paidAt(), it.shippedAt(), it.signedAt(), order.completedAt());
+        }
+    }
+
+    /**
+     * @param excludeAftersaleNo 计算时排除的售后单（本单自己的退款中金额不算“其他已退”）；新建时传空串
+     * @param withPayment 是否查询支付单可退（第 4 层预检；只在试算与发起退款前需要）
+     */
+    OrderContext load(String orderNo, String excludeAftersaleNo, boolean withPayment) {
+        OrderForAftersaleView order;
+        try {
+            order = trade.getOrderForAftersale(orderNo, List.of());
+        } catch (BizException e) {
+            throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND, orderNo);
+        }
+        if (order == null) {
+            throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND, orderNo);
+        }
+        RefundableView refundable = trade.getRefundable(orderNo);
+        String exclude = excludeAftersaleNo == null ? "" : excludeAftersaleNo;
+        Map<Long, ItemForAftersale> items = new LinkedHashMap<>();
+        for (ItemForAftersale it : order.items()) {
+            items.put(it.itemId(), it);
+        }
+
+        // 本模块的退款（行金额与件数、组件拆分、子单总额），按 REFUNDED / REFUNDING 分开
+        Map<Long, Money[]> lineAmounts = new HashMap<>(); // [succeeded, inflight]
+        Map<Long, Quantity[]> lineQty = new HashMap<>();
+        for (LocalAmountRow r : orders.localLineAmounts(orderNo, exclude)) {
+            int idx = REFUNDED.equals(r.status) ? 0 : 1;
+            lineAmounts.computeIfAbsent(r.itemId, k -> new Money[] {Money.zero(), Money.zero()})[idx] =
+                    Money.usd(nz(r.amount));
+            lineQty.computeIfAbsent(r.itemId, k -> new Quantity[] {Quantity.ZERO, Quantity.ZERO})[idx] =
+                    new Quantity(nz(r.quantity));
+        }
+        Map<Long, Map<String, Money>> splitSucceeded = new HashMap<>();
+        Map<Long, Map<String, Money>> splitInFlight = new HashMap<>();
+        for (LocalAmountRow r : orders.localSplitAmounts(orderNo, exclude)) {
+            Map<Long, Map<String, Money>> target = REFUNDED.equals(r.status) ? splitSucceeded : splitInFlight;
+            target.computeIfAbsent(r.itemId, k -> new HashMap<>())
+                    .merge(
+                            RefundMath.key(AmountComponent.valueOf(r.component), r.sourceId),
+                            Money.usd(nz(r.amount)),
+                            Money::plus);
+        }
+        Money orderSucceeded = Money.zero();
+        Money orderInFlight = Money.zero();
+        for (LocalAmountRow r : orders.localOrderAmounts(orderNo, exclude)) {
+            if (REFUNDED.equals(r.status)) {
+                orderSucceeded = Money.usd(nz(r.amount));
+            } else {
+                orderInFlight = Money.usd(nz(r.amount));
+            }
+        }
+
+        Map<Long, LineFacts> lines = new LinkedHashMap<>();
+        for (LineBalance b : refundable.lines()) {
+            Money[] la = lineAmounts.getOrDefault(b.itemId(), new Money[] {Money.zero(), Money.zero()});
+            Quantity[] lq = lineQty.getOrDefault(b.itemId(), new Quantity[] {Quantity.ZERO, Quantity.ZERO});
+            Money refunded = RefundMath.max(b.refundedAmount(), la[0]).plus(la[1]);
+            Quantity tq = b.refundedQuantity() == null ? Quantity.ZERO : b.refundedQuantity();
+            Quantity refundedQty = (tq.compareTo(lq[0]) >= 0 ? tq : lq[0]).plus(lq[1]);
+            List<ComponentBalance> comps = RefundMath.effective(
+                    b.components() == null ? List.of() : b.components(),
+                    splitSucceeded.getOrDefault(b.itemId(), Map.of()),
+                    splitInFlight.getOrDefault(b.itemId(), Map.of()));
+            lines.put(
+                    b.itemId(),
+                    new LineFacts(
+                            b.itemId(),
+                            b.itemType(),
+                            b.parentItemId(),
+                            b.quantity(),
+                            refundedQty,
+                            b.payAmount(),
+                            refunded,
+                            comps));
+        }
+        List<ComponentBalance> freight =
+                refundable.freight() == null || refundable.freight().components() == null
+                        ? List.of()
+                        : RefundMath.effective(
+                                refundable.freight().components(),
+                                splitSucceeded.getOrDefault(0L, Map.of()),
+                                splitInFlight.getOrDefault(0L, Map.of()));
+        Money orderRefunded =
+                RefundMath.max(refundable.orderRefunded(), orderSucceeded).plus(orderInFlight);
+        Money payRefundable = withPayment ? paymentRefundable(refundable.parentOrderNo()) : null;
+        OrderFacts facts = new OrderFacts(refundable.orderPay(), orderRefunded, freight, payRefundable);
+        return new OrderContext(order, refundable, items, lines, facts);
+    }
+
+    /** 第 4 层：支付单可退 = 实收 − 已退（退款中由支付自身预留，最终以支付校验为准）。查询失败时不预检。 */
+    Money paymentRefundable(String parentOrderNo) {
+        try {
+            PaymentApi.PayOrderView p = payment.queryByParentOrder(parentOrderNo);
+            if (p == null || p.paidAmount() == null) {
+                return null;
+            }
+            Money refunded = p.refundedAmount() == null ? Money.zero() : p.refundedAmount();
+            return p.paidAmount().minus(refunded);
+        } catch (BizException e) {
+            log.warn("payment refundable unavailable for {}: {}", parentOrderNo, e.code());
+            return null;
+        }
+    }
+
+    /** 售后政策快照（交易 order_item.after_sale_policy：returnDays、refundOnly、freeReturn、policyVersion）。 */
+    static PolicySnapshot policy(ItemForAftersale it) {
+        String json = it.afterSalePolicyJson();
+        if (json == null || json.isBlank()) {
+            return PolicySnapshot.DEFAULT;
+        }
+        JsonNode n = AftersaleSupport.JSON.readTree(json);
+        return new PolicySnapshot(
+                n.path("returnDays").asInt(0),
+                n.path("refundOnly").asBoolean(false),
+                n.path("freeReturn").asBoolean(false),
+                n.hasNonNull("policyVersion") ? n.get("policyVersion").asString() : null);
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+}
