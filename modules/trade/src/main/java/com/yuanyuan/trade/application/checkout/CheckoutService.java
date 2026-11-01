@@ -39,9 +39,6 @@ class CheckoutService implements CheckoutApi {
     private static final Duration SOURCE_TTL = Duration.ofDays(1);
 
     private static final Set<Class<?>> UNSUPPORTED = Set.of(
-            CheckoutAction.ApplyCoupon.class,
-            CheckoutAction.RemoveCoupon.class,
-            CheckoutAction.SetCouponMode.class,
             CheckoutAction.SelectGift.class,
             CheckoutAction.ToggleService.class,
             CheckoutAction.HoldSlot.class);

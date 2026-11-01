@@ -40,9 +40,11 @@ public record CheckoutSession(
     }
 
     /**
-     * 买家选择（不可变，处理器返回新实例）。迭代 2 无券、赠品、服务、时段：couponMode 固定 AUTO，槽位为空。
+     * 买家选择（不可变，处理器返回新实例）。迭代 3 起支持选券（专题 §3：商品券与运费券两个槽位，MANUAL 时生效）；赠品、服务、时段随后续迭代。
      *
      * @param shippingByGroup 分组键 → STANDARD / EXPEDITED
+     * @param itemCouponId 商品券槽位（couponMode = MANUAL 时生效；为空表示该槽位不用券）
+     * @param shippingCouponId 运费券槽位（同上）
      */
     public record Input(
             List<LineInput> lines,
@@ -51,7 +53,36 @@ public record CheckoutSession(
             CouponMode couponMode,
             List<String> promoCodes,
             Map<String, String> orderAttrs,
-            Map<String, Map<String, String>> groupAttrs) {
+            Map<String, Map<String, String>> groupAttrs,
+            Long itemCouponId,
+            Long shippingCouponId) {
+
+        /** 迭代 2 的构造（无券槽位）；Redis 中的旧会话反序列化后槽位为空。 */
+        public Input(
+                List<LineInput> lines,
+                Long addressId,
+                Map<String, String> shippingByGroup,
+                CouponMode couponMode,
+                List<String> promoCodes,
+                Map<String, String> orderAttrs,
+                Map<String, Map<String, String>> groupAttrs) {
+            this(lines, addressId, shippingByGroup, couponMode, promoCodes, orderAttrs, groupAttrs, null, null);
+        }
+
+        /** 选券：mode 为 MANUAL 时用两个槽位，AUTO / NONE 清空槽位。 */
+        public Input withCoupons(CouponMode mode, Long itemCoupon, Long shippingCoupon) {
+            boolean manual = mode == CouponMode.MANUAL;
+            return new Input(
+                    lines,
+                    addressId,
+                    shippingByGroup,
+                    mode,
+                    promoCodes,
+                    orderAttrs,
+                    groupAttrs,
+                    manual ? itemCoupon : null,
+                    manual ? shippingCoupon : null);
+        }
 
         public Optional<LineInput> line(String lineKey) {
             return lines.stream().filter(l -> l.lineKey().equals(lineKey)).findFirst();
@@ -59,29 +90,29 @@ public record CheckoutSession(
 
         public Input withLines(List<LineInput> next) {
             return new Input(
-                    List.copyOf(next), addressId, shippingByGroup, couponMode, promoCodes, orderAttrs, groupAttrs);
+                    List.copyOf(next), addressId, shippingByGroup, couponMode, promoCodes, orderAttrs, groupAttrs, itemCouponId, shippingCouponId);
         }
 
         public Input withAddress(Long next) {
-            return new Input(lines, next, shippingByGroup, couponMode, promoCodes, orderAttrs, groupAttrs);
+            return new Input(lines, next, shippingByGroup, couponMode, promoCodes, orderAttrs, groupAttrs, itemCouponId, shippingCouponId);
         }
 
         public Input withShipping(String groupKey, String method) {
             Map<String, String> m = new LinkedHashMap<>(shippingByGroup);
             m.put(groupKey, method);
-            return new Input(lines, addressId, m, couponMode, promoCodes, orderAttrs, groupAttrs);
+            return new Input(lines, addressId, m, couponMode, promoCodes, orderAttrs, groupAttrs, itemCouponId, shippingCouponId);
         }
 
         public Input withShippingMap(Map<String, String> m) {
-            return new Input(lines, addressId, Map.copyOf(m), couponMode, promoCodes, orderAttrs, groupAttrs);
+            return new Input(lines, addressId, Map.copyOf(m), couponMode, promoCodes, orderAttrs, groupAttrs, itemCouponId, shippingCouponId);
         }
 
         public Input withPromoCodes(List<String> codes) {
-            return new Input(lines, addressId, shippingByGroup, couponMode, List.copyOf(codes), orderAttrs, groupAttrs);
+            return new Input(lines, addressId, shippingByGroup, couponMode, List.copyOf(codes), orderAttrs, groupAttrs, itemCouponId, shippingCouponId);
         }
 
         public Input withAttrs(Map<String, String> order, Map<String, Map<String, String>> group) {
-            return new Input(lines, addressId, shippingByGroup, couponMode, promoCodes, order, group);
+            return new Input(lines, addressId, shippingByGroup, couponMode, promoCodes, order, group, itemCouponId, shippingCouponId);
         }
 
         public List<LineInput> mutableLines() {
