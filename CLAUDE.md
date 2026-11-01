@@ -48,7 +48,8 @@
 - 2026-10-31 迭代 0 工程底座已完成首版（分支 feat/iteration-0）：后端骨架与 common、边界校验、Flyway、Docker 部署、两个前端脚手架、CI 工作流。待确认事项与需回写设计的变更见 `docs/design-changes/iteration-0.md`。
 - 2026-10-31 用户确认：事件契约库 shop-events、纯 Java 库 shop-common-core、channel-tax / channel-messaging、Terraform 推后；以上与迭代 0 的实现决定已回写 Claude Docs 与 `docs/design/`。仍待确认的见 `docs/design-changes/iteration-0.md` B 节（C1 用户 ↔ 通知同步循环等）。
 - 一期 AWS 就绪前先用 Docker 部署（compose），Terraform 推后；dev 环境部署在本机 Docker：合并到 main 后由本机 GitHub 自托管 runner 自动执行 `scripts/deploy-dev-local.sh`（见 `docs/runbook/self-hosted-runner.md`）；staging 同机隔离（compose 项目 shop-staging，端口 9000 / 9001），每周四由 deploy-staging 工作流发布。
-- 2026-11-01 迭代 1（商品与浏览内核）完成：切片 1 账号与权限（PR #13）、2 商品价格库存（#14）、4 搜索与 CMS（#18）、5 商品详情（#19）、3 发品协议 v1（#21）、6 退出演示（记录见 `docs/demos/iteration-1/`）；设计细化与偏差见 `docs/design-changes/iteration-1.md`（已回写主文档，标“请用户复核”的条目待用户确认）。下一步：迭代 2（购物车、计价、下单与支付）。
+- 2026-11-01 迭代 1（商品与浏览内核）完成：切片 1 账号与权限（PR #13）、2 商品价格库存（#14）、4 搜索与 CMS（#18）、5 商品详情（#19）、3 发品协议 v1（#21）、6 退出演示（记录见 `docs/demos/iteration-1/`）；设计细化与偏差见 `docs/design-changes/iteration-1.md`（已回写主文档，标“请用户复核”的条目待用户确认）。
+- 2026-11-01 迭代 2（交易与支付主链路）完成：契约（PR #25）、最小风控（#27）、计价与税（#28）、支付与账本（#29）、多仓与运费（#30）、购物车结算下单（#31）、全链路测试与退出演示（#33）；dev 上退出演示 17 / 17 通过（记录见 `docs/demos/iteration-2/`），真实 Stripe 测试环境复演待用户提供测试 key（`docs/runbook/stripe-test-mode.md`）。设计细化见 `docs/design-changes/iteration-2.md`（已回写，标“请用户复核”的待确认）。下一步：迭代 3（履约与逆向）。
 - 远端：`origin` 为内部 Gogs，`github` 为 GitHub（yangdy-buji/shopping，私有），CI 跑在 GitHub Actions。
 - 常用命令（详见 README.md）：
   - 依赖：`docker compose up -d`；全套部署：`docker compose --profile app up -d --build`
