@@ -19,7 +19,7 @@ describe("发品协议 API Key", () => {
 
   it("列表与签发：明文只显示一次", async () => {
     serve(
-      { method: "POST", path: "/api/admin/v1/system/open-api-keys", status: 201, body: { keyId: "13", prefix: "yy_live_new00001", plaintextKey: "yy_live_new00001_secret" } },
+      { method: "POST", path: "/api/admin/v1/system/open-api-keys", status: 201, body: { keyId: "13", prefix: "yy_live_new00001", plaintextKey: "fake-key-shown-once" } },
       { path: "/api/admin/v1/system/open-api-keys", body: keys },
     );
     renderPage(<ApiKeysPage />);
@@ -30,20 +30,20 @@ describe("发品协议 API Key", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "Agent 2" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /签\s*发/ }));
-    expect(await screen.findByText("yy_live_new00001_secret")).toBeTruthy();
+    expect(await screen.findByText("fake-key-shown-once")).toBeTruthy();
     expect(calls.find((c) => c.method === "POST")!.body).toEqual({ name: "Agent 2", scopes: ["listing:read", "listing:write"] });
   });
 
   it("轮换与吊销需确认", async () => {
     serve(
-      { method: "POST", path: "/api/admin/v1/system/open-api-keys/11/rotate", body: { keyId: "14", prefix: "yy_live_rot00001", plaintextKey: "yy_live_rot00001_secret" } },
+      { method: "POST", path: "/api/admin/v1/system/open-api-keys/11/rotate", body: { keyId: "14", prefix: "yy_live_rot00001", plaintextKey: "fake-rotated-key" } },
       { method: "POST", path: "/api/admin/v1/system/open-api-keys/11/revoke", status: 204 },
       { path: "/api/admin/v1/system/open-api-keys", body: keys },
     );
     renderPage(<ApiKeysPage />);
     fireEvent.click(await screen.findByRole("button", { name: /轮\s*换/ }));
     fireEvent.click(await screen.findByRole("button", { name: /确\s*定|OK/ }));
-    expect(await screen.findByText("yy_live_rot00001_secret")).toBeTruthy();
+    expect(await screen.findByText("fake-rotated-key")).toBeTruthy();
     expect(calls.find((c) => c.path.endsWith("/rotate"))!.body).toEqual({ overlapHours: 24 });
     const issuedModal = screen.getByText("API Key 已签发").closest(".ant-modal") as HTMLElement;
     fireEvent.click(within(issuedModal).getByRole("button", { name: /确\s*定|OK/ }));

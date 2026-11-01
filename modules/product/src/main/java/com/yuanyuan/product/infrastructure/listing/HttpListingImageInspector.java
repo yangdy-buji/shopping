@@ -98,7 +98,7 @@ class HttpListingImageInspector implements ListingImageInspector {
                         HttpRequest.newBuilder(uri)
                                 .timeout(Duration.ofSeconds(10))
                                 .header("User-Agent", "YuanyuanListingBot/1.0")
-                                .header("Accept", "image/jpeg,image/png,image/gif,image/*;q=0.8")
+                                .header("Accept", "image/jpeg,image/png,image/gif")
                                 .GET()
                                 .build(),
                         HttpResponse.BodyHandlers.ofInputStream());

@@ -40,7 +40,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 发品协议切片端到端（真实 HTTP，MySQL + Redis 容器；类目与转换端口为 {@link PendingSliceStubsListing} 的替身，图片检查为本类替身）：
+ * 发品协议切片端到端（真实 HTTP，MySQL + Redis 容器；类目与转换端口为本类注册的 @Primary 替身（{@link ListingPortDoubles}），图片检查为本类替身）：
  * 管理后台签发 API Key → 公开规范与类目 → 无 Key / 错 Key / 缺 scope 被拒 → 提交被打回（问题定位到字段与行）→ 幂等与 revision 冲突 →
  * 修正后进入审核且转换端口被调用 → 查询 → 运营按字段驳回 → 吊销后被拒 → 技能包公开下载且校验和一致。
  */
@@ -62,6 +62,19 @@ class ListingProtocolIntegrationTest {
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
             return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+        }
+
+        /** 自带端口替身（@Primary），切片 2 的真实实现合并后仍以替身数据运行。 */
+        @Bean
+        @Primary
+        ListingPortDoubles.InMemoryListingCatalog testListingCatalog() {
+            return new ListingPortDoubles.InMemoryListingCatalog();
+        }
+
+        @Bean
+        @Primary
+        ListingPortDoubles.RecordingListingConverter testListingConverter() {
+            return new ListingPortDoubles.RecordingListingConverter();
         }
 
         /** 不访问外网：URL 含 small 的图片过小，其余合格。 */
@@ -89,7 +102,7 @@ class ListingProtocolIntegrationTest {
     JdbcClient jdbc;
 
     @Autowired
-    PendingSliceStubsListing.RecordingListingConverter converter;
+    ListingPortDoubles.RecordingListingConverter converter;
 
     @Autowired
     TransactionTemplate tx;
@@ -280,6 +293,25 @@ class ListingProtocolIntegrationTest {
         assertThat(body(skipped).get("code").asString()).isEqualTo("LISTING_REVISION_CONFLICT");
         assertThat(body(skipped).get("details").get("expectedRevision").asInt()).isEqualTo(2);
         assertThat(submit(key, good).statusCode()).isEqualTo(409); // revision 1 已用于不同内容
+
+        // dryRun 中 revision 不连续以 Issue 返回（定位到 revision 字段）；submit 的 409 details 带同一 Issue
+        JsonNode dryConflict = body(open(
+                "POST",
+                "/open/listing/v1/validate",
+                key,
+                "text/markdown",
+                good.replace("revision: 1", "revision: 9"),
+                Map.of()));
+        assertThat(dryConflict.get("passed").asBoolean()).isFalse();
+        JsonNode revIssue = find(dryConflict.get("issues"), "REVISION_CONFLICT");
+        assertThat(revIssue.get("location").get("path").asString()).isEqualTo("revision");
+        assertThat(revIssue.get("location").get("line").asInt()).isEqualTo(5);
+        assertThat(revIssue.get("expected").asString()).isEqualTo("2");
+        assertThat(find(body(skipped).get("details").get("issues"), "REVISION_CONFLICT")
+                        .get("location")
+                        .get("path")
+                        .asString())
+                .isEqualTo("revision");
 
         // dryRun：修正后的第 2 版通过校验（不落记录）
         String fixed = good.replace("revision: 1", "revision: 2");

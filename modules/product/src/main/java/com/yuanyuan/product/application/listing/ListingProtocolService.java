@@ -160,13 +160,20 @@ class ListingProtocolService implements ListingProtocolApi {
         if (d.revision() == latest + 1) {
             return Optional.empty();
         }
+        return Optional.of(revisionIssue(parsed, latest, null));
+    }
+
+    /** REVISION_CONFLICT 问题，定位到头部 revision 字段。 */
+    private static Issue revisionIssue(ListingMarkdownParser.Parsed parsed, int latest, String message) {
         Issues i = new Issues(parsed.fieldLines(), parsed.sectionLines());
         i.field(
                 IssueCode.REVISION_CONFLICT,
                 "revision",
-                "revision " + d.revision() + " is not the latest revision (" + latest + ") + 1.",
+                message != null
+                        ? message
+                        : "revision " + parsed.doc().revision() + " is not the latest revision (" + latest + ") + 1.",
                 String.valueOf(latest + 1));
-        return Optional.of(i.list().getFirst());
+        return i.list().getFirst();
     }
 
     private static void checkSize(String markdown) {
@@ -247,12 +254,11 @@ class ListingProtocolService implements ListingProtocolApi {
             if (same.get().contentSha256.equals(sha)) {
                 return store.view(same.get());
             }
-            throw revisionConflict(
-                    sellerId, d.externalRef(), "This revision was already submitted with different content.");
+            throw revisionConflict(sellerId, parsed, "This revision was already submitted with different content.");
         }
         int latest = store.latestRevision(sellerId, d.externalRef());
         if (d.revision() != latest + 1) {
-            throw revisionConflict(sellerId, d.externalRef(), null);
+            throw revisionConflict(sellerId, parsed, null);
         }
 
         ListingValidator.Validated v = validator.validate(parsed, lookups(caller, d));
@@ -266,16 +272,23 @@ class ListingProtocolService implements ListingProtocolApi {
             return store.byRevision(sellerId, d.externalRef(), d.revision())
                     .filter(r -> r.contentSha256.equals(sha))
                     .map(store::view)
-                    .orElseThrow(() -> revisionConflict(sellerId, d.externalRef(), null));
+                    .orElseThrow(() -> revisionConflict(sellerId, parsed, null));
         }
     }
 
-    private BizException revisionConflict(long sellerId, String externalRef, String message) {
-        int latest = store.latestRevision(sellerId, externalRef);
+    /** 409：details 带当前最新版本号与定位到 revision 字段的 REVISION_CONFLICT 问题。 */
+    private BizException revisionConflict(long sellerId, ListingMarkdownParser.Parsed parsed, String message) {
+        int latest = store.latestRevision(sellerId, parsed.doc().externalRef());
         return new BizException(
                 ListingError.LISTING_REVISION_CONFLICT,
                 message != null ? message : "revision must be " + (latest + 1) + " (latest revision + 1).",
-                Map.of("latestRevision", latest, "expectedRevision", latest + 1));
+                Map.of(
+                        "latestRevision",
+                        latest,
+                        "expectedRevision",
+                        latest + 1,
+                        "issues",
+                        List.of(revisionIssue(parsed, latest, message))));
     }
 
     private SubmissionView persist(
