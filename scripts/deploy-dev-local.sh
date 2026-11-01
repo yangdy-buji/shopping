@@ -90,7 +90,8 @@ docker compose "${PROFILES[@]}" up -d --no-build --force-recreate gateway
 echo "==> 冒烟"
 for _ in $(seq 1 30); do
   if curl -fs "http://localhost:${BUYER_PORT}/healthz" >/dev/null && curl -fs "http://localhost:${BUYER_PORT}/" >/dev/null \
-    && curl -fs "http://localhost:${ADMIN_PORT}/" >/dev/null; then
+    && curl -fs "http://localhost:${ADMIN_PORT}/" >/dev/null \
+    && curl -fs "http://localhost:${BUYER_PORT}/.well-known/agent-skills.json" >/dev/null; then
     echo "部署完成：${DEPLOY_ENV} ${TAG}  买家站 http://localhost:${BUYER_PORT}  管理后台 http://localhost:${ADMIN_PORT}"
     exit 0
   fi
