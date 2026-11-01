@@ -8,6 +8,27 @@ export type RoleItem = S["RoleItem"];
 export type AuditItem = S["AuditItem"];
 export type PermissionDefinition = S["Definition"];
 export type CreatedAccount = S["CreatedAccountResponse"];
+export type ListingIssue = S["Issue"];
+export type ListingSubmission = S["SubmissionItem"];
+export type ListingSubmissionDetail = S["SubmissionDetailView"];
+export type ListingValidation = S["ValidationView"];
+export type ApiKeyItem = S["ApiKeyItem"];
+export type CreatedApiKey = S["CreatedKeyResponse"];
+
+export interface SubmissionFilter {
+  submissionNo?: string;
+  externalRef?: string;
+  status?: string;
+  clientType?: string;
+}
+
+function query(params: Record<string, string | number | undefined>) {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== "") q.set(k, String(v));
+  });
+  return q.toString();
+}
 
 /** 管理后台接口（同域 /api/admin，员工会话 Cookie + XSRF）。 */
 export const adminApi = {
@@ -35,4 +56,23 @@ export const adminApi = {
   permissions: () => request<PermissionDefinition[]>("/api/admin/v1/system/permissions"),
   auditLogs: (page: number, size: number, action?: string) =>
     request<S["PageResultAuditItem"]>(`/api/admin/v1/system/audit-logs?page=${page}&size=${size}${action ? `&action=${encodeURIComponent(action)}` : ""}`),
+
+  // 发品提交记录（listing:submission）；驳回与通过需 product:review
+  listingSubmissions: (page: number, size: number, f: SubmissionFilter = {}) =>
+    request<S["PageResultSubmissionItem"]>(`/api/admin/v1/listing/submissions?${query({ page, size, ...f })}`),
+  listingSubmission: (no: string) => request<ListingSubmissionDetail>(`/api/admin/v1/listing/submissions/${encodeURIComponent(no)}`),
+  rejectListing: (no: string, issues: ListingIssue[]) =>
+    request<ListingSubmission>(`/api/admin/v1/listing/submissions/${encodeURIComponent(no)}/reject`, { method: "POST", body: { issues } }),
+  approveListing: (no: string) =>
+    request<ListingSubmission>(`/api/admin/v1/listing/submissions/${encodeURIComponent(no)}/approve`, { method: "POST" }),
+  /** 与开放接口同一校验器（dryRun）；商品表单生成 Listing Markdown 后调用。 */
+  validateListing: (markdown: string) => request<ListingValidation>("/api/admin/v1/listing/validate", { method: "POST", body: { markdown } }),
+
+  // 发品协议 API Key（open:manage）
+  apiKeys: () => request<ApiKeyItem[]>("/api/admin/v1/system/open-api-keys"),
+  createApiKey: (name: string, scopes: string[], expiresAt?: string) =>
+    request<CreatedApiKey>("/api/admin/v1/system/open-api-keys", { method: "POST", body: { name, scopes, expiresAt } }),
+  revokeApiKey: (keyId: string) => request<void>(`/api/admin/v1/system/open-api-keys/${keyId}/revoke`, { method: "POST" }),
+  rotateApiKey: (keyId: string, overlapHours: number) =>
+    request<CreatedApiKey>(`/api/admin/v1/system/open-api-keys/${keyId}/rotate`, { method: "POST", body: { overlapHours } }),
 };
