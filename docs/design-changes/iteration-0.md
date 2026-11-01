@@ -37,11 +37,13 @@
 设计中“A 同步调用 B，同时 B 订阅 A 的事件”（商品 → 库存 + 库存订阅 OfferChanged；交易 → 履约 + 履约订阅 OrderPaid）会被 Modulith 判为循环。
 用户确认采用“事件契约单独成库”，见第一节第 14 项。
 
-### B. 其他待确认
+### B. 其他事项（均已完成）
 
 - C1、C2、C3 已由用户确认并回写，见第一节第 18–20 项。
 - 雪花 id worker id：已改为数据库租约分配（`id_worker_lease`，见 app/id/LeasedIdGenerator）。
 - 新代码覆盖率门禁：已接入（`scripts/diff-coverage.sh`，后端 JaCoCo 聚合 + 前端 vitest lcov，PR 上 ≥ 70%）；shop-pricing-core 行与分支 ≥ 90%。
 - PII 第二层（链路属性白名单）：已在 alloy 的 transform 处理器实现（deploy/docker/alloy/config.alloy），AWS 阶段同一组语句放进 ADOT Collector。
+- 测试数据构造器：common test-jar 提供 TestData（id、单号、金额、测试联系方式）与 MutableClock；dev 一键重置 `scripts/dev-reset.sh` 与演示数据目录 db/seed/dev（表归属校验覆盖）。各领域的场景构造器随领域对象在迭代 1 起提交。
+- staging：与 dev 同机按 compose 项目 shop-staging 隔离（端口 9000 / 9001），每周四由 deploy-staging 工作流发布 main。
 - CI 已在 GitHub Actions 上运行通过（含 Semgrep、gitleaks、Trivy）。
 

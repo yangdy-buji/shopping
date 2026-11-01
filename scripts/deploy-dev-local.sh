@@ -1,14 +1,29 @@
 #!/usr/bin/env bash
-# 本机 Docker 部署 dev 环境（一期 AWS 就绪前；替代 deploy-dev 工作流的自动部署）。
+# 本机 Docker 部署 dev 或 staging（一期 AWS 就绪前）。合并到 main 后由自托管 runner 的 deploy-dev 工作流执行，
+# 每周四由 deploy-staging 工作流部署 staging；也可手动执行。
 # 流程：按当前提交构建镜像（标签 = git 短 sha，便于回滚）→ 执行迁移 → 重启 web / worker / 前端 / 网关 → 冒烟。
 #
-#   scripts/deploy-dev-local.sh            # 部署当前检出的提交（通常先 git switch main && git pull）
-#   OBS=1 scripts/deploy-dev-local.sh      # 同时启动可观测性（Grafana 等）
+#   scripts/deploy-dev-local.sh                       # 部署当前检出的提交到 dev（通常先 git switch main && git pull）
+#   OBS=1 scripts/deploy-dev-local.sh                 # dev 同时启动可观测性（Grafana 等）
+#   DEPLOY_ENV=staging scripts/deploy-dev-local.sh    # 部署到 staging（端口 9000 / 9001，独立数据）
 #
+# 环境差异只在 deploy/env/{dev,staging}.env（compose 项目名、端口、SHOP_ENV），不放密钥。
 # 回滚见 docs/runbook/rollback.md。
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+
+DEPLOY_ENV=${DEPLOY_ENV:-dev}
+ENV_FILE=deploy/env/${DEPLOY_ENV}.env
+[ -f "$ENV_FILE" ] || { echo "未知环境 ${DEPLOY_ENV}：缺少 ${ENV_FILE}" >&2; exit 2; }
+set -a
+# shellcheck source=/dev/null
+. "$ENV_FILE"
+set +a
+if [ "${OBS:-0}" = "1" ] && [ "$DEPLOY_ENV" != "dev" ]; then
+  echo "可观测性栈（OBS=1）只在 dev 上启动" >&2
+  exit 2
+fi
 
 TAG=$(git rev-parse --short HEAD)
 if [ -n "$(git status --porcelain)" ]; then
@@ -26,7 +41,7 @@ if [ "${OBS:-0}" = "1" ]; then
   export OTEL_SDK_DISABLED=false
 fi
 
-echo "==> 构建镜像（标签 ${TAG}）"
+echo "==> [${DEPLOY_ENV}] 构建镜像（标签 ${TAG}，compose 项目 ${COMPOSE_PROJECT_NAME}）"
 docker compose "${PROFILES[@]}" build migrate buyer-web admin-web
 
 echo "==> 启动依赖并执行迁移"
@@ -43,12 +58,12 @@ docker compose "${PROFILES[@]}" up -d --no-build web worker buyer-web admin-web 
 
 echo "==> 冒烟"
 for _ in $(seq 1 30); do
-  if curl -fs http://localhost:8000/healthz >/dev/null && curl -fs http://localhost:8000/ >/dev/null \
-    && curl -fs http://localhost:8001/ >/dev/null; then
-    echo "部署完成：${TAG}  买家站 http://localhost:8000  管理后台 http://localhost:8001"
+  if curl -fs "http://localhost:${BUYER_PORT}/healthz" >/dev/null && curl -fs "http://localhost:${BUYER_PORT}/" >/dev/null \
+    && curl -fs "http://localhost:${ADMIN_PORT}/" >/dev/null; then
+    echo "部署完成：${DEPLOY_ENV} ${TAG}  买家站 http://localhost:${BUYER_PORT}  管理后台 http://localhost:${ADMIN_PORT}"
     exit 0
   fi
   sleep 5
 done
-echo "冒烟失败，查看日志：docker compose --profile app logs --tail=200 web buyer-web gateway" >&2
+echo "冒烟失败，查看日志：COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME} docker compose --profile app logs --tail=200 web buyer-web gateway" >&2
 exit 1

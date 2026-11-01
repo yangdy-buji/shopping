@@ -82,4 +82,6 @@ docker compose --profile app --profile obs up -d --build   # 加 Grafana（链�
 | http://localhost:3001 | Grafana（Tempo 链路、Prometheus 指标、Loki 日志） |
 
 同一后端镜像按 `SPRING_PROFILES_ACTIVE` 运行：`migrate`（执行 Flyway 后退出，部署前一次性任务）、`web`（接口）、`worker`（定时任务、事件补投）。
-dev 环境部署在本机 Docker：合并到 main 后，`.github/workflows/deploy-dev.yml` 在本机的 GitHub 自托管 runner 上自动执行 `scripts/deploy-dev-local.sh`（镜像标签为 git 短 sha；runner 说明见 `docs/runbook/self-hosted-runner.md`）。也可手动执行该脚本，`OBS=1` 同时起可观测性。回滚见 `docs/runbook/rollback.md`。
+dev 环境部署在本机 Docker：合并到 main 后，`.github/workflows/deploy-dev.yml` 在本机的 GitHub 自托管 runner 上自动执行 `scripts/deploy-dev-local.sh`（镜像标签为 git 短 sha；runner 说明见 `docs/runbook/self-hosted-runner.md`）。也可手动执行该脚本，`OBS=1` 同时起可观测性。
+
+staging 与 dev 同机隔离运行（compose 项目 `shop-staging`，买家站 http://localhost:9000 、管理后台 http://localhost:9001）：每周四由 `deploy-staging` 工作流发布 main，或手动 `DEPLOY_ENV=staging scripts/deploy-dev-local.sh`。重置 dev 数据：`scripts/dev-reset.sh`。新代码覆盖率：`scripts/diff-coverage.sh backend|frontend`。回滚见 `docs/runbook/rollback.md`。

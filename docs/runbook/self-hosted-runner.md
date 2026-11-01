@@ -1,7 +1,14 @@
 # dev 自托管 runner（开发机本机 Docker）
 
-一期 AWS 就绪前，dev 环境运行在开发机的 Docker（Colima）上。合并到 main 后，GitHub Actions 的 `deploy-dev` 工作流
-在这台机器的自托管 runner 上执行 `scripts/deploy-dev-local.sh`，自动完成构建、迁移、重启与冒烟。
+一期 AWS 就绪前，dev 与 staging 都运行在开发机的 Docker（Colima）上，按 compose 项目隔离：
+
+| 环境 | compose 项目 | 端口（买家站 / 管理后台） | 部署 |
+| --- | --- | --- | --- |
+| dev | `shop` | 8000 / 8001 | 合并到 main 后 `deploy-dev` 工作流自动部署 |
+| staging | `shop-staging` | 9000 / 9001 | 每周四 18:00 UTC `deploy-staging` 工作流发布 main；也可手动触发并指定提交 |
+
+两个工作流都在这台机器的自托管 runner 上执行 `scripts/deploy-dev-local.sh`（staging 时 `DEPLOY_ENV=staging`），自动完成构建、迁移、重启与冒烟。
+两套环境同时运行约占 5.5 GiB 内存（Colima 分配 8 GiB），可观测性栈只在 dev 上启动。
 
 | 项 | 值 |
 | --- | --- |
@@ -26,12 +33,12 @@ GitHub 上查看：仓库 Settings → Actions → Runners；或 `gh api repos/y
 ## 前提
 
 - Colima 在运行（`colima status`）；runner 服务继承安装时的 PATH（`~/actions-runner-shopping/.path`），需包含 docker 所在目录。
-- 本机 8000、8001 端口留给 dev 网关。
+- 本机 8000、8001 端口留给 dev 网关，9000、9001 留给 staging 网关。
 - 机器休眠或关机期间的合并不会部署，开机后可在 Actions 页面对 `deploy-dev` 点 “Re-run”，或手动执行 `scripts/deploy-dev-local.sh`。
 
 ## 安全约束
 
-- 只给私有仓库使用；只有 `deploy-dev` 工作流使用 `dev-local` 标签，触发条件只有 push 到 main 与手动触发，不在 pull_request 上运行（避免未评审的代码在本机执行）。
+- 只给私有仓库使用；只有 `deploy-dev`、`deploy-staging` 工作流使用 `dev-local` 标签，触发条件只有 push 到 main、定时与手动触发，不在 pull_request 上运行（避免未评审的代码在本机执行）。
 - 工作流不使用任何密钥；外部服务仍只用沙箱或测试模式。
 
 ## 升级与重装
