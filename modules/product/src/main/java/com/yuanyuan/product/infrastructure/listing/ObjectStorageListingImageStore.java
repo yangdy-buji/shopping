@@ -64,7 +64,8 @@ class ObjectStorageListingImageStore implements ListingImageStore {
                 && validated.fetched()
                 && now.width() == validated.width()
                 && now.height() == validated.height()
-                && now.whiteBorderPermille() == validated.whiteBorderPermille();
+                && now.whiteBorderPermille() == validated.whiteBorderPermille()
+                && now.whiteCorners() == validated.whiteCorners();
         if (!same) {
             log.info(
                     "listing image changed after validation host={}",

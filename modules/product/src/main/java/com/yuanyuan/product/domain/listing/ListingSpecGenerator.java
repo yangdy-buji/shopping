@@ -8,6 +8,7 @@ import com.yuanyuan.product.domain.listing.ListingCatalog.Category;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -17,7 +18,17 @@ import java.util.stream.Collectors;
 public final class ListingSpecGenerator {
 
     /** 规则版本：校验规则或规范格式变化时递增，使所有类目的 ETag 失效。 */
-    public static final String RULES_VERSION = "2026-11-13.1";
+    public static final String RULES_VERSION = "2026-11-01.2";
+
+    /** 雪花 id（19 位，超过 JS 安全整数）一律写成带引号的字符串。 */
+    public static final String ID_TYPE = "id (string)";
+
+    static final String ID_NOTE = "Write ids as quoted strings (\"2116892519894749186\"); unquoted numbers are accepted"
+            + " but lose precision in JavaScript and other JSON-number clients.";
+
+    static final String PACKAGE_SOURCES = "Acceptable sources: a photo of the package label, the structured product"
+            + " data on a retailer's page (shipping weight / package dimensions), or the manufacturer's spec sheet;"
+            + " name the source in Sources. Never estimate.";
 
     public String etag(Category c) {
         StringBuilder sb = new StringBuilder(RULES_VERSION)
@@ -101,11 +112,11 @@ public final class ListingSpecGenerator {
                 "1 for the first submission, then the latest revision + 1. Reuse the same revision when retrying."));
         f.add(new FieldDoc(
                 "categoryId",
-                "integer",
+                ID_TYPE,
                 true,
                 null,
                 List.of(String.valueOf(c.id())),
-                "Leaf category: " + c.path() + "."));
+                "Leaf category: " + c.path() + ". " + ID_NOTE));
         f.add(new FieldDoc(
                 "brand",
                 "string",
@@ -122,7 +133,12 @@ public final class ListingSpecGenerator {
                 List.of(),
                 "One entry per variant (at most " + ListingValidator.MAX_VARIANTS + ")."));
         f.add(new FieldDoc(
-                "variants[].offerId", "integer", false, null, List.of(), "Only when updating an existing offer."));
+                "variants[].offerId",
+                ID_TYPE,
+                false,
+                null,
+                List.of(),
+                "Only when updating an existing offer. " + ID_NOTE));
         f.add(new FieldDoc(
                 "variants[].sellerSku",
                 "string",
@@ -130,14 +146,23 @@ public final class ListingSpecGenerator {
                 null,
                 List.of(),
                 "Your SKU for the variant; unique. 1-64 of [A-Za-z0-9._-]."));
-        f.add(
-                new FieldDoc(
-                        "variants[].gtin",
-                        "string",
-                        false,
-                        null,
-                        List.of(),
-                        "UPC/EAN/GTIN as a quoted string of 12, 13 or 14 digits. Omit only for private-label items without one."));
+        f.add(new FieldDoc(
+                "variants[].gtin",
+                "string",
+                false,
+                null,
+                List.of(),
+                "UPC/EAN/GTIN as a quoted string of 12, 13 or 14 digits, read from the package barcode or the"
+                        + " manufacturer. Never guess digits. If a branded item's GTIN can't be verified, leave it out and"
+                        + " tell the merchant (the catalog is then matched by brand + model + variant attributes)."));
+        f.add(new FieldDoc(
+                "variants[].variantAttrs",
+                "object",
+                false,
+                null,
+                c.variantAttributes().stream().map(Attribute::code).toList(),
+                "Variant dimensions keyed by attribute code (allowed keys listed). Required when the document has more"
+                        + " than one variant; every variant uses the same keys and a distinct combination of values."));
         for (Attribute a : c.variantAttributes()) {
             f.add(new FieldDoc(
                     "variants[].variantAttrs." + a.code(),
@@ -148,14 +173,19 @@ public final class ListingSpecGenerator {
                     "Variant dimension: " + a.name() + ". All variants use the same dimensions."));
         }
         f.add(new FieldDoc(
-                "variants[].weightLb", "number", true, "lb", List.of(), "Shipping weight in pounds (physical items)."));
+                "variants[].weightLb",
+                "number",
+                true,
+                "lb",
+                List.of(),
+                "Shipping weight of the packaged item in pounds (physical items). " + PACKAGE_SOURCES));
         f.add(new FieldDoc(
                 "variants[].packageDimsIn",
                 "number[3]",
                 true,
                 "in",
                 List.of(),
-                "Package [length, width, height] in inches (physical items)."));
+                "Package [length, width, height] in inches (physical items). " + PACKAGE_SOURCES));
         f.add(new FieldDoc(
                 "variants[].handlingDays",
                 "integer",
@@ -163,6 +193,14 @@ public final class ListingSpecGenerator {
                 "business days",
                 List.of(),
                 "Handling time 0-30; defaults to the warehouse setting."));
+        f.add(new FieldDoc(
+                "attributes",
+                "object",
+                c.nonVariantAttributes().stream().anyMatch(Attribute::required),
+                null,
+                List.of(),
+                "Category attributes keyed by attribute code (the attributes.<code> rows). Enumerated values must come"
+                        + " from allowedValues; numbers use the listed unit."));
         for (Attribute a : c.nonVariantAttributes()) {
             f.add(new FieldDoc(
                     "attributes." + a.code(), type(a), a.required(), a.unit(), a.allowedValues(), a.name() + "."));
@@ -192,7 +230,15 @@ public final class ListingSpecGenerator {
                 "images[].url", "string", false, null, List.of(), "Public http(s) JPEG or PNG URL (or uploadId)."));
         f.add(new FieldDoc("images[].role", "enum", true, null, ListingValidator.IMAGE_ROLES, "MAIN or GALLERY."));
         f.add(new FieldDoc(
-                "images[].source", "enum", true, null, ListingValidator.IMAGE_SOURCES, "Where the image comes from."));
+                "images[].source",
+                "enum",
+                true,
+                null,
+                ListingValidator.IMAGE_SOURCES,
+                "Who holds the rights to the image: MANUFACTURER (the manufacturer's own product images, also when"
+                        + " a retailer's CDN hosts them), BRAND_PROVIDED (supplied to the merchant by the brand owner),"
+                        + " SUPPLIER_LICENSED (licensed from a supplier), OWN_PHOTO (taken by the merchant). Don't use a"
+                        + " retailer's own photos; list the page you took the image from in Sources."));
         f.add(new FieldDoc(
                 "images[].variantSkus", "string[]", false, null, List.of(), "Variants the image shows; empty = all."));
         f.add(new FieldDoc(
@@ -206,7 +252,7 @@ public final class ListingSpecGenerator {
                 "{required, warningType: CANCER | REPRO | BOTH, chemicals[]}."));
         f.add(new FieldDoc(
                 "compliance.hazmat",
-                "NONE | object",
+                "NONE or object",
                 c.complianceFlags().contains("HAZMAT"),
                 null,
                 ListingValidator.HAZMAT_CLASSES,
@@ -249,8 +295,14 @@ public final class ListingSpecGenerator {
                 ListingValidator.DELIVERY_MODES,
                 "Who delivers; empty = merchant default."));
         f.add(new FieldDoc(
-                "offer.freightTemplateId", "integer", false, null, List.of(), "Shipping template; empty = default."));
-        f.add(new FieldDoc("offer.warrantyTermsId", "integer", false, null, List.of(), "Warranty terms of the shop."));
+                "offer.freightTemplateId",
+                ID_TYPE,
+                false,
+                null,
+                List.of(),
+                "Shipping template; empty = default. " + ID_NOTE));
+        f.add(new FieldDoc(
+                "offer.warrantyTermsId", ID_TYPE, false, null, List.of(), "Warranty terms of the shop. " + ID_NOTE));
         f.add(new FieldDoc(
                 "offer.returnPolicy",
                 "object",
@@ -271,7 +323,7 @@ public final class ListingSpecGenerator {
                 false,
                 null,
                 ListingValidator.SERVICE_MODES,
-                "{serviceOfferId, mode: INCLUDED | OPTIONAL}."));
+                "{serviceOfferId, mode: INCLUDED | OPTIONAL}; serviceOfferId is an id (quoted string)."));
         f.add(new FieldDoc(
                 "publish",
                 "boolean",
@@ -293,19 +345,43 @@ public final class ListingSpecGenerator {
 
     // ------------------------------------------------------------------ 模板与示例
 
+    /** 合规字段的结构说明（模板注释与字段说明共用）。 */
+    private static final Map<String, String> COMPLIANCE_SHAPES = new java.util.LinkedHashMap<>();
+
+    static {
+        COMPLIANCE_SHAPES.put(
+                "PROP65",
+                "prop65|{ required: <true or false>, warningType: <CANCER | REPRO | BOTH>, chemicals: [<name>] }");
+        COMPLIANCE_SHAPES.put(
+                "HAZMAT",
+                "hazmat|<NONE> or { hazmatClass: <LIMITED_QUANTITY | CLASS_1 .. CLASS_9>, unNumber: <UN####> }");
+        COMPLIANCE_SHAPES.put(
+                "BATTERIES",
+                "batteries|{ type: <NONE | LITHIUM_ION | LITHIUM_METAL | ALKALINE>, packing: <IN_EQUIPMENT | WITH_EQUIPMENT | STANDALONE>, wattHours: <number> }");
+        COMPLIANCE_SHAPES.put(
+                "CHILDREN",
+                "children|{ isChildrenProduct: <true or false>, cpsiaCertNo: <text>, minAgeMonths: <number> }");
+    }
+
+    /**
+     * 类目模板。只给占位与注释，不预填任何事实性取值（合规、属性、GTIN 都必须由 Agent 依据来源填写）：类目要求的合规字段写成空值
+     * 并标 REQUIRED（不填即 COMPLIANCE_REQUIRED），其余合规字段注释掉。
+     */
     public String template(Category c, String etag) {
         StringBuilder y = new StringBuilder();
         y.append("---\n");
+        y.append("# Template for ").append(c.path()).append(". Replace every <...> with facts from your sources;\n");
+        y.append("# never keep a placeholder or guess. Ids are quoted strings.\n");
         y.append("specVersion: ").append(ListingProtocolApi.SPEC_VERSION).append('\n');
         y.append("categorySpecEtag: \"").append(etag).append("\"\n");
         y.append("externalRef: <your-family-id>\n");
         y.append("revision: 1\n");
-        y.append("categoryId: ").append(c.id()).append('\n');
+        y.append("categoryId: \"").append(c.id()).append("\"\n");
         y.append("brand: <brand>\n");
         y.append("modelNumber: <mpn>\n");
         y.append("variants:\n");
         y.append("  - sellerSku: <sku>\n");
-        y.append("    gtin: \"<12-14 digits>\"\n");
+        y.append("    gtin: \"<12-14 digits from the barcode>\"   # leave out only when it can't be verified\n");
         if (!c.variantAttributes().isEmpty()) {
             y.append("    variantAttrs: { ");
             y.append(c.variantAttributes().stream()
@@ -313,8 +389,8 @@ public final class ListingSpecGenerator {
                     .collect(Collectors.joining(", ")));
             y.append(" }\n");
         }
-        y.append("    weightLb: <lb>\n");
-        y.append("    packageDimsIn: [<l>, <w>, <h>]\n");
+        y.append("    weightLb: <lb>   # packaged weight: package label, retailer product data or spec sheet\n");
+        y.append("    packageDimsIn: [<l>, <w>, <h>]   # package size in inches, same sources\n");
         if (!c.nonVariantAttributes().isEmpty()) {
             y.append("attributes:\n");
             for (Attribute a : c.nonVariantAttributes()) {
@@ -323,18 +399,30 @@ public final class ListingSpecGenerator {
             }
         }
         if (c.netContentRequired()) {
-            y.append("netContent: { value: <number>, unit: <OZ | FL_OZ | LB | CT>, unitCount: 1 }\n");
+            y.append("netContent: { value: <number>, unit: <OZ | FL_OZ | LB | CT>, unitCount: <number> }\n");
         }
         y.append("images:\n");
         y.append("  - url: https://<public-image-url>.jpg\n");
         y.append("    role: MAIN\n");
         y.append("    altText: <what the image shows>\n");
         y.append("    source: <MANUFACTURER | OWN_PHOTO | SUPPLIER_LICENSED | BRAND_PROVIDED>\n");
-        y.append("compliance:\n");
-        y.append("  prop65: { required: false }\n");
-        y.append("  hazmat: NONE\n");
-        y.append("  batteries: { type: NONE }\n");
-        y.append("  children: { isChildrenProduct: false }\n");
+        y.append("compliance:   # fill only from the label, the manufacturer or the SDS (reference/compliance.md)\n");
+        for (Map.Entry<String, String> e : COMPLIANCE_SHAPES.entrySet()) {
+            String[] keyShape = e.getValue().split("\\|", 2);
+            if (c.complianceFlags().contains(e.getKey())) {
+                y.append("  ")
+                        .append(keyShape[0])
+                        .append(":   # REQUIRED for this category: fill from source, ")
+                        .append(keyShape[1])
+                        .append('\n');
+            } else {
+                y.append("  # ")
+                        .append(keyShape[0])
+                        .append(":   # optional here; only when your source states it: ")
+                        .append(keyShape[1])
+                        .append('\n');
+            }
+        }
         y.append("offer:\n");
         y.append("  itemCondition: NEW\n");
         y.append("  fulfillmentType: PHYSICAL\n");
@@ -361,15 +449,22 @@ public final class ListingSpecGenerator {
         };
     }
 
-    /** 用可选值的第一项填满的示例（数据为虚构，便于 Agent 理解格式）。 */
+    /**
+     * 示例：虚构产品，用可选值的第一项填满，按当前类目实时生成，必须能通过本校验器（图片地址除外）。合规只写类目要求的项，
+     * 每个取值都注明“示例值，以标签为准”，且与示例属性自洽（有电池类属性时不写无电池）。
+     */
     public String example(Category c, String etag) {
         StringBuilder y = new StringBuilder();
         y.append("---\n");
+        y.append("# EXAMPLE ONLY: a fictional product that shows the format for ")
+                .append(c.path())
+                .append(".\n");
+        y.append("# Every value here is made up. Take each value from your own sources; the spec is authoritative.\n");
         y.append("specVersion: ").append(ListingProtocolApi.SPEC_VERSION).append('\n');
         y.append("categorySpecEtag: \"").append(etag).append("\"\n");
         y.append("externalRef: EXAMPLE-1\n");
         y.append("revision: 1\n");
-        y.append("categoryId: ").append(c.id()).append('\n');
+        y.append("categoryId: \"").append(c.id()).append("\"\n");
         y.append("brand: Generic\n");
         y.append("variants:\n");
         y.append("  - sellerSku: EXAMPLE-1-A\n");
@@ -394,8 +489,30 @@ public final class ListingSpecGenerator {
         }
         y.append("images:\n  - url: https://example.com/images/example-1-front.jpg\n    role: MAIN\n");
         y.append("    altText: Front view on a white background\n    source: OWN_PHOTO\n");
-        y.append("compliance:\n  prop65: { required: false }\n  hazmat: NONE\n  batteries: { type: NONE }\n");
-        y.append("  children: { isChildrenProduct: false }\n");
+        boolean batteryAttr = c.attributes().stream()
+                .anyMatch(a -> a.code().toLowerCase(java.util.Locale.ROOT).contains("batter"));
+        Set<String> flags = c.complianceFlags();
+        boolean batteries = flags.contains("BATTERIES") || batteryAttr;
+        if (flags.contains("PROP65") || flags.contains("HAZMAT") || batteries || flags.contains("CHILDREN")) {
+            String note = "   # example value: take it from the label or the manufacturer";
+            y.append("compliance:\n");
+            if (flags.contains("PROP65")) {
+                y.append("  prop65: { required: false }").append(note).append('\n');
+            }
+            if (flags.contains("HAZMAT")) {
+                y.append("  hazmat: NONE").append(note).append('\n');
+            }
+            if (batteries) {
+                y.append("  batteries: { type: LITHIUM_ION, packing: IN_EQUIPMENT, wattHours: 3.7 }")
+                        .append(note)
+                        .append('\n');
+            }
+            if (flags.contains("CHILDREN")) {
+                y.append("  children: { isChildrenProduct: false }")
+                        .append(note)
+                        .append('\n');
+            }
+        }
         y.append("offer:\n  itemCondition: NEW\n  fulfillmentType: PHYSICAL\n  deliveryModes: [PLATFORM]\n");
         y.append("publish: false\n---\n");
         y.append("## Title\nGeneric Example Product for ").append(c.name()).append("\n\n");
@@ -432,6 +549,12 @@ public final class ListingSpecGenerator {
 
     // ------------------------------------------------------------------ JSON Schema 与完整规范
 
+    private static final String ID_SCHEMA = "{\"type\":\"string\",\"pattern\":\"^[0-9]{1,19}$\"}";
+
+    /**
+     * 类目 JSON Schema：与校验器同口径——类目属性的可选值与必填、类目要求的合规字段（compliance.required）与净含量都体现在
+     * required 中，scripts/check_listing.py 能在本地查出。
+     */
     public String jsonSchema(Category c) {
         StringBuilder attrs = new StringBuilder();
         List<String> required = new ArrayList<>();
@@ -451,8 +574,23 @@ public final class ListingSpecGenerator {
             }
             variantAttrs.append("\"").append(a.code()).append("\":").append(attrSchema(a));
         }
-        String base = genericSchema();
-        return base.replace(
+        List<String> complianceRequired = COMPLIANCE_SHAPES.entrySet().stream()
+                .filter(e -> c.complianceFlags().contains(e.getKey()))
+                .map(e -> "\"" + e.getValue().split("\\|", 2)[0] + "\"")
+                .toList();
+        StringBuilder rootRequired = new StringBuilder();
+        if (!required.isEmpty()) {
+            rootRequired.append(",\"attributes\"");
+        }
+        if (c.netContentRequired()) {
+            rootRequired.append(",\"netContent\"");
+        }
+        if (!complianceRequired.isEmpty()) {
+            rootRequired.append(",\"compliance\"");
+        }
+        return genericSchema()
+                .replace("$ROOT_REQUIRED$", rootRequired)
+                .replace(
                         "\"$ATTRIBUTES$\"",
                         "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{" + attrs + "}"
                                 + (required.isEmpty() ? "" : ",\"required\":[" + String.join(",", required) + "]")
@@ -460,7 +598,12 @@ public final class ListingSpecGenerator {
                 .replace(
                         "\"$VARIANT_ATTRS$\"",
                         "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{" + variantAttrs + "}}")
-                .replace("\"$CATEGORY$\"", "{\"const\":" + c.id() + "}");
+                .replace(
+                        "\"$CATEGORY$\"",
+                        "{\"type\":\"string\",\"pattern\":\"^[0-9]{1,19}$\",\"const\":\"" + c.id() + "\"}")
+                .replace(
+                        "\"$COMPLIANCE_REQUIRED$\"",
+                        complianceRequired.isEmpty() ? "[]" : "[" + String.join(",", complianceRequired) + "]");
     }
 
     private static String attrSchema(Attribute a) {
@@ -477,11 +620,14 @@ public final class ListingSpecGenerator {
         };
     }
 
-    /** 头部通用 JSON Schema（技能包 reference/listing-md-v1.schema.json，类目相关部分为占位）。 */
-    public String genericSchema() {
+    /**
+     * 头部 JSON Schema 骨架（类目相关部分为占位：$CATEGORY$、$ATTRIBUTES$、$VARIANT_ATTRS$、$COMPLIANCE_REQUIRED$、$ROOT_REQUIRED$）。
+     * id 一律为 19 位以内的数字字符串（校验器也接受不带引号的数字）。
+     */
+    String genericSchema() {
         return """
                 {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"listing-md-v1.schema.json","title":"listing-md/v1 front matter","type":"object",\
-                "required":["specVersion","categorySpecEtag","externalRef","revision","categoryId","brand","variants","images","offer"],\
+                "required":["specVersion","categorySpecEtag","externalRef","revision","categoryId","brand","variants","images","offer"$ROOT_REQUIRED$],\
                 "properties":{\
                 "specVersion":{"const":"listing-md/v1"},\
                 "categorySpecEtag":{"type":"string"},\
@@ -491,9 +637,9 @@ public final class ListingSpecGenerator {
                 "brand":{"type":"string","minLength":1,"maxLength":128},\
                 "modelNumber":{"type":"string","maxLength":128},\
                 "variants":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","required":["sellerSku"],"properties":{\
-                "offerId":{"type":"integer"},\
+                "offerId":$ID$,\
                 "sellerSku":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},\
-                "gtin":{"type":"string","pattern":"^(\\\\d{12}|\\\\d{13}|\\\\d{14})$"},\
+                "gtin":{"type":"string","pattern":"^([0-9]{12}|[0-9]{13}|[0-9]{14})$"},\
                 "variantAttrs":"$VARIANT_ATTRS$",\
                 "weightLb":{"type":["number","string"]},\
                 "packageDimsIn":{"type":"array","minItems":3,"maxItems":3,"items":{"type":["number","string"]}},\
@@ -504,56 +650,69 @@ public final class ListingSpecGenerator {
                 "url":{"type":"string","pattern":"^https?://"},"uploadId":{"type":"string"},"role":{"enum":["MAIN","GALLERY"]},\
                 "variantSkus":{"type":"array","items":{"type":"string"}},"altText":{"type":"string","maxLength":255},\
                 "source":{"enum":["MANUFACTURER","OWN_PHOTO","SUPPLIER_LICENSED","BRAND_PROVIDED"]}}}},\
-                "compliance":{"type":"object","properties":{\
+                "compliance":{"type":"object","required":"$COMPLIANCE_REQUIRED$","properties":{\
                 "prop65":{"type":"object","required":["required"],"properties":{"required":{"type":"boolean"},"warningType":{"enum":["CANCER","REPRO","BOTH"]},"chemicals":{"type":"array","items":{"type":"string"}}}},\
-                "hazmat":{"oneOf":[{"const":"NONE"},{"type":"object","required":["hazmatClass"],"properties":{"hazmatClass":{"type":"string"},"unNumber":{"type":"string","pattern":"^UN\\\\d{4}$"}}}]},\
+                "hazmat":{"oneOf":[{"const":"NONE"},{"type":"object","required":["hazmatClass"],"properties":{"hazmatClass":{"type":"string"},"unNumber":{"type":"string","pattern":"^UN[0-9]{4}$"}}}]},\
                 "batteries":{"type":"object","required":["type"],"properties":{"type":{"enum":["NONE","LITHIUM_ION","LITHIUM_METAL","ALKALINE"]},"packing":{"enum":["STANDALONE","IN_EQUIPMENT","WITH_EQUIPMENT"]},"contained":{"type":"boolean"},"wattHours":{"type":"number"}}},\
                 "children":{"type":"object","required":["isChildrenProduct"],"properties":{"isChildrenProduct":{"type":"boolean"},"cpsiaCertNo":{"type":"string"},"minAgeMonths":{"type":"integer","minimum":0}}}}},\
                 "shipRestriction":{"type":"object","properties":{"blockedStates":{"type":"array","items":{"type":"string","pattern":"^[A-Z]{2}$"}},"noPoBox":{"type":"boolean"},"noApoFpo":{"type":"boolean"}}},\
                 "offer":{"type":"object","required":["fulfillmentType"],"properties":{"itemCondition":{"enum":["NEW"]},"fulfillmentType":{"enum":["PHYSICAL","VOUCHER","CREDENTIAL"]},\
-                "deliveryModes":{"type":"array","items":{"enum":["PLATFORM","SELLER"]}},"freightTemplateId":{"type":"integer"},"warrantyTermsId":{"type":"integer"},\
+                "deliveryModes":{"type":"array","items":{"enum":["PLATFORM","SELLER"]}},"freightTemplateId":$ID$,"warrantyTermsId":$ID$,\
                 "returnPolicy":{"type":"object","properties":{"returnable":{"type":"boolean"},"returnDays":{"type":"integer","minimum":1,"maximum":365},"buyerPaysReturnShipping":{"type":"boolean"}}},\
                 "titleSuffix":{"type":"string","maxLength":128}}},\
-                "serviceOptions":{"type":"array","items":{"type":"object","required":["serviceOfferId","mode"],"properties":{"serviceOfferId":{"type":"integer"},"mode":{"enum":["INCLUDED","OPTIONAL"]}}}},\
-                "publish":{"type":"boolean"}}}""";
+                "serviceOptions":{"type":"array","items":{"type":"object","required":["serviceOfferId","mode"],"properties":{"serviceOfferId":$ID$,"mode":{"enum":["INCLUDED","OPTIONAL"]}}}},\
+                "publish":{"type":"boolean"}}}""".replace("$ID$", ID_SCHEMA);
     }
 
-    /** 通用 Schema（类目相关部分放宽为任意对象）。 */
+    /** 通用 Schema（技能包 reference/listing-md-v1.schema.json；类目相关部分放宽为任意对象，必填合规取决于类目）。 */
     public String genericSchemaResolved() {
         return genericSchema()
+                .replace("$ROOT_REQUIRED$", "")
                 .replace("\"$ATTRIBUTES$\"", "{\"type\":\"object\"}")
                 .replace("\"$VARIANT_ATTRS$\"", "{\"type\":\"object\"}")
-                .replace("\"$CATEGORY$\"", "{\"type\":\"integer\"}");
+                .replace("\"$CATEGORY$\"", ID_SCHEMA)
+                .replace("\"$COMPLIANCE_REQUIRED$\"", "[]");
+    }
+
+    /** 字段表（spec 的 specMarkdown 与技能包 reference/fields.md 共用；每列都转义竖线）。 */
+    public static String fieldTable(List<FieldDoc> fields, boolean showCategoryValue) {
+        StringBuilder md = new StringBuilder(
+                "| Path | Type | Required | Unit | Allowed values | Description |\n| --- | --- | --- | --- | --- | --- |\n");
+        for (FieldDoc f : fields) {
+            List<String> allowed = !showCategoryValue && f.path().equals("categoryId") ? List.of() : f.allowedValues();
+            md.append("| `")
+                    .append(cell(f.path()))
+                    .append("` | ")
+                    .append(cell(f.type()))
+                    .append(" | ")
+                    .append(f.required() ? "yes" : "no")
+                    .append(" | ")
+                    .append(f.unit() == null ? "" : cell(f.unit()))
+                    .append(" | ")
+                    .append(cell(String.join(", ", allowed)))
+                    .append(" | ")
+                    .append(cell(f.description()))
+                    .append(" |\n");
+        }
+        return md.toString();
+    }
+
+    public static String cell(String s) {
+        return s.replace("\n", " ").replace("|", "\\|");
     }
 
     public String specMarkdown(Category c, String etag, List<FieldDoc> fields, String template, String example) {
         StringBuilder md = new StringBuilder();
         md.append("# Listing spec: ").append(c.path()).append("\n\n");
         md.append("- specVersion: `").append(ListingProtocolApi.SPEC_VERSION).append("`\n");
-        md.append("- categoryId: `").append(c.id()).append("`\n");
+        md.append("- categoryId: `\"").append(c.id()).append("\"` (write ids as quoted strings)\n");
         md.append("- categorySpecEtag: `").append(etag).append("`\n");
         if (!c.complianceFlags().isEmpty()) {
             md.append("- Compliance required: ")
                     .append(String.join(", ", new java.util.TreeSet<>(c.complianceFlags())))
                     .append('\n');
         }
-        md.append(
-                "\n## Fields\n\n| Path | Type | Required | Unit | Allowed values | Description |\n| --- | --- | --- | --- | --- | --- |\n");
-        for (FieldDoc f : fields) {
-            md.append("| `")
-                    .append(f.path())
-                    .append("` | ")
-                    .append(f.type())
-                    .append(" | ")
-                    .append(f.required() ? "yes" : "no")
-                    .append(" | ")
-                    .append(f.unit() == null ? "" : f.unit())
-                    .append(" | ")
-                    .append(String.join(", ", f.allowedValues()).replace("|", "\\|"))
-                    .append(" | ")
-                    .append(f.description().replace("|", "\\|"))
-                    .append(" |\n");
-        }
+        md.append("\n## Fields\n\n").append(fieldTable(fields, true));
         md.append("\n## Body rules\n\n");
         for (Map.Entry<String, String> e : BODY_RULES.entrySet()) {
             md.append("- **## ")
@@ -563,7 +722,9 @@ public final class ListingSpecGenerator {
                     .append('\n');
         }
         md.append("\n## Template\n\n```markdown\n").append(template).append("```\n");
-        md.append("\n## Example\n\n```markdown\n").append(example).append("```\n");
+        md.append("\n## Example (fictional values; take every value from your own sources)\n\n```markdown\n")
+                .append(example)
+                .append("```\n");
         return md.toString();
     }
 
@@ -572,12 +733,13 @@ public final class ListingSpecGenerator {
     static {
         BODY_RULES.put(
                 "Title",
-                "Required. One line of plain text, at most 150 characters; no price, promotion or all-caps words.");
-        BODY_RULES.put("Key Features", "Required. 3 to 7 bullet points.");
-        BODY_RULES.put("Description", "Required. Paragraphs, lists and bold text; no raw HTML, scripts or links.");
+                "Required. One line of plain text, at most 150 characters; no price, promotion, superlatives or all-caps words.");
         BODY_RULES.put(
-                "Specifications",
-                "Optional. A two-column table (Name | Value). Rows named like an attribute code fill that attribute; the front matter wins on conflict.");
+                "Key Features", "Required. 3 to 7 bullet points; no price, promotion, superlatives or all-caps words.");
+        BODY_RULES.put(
+                "Description",
+                "Required. Paragraphs, lists and bold text; no raw HTML, scripts or links; no prices or money amounts.");
+        BODY_RULES.put("Specifications", SpecificationMatching.RULE);
         BODY_RULES.put("In the Box", "Optional. A bulleted list.");
         BODY_RULES.put(
                 "Sources",

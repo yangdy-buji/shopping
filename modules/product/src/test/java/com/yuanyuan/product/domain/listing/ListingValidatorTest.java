@@ -31,7 +31,7 @@ class ListingValidatorTest {
     }
 
     static String golden() {
-        try (InputStream in = ListingValidatorTest.class.getResourceAsStream("/listing/skill/examples/keyboard.md")) {
+        try (InputStream in = ListingValidatorTest.class.getResourceAsStream("/listing/golden-keyboard.md")) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new IllegalStateException(e);
@@ -432,6 +432,23 @@ class ListingValidatorTest {
         }
 
         @Test
+        void productTouchingTheEdgeIsOnlyAWarning() {
+            // 四角是白的、边缘白色比例不足：主体贴边，不是背景问题
+            catalog.images.put("https://acme.example.com/k1/black-front.jpg", ImageCheck.ok(1600, 1600, 0.6, 4));
+            ListingValidator.Validated v = validate(doc());
+            Issue edge = issue(v, "IMAGE_MAIN_BACKGROUND");
+            assertThat(edge.severity()).isEqualTo(IssueSeverity.WARNING);
+            assertThat(edge.message()).contains("touches").contains("60%").doesNotContain("not pure white");
+            assertThat(edge.expected()).contains("white margin");
+            assertThat(v.passed()).isTrue();
+            // 四角不白：背景不是纯白（ERROR）
+            catalog.images.put("https://acme.example.com/k1/black-front.jpg", ImageCheck.ok(1600, 1600, 0.6, 1));
+            Issue bg = issue(validate(doc()), "IMAGE_MAIN_BACKGROUND");
+            assertThat(bg.severity()).isEqualTo(IssueSeverity.ERROR);
+            assertThat(bg.message()).contains("not pure white");
+        }
+
+        @Test
         void uploadIdNotFoundAndNonHttpUrl() {
             String md =
                     doc().replace("  - url: https://acme.example.com/k1/white-front.jpg", "  - uploadId: up_8f2c41");
@@ -477,6 +494,53 @@ class ListingValidatorTest {
             assertThat(caps.severity()).isEqualTo(IssueSeverity.WARNING);
             assertThat(caps.location().section()).isEqualTo("Title");
             assertThat(caps.location().line()).isEqualTo(48);
+        }
+
+        @Test
+        void everyOccurrenceIsReportedWithItsLine() {
+            ListingValidator.Validated v = validate(doc().replace(
+                            "- Full-size layout with dedicated media keys",
+                            "- The best layout, guaranteed\n- 2 POWERFUL QUIET speeds")
+                    .replace("for home and office.", "for home and office. Was $19.99, now $9."));
+            List<Issue> prohibited = v.issues().stream()
+                    .filter(i -> i.code().equals("CONTENT_PROHIBITED_WORD") && i.severity() == IssueSeverity.ERROR)
+                    .toList();
+            assertThat(prohibited)
+                    .extracting(Issue::message)
+                    .containsExactly("Contains \"best\".", "Contains \"guaranteed\".");
+            assertThat(prohibited).extracting(i -> i.location().line()).containsExactly(52, 52);
+            List<Issue> caps = v.issues().stream()
+                    .filter(i -> i.code().equals("CONTENT_PROHIBITED_WORD") && i.severity() == IssueSeverity.WARNING)
+                    .toList();
+            assertThat(caps)
+                    .extracting(Issue::message)
+                    .containsExactly(
+                            "Avoid all-caps words such as \"POWERFUL\".", "Avoid all-caps words such as \"QUIET\".");
+            assertThat(caps).extracting(i -> i.location().line()).containsExactly(53, 53);
+            assertThat(caps).extracting(i -> i.location().section()).containsOnly("Key Features");
+            List<Issue> prices = v.issues().stream()
+                    .filter(i -> i.code().equals("CONTENT_PRICE_OR_PROMO"))
+                    .toList();
+            assertThat(prices).extracting(Issue::message).containsExactly("Contains \"$19.99\".", "Contains \"$9\".");
+            assertThat(prices).extracting(i -> i.location().section()).containsOnly("Description");
+        }
+
+        @Test
+        void allCapsSuperlativeInTitle() {
+            ListingValidator.Validated v = validate(doc().replace("Acme K1 Wireless", "BEST Acme K1 Wireless"));
+            assertThat(v.issues())
+                    .filteredOn(i -> i.code().equals("CONTENT_PROHIBITED_WORD"))
+                    .extracting(Issue::severity)
+                    .containsExactly(IssueSeverity.ERROR, IssueSeverity.WARNING);
+            assertThat(v.passed()).isFalse();
+            // 同样的文字重复出现在不同行时，各报各的行号
+            ListingValidator.Validated twice =
+                    validate(doc().replace("- Keyboard\n", "- Best keyboard\n- Best keyboard\n"));
+            assertThat(twice.issues())
+                    .filteredOn(i -> i.code().equals("CONTENT_PROHIBITED_WORD"))
+                    .extracting(i -> i.location().line())
+                    .doesNotHaveDuplicates()
+                    .hasSize(2);
         }
 
         @Test
@@ -594,6 +658,42 @@ class ListingValidatorTest {
             assertThat(i.location().line()).isEqualTo(65);
             assertThat(v.passed()).isTrue();
             assertThat(v.doc().attributes().get("switch_type").values()).containsExactly("Tactile");
+        }
+
+        @Test
+        void specificationRowsCompareNumberAndUnit() {
+            String header = doc().replace("  layout: Full-size", "  layout: Full-size\n  battery_life: 30");
+            String agree = header.replace(
+                    "| Cable | USB-C to USB-A, 5 ft |",
+                    "| Cable | USB-C to USB-A, 5 ft |\n| Battery life | Up to 30 hours |");
+            ListingValidator.Validated ok = validate(agree);
+            assertThat(codes(ok)).doesNotContain("SPECIFICATION_CONFLICT");
+            assertThat(ok.doc().specifications())
+                    .extracting(ListingDocument.SpecRow::name)
+                    .containsExactly("Battery");
+
+            String differ = header.replace(
+                    "| Cable | USB-C to USB-A, 5 ft |",
+                    "| Cable | USB-C to USB-A, 5 ft |\n| Battery Life (hours) | 20 hrs |");
+            Issue i = issue(validate(differ), "SPECIFICATION_CONFLICT");
+            assertThat(i.message()).contains("attributes.battery_life").contains("30 hours");
+            assertThat(i.expected()).isEqualTo("30 hours");
+
+            String unit = header.replace(
+                    "| Cable | USB-C to USB-A, 5 ft |",
+                    "| Cable | USB-C to USB-A, 5 ft |\n| Battery life | 30 minutes |");
+            assertThat(codes(validate(unit))).contains("SPECIFICATION_CONFLICT");
+
+            // 头部没写：行按同一规则并入属性（数值去掉单位）
+            ListingValidator.Validated merged = validate(doc().replace(
+                            "| Cable | USB-C to USB-A, 5 ft |",
+                            "| Cable | USB-C to USB-A, 5 ft |\n| Battery life | 40 hrs |"));
+            assertThat(merged.doc().attributes().get("battery_life").number()).isEqualByComparingTo("40");
+            // 多选按集合比较、单选忽略大小写
+            String multi = doc().replace(
+                            "| Cable | USB-C to USB-A, 5 ft |",
+                            "| Cable | USB-C to USB-A, 5 ft |\n| Connectivity | usb-c and Bluetooth |\n| Switch type | tactile |");
+            assertThat(codes(validate(multi))).doesNotContain("SPECIFICATION_CONFLICT");
         }
 
         @Test
