@@ -8,6 +8,12 @@ describe("filterMenu", () => {
     expect(menu[1].children?.map((c) => c.key)).toEqual(["orders"]);
   });
 
+  it("shows the home config page to staff with cms:home", () => {
+    const menu = filterMenu(MENU, new Set(["cms:home"]));
+    expect(menu.map((m) => m.key)).toEqual(["dashboard", "merch"]);
+    expect(menu[1].children?.map((c) => c.path)).toEqual(["/cms/home"]);
+  });
+
   it("hides parents whose children are all hidden", () => {
     const menu = filterMenu(MENU, new Set());
     expect(menu.map((m) => m.key)).toEqual(["dashboard"]);

@@ -35,6 +35,13 @@ describe("proxy 安全响应头", () => {
     expect(run("/products/1").headers.get("Cache-Control")).toBeNull();
   });
 
+  it("搜索结果不缓存，类目页 CDN 缓存 60 秒", () => {
+    expect(run("/search").headers.get("Cache-Control")).toBe("no-store");
+    expect(run("/c/kitchen-1").headers.get("Cache-Control")).toBe("public, max-age=0, s-maxage=60");
+    expect(run("/c").headers.get("Cache-Control")).toBe("public, max-age=0, s-maxage=60");
+    expect(run("/cart").headers.get("Cache-Control")).toBe("no-store");
+  });
+
   it("CSP 违规上报到后端", () => {
     expect(buildPaymentCsp("n")).toContain("report-uri /api/buyer/v1/csp-reports");
   });

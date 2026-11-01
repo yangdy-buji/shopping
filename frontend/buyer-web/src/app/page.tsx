@@ -1,15 +1,31 @@
+import { HomeFloors } from "@/components/catalog/home-floors";
 import { EmptyState } from "@/components/ui/states";
+import { catalogApi, type Floor } from "@/lib/catalog";
 
-/** 首页（迭代 1 接入 CMS 楼层；渲染与缓存：ISR，CDN 60 秒，见买家端前端架构 §2）。 */
+/** 首页：CMS 楼层（渲染与缓存：ISR，CDN 60 秒，见买家端前端架构 §2）。接口不可用时降级为空态，不让页面失败。 */
 export const revalidate = 60;
 
-export default function HomePage() {
+export default async function HomePage() {
+  let floors: Floor[] = [];
+  try {
+    floors = (await catalogApi.home()).floors ?? [];
+  } catch {
+    floors = [];
+  }
   return (
     <section aria-labelledby="home-title" className="space-y-6">
       <h1 id="home-title" className="text-2xl font-semibold">
         Welcome
       </h1>
-      <EmptyState title="Products are coming soon" description="Our catalog launches in the next release." />
+      {floors.length > 0 ? (
+        <HomeFloors floors={floors} />
+      ) : (
+        <EmptyState
+          title="New arrivals are on the way"
+          description="Browse our categories or search for what you need."
+          action={{ label: "Browse categories", href: "/c" }}
+        />
+      )}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import {
   AppstoreOutlined,
   DashboardOutlined,
+  LayoutOutlined,
   SettingOutlined,
   ShoppingCartOutlined,
   CustomerServiceOutlined,
@@ -32,6 +33,12 @@ export const MENU: MenuNode[] = [
       { key: "offers", label: "商品管理", path: "/offers", permission: "product:offer" },
       { key: "inventory", label: "库存调整", path: "/inventory", permission: "inventory:adjust" },
     ],
+  },
+  {
+    key: "merch",
+    label: "营销与导购",
+    icon: <LayoutOutlined />,
+    children: [{ key: "cms-home", label: "首页配置", path: "/cms/home", permission: "cms:home" }],
   },
   {
     key: "trade",
