@@ -35,3 +35,23 @@ npm workspaces：`buyer-web`（Next.js App Router）、`admin-web`（React + Vit
 
 - 结算与支付路由（`/checkout`、`/pay`）由 `src/proxy.ts` 设置严格 CSP（nonce）与 `no-store`，不加载任何第三方脚本；允许的脚本登记在 `docs/security/payment-page-scripts.md`。
 - 带会话的页面一律 `Cache-Control: no-store`。
+
+## 商品详情（/p/{familySlug}-{familyId}?v={productId}）
+
+- 状态码在 `src/proxy.ts` 决定（`lib/product-route.ts`）：先调后端路由判定接口，slug 或变体参数不规范 301、封禁 410（重写到 `/product-unavailable`）、不存在 404；页面只渲染 200。
+- 页面服务端动态渲染，每次请求取当前有效价与可售（不缓存，改价下一次刷新即生效，设计变更 #90）；变体切换是普通的 `?v=` 链接（可分享、可抓取、软导航）。
+- 价格展示与 JSON-LD 的规则在 `lib/product.ts`：划线价标注 Was / MSRP，限时价截止按洛杉矶时区，隐藏价格不输出金额；JSON-LD 转义 `<`。
+
+### 详情页 E2E（需要真实后端）
+
+`e2e/product.spec.ts` 经管理后台接口建品、改价、下架、封禁，未设置 `E2E_BACKEND_URL` 时跳过（CI 前端作业没有后端）。本地运行：
+
+```bash
+# 1. 独立的 MySQL / Redis（不要动 compose 项目 shop / shop-staging），后端用新库启动，员工初始密码自定
+java -jar app/target/shop-app.jar --spring.profiles.active=web,worker,local --server.port=28080 \
+  --management.server.port=28081 --shop.bootstrap.admin-email=admin@example.test --shop.bootstrap.admin-password=<初始密码>
+# 2. buyer-web 指向该后端
+cd frontend/buyer-web && npm run build && API_INTERNAL_URL=http://localhost:28080 SITE_URL=http://localhost:3105 npx next start -p 3105
+# 3. 运行（首次登录绑定 TOTP，密钥与会话存在 buyer-web/.e2e-auth/，不入库）
+E2E_BASE_URL=http://localhost:3105 E2E_BACKEND_URL=http://localhost:28080 E2E_ADMIN_PASSWORD=<初始密码> npx playwright test
+```
