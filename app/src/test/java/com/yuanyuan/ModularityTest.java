@@ -80,7 +80,17 @@ class ModularityTest {
     @Test
     void rejectsDependencyOutsideTheCallMatrix() {
         ApplicationModules fixture = ApplicationModules.of("fixture.modulith.matrix", INCLUDE_ALL);
-        assertThatThrownBy(fixture::verify).hasMessageContaining("gamma").hasMessageContaining("BetaApi");
+        assertThatThrownBy(fixture::verify)
+                .hasMessageContaining("gamma")
+                .hasMessageContaining("BetaApi")
+                .hasMessageNotContaining("AlphaApi");
+    }
+
+    /** 正例：矩阵内的方向（"alpha :: api"）可以通过，证明 allowedDependencies 的写法确实放行允许的边。 */
+    @Test
+    void allowsDependencyInsideTheCallMatrix() {
+        ApplicationModules fixture = ApplicationModules.of("fixture.modulith.matrixok", INCLUDE_ALL);
+        assertThatCode(fixture::verify).doesNotThrowAnyException();
     }
 
     @Test

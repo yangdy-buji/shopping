@@ -35,7 +35,9 @@
 
 ### B. 其他待确认
 
-- **C1 用户 ↔ 通知 同步循环（阻塞迭代 1 的登录验证码）**：通知与统计分页规定验证码、账户安全提醒“由用户模块同步调用 NotificationSendApi.sendNow”，而总纲 §3 矩阵是“notification → 用户（只读，收件人信息）”。两个方向都是同步调用，事件契约库解决不了；矩阵也没有列出 user → notification，现在的 allowedDependencies 会拒绝它。建议：notification 不再同步调用 user，改为本地维护收件人快照（订阅用户资料变更事件，邮箱加密存储），sendNow 由调用方直接传收件地址；这样 user → notification 单向。待确认。
+- **C1 用户 ↔ 通知 同步循环（阻塞迭代 1 的登录验证码）**：通知与统计分页规定验证码、账户安全提醒“由用户模块同步调用 NotificationSendApi.sendNow”，而总纲 §3 矩阵是“notification → 用户（只读，收件人信息）”。两个方向都是同步调用，事件契约库解决不了；矩阵也没有列出 user → notification，现在的 allowedDependencies 会拒绝它。两个方案都要改矩阵：
+  - 方案 1（推荐）依赖倒置：notification.api 定义 `RecipientResolver` 接口，由用户模块实现；通知只调用自己的接口。模块边只剩 user → notification（sendNow + 实现接口），个人信息只存在用户模块，隐私删除不用多处处理。
+  - 方案 2 收件人快照：notification 订阅用户资料变更事件，本地存一份加密的收件人信息，不再调用 user。代价是邮箱多存一份，要加密、同步，并纳入隐私删除（PrivacyRequestCreated DELETE）。
 - **C2 客服 → 渠道（客服工具）**：总纲 §3 矩阵的“客服”行没有列出渠道，但客服模块负责“外部客服工具（Gorgias / Zendesk）绑定”，出站调用需要 channel-open。建议矩阵补“客服 → 渠道（客服工具）”。确认前 cs 的 allowedDependencies 不含 channel-open。
 - **C3 webhook_inbox 与 outbound_call_log 的归属**：系统交互 §2 把这两张表归“渠道模块”，一期渠道拆成 5 个 Maven 模块后需要定归属。建议每个渠道模块各自建表（如 `payment_webhook_inbox`），共用的收件与验签逻辑放 shop-common；迭代 2 接 Stripe webhook 前确定。
 - 雪花 id 的 worker id 分配：当前用 MyBatis-Plus 默认生成器（按 MAC / 进程推导，多容器有小概率冲突），迭代 1 建业务表前改为数据库租约分配。
