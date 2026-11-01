@@ -1,0 +1,11 @@
+# 测试专用的固定密钥（不是秘密）
+shop:
+  security:
+    data-key: bG9jYWwtZGV2LWRhdGEta2V5LTAxMjM0NTY3ODlhYmM=
+    hmac-key: bG9jYWwtZGV2LWhtYWMta2V5LTAxMjM0NTY3ODlhYmNkZWY=
+    secure-cookies: false
+  buyer:
+    base-url: http://localhost
+  bootstrap:
+    admin-email: admin@example.test
+    admin-password: Test-Admin-Password-1

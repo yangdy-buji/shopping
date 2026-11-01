@@ -18,6 +18,20 @@ x-backend: &backend
     DB_USERNAME: shop
     DB_PASSWORD: ${DB_PASSWORD:-shop}
     REDIS_HOST: redis
+    # 密钥与初始管理员密码：由 scripts/deploy-dev-local.sh 首次部署时生成，存在仓库外 ~/.config/yuanyuan/{env}.secrets
+    SHOP_DATA_KEY: ${SHOP_DATA_KEY:-}
+    SHOP_HMAC_KEY: ${SHOP_HMAC_KEY:-}
+    BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+    BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    # 本机走 http，会话 Cookie 不加 Secure；AWS 阶段为 true
+    SECURE_COOKIES: ${SECURE_COOKIES:-false}
+    BUYER_BASE_URL: http://localhost:${BUYER_PORT:-8000}
+    MAIL_HOST: mailpit
+    MAIL_PORT: "1025"
+    ADDRESS_VERIFIER: ${ADDRESS_VERIFIER:-stub}
+    EASYPOST_API_KEY: ${EASYPOST_API_KEY:-}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
     # 链路与指标先经 alloy 做 PII 白名单过滤再进 lgtm（deploy/docker/alloy/config.alloy）
     OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
@@ -68,6 +82,13 @@ services:
       OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
     ports: ["127.0.0.1:${OPENSEARCH_HOST_PORT:-9200}:9200"]
     volumes: [opensearch-data:/usr/share/opensearch/data]
+
+  # 本地邮件收件箱（模拟 SES，设计变更 iteration-1 #1）：验证码等邮件在 http://localhost:8025 查看
+  mailpit:
+    image: axllent/mailpit:v1.31.6
+    ports: ["127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"]
+    environment:
+      MP_MAX_MESSAGES: "2000"
 
   # 部署前的一次性迁移任务（工程与交付规范 §5）
   migrate:

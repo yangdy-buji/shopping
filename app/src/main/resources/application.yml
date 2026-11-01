@@ -30,6 +30,25 @@ spring:
     validate-on-migrate: true
   jackson:
     time-zone: UTC
+  session:
+    # 服务端会话；indexed 仓库支持按主体名查询与删除（会话列表、远程登出、员工停用）
+    timeout: 30m
+    data:
+      redis:
+        repository-type: indexed
+        namespace: shop:session
+  mail:
+    # 本地与 dev 为 Mailpit；生产为 SES SMTP 端点（凭证来自 Secrets Manager）
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.connectiontimeout: 3000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${MAIL_STARTTLS:false}
   modulith:
     detection-strategy: explicitly-annotated
     events:
@@ -81,6 +100,9 @@ management:
   health:
     redis:
       enabled: true
+    # 邮件可降级（非功能与安全基线 §4：延迟发送，不影响交易），SMTP 不可达不应让实例下线
+    mail:
+      enabled: false
   metrics:
     tags:
       application: shop
@@ -91,6 +113,39 @@ shop:
   # 环境：local | dev | staging | prod（功能开关按环境判定）
   env: ${SHOP_ENV:local}
   role: web
+  security:
+    # AES-256 数据密钥与 HMAC 密钥（Base64）。缺失时启动失败；local / test 配置中有开发用值
+    data-key: ${SHOP_DATA_KEY:}
+    hmac-key: ${SHOP_HMAC_KEY:}
+    secure-cookies: ${SECURE_COOKIES:true}
+  buyer:
+    base-url: ${BUYER_BASE_URL:http://localhost:8000}
+  legal:
+    terms-version: ${TERMS_VERSION:2026-11-01}
+    privacy-version: ${PRIVACY_VERSION:2026-11-01}
+  messaging:
+    email:
+      from: ${MAIL_FROM:Yuanyuan <no-reply@yuanyuan.local>}
+      provider: ${MAIL_PROVIDER:smtp}
+  channel:
+    logistics:
+      # stub（默认，EasyPost 测试 key 到位前）| easypost
+      address-verifier: ${ADDRESS_VERIFIER:stub}
+    easypost:
+      api-key: ${EASYPOST_API_KEY:}
+  oidc:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+    apple:
+      client-id: ${APPLE_CLIENT_ID:}
+      team-id: ${APPLE_TEAM_ID:}
+      key-id: ${APPLE_KEY_ID:}
+      private-key-pem: ${APPLE_PRIVATE_KEY:}
+  bootstrap:
+    # 首次部署创建第一个管理员（之后在“系统设置 / 员工账号”管理）；首次登录须绑定 TOTP
+    admin-email: ${BOOTSTRAP_ADMIN_EMAIL:}
+    admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
   events:
     resubmit-older-than: PT5M
     retain-completed: P7D
@@ -131,3 +186,10 @@ spring:
 springdoc:
   swagger-ui:
     enabled: true
+shop:
+  security:
+    # 仅本地开发用的固定密钥（不是秘密）；dev / staging / 生产由环境变量注入
+    data-key: ${SHOP_DATA_KEY:bG9jYWwtZGV2LWRhdGEta2V5LTAxMjM0NTY3ODlhYmM=}
+    hmac-key: ${SHOP_HMAC_KEY:bG9jYWwtZGV2LWhtYWMta2V5LTAxMjM0NTY3ODlhYmNkZWY=}
+    secure-cookies: ${SECURE_COOKIES:false}
+

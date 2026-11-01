@@ -1,17 +1,31 @@
 package com.yuanyuan.common;
 
+import com.yuanyuan.common.crypto.AesGcmSecretCipher;
+import com.yuanyuan.common.crypto.SecretCipher;
+import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
 import com.yuanyuan.common.idempotency.RedisIdempotencyStore;
 import com.yuanyuan.common.job.JobHeartbeat;
+import com.yuanyuan.common.web.auth.AccessInterceptor;
+import com.yuanyuan.common.web.auth.CsrfFilter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.core.Ordered;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /** 公共组件装配（自动配置，模块测试中同样生效）。 */
 @AutoConfiguration(
@@ -42,5 +56,54 @@ public class CommonConfiguration {
     @ConditionalOnMissingBean
     JobHeartbeat jobHeartbeat(MeterRegistry registry) {
         return new JobHeartbeat(registry);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    Clock clock() {
+        return Clock.systemUTC();
+    }
+
+    /** 懒加载：只有用到加密或 HMAC 的模块（如 user）才要求配置密钥。 */
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    SecurityKeys securityKeys(
+            @Value("${shop.security.data-key:}") String dataKey, @Value("${shop.security.hmac-key:}") String hmacKey) {
+        return SecurityKeys.fromBase64(dataKey, hmacKey);
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    SecretCipher secretCipher(SecurityKeys keys) {
+        return new AesGcmSecretCipher(keys.dataKey());
+    }
+
+    /** 接口模块的鉴权与 CSRF（只在 Web 应用中装配）。 */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    @ConditionalOnClass(WebMvcConfigurer.class)
+    static class WebAuthConfiguration implements WebMvcConfigurer {
+
+        private final Clock clock;
+
+        WebAuthConfiguration(Clock clock) {
+            this.clock = clock;
+        }
+
+        @Override
+        public void addInterceptors(InterceptorRegistry registry) {
+            registry.addInterceptor(new AccessInterceptor(clock)).addPathPatterns("/api/**");
+        }
+
+        @Bean
+        FilterRegistrationBean<CsrfFilter> csrfFilter(@Value("${shop.security.secure-cookies:true}") boolean secure) {
+            FilterRegistrationBean<CsrfFilter> bean = new FilterRegistrationBean<>(new CsrfFilter(secure));
+            bean.addUrlPatterns("/api/*");
+            // 在会话过滤器之后、业务之前；不依赖会话
+            bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 100);
+            return bean;
+        }
     }
 }

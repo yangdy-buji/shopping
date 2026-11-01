@@ -1,0 +1,55 @@
+package com.yuanyuan.common.web.auth;
+
+import java.io.Serial;
+import java.io.Serializable;
+import java.time.Instant;
+import java.util.Set;
+
+/**
+ * 会话中的调用方身份（服务端会话，存 Redis；API 与鉴权规范 §7、§8）。
+ *
+ * @param accountType BUYER / ADMIN
+ * @param sellerId 商家视角的卖家；一期员工固定为自营 1，买家为空
+ * @param permissions 员工权限点；含 "*" 表示全部
+ * @param absoluteExpiresAt 绝对过期时间（买家 90 天、员工 12 小时），到点即使有活动也须重新登录
+ * @param authSessionId 设备登录记录 auth_session.id，会话列表与远程登出用
+ */
+public record SessionPrincipal(
+        String accountType,
+        long accountId,
+        Long sellerId,
+        String displayName,
+        Set<String> permissions,
+        Instant authenticatedAt,
+        Instant absoluteExpiresAt,
+        long authSessionId)
+        implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    public static final String BUYER = "BUYER";
+    public static final String ADMIN = "ADMIN";
+
+    public boolean isBuyer() {
+        return BUYER.equals(accountType);
+    }
+
+    public boolean isAdmin() {
+        return ADMIN.equals(accountType);
+    }
+
+    public boolean hasPermission(String code) {
+        return permissions != null && (permissions.contains("*") || permissions.contains(code));
+    }
+
+    /** Spring Session 按主体名建索引，用于远程登出与员工停用时清除全部会话。 */
+    public String principalName() {
+        return accountType + ":" + accountId;
+    }
+
+    /** 敏感操作（改邮箱、改地址、支付）要求最近 15 分钟内登录或重新验证。 */
+    public boolean recentlyAuthenticated(Instant now) {
+        return authenticatedAt.isAfter(now.minusSeconds(15 * 60));
+    }
+}

@@ -1,0 +1,168 @@
+package com.yuanyuan.user.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.crypto.SecretCipher;
+import com.yuanyuan.user.api.AuthApi.AdminLoginCommand;
+import com.yuanyuan.user.api.AuthApi.AdminLoginResult;
+import com.yuanyuan.user.api.UserError;
+import com.yuanyuan.user.domain.EmailAddresses;
+import com.yuanyuan.user.domain.Totp;
+import com.yuanyuan.user.infrastructure.AdminAccountMapper;
+import com.yuanyuan.user.infrastructure.AdminAccountRow;
+import com.yuanyuan.user.infrastructure.PasswordHasher;
+import com.yuanyuan.user.infrastructure.RedisRateLimiter;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import org.springframework.stereotype.Component;
+
+/**
+ * 员工登录（API 与鉴权规范 §8）：邮箱 + Argon2id 密码 + 强制 TOTP。
+ * <ul>
+ *   <li>未绑定 TOTP：密码通过后返回 MFA_ENROLL_REQUIRED 与一次性绑定令牌（10 分钟），绑定成功才登录</li>
+ *   <li>同一 TOTP 步长的码只能用一次（防重放）</li>
+ *   <li>按邮箱 15 分钟 10 次、按 IP 15 分钟 50 次限流；失败统一提示，不区分账号是否存在</li>
+ * </ul>
+ */
+@Component
+class AdminCredentials {
+
+    static final String ISSUER = "Yuanyuan Admin";
+    private static final Duration ENROLL_TTL = Duration.ofMinutes(10);
+    private static final Duration LOGIN_WINDOW = Duration.ofMinutes(15);
+    static final int MIN_PASSWORD_LENGTH = 12;
+
+    private final AdminAccountMapper accounts;
+    private final PasswordHasher passwords;
+    private final SecretCipher cipher;
+    private final RedisRateLimiter limiter;
+    private final AdminPermissions permissions;
+    private final Clock clock;
+
+    AdminCredentials(
+            AdminAccountMapper accounts,
+            PasswordHasher passwords,
+            SecretCipher cipher,
+            RedisRateLimiter limiter,
+            AdminPermissions permissions,
+            Clock clock) {
+        this.accounts = accounts;
+        this.passwords = passwords;
+        this.cipher = cipher;
+        this.limiter = limiter;
+        this.permissions = permissions;
+        this.clock = clock;
+    }
+
+    AdminLoginResult login(AdminLoginCommand cmd) {
+        String email = EmailAddresses.normalize(cmd.email());
+        String window = String.valueOf(clock.millis() / LOGIN_WINDOW.toMillis());
+        if (!limiter.withinLimit(
+                        "admin-login:email:" + Hashes.emailHash(email == null ? "" : email) + ":" + window,
+                        10,
+                        LOGIN_WINDOW)
+                || (cmd.ip() != null
+                        && !limiter.withinLimit("admin-login:ip:" + cmd.ip() + ":" + window, 50, LOGIN_WINDOW))) {
+            throw new BizException(CommonError.COMMON_RATE_LIMITED);
+        }
+        AdminAccountRow a =
+                email == null ? null : accounts.selectOne(new QueryWrapper<AdminAccountRow>().eq("login_email", email));
+        boolean passwordOk =
+                passwords.matches(cmd.password() == null ? "" : cmd.password(), a == null ? null : a.passwordHash);
+        if (a == null || !passwordOk || !"ACTIVE".equals(a.status)) {
+            throw new BizException(UserError.AUTH_LOGIN_FAILED);
+        }
+        if (a.mfaSecretEnc == null) {
+            String secret = Totp.newSecret();
+            String token = Hashes.randomToken();
+            limiter.redis().opsForValue().set(enrollKey(token), a.id + ":" + secret, ENROLL_TTL);
+            return new AdminLoginResult(
+                    "MFA_ENROLL_REQUIRED",
+                    a.id,
+                    a.name,
+                    null,
+                    false,
+                    token,
+                    Totp.otpauthUri(ISSUER, a.loginEmail, secret),
+                    secret);
+        }
+        String secret = new String(cipher.decrypt(a.mfaSecretEnc), StandardCharsets.UTF_8);
+        if (!acceptTotp(a.id, secret, cmd.totp())) {
+            throw new BizException(UserError.AUTH_LOGIN_FAILED);
+        }
+        return loggedIn(a);
+    }
+
+    AdminLoginResult enroll(String enrollToken, String totp) {
+        String v = enrollToken == null ? null : limiter.redis().opsForValue().getAndDelete(enrollKey(enrollToken));
+        if (v == null) {
+            throw new BizException(UserError.AUTH_MFA_ENROLL_EXPIRED);
+        }
+        long accountId = Long.parseLong(v.substring(0, v.indexOf(':')));
+        String secret = v.substring(v.indexOf(':') + 1);
+        AdminAccountRow a = accounts.selectById(accountId);
+        if (a == null || !"ACTIVE".equals(a.status) || !acceptTotp(accountId, secret, totp)) {
+            // 令牌已作废：绑定失败须重新登录，避免对同一令牌暴力尝试
+            throw new BizException(UserError.AUTH_LOGIN_FAILED);
+        }
+        a.mfaSecretEnc = cipher.encrypt(secret.getBytes(StandardCharsets.UTF_8));
+        a.updatedAt = now();
+        accounts.updateById(a);
+        return loggedIn(a);
+    }
+
+    void changePassword(long accountId, String current, String next) {
+        AdminAccountRow a = accounts.selectById(accountId);
+        if (a == null || !passwords.matches(current == null ? "" : current, a.passwordHash)) {
+            throw new BizException(UserError.AUTH_LOGIN_FAILED);
+        }
+        requireStrong(next);
+        a.passwordHash = passwords.hash(next);
+        a.mustChangePassword = false;
+        a.updatedAt = now();
+        accounts.updateById(a);
+    }
+
+    static void requireStrong(String password) {
+        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
+            throw new BizException(UserError.AUTH_PASSWORD_TOO_WEAK);
+        }
+    }
+
+    private boolean acceptTotp(long accountId, String secret, String code) {
+        long step = Totp.verify(secret, code, clock.instant().getEpochSecond());
+        if (step < 0) {
+            return false;
+        }
+        // 同一步长只接受一次；键过期时间覆盖 ±1 步的窗口
+        return limiter.tryAcquireCooldown(
+                "admin-totp:" + accountId + ":" + step, Duration.ofSeconds(Totp.STEP_SECONDS * 3L));
+    }
+
+    private AdminLoginResult loggedIn(AdminAccountRow a) {
+        a.lastLoginAt = now();
+        accounts.updateById(a);
+        return new AdminLoginResult(
+                "LOGGED_IN",
+                a.id,
+                a.name,
+                permissions.resolve(a.id),
+                Boolean.TRUE.equals(a.mustChangePassword),
+                null,
+                null,
+                null);
+    }
+
+    private static String enrollKey(String token) {
+        return "admin-mfa-enroll:" + Hashes.sha256Hex(token);
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    }
+}

@@ -1,0 +1,216 @@
+package com.yuanyuan.user.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.notification.api.NotificationSendApi;
+import com.yuanyuan.user.api.AuthApi;
+import com.yuanyuan.user.api.UserError;
+import com.yuanyuan.user.domain.EmailAddresses;
+import com.yuanyuan.user.infrastructure.RedisRateLimiter;
+import com.yuanyuan.user.infrastructure.UserIdentityMapper;
+import com.yuanyuan.user.infrastructure.UserIdentityRow;
+import com.yuanyuan.user.infrastructure.UserRow;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+
+@Service
+class AuthService implements AuthApi {
+
+    static final String PURPOSE_LOGIN = "LOGIN";
+    static final String PURPOSE_SOCIAL_BIND = "SOCIAL_BIND";
+    private static final Duration BIND_TTL = Duration.ofMinutes(10);
+
+    private final OtpService otp;
+    private final UserAccounts accounts;
+    private final UserIdentityMapper identities;
+    private final LoginSessions sessions;
+    private final AdminCredentials admins;
+    private final RedisRateLimiter limiter;
+    private final NotificationSendApi notifications;
+    private final Clock clock;
+
+    AuthService(
+            OtpService otp,
+            UserAccounts accounts,
+            UserIdentityMapper identities,
+            LoginSessions sessions,
+            AdminCredentials admins,
+            RedisRateLimiter limiter,
+            NotificationSendApi notifications,
+            Clock clock) {
+        this.otp = otp;
+        this.accounts = accounts;
+        this.identities = identities;
+        this.sessions = sessions;
+        this.admins = admins;
+        this.limiter = limiter;
+        this.notifications = notifications;
+        this.clock = clock;
+    }
+
+    // ---------- 邮箱验证码 ----------
+
+    @Override
+    public SendOtpResult sendOtp(SendOtpCommand cmd) {
+        String email = requireEmail(cmd.email());
+        UserRow existing = accounts.findByEmail(email);
+        long id = otp.send(email, PURPOSE_LOGIN, cmd.ip(), cmd.deviceId(), existing == null ? 0 : existing.id);
+        return new SendOtpResult(id, (int) OtpService.COOLDOWN.toSeconds());
+    }
+
+    /** 不在外层事务中：校验失败的计次必须落库，不能随异常回滚。注册在 UserAccounts 内单独成事务。 */
+    @Override
+    public BuyerLoginResult verifyOtp(VerifyOtpCommand cmd) {
+        String email = requireEmail(cmd.email());
+        otp.verify(cmd.challengeId(), email, PURPOSE_LOGIN, cmd.code());
+        UserRow u = accounts.findByEmail(email);
+        if (u == null) {
+            u = accounts.register(
+                    email,
+                    true,
+                    "OTP",
+                    cmd.termsVersion(),
+                    cmd.privacyVersion(),
+                    cmd.marketingEmailOptIn(),
+                    cmd.ip(),
+                    cmd.userAgent());
+            return new BuyerLoginResult(u.id, UserAccounts.displayName(u), true);
+        }
+        accounts.ensureCanLogin(u);
+        accounts.markLogin(u, true);
+        return new BuyerLoginResult(u.id, UserAccounts.displayName(u), false);
+    }
+
+    // ---------- Google / Apple ----------
+
+    @Override
+    public SocialLoginResult socialLogin(SocialLoginCommand cmd) {
+        UserIdentityRow identity = identities.selectOne(new QueryWrapper<UserIdentityRow>()
+                .eq("provider", cmd.provider())
+                .eq("provider_subject", cmd.subject()));
+        if (identity != null) {
+            UserRow u = accounts.get(identity.userId);
+            accounts.ensureCanLogin(u);
+            accounts.markLogin(u, false);
+            return loggedIn(new BuyerLoginResult(u.id, UserAccounts.displayName(u), false));
+        }
+        String email = EmailAddresses.normalize(cmd.email());
+        if (email == null || !EmailAddresses.isValid(email)) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    "Your account didn't share an email address. Please sign in with email.");
+        }
+        UserRow existing = accounts.findByEmail(email);
+        if (existing != null) {
+            // 防账号接管：同邮箱账号须先用验证码证明邮箱所有权，再绑定社交账号
+            accounts.ensureCanLogin(existing);
+            long challengeId = otp.send(email, PURPOSE_SOCIAL_BIND, cmd.ip(), null, existing.id);
+            String token = Hashes.randomToken();
+            limiter.redis()
+                    .opsForValue()
+                    .set(bindKey(token), cmd.provider() + "|" + cmd.subject() + "|" + existing.id, BIND_TTL);
+            return new SocialLoginResult("BIND_REQUIRED", null, challengeId, token, EmailAddresses.mask(email));
+        }
+        UserRow u = accounts.registerSocial(
+                email,
+                cmd.emailVerified(),
+                cmd.provider(),
+                cmd.subject(),
+                cmd.termsVersion(),
+                cmd.privacyVersion(),
+                cmd.ip(),
+                cmd.userAgent());
+        return loggedIn(new BuyerLoginResult(u.id, UserAccounts.displayName(u), true));
+    }
+
+    @Override
+    public BuyerLoginResult confirmSocialBind(long challengeId, String code, String bindToken) {
+        String v = bindToken == null ? null : limiter.redis().opsForValue().get(bindKey(bindToken));
+        if (v == null) {
+            throw new BizException(UserError.AUTH_SOCIAL_BIND_EXPIRED);
+        }
+        String[] parts = v.split("\\|");
+        long userId = Long.parseLong(parts[2]);
+        UserRow u = accounts.get(userId);
+        accounts.ensureCanLogin(u);
+        otp.verify(challengeId, u.email, PURPOSE_SOCIAL_BIND, code);
+        limiter.redis().delete(bindKey(bindToken));
+        accounts.bindIdentity(userId, parts[0], parts[1]);
+        accounts.markLogin(u, true);
+        String provider = "APPLE".equals(parts[0]) ? "Apple" : "Google";
+        notifications.sendNow(new NotificationSendApi.SendNowCommand(
+                "social-bound-" + userId + "-" + parts[0],
+                "AUTH_SOCIAL_BOUND",
+                "EMAIL",
+                "BUYER",
+                userId,
+                u.email,
+                Map.of("provider", provider)));
+        return new BuyerLoginResult(u.id, UserAccounts.displayName(u), false);
+    }
+
+    private static SocialLoginResult loggedIn(BuyerLoginResult r) {
+        return new SocialLoginResult("LOGGED_IN", r, null, null, null);
+    }
+
+    private static String bindKey(String token) {
+        return "auth:social-bind:" + Hashes.sha256Hex(token);
+    }
+
+    // ---------- 设备登录记录 ----------
+
+    @Override
+    public LoginRecord recordLogin(RecordLoginCommand cmd) {
+        return sessions.record(cmd);
+    }
+
+    @Override
+    public List<SessionView> listSessions(String accountType, long accountId, String currentSessionId) {
+        return sessions.list(accountType, accountId, currentSessionId);
+    }
+
+    @Override
+    public void revokeSession(String accountType, long accountId, long authSessionId) {
+        sessions.revoke(accountType, accountId, authSessionId);
+    }
+
+    @Override
+    public boolean revokeByToken(String token) {
+        return sessions.revokeByToken(token);
+    }
+
+    @Override
+    public void revokeAll(String accountType, long accountId) {
+        sessions.revokeAll(accountType, accountId);
+    }
+
+    // ---------- 员工 ----------
+
+    @Override
+    public AdminLoginResult adminLogin(AdminLoginCommand cmd) {
+        return admins.login(cmd);
+    }
+
+    @Override
+    public AdminLoginResult enrollAdminMfa(String enrollToken, String totp) {
+        return admins.enroll(enrollToken, totp);
+    }
+
+    @Override
+    public void changeAdminPassword(long accountId, String currentPassword, String newPassword) {
+        admins.changePassword(accountId, currentPassword, newPassword);
+    }
+
+    private static String requireEmail(String raw) {
+        if (!EmailAddresses.isValid(raw)) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT, "Enter a valid email address.", Map.of("field", "email"));
+        }
+        return EmailAddresses.normalize(raw);
+    }
+}

@@ -1,0 +1,51 @@
+package com.yuanyuan.common.web.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+class CsrfFilterTest {
+
+    final CsrfFilter filter = new CsrfFilter(true);
+
+    @Test
+    void issuesTokenOnSafeRequest() throws Exception {
+        MockHttpServletResponse res = run("GET", "/api/buyer/v1/x", null, null);
+        assertThat(res.getStatus()).isEqualTo(200);
+        assertThat(res.getHeader("Set-Cookie"))
+                .startsWith("XSRF-TOKEN=")
+                .contains("SameSite=Lax")
+                .contains("Secure")
+                .doesNotContain("HttpOnly");
+    }
+
+    @Test
+    void rejectsUnsafeRequestWithoutMatchingHeader() throws Exception {
+        assertThat(run("POST", "/api/buyer/v1/x", null, null).getStatus()).isEqualTo(403);
+        assertThat(run("POST", "/api/admin/v1/x", "abc", "xyz").getStatus()).isEqualTo(403);
+        assertThat(run("DELETE", "/api/buyer/v1/x", "abc", "abc").getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void ignoresOpenApiAndWebhooks() throws Exception {
+        assertThat(run("POST", "/open/listing/v1/x", null, null).getStatus()).isEqualTo(200);
+        assertThat(run("POST", "/webhooks/stripe", null, null).getStatus()).isEqualTo(200);
+    }
+
+    private MockHttpServletResponse run(String method, String uri, String cookie, String header) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest(method, uri);
+        if (cookie != null) {
+            req.setCookies(new Cookie(CsrfFilter.COOKIE, cookie));
+        }
+        if (header != null) {
+            req.addHeader(CsrfFilter.HEADER, header);
+        }
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(req, res, new MockFilterChain());
+        return res;
+    }
+}

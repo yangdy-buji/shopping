@@ -1,0 +1,7 @@
+# 在默认规则基础上，放行仓库中仅用于本地开发与测试的固定密钥（Base64 以 "local-dev" 开头，不是秘密）。
+[extend]
+useDefault = true
+
+[allowlist]
+description = "local development and test keys"
+regexes = ['''bG9jYWwtZGV2[A-Za-z0-9+/=]*''']

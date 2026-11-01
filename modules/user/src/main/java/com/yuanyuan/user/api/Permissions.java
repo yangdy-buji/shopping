@@ -1,0 +1,51 @@
+package com.yuanyuan.user.api;
+
+import java.util.List;
+
+/**
+ * 权限点目录（随代码发布，启动时同步到 permission 表）。管理后台菜单（admin-web menu.tsx）与接口注解
+ * {@code @RequirePermission} 引用这里的 code；新增页面须先在此登记。
+ */
+public final class Permissions {
+
+    public static final String PRODUCT_CATEGORY = "product:category";
+    public static final String PRODUCT_OFFER = "product:offer";
+    public static final String PRODUCT_PRICE = "product:price";
+    public static final String PRODUCT_REVIEW = "product:review";
+    public static final String INVENTORY_ADJUST = "inventory:adjust";
+    public static final String LISTING_SUBMISSION = "listing:submission";
+    public static final String CMS_HOME = "cms:home";
+    public static final String TRADE_ORDER_READ = "trade:order:read";
+    public static final String AFTERSALE_HANDLE = "aftersale:handle";
+    public static final String FULFILLMENT_SHIP = "fulfillment:ship";
+    public static final String USER_READ = "user:read";
+    public static final String SETTLEMENT_READ = "settlement:read";
+    public static final String PRIVACY_HANDLE = "privacy:handle";
+    public static final String SYSTEM_ACCOUNT = "system:account";
+    public static final String SYSTEM_ROLE = "system:role";
+    public static final String SYSTEM_AUDIT = "system:audit";
+    public static final String SYSTEM_CONFIG = "system:config";
+
+    public record Definition(String code, String name, boolean sensitive) {}
+
+    public static final List<Definition> ALL = List.of(
+            new Definition(PRODUCT_CATEGORY, "类目与属性", false),
+            new Definition(PRODUCT_OFFER, "商品管理", false),
+            new Definition(PRODUCT_PRICE, "价格管理", false),
+            new Definition(PRODUCT_REVIEW, "商品审核", false),
+            new Definition(INVENTORY_ADJUST, "库存调整", false),
+            new Definition(LISTING_SUBMISSION, "发品提交记录", false),
+            new Definition(CMS_HOME, "首页配置", false),
+            new Definition(TRADE_ORDER_READ, "订单查看", false),
+            new Definition(AFTERSALE_HANDLE, "售后处理", false),
+            new Definition(FULFILLMENT_SHIP, "发货", false),
+            new Definition(USER_READ, "用户查询", true),
+            new Definition(SETTLEMENT_READ, "资金查看", true),
+            new Definition(PRIVACY_HANDLE, "隐私请求处理", true),
+            new Definition(SYSTEM_ACCOUNT, "员工账号", true),
+            new Definition(SYSTEM_ROLE, "角色与权限", true),
+            new Definition(SYSTEM_AUDIT, "审计日志", true),
+            new Definition(SYSTEM_CONFIG, "参数与功能开关", true));
+
+    private Permissions() {}
+}

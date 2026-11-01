@@ -53,7 +53,7 @@ final class ArchitectureRules {
                         .resideInAPackage(web)
                         .as("任何领域模块不得调用接口模块"),
                 channelOnlyFrom(root, "payment", "payment"),
-                channelOnlyFrom(root, "logistics", "fulfillment"),
+                channelOnlyFrom(root, "logistics", "fulfillment", "user"),
                 channelOnlyFrom(root, "tax", "trade"),
                 channelOnlyFrom(root, "messaging", "notification", "report"),
                 channelOnlyFrom(root, "open", "cs"),
