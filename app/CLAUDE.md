@@ -18,6 +18,8 @@
 - `ArchitectureRulesTest`：ArchUnit 规则 + 反例 fixture
 - `EventCycleProbeTest`：证明事件放在发布模块内会形成循环、放在契约库 shop-events 则不会（设计变更 A）
 - `AppIntegrationTest`：Testcontainers 集成测试、OpenAPI 与提交版本一致
+- `ListingProtocolIntegrationTest`：发品协议的协议层端到端（API Key 签发、轮换与吊销、无 Key / 错 Key / 缺 scope、打回定位、幂等与 revision 冲突、转换端口调用、驳回、审核事件回写、技能包下载与校验和）；类目与转换端口、抓图与转存用本类注册的 @Primary 替身（`ListingPortDoubles`），隔离协议层行为
+- `ListingCatalogIntegrationTest`：发品协议接入真实商品数据的全链路，不用替身（MySQL + Redis + MinIO，图片由测试内的本地 HTTP 服务提供）：建类目 / 模板 / 品牌 → 签发 API Key → 多变体 Listing 校验打回 → 进入审核（NEW_PRODUCT 产品提交 + DRAFT offer、图片转存、图文净化）→ 运营驳回 → 新版本沿用草稿 → 产品审核通过按 sellerSku 绑定各自变体并回填 → 真实设价与入库 → publish_intent 自动上架 → PUBLISHED；命中产品库 + 品牌已授权的快速通道与 EDIT_SUGGESTION；未授权品牌经提交记录通过后内容审核联动
 - `SearchCmsIntegrationTest`：搜索与 CMS 切片端到端（商品数据源用内存替身，只测搜索语义；OpenSearch 容器 `OpenSearchTestContainer` 为 JVM 内单例、堆 256m，测试默认指向不可达地址，不连本机 dev 的 9200）
 - `SearchChainIntegrationTest`：切片 4 全链路，不用替身：后台建类目 / 属性模板 / 前台类目 / 产品 / offer → 审核、设价、入库 → 自动上架 → 事件驱动索引 → 买家搜索按关键词 / 前台类目 / 属性筛到 → 改价后价格更新 → 首次全量重建（部署引导）与后台触发重建 → 下架后移除
 - `src/test/resources/spring.properties`：测试上下文只缓存 1 个（各测试类容器配置不同、不复用），避免多套容器耗尽 Docker 内存

@@ -135,7 +135,8 @@ class AppIntegrationTest {
     @Test
     void committedOpenApiSpecsAreUpToDate() throws Exception {
         JsonMapper json = JsonMapper.builder().build();
-        for (String group : new String[] {"buyer", "admin"}) {
+        // open 是对外契约（v1 只做向后兼容变更，API 与鉴权规范 §6），同样提交并比对
+        for (String group : new String[] {"buyer", "admin", "open"}) {
             JsonNode actual = json.readTree(RestClient.create()
                     .get()
                     .uri("http://localhost:" + serverPort + "/v3/api-docs/" + group)

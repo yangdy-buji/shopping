@@ -1,0 +1,53 @@
+-- 归属：product（发品协议 listing-protocol 子域；设计“Agent 发品与发品协议”详细设计）。
+-- 与设计的差异：原文 Markdown 暂存在 content 列（对象存储接入前），content_key 为 db:{submission_no}；见 docs/design-changes/iteration-1.md。
+CREATE TABLE listing_submission (
+  id                    BIGINT       NOT NULL PRIMARY KEY,
+  submission_no         VARCHAR(32)  NOT NULL,
+  seller_id             BIGINT       NOT NULL,
+  external_ref          VARCHAR(64)  NOT NULL COMMENT '商家侧款编号',
+  revision              INT          NOT NULL COMMENT '同一 external_ref 递增',
+  spec_version          VARCHAR(32)  NOT NULL COMMENT 'listing-md/v1；文档缺失时为空串',
+  category_spec_etag    VARCHAR(64)  NOT NULL COMMENT '文档缺失时为空串',
+  category_id           BIGINT       NOT NULL COMMENT '文档缺失或非法时为 0',
+  content_key           VARCHAR(255) NOT NULL COMMENT '原文位置；对象存储接入前为 db:{submission_no}',
+  content               MEDIUMTEXT   NOT NULL COMMENT '原文 Markdown（对象存储接入后迁出）',
+  content_sha256        CHAR(64)     NOT NULL,
+  publish_intent        TINYINT      NOT NULL DEFAULT 0 COMMENT '文档 publish = true 且令牌含 listing:publish',
+  status                VARCHAR(24)  NOT NULL COMMENT 'SUBMITTED / VALIDATION_FAILED / IN_REVIEW / REJECTED / APPROVED / PUBLISHED / WITHDRAWN / SUPERSEDED',
+  issues                JSON         NULL     COMMENT '本版全部 Issue（同步校验与审核驳回）',
+  error_count           INT          NOT NULL DEFAULT 0,
+  warning_count         INT          NOT NULL DEFAULT 0,
+  product_submission_id BIGINT       NULL     COMMENT '未命中产品库时生成',
+  client_type           VARCHAR(24)  NOT NULL COMMENT 'API / MCP / AGENT_INTERNAL / WORKBENCH',
+  client_id             VARCHAR(64)  NOT NULL COMMENT 'API Key 前缀；站内为固定值',
+  operator_id           BIGINT       NULL     COMMENT '站内提交时的员工',
+  listing_task_id       BIGINT       NULL     COMMENT '站内助手任务',
+  review_deadline_at    DATETIME(3)  NULL     COMMENT '进入 IN_REVIEW 时写入（2 个工作日），超时告警',
+  reviewed_at           DATETIME(3)  NULL,
+  reviewer_id           BIGINT       NULL,
+  version               INT          NOT NULL DEFAULT 0,
+  created_at            DATETIME(3)  NOT NULL,
+  updated_at            DATETIME(3)  NOT NULL,
+  UNIQUE KEY uk_no (submission_no),
+  UNIQUE KEY uk_ref_revision (seller_id, external_ref, revision),
+  KEY idx_seller_status (seller_id, status, created_at),
+  KEY idx_review_deadline (status, review_deadline_at),
+  KEY idx_product_submission (product_submission_id),
+  KEY idx_created (created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '发品协议提交，每次提交一行，只追加';
+
+CREATE TABLE listing_submission_offer (
+  id                 BIGINT      NOT NULL PRIMARY KEY,
+  submission_no      VARCHAR(32) NOT NULL,
+  seller_id          BIGINT      NOT NULL COMMENT '冗余，按商家查 sellerSku 归属',
+  external_ref       VARCHAR(64) NOT NULL COMMENT '冗余，sellerSku 归属判定（SKU_CONFLICT）',
+  seller_sku         VARCHAR(64) NOT NULL,
+  offer_id           BIGINT      NOT NULL,
+  product_id         BIGINT      NULL     COMMENT '命中产品库或审核通过后回填',
+  match_result       VARCHAR(16) NOT NULL COMMENT 'MATCHED / NEW_PRODUCT',
+  edit_suggestion_id BIGINT      NULL     COMMENT '产品内容差异生成的修改建议',
+  created_at         DATETIME(3) NOT NULL,
+  UNIQUE KEY uk_submission_sku (submission_no, seller_sku),
+  KEY idx_offer (offer_id),
+  KEY idx_seller_sku (seller_id, seller_sku)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '提交与 offer、产品的对应';

@@ -13,6 +13,9 @@ import { HomeConfigPage } from "./pages/cms/HomeConfigPage";
 import { AccountsPage } from "./pages/system/AccountsPage";
 import { AuditPage } from "./pages/system/AuditPage";
 import { RolesPage } from "./pages/system/RolesPage";
+import { ApiKeysPage } from "./pages/system/ApiKeysPage";
+import { SubmissionDetailPage } from "./pages/listing/SubmissionDetailPage";
+import { SubmissionsPage } from "./pages/listing/SubmissionsPage";
 
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
@@ -31,6 +34,9 @@ export const router = createBrowserRouter([
       { path: "system/accounts", element: <AccountsPage /> },
       { path: "system/roles", element: <RolesPage /> },
       { path: "system/audit", element: <AuditPage /> },
+      { path: "system/open-api-keys", element: <ApiKeysPage /> },
+      { path: "listing/submissions", element: <SubmissionsPage /> },
+      { path: "listing/submissions/:submissionNo", element: <SubmissionDetailPage /> },
       { path: "403", element: <ForbiddenPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

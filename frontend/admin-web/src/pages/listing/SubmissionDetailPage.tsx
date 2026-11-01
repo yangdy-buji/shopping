@@ -1,0 +1,164 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@yuanyuan/api-client";
+import { App, Button, Card, Col, Descriptions, Form, Input, InputNumber, Modal, Result, Row, Select, Space, Table, Typography } from "antd";
+import { useState } from "react";
+import { useParams } from "react-router";
+import { adminApi, type ListingIssue } from "../../api";
+import { useStaffSession } from "../../session";
+import { CLIENT, IssueTable, MarkdownSource, StatusTag } from "./listing";
+
+const REVIEW_CODES = ["REVIEW_CONTENT_MISMATCH", "REVIEW_BRAND_AUTH_REQUIRED", "REVIEW_IP_RISK", "REVIEW_DUPLICATE_PRODUCT", "REVIEW_OTHER"];
+const SECTIONS = ["Title", "Key Features", "Description", "Specifications", "In the Box", "Sources"];
+
+interface RejectForm {
+  code: string;
+  kind: "FRONTMATTER" | "SECTION";
+  path?: string;
+  section?: string;
+  line?: number;
+  message: string;
+}
+
+/** 提交详情：问题列表按字段或章节定位，点击问题在原文中高亮对应行；审核中的提交可按字段驳回或通过（product:review）。 */
+export function SubmissionDetailPage() {
+  const { submissionNo = "" } = useParams();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const session = useStaffSession();
+  const [selected, setSelected] = useState<number>();
+  const [rejecting, setRejecting] = useState(false);
+  const detail = useQuery({ queryKey: ["listing-submission", submissionNo], queryFn: () => adminApi.listingSubmission(submissionNo) });
+  const perms = new Set(session.data?.permissions ?? []);
+  const canReview = perms.has("*") || perms.has("product:review");
+
+  if (detail.isError) {
+    const e = detail.error as ApiError;
+    return <Result status="404" title="找不到该提交" subTitle={e.message} />;
+  }
+  const d = detail.data;
+  const s = d?.submission;
+  const issues = s?.issues ?? [];
+  const refresh = () => qc.invalidateQueries({ queryKey: ["listing-submission", submissionNo] });
+  const fail = (e: unknown) => message.error(e instanceof ApiError ? e.message : "操作失败");
+
+  const select = (line?: number) => {
+    setSelected(line);
+    if (line) document.getElementById(`md-line-${line}`)?.scrollIntoView?.({ block: "center" });
+  };
+
+  const reject = async (v: RejectForm) => {
+    const issue: ListingIssue = {
+      code: v.code,
+      severity: "ERROR",
+      location: { kind: v.kind, path: v.kind === "FRONTMATTER" ? v.path : undefined, section: v.kind === "SECTION" ? v.section : undefined, line: v.line },
+      message: v.message,
+    };
+    try {
+      await adminApi.rejectListing(submissionNo, [issue]);
+      setRejecting(false);
+      message.success("已驳回");
+      refresh();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  return (
+    <Card
+      loading={detail.isPending}
+      title={
+        <Space>
+          <span>发品提交 {submissionNo}</span>
+          <StatusTag status={s?.status} />
+        </Space>
+      }
+      extra={
+        canReview && s?.status === "IN_REVIEW" ? (
+          <Space>
+            <Button
+              onClick={async () => {
+                try {
+                  await adminApi.approveListing(submissionNo);
+                  message.success("已通过");
+                  refresh();
+                } catch (e) {
+                  fail(e);
+                }
+              }}
+            >
+              通过
+            </Button>
+            <Button danger onClick={() => setRejecting(true)}>驳回</Button>
+          </Space>
+        ) : null
+      }
+    >
+      <Descriptions size="small" column={3} style={{ marginBottom: 16 }}>
+        <Descriptions.Item label="款编号">{s?.externalRef}</Descriptions.Item>
+        <Descriptions.Item label="版本">{s?.revision}</Descriptions.Item>
+        <Descriptions.Item label="类目">{s?.categoryId}</Descriptions.Item>
+        <Descriptions.Item label="来源">{CLIENT[s?.clientType ?? ""] ?? s?.clientType}{d?.clientId ? `（${d.clientId}）` : ""}</Descriptions.Item>
+        <Descriptions.Item label="规范版本">{d?.specVersion} · {d?.categorySpecEtag}</Descriptions.Item>
+        <Descriptions.Item label="审核时限">{d?.reviewDeadlineAt ? new Date(d.reviewDeadlineAt).toLocaleString("zh-CN") : "-"}</Descriptions.Item>
+        <Descriptions.Item label="自动上架意愿">{s?.publishIntent ? "是" : "否"}</Descriptions.Item>
+        <Descriptions.Item label="产品提交">{d?.productSubmissionId ?? "-"}</Descriptions.Item>
+        <Descriptions.Item label="提交时间">{s?.createdAt ? new Date(s.createdAt).toLocaleString("zh-CN") : ""}</Descriptions.Item>
+      </Descriptions>
+      <Row gutter={16}>
+        <Col xs={24} xl={12}>
+          <Typography.Title level={5}>问题（{issues.length}）</Typography.Title>
+          <IssueTable issues={issues} onSelect={select} />
+          <Typography.Title level={5} style={{ marginTop: 16 }}>生成的商品</Typography.Title>
+          <Table
+            size="small"
+            rowKey="sellerSku"
+            pagination={false}
+            dataSource={s?.offers}
+            locale={{ emptyText: "未生成（校验未通过）" }}
+            columns={[
+              { title: "sellerSku", dataIndex: "sellerSku" },
+              { title: "offer", dataIndex: "offerId" },
+              { title: "匹配", dataIndex: "matchResult", render: (m: string) => (m === "MATCHED" ? "命中产品库" : "新产品") },
+              { title: "offer 状态", dataIndex: "offerStatus" },
+            ]}
+          />
+        </Col>
+        <Col xs={24} xl={12}>
+          <Typography.Title level={5}>Markdown 原文</Typography.Title>
+          <MarkdownSource markdown={d?.markdown ?? ""} issues={issues} selected={selected} />
+        </Col>
+      </Row>
+
+      <Modal title="驳回（须按字段或章节标注）" open={rejecting} onCancel={() => setRejecting(false)} footer={null} destroyOnHidden>
+        <Form<RejectForm> layout="vertical" initialValues={{ code: "REVIEW_CONTENT_MISMATCH", kind: "SECTION", line: selected }} onFinish={reject}>
+          <Form.Item name="code" label="问题代码" rules={[{ required: true }]}>
+            <Select options={REVIEW_CODES.map((c) => ({ value: c, label: c }))} />
+          </Form.Item>
+          <Form.Item name="kind" label="位置类型" rules={[{ required: true }]}>
+            <Select options={[{ value: "SECTION", label: "正文章节" }, { value: "FRONTMATTER", label: "头部字段" }]} />
+          </Form.Item>
+          <Form.Item noStyle shouldUpdate={(a, b) => a.kind !== b.kind}>
+            {({ getFieldValue }) =>
+              getFieldValue("kind") === "FRONTMATTER" ? (
+                <Form.Item name="path" label="字段路径" rules={[{ required: true }]}>
+                  <Input placeholder="如 variants[1].gtin" />
+                </Form.Item>
+              ) : (
+                <Form.Item name="section" label="章节" rules={[{ required: true }]}>
+                  <Select options={SECTIONS.map((x) => ({ value: x, label: x }))} />
+                </Form.Item>
+              )
+            }
+          </Form.Item>
+          <Form.Item name="line" label="行号">
+            <InputNumber min={1} style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="message" label="说明（英文，会返回给商家的 Agent）" rules={[{ required: true }]}>
+            <Input.TextArea rows={3} />
+          </Form.Item>
+          <Button type="primary" danger htmlType="submit">确认驳回</Button>
+        </Form>
+      </Modal>
+    </Card>
+  );
+}

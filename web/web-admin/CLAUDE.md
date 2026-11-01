@@ -19,8 +19,10 @@
 - `/api/admin/v1/catalog`（`product:category`；类目树、模板、属性、品牌的读接口也对 `product:offer` / `product:review` 开放）：后台类目、类目属性模板、属性、品牌、前台类目及绑定
 - `/api/admin/v1/product-library`（`product:offer`；停产与封禁为 `product:review`）：款、产品、先匹配（match）、新产品提交与修改建议、商品图片预签名上传（`media/uploads`）
 - `/api/admin/v1/offers`（`product:offer`，商家视角 sellerId = 1）：offer 列表 / 编辑页（含上架前置条件原因 `blockers`）/ 保存 / 上下架、保修条款、品牌授权提交
-- `/api/admin/v1/product-reviews`（`product:review`）：产品提交审核、offer 内容审核、品牌授权审核、封禁与解封
+- `/api/admin/v1/product-reviews`（`product:review`）：产品提交审核（发品协议的多变体提交按 sellerSku 绑定各自变体）、offer 内容审核、品牌授权审核、封禁与解封
 - 商品写接口经 `product/ProductAdminSupport.audited`：业务调用与 `AuditApi.record` 在同一事务（TransactionTemplate）提交，action 形如 `product:offer:save`；JSON 中 id 一律字符串
+- `/api/admin/v1/listing`：发品提交记录列表 / 详情（listing:submission 或 product:review）、驳回 / 通过（product:review；驳回联动产品提交，通过联动命中产品库 offer 的内容审核）、`POST validate`（与开放接口同一校验器，供商品表单复用；listing:submission 或 product:offer）。响应 record 以 Listing 前缀命名（ListingSubmissionItem、ListingOfferItem…），避免与商品审核的 SubmissionItem / OfferItem 在 OpenAPI 中重名
+- `/api/admin/v1/system/open-api-keys`：发品协议 API Key 列表、签发、吊销、轮换（open:manage）
 - `/api/admin/v1/cms/home`（cms:home）：楼层列表、新建、编辑（version）、`publish`、`offline`、`order`、`preview?at=`
 - `/api/admin/v1/search/index`（system:config，记审计）：状态、`rebuild`（异步，202；已有重建在进行时 409）、`products/{id}/reindex`。部署后的首次全量重建由 worker 自动触发（search 的 `IndexBootstrapJob`），无需在这里手动执行
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1

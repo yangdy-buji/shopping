@@ -68,7 +68,7 @@ public class ProductLibraryService {
 
     static final TypeReference<List<Long>> LONGS = new TypeReference<>() {};
     static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
-    static final TypeReference<List<VariantAttr>> VARIANTS = new TypeReference<>() {};
+    public static final TypeReference<List<VariantAttr>> VARIANTS = new TypeReference<>() {};
     static final TypeReference<List<AttrValue>> ATTR_VALUES = new TypeReference<>() {};
 
     private final ProductFamilyMapper families;
@@ -493,7 +493,7 @@ public class ProductLibraryService {
     }
 
     /** 图文按白名单净化（jsoup Safelist.relaxed：常见排版、图片与表格；链接与图片只允许 http / https）。 */
-    static String sanitize(String html) {
+    public static String sanitize(String html) {
         return org.jsoup.Jsoup.clean(html, org.jsoup.safety.Safelist.relaxed());
     }
 

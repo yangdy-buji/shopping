@@ -3,3 +3,6 @@
 # 测试代码中的误报（已改为运行时生成，仅历史提交中仍可见）：CryptoTest 的固定测试密钥、OidcClientTest 运行时生成私钥的 PEM 拼装
 596e7af09ef81ace6321637396ad5b05091b1b4f:common/src/test/java/com/yuanyuan/common/crypto/CryptoTest.java:generic-api-key:12
 596e7af09ef81ace6321637396ad5b05091b1b4f:web/web-buyer/src/test/java/com/yuanyuan/web/buyer/auth/OidcClientTest.java:private-key:146
+# 误报：API Key 管理页单测的假明文夹具（后续提交已改为明显的假值，仅历史提交中仍可见）
+135a7a1b0693f34731e532c2f60327744bfcb81f:frontend/admin-web/src/pages/system/apikeys.test.tsx:generic-api-key:22
+135a7a1b0693f34731e532c2f60327744bfcb81f:frontend/admin-web/src/pages/system/apikeys.test.tsx:generic-api-key:39

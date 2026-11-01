@@ -21,7 +21,13 @@ public interface ProductSubmissionApi {
     PageResult<CatalogAdminApi.SubmissionView> mySubmissions(long sellerId, SubmissionStatus status, PageQuery page);
 
     /**
-     * 新产品：款与变体草稿（variants 中的 familyId 忽略）。审核通过时关联 offer 绑定到第一个变体（表单发品一次提交一个在售变体）。
+     * 新产品：款与变体草稿（variants 中的 familyId 忽略）。
+     *
+     * <p>审核通过时关联 offer 的绑定：variantSellerSkus 为空（表单发品一次提交一个在售变体）→ 全部绑定到第一个变体；
+     * 非空（发品协议的多变体提交）→ 按 offer.sellerSku 绑定到同位置的变体。
+     *
+     * @param listingSubmissionNo 发品协议提交单号（写入 product_submission.listing_submission_no）；表单发品为空
+     * @param variantSellerSkus 与 variants 一一对应的 sellerSku；为空表示不区分（绑定到第一个变体）
      */
     record SubmitProductCommand(
             String requestId,
@@ -31,7 +37,9 @@ public interface ProductSubmissionApi {
             List<Long> variantAttrIds,
             List<CatalogAdminApi.SaveProductCommand> variants,
             List<String> evidenceUrls,
-            Long listingTaskId) {}
+            Long listingTaskId,
+            String listingSubmissionNo,
+            List<String> variantSellerSkus) {}
 
     /** fields 支持 title、modelNumber、mainImage、bulletPoints、inTheBox、detailHtml、weightLb、taxCode。 */
     record SuggestEditCommand(

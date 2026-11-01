@@ -33,6 +33,7 @@ export const MENU: MenuNode[] = [
       { key: "offers", label: "商品管理", path: "/offers", permission: "product:offer" },
       { key: "prices", label: "价格管理", path: "/prices", permission: "product:price" },
       { key: "product-reviews", label: "商品审核", path: "/product-reviews", permission: "product:review" },
+      { key: "listing-submissions", label: "发品提交记录", path: "/listing/submissions", permission: "listing:submission" },
       { key: "inventory", label: "库存调整", path: "/inventory", permission: "inventory:adjust" },
     ],
   },
@@ -63,6 +64,7 @@ export const MENU: MenuNode[] = [
       { key: "roles", label: "角色与权限", path: "/system/roles", permission: "system:role" },
       { key: "audit", label: "审计日志", path: "/system/audit", permission: "system:audit" },
       { key: "config", label: "参数与功能开关", path: "/system/config", permission: "system:config" },
+      { key: "open-api-keys", label: "发品协议 API Key", path: "/system/open-api-keys", permission: "open:manage" },
     ],
   },
 ];

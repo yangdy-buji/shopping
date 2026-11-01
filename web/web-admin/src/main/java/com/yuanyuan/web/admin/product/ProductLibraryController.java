@@ -582,6 +582,8 @@ class ProductLibraryController {
                                                 op))
                                         .toList(),
                                 req.evidenceUrls(),
+                                null,
+                                null,
                                 null)));
         return new IdResponse(String.valueOf(id));
     }

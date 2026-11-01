@@ -343,29 +343,76 @@ public class OfferShelfService {
      * 新产品审核通过：与审核同一事务回填 product_id、family_id，内容审核置 APPROVED，发 OfferChanged(PRODUCT_BOUND)；
      * publish_intent 且前置条件满足时随即上架（此时通常还没有价格与库存，由之后的价格 / 库存事件触发）。
      *
-     * @param offerIds 关联该提交的 offer（调用方已选定要绑定到 productId 的那些）
+     * @param targets 关联该提交的 offer → 要绑定的变体（表单发品全部为第一个变体；发品协议按 sellerSku 对应各自的变体）
+     * @return 实际绑定的 offer（已绑定过产品的跳过）
      */
     @Transactional
-    public List<Long> bindApprovedProduct(List<Long> offerIds, long productId, long familyId) {
+    public List<Long> bindApprovedProducts(Map<Long, ProductRow> targets) {
         List<Long> bound = new ArrayList<>();
-        for (Long id : offerIds) {
-            OfferRow o = offers.selectById(id);
+        for (Map.Entry<Long, ProductRow> e : targets.entrySet()) {
+            OfferRow o = offers.selectById(e.getKey());
             if (o == null || o.productId != null) {
                 continue;
             }
-            update(
-                    o,
-                    w -> w.set("product_id", productId)
-                            .set("family_id", familyId)
-                            .set("content_review_status", ContentReviewStatus.APPROVED.name()));
-            o.productId = productId;
-            o.familyId = familyId;
-            o.contentReviewStatus = ContentReviewStatus.APPROVED.name();
-            emit(o, OfferChangeType.PRODUCT_BOUND, Set.of("productId"));
-            bound.add(id);
+            bind(o, e.getValue(), ContentReviewStatus.APPROVED, false);
+            bound.add(o.id);
         }
         bound.forEach(this::tryAutoPublish);
         return bound;
+    }
+
+    /**
+     * 待审核产品的 offer 草稿改为绑定已有产品（发品协议：此前版本未命中、本版命中产品库）。内容审核按快速通道规则给出。
+     * 只处理未绑定产品的 offer；发 PRODUCT_BOUND。
+     */
+    @Transactional
+    public void bindExistingProduct(long offerId, ProductRow product, ContentReviewStatus review) {
+        OfferRow o = offers.selectById(offerId);
+        if (o == null || o.productId != null) {
+            throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "The offer is already bound to a product.");
+        }
+        bind(o, product, review, true);
+    }
+
+    /** @param detach 同时解除与旧产品提交的关联（改绑已有产品时；审核通过的绑定保留关联，提交详情据此列出 offer） */
+    private void bind(OfferRow o, ProductRow p, ContentReviewStatus review, boolean detach) {
+        update(o, w -> {
+            w.set("product_id", p.id).set("family_id", p.familyId).set("content_review_status", review.name());
+            if (detach) {
+                w.set("submission_id", null);
+                o.submissionId = null;
+            }
+        });
+        o.productId = p.id;
+        o.familyId = p.familyId;
+        o.contentReviewStatus = review.name();
+        emit(o, OfferChangeType.PRODUCT_BOUND, Set.of("productId"));
+    }
+
+    /**
+     * 未绑定产品的 offer 草稿改挂到新的待审核产品提交（发品协议：上一版被驳回或撤回后提交了新版本，沿用同一 sellerSku 的草稿）。
+     * 新提交须属于同一商家、NEW_PRODUCT 且 PENDING；内容审核回到 PENDING。
+     */
+    @Transactional
+    public void relinkSubmission(long offerId, long submissionId) {
+        OfferRow o = offers.selectById(offerId);
+        ProductSubmissionRow s = submissions.selectById(submissionId);
+        if (o == null || s == null || !s.sellerId.equals(o.sellerId)) {
+            throw new BizException(ProductError.PRODUCT_SUBMISSION_NOT_FOUND);
+        }
+        if (o.productId != null || !"NEW_PRODUCT".equals(s.submissionType) || !"PENDING".equals(s.status)) {
+            throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "The offer can't be moved to this submission.");
+        }
+        if (Long.valueOf(submissionId).equals(o.submissionId)) {
+            return;
+        }
+        update(
+                o,
+                w -> w.set("submission_id", submissionId)
+                        .set("content_review_status", ContentReviewStatus.PENDING.name()));
+        o.submissionId = submissionId;
+        o.contentReviewStatus = ContentReviewStatus.PENDING.name();
+        emit(o, OfferChangeType.EDITED, Set.of("submissionId"));
     }
 
     // ---------- 公共 ----------

@@ -18,6 +18,20 @@ export type AdjustmentRecord = S["AdjustmentRecord"];
 export type StockLogItem = S["StockLogItem"];
 export type SubmitAdjustmentRequest = S["SubmitAdjustmentRequest"];
 
+export type ListingIssue = S["Issue"];
+export type ListingSubmission = S["ListingSubmissionItem"];
+export type ListingSubmissionDetail = S["ListingSubmissionDetailView"];
+export type ListingValidation = S["ListingValidationView"];
+export type ApiKeyItem = S["ApiKeyItem"];
+export type CreatedApiKey = S["CreatedKeyResponse"];
+
+export interface SubmissionFilter {
+  submissionNo?: string;
+  externalRef?: string;
+  status?: string;
+  clientType?: string;
+}
+
 /** 查询串：跳过空值。 */
 export function qs(params: Record<string, string | number | boolean | undefined>): string {
   const q = new URLSearchParams();
@@ -75,6 +89,24 @@ export const adminApi = {
   cancelAdjustment: (no: string) => request<void>(`/api/admin/v1/inventory/adjustments/${no}/cancel`, { method: "POST" }),
   stockLogs: (p: { page: number; size: number; offerId?: string; bizNo?: string }) =>
     request<S["PageResultStockLogItem"]>(`/api/admin/v1/inventory/logs?${qs(p)}`),
+  // 发品提交记录（listing:submission）；驳回与通过需 product:review
+  listingSubmissions: (page: number, size: number, f: SubmissionFilter = {}) =>
+    request<S["PageResultListingSubmissionItem"]>(`/api/admin/v1/listing/submissions?${qs({ page, size, ...f })}`),
+  listingSubmission: (no: string) => request<ListingSubmissionDetail>(`/api/admin/v1/listing/submissions/${encodeURIComponent(no)}`),
+  rejectListing: (no: string, issues: ListingIssue[]) =>
+    request<ListingSubmission>(`/api/admin/v1/listing/submissions/${encodeURIComponent(no)}/reject`, { method: "POST", body: { issues } }),
+  approveListing: (no: string) =>
+    request<ListingSubmission>(`/api/admin/v1/listing/submissions/${encodeURIComponent(no)}/approve`, { method: "POST" }),
+  /** 与开放接口同一校验器（dryRun）；商品表单生成 Listing Markdown 后调用。 */
+  validateListing: (markdown: string) => request<ListingValidation>("/api/admin/v1/listing/validate", { method: "POST", body: { markdown } }),
+
+  // 发品协议 API Key（open:manage）
+  apiKeys: () => request<ApiKeyItem[]>("/api/admin/v1/system/open-api-keys"),
+  createApiKey: (name: string, scopes: string[], expiresAt?: string) =>
+    request<CreatedApiKey>("/api/admin/v1/system/open-api-keys", { method: "POST", body: { name, scopes, expiresAt } }),
+  revokeApiKey: (keyId: string) => request<void>(`/api/admin/v1/system/open-api-keys/${keyId}/revoke`, { method: "POST" }),
+  rotateApiKey: (keyId: string, overlapHours: number) =>
+    request<CreatedApiKey>(`/api/admin/v1/system/open-api-keys/${keyId}/rotate`, { method: "POST", body: { overlapHours } }),
 };
 
 // ---------- 商品：类目与属性、产品库、商品管理、商品审核 ----------

@@ -299,6 +299,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/system/open-api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** API Key 列表 */
+        get: operations["list"];
+        put?: never;
+        /** 签发 API Key（明文只返回这一次） */
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/system/open-api-keys/{keyId}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 轮换：签发新 Key，旧 Key 在重叠期后过期（默认 24 小时，0 为立即吊销） */
+        post: operations["rotate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/system/open-api-keys/{keyId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 吊销（立即失效） */
+        post: operations["revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/system/accounts": {
         parameters: {
             query?: never;
@@ -310,7 +362,7 @@ export interface paths {
         get: operations["listAccounts"];
         put?: never;
         /** 创建员工账号；返回一次性初始密码 */
-        post: operations["create"];
+        post: operations["create_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -787,10 +839,10 @@ export interface paths {
             cookie?: never;
         };
         /** 商品列表（状态、审核状态、类目、关键词：SKU / 标题） */
-        get: operations["list"];
+        get: operations["list_1"];
         put?: never;
         /** 新建 offer（productId 为匹配到的产品，或 submissionId 关联待审核产品）；requestId 幂等 */
-        post: operations["create_1"];
+        post: operations["create_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -866,6 +918,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/listing/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 校验 Listing Markdown（与开放接口同一校验器，dryRun；供商品表单复用） */
+        post: operations["validate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/submissions/{submissionNo}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 驳回（须按字段或章节标注 Issue） */
+        post: operations["reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/submissions/{submissionNo}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 通过（仅全部命中产品库、没有产品提交的发品） */
+        post: operations["approve_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/inventory/adjustments": {
         parameters: {
             query?: never;
@@ -926,10 +1029,10 @@ export interface paths {
             cookie?: never;
         };
         /** 楼层列表（全部状态，按排序） */
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         /** 新建楼层（草稿，排在最后） */
-        post: operations["create_2"];
+        post: operations["create_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1331,6 +1434,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/listing/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发品提交记录列表 */
+        get: operations["list_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/submissions/{submissionNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 提交详情（含 Markdown 原文） */
+        get: operations["get_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/inventory/warehouses": {
         parameters: {
             query?: never;
@@ -1680,6 +1817,21 @@ export interface components {
             permissions?: string[];
             preset?: boolean;
         };
+        CreateKeyRequest: {
+            name: string;
+            scopes?: string[];
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        CreatedKeyResponse: {
+            keyId?: string;
+            prefix?: string;
+            plaintextKey?: string;
+        };
+        RotateKeyRequest: {
+            /** Format: int32 */
+            overlapHours?: number;
+        };
         CreateAccountRequest: {
             loginEmail: string;
             name: string;
@@ -1850,6 +2002,63 @@ export interface components {
             /** Format: date */
             validTo?: string;
         };
+        ListingValidateRequest: {
+            markdown: string;
+        };
+        Issue: {
+            code?: string;
+            /** @enum {string} */
+            severity?: "ERROR" | "WARNING";
+            location?: components["schemas"]["IssueLocation"];
+            message?: string;
+            expected?: string;
+            suggestion?: string;
+        };
+        IssueLocation: {
+            /** @enum {string} */
+            kind?: "FRONTMATTER" | "SECTION";
+            path?: string;
+            section?: string;
+            /** Format: int32 */
+            line?: number;
+        };
+        ListingValidationView: {
+            passed?: boolean;
+            specVersion?: string;
+            issues?: components["schemas"]["Issue"][];
+        };
+        ListingRejectRequest: {
+            issues?: components["schemas"]["Issue"][];
+        };
+        ListingOfferItem: {
+            sellerSku?: string;
+            offerId?: string;
+            productId?: string;
+            matchResult?: string;
+            offerStatus?: string;
+        };
+        ListingSubmissionItem: {
+            submissionNo?: string;
+            externalRef?: string;
+            /** Format: int32 */
+            revision?: number;
+            categoryId?: string;
+            /** @enum {string} */
+            status?: "SUBMITTED" | "VALIDATION_FAILED" | "IN_REVIEW" | "REJECTED" | "APPROVED" | "PUBLISHED" | "WITHDRAWN" | "SUPERSEDED";
+            /** @enum {string} */
+            clientType?: "API" | "MCP" | "AGENT_INTERNAL" | "WORKBENCH";
+            publishIntent?: boolean;
+            /** Format: int32 */
+            errorCount?: number;
+            /** Format: int32 */
+            warningCount?: number;
+            issues?: components["schemas"]["Issue"][];
+            offers?: components["schemas"]["ListingOfferItem"][];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            reviewedAt?: string;
+        };
         AdjustmentLineRequest: {
             offerId: string;
             quantity: string;
@@ -1903,6 +2112,20 @@ export interface components {
             code?: string;
             name?: string;
             sensitive?: boolean;
+        };
+        ApiKeyItem: {
+            keyId?: string;
+            name?: string;
+            prefix?: string;
+            scopes?: string[];
+            status?: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: string;
         };
         AuditItem: {
             id?: string;
@@ -2328,6 +2551,27 @@ export interface components {
             coverage?: string;
             /** Format: int32 */
             version?: number;
+        };
+        PageResultListingSubmissionItem: {
+            items?: components["schemas"]["ListingSubmissionItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        ListingSubmissionDetailView: {
+            submission?: components["schemas"]["ListingSubmissionItem"];
+            sellerId?: string;
+            specVersion?: string;
+            categorySpecEtag?: string;
+            contentSha256?: string;
+            markdown?: string;
+            clientId?: string;
+            productSubmissionId?: string;
+            /** Format: date-time */
+            reviewDeadlineAt?: string;
         };
         WarehouseItem: {
             warehouseId?: string;
@@ -3087,6 +3331,96 @@ export interface operations {
             };
         };
     };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiKeyItem"][];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CreatedKeyResponse"];
+                };
+            };
+        };
+    };
+    rotate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                keyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RotateKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CreatedKeyResponse"];
+                };
+            };
+        };
+    };
+    revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                keyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listAccounts: {
         parameters: {
             query?: {
@@ -3110,7 +3444,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -3834,7 +4168,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_1: {
         parameters: {
             query?: {
                 status?: "DRAFT" | "ON_SHELF" | "OFF_SHELF" | "BANNED";
@@ -3862,7 +4196,7 @@ export interface operations {
             };
         };
     };
-    create_1: {
+    create_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -4002,6 +4336,78 @@ export interface operations {
             };
         };
     };
+    validate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListingValidateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingValidationView"];
+                };
+            };
+        };
+    };
+    reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListingRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingSubmissionItem"];
+                };
+            };
+        };
+    };
+    approve_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingSubmissionItem"];
+                };
+            };
+        };
+    };
     adjustments: {
         parameters: {
             query?: {
@@ -4092,7 +4498,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: {
                 page?: string;
@@ -4114,7 +4520,7 @@ export interface operations {
             };
         };
     };
-    create_2: {
+    create_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -4744,6 +5150,58 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResultPriceApprovalItem"];
+                };
+            };
+        };
+    };
+    list_3: {
+        parameters: {
+            query?: {
+                submissionNo?: string;
+                externalRef?: string;
+                status?: "SUBMITTED" | "VALIDATION_FAILED" | "IN_REVIEW" | "REJECTED" | "APPROVED" | "PUBLISHED" | "WITHDRAWN" | "SUPERSEDED";
+                clientType?: "API" | "MCP" | "AGENT_INTERNAL" | "WORKBENCH";
+                categoryId?: string;
+                from?: string;
+                to?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultListingSubmissionItem"];
+                };
+            };
+        };
+    };
+    get_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingSubmissionDetailView"];
                 };
             };
         };
