@@ -151,6 +151,32 @@ describe("ProductDetail", () => {
     expect(screen.getAllByRole("button", { name: /Show image/ })).toHaveLength(2);
   });
 
+  it("停产页展示同类推荐：可见价格、隐藏价格；非停产或无推荐不渲染", () => {
+    const similar = [
+      {
+        productId: "21",
+        familyId: "88",
+        title: "Breeze 6000",
+        brandName: "Coolio",
+        mainImage: "https://img.example/b.jpg",
+        url: "/p/coolio-breeze-88?v=21",
+        minPrice: { amount: "149.00", currency: "USD" },
+        priceHidden: false,
+      },
+      { productId: "22", familyId: "89", title: "Arctic 5000", url: "/p/coolio-arctic-89?v=22", priceHidden: true },
+    ];
+    const { rerender } = render(<ProductDetail page={pageFixture({ status: "RETIRED", similar })} />);
+    const region = screen.getByRole("region", { name: "Similar items" });
+    expect(region.querySelectorAll("li")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: /Breeze 6000/ }).getAttribute("href")).toBe("/p/coolio-breeze-88?v=21");
+    expect(screen.getByText("$149.00")).toBeTruthy();
+    expect(screen.getByText("See price in cart")).toBeTruthy();
+    rerender(<ProductDetail page={pageFixture({ similar })} />);
+    expect(screen.queryByRole("region", { name: "Similar items" })).toBeNull();
+    rerender(<ProductDetail page={pageFixture({ status: "RETIRED", similar: [] })} />);
+    expect(screen.queryByRole("region", { name: "Similar items" })).toBeNull();
+  });
+
   it("停产提示；Prop 65 生殖毒性与两者；缺省内容不渲染", () => {
     const { rerender } = render(
       <ProductDetail page={pageFixture({ status: "RETIRED", prop65: { warningType: "REPRO", chemicals: [] } })} />,

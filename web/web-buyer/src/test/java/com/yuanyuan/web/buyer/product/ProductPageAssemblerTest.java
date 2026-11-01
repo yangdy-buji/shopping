@@ -111,8 +111,61 @@ class ProductPageAssemblerTest {
         }
     };
 
+    final List<String> similarQueries = new java.util.ArrayList<>();
+
+    /** 搜索只用到同类推荐：返回一个可见价格的款与一个隐藏价格的款。 */
+    final com.yuanyuan.search.api.SearchApi search = new com.yuanyuan.search.api.SearchApi() {
+        @Override
+        public SearchResultView search(SearchQuery query) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<CategoryNodeView> categoryTree() {
+            return List.of();
+        }
+
+        @Override
+        public List<ItemCardView> similarItems(long categoryId, long excludeFamilyId, int limit) {
+            similarQueries.add(categoryId + "/" + excludeFamilyId + "/" + limit);
+            return List.of(
+                    new ItemCardView(
+                            21L,
+                            88L,
+                            "coolio-breeze",
+                            31L,
+                            "Breeze 6000",
+                            null,
+                            "Coolio",
+                            com.yuanyuan.common.Money.usd("149.00"),
+                            null,
+                            false,
+                            1,
+                            1,
+                            true,
+                            false,
+                            List.of()),
+                    new ItemCardView(
+                            22L,
+                            89L,
+                            "coolio-arctic",
+                            32L,
+                            "Arctic 5000",
+                            null,
+                            "Coolio",
+                            com.yuanyuan.common.Money.usd("99.00"),
+                            null,
+                            true,
+                            1,
+                            1,
+                            true,
+                            false,
+                            List.of()));
+        }
+    };
+
     final ProductPageAssembler assembler =
-            new ProductPageAssembler(products, prices, stocks, merchants, Clock.fixed(NOW, ZoneOffset.UTC));
+            new ProductPageAssembler(products, prices, stocks, merchants, search, Clock.fixed(NOW, ZoneOffset.UTC));
 
     ProductDetailView detail(long familyId) {
         return new ProductDetailView(
@@ -273,8 +326,18 @@ class ProductPageAssemblerTest {
         assertThat(assembler.page(77L, null).availability()).isEqualTo("OUT_OF_STOCK");
         assertThat(stockQueries).isEmpty();
 
+        assertThat(assembler.page(77L, null).similar()).isEmpty();
+        assertThat(similarQueries).isEmpty();
+
         status = ProductStatus.RETIRED;
-        assertThat(assembler.page(77L, null).availability()).isEqualTo("DISCONTINUED");
+        ProductPageView retired = assembler.page(77L, null);
+        assertThat(retired.availability()).isEqualTo("DISCONTINUED");
+        // 停产页同类推荐：同一后台类目、排除本款；隐藏价格的款不给价格
+        assertThat(similarQueries).containsExactly("5/77/4");
+        assertThat(retired.similar()).hasSize(2);
+        assertThat(retired.similar().get(0).url()).isEqualTo("/p/coolio-breeze-88?v=21");
+        assertThat(retired.similar().get(0).minPrice().amount()).isEqualTo("149.00");
+        assertThat(retired.similar().get(1).minPrice()).isNull();
     }
 
     @Test

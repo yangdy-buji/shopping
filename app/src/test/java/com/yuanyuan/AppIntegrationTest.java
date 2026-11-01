@@ -37,7 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 集成测试（Testcontainers：MySQL 8 + Redis）：Flyway 从空库执行、应用启动、健康检查、
+ * 集成测试（Testcontainers：MySQL 8 + Redis + OpenSearch）：Flyway 从空库执行、应用启动、健康检查、
  * 事件发布登记与业务同事务落库并在提交后被监听器处理、监听器按 eventId 幂等、sys_config 与 feature_flag 读取。
  */
 @SpringBootTest(
@@ -58,6 +58,12 @@ class AppIntegrationTest {
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
             return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+        }
+
+        /** 健康检查断言整体 UP，含 opensearch 指示器。 */
+        @Bean
+        static org.springframework.test.context.DynamicPropertyRegistrar opensearch() {
+            return OpenSearchTestContainer.registrar();
         }
 
         @Bean

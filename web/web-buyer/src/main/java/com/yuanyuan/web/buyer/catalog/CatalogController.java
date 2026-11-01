@@ -1,0 +1,261 @@
+package com.yuanyuan.web.buyer.catalog;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.web.auth.PublicEndpoint;
+import com.yuanyuan.search.api.FloorType;
+import com.yuanyuan.search.api.HomeApi;
+import com.yuanyuan.search.api.SearchApi;
+import com.yuanyuan.search.api.SortType;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 公开的导购接口（未登录可用，不读会话）：首页楼层、前台类目树、搜索与类目列表。
+ * 缓存按买家端前端架构 §2：首页与类目 CDN 60 秒；搜索结果不缓存。/api/buyer/v1/catalog 下的 GET 不下发 XSRF Cookie（见 CsrfFilter），
+ * 可缓存响应不带 Set-Cookie。
+ */
+@Tag(name = "buyer-catalog")
+@RestController
+@RequestMapping("/api/buyer/v1/catalog")
+@PublicEndpoint
+class CatalogController {
+
+    private static final CacheControl PUBLIC_60S =
+            CacheControl.maxAge(Duration.ofSeconds(60)).cachePublic().sMaxAge(Duration.ofSeconds(60));
+
+    private final SearchApi search;
+    private final HomeApi home;
+
+    CatalogController(SearchApi search, HomeApi home) {
+        this.search = search;
+        this.home = home;
+    }
+
+    record MoneyDto(String amount, String currency) {
+        static MoneyDto of(Money m) {
+            return m == null
+                    ? null
+                    : new MoneyDto(m.toPlainString(), m.currency().getCurrencyCode());
+        }
+    }
+
+    /** id 一律字符串；priceHidden 时不返回价格与划线价（列表显示“加入购物车查看价格”）。 */
+    record ItemCard(
+            String productId,
+            String familyId,
+            String slug,
+            String lowestOfferId,
+            String title,
+            String mainImage,
+            String brandName,
+            MoneyDto minPrice,
+            MoneyDto minStrikePrice,
+            boolean priceHidden,
+            int offerCount,
+            int variantCount,
+            boolean inStock,
+            boolean hasInstallService,
+            List<String> tags) {
+
+        static ItemCard of(SearchApi.ItemCardView v) {
+            return new ItemCard(
+                    String.valueOf(v.productId()),
+                    String.valueOf(v.familyId()),
+                    v.slug(),
+                    String.valueOf(v.lowestOfferId()),
+                    v.title(),
+                    v.mainImage(),
+                    v.brandName(),
+                    MoneyDto.of(v.minPrice()),
+                    MoneyDto.of(v.minStrikePrice()),
+                    v.priceHidden(),
+                    v.offerCount(),
+                    v.variantCount(),
+                    v.inStock(),
+                    v.hasInstallService(),
+                    v.tags());
+        }
+    }
+
+    record FacetBucket(String value, String label, long count) {}
+
+    record Facet(String name, String key, List<FacetBucket> buckets) {}
+
+    record SearchResponse(
+            long total,
+            int page,
+            int size,
+            List<ItemCard> items,
+            List<Facet> facets,
+            boolean relaxedQuery,
+            String didYouMean,
+            String redirectUrl) {}
+
+    record CategoryNode(
+            String id, String parentId, String name, String slug, String image, List<CategoryNode> children) {
+        static CategoryNode of(SearchApi.CategoryNodeView v) {
+            return new CategoryNode(
+                    String.valueOf(v.id()),
+                    v.parentId() == null ? null : String.valueOf(v.parentId()),
+                    v.name(),
+                    v.slug(),
+                    v.image(),
+                    v.children().stream().map(CategoryNode::of).toList());
+        }
+    }
+
+    record Banner(String image, String alt, String link) {}
+
+    record CategoryEntry(String id, String name, String slug, String image) {}
+
+    record Floor(
+            String id,
+            FloorType type,
+            String title,
+            List<Banner> banners,
+            List<CategoryEntry> categories,
+            List<ItemCard> items) {}
+
+    record HomeResponse(String page, List<Floor> floors) {}
+
+    @Operation(summary = "首页楼层（已发布且在生效时间内；商品楼层已解析为卡片）")
+    @GetMapping("/home")
+    ResponseEntity<HomeResponse> home(@RequestParam(defaultValue = "HOME") String page) {
+        HomeApi.HomeView v = home.getHome(page);
+        List<Floor> floors = v.floors().stream()
+                .map(f -> new Floor(
+                        String.valueOf(f.id()),
+                        f.type(),
+                        f.title(),
+                        f.banners() == null
+                                ? null
+                                : f.banners().stream()
+                                        .map(b -> new Banner(b.image(), b.alt(), b.link()))
+                                        .toList(),
+                        f.categories() == null
+                                ? null
+                                : f.categories().stream()
+                                        .map(c -> new CategoryEntry(
+                                                String.valueOf(c.id()), c.name(), c.slug(), c.image()))
+                                        .toList(),
+                        f.items() == null
+                                ? null
+                                : f.items().stream().map(ItemCard::of).toList()))
+                .toList();
+        return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(new HomeResponse(v.page(), floors));
+    }
+
+    @Operation(summary = "前台类目树")
+    @GetMapping("/categories")
+    ResponseEntity<List<CategoryNode>> categories() {
+        return ResponseEntity.ok()
+                .cacheControl(PUBLIC_60S)
+                .body(search.categoryTree().stream().map(CategoryNode::of).toList());
+    }
+
+    @Operation(
+            summary = "搜索与类目列表（按款折叠）",
+            description = "attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。page × size ≤ 1000，size ≤ 48。")
+    @GetMapping("/search")
+    ResponseEntity<SearchResponse> search(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String categoryId,
+            @RequestParam(required = false) List<String> brand,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @RequestParam(required = false) List<String> attr,
+            @RequestParam(required = false) Boolean inStock,
+            @RequestParam(required = false) String fulfillmentType,
+            @RequestParam(required = false) String deliveryBy,
+            @RequestParam(required = false) String sort,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "24") int size) {
+        SearchApi.SearchResultView r = search.search(new SearchApi.SearchQuery(
+                q,
+                categoryId == null || categoryId.isBlank() ? null : parseId(categoryId),
+                brand == null
+                        ? null
+                        : brand.stream().map(CatalogController::parseId).toList(),
+                minPrice,
+                maxPrice,
+                attrs(attr),
+                Boolean.TRUE.equals(inStock),
+                blankToNull(fulfillmentType),
+                blankToNull(deliveryBy),
+                sort(sort),
+                page,
+                size));
+        SearchResponse body = new SearchResponse(
+                r.total(),
+                r.page(),
+                r.size(),
+                r.items().stream().map(ItemCard::of).toList(),
+                r.facets().stream()
+                        .map(f -> new Facet(
+                                f.name(),
+                                f.key(),
+                                f.buckets().stream()
+                                        .map(b -> new FacetBucket(b.value(), b.label(), b.count()))
+                                        .toList()))
+                        .toList(),
+                r.relaxedQuery(),
+                r.didYouMean(),
+                r.redirectUrl());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+    }
+
+    static Map<Long, List<Long>> attrs(List<String> raw) {
+        Map<Long, List<Long>> out = new LinkedHashMap<>();
+        if (raw == null) {
+            return out;
+        }
+        for (String s : raw) {
+            for (String part : s.split(",")) {
+                int i = part.indexOf(':');
+                if (i <= 0) {
+                    throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "attr must be attrId:valueId");
+                }
+                out.computeIfAbsent(parseId(part.substring(0, i)), k -> new java.util.ArrayList<>())
+                        .add(parseId(part.substring(i + 1)));
+            }
+        }
+        return out;
+    }
+
+    static SortType sort(String s) {
+        if (s == null || s.isBlank()) {
+            return SortType.RELEVANCE;
+        }
+        try {
+            return SortType.valueOf(s.strip().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "unknown sort");
+        }
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.strip();
+    }
+
+    private static long parseId(String id) {
+        try {
+            return Long.parseLong(id.strip());
+        } catch (NumberFormatException e) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "invalid id");
+        }
+    }
+}

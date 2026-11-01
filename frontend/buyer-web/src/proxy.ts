@@ -6,11 +6,13 @@ import { decideProductRoute, isProductPath } from "@/lib/product-route";
  * 安全响应头（买家端前端架构 §5）：
  * - 全站：HSTS、nosniff、Referrer-Policy、frame-ancestors 'none'
  * - 结算与支付路由：严格 CSP + 每次请求的 nonce，只允许 Stripe 脚本与 iframe（PCI DSS 4.0.1）
- * - 带会话的个性化页面 Cache-Control: no-store
+ * - 带会话的个性化页面与搜索结果 Cache-Control: no-store；类目页 CDN 60 秒（买家端前端架构 §2）
  * - 商品详情 /p/{familySlug}-{familyId}：301（slug 或变体参数不规范）、410（封禁）、404（不存在）在这里决定（见 lib/product-route）
  */
 const PAYMENT_ROUTES = ["/checkout", "/pay"];
-const NO_STORE_ROUTES = ["/checkout", "/pay", "/cart", "/account", "/orders", "/login"];
+const NO_STORE_ROUTES = ["/checkout", "/pay", "/cart", "/account", "/orders", "/login", "/search"];
+/** 类目页：CDN 缓存 60 秒（缓存键不含 Cookie；页面不读会话）。 */
+const CDN_60S_ROUTES = ["/c"];
 
 export function buildPaymentCsp(nonce: string): string {
   return [
@@ -80,6 +82,8 @@ function applyHeaders(response: NextResponse, path: string, csp?: string) {
   response.headers.set("Content-Security-Policy", csp ?? "frame-ancestors 'none'");
   if (startsWithAny(path, NO_STORE_ROUTES)) {
     response.headers.set("Cache-Control", "no-store");
+  } else if (startsWithAny(path, CDN_60S_ROUTES)) {
+    response.headers.set("Cache-Control", "public, max-age=0, s-maxage=60");
   }
   return response;
 }

@@ -59,20 +59,47 @@
 | 41 | 回补 restore 的分支 | 分配仍有未出库数量 → 释放 committed（未发货仅退款）；已出库 → 退货入仓（可售或残次）；从未出库 → 拒绝 | 设计按场景描述，实现按分配状态判定 | 库存与仓储“核心接口与库存流转” | 已回写（实现细化节） |
 | 42 | 单仓下的简化 | 默认仓固定 PLATFORM，订阅 OfferChanged 时不看配送方；previewSourcing 不做 5 分钟缓存；主商品在默认仓无库存行按缺货 | 一期单仓 | 库存与仓储“选仓” | 已回写（实现细化节） |
 
+## 一（续）、切片 4 搜索与 CMS 实现中的细化与偏差（待回写主文档）
+
+| # | 事项 | 实现 | 理由 | 回写位置 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 70 | OpenSearch 访问方式 | search 模块直接以 Spring RestClient + Jackson 3 调 OpenSearch REST，不经 channel 模块，不引入 opensearch-java | 设计写明“索引写入 OpenSearch”，是 search 自有的存储（同 MySQL 之于各模块）；opensearch-java 的 JSON 映射依赖 Jackson 2 或 JSON-B，与仓库的 Jackson 3 冲突，且只用到少量 REST 接口。待确认：模块 CLAUDE.md 的“外部调用一律经 channel”是否把 OpenSearch 视为例外 | 总纲 §3 外部系统接入；搜索与导购“索引设计” | 已回写（按建议实现，请用户复核） |
+| 71 | OpenSearch 不可用时 | 搜索接口返回 SEARCH_UNAVAILABLE（503），首页商品楼层不展示；不做“降级为 MySQL 简单查询” | 基线 §4 的降级需要按类目与标题查商品表，search 不拥有商品表、商品模块也无此查询接口。待确认：是否由商品模块补一个简单查询接口 | 非功能与安全基线 §4 | 已回写（按建议实现，请用户复核） |
+| 72 | 首页商品楼层取数 | 按 productIds 或查询条件从搜索索引取卡片（与列表同口径的价格与有货），不调商品批量接口 | 设计写“商品服务批量取数”；索引已含卡片所需字段，且与列表同口径。待确认：是否改为调商品模块 batchGetCards（价格、有货仍需另取） | 搜索与导购“CMS” | 已回写（按建议实现，请用户复核） |
+| 73 | 买家首页楼层视图 | FloorView 按类型给出 banners / categories / items（类型化字段），不是 Map content；BANNER 的 content 存为 {items:[…]} | 前端用生成的类型，不手写解析；JSON 对象便于以后加字段 | 搜索与导购“服务接口” | 已回写（实现细化节） |
+| 74 | 索引与卡片字段补充 | attrs 增加 attr_name（分面标题）；增加 rating_sort（评价少于 5 条按 0）、title.plain（拼写建议）；ItemCardView 增加 familyId、slug、brandName（拼详情页 URL 与展示） | 设计的 AttrDoc 没有属性名，分面无标题；排序规则“少于 5 条按 0”需要可排序字段 | 搜索与导购“索引设计” | 已回写（实现细化节） |
+| 75 | 增量同步 | 四类事件都整篇回查重建（含价格、库存），不做局部更新；不做“短时间合并”；写入用 external_gte 版本（回查开始时刻毫秒），旧回查结果不覆盖新写入 | 设计“所有事件归并到重建某个产品的文档”；版本号避免并发乱序 | 搜索与导购“数据同步” | 已回写（实现细化节） |
+| 76 | 全量重建期间的增量 | 增量写入同时写到全部 item_v* 物理索引（新旧都写），切别名后不丢更新；数量校验：新索引文档数 ≥ 导入数 × 95% 且 ≥ 旧索引 × 50%，否则删新索引、不切换 | 设计只写“校验数量” | 搜索与导购“全量重建” | 已回写（实现细化节） |
+| 77 | 重建互斥与权限 | 每日 04:20（America/Los_Angeles）worker 定时 + 管理后台 POST /api/admin/v1/search/index/rebuild，两者共用 shedlock 锁 search.rebuild-index（search 自建 provider，web 角色也能拿锁）；后台入口权限用 system:config 并记审计 | 设计未给权限点，“按任务手动执行”在 #16 系统设置。待确认：是否新增 search:index 权限点 | 管理后台 #16；用户、商家与权限“权限点目录” | 已回写（按建议实现，请用户复核） |
+| 78 | 公开导购接口与 CSRF Cookie | /api/buyer/v1/catalog/ 下的 GET 不下发 XSRF-TOKEN Cookie（CsrfFilter）；其余路径不变：首个写请求 403 时仍下发令牌 Cookie、客户端重试（AccountFlowIntegrationTest、SocialLoginIntegrationTest 验证） | 首页与类目响应 CDN 缓存 60 秒，缓存的响应不能带 Set-Cookie | API 与鉴权规范 §5 CSRF | 已回写（实现细化节） |
+| 79 | 翻页 | 页码分页，size ≤ 48、页码 × size ≤ 1000；不做 search_after | 折叠（collapse）与 search_after 只能在按折叠字段排序时一起用 | 搜索与导购“查询” | 已回写（实现细化节） |
+| 80 | 分面计数 | 分面在应用全部筛选后计数（同一分面内多选不保留其他选项的计数） | 一期简化 | 搜索与导购“查询” | 已回写（实现细化节） |
+| 81 | 首页楼层编辑 | 已发布楼层修改后立即生效（不另存草稿版本）；预览展示给定时刻的草稿与已发布楼层 | 一期简版 CMS | 搜索与导购“CMS”；管理后台 #3 | 已回写（实现细化节） |
+| 82 | 定时任务登记 | search.rebuild-index.daily：cron 0 20 4 * * *（America/Los_Angeles），调度锁 search.rebuild-index.daily（最长 1 小时）+ 重建锁 search.rebuild-index（与后台触发互斥）；JobHeartbeat 只在成功切换别名时更新。search.index-bootstrap 见 #87 | app/CLAUDE.md：新任务须登记到专题。已登记到 docs/design 快照，待回写主文档 | 超时与定时任务“已实现的定时任务登记” | 已回写（实现细化节） |
+| 83 | 结构化数据 | 首页输出 WebSite + SearchAction，类目页输出 BreadcrumbList（JSON-LD，站点地址取 buyer-web 的 SITE_URL）；搜索结果页不输出 | 买家端全局规范“首页、类目、商品详情输出结构化数据” | 买家端前端架构“SEO” | 已回写（实现细化节） |
+| 84 | 商品读接口补充（供搜索回查） | OfferInternalApi 新增 getProductsForIndex(List<Long>)（≤ 200，不存在的不返回，顺序同入参，在售 offer 一次 IN 查询）；ProductIndexView 增加 searchableAttrValues（IndexAttrValue：attrId、attrName、valueId、value、number，枚举每个取值一条）；OfferSnapshotView 增加 firstOnShelfAt；ProductBuyerApi.FrontendCategoryNode 增加 slug（CatalogRules.slug(name)，空则 "c"）。均为追加字段 / 方法，构造只在商品模块内，JSON 向后兼容 | 设计只有单个 getProductForIndex（重建 1 万产品逐个回查太慢）；属性筛选按 attrId:valueId，AttrDisplay 只有展示名；前台类目表没有 slug 列而买家类目 URL 为 /c/{slug}-{id} | 商品“服务接口”OfferInternalApi、ProductBuyerApi | 已回写（实现细化节） |
+| 85 | offer 首次上架时间 | 新增列 offer.first_on_shelf_at（迁移 V202611130900，存量按 on_shelf_at 回填），只在为空时写入；on_shelf_at 仍为最近一次上架时间（后台列表展示）。搜索 first_on_shelf_time 取在售 offer 中最早的 firstOnShelfAt | 设计索引字段为 first_on_shelf_time（新品排序），而 on_shelf_at 每次上架都会刷新；不改 on_shelf_at 的现有语义 | 商品“表结构”offer | 已回写（实现细化节） |
+| 86 | 数据源端口的映射口径 | search.infrastructure.ProductCatalogSource 实现 SearchCatalogSource：slug 取款式 slug；categoryPath 取后台类目路径（根到叶，category.path）；offers 只放 ON_SHELF；cap_flags 置位表示被拒绝（ext_capability_bit），searchable = 第 0 位未置位、priceHidden = 第 3 位置位；hasInstallService = 服务含 INSTALL / DELIVERY_INSTALL（迭代 6 前商品返回空，恒为 false）；前台类目由 getFrontendCategoryTree 拍平（只含启用节点，停用父节点的子树不出现），image 取 icon | 调用矩阵只允许 search → product，端口实现放在 search 内 | 搜索与导购“数据同步” | 已回写（实现细化节） |
+| 87 | 部署后的首次全量重建 | worker 定时任务 search.index-bootstrap：启动 30 秒后每分钟检测一次（@SchedulerLock），别名不存在或仍指向增量写入自动引导出的 item_v1 时执行一次全量重建（持 search.rebuild-index 锁），成功后本进程不再检测；OpenSearch 不可达或锁被占用时下个周期再试。不在部署脚本里做 | 首次部署后索引为空；只判断“别名不存在”不可靠，因为 web 实例处理事件时会先建出 item_v1；应用内检测对 dev、staging 与以后的 ECS 一致，不依赖人工或部署脚本 | 搜索与导购“全量重建”；超时与定时任务登记表 | 已回写（实现细化节） |
+| 88 | 前台类目变更的生效延迟 | 搜索侧前台类目树缓存 60 秒（CategoryCache），商品模块没有前台类目变更事件，类目树、类目筛选与文档的 frontendIds 最多滞后 60 秒；文档的 frontendIds 要等该产品下次重建或全量重建才更新（筛选按后台类目路径展开，不受影响）；同理，类目模板的 searchable 变更、前台类目绑定变更也没有事件，相关产品的文档要等该产品下次被重建或每日全量重建才更新 | 设计未定义前台类目事件；一期类目调整频率低。待确认：是否增加 FrontendCategoryChanged 事件 | 搜索与导购“数据同步” | 已回写（按建议实现，请用户复核） |
+| 89 | 履约类型取值 | 搜索的 fulfillmentType 筛选与文档 fulfillment_types 使用商品模块的取值 PHYSICAL / VOUCHER / CREDENTIAL（原注释写 SERVICE_VOUCHER、DIGITAL_CODE、SUBSCRIPTION） | 同一概念只用一套取值；订阅一期不做 | 搜索与导购“索引设计”“查询” | 已回写（实现细化节） |
+
+切片 4 按计划未做（列入后续迭代）：联想词与热搜（G4，含 suggest_term 索引；商品索引已写入 completion 字段）、搜索运营（同义词表 search_synonym、搜索词干预、零结果报表；同义词暂为映射内置的静态列表）、查询日志与 search_query_stat、帮助与政策页 cms_page / cms_page_version（迭代 4 法律页面）、sitemap、活动标签 tags（营销模块未上线）、销量与评分写入（订单与评价上线后）、EntityTagChanged（标签框架本迭代不做）、OpenSearch 熔断（基线 §4 “1 分钟失败率 50% 打开”）。
+
 ## 一（续）、切片 5 商品详情实现中的细化与偏差（待回写主文档）
 
 | # | 事项 | 实现 | 理由 | 回写位置 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| 90 | 详情页渲染与缓存 | 页面服务端动态渲染（读取 ?v= 即为动态页，Next 默认 `private, no-cache, no-store`），每次请求向后端取当前有效价与可售；后端详情与路由判定接口 `Cache-Control: no-cache`；价格模块不做本地缓存（#34）。改价、上下架在下一次请求即生效，无需失效通知。未采用“ISR + CDN 60 秒 + 商品变更事件失效、价格客户端另取” | 设计内部有冲突：JSON-LD 的 offers.price 必须在服务端 HTML 中，而矩阵要求价格客户端获取；PriceChanged 只在发布实例内投递，本地与 dev 没有 CDN，也没有失效通道；退出标准要求运营改价即时生效。AWS 阶段如需 CDN：页面 s-maxage 短缓存 + 价格岛客户端刷新 + CloudFront 按 ProductChanged / OfferChanged / PriceChanged 失效（需评估 CsrfFilter 对匿名 GET 下发的 Set-Cookie） | 买家端前端架构 §2 | 记录于此（请用户确认） |
-| 91 | 301 / 410 / 404 的判定位置 | buyer-web 的 proxy 对 /p/{段} 先调 `GET /api/buyer/v1/product-families/{familyId}/route?v=`（不带 Cookie，只读商品不取价）：slug 不一致 → 301 到当前 slug（保留有效 v 与其他参数）；v 不属于该款或非数字 → 301 到款页；BLOCKED → 重写到 /product-unavailable 并返回 410；款不存在或段不合法 → 404。详情接口 `GET /api/buyer/v1/product-families/{familyId}?v=`；页面对 404 / 410 再兜底一次 | App Router 页面只能产生 200 / 404 / 307 / 308，301 与 410 须在 proxy 决定；路由判定接口不取价格、库存与店铺名，但内部仍按款组装商品详情（媒体、属性、图文、offer 快照），每次详情页请求多一次商品读；变体链接关闭预取（prefetch={false}），避免每个变体各触发一次。需要时可为它增加只读款、产品状态与 slug 的轻量方法。不保存 slug 历史：任何不一致都 301 到当前 slug。路径中的 familyId 与设计的详情页 URL 一致（API 规范“雪花 id 不作路径参数”针对业务单据） | 商品“URL 与 SEO”；买家端前端架构 §7 | 记录于此 |
-| 92 | 410 的错误类别 | common 的 ErrorCategory 增加 GONE(410)；ProductError 增加 PRODUCT_GONE（web-buyer 对 BLOCKED 详情抛出） | 设计要求封禁商品 410，原映射表没有 410 | API 与鉴权规范 §3 映射表 | 记录于此 |
-| 93 | 按款取详情 | ProductBuyerApi 新增 `getFamilyDetail(familyId, productId)` 返回 FamilyDetailView(detail, requestedMatched)；默认变体：有在售 offer 的 ACTIVE → ACTIVE → RETIRED → BLOCKED（同级按 id）；DRAFT 对买家不可见（款下没有可见变体按款不存在）；ProductDetailView 增加 variantDimensions（维度名，供选择器分组），siblings 不含 BLOCKED / DRAFT | 设计 URL 以款为主（不带 v 也要能打开），原接口只能按 productId 取；VariantAttr 只有取值没有维度名 | 商品“服务接口” | 记录于此 |
-| 94 | 能力位的读取 | OfferBrief 增加 priceHidden（cap_flags 位 3）与 addToCartDenied（位 1 或位 2）；位定义与判定集中在商品模块 `domain.offer.CapFlags`（OfferShelfPolicy 同用），web-buyer 不读位图；隐藏价格时详情不输出价格（含 JSON-LD），仍按有价判定可购买 | 设计写“隐藏价格、加购按钮由能力判定决定”，OfferBrief 原无能力字段；展示与执行共用一套判定 | 商品“服务接口”；专题“模型扩展与打标” | 记录于此 |
-| 95 | 商品图片 | next/image 以 unoptimized 方式直出对象存储 URL（主图 priority、缩略图懒加载） | 本地 MinIO、未来 CloudFront 的域名未定，Next 图片优化需要 remotePatterns；多尺寸 WebP / AVIF 由 AWS 阶段 CloudFront 图片处理或配置 remotePatterns 后启用 | 买家端前端架构 §9 | 记录于此 |
-| 96 | JSON-LD 字段口径 | sku = productId（产品没有 sku 字段，sellerSku 是商家内部编码），mpn = 型号，description = 要点拼接，seller = 店铺名，限时价输出 priceValidUntil；aggregateRating 随评价（迭代 5），BreadcrumbList 待类目路径进入详情接口 | 设计写“sku 取产品”但产品表无 sku | 商品“URL 与 SEO”；买家端前端架构 §7 | 记录于此（请用户确认 sku 口径） |
-| 97 | 加购按钮与本切片未做的详情模块 | 有货时“Add to cart”禁用并说明 “Online ordering opens soon.”，缺货 / 停产显示原因；立即购买、收藏、到货通知、预估到手价、邮编预计送达、活动标签与优惠券、赠品、可选服务、买家可选参数、限购提示、评价不在本切片 | 购物车与计价在迭代 2，评价迭代 5；预计送达依赖选仓预演与承运商时效（迭代 2–3），因此本切片也未调用 previewSourcing，其结果缓存随预计送达交付 | 买家端页面清单 #4 | 记录于此 |
-| 98 | 停产页的同类推荐 | 停产（RETIRED）显示 “discontinued” 提示与 Discontinued 可售标记，暂不展示同类推荐 | 推荐依赖搜索（切片 4 并行开发），合并后补 | 商品“URL 与 SEO” | 记录于此 |
-| 99 | 可售口径（web-buyer 组装） | availability：RETIRED → DISCONTINUED；任一 offer 可购买 → IN_STOCK；否则（含全部下架）OUT_OF_STOCK。offer 可购买 = 有效价 > 0 且有货且未禁止加购；只有实物（PHYSICAL）看库存 inStock，库存结果中没有该 offer 按无货（#42），券、凭证、服务不看库存 | 与上架前置条件 OfferShelfPolicy 的实物判定一致；购物车（迭代 2）应复用同一口径 | 商品“URL 与 SEO” | 记录于此 |
+| 90 | 详情页渲染与缓存（请用户复核） | 页面服务端动态渲染（读取 ?v= 即为动态页，Next 默认 `private, no-cache, no-store`），每次请求向后端取当前有效价与可售；后端详情与路由判定接口 `Cache-Control: no-cache`；价格模块不做本地缓存（#34）。改价、上下架在下一次请求即生效，无需失效通知。未采用“ISR + CDN 60 秒 + 商品变更事件失效、价格客户端另取” | 设计内部有冲突：JSON-LD 的 offers.price 必须在服务端 HTML 中，而矩阵要求价格客户端获取；PriceChanged 只在发布实例内投递，本地与 dev 没有 CDN，也没有失效通道；退出标准要求运营改价即时生效。AWS 阶段如需 CDN：页面 s-maxage 短缓存 + 价格岛客户端刷新 + CloudFront 按 ProductChanged / OfferChanged / PriceChanged 失效（需评估 CsrfFilter 对匿名 GET 下发的 Set-Cookie） | 买家端前端架构 §2 | 已回写（按建议实现，请用户复核） |
+| 91 | 301 / 410 / 404 的判定位置 | buyer-web 的 proxy 对 /p/{段} 先调 `GET /api/buyer/v1/product-families/{familyId}/route?v=`（不带 Cookie，只读商品不取价）：slug 不一致 → 301 到当前 slug（保留有效 v 与其他参数）；v 不属于该款或非数字 → 301 到款页；BLOCKED → 重写到 /product-unavailable 并返回 410；款不存在或段不合法 → 404。详情接口 `GET /api/buyer/v1/product-families/{familyId}?v=`；页面对 404 / 410 再兜底一次 | App Router 页面只能产生 200 / 404 / 307 / 308，301 与 410 须在 proxy 决定；路由判定接口不取价格、库存与店铺名，但内部仍按款组装商品详情（媒体、属性、图文、offer 快照），每次详情页请求多一次商品读；变体链接关闭预取（prefetch={false}），避免每个变体各触发一次。需要时可为它增加只读款、产品状态与 slug 的轻量方法。不保存 slug 历史：任何不一致都 301 到当前 slug。路径中的 familyId 与设计的详情页 URL 一致（API 规范“雪花 id 不作路径参数”针对业务单据） | 商品“URL 与 SEO”；买家端前端架构 §7 | 已回写（实现细化节） |
+| 92 | 410 的错误类别 | common 的 ErrorCategory 增加 GONE(410)；ProductError 增加 PRODUCT_GONE（web-buyer 对 BLOCKED 详情抛出） | 设计要求封禁商品 410，原映射表没有 410 | API 与鉴权规范 §3 映射表 | 已回写（实现细化节） |
+| 93 | 按款取详情 | ProductBuyerApi 新增 `getFamilyDetail(familyId, productId)` 返回 FamilyDetailView(detail, requestedMatched)；默认变体：有在售 offer 的 ACTIVE → ACTIVE → RETIRED → BLOCKED（同级按 id）；DRAFT 对买家不可见（款下没有可见变体按款不存在）；ProductDetailView 增加 variantDimensions（维度名，供选择器分组），siblings 不含 BLOCKED / DRAFT | 设计 URL 以款为主（不带 v 也要能打开），原接口只能按 productId 取；VariantAttr 只有取值没有维度名 | 商品“服务接口” | 已回写（实现细化节） |
+| 94 | 能力位的读取 | OfferBrief 增加 priceHidden（cap_flags 位 3）与 addToCartDenied（位 1 或位 2）；位定义与判定集中在商品模块 `domain.offer.CapFlags`（OfferShelfPolicy 同用），web-buyer 不读位图；隐藏价格时详情不输出价格（含 JSON-LD），仍按有价判定可购买 | 设计写“隐藏价格、加购按钮由能力判定决定”，OfferBrief 原无能力字段；展示与执行共用一套判定 | 商品“服务接口”；专题“模型扩展与打标” | 已回写（实现细化节） |
+| 95 | 商品图片 | next/image 以 unoptimized 方式直出对象存储 URL（主图 priority、缩略图懒加载） | 本地 MinIO、未来 CloudFront 的域名未定，Next 图片优化需要 remotePatterns；多尺寸 WebP / AVIF 由 AWS 阶段 CloudFront 图片处理或配置 remotePatterns 后启用 | 买家端前端架构 §9 | 已回写（实现细化节） |
+| 96 | JSON-LD 字段口径 | sku = productId（产品没有 sku 字段，sellerSku 是商家内部编码），mpn = 型号，description = 要点拼接，seller = 店铺名，限时价输出 priceValidUntil；aggregateRating 随评价（迭代 5），BreadcrumbList 待类目路径进入详情接口 | 设计写“sku 取产品”但产品表无 sku | 商品“URL 与 SEO”；买家端前端架构 §7 | 已回写（按建议实现，请用户复核） |
+| 97 | 加购按钮与本切片未做的详情模块 | 有货时“Add to cart”禁用并说明 “Online ordering opens soon.”，缺货 / 停产显示原因；立即购买、收藏、到货通知、预估到手价、邮编预计送达、活动标签与优惠券、赠品、可选服务、买家可选参数、限购提示、评价不在本切片 | 购物车与计价在迭代 2，评价迭代 5；预计送达依赖选仓预演与承运商时效（迭代 2–3），因此本切片也未调用 previewSourcing，其结果缓存随预计送达交付 | 买家端页面清单 #4 | 已回写（实现细化节） |
+| 98 | 停产页的同类推荐 | 停产（RETIRED）显示 “discontinued” 提示，并给出同类推荐：web-buyer 调 SearchApi.similarItems（新增）取同一后台类目下有货的其他款最多 4 个（与列表同口径价格，隐藏价格不给价）；搜索不可用时为空、不展示 | 设计要求停产页“同类推荐”；推荐依赖搜索索引 | 商品“URL 与 SEO”；搜索与导购“服务接口” | 已回写（实现细化节） |
+| 99 | 可售口径（web-buyer 组装） | availability：RETIRED → DISCONTINUED；任一 offer 可购买 → IN_STOCK；否则（含全部下架）OUT_OF_STOCK。offer 可购买 = 有效价 > 0 且有货且未禁止加购；只有实物（PHYSICAL）看库存 inStock，库存结果中没有该 offer 按无货（#42），券、凭证、服务不看库存 | 与上架前置条件 OfferShelfPolicy 的实物判定一致；购物车（迭代 2）应复用同一口径 | 商品“URL 与 SEO” | 已回写（实现细化节） |
 
 ## 二、本切片按计划留到后续迭代的内容
 
@@ -89,4 +116,3 @@
 | 运费模板纳入上架前置条件 | 迭代 2（履约运费） | 运费模板归履约模块，尚未实现 |
 | price_daily.units_sold、成本改读库存移动加权成本 | 迭代 2（交易） | 依赖订单销量与成本接口 |
 | 详情页 E2E 进 CI | 待定（需用户确认） | 商品详情 Playwright 用例需要真实后端，CI 前端作业没有后端时跳过；本地按 frontend/README.md 运行 |
-| 从搜索进入详情的 E2E | 切片 4 合并后 | 本切片只做直接访问详情页 |

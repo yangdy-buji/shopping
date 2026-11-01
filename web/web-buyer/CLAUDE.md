@@ -13,6 +13,7 @@
 ## 对外 api
 - `/api/buyer/v1/auth`：`otp/send`、`otp/verify`、`session`、`logout`、`logout-all`、`sessions`（列表 / 远程登出）、`sessions/revoke?token=`（“不是我”）、`providers`、`{google|apple}/authorize`、`{provider}/callback`、`social/bind`
 - `/api/buyer/v1/addresses`：列表、新增、编辑（version）、删除、`verify`
+- `/api/buyer/v1/catalog`（公开，`catalog/CatalogController`）：`home`（首页楼层，Cache-Control public 60 秒）、`categories`（前台类目树，public 60 秒）、`search`（搜索与类目列表，`attr=attrId:valueId` 可重复，`fulfillmentType` 取商品模块的 PHYSICAL / VOUCHER / CREDENTIAL，`page × size ≤ 1000`，no-store；索引数据来自商品、价格、库存的真实实现，见 search 模块）；这些 GET 不下发 XSRF Cookie，可缓存响应不带 Set-Cookie
 - 会话：滑动 30 天 / 绝对 90 天，Cookie `SHOP_SID`；登录时轮换会话 id；设备 Cookie `SHOP_DID`
 - OIDC（`auth/OidcClient`）：授权码 + PKCE，在这里换码并校验 id_token（签名、iss、aud、exp、nonce），只把校验后的身份交给 user；客户端 id 为空的提供方不启用
 - `/api/buyer/v1/product-families/{familyId}?v=`（`product/ProductPageController`，`@PublicEndpoint`，游客可用）：商品详情 = 产品 + 在售 offers（商品）+ 有效价（PriceQueryApi，按请求时刻；含划线价与类型、限时价截止）+ 可售（StockQueryApi，只有实物看库存）+ 店铺名（MerchantApi）+ 同款变体与维度。v 为空或不属于该款时取默认变体。状态码：ACTIVE / RETIRED / 全部下架 200（availability = IN_STOCK / DISCONTINUED / OUT_OF_STOCK），BLOCKED 410（PRODUCT_GONE），不存在 404。隐藏价格（OfferBrief.priceHidden）不输出 price

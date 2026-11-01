@@ -227,6 +227,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/catalog/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 搜索与类目列表（按款折叠）
+         * @description attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。page × size ≤ 1000，size ≤ 48。
+         */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/catalog/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 首页楼层（已发布且在生效时间内；商品楼层已解析为卡片） */
+        get: operations["home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/catalog/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 前台类目树 */
+        get: operations["categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/auth/{provider}/authorize": {
         parameters: {
             query?: never;
@@ -452,6 +506,7 @@ export interface components {
             variantAttrs?: components["schemas"]["VariantValue"][];
             siblings?: components["schemas"]["Sibling"][];
             offers?: components["schemas"]["Offer"][];
+            similar?: components["schemas"]["SimilarItem"][];
         };
         Prop65: {
             warningType?: string;
@@ -470,6 +525,17 @@ export interface components {
             url?: string;
             status?: string;
             onSale?: boolean;
+        };
+        SimilarItem: {
+            productId?: string;
+            familyId?: string;
+            title?: string;
+            mainImage?: string;
+            brandName?: string;
+            url?: string;
+            minPrice?: components["schemas"]["MoneyView"];
+            minStrikePrice?: components["schemas"]["MoneyView"];
+            priceHidden?: boolean;
         };
         VariantValue: {
             attrId?: string;
@@ -490,6 +556,85 @@ export interface components {
             requestedMatched?: boolean;
             canonicalUrl?: string;
             url?: string;
+        };
+        Facet: {
+            name?: string;
+            key?: string;
+            buckets?: components["schemas"]["FacetBucket"][];
+        };
+        FacetBucket: {
+            value?: string;
+            label?: string;
+            /** Format: int64 */
+            count?: number;
+        };
+        ItemCard: {
+            productId?: string;
+            familyId?: string;
+            slug?: string;
+            lowestOfferId?: string;
+            title?: string;
+            mainImage?: string;
+            brandName?: string;
+            minPrice?: components["schemas"]["MoneyDto"];
+            minStrikePrice?: components["schemas"]["MoneyDto"];
+            priceHidden?: boolean;
+            /** Format: int32 */
+            offerCount?: number;
+            /** Format: int32 */
+            variantCount?: number;
+            inStock?: boolean;
+            hasInstallService?: boolean;
+            tags?: string[];
+        };
+        MoneyDto: {
+            amount?: string;
+            currency?: string;
+        };
+        SearchResponse: {
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            items?: components["schemas"]["ItemCard"][];
+            facets?: components["schemas"]["Facet"][];
+            relaxedQuery?: boolean;
+            didYouMean?: string;
+            redirectUrl?: string;
+        };
+        Banner: {
+            image?: string;
+            alt?: string;
+            link?: string;
+        };
+        CategoryEntry: {
+            id?: string;
+            name?: string;
+            slug?: string;
+            image?: string;
+        };
+        Floor: {
+            id?: string;
+            /** @enum {string} */
+            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY";
+            title?: string;
+            banners?: components["schemas"]["Banner"][];
+            categories?: components["schemas"]["CategoryEntry"][];
+            items?: components["schemas"]["ItemCard"][];
+        };
+        HomeResponse: {
+            page?: string;
+            floors?: components["schemas"]["Floor"][];
+        };
+        CategoryNode: {
+            id?: string;
+            parentId?: string;
+            name?: string;
+            slug?: string;
+            image?: string;
+            children?: components["schemas"]["CategoryNode"][];
         };
         SessionItem: {
             sessionId?: string;
@@ -873,6 +1018,81 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Route"];
+                };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query?: {
+                q?: string;
+                categoryId?: string;
+                brand?: string[];
+                minPrice?: number;
+                maxPrice?: number;
+                attr?: string[];
+                inStock?: boolean;
+                fulfillmentType?: string;
+                deliveryBy?: string;
+                sort?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchResponse"];
+                };
+            };
+        };
+    };
+    home: {
+        parameters: {
+            query?: {
+                page?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HomeResponse"];
+                };
+            };
+        };
+    };
+    categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CategoryNode"][];
                 };
             };
         };

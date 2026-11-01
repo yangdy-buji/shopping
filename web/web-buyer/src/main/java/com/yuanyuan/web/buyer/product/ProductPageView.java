@@ -15,6 +15,7 @@ import java.util.List;
  * @param availability IN_STOCK（任一 offer 可购买）/ OUT_OF_STOCK（全部下架、无货或无有效价）/ DISCONTINUED（产品停产）
  * @param canonicalUrl 款页 /p/{familySlug}-{familyId}，不带变体参数
  * @param url 本变体 /p/{familySlug}-{familyId}?v={productId}
+ * @param similar 同类推荐（只在停产时给出：同一后台类目下有货的其他款，最多 4 个；搜索不可用时为空）
  */
 public record ProductPageView(
         String productId,
@@ -40,7 +41,20 @@ public record ProductPageView(
         List<Dimension> variantDimensions,
         List<VariantValue> variantAttrs,
         List<Sibling> siblings,
-        List<Offer> offers) {
+        List<Offer> offers,
+        List<SimilarItem> similar) {
+
+    /** 同类推荐卡片（与列表卡片同口径：索引价格与划线价；priceHidden 时不给价格）。 */
+    public record SimilarItem(
+            String productId,
+            String familyId,
+            String title,
+            String mainImage,
+            String brandName,
+            String url,
+            MoneyView minPrice,
+            MoneyView minStrikePrice,
+            boolean priceHidden) {}
 
     public record Media(String mediaType, String url, String altText) {}
 

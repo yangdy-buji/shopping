@@ -15,6 +15,7 @@ import com.yuanyuan.product.api.ProductBuyerApi.OfferBrief;
 import com.yuanyuan.product.api.ProductBuyerApi.ProductDetailView;
 import com.yuanyuan.product.api.ProductError;
 import com.yuanyuan.product.api.ProductStatus;
+import com.yuanyuan.search.api.SearchApi;
 import com.yuanyuan.web.buyer.product.ProductPageView.Attr;
 import com.yuanyuan.web.buyer.product.ProductPageView.Dimension;
 import com.yuanyuan.web.buyer.product.ProductPageView.Media;
@@ -25,6 +26,7 @@ import com.yuanyuan.web.buyer.product.ProductPageView.Prop65;
 import com.yuanyuan.web.buyer.product.ProductPageView.Returns;
 import com.yuanyuan.web.buyer.product.ProductPageView.Route;
 import com.yuanyuan.web.buyer.product.ProductPageView.Sibling;
+import com.yuanyuan.web.buyer.product.ProductPageView.SimilarItem;
 import com.yuanyuan.web.buyer.product.ProductPageView.VariantValue;
 import com.yuanyuan.web.buyer.product.ProductPageView.Warranty;
 import java.time.Clock;
@@ -51,14 +53,23 @@ class ProductPageAssembler {
     private final PriceQueryApi prices;
     private final StockQueryApi stocks;
     private final MerchantApi merchants;
+    private final SearchApi search;
     private final Clock clock;
 
+    static final int SIMILAR_LIMIT = 4;
+
     ProductPageAssembler(
-            ProductBuyerApi products, PriceQueryApi prices, StockQueryApi stocks, MerchantApi merchants, Clock clock) {
+            ProductBuyerApi products,
+            PriceQueryApi prices,
+            StockQueryApi stocks,
+            MerchantApi merchants,
+            SearchApi search,
+            Clock clock) {
         this.products = products;
         this.prices = prices;
         this.stocks = stocks;
         this.merchants = merchants;
+        this.search = search;
         this.clock = clock;
     }
 
@@ -119,7 +130,24 @@ class ProductPageAssembler {
                                 s.status().name(),
                                 s.onSale()))
                         .toList(),
-                offers);
+                offers,
+                d.status() == ProductStatus.RETIRED ? similar(d.categoryId(), d.familyId()) : List.of());
+    }
+
+    /** 停产页同类推荐：同一后台类目下有货的其他款（商品领域页“URL 与 SEO”）。 */
+    private List<SimilarItem> similar(long categoryId, long familyId) {
+        return search.similarItems(categoryId, familyId, SIMILAR_LIMIT).stream()
+                .map(i -> new SimilarItem(
+                        String.valueOf(i.productId()),
+                        String.valueOf(i.familyId()),
+                        i.title(),
+                        i.mainImage(),
+                        i.brandName(),
+                        "/p/" + i.slug() + "-" + i.familyId() + "?v=" + i.productId(),
+                        i.priceHidden() ? null : MoneyView.of(i.minPrice()),
+                        i.priceHidden() ? null : MoneyView.of(i.minStrikePrice()),
+                        i.priceHidden()))
+                .toList();
     }
 
     /** RETIRED → DISCONTINUED；任一 offer 可购买 → IN_STOCK；否则（含全部下架）OUT_OF_STOCK。 */

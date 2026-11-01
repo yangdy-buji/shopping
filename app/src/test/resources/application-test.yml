@@ -15,3 +15,9 @@ shop:
       access-key: test-access-key
       secret-key: test-secret-key
       auto-create-bucket: false
+  search:
+    # 默认指向不可达地址，绝不连到本机共享的 dev OpenSearch；需要搜索的测试用 OpenSearchTestContainer 覆盖
+    opensearch:
+      url: http://127.0.0.1:1
+    index:
+      replicas: 0

@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { adminContext, BACKEND, call, priceChange, seedProduct, type SeededProduct } from "./support/admin";
 
 /**
- * 商品详情（直接访问详情页；从搜索进入详情在切片 4 合并后补）。真实后端、不用替身：数据经管理后台接口建立，改价也走后台接口。
+ * 商品详情（直接访问详情页，以及从搜索结果进入详情）。真实后端、不用替身：数据经管理后台接口建立，改价也走后台接口。
  * 每个 worker（desktop / mobile 项目）各建一个款，互不干扰。
  */
 test.describe("商品详情", () => {
@@ -76,6 +76,26 @@ test.describe("商品详情", () => {
     expect(new URL(foreignV.headers()["location"], "http://base.invalid").pathname).toBe(p.canonicalPath);
     expect((await request.get("/p/nothing-here-1", { maxRedirects: 0 })).status()).toBe(404);
     expect((await request.get("/p/no-id", { maxRedirects: 0 })).status()).toBe(404);
+  });
+
+  test("从搜索进入详情：搜索结果卡片链接到款页的本变体", async ({ page, request }) => {
+    // 后端没有接 OpenSearch 时（如只起 MySQL / Redis 的本地 E2E 环境）搜索返回 503，此用例跳过
+    const probe = await request.get(`/api/buyer/v1/catalog/search?q=${encodeURIComponent(p.title)}`);
+    test.skip(probe.status() === 503, "搜索不可用：后端未连接 OpenSearch");
+    // 上架后由事件驱动写索引，稍等片刻再出现在结果里
+    await expect
+      .poll(
+        async () => {
+          await page.goto(`/search?q=${encodeURIComponent(p.title)}`);
+          return page.getByRole("link", { name: new RegExp(p.title) }).count();
+        },
+        { timeout: 30_000, intervals: [1_000] },
+      )
+      .toBeGreaterThan(0);
+    await page.getByRole("link", { name: new RegExp(p.title) }).first().click();
+    await expect(page).toHaveURL(new RegExp(`${p.canonicalPath}\\?v=${p.blackId}$`));
+    await expect(page.getByRole("heading", { level: 1, name: p.title })).toBeVisible();
+    await expect(page.getByTestId("unit-price")).toHaveText("Price: $199.00");
   });
 
   test("运营改价后刷新即见新价", async ({ page }) => {

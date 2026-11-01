@@ -8,6 +8,10 @@ export type RoleItem = S["RoleItem"];
 export type AuditItem = S["AuditItem"];
 export type PermissionDefinition = S["Definition"];
 export type CreatedAccount = S["CreatedAccountResponse"];
+export type FloorItem = S["FloorItem"];
+export type FloorType = NonNullable<FloorItem["type"]>;
+export type SaveFloorRequest = S["SaveFloorRequest"];
+export type HomePreview = S["PreviewResponse"];
 export type StockItem = S["StockItem"];
 export type WarehouseItem = S["WarehouseItem"];
 export type AdjustmentRecord = S["AdjustmentRecord"];
@@ -47,6 +51,17 @@ export const adminApi = {
   permissions: () => request<PermissionDefinition[]>("/api/admin/v1/system/permissions"),
   auditLogs: (page: number, size: number, action?: string) =>
     request<S["PageResultAuditItem"]>(`/api/admin/v1/system/audit-logs?page=${page}&size=${size}${action ? `&action=${encodeURIComponent(action)}` : ""}`),
+  floors: (page = "HOME") => request<FloorItem[]>(`/api/admin/v1/cms/home/floors?page=${page}`),
+  createFloor: (body: SaveFloorRequest) => request<FloorItem>("/api/admin/v1/cms/home/floors", { method: "POST", body }),
+  updateFloor: (id: string, body: SaveFloorRequest) => request<FloorItem>(`/api/admin/v1/cms/home/floors/${id}`, { method: "PUT", body }),
+  publishFloor: (id: string, version: number) =>
+    request<void>(`/api/admin/v1/cms/home/floors/${id}/publish`, { method: "POST", body: { version } }),
+  offlineFloor: (id: string, version: number) =>
+    request<void>(`/api/admin/v1/cms/home/floors/${id}/offline`, { method: "POST", body: { version } }),
+  reorderFloors: (page: string, floorIds: string[]) =>
+    request<void>("/api/admin/v1/cms/home/floors/order", { method: "PUT", body: { page, floorIds } }),
+  previewHome: (page = "HOME", at?: string) =>
+    request<HomePreview>(`/api/admin/v1/cms/home/preview?page=${page}${at ? `&at=${encodeURIComponent(at)}` : ""}`),
   warehouses: () => request<WarehouseItem[]>("/api/admin/v1/inventory/warehouses"),
   stocks: (p: { page: number; size: number; warehouseId?: string; keyword?: string; lowStockOnly?: boolean }) =>
     request<S["PageResultStockItem"]>(`/api/admin/v1/inventory/stocks?${qs(p)}`),

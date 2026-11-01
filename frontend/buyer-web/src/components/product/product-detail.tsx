@@ -1,6 +1,7 @@
 import { BuyBox } from "./buy-box";
 import { PriceBlock } from "./price-block";
 import { ProductGallery, type GalleryImage } from "./product-gallery";
+import { SimilarItems } from "./similar-items";
 import { VariantSelector } from "./variant-selector";
 import { primaryOffer, productJsonLd, serializeJsonLd, siteUrl, variantGroups, type ProductPage } from "@/lib/product";
 
@@ -120,6 +121,7 @@ export function ProductDetail({ page }: { page: ProductPage }) {
           />
         </section>
       )}
+      {page.status === "RETIRED" && <SimilarItems items={page.similar ?? []} />}
     </article>
   );
 }
