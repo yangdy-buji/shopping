@@ -93,6 +93,14 @@ for _ in $(seq 1 30); do
     && curl -fs "http://localhost:${ADMIN_PORT}/" >/dev/null \
     && curl -fs "http://localhost:${BUYER_PORT}/.well-known/agent-skills.json" >/dev/null; then
     echo "部署完成：${DEPLOY_ENV} ${TAG}  买家站 http://localhost:${BUYER_PORT}  管理后台 http://localhost:${ADMIN_PORT}"
+    # 清理旧镜像：每个仓库保留最近 3 个标签与正在使用的镜像（每次部署都会构建新标签，曾把 Docker 虚拟机磁盘占满，
+    # OpenSearch 因磁盘水位拒绝写入）。dev 与 staging 共用镜像仓库，正在使用的不会被删除
+    in_use=$(docker ps -a --format '{{.Image}}' | sort -u)
+    for repo in shop-app shop-buyer-web shop-admin-web; do
+      docker images "$repo" --format '{{.Repository}}:{{.Tag}} {{.CreatedAt}}' | sort -k2 -r | awk 'NR>3{print $1}' \
+        | while read -r img; do echo "$in_use" | grep -qx "$img" || docker rmi "$img" >/dev/null 2>&1 || true; done
+    done
+    docker image prune -f >/dev/null 2>&1 || true
     exit 0
   fi
   sleep 5

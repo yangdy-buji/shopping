@@ -298,12 +298,13 @@
         "tags": [
           "open-listing"
         ],
-        "summary": "搜索可发品的叶子类目（公开）",
+        "summary": "搜索可发品的叶子类目（公开；按相关度排序：叶子名相同（忽略单复数）> 叶子名含该词 > 叶子名包含 > 路径包含）",
         "operationId": "categories",
         "parameters": [
           {
             "name": "query",
             "in": "query",
+            "description": "类目名称关键词，如 keyboard、fan",
             "required": false,
             "schema": {
               "type": "string"
@@ -312,6 +313,7 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "返回条数，默认 10，最大 50（超过按 50）",
             "required": false,
             "schema": {
               "type": "integer",
@@ -564,7 +566,14 @@
             "type": "string"
           },
           "frontmatterJsonSchema": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "已弃用：与 frontmatterSchema 相同的 JSON Schema，序列化为字符串"
+          },
+          "frontmatterSchema": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "头部 JSON Schema（draft 2020-12）对象"
           },
           "fields": {
             "type": "array",

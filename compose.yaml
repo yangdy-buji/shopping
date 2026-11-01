@@ -21,6 +21,8 @@ x-backend: &backend
     # 搜索索引（search 模块）；单节点无副本。OpenSearch 不可用不阻止后端启动，健康指示器 opensearch 如实反映
     OPENSEARCH_URL: http://opensearch:9200
     OPENSEARCH_REPLICAS: "0"
+    # 技能包随包附带模板与示例的类目（逗号分隔的类目 id，按环境数据配置；为空时包内不带模板，Agent 运行时取 spec）
+    SHOP_LISTING_SKILL_TEMPLATECATEGORYIDS: ${LISTING_TEMPLATE_CATEGORY_IDS:-}
     # 密钥与初始管理员密码：由 scripts/deploy-dev-local.sh 首次部署时生成，存在仓库外 ~/.config/yuanyuan/{env}.secrets
     SHOP_DATA_KEY: ${SHOP_DATA_KEY:-}
     SHOP_HMAC_KEY: ${SHOP_HMAC_KEY:-}
@@ -60,6 +62,8 @@ x-backend: &backend
 
 services:
   mysql:
+    # 依赖服务随 Docker 守护进程重启自动恢复（Colima 重启后不必手动 docker start）
+    restart: unless-stopped
     image: mysql:8.4.13
     environment:
       MYSQL_DATABASE: shop
@@ -77,6 +81,8 @@ services:
       retries: 30
 
   redis:
+    # 依赖服务随 Docker 守护进程重启自动恢复（Colima 重启后不必手动 docker start）
+    restart: unless-stopped
     image: redis:7.4.12-alpine
     ports: ["127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"]
     healthcheck:
@@ -87,6 +93,8 @@ services:
 
   # 搜索索引（单节点）。安全插件只在本机 Docker（local / dev / staging，端口仅绑 127.0.0.1）关闭；AWS 阶段用托管 OpenSearch + TLS + 认证
   opensearch:
+    # 依赖服务随 Docker 守护进程重启自动恢复（Colima 重启后不必手动 docker start）
+    restart: unless-stopped
     image: opensearchproject/opensearch:2.19.7
     environment:
       discovery.type: single-node
@@ -111,6 +119,8 @@ services:
 
   # 本地邮件收件箱（模拟 SES，设计变更 iteration-1 #1）：验证码等邮件在 http://localhost:8025 查看
   mailpit:
+    # 依赖服务随 Docker 守护进程重启自动恢复（Colima 重启后不必手动 docker start）
+    restart: unless-stopped
     image: axllent/mailpit:v1.31.6
     ports: ["127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"]
     environment:
@@ -120,6 +130,8 @@ services:
   # 官方 minio/minio 镜像已停止分发，使用 alpine/minio（同一源码构建的最后一个社区版本）；bucket 由后端启动时创建
   # （S3_AUTO_CREATE_BUCKET），因此不需要 mc 初始化容器。端口避开 staging 的 9000 / 9001。
   minio:
+    # 依赖服务随 Docker 守护进程重启自动恢复（Colima 重启后不必手动 docker start）
+    restart: unless-stopped
     image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
     # 镜像以非 root 用户 minio 运行，/data 不可写：数据放在其主目录（命名卷挂到 /home/minio，首次创建时继承属主）
     command: ["server", "/home/minio/data", "--console-address", ":9001"]
@@ -141,6 +153,7 @@ services:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: migrate
       OTEL_SDK_DISABLED: "true"
+    mem_limit: ${MIGRATE_MEM_LIMIT:-768m}
     depends_on:
       mysql:
         condition: service_healthy
@@ -152,6 +165,9 @@ services:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: web
       OTEL_SERVICE_NAME: shop-web
+    # 镜像以 -XX:MaxRAMPercentage=75 启动：不设容器上限时 JVM 按整台虚拟机内存定堆，dev 与 staging 四个 JVM 会挤爆
+    # 8GB 的 Colima（staging 部署时 dev 的 web 曾被系统杀掉重启）。设上限后堆 ≈ 上限 × 75%
+    mem_limit: ${WEB_MEM_LIMIT:-1152m}
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:8081/actuator/health/readiness || exit 1"]
       interval: 10s
@@ -165,6 +181,7 @@ services:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: worker
       OTEL_SERVICE_NAME: shop-worker
+    mem_limit: ${WORKER_MEM_LIMIT:-1024m}
 
   buyer-web:
     image: ${BUYER_WEB_IMAGE:-shop-buyer-web:local}
