@@ -29,7 +29,7 @@
 
 ## 测试
 - 单测：`OidcClientTest`、`CspReportControllerTest`、`ProductPageAssemblerTest`（价格、划线、限时价、隐藏价格、可售口径、410、no-cache）
-- 集成：app 的 `ProductChainIntegrationTest#buyerDetailReflectsPriceStockAndStatusImmediately`（真实 HTTP，不用替身）
+- 集成：app 的 `ProductChainIntegrationTest#buyerDetailReflectsPriceStockAndStatusImmediately`（真实 HTTP，不用替身）；交易接口见 app 的 `TradeFlowIntegrationTest`（游客购物车与合并、结算组件树、提交与幂等、订单只能看自己的）
 
 ## 归属的表
 登记在 `db/table-owners.yml`（module: web-buyer）。
