@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
@@ -534,8 +535,10 @@ class PriceAdminController {
             Map<String, Object> detail,
             String reason,
             HttpServletRequest http) {
+        // 改价单按 requestId 幂等：重放同一请求只记一条审计（审计幂等键 = 动作 + requestId 的哈希，适配 64 字符列）
+        String key = "PRICE_REQUEST".equals(targetType) ? Hashes.sha256Hex(action + ":" + targetId) : null;
         audit.record(new AuditApi.AuditRecordCommand(
-                null, "ADMIN", op, SELLER, action, targetType, targetId, detail, reason, http.getRemoteAddr()));
+                key, "ADMIN", op, SELLER, action, targetType, targetId, detail, reason, http.getRemoteAddr()));
     }
 
     private static Map<String, Object> detail(Object... kv) {

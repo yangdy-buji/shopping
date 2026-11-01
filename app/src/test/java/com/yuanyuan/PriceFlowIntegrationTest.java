@@ -3,8 +3,6 @@ package com.yuanyuan;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.yuanyuan.PendingSliceStubsPrice.PricedOfferStub;
-import com.yuanyuan.PendingSliceStubsPrice.StockStub;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
@@ -12,6 +10,7 @@ import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.testing.MutableClock;
 import com.yuanyuan.events.product.PriceApprovalRequested;
 import com.yuanyuan.events.product.PriceChanged;
+import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.product.api.ChangeRequestStatus;
 import com.yuanyuan.product.api.ChangeSource;
 import com.yuanyuan.product.api.PriceAdminApi;
@@ -20,7 +19,9 @@ import com.yuanyuan.product.api.PriceSellerApi;
 import com.yuanyuan.product.api.PriceType;
 import com.yuanyuan.product.application.price.PriceScheduleService;
 import com.yuanyuan.product.application.price.PriceSnapshotService;
+import com.yuanyuan.product.application.price.PricedOfferLookup;
 import com.yuanyuan.product.application.price.PricedOfferLookup.PricedOffer;
+import java.math.BigDecimal;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.URI;
@@ -31,8 +32,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,6 +97,60 @@ class PriceFlowIntegrationTest {
         EventCapture eventCapture() {
             return new EventCapture();
         }
+
+        /** 可控的 offer 摘要：优先于 offer 子域的真实实现（本测试自带，不依赖 PendingSliceStubsPrice）。 */
+        @Bean
+        @Primary
+        TestOffers testOffers() {
+            return new TestOffers();
+        }
+
+        /** 可控的有货状态：优先于库存模块的真实实现。 */
+        @Bean
+        @Primary
+        TestStock testStock() {
+            return new TestStock();
+        }
+    }
+
+    static class TestOffers implements PricedOfferLookup {
+        private final Map<Long, PricedOffer> offers = new ConcurrentHashMap<>();
+
+        void put(PricedOffer offer) {
+            offers.put(offer.offerId(), offer);
+        }
+
+        @Override
+        public Map<Long, PricedOffer> find(Collection<Long> offerIds) {
+            Map<Long, PricedOffer> out = new LinkedHashMap<>();
+            offerIds.stream().filter(offers::containsKey).forEach(id -> out.put(id, offers.get(id)));
+            return out;
+        }
+
+        @Override
+        public Map<Long, PricedOffer> findByProducts(Collection<Long> productIds) {
+            Map<Long, PricedOffer> out = new LinkedHashMap<>();
+            offers.values().stream()
+                    .filter(o -> o.productId() != null && productIds.contains(o.productId()))
+                    .forEach(o -> out.put(o.offerId(), o));
+            return out;
+        }
+    }
+
+    static class TestStock implements StockQueryApi {
+        private final Map<Long, Boolean> inStock = new ConcurrentHashMap<>();
+
+        void put(long offerId, boolean available) {
+            inStock.put(offerId, available);
+        }
+
+        @Override
+        public List<OfferStockView> batchGetStock(List<Long> offerIds) {
+            return offerIds.stream()
+                    .filter(inStock::containsKey)
+                    .map(id -> new OfferStockView(id, 0, BigDecimal.ONE, BigDecimal.ZERO, inStock.get(id), List.of()))
+                    .toList();
+        }
     }
 
     /** 同步记录发布的价格事件（业务事务内发布）。 */
@@ -127,10 +186,10 @@ class PriceFlowIntegrationTest {
     EventCapture events;
 
     @Autowired
-    PricedOfferStub offers;
+    TestOffers offers;
 
     @Autowired
-    StockStub stock;
+    TestStock stock;
 
     @Autowired
     PriceQueryApi query;
@@ -421,10 +480,11 @@ class PriceFlowIntegrationTest {
         assertThat(logs.get("total").asLong()).isEqualTo(5);
         assertThat(logs.get("items").get(0).get("priceType").asString()).isEqualTo("MSRP");
         assertThat(logs.get("items").get(0).get("priceVersion").asString()).isEqualTo("5");
+        // 重放同一 requestId 不重复记审计；失败的改价随事务回滚不记
         assertThat(body(adminUi.get("/api/admin/v1/system/audit-logs?action=product:price:change"))
                         .get("total")
                         .asLong())
-                .isGreaterThanOrEqualTo(4);
+                .isEqualTo(4);
         assertThat(body(adminUi.get("/api/admin/v1/system/audit-logs?action=product:price:approve"))
                         .get("total")
                         .asLong())
