@@ -1,4 +1,7 @@
 # SAST（CodeQL），高危问题阻断发布（非功能与安全基线 §10）
+# 私有仓库未开通 GitHub Code Security 时无法上传结果到 Code scanning：此时把 SARIF 存为工作流制品，
+# 并由本工作流自己判定——security-severity ≥ 7.0（高危、严重）的结果使作业失败。
+# 开通后把仓库变量 CODE_SCANNING_ENABLED 设为 true，即改为上传到 Code scanning。
 name: codeql
 
 on:
@@ -39,3 +42,29 @@ jobs:
       - if: matrix.build-mode == 'manual'
         run: ./mvnw -B -q -DskipTests compile
       - uses: github/codeql-action/analyze@4bfa242aa49c5f7c6770b98670d354a7dfac05f8 # v3
+        with:
+          upload: ${{ vars.CODE_SCANNING_ENABLED == 'true' && 'always' || 'never' }}
+          output: sarif-results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: codeql-${{ matrix.language }}
+          path: sarif-results
+          if-no-files-found: ignore
+      - name: 高危结果阻断
+        run: |
+          python3 - <<'PY'
+          import glob, json, sys
+          high = []
+          for f in glob.glob('sarif-results/*.sarif'):
+              run = json.load(open(f))['runs'][0]
+              comps = [run['tool']['driver']] + run['tool'].get('extensions', [])
+              rules = {r['id']: r for c in comps for r in c.get('rules', [])}
+              for res in run.get('results', []):
+                  sev = float(rules.get(res.get('ruleId'), {}).get('properties', {}).get('security-severity', 0) or 0)
+                  if sev >= 7.0:
+                      loc = res['locations'][0]['physicalLocation']
+                      high.append(f"{res['ruleId']} ({sev}) {loc['artifactLocation']['uri']}:{loc.get('region', {}).get('startLine', '?')}")
+          print('\n'.join(high) or 'no high-severity findings')
+          sys.exit(1 if high else 0)
+          PY
