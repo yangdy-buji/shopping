@@ -1,0 +1,61 @@
+package com.yuanyuan.trade.infrastructure;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+@TableName("trade_order")
+public class TradeOrderRow {
+    @TableId(type = IdType.INPUT)
+    public Long id;
+
+    public String orderNo;
+    public String parentOrderNo;
+    public Long userId;
+    public Long sellerId;
+    public Long shopId;
+    public String orderType;
+    public String fulfillmentType;
+    public String billingMode;
+    public String splitKey;
+    public Long warehouseId;
+    public String deliveryBy;
+    public String shipMode;
+    public String shippingMethod;
+    public String status;
+    public String flowCode;
+    public String orderFlowType;
+    public Integer flowVersion;
+    public String stage;
+    public LocalDateTime stageEnteredAt;
+    public String currency;
+    public BigDecimal itemAmount;
+    public BigDecimal discountAmount;
+    public BigDecimal freightAmount;
+    public BigDecimal shippingDiscountAmount;
+    public BigDecimal taxAmount;
+    public BigDecimal regulatoryFeeAmount;
+    public BigDecimal payAmount;
+    public BigDecimal refundedAmount;
+    public Boolean taxEstimated;
+    public String payNo;
+    public String receiverSnapshot;
+    public Integer addressVersion;
+    public String buyerRemark;
+    public String aftersaleStatus;
+    public LocalDate promisedDeliveryFrom;
+    public LocalDate promisedDeliveryTo;
+    public String returnPolicyVersion;
+    public LocalDateTime paidAt;
+    public LocalDateTime shippedAt;
+    public LocalDateTime closedAt;
+    public String closeReason;
+    public String refundStatus;
+    public String extAttrs;
+    public LocalDateTime createdAt;
+    public LocalDateTime updatedAt;
+    public Integer version;
+}

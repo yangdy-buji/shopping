@@ -1,0 +1,50 @@
+package com.yuanyuan.trade.infrastructure;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+@TableName("order_item")
+public class OrderItemRow {
+    @TableId(type = IdType.INPUT)
+    public Long itemId;
+
+    public String orderNo;
+    public Long sellerId;
+    public Long productId;
+    public Long offerId;
+    public String itemType;
+    public Long parentItemId;
+    public String serviceMode;
+    public Long giftPromotionId;
+    public String giftLineKey;
+    public Long planId;
+    public String lineKey;
+    public Long cartItemId;
+    public String title;
+    public String image;
+    public String saleAttrs;
+    public String productSnapshot;
+    public String offerSnapshot;
+    public String taxCode;
+    public BigDecimal unitPrice;
+    public BigDecimal regularPrice;
+    public String priceSource;
+    public Long priceVersion;
+    public BigDecimal quantity;
+    public BigDecimal itemAmount;
+    public BigDecimal discountAmount;
+    public BigDecimal taxAmount;
+    public BigDecimal payAmount;
+    public BigDecimal refundedAmount;
+    public BigDecimal refundedQuantity;
+    public String currency;
+    public String afterSalePolicy;
+    public String aftersaleStatus;
+    public String extAttrs;
+    public LocalDateTime createdAt;
+    public LocalDateTime updatedAt;
+    public Integer version;
+}

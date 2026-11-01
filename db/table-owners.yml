@@ -35,6 +35,8 @@ notification:
   - notification_template
   - notification_send_log
   - suppression_list
+  - event_template_mapping
+  - notification_order_digest
 inventory:
   - warehouse
   - warehouse_service_area
@@ -82,3 +84,17 @@ product:
   - listing_submission_offer
 search:
   - home_config
+trade:
+  - cart_item
+  - cart_meta
+  - parent_order
+  - trade_order
+  - order_item
+  - order_amount_detail
+  - order_refund_detail
+  - order_log
+  - submit_saga
+  - purchase_limit
+  - purchase_record
+  - buyer_trade_stats
+  - checkout_field_whitelist

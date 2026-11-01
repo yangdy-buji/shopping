@@ -112,6 +112,14 @@ public class CommonConfiguration {
         return SecurityKeys.fromBase64(dataKey, hmacKey);
     }
 
+    /** 应付令牌与风控票据签名（交易签发、支付验签），懒加载。 */
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    com.yuanyuan.common.crypto.PayTokenSigner payTokenSigner(SecurityKeys keys) {
+        return new com.yuanyuan.common.crypto.PayTokenSigner(keys.hmacKey());
+    }
+
     @Bean
     @Lazy
     @ConditionalOnMissingBean
