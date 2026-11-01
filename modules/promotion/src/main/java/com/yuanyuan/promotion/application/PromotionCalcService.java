@@ -1,0 +1,525 @@
+package com.yuanyuan.promotion.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.events.promotion.CouponReturned;
+import com.yuanyuan.promotion.api.CouponPurpose;
+import com.yuanyuan.promotion.api.CouponSource;
+import com.yuanyuan.promotion.api.PromoKind;
+import com.yuanyuan.promotion.api.PromotionCalcApi;
+import com.yuanyuan.promotion.api.PromotionError;
+import com.yuanyuan.promotion.api.QuoteMode;
+import com.yuanyuan.promotion.api.ScopeRule;
+import com.yuanyuan.promotion.domain.CouponCandidate;
+import com.yuanyuan.promotion.domain.PromoCodeValidator;
+import com.yuanyuan.promotion.domain.PromotionRule;
+import com.yuanyuan.promotion.domain.QuoteEngine;
+import com.yuanyuan.promotion.infrastructure.CouponMapper;
+import com.yuanyuan.promotion.infrastructure.CouponRow;
+import com.yuanyuan.promotion.infrastructure.CouponTemplateRow;
+import com.yuanyuan.promotion.infrastructure.IdentityCounterMapper;
+import com.yuanyuan.promotion.infrastructure.PromoCodeMapper;
+import com.yuanyuan.promotion.infrastructure.PromotionOrderLockMapper;
+import com.yuanyuan.promotion.infrastructure.PromotionOrderLockRow;
+import com.yuanyuan.promotion.infrastructure.PromotionRefundMapper;
+import com.yuanyuan.promotion.infrastructure.PromotionUsageMapper;
+import com.yuanyuan.promotion.infrastructure.PromotionUsageRow;
+import com.yuanyuan.common.id.IdGenerator;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Currency;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 营销计算与占用（设计“与交易的协作”“退款规则”；迭代 3 切片 2 替换迭代 2 空实现）：
+ * <ul>
+ *   <li>quote：装载生效活动、买家券（DISPLAY 加可领未领的模板）与优惠码候选，交 {@link QuoteEngine} 纯计算</li>
+ *   <li>lock：父单级头 promotion_order_lock 负责幂等、墓碑与 getUsage（迭代 2 #56）；首次锁定按命中项写 promotion_usage，
+ *       并条件更新预算、券状态、优惠码兑换次数与新客名额，任一失败抛 PROMO_LOCK_FAILED（随交易事务整体回滚）</li>
+ *   <li>markUsed / release：占用 LOCKED → USED / RELEASED，券、预算、优惠码、新客名额同事务迁移</li>
+ *   <li>onRefund：按售后单号幂等，累加已退分摊；整父单 GOODS 行退完时按模板返还券并发 CouponReturned</li>
+ * </ul>
+ * 买赠不在迭代 3：dropGift 空操作、checkGiftReturn 恒为无需退赠品（变更 iteration-3 #60）。
+ */
+@Service
+public class PromotionCalcService implements PromotionCalcApi {
+
+    static final Duration TOMBSTONE_TTL = Duration.ofDays(7);
+    static final String REF_PROMOTION = QuoteEngine.REF_PROMOTION;
+
+    private final PromotionCatalog catalog;
+    private final PromoCodeValidator promoCodes;
+    private final NewBuyers newBuyers;
+    private final BudgetLedger budgets;
+    private final CouponIssuer issuer;
+    private final PromotionOrderLockMapper locks;
+    private final PromotionUsageMapper usages;
+    private final CouponMapper coupons;
+    private final PromoCodeMapper codes;
+    private final IdentityCounterMapper identities;
+    private final PromotionRefundMapper refunds;
+    private final IdGenerator ids;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    PromotionCalcService(
+            PromotionCatalog catalog,
+            PromoCodeValidator promoCodes,
+            NewBuyers newBuyers,
+            BudgetLedger budgets,
+            CouponIssuer issuer,
+            PromotionOrderLockMapper locks,
+            PromotionUsageMapper usages,
+            CouponMapper coupons,
+            PromoCodeMapper codes,
+            IdentityCounterMapper identities,
+            PromotionRefundMapper refunds,
+            IdGenerator ids,
+            ApplicationEventPublisher events,
+            Clock clock) {
+        this.catalog = catalog;
+        this.promoCodes = promoCodes;
+        this.newBuyers = newBuyers;
+        this.budgets = budgets;
+        this.issuer = issuer;
+        this.locks = locks;
+        this.usages = usages;
+        this.coupons = coupons;
+        this.codes = codes;
+        this.identities = identities;
+        this.refunds = refunds;
+        this.ids = ids;
+        this.events = events;
+        this.clock = clock;
+    }
+
+    /** 一次计算及其输入（lock 需要候选与活动来写占用）。 */
+    record Computation(QuoteResult result, List<PromotionRule> promotions, List<CouponCandidate> coupons) {}
+
+    @Override
+    public QuoteResult quote(QuoteRequest request) {
+        return compute(request, null).result();
+    }
+
+    Computation compute(QuoteRequest req, String ownOrderNo) {
+        Instant now = req.at() == null ? clock.instant() : req.at();
+        Currency currency = Currency.getInstance(req.currency() == null ? "USD" : req.currency());
+        List<QuoteLine> lines = req.lines() == null ? List.of() : req.lines();
+        List<PromotionRule> promotions = catalog.active(now, PromotionCatalog.sellers(lines));
+        List<CouponCandidate> candidates = new ArrayList<>();
+        boolean isNew = false;
+        boolean newChecked = false;
+        List<CouponCandidate> held = catalog.buyerCoupons(req.buyerId(), now);
+        Map<Long, CouponTemplateRow> heldTemplates = catalog.templatesById(
+                held.stream().map(CouponCandidate::templateId).collect(java.util.stream.Collectors.toSet()));
+        for (CouponCandidate c : held) {
+            CouponTemplateRow t = heldTemplates.get(c.templateId());
+            if (t != null && NewBuyers.newBuyerOnly(PromoSupport.audience(t)) && c.lockedOrderNo() == null) {
+                if (!newChecked) {
+                    isNew = newBuyers.isNew(req.buyerId());
+                    newChecked = true;
+                }
+                if (!isNew) {
+                    continue;
+                }
+            }
+            candidates.add(c);
+        }
+        if (req.mode() == QuoteMode.DISPLAY) {
+            List<CouponTemplateRow> claimable = catalog.claimableTemplates(now);
+            Map<Long, Long> heldCount = catalog.heldByTemplate(
+                    req.buyerId(), claimable.stream().map(t -> t.id).toList());
+            for (CouponTemplateRow t : claimable) {
+                boolean newOnly = NewBuyers.newBuyerOnly(PromoSupport.audience(t));
+                if (heldCount.getOrDefault(t.id, 0L) == 0 && (!newOnly || newBuyers.isNew(req.buyerId()))) {
+                    candidates.add(PromoSupport.templateCandidate(t, null, null, now));
+                }
+            }
+        }
+        PromoCodeOutcome outcome = null;
+        CouponCandidate codeCandidate = null;
+        if (req.promoCode() != null && !req.promoCode().isBlank()) {
+            String clientKey = req.client() == null
+                    ? null
+                    : Objects.toString(req.client().deviceId(), "") + "|" + Objects.toString(req.client().ip(), "");
+            PromoCodeValidator.CodeCheck check = promoCodes.validate(req.promoCode(), req.buyerId(), clientKey, now);
+            outcome = check.outcome();
+            codeCandidate = check.candidate();
+            if (codeCandidate != null) {
+                candidates.add(codeCandidate);
+            }
+        }
+        List<ScopeRule> scopes = new ArrayList<>();
+        promotions.forEach(p -> scopes.add(p.scope()));
+        candidates.forEach(c -> scopes.add(c.scope()));
+        QuoteEngine.Input in = new QuoteEngine.Input(
+                req.mode(),
+                now,
+                ownOrderNo,
+                currency,
+                lines,
+                req.freights(),
+                catalog.facts(lines, scopes),
+                promotions,
+                candidates,
+                codeCandidate,
+                req.selection(),
+                outcome,
+                UUID.randomUUID().toString());
+        return new Computation(QuoteEngine.quote(in), promotions, candidates);
+    }
+
+    // ---------------------------------------------------------------- 锁定
+
+    @Override
+    @Transactional
+    public QuoteResult lock(LockCommand command) {
+        String no = command.parentOrderNo();
+        QuoteRequest req = command.request();
+        LocalDateTime now = PromoSupport.ldt(clock.instant());
+        PromotionOrderLockRow existing = locks.find(no);
+        if (existing != null && !"RELEASED".equals(existing.status)) {
+            return compute(req, no).result();
+        }
+        if (existing != null && tombstoneActive(existing, now)) {
+            throw new BizException(PromotionError.PROMO_ORDER_ABORTED);
+        }
+        Computation c = compute(req, no);
+        QuoteResult result = c.result();
+        if (command.expectedDiscount() != null && command.expectedDiscount().compareTo(result.totalDiscount()) != 0) {
+            throw new BizException(PromotionError.PROMO_QUOTE_CHANGED);
+        }
+        Long buyerId = req.buyerId();
+        String currency = result.totalDiscount().currency().getCurrencyCode();
+        if (existing == null) {
+            if (locks.insertLocked(no, buyerId, result.totalDiscount().amount(), currency, now) == 0) {
+                // 并发的同父单 lock：以先到者为准
+                return result;
+            }
+        } else {
+            if (locks.relock(no, existing.version, buyerId, result.totalDiscount().amount(), now) == 0) {
+                throw new BizException(PromotionError.PROMO_ORDER_ABORTED);
+            }
+            usages.deleteReleased(no);
+        }
+        for (AppliedPromo a : result.applied()) {
+            occupy(no, buyerId, req, a, result, c, now);
+        }
+        return result;
+    }
+
+    private void occupy(
+            String no, Long buyerId, QuoteRequest req, AppliedPromo a, QuoteResult r, Computation c, LocalDateTime now) {
+        PromotionUsageRow u = new PromotionUsageRow();
+        u.id = ids.nextId();
+        u.parentOrderNo = no;
+        u.buyerId = buyerId == null ? 0L : buyerId;
+        u.promoKind = a.kind().name();
+        u.amount = a.amount().amount();
+        u.refundedAmount = BigDecimal.ZERO;
+        u.currency = a.amount().currency().getCurrencyCode();
+        u.bearer = a.bearer().name();
+        u.allocations = PromoSupport.write(allocations(r, a));
+        u.status = "LOCKED";
+        u.version = 0;
+        u.createdAt = now;
+        u.updatedAt = now;
+        if (REF_PROMOTION.equals(a.refType())) {
+            PromotionRule p = c.promotions().stream()
+                    .filter(x -> x.id() == a.refId())
+                    .findFirst()
+                    .orElseThrow();
+            if (!budgets.consume(BudgetLedger.PROMOTION, p.id(), u.amount)) {
+                throw lockFailed();
+            }
+            u.sellerId = p.sellerId();
+            u.refType = REF_PROMOTION;
+            u.refId = p.id();
+        } else {
+            CouponCandidate cc = c.coupons().stream()
+                    .filter(x -> x.refType().equals(a.refType()) && x.refId() == a.refId())
+                    .findFirst()
+                    .orElseThrow();
+            if (buyerId == null) {
+                throw lockFailed();
+            }
+            long couponId;
+            if (CouponCandidate.REF_PROMO_CODE.equals(a.refType())) {
+                long codeId = cc.codeId();
+                if (codes.redeem(codeId, now) == 0 || !budgets.consume(BudgetLedger.CODE, codeId, u.amount)) {
+                    throw lockFailed();
+                }
+                CouponTemplateRow t = catalog.templatesById(List.of(cc.templateId())).get(cc.templateId());
+                CouponRow coupon = issuer.issue(new CouponIssuer.Spec(
+                        t, buyerId, CouponSource.CODE, codeId, null, null, null, null, no,
+                        req.client() == null ? null : req.client().deviceId(), true, false));
+                couponId = coupon.id;
+                u.codeId = codeId;
+            } else if (CouponCandidate.REF_COUPON.equals(a.refType())) {
+                couponId = cc.couponId();
+                if (coupons.lock(couponId, buyerId, no, now) == 0) {
+                    throw lockFailed();
+                }
+            } else {
+                throw lockFailed();
+            }
+            if (cc.purpose() != CouponPurpose.COMPENSATION
+                    && !budgets.consume(BudgetLedger.TEMPLATE, cc.templateId(), u.amount)) {
+                throw lockFailed();
+            }
+            CouponTemplateRow t = catalog.templatesById(List.of(cc.templateId())).get(cc.templateId());
+            if (t != null && NewBuyers.newBuyerOnly(PromoSupport.audience(t))) {
+                occupyNewBuyerQuota(no, buyerId, req, now);
+            }
+            u.sellerId = cc.sellerId();
+            u.refType = CouponCandidate.REF_COUPON;
+            u.refId = couponId;
+            u.templateId = cc.templateId();
+            u.purpose = cc.purpose() == null ? CouponPurpose.MARKETING.name() : cc.purpose().name();
+        }
+        usages.insert(u);
+    }
+
+    /** 新客名额：账号与设备任一口径已被其他父单占用即不可用新客优惠。 */
+    private void occupyNewBuyerQuota(String no, long buyerId, QuoteRequest req, LocalDateTime now) {
+        for (String[] key : issuer.keys(buyerId, req.client() == null ? null : req.client().deviceId())) {
+            if (identities.insertQuota(key[0], key[1], no, now) == 0
+                    && !no.equals(identities.quotaOwner(key[0], key[1]))) {
+                throw lockFailed();
+            }
+        }
+    }
+
+    private static List<Map<String, Object>> allocations(QuoteResult r, AppliedPromo a) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (a.kind() == PromoKind.SHIPPING_PROMO) {
+            for (FreightAllocation f : r.freightAllocations()) {
+                if (f.refType().equals(a.refType()) && f.refId() == a.refId()) {
+                    out.add(Map.of("key", f.groupKey(), "amount", f.amount().toPlainString()));
+                }
+            }
+        } else {
+            for (LineAllocation l : r.lineAllocations()) {
+                if (l.kind() == a.kind() && l.refType().equals(a.refType()) && Objects.equals(l.refId(), a.refId())) {
+                    out.add(Map.of("key", l.lineKey(), "amount", l.amount().toPlainString()));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static BizException lockFailed() {
+        return new BizException(PromotionError.PROMO_LOCK_FAILED);
+    }
+
+    @Override
+    public void dropGift(String parentOrderNo, String giftLineKey) {
+        // 买赠不在迭代 3：没有赠品行
+    }
+
+    // ---------------------------------------------------------------- 付款复核
+
+    @Override
+    @Transactional
+    public IdentityCheckResult checkIdentityOnPay(String parentOrderNo, String identityHash) {
+        if (identityHash == null || identityHash.isBlank()) {
+            return new IdentityCheckResult(true, null, List.of());
+        }
+        String hash = Hashes.sha256Hex("PAYMENT:" + identityHash);
+        LocalDateTime now = PromoSupport.ldt(clock.instant());
+        List<PromotionUsageRow> rows = locked(parentOrderNo).stream()
+                .filter(u -> CouponCandidate.REF_COUPON.equals(u.refType) && u.templateId != null)
+                .toList();
+        if (rows.isEmpty()) {
+            return new IdentityCheckResult(true, null, List.of());
+        }
+        Map<Long, CouponTemplateRow> templates =
+                catalog.templatesById(rows.stream().map(u -> u.templateId).toList());
+        List<Long> denied = new ArrayList<>();
+        boolean needsQuota = false;
+        for (PromotionUsageRow u : rows) {
+            CouponTemplateRow t = templates.get(u.templateId);
+            if (t == null || CouponPurpose.COMPENSATION.name().equals(t.purpose)) {
+                continue;
+            }
+            int limit = t.perUserLimit == null || t.perUserLimit <= 0 ? 1 : t.perUserLimit;
+            Integer count = identities.claimCount(t.id, "PAYMENT", hash);
+            Long last = identities.lastCoupon(t.id, "PAYMENT", hash);
+            if (count != null && count >= limit && !Objects.equals(last, u.refId)) {
+                denied.add(u.refId);
+            }
+            if (NewBuyers.newBuyerOnly(PromoSupport.audience(t))) {
+                needsQuota = true;
+                String owner = identities.quotaOwner("PAYMENT", hash);
+                if (owner != null && !owner.equals(parentOrderNo)) {
+                    denied.add(u.refId);
+                }
+            }
+        }
+        if (!denied.isEmpty()) {
+            return new IdentityCheckResult(
+                    false, PromotionError.PROMO_CLAIM_LIMIT_BY_PAYMENT.code(), List.copyOf(new HashSet<>(denied)));
+        }
+        for (PromotionUsageRow u : rows) {
+            CouponTemplateRow t = templates.get(u.templateId);
+            if (t == null || CouponPurpose.COMPENSATION.name().equals(t.purpose)) {
+                continue;
+            }
+            if (!Objects.equals(identities.lastCoupon(t.id, "PAYMENT", hash), u.refId)) {
+                identities.ensureClaim(t.id, "PAYMENT", hash, now);
+                identities.incClaim(t.id, "PAYMENT", hash, Integer.MAX_VALUE, u.refId, now);
+            }
+        }
+        if (needsQuota) {
+            identities.insertQuota("PAYMENT", hash, parentOrderNo, now);
+        }
+        return new IdentityCheckResult(true, null, List.of());
+    }
+
+    // ---------------------------------------------------------------- 核销与释放
+
+    @Override
+    @Transactional
+    public void markUsed(String parentOrderNo) {
+        LocalDateTime now = PromoSupport.ldt(clock.instant());
+        locks.markUsed(parentOrderNo, now);
+        for (PromotionUsageRow u : locked(parentOrderNo)) {
+            if (usages.transit(u.id, "LOCKED", "USED", now) == 1 && CouponCandidate.REF_COUPON.equals(u.refType)) {
+                coupons.use(u.refId, parentOrderNo, u.amount, now);
+            }
+        }
+        identities.useQuota(parentOrderNo, now);
+    }
+
+    @Override
+    @Transactional
+    public void release(String parentOrderNo) {
+        LocalDateTime now = PromoSupport.ldt(clock.instant());
+        for (PromotionUsageRow u : locked(parentOrderNo)) {
+            if (usages.transit(u.id, "LOCKED", "RELEASED", now) == 0) {
+                continue;
+            }
+            if (REF_PROMOTION.equals(u.refType)) {
+                budgets.giveBack(BudgetLedger.PROMOTION, u.refId, u.amount);
+                continue;
+            }
+            if (u.codeId != null) {
+                coupons.voidLocked(u.refId, parentOrderNo, "ORDER_CLOSED", now);
+                codes.unredeem(u.codeId, now);
+                budgets.giveBack(BudgetLedger.CODE, u.codeId, u.amount);
+            } else {
+                coupons.release(u.refId, parentOrderNo, now);
+            }
+            if (!CouponPurpose.COMPENSATION.name().equals(u.purpose)) {
+                budgets.giveBack(BudgetLedger.TEMPLATE, u.templateId, u.amount);
+            }
+        }
+        identities.releaseQuota(parentOrderNo);
+        locks.release(parentOrderNo, now.plus(TOMBSTONE_TTL), now);
+    }
+
+    @Override
+    public UsageStatusView getUsage(String parentOrderNo) {
+        PromotionOrderLockRow row = locks.find(parentOrderNo);
+        if (row == null) {
+            return new UsageStatusView(parentOrderNo, "NONE", false);
+        }
+        return new UsageStatusView(parentOrderNo, row.status, tombstoneActive(row, PromoSupport.ldt(clock.instant())));
+    }
+
+    private List<PromotionUsageRow> locked(String parentOrderNo) {
+        return usages.selectList(new QueryWrapper<PromotionUsageRow>()
+                .eq("parent_order_no", parentOrderNo)
+                .eq("status", "LOCKED"));
+    }
+
+    private static boolean tombstoneActive(PromotionOrderLockRow row, LocalDateTime now) {
+        return "RELEASED".equals(row.status) && row.tombstoneUntil != null && row.tombstoneUntil.isAfter(now);
+    }
+
+    // ---------------------------------------------------------------- 退款
+
+    @Override
+    public GiftReturnRequirement checkGiftReturn(GiftReturnQuery query) {
+        return new GiftReturnRequirement(List.of());
+    }
+
+    @Override
+    @Transactional
+    public void onRefund(RefundNotice notice) {
+        LocalDateTime now = PromoSupport.ldt(clock.instant());
+        if (refunds.insertRefund(notice.aftersaleNo(), notice.parentOrderNo(), notice.wholeOrderFullyRefunded(), now)
+                == 0) {
+            return;
+        }
+        List<PromotionUsageRow> rows = usages.selectList(
+                new QueryWrapper<PromotionUsageRow>().eq("parent_order_no", notice.parentOrderNo()));
+        if (rows.isEmpty()) {
+            return;
+        }
+        Map<Long, BigDecimal> refunded = new LinkedHashMap<>();
+        if (notice.refundedAllocations() != null) {
+            for (LineAllocation a : notice.refundedAllocations()) {
+                if (a.refId() != null && a.amount() != null) {
+                    refunded.merge(a.refId(), a.amount().amount().abs(), BigDecimal::add);
+                }
+            }
+        }
+        for (PromotionUsageRow u : rows) {
+            BigDecimal amt = refunded.getOrDefault(u.refId, BigDecimal.ZERO);
+            if (u.codeId != null) {
+                amt = amt.add(refunded.getOrDefault(u.codeId, BigDecimal.ZERO));
+            }
+            if (amt.signum() > 0) {
+                usages.addRefunded(u.id, amt, now);
+            }
+        }
+        if (!notice.wholeOrderFullyRefunded()) {
+            return;
+        }
+        Map<Long, CouponTemplateRow> templates = catalog.templatesById(rows.stream()
+                .filter(u -> u.templateId != null)
+                .map(u -> u.templateId)
+                .toList());
+        for (PromotionUsageRow u : rows) {
+            if (!CouponCandidate.REF_COUPON.equals(u.refType) || !"USED".equals(u.status)) {
+                continue;
+            }
+            CouponTemplateRow t = templates.get(u.templateId);
+            if (t == null || !Boolean.TRUE.equals(t.returnOnRefund)) {
+                continue;
+            }
+            if (coupons.returnAfterRefund(u.refId, notice.parentOrderNo(), now) == 1) {
+                usages.transit(u.id, "USED", "RETURNED", now);
+                events.publishEvent(new CouponReturned(
+                        DomainEvent.newEventId(),
+                        String.valueOf(u.refId),
+                        clock.instant(),
+                        u.refId,
+                        u.buyerId,
+                        notice.parentOrderNo(),
+                        notice.aftersaleNo()));
+            }
+        }
+    }
+
+    /** 有占用的父单（OrderPaid 时才记录订单行，供退款判定）。 */
+    boolean hasUsage(String parentOrderNo) {
+        return usages.selectCount(new QueryWrapper<PromotionUsageRow>().eq("parent_order_no", parentOrderNo)) > 0;
+    }
+}
