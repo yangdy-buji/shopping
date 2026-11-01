@@ -11,11 +11,11 @@
 - `com.yuanyuan.web.open.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-- `/open/listing/v1`（`ListingOpenController`）：`GET spec?categoryId=`（公开，ETag + If-None-Match → 304，Cache-Control 10 分钟）、`GET categories?query=`（公开）、`POST validate`（listing:write）、`POST submissions`（listing:write，请求体 text/markdown 或 {"markdown"}，可带 Idempotency-Key）、`GET submissions/{no}`、`GET submissions`（listing:read 或 write）、`POST submissions/{no}/withdraw`
-- 技能包与发现（`SkillPackController`，公开）：`/skills/listing/{v1|latest|1.0.0}/…`（含 listing-skill.zip 与 .sha256）、`/.well-known/agent-skills.json`、`/llms.txt`；公网根地址 `shop.open.public-base-url`，未配置取请求根地址
+- `/open/listing/v1`（`ListingOpenController`）：`GET spec?categoryId=`（公开，ETag + If-None-Match → 304，Cache-Control 10 分钟）、`GET categories?query=&limit=`（公开，limit 默认 10 最大 50，按相关度排序）、`POST validate`（listing:write）、`POST submissions`（listing:write，请求体 text/markdown 或 {"markdown"}，可带 Idempotency-Key）、`GET submissions/{no}`、`GET submissions`（listing:read 或 write）、`POST submissions/{no}/withdraw`
+- 技能包与发现（`SkillPackController`，公开）：`/skills/listing/{v1|latest|1.1.0}/…`（只托管当前版本）（含 listing-skill.zip 与 .sha256）、`/.well-known/agent-skills.json`、`/llms.txt`；公网根地址 `shop.open.public-base-url`，未配置取请求根地址
 - 鉴权（`auth` 包）：`ApiKeyInterceptor` 拦 /open/**，默认拒绝；每个接口用 `@OpenAccess(public_ = true)` 或 `@OpenAccess(scopes = …)` 声明；`Authorization: Bearer <key>` 经 `OpenApiKeyApi.authenticate`；调用日志只记 Key 前缀
 - 限流（`OpenRateLimiter`，Redis 固定窗口，sys_config 可调）：每 Key 每分钟 120、validate 每商家每分钟 60、submit 每商家每日 500 / 同一 externalRef 每日 20（业务日 LA），超限 429 + Retry-After
-- 错误码 `OpenError`（OPEN_UNAUTHENTICATED 401、OPEN_SCOPE_MISSING 403、OPEN_RATE_LIMITED 429）；OpenAPI 分组 open 提交在 `frontend/api-client/openapi/open.json` 并做破坏性变更比对
+- 错误码 `OpenError`（OPEN_UNAUTHENTICATED 401、OPEN_SCOPE_MISSING 403、OPEN_RATE_LIMITED 429）；OpenAPI 分组 open 提交在 `frontend/api-client/openapi/open.json` 并做破坏性变更比对；公网经网关只转发 `/v3/api-docs/open`（#114）；spec 响应的 `frontmatterSchema` 为对象，`frontmatterJsonSchema` 字符串已弃用（#103）
 - 提交通过同步校验后，文档中的外部图片由商品模块转存到对象存储（失败 422 + IMAGE_FETCH_FAILED，不占用 revision），之后在同一事务内转换为 offer 草稿与产品提交（商品模块 `CatalogListingConverter`）；本模块只做鉴权、限流与协议适配
 - 未做：MCP（迭代 5）、uploadImage 预签名上传（预签名上传接口随 MCP 一起交付）
 

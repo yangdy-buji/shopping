@@ -74,11 +74,12 @@ class ListingOpenController {
         return s.notModified() ? b.build() : b.body(SpecView.of(s));
     }
 
-    @Operation(summary = "搜索可发品的叶子类目（公开）")
+    @Operation(summary = "搜索可发品的叶子类目（公开；按相关度排序：叶子名相同（忽略单复数）> 叶子名含该词 > 叶子名包含 > 路径包含）")
     @OpenAccess(public_ = true)
     @GetMapping("/categories")
     ResponseEntity<List<CategoryHitView>> categories(
-            @RequestParam(required = false) String query, @RequestParam(defaultValue = "10") int limit) {
+            @Parameter(description = "类目名称关键词，如 keyboard、fan") @RequestParam(required = false) String query,
+            @Parameter(description = "返回条数，默认 10，最大 50（超过按 50）") @RequestParam(defaultValue = "10") int limit) {
         List<CategoryHitView> hits = protocol.searchCategories(query, limit).stream()
                 .map(CategoryHitView::of)
                 .toList();

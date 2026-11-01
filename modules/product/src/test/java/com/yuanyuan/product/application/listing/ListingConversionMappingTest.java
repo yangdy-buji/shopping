@@ -24,8 +24,7 @@ import org.junit.jupiter.api.Test;
 class ListingConversionMappingTest {
 
     static String golden() throws Exception {
-        try (InputStream in =
-                ListingConversionMappingTest.class.getResourceAsStream("/listing/skill/examples/keyboard.md")) {
+        try (InputStream in = ListingConversionMappingTest.class.getResourceAsStream("/listing/golden-keyboard.md")) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
     }

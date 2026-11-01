@@ -123,19 +123,14 @@ class ListingProtocolService implements ListingProtocolApi {
         return out;
     }
 
-    /** 名称完全命中 1.0，包含 0.8，仅路径命中 0.5；同分按来源顺序递减。 */
+    /** 按相关度档位给分（{@link ListingCatalog#searchRank}）：1.0 / 0.9 / 0.8 / 0.5，同档按来源顺序递减。 */
     private static BigDecimal score(ListingCatalog.Category c, String q, int rank) {
-        double base;
-        String name = c.name().toLowerCase(Locale.ROOT);
-        if (q.isEmpty()) {
-            base = 0.5;
-        } else if (name.equals(q)) {
-            base = 1.0;
-        } else if (name.contains(q)) {
-            base = 0.8;
-        } else {
-            base = 0.5;
-        }
+        double base = switch (ListingCatalog.searchRank(c.name(), c.path(), q)) {
+            case 0 -> 1.0;
+            case 1 -> 0.9;
+            case 2 -> 0.8;
+            default -> 0.5;
+        };
         return BigDecimal.valueOf(Math.max(0.01, base - rank * 0.001)).setScale(3, RoundingMode.HALF_UP);
     }
 
@@ -148,22 +143,49 @@ class ListingProtocolService implements ListingProtocolApi {
         ListingValidator.Validated v = validator.validate(parsed, lookups(caller, parsed.doc()));
         List<Issue> issues = new ArrayList<>(v.issues());
         if (!parsed.fatal()) {
-            revisionIssue(caller.sellerId(), parsed).ifPresent(issues::add);
+            revisionIssue(caller.sellerId(), parsed, Hashes.sha256Hex(markdown)).ifPresent(issues::add);
         }
         boolean passed = issues.stream().noneMatch(i -> i.severity() == IssueSeverity.ERROR);
         return new ValidationResult(passed, SPEC_VERSION, issues);
     }
 
-    private Optional<Issue> revisionIssue(long sellerId, ListingMarkdownParser.Parsed parsed) {
+    /**
+     * dryRun 的 revision 检查与 submit 同口径：同一 revision 同内容 = 重试（submit 返回首次结果），只给 WARNING 说明；同一 revision
+     * 不同内容、或不是最新版 + 1 才是 ERROR。
+     */
+    private Optional<Issue> revisionIssue(long sellerId, ListingMarkdownParser.Parsed parsed, String sha) {
         ListingDocument d = parsed.doc();
         if (d.externalRef() == null || d.revision() == null) {
             return Optional.empty();
         }
         int latest = store.latestRevision(sellerId, d.externalRef());
+        Optional<ListingSubmissionRow> same = store.byRevision(sellerId, d.externalRef(), d.revision());
+        if (same.isPresent()) {
+            if (same.get().contentSha256.equals(sha)) {
+                Issues i = new Issues(parsed.fieldLines(), parsed.sectionLines());
+                i.field(
+                        IssueCode.REVISION_CONFLICT,
+                        IssueSeverity.WARNING,
+                        "revision",
+                        "Revision " + d.revision() + " was already submitted with this exact content (submission "
+                                + same.get().submissionNo + ", " + same.get().status
+                                + "). Submitting it again is a retry"
+                                + " that returns that submission; to change the listing, use revision " + (latest + 1)
+                                + ".",
+                        String.valueOf(d.revision()));
+                return Optional.of(i.list().getFirst());
+            }
+            return Optional.of(revisionIssue(parsed, latest, sameRevisionMessage(d.revision(), latest)));
+        }
         if (d.revision() == latest + 1) {
             return Optional.empty();
         }
         return Optional.of(revisionIssue(parsed, latest, null));
+    }
+
+    private static String sameRevisionMessage(int revision, int latest) {
+        return "Revision " + revision + " was already submitted with different content; expected revision "
+                + (latest + 1) + ".";
     }
 
     /** REVISION_CONFLICT 问题，定位到头部 revision 字段。 */
@@ -172,11 +194,14 @@ class ListingProtocolService implements ListingProtocolApi {
         i.field(
                 IssueCode.REVISION_CONFLICT,
                 "revision",
-                message != null
-                        ? message
-                        : "revision " + parsed.doc().revision() + " is not the latest revision (" + latest + ") + 1.",
+                message != null ? message : expectedRevisionMessage(parsed.doc(), latest),
                 String.valueOf(latest + 1));
         return i.list().getFirst();
+    }
+
+    static String expectedRevisionMessage(ListingDocument d, int latest) {
+        return "Expected revision " + (latest + 1) + " for externalRef " + d.externalRef() + " (latest revision is "
+                + latest + "), got " + d.revision() + ".";
     }
 
     private static void checkSize(String markdown) {
@@ -257,7 +282,10 @@ class ListingProtocolService implements ListingProtocolApi {
             if (same.get().contentSha256.equals(sha)) {
                 return store.view(same.get());
             }
-            throw revisionConflict(sellerId, parsed, "This revision was already submitted with different content.");
+            throw revisionConflict(
+                    sellerId,
+                    parsed,
+                    sameRevisionMessage(d.revision(), store.latestRevision(sellerId, d.externalRef())));
         }
         int latest = store.latestRevision(sellerId, d.externalRef());
         if (d.revision() != latest + 1) {
@@ -318,7 +346,7 @@ class ListingProtocolService implements ListingProtocolApi {
         int latest = store.latestRevision(sellerId, parsed.doc().externalRef());
         return new BizException(
                 ListingError.LISTING_REVISION_CONFLICT,
-                message != null ? message : "revision must be " + (latest + 1) + " (latest revision + 1).",
+                message != null ? message : expectedRevisionMessage(parsed.doc(), latest),
                 Map.of(
                         "latestRevision",
                         latest,

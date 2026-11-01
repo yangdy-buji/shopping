@@ -135,6 +135,29 @@
 | 98 | 停产页的同类推荐 | 停产（RETIRED）显示 “discontinued” 提示，并给出同类推荐：web-buyer 调 SearchApi.similarItems（新增）取同一后台类目下有货的其他款最多 4 个（与列表同口径价格，隐藏价格不给价）；搜索不可用时为空、不展示 | 设计要求停产页“同类推荐”；推荐依赖搜索索引 | 商品“URL 与 SEO”；搜索与导购“服务接口” | 已回写（实现细化节） |
 | 99 | 可售口径（web-buyer 组装） | availability：RETIRED → DISCONTINUED；任一 offer 可购买 → IN_STOCK；否则（含全部下架）OUT_OF_STOCK。offer 可购买 = 有效价 > 0 且有货且未禁止加购；只有实物（PHYSICAL）看库存 inStock，库存结果中没有该 offer 按无货（#42），券、凭证、服务不看库存 | 与上架前置条件 OfferShelfPolicy 的实物判定一致；购物车（迭代 2）应复用同一口径 | 商品“URL 与 SEO” | 已回写（实现细化节） |
 
+## 一（续）、发品协议退出演示（外部 Agent 发品 20 个）后的修正（待回写主文档）
+
+来源：迭代 1 退出演示中，外部 Agent 只读公网技能包与开放接口向 dev 提交 20 个商品，报告的问题清单（findings 1–32）。技能包版本 1.0.0 → 1.1.0。
+
+| # | 事项 | 实现 | 理由 | 回写位置 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 100 | 技能包示例 | 删除静态 examples/keyboard.md（属性编码、枚举、categoryId 与真实类目不符），改为按 `shop.listing.skill.template-category-ids` 用规范生成器运行时生成 examples/{categoryId}.md（与 templates 同一批类目）；示例为虚构数据并在头部注明“EXAMPLE ONLY”，测试保证生成的示例对其类目校验无任何问题；templates/README.md 改为生成，列出包内实际文件。原示例移到测试资源作黄金样例 | 设计“examples/ 通过校验的完整示例”“CI 用生产校验器跑通全部示例”：静态示例无法随类目变化保持通过 | 发品协议“技能包”目录说明 | 待回写（请用户复核） |
+| 101 | 模板与示例不预填合规事实 | 模板中类目要求的合规字段写成空值 + `# REQUIRED … fill from source` 注释（不填即 COMPLIANCE_REQUIRED），非必填合规字段整行注释；示例只写类目要求的合规项，每个取值注明“example value”，并与属性自洽（有电池类属性时写 LITHIUM_ION）。任务描述要求“未填 batteries 报 FIELD_REQUIRED”，实现沿用设计代码表的 COMPLIANCE_REQUIRED（ERROR，“类目合规字段缺失”） | 预填 `batteries: {type: NONE}`、`prop65: {required: false}` 会让照抄模板的 Agent 声明未核实的合规事实；设计已为合规缺失定义专用代码 | 发品协议“规范按类目生成” | 待回写（请用户复核） |
+| 102 | 19 位 id 的类型 | fields 与 spec 中 categoryId、offerId、warrantyTermsId、freightTemplateId、serviceOfferId 的类型为 `id (string)`；JSON Schema 为 `{"type":"string","pattern":"^[0-9]{1,19}$"}`（categoryId 另带 const）；模板与示例写带引号的 id；校验器仍接受不带引号的数字（文档注明会在 JS 客户端丢精度） | API 规范 §2 id 一律字符串；雪花 id 超过 2^53 | 发品协议“发品文档格式” | 待回写（请用户复核） |
+| 103 | spec 响应的 Schema 对象（open 契约） | SpecView 新增 `frontmatterSchema`（JSON 对象）；原 `frontmatterJsonSchema`（字符串）保留并标 deprecated，内容相同；新增字段为非破坏性变更 | 原字段是字符串需二次解析；直接改类型是破坏性变更（API 规范 §6） | 发品协议“规范按类目生成”、open.json | 待回写（请用户复核） |
+| 104 | 类目 Schema 的必填 | 类目要求的合规字段进入 `compliance.required`，有必填属性 / 净含量 / 合规要求时 attributes / netContent / compliance 进入顶层 required；check_listing.py 可读入 frontmatterSchema 或整个 spec 响应，并报出未替换的占位符 | JSON Schema 与校验器同口径，本地即可发现 | 发品协议“技能包” | 待回写（实现细化节） |
+| 105 | 违禁词与全大写 | 设计未给词表，扩充内置表：best（“for best results / best suited / used / before”这类用法除外）、greatest、finest、#1、number one / 1、top-rated / top-selling、best-selling、guarantee(s / d)、risk-free 等；全大写单词阈值由 5 个字母改为 4 个，并检查 Key Features（设计只写了 Title），均为 WARNING；品牌名中的大写词与常见缩写除外 | 演示中“BEST”“The best …”“POWERFUL QUIET”均未拦；词表待合规规则库（compliance_rule）上线后迁移 | 发品协议“校验与打回” | 待回写（请用户复核） |
+| 106 | 每处命中一条 Issue | 内容规则返回全部命中；正文按原文逐行检查，同一行多处命中各一条、行号为实际行（不再按文本回找第一处） | 只报第一处导致 Agent 多次往返 | 同上 | 待回写（实现细化节） |
+| 107 | 金额 | CONTENT_PRICE_OR_PROMO 的消息给出完整金额（“$19.99”，原为“$1”）；“2 cents”“5¢”“10 dollars”等数字 + 货币单位一律报出（含每小时运行成本） | 设计“文档中不得出现价格与促销” | 同上 | 待回写（实现细化节） |
+| 108 | 主图白底与贴边 | 图片检查增加四角白色计数：四角（至少 3 个）不白 → IMAGE_MAIN_BACKGROUND ERROR“背景不是纯白”；四角白但边缘白色比例不足 → 同一代码 WARNING“主体贴边或边距不足”，建议四周留 ≥ 3% 白边。转存前复验同时比较四角计数 | 设计只要求“主图白底”；贴边的白底产品图（键盘常见）原被误判为非白底并拦截 | 同上 | 待回写（请用户复核） |
+| 109 | Specifications 与属性的对应 | 名称规范化匹配（小写、去括号内容与标点、去掉末尾单位词；一行对应多个属性时不对应）；数值按“第一个数字 + 单位”比较，单位按别名等价（fl oz = oz、hrs = hours，不换算）；单选 / 文本忽略大小写，多选按集合；并入属性与冲突判断共用一套规则，规则写进 spec 的正文规则与 issue-codes.md | 原实现按字面比较，“Up to 30 hours”与 30、“40 fl oz”与 40 误报；“Capacity”对 capacity_oz 与 capacity_cups 处理不一致 | 发品协议“发品文档格式”Specifications 行 | 待回写（请用户复核） |
+| 110 | dryRun 与已提交的 revision | validate 与 submit 同口径：同一 revision + 同内容（sha256）只返回 WARNING REVISION_CONFLICT 说明“已提交，再次提交等同重试”，不阻断；同一 revision 不同内容才是 ERROR；消息改为“Expected revision N …” | 原 dryRun 对重试报 ERROR，与 submit 的幂等行为不一致；未增加 INFO 级别（响应枚举新增值对既有客户端不安全） | 发品协议“提交规则” | 待回写（请用户复核） |
+| 111 | 类目搜索排序 | 相关度档位：叶子名与查询词相同（忽略单复数）> 叶子名中有词相同 > 叶子名包含 > 路径包含；limit 默认 10、最大 50 写入文档与 OpenAPI 参数说明（未加 @Max，避免请求参数新增约束成为破坏性变更） | 演示中“fan”只返回 10 个“E2E … > Tower Fans” | 发品协议“规范按类目生成” | 待回写（实现细化节） |
+| 112 | 图片来源与零售商图片 | 不新增 RETAILER 枚举：source 表示权利来源而非托管方，零售商 CDN 上的厂商产品图标 MANUFACTURER，零售商自己的照片不可用，图片所在页面写进 Sources；SKILL.md 去掉“use public image URLs”的笼统表述 | 设计 source 只有四个值，且有 REVIEW_IP_RISK；增加 RETAILER 等于接受无权利来源的图片 | 发品协议“发品文档格式”images 行 | 待回写（请用户复核） |
+| 113 | GTIN 与包装尺寸的指引 | 品牌商品找不到可核实的 GTIN：不猜、省略并告知商家，仍可提交（改按品牌 + 型号 + 变体维度匹配，未命中进人工审核）；weightLb / packageDimsIn 的可接受来源：包装标签照片、零售商页面的结构化数据、厂商规格表，不得估算 | 设计未要求品牌商品 GTIN 必填（示例 suggestion 只说自有品牌删除该字段） | 发品协议“发品文档格式” | 待回写（请用户复核） |
+| 114 | OpenAPI 公网地址 | springdoc 的 /v3/api-docs 在全部角色启用（只有 swagger-ui 默认关闭），网关 deploy/docker/nginx/gateway.conf 只精确转发 `/v3/api-docs/open`（buyer / admin 分组与汇总不暴露）；技能包与 agent-skills.json 继续引用该地址 | 设计“开发者文档与 OpenAPI 公开”；安全基线未要求关闭 api-docs；比随包生成静态文件少一份需要同步的产物。设计中的 /docs/listing/openapi.yaml 待开发者文档站上线 | 发品协议“公网访问与发布” | 待回写（请用户复核） |
+| 115 | 技能包版本 | 1.1.0（向后兼容的修订）；只托管当前版本，/skills/listing/1.0.0/ 不再提供（listing_skill_release 与不可变版本目录随运营后台“技能包发布”上线，#58） | 同一路径下返回新内容会违背“固定版本快照不可变” | 发品协议“公网访问与发布” | 待回写（请用户复核） |
+
 ## 二、本切片按计划留到后续迭代的内容
 
 | 内容 | 计划迭代 | 原因 |

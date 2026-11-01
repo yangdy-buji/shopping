@@ -6,13 +6,13 @@ package com.yuanyuan.product.api;
  */
 public interface ListingSkillPackApi {
 
-    /** 当前稳定版本号，如 1.0.0。 */
+    /** 当前稳定版本号，如 1.1.0。 */
     String currentVersion();
 
     /**
      * 技能包内的文件或整包。
      *
-     * @param version 主版本别名 v1、latest，或固定版本 1.0.0；其他版本抛 LISTING_SKILL_FILE_NOT_FOUND
+     * @param version 主版本别名 v1、latest，或当前固定版本号（如 1.1.0）；其他版本抛 LISTING_SKILL_FILE_NOT_FOUND
      * @param path 包内相对路径（SKILL.md、reference/fields.md…），以及 listing-skill.zip、listing-skill.zip.sha256、CHANGELOG.md
      * @param baseUrl 公网根地址，如 https://open.example.com（不带末尾斜杠）
      */

@@ -64,7 +64,7 @@
 offer_price、price_guardrail、price_change_request、price_change_log、price_daily、offer_reference_price（迁移 `V202611101000__product__price.sql`；price_list / volume_tier 为二期）。
 
 ## 发品协议（子域）
-规格：03-商品/01-Agent 发品与发品协议（全文）；管理后台“发品 / 提交记录”。包：`product.api`（`ListingProtocolApi`、`ListingProtocolAdminApi`、`ListingSkillPackApi`、`ListingError`，DTO 嵌套在接口内）、`product.{domain,application,infrastructure}.listing`。设计变更：iteration-1 #43–#69。
+规格：03-商品/01-Agent 发品与发品协议（全文）；管理后台“发品 / 提交记录”。包：`product.api`（`ListingProtocolApi`、`ListingProtocolAdminApi`、`ListingSkillPackApi`、`ListingError`，DTO 嵌套在接口内）、`product.{domain,application,infrastructure}.listing`。设计变更：iteration-1 #43–#69、#100–#115（退出演示后的修正）。
 
 ### 对外 api
 - `ListingProtocolApi`：`getSpec`（ETag / notModified）、`searchCategories`、`validate`（dryRun）、`submit`（幂等键 (sellerId, externalRef, revision)，revision 不连续抛 `LISTING_REVISION_CONFLICT`）、`getSubmission`、`listSubmissions`、`withdraw`
@@ -73,13 +73,13 @@ offer_price、price_guardrail、price_change_request、price_change_log、price_
 - 错误码 `ListingError`（LISTING_）；事件（shop-events `events.product`）：`ListingSubmissionApproved`、`ListingSubmissionRejected`
 
 ### 结构
-- `domain.listing`（纯 Java）：`ListingMarkdownParser`（YAML 头部 + 固定章节，记录字段路径与章节行号）、`ListingValidator`（唯一校验器，逐个实现同步 Issue 代码，输出规范化文档）、`ListingSpecGenerator`（模板 / 字段说明 / JSON Schema / 示例 / ETag）、`IssueCode`、`ContentRules`、`Gtin`
+- `domain.listing`（纯 Java）：`ListingMarkdownParser`（YAML 头部 + 固定章节，记录字段路径与章节行号）、`ListingValidator`（唯一校验器，逐个实现同步 Issue 代码，输出规范化文档）、`ListingSpecGenerator`（模板 / 字段说明 / JSON Schema / 示例 / ETag；模板不预填任何事实，示例为虚构且必须通过校验）、`SpecificationMatching`（Specifications 行与属性的名称规范化匹配、数值 + 单位比较）、`IssueCode`、`ContentRules`（每处命中一条 Issue）、`Gtin`
 - `application.listing`：`ListingProtocolService`、`ListingAdminService`、`ListingReviewListener`、`ListingSkillPackService`、`ListingSubmissions`（提交记录存取）
 - 模块内端口与实现（协议子域不直接读写商品表）：
   - `ListingCatalogSource` → `CatalogListingSource`：类目与模板（含停用；叶子带模板，按 category_attribute.sort）、叶子类目搜索、品牌（大小写不敏感精确匹配）、GTIN 映射（variantAttrs 键为属性 code）、sellerSku 归属、保修条款（ACTIVE 且属于商家）、offer 状态。合规必填取 category.compliance_flags；`NET_CONTENT` 标记表示要求 netContent（#61）
   - `ListingConverter` → `CatalogListingConverter`：与提交记录同一事务同步调用，先匹配后建品（#62）。命中 → `OfferSellerApi.saveOffer`（publishNow = false）建 / 更新 offer 草稿，内容不一致另生成 EDIT_SUGGESTION（#66）；未命中 → 一个多变体 NEW_PRODUCT 产品提交（带 listingSubmissionNo 与 variantSellerSkus）+ 每变体一个 DRAFT offer；新版本沿用同一 sellerSku 的草稿（`relinkSubmission` / `bindExistingProduct`，#64）；快速通道 = 全部命中且各 offer 内容审核已直接通过；publishIntent 只写 offer.publish_intent；`withdraw` / `reject` 联动产品提交，`approve` 联动命中产品库 offer 的内容审核（#67）
   - `ListingProductBinding`（application.catalog 定义）→ `ListingProductBindingAdapter`：产品提交审核通过时按 sellerSku 绑定变体后，同一事务回填 listing_submission_offer.product_id（#63）
-  - `ListingImageInspector` → `infrastructure.listing.HttpListingImageInspector`：解码 JPEG / PNG / GIF / WebP，尺寸与主图白底；成功缓存 10 分钟、失败 60 秒
+  - `ListingImageInspector` → `infrastructure.listing.HttpListingImageInspector`：解码 JPEG / PNG / GIF / WebP，尺寸与主图白底（边缘白色比例 + 四角白色计数：四角不白为背景 ERROR，四角白而边缘不足为贴边 WARNING）；成功缓存 10 分钟、失败 60 秒
   - `ListingImageStore` → `infrastructure.listing.ObjectStorageListingImageStore`：提交事务前把外部图片转存到对象存储（key `product/listing/{sha256}.{ext}`），失败 422 IMAGE_FETCH_FAILED（#68）
   - 抓取统一走 `SafeImageFetcher`：Apache HttpClient 5 + 自定义 DnsResolver（只解析一次、校验全部地址、连接固定到校验过的地址，Host / SNI 保持原域名）、http/https、禁内网与保留地址、逐跳复查重定向、15 MB（#69；是否改经 channel 模块待确认）
 - 图文：Description 用 commonmark 渲染（原始 HTML 转义）+ 未对应属性的 Specifications 行作规格表，再经 `ProductLibraryService.sanitize`（jsoup 白名单）写 detailHtml（`ListingContentRenderer`）
@@ -87,7 +87,8 @@ offer_price、price_guardrail、price_change_request、price_change_log、price_
 ### 流程
 - 提交：解析 → 幂等 / revision 检查 → 事务外校验（含抓图）→ 通过则事务外转存图片 → 事务内落库（VALIDATION_FAILED 或 IN_REVIEW）、旧的 IN_REVIEW 置 SUPERSEDED 并撤回其产品提交、调用转换端口、写 listing_submission_offer；快速通道直接 APPROVED
 - 监听：`ProductSubmissionReviewed` → APPROVED / REJECTED；`OfferChanged(ON_SHELF)` → PUBLISHED（按 eventId 幂等）
-- 技能包源码：`src/main/resources/listing/skill/`；字段字典、Issue 代码表、JSON Schema 与常用类目模板（`shop.listing.skill.template-category-ids`）运行时由同一套规范生成
+- 技能包源码：`src/main/resources/listing/skill/`（版本 `ListingSkillPackService.VERSION`，改动后按语义化版本递增并写 CHANGELOG）；字段字典、Issue 代码表、JSON Schema、templates/README.md 与常用类目的模板和示例（`shop.listing.skill.template-category-ids`，templates/ 与 examples/）运行时由同一套规范生成
+- dryRun 的 revision 检查与 submit 同口径：同 revision 同内容只给 WARNING（等同重试）
 - 配置：`shop.listing.images.allow-private-hosts`（仅本地调试与集成测试）；单号 `LS` + 雪花 id 的 36 进制
 
 ## 依赖的模块
@@ -97,7 +98,7 @@ offer_price、price_guardrail、price_change_request、price_change_log、price_
 category、attribute、attribute_value、category_attribute、brand、frontend_category、frontend_category_rel、product_family、product、product_attribute_value、product_media、product_detail、product_version、product_submission、warranty_terms、offer、brand_authorization、product_request_log（迁移 V202611100900–02；价格表见价格子域的迁移）；发品协议 listing_submission、listing_submission_offer（V202611140900）。offer_service、offer_shelf_schedule、recall_case、entity_tag 按计划后续迭代建。
 
 ## 测试
-- 领域单测：`CatalogDomainTest`、`OfferDomainTest`、`ProductBuyerServiceTest`（默认变体、能力位）；发品协议 `ListingValidatorTest`（黄金样例与每个同步问题代码）、`ListingSpecAndRulesTest`、`ListingSkillPackServiceTest`、`ListingConversionMappingTest`（图文渲染、图片选择、合规映射、19 位 id）、`HttpListingImageInspectorTest`（SSRF / DNS 固定、重定向、WebP、缓存、转存）
+- 领域单测：`CatalogDomainTest`、`OfferDomainTest`、`ProductBuyerServiceTest`（默认变体、能力位）；发品协议 `ListingValidatorTest`（黄金样例与每个同步问题代码）、`ListingSpecAndRulesTest`（模板不预填事实、生成的示例通过校验、Schema 必填与 id 字符串）、`SpecificationMatchingTest`、`ListingSkillPackServiceTest`（包内示例通过校验、README 与实际内容一致）、`ListingConversionMappingTest`（图文渲染、图片选择、合规映射、19 位 id）、`HttpListingImageInspectorTest`（SSRF / DNS 固定、重定向、WebP、四角白色、缓存、转存）；黄金样例在测试资源 `listing/golden-keyboard.md`（app 测试另有一份）
 - 集成测试：app 的 `CatalogFlowIntegrationTest`（真实 HTTP，覆盖建类目到上架、自动上架、PRODUCT_BOUND、封禁 / 停产、买家与内部读接口、事件与审计）；`ListingProtocolIntegrationTest`（协议层，端口用 `ListingPortDoubles` 替身）；`ListingCatalogIntegrationTest`（发品全链路，不用替身，含 MinIO）
 
 ## 禁止事项
