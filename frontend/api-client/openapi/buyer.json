@@ -430,6 +430,84 @@
         }
       }
     },
+    "/api/buyer/v1/product-families/{familyId}": {
+      "get": {
+        "tags": [
+          "buyer-product"
+        ],
+        "summary": "商品详情：产品 + offers + 有效价 + 可售 + 店铺名 + 同款变体；v 为空或不属于该款时取默认变体",
+        "operationId": "detail",
+        "parameters": [
+          {
+            "name": "familyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPageView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/product-families/{familyId}/route": {
+      "get": {
+        "tags": [
+          "buyer-product"
+        ],
+        "summary": "详情页路由判定（slug、变体参数、状态），不含价格与库存；供买家端 301 / 410 / 404 判定",
+        "operationId": "route",
+        "parameters": [
+          {
+            "name": "familyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Route"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/auth/{provider}/authorize": {
       "get": {
         "tags": [
@@ -755,6 +833,348 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "Attr": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "number": {
+            "type": "string"
+          }
+        }
+      },
+      "Dimension": {
+        "type": "object",
+        "properties": {
+          "attrId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "Media": {
+        "type": "object",
+        "properties": {
+          "mediaType": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "altText": {
+            "type": "string"
+          }
+        }
+      },
+      "MoneyView": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "Offer": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "shopId": {
+            "type": "string"
+          },
+          "shopName": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "fulfillmentType": {
+            "type": "string"
+          },
+          "handlingDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "returnPolicy": {
+            "$ref": "#/components/schemas/Returns"
+          },
+          "warranty": {
+            "$ref": "#/components/schemas/Warranty"
+          },
+          "priceHidden": {
+            "type": "boolean"
+          },
+          "price": {
+            "$ref": "#/components/schemas/Price"
+          },
+          "inStock": {
+            "type": "boolean"
+          },
+          "purchasable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Price": {
+        "type": "object",
+        "properties": {
+          "unitPrice": {
+            "$ref": "#/components/schemas/MoneyView"
+          },
+          "regularPrice": {
+            "$ref": "#/components/schemas/MoneyView"
+          },
+          "source": {
+            "type": "string"
+          },
+          "strikePrice": {
+            "$ref": "#/components/schemas/MoneyView"
+          },
+          "strikeType": {
+            "type": "string"
+          },
+          "saleEndsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "priceVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductPageView": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "familyId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "familySlug": {
+            "type": "string"
+          },
+          "canonicalUrl": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "availability": {
+            "type": "string"
+          },
+          "brandName": {
+            "type": "string"
+          },
+          "gtin": {
+            "type": "string"
+          },
+          "modelNumber": {
+            "type": "string"
+          },
+          "productType": {
+            "type": "string"
+          },
+          "mainImage": {
+            "type": "string"
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Media"
+            }
+          },
+          "attrs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attr"
+            }
+          },
+          "bulletPoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inTheBox": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "detailHtml": {
+            "type": "string"
+          },
+          "prop65": {
+            "$ref": "#/components/schemas/Prop65"
+          },
+          "variantDimensions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Dimension"
+            }
+          },
+          "variantAttrs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariantValue"
+            }
+          },
+          "siblings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sibling"
+            }
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            }
+          }
+        }
+      },
+      "Prop65": {
+        "type": "object",
+        "properties": {
+          "warningType": {
+            "type": "string"
+          },
+          "chemicals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Returns": {
+        "type": "object",
+        "properties": {
+          "returnable": {
+            "type": "boolean"
+          },
+          "returnDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "buyerPaysReturnShipping": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Sibling": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variantAttrs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariantValue"
+            }
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "onSale": {
+            "type": "boolean"
+          }
+        }
+      },
+      "VariantValue": {
+        "type": "object",
+        "properties": {
+          "attrId": {
+            "type": "string"
+          },
+          "valueId": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "Warranty": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "durationDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "coverage": {
+            "type": "string"
+          }
+        }
+      },
+      "Route": {
+        "type": "object",
+        "properties": {
+          "familyId": {
+            "type": "string"
+          },
+          "familySlug": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "requestedMatched": {
+            "type": "boolean"
+          },
+          "canonicalUrl": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },

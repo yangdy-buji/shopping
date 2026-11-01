@@ -1,0 +1,150 @@
+package com.yuanyuan.web.buyer.product;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.product.api.Compliance;
+import com.yuanyuan.product.api.ReturnPolicy;
+import com.yuanyuan.product.api.VariantAttr;
+import com.yuanyuan.product.api.WarrantyView;
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * 买家商品详情（商品领域页“URL 与 SEO”“详情页”；买家端页面清单 #4）。id 一律字符串（雪花 id 超出 JavaScript 安全整数），
+ * 金额为 {amount: 字符串, currency}。
+ *
+ * @param availability IN_STOCK（任一 offer 可购买）/ OUT_OF_STOCK（全部下架、无货或无有效价）/ DISCONTINUED（产品停产）
+ * @param canonicalUrl 款页 /p/{familySlug}-{familyId}，不带变体参数
+ * @param url 本变体 /p/{familySlug}-{familyId}?v={productId}
+ */
+public record ProductPageView(
+        String productId,
+        String familyId,
+        String title,
+        String slug,
+        String familySlug,
+        String canonicalUrl,
+        String url,
+        String status,
+        String availability,
+        String brandName,
+        String gtin,
+        String modelNumber,
+        String productType,
+        String mainImage,
+        List<Media> media,
+        List<Attr> attrs,
+        List<String> bulletPoints,
+        List<String> inTheBox,
+        String detailHtml,
+        Prop65 prop65,
+        List<Dimension> variantDimensions,
+        List<VariantValue> variantAttrs,
+        List<Sibling> siblings,
+        List<Offer> offers) {
+
+    public record Media(String mediaType, String url, String altText) {}
+
+    /** number 为数值属性（字符串，避免精度问题）。 */
+    public record Attr(String code, String name, String unit, List<String> values, String number) {}
+
+    /** Prop 65 警示（只在 required 时输出）；warningType = CANCER / REPRO / BOTH。 */
+    public record Prop65(String warningType, List<String> chemicals) {
+        static Prop65 of(Compliance c) {
+            if (c == null || c.prop65() == null || !c.prop65().required()) {
+                return null;
+            }
+            return new Prop65(
+                    c.prop65().warningType(),
+                    c.prop65().chemicals() == null ? List.of() : c.prop65().chemicals());
+        }
+    }
+
+    public record Dimension(String attrId, String name) {}
+
+    public record VariantValue(String attrId, String valueId, String value) {
+        static VariantValue of(VariantAttr v) {
+            return new VariantValue(String.valueOf(v.attrId()), String.valueOf(v.valueId()), v.value());
+        }
+    }
+
+    /** 同款其他变体（不含封禁）；onSale = 有在售 offer。 */
+    public record Sibling(
+            String productId,
+            String title,
+            List<VariantValue> variantAttrs,
+            String url,
+            String status,
+            boolean onSale) {}
+
+    /**
+     * @param price 有效价；隐藏价格（cap_flags 位 3）或无有效价时为空
+     * @param inStock 实物看库存可售标志；非实物（券、凭证、服务）恒为 true
+     * @param purchasable 有有效价、有货且未被能力判定禁止加购
+     */
+    public record Offer(
+            String offerId,
+            String sellerId,
+            String shopId,
+            String shopName,
+            String condition,
+            String fulfillmentType,
+            Integer handlingDays,
+            Returns returnPolicy,
+            Warranty warranty,
+            boolean priceHidden,
+            Price price,
+            boolean inStock,
+            boolean purchasable) {}
+
+    public record Returns(boolean returnable, int returnDays, boolean buyerPaysReturnShipping) {
+        static Returns of(ReturnPolicy r) {
+            return r == null ? null : new Returns(r.returnable(), r.returnDays(), r.buyerPaysReturnShipping());
+        }
+    }
+
+    public record Warranty(String name, int durationDays, String coverage) {
+        static Warranty of(WarrantyView w) {
+            return w == null ? null : new Warranty(w.name(), w.durationDays(), w.coverage());
+        }
+    }
+
+    /**
+     * 有效价（价格模型“有效价格的计算”“划线价规则”）。
+     *
+     * @param source LIST（标准价）/ SALE（限时价）
+     * @param strikePrice 划线价，只在价格模块判定有效时出现（必须高于有效单价）
+     * @param strikeType WAS_PRICE（前台标注 Was）/ MSRP / NONE
+     * @param saleEndsAt 限时价截止（UTC），只在 source = SALE 时有值
+     */
+    public record Price(
+            MoneyView unitPrice,
+            MoneyView regularPrice,
+            String source,
+            MoneyView strikePrice,
+            String strikeType,
+            Instant saleEndsAt,
+            String priceVersion) {}
+
+    public record MoneyView(String amount, String currency) {
+        static MoneyView of(Money m) {
+            return m == null
+                    ? null
+                    : new MoneyView(m.toPlainString(), m.currency().getCurrencyCode());
+        }
+    }
+
+    /**
+     * 详情页路由判定（buyer-web 的 proxy 用，不含价格与库存）：slug 不匹配或变体参数无效时 301 到 {@code url}（或
+     * {@code canonicalUrl}），BLOCKED 返回 410。
+     *
+     * @param requestedMatched 请求的变体参数属于该款且对买家可见
+     */
+    public record Route(
+            String familyId,
+            String familySlug,
+            String productId,
+            String status,
+            boolean requestedMatched,
+            String canonicalUrl,
+            String url) {}
+}

@@ -1,10 +1,12 @@
 package com.yuanyuan.product.application.offer;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizException;
 import com.yuanyuan.product.api.Compliance;
 import com.yuanyuan.product.api.NetContent;
 import com.yuanyuan.product.api.OfferStatus;
 import com.yuanyuan.product.api.ProductBuyerApi;
+import com.yuanyuan.product.api.ProductError;
 import com.yuanyuan.product.api.ProductStatus;
 import com.yuanyuan.product.api.ProductType;
 import com.yuanyuan.product.api.VariantAttr;
@@ -12,12 +14,15 @@ import com.yuanyuan.product.api.VariantOption;
 import com.yuanyuan.product.application.ProductSupport;
 import com.yuanyuan.product.application.catalog.CategoryService;
 import com.yuanyuan.product.application.catalog.ProductLibraryService;
+import com.yuanyuan.product.domain.offer.CapFlags;
+import com.yuanyuan.product.infrastructure.catalog.AttributeRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductFamilyMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductFamilyRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductRow;
 import com.yuanyuan.product.infrastructure.offer.OfferMapper;
 import com.yuanyuan.product.infrastructure.offer.OfferRow;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +39,7 @@ class ProductBuyerService implements ProductBuyerApi {
 
     private static final TypeReference<List<VariantAttr>> VARIANTS = new TypeReference<>() {};
     private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
+    private static final TypeReference<List<Long>> LONGS = new TypeReference<>() {};
 
     private final ProductMapper products;
     private final ProductFamilyMapper families;
@@ -65,7 +71,48 @@ class ProductBuyerService implements ProductBuyerApi {
         ProductRow p = library.product(productId);
         ProductFamilyRow f = library.family(p.familyId);
         List<ProductRow> siblings = library.siblings(f.id);
-        Set<Long> onSale = productsOnSale(siblings.stream().map(s -> s.id).toList());
+        return detail(p, f, siblings, productsOnSale(ids(siblings)));
+    }
+
+    @Override
+    public FamilyDetailView getFamilyDetail(long familyId, Long productId) {
+        ProductFamilyRow f = library.family(familyId);
+        List<ProductRow> visible = library.siblings(f.id).stream()
+                .filter(s -> !ProductStatus.DRAFT.name().equals(s.status))
+                .toList();
+        if (visible.isEmpty()) {
+            throw new BizException(ProductError.PRODUCT_FAMILY_NOT_FOUND);
+        }
+        Set<Long> onSale = productsOnSale(ids(visible));
+        ProductRow requested = productId == null
+                ? null
+                : visible.stream()
+                        .filter(s -> s.id.equals(productId))
+                        .findFirst()
+                        .orElse(null);
+        ProductRow chosen = requested != null ? requested : defaultVariant(visible, onSale);
+        return new FamilyDetailView(detail(chosen, f, visible, onSale), requested != null);
+    }
+
+    /** 默认变体：有在售 offer 的 ACTIVE → ACTIVE → RETIRED → BLOCKED（同级按 id 升序）。 */
+    static ProductRow defaultVariant(List<ProductRow> visible, Set<Long> onSale) {
+        return visible.stream()
+                .min(Comparator.comparingInt((ProductRow s) -> rank(s, onSale)).thenComparing(s -> s.id))
+                .orElseThrow();
+    }
+
+    private static int rank(ProductRow s, Set<Long> onSale) {
+        if (ProductStatus.ACTIVE.name().equals(s.status)) {
+            return onSale.contains(s.id) ? 0 : 1;
+        }
+        return ProductStatus.RETIRED.name().equals(s.status) ? 2 : 3;
+    }
+
+    private static List<Long> ids(List<ProductRow> rows) {
+        return rows.stream().map(s -> s.id).toList();
+    }
+
+    private ProductDetailView detail(ProductRow p, ProductFamilyRow f, List<ProductRow> siblings, Set<Long> onSale) {
         List<OfferBrief> briefs = internal.snapshots(internal.onShelf(p.id)).stream()
                 .filter(s -> !s.giftOnly())
                 .map(s -> new OfferBrief(
@@ -81,11 +128,15 @@ class ProductBuyerService implements ProductBuyerApi {
                         s.returnPolicy(),
                         s.warranty(),
                         s.services(),
-                        s.extAttrOptions()))
+                        s.extAttrOptions(),
+                        CapFlags.priceHidden(s.capFlags()),
+                        CapFlags.addToCartDenied(s.capFlags())))
                 .toList();
         String brandName = p.brandId == null
                 ? null
                 : catalog.brandNames(List.of(p.brandId)).get(p.brandId);
+        List<Long> dims = support.readList(f.variantAttrIds, LONGS);
+        Map<Long, AttributeRow> dimAttrs = catalog.attributesById(dims);
         return new ProductDetailView(
                 p.id,
                 f.id,
@@ -100,8 +151,13 @@ class ProductBuyerService implements ProductBuyerApi {
                 ProductType.valueOf(p.productType),
                 library.attrDisplays(p),
                 support.readList(p.variantAttrs, VARIANTS),
+                dims.stream()
+                        .filter(dimAttrs::containsKey)
+                        .map(d -> new VariantDimension(d, dimAttrs.get(d).name))
+                        .toList(),
                 siblings.stream()
-                        .filter(s -> !ProductStatus.BLOCKED.name().equals(s.status))
+                        .filter(s -> !ProductStatus.BLOCKED.name().equals(s.status)
+                                && !ProductStatus.DRAFT.name().equals(s.status))
                         .map(s -> new VariantOption(
                                 s.id,
                                 s.title,
