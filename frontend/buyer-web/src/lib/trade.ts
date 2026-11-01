@@ -29,8 +29,9 @@ const BUYER = "/api/buyer/v1";
 export const tradeApi = {
   cart: () => request<PageView>(`${BUYER}/cart`),
   cartCount: () => request<{ count: number }>(`${BUYER}/cart/count`),
-  addToCart: (offerId: string, quantity: string) =>
-    request<PageView>(`${BUYER}/cart/items`, { method: "POST", body: { offerId, quantity } }),
+  /** 加购会合并数量：带 Idempotency-Key，网络重试不重复加量。 */
+  addToCart: (offerId: string, quantity: string, idempotencyKey: string = newIdempotencyKey()) =>
+    request<PageView>(`${BUYER}/cart/items`, { method: "POST", body: { offerId, quantity }, idempotencyKey }),
   cartActions: (expectVersion: number, requestSeq: number, actions: Action[]) =>
     request<PageView>(`${BUYER}/cart/actions`, { method: "POST", body: { expectVersion, requestSeq, actions } }),
   specOptions: (lineKey: string) => request<SpecOptions>(`${BUYER}/cart/lines/${encodeURIComponent(lineKey)}/spec-options`),

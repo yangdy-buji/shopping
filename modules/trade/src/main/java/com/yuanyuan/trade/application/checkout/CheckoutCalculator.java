@@ -97,6 +97,23 @@ public class CheckoutCalculator {
             List<PriceChange> notices,
             long requestSeq,
             long resultVersion) {
+        return compute(s, input, mode, clientIp, reuse, previous, notices, requestSeq, resultVersion, null);
+    }
+
+    /**
+     * @param knownVerdict 本会话已有的风控结论（刷新与操作复用，不重复计频）；为空时调 RiskApi.assess（创建会话与提交，每次新 requestId）
+     */
+    public Calculation compute(
+            CheckoutSession s,
+            CheckoutSession.Input input,
+            PricingMode mode,
+            String clientIp,
+            TradePricingInput.TaxReuse reuse,
+            CheckoutResult previous,
+            List<PriceChange> notices,
+            long requestSeq,
+            long resultVersion,
+            String knownVerdict) {
         ReceiverSnapshot receiver = receiver(s.userId(), input.addressId());
         PricingService.Priced priced = price(s, input, mode, clientIp, reuse, receiver);
         Map<String, String> inherited = inheritShipping(

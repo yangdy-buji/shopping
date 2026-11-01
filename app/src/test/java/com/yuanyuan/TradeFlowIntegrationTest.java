@@ -59,7 +59,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 切片 4 交易主链路端到端（MySQL + Redis 容器，真实 HTTP + Cookie）：游客加购 → 登录合并 → 购物车操作 → 结算会话（改地址、改配送方式、版本冲突）
  * → 提交并付款（库存预占、限购计数、幂等）→ PaySucceeded → 已支付、库存扣减、OrderPaid、订单确认邮件按父单聚合、税务提交；多仓拆单；
  * 价格变化提示；超时关单释放库存；关单与到账竞态（PaidAfterClosed、退款账本）；限购阻断；订单列表与详情（只能看自己的）；管理后台订单查询与限购设置。
- * 商品与价格用 {@link TradeTestCatalog} 内存替身；库存为真实单仓实现（多仓用开关模拟）；运费、税、营销、支付用 {@link PendingI2StubsTrade}；计价引擎与风控为真实实现。
+ * 商品与价格用 {@link TradeTestCatalog} 内存替身；库存为真实单仓实现（多仓用开关模拟）；运费、税、营销、支付用本类以 @Primary 注册的 {@link TradeTestDoubles}；计价引擎与风控为真实实现。
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -73,6 +73,7 @@ class TradeFlowIntegrationTest {
     static final long OFFER_A2 = 7002L; // A 的同款另一规格
     static final long OFFER_B = 7101L;
     static final long OFFER_LIMITED = 7201L;
+    static final long OFFER_GIFT = 7301L;
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Infra {
@@ -105,6 +106,31 @@ class TradeFlowIntegrationTest {
         @Primary
         TradeTestCatalog.SwitchableStock switchableStock(ApplicationContext ctx) {
             return new TradeTestCatalog.SwitchableStock(ctx);
+        }
+
+        // 运费、营销、税、支付用本测试自己的可控替身（@Primary：合并后真实实现到位也照用替身）
+        @Bean
+        @Primary
+        TradeTestDoubles.StubFulfillment testFulfillment() {
+            return new TradeTestDoubles.StubFulfillment();
+        }
+
+        @Bean
+        @Primary
+        TradeTestDoubles.StubPromotion testPromotion() {
+            return new TradeTestDoubles.StubPromotion();
+        }
+
+        @Bean
+        @Primary
+        TradeTestDoubles.StubTax testTax() {
+            return new TradeTestDoubles.StubTax();
+        }
+
+        @Bean
+        @Primary
+        TradeTestDoubles.StubPayment testPayment(com.yuanyuan.common.paytoken.PayTokenSigner signer) {
+            return new TradeTestDoubles.StubPayment(signer);
         }
 
         @Bean
@@ -174,19 +200,31 @@ class TradeFlowIntegrationTest {
     TradeTestCatalog.SwitchableStock stock;
 
     @Autowired
-    PendingI2StubsTrade.StubPayment payment;
+    TradeTestDoubles.StubPayment payment;
 
     @Autowired
-    PendingI2StubsTrade.StubTax tax;
+    TradeTestDoubles.StubTax tax;
 
     @Autowired
-    PendingI2StubsTrade.StubFulfillment fulfillment;
+    TradeTestDoubles.StubFulfillment fulfillment;
 
     @Autowired
     TradeEvents events;
 
     @Autowired
     OrderCloseService closer;
+
+    @Autowired
+    TradeTestDoubles.StubPromotion promotion;
+
+    @Autowired
+    com.yuanyuan.trade.api.PriceCalcApi priceCalc;
+
+    @Autowired
+    com.yuanyuan.trade.api.SellerOrderApi sellerOrders;
+
+    @Autowired
+    org.springframework.data.redis.core.StringRedisTemplate redis;
 
     final JsonMapper json = JsonMapper.builder().build();
     Browser buyer;
@@ -200,7 +238,8 @@ class TradeFlowIntegrationTest {
         catalog.put(new TradeTestCatalog.Item(OFFER_A2, 8002L, 9001L, "Air Purifier", "139.00", "Black"));
         catalog.put(new TradeTestCatalog.Item(OFFER_B, 8101L, 9101L, "HEPA Filter", "19.99", "Standard"));
         catalog.put(new TradeTestCatalog.Item(OFFER_LIMITED, 8201L, 9201L, "Limited Kettle", "49.00", "Red"));
-        for (long offer : List.of(OFFER_A, OFFER_A2, OFFER_B, OFFER_LIMITED)) {
+        catalog.put(new TradeTestCatalog.Item(OFFER_GIFT, 8301L, 9301L, "Travel Mug", "5.00", "Blue"));
+        for (long offer : List.of(OFFER_A, OFFER_A2, OFFER_B, OFFER_LIMITED, OFFER_GIFT)) {
             jdbc.sql(
                             "INSERT INTO stock (id, seller_id, offer_id, product_id, warehouse_id, available, locked, committed, defective, safety_stock,"
                                     + " in_stock, version, created_at, updated_at) VALUES (?, 1, ?, ?, 1, 100, 0, 0, 0, 0, 1, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
@@ -828,6 +867,77 @@ class TradeFlowIntegrationTest {
         assertThat(adminDetail.get("receiver").get("zip").asString()).isEqualTo("73301");
         JsonNode logs = body(admin.get("/api/admin/v1/orders/" + orderNo + "/logs"));
         assertThat(logs.toString()).contains("CREATE").contains("PAY");
+    }
+
+    @Test
+    @Order(11)
+    void giftLinePriceCalcSellerViewAndSubmitResults() throws Exception {
+        promotion.giftOfferId = OFFER_GIFT;
+        try {
+            JsonNode page = buyNow(caAddressId, OFFER_B);
+            assertThat(lines(page)).extracting(l -> l.get("data").get("itemType").asString()).contains("GIFT");
+            JsonNode r = body(buyer.post("/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                    submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success")));
+            String orderNo = r.get("orderNos").get(0).asString();
+            assertThat(jdbc.sql("SELECT pay_amount FROM order_item WHERE order_no = ? AND item_type = 'GIFT'").param(orderNo)
+                    .query(BigDecimal.class).single()).isEqualByComparingTo("0");
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM order_amount_detail WHERE order_no = ? AND type = 'GIFT_PROMO'").param(orderNo)
+                    .query(Long.class).single()).isEqualTo(1L);
+        } finally {
+            promotion.giftOfferId = null;
+        }
+
+        // 详情页预估到手价与购物车小计（营销空实现：到手价 = 有效价）
+        var display = priceCalc.display(new com.yuanyuan.trade.api.PriceCalcApi.DisplayPriceQuery(List.of(OFFER_A, 999_999L), null, null));
+        assertThat(display).hasSize(1);
+        assertThat(display.getFirst().estimatedFinalPrice()).isEqualTo(Money.usd("129.00"));
+        var cart = priceCalc.cart(null, List.of(
+                new com.yuanyuan.trade.api.PriceCalcApi.CartLineInput("x", OFFER_A, null, List.of(), com.yuanyuan.common.Quantity.of(2), true),
+                new com.yuanyuan.trade.api.PriceCalcApi.CartLineInput("y", OFFER_B, null, List.of(), com.yuanyuan.common.Quantity.ONE, false)));
+        assertThat(cart.itemAmount()).isEqualTo(Money.usd("258.00"));
+        assertThat(priceCalc.cart(null, List.of()).itemAmount()).isEqualTo(Money.zero());
+
+        // 卖家视角（管理后台自营 seller_id = 1）
+        var rows = sellerOrders.list(new com.yuanyuan.trade.api.SellerOrderApi.SellerOrderQuery(1L,
+                java.util.Set.of(com.yuanyuan.trade.api.OrderStatus.WAIT_SHIP), "PHYSICAL", null, null, null, paidParent,
+                new com.yuanyuan.common.PageQuery(1, 20)));
+        assertThat(rows.total()).isEqualTo(1);
+        assertThat(sellerOrders.detail(1L, rows.items().getFirst().orderNo()).status()).isEqualTo(com.yuanyuan.trade.api.OrderStatus.WAIT_SHIP);
+
+        // 提交结果：未提交、处理中
+        assertThat(body(buyer.get("/api/buyer/v1/checkout/submit-results/never-submitted")).get("abortReason").asString()).isEqualTo("NOT_SUBMITTED");
+        redis.opsForValue().set("trade:submit_token:busy-token:processing", "1", Duration.ofMinutes(1));
+        assertThat(body(buyer.get("/api/buyer/v1/checkout/submit-results/busy-token")).get("status").asString()).isEqualTo("PROCESSING");
+
+        // 付款前按支付方式身份复核不通过：风控票据 BLOCK，支付失败、订单停在待付款
+        promotion.identityAllowed = false;
+        try {
+            JsonNode page = buyNow(caAddressId, OFFER_B);
+            JsonNode blocked = body(buyer.post("/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                    submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success")));
+            assertThat(blocked.get("paymentStatus").asString()).isEqualTo("FAILED");
+            assertThat(blocked.get("failReason").asString()).isEqualTo("RISK_BLOCKED");
+        } finally {
+            promotion.identityAllowed = true;
+        }
+    }
+
+    @Test
+    @Order(12)
+    void allocationInAnotherWarehouseIsReportedAsChange() throws Exception {
+        stock.multiWarehouse = true;
+        stock.lockInSecondWarehouse = true;
+        try {
+            JsonNode page = buyNow(caAddressId, OFFER_A);
+            HttpResponse<String> r = buyer.post("/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                    submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
+            assertThat(r.statusCode()).as(r.body()).isEqualTo(409);
+            assertThat(body(r).get("details").get("reasons").toString()).contains("GROUP_CHANGED");
+            assertThat(body(r).get("details").get("latest").get("messages").toString()).contains("GROUP_CHANGED");
+        } finally {
+            stock.multiWarehouse = false;
+            stock.lockInSecondWarehouse = false;
+        }
     }
 
     // ---------------------------------------------------------------- 工具

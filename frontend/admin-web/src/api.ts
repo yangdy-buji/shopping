@@ -1,4 +1,4 @@
-import { request, type AdminComponents } from "@yuanyuan/api-client";
+import { newIdempotencyKey, request, type AdminComponents } from "@yuanyuan/api-client";
 
 type S = AdminComponents["schemas"];
 export type StaffSession = S["StaffSession"];
@@ -46,7 +46,8 @@ export const tradeAdminApi = {
   order: (orderNo: string) => request<OrderDetail>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}`),
   logs: (orderNo: string) => request<OrderLogItem[]>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}/logs`),
   limits: (scope: string, scopeId: string) => request<LimitItem[]>(`/api/admin/v1/purchase-limits?${qs({ scope, scopeId })}`),
-  saveLimit: (body: LimitRequest) => request<S["LimitIdResponse"]>("/api/admin/v1/purchase-limits", { method: "POST", body }),
+  saveLimit: (body: LimitRequest) =>
+    request<S["LimitIdResponse"]>("/api/admin/v1/purchase-limits", { method: "POST", body, idempotencyKey: newIdempotencyKey() }),
 };
 
 export interface SubmissionFilter {

@@ -43,11 +43,14 @@ class CartController {
     private final CartPageAssembler pages;
     private final TradeWeb web;
 
-    CartController(CartApi carts, PurchaseLimitApi limits, CartPageAssembler pages, TradeWeb web) {
+    private final BuyerIdempotency idempotency;
+
+    CartController(CartApi carts, PurchaseLimitApi limits, CartPageAssembler pages, TradeWeb web, BuyerIdempotency idempotency) {
         this.carts = carts;
         this.limits = limits;
         this.pages = pages;
         this.web = web;
+        this.idempotency = idempotency;
     }
 
     record CountResponse(int count) {}
@@ -79,13 +82,24 @@ class CartController {
         return new CountResponse(web.owner(http, res, false).map(carts::count).orElse(0));
     }
 
-    @Operation(summary = "加入购物车（同 offer 合并数量；超可售量或限购按上限加入并提示）")
+    @Operation(summary = "加入购物车（同 offer 合并数量；超可售量或限购按上限加入并提示；Idempotency-Key 防重试重复加量）")
     @PostMapping("/cart/items")
-    PageView add(@RequestBody TradeRequests.AddCartItemRequest req, HttpServletRequest http, HttpServletResponse res) {
+    PageView add(
+            @RequestBody TradeRequests.AddCartItemRequest req,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest http,
+            HttpServletResponse res) {
         if (req == null || req.offerId() == null) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Choose an item.");
         }
         CartApi.CartOwner owner = web.owner(http, res, true).orElseThrow();
+        String caller = owner.userId() != null
+                ? "buyer:" + owner.userId()
+                : "guest:" + com.yuanyuan.common.crypto.Hashes.sha256Hex(owner.guestCartToken()).substring(0, 32);
+        return idempotency.run(caller, "cart.add", idempotencyKey, req, PageView.class, () -> addNow(owner, req));
+    }
+
+    private PageView addNow(CartApi.CartOwner owner, TradeRequests.AddCartItemRequest req) {
         CartApi.CartResult r = carts.add(
                 owner,
                 new CartApi.AddCartItemCommand(

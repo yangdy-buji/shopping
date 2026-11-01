@@ -227,6 +227,8 @@ final class TradeTestCatalog {
     static final class SwitchableStock implements StockApi {
         private final ApplicationContext context;
         volatile boolean multiWarehouse;
+        /** 多仓模式下预占时全部分到 NJ（与预演不一致，验证提交时重拆按价格变化处理）。 */
+        volatile boolean lockInSecondWarehouse;
         final java.util.Set<Long> secondWarehouseOffers = ConcurrentHashMap.newKeySet();
         final List<String> deducted = new CopyOnWriteArrayList<>();
         final List<String> unlocked = new CopyOnWriteArrayList<>();
@@ -260,7 +262,7 @@ final class TradeTestCatalog {
                             l.itemType(),
                             l.offerId(),
                             l.quantity(),
-                            of(l.offerId()),
+                            lockInSecondWarehouse ? NJ : of(l.offerId()),
                             "LOCKED"))
                     .toList();
             locks.put(cmd.parentOrderNo(), a);

@@ -182,7 +182,7 @@ class CheckoutService implements CheckoutApi {
         CheckoutResult previous = store.lastResult(sid);
         CheckoutSnapshot old = s.currentToken() == null ? null : store.snapshot(s.currentToken());
         CheckoutCalculator.Calculation calc = calculator.compute(
-                s, s.input(), PricingMode.CONFIRM, null, reuse(old), previous, List.of(), 0, s.version());
+                s, s.input(), PricingMode.CONFIRM, null, reuse(old), previous, List.of(), 0, s.version(), verdictOf(old));
         persist(s, calc, s.version(), s.version());
         return calc.result();
     }
@@ -243,7 +243,7 @@ class CheckoutService implements CheckoutApi {
         }
         CheckoutSnapshot old = s.currentToken() == null ? null : store.snapshot(s.currentToken());
         CheckoutCalculator.Calculation calc = calculator.compute(
-                s, input, PricingMode.CONFIRM, cmd.clientIp(), reuse(old), last, notices, cmd.requestSeq(), next);
+                s, input, PricingMode.CONFIRM, cmd.clientIp(), reuse(old), last, notices, cmd.requestSeq(), next, verdictOf(old));
         persist(s, calc, s.version(), next);
         return calc.result();
     }
@@ -269,6 +269,11 @@ class CheckoutService implements CheckoutApi {
         store.saveResult(s.sid(), calc.result());
         store.saveSnapshot(calc.token(), calc.snapshot());
         store.touch(s.sid());
+    }
+
+    /** 会话已有的风控结论（刷新与操作复用，不重复计频，变更 #92）。 */
+    static String verdictOf(CheckoutSnapshot snap) {
+        return snap == null ? null : snap.riskVerdict();
     }
 
     static TradePricingInput.TaxReuse reuse(CheckoutSnapshot snap) {

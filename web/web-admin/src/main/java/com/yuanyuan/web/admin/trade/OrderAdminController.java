@@ -53,9 +53,12 @@ class OrderAdminController {
     private final OpsOrderApi ops;
     private final PurchaseLimitApi limits;
 
-    OrderAdminController(OpsOrderApi ops, PurchaseLimitApi limits) {
+    private final AdminIdempotency idempotency;
+
+    OrderAdminController(OpsOrderApi ops, PurchaseLimitApi limits, AdminIdempotency idempotency) {
         this.ops = ops;
         this.limits = limits;
+        this.idempotency = idempotency;
     }
 
     record OrderMoney(String amount, String currency) {
@@ -292,11 +295,18 @@ class OrderAdminController {
                 .toList();
     }
 
-    @Operation(summary = "新建或修改限购规则（写审计）")
+    @Operation(summary = "新建或修改限购规则（写审计；Idempotency-Key 防重试重复建规则）")
     @PostMapping("/purchase-limits")
     @RequirePermission(Permissions.PRODUCT_OFFER)
-    LimitIdResponse saveLimit(@RequestBody LimitRequest req, HttpServletRequest http) {
+    LimitIdResponse saveLimit(
+            @RequestBody LimitRequest req,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest http) {
         SessionPrincipal p = Auth.admin(http);
+        return idempotency.run("admin:" + p.accountId(), "purchase-limit.save", idempotencyKey, req, LimitIdResponse.class, () -> saveLimitNow(req, p));
+    }
+
+    private LimitIdResponse saveLimitNow(LimitRequest req, SessionPrincipal p) {
         LimitScope scope = limitScope(req.scope());
         LimitWindow window;
         try {
