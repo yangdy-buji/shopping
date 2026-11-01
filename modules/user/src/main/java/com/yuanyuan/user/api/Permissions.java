@@ -32,6 +32,8 @@ public final class Permissions {
     public static final String INVENTORY_WAREHOUSE = "inventory:warehouse";
     /** 物流与发货设置（管理后台 #8：运费模板等；迭代 2 切片 1 新增，变更 #48）。 */
     public static final String FULFILLMENT_SETTING = "fulfillment:setting";
+    /** 用户与风控：六类黑名单、频率阈值、判定记录（设计未给权限点 code，iteration-2 #73）。 */
+    public static final String RISK_MANAGE = "risk:manage";
 
     public record Definition(String code, String name, boolean sensitive) {}
 
@@ -56,7 +58,8 @@ public final class Permissions {
             new Definition(SYSTEM_CONFIG, "参数与功能开关", true),
             new Definition(OPEN_MANAGE, "发品协议 API Key", true),
             new Definition(INVENTORY_WAREHOUSE, "仓库与选仓规则", false),
-            new Definition(FULFILLMENT_SETTING, "物流与发货设置", false));
+            new Definition(FULFILLMENT_SETTING, "物流与发货设置", false),
+            new Definition(RISK_MANAGE, "风控名单与阈值", true));
 
     private Permissions() {}
 }

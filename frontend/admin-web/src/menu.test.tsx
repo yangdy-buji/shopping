@@ -28,6 +28,12 @@ describe("filterMenu", () => {
     expect(freight[1].children?.map((c) => c.path)).toEqual(["/fulfillment/freight-templates"]);
   });
 
+  it("shows 用户与风控 under 资金与风控 with risk:manage", () => {
+    const menu = filterMenu(MENU, new Set(["risk:manage"]));
+    expect(menu.map((m) => m.key)).toEqual(["dashboard", "risk"]);
+    expect(menu[1].children?.map((c) => c.path)).toEqual(["/risk"]);
+  });
+
   it("hides parents whose children are all hidden", () => {
     const menu = filterMenu(MENU, new Set());
     expect(menu.map((m) => m.key)).toEqual(["dashboard"]);

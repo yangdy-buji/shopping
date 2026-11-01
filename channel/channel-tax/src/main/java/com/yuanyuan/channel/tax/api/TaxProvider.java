@@ -28,6 +28,7 @@ public interface TaxProvider {
 
     /**
      * 按行冲回已提交的税务交易：每行提交应税金额与税额，运费行 lineRef = SHIPPING:{子单号}。幂等键 refundNo（拒付败诉为拒付号）。
+     * 子单尚未提交（提交待重试或降级待补算）抛 CHANNEL_TAX_UNAVAILABLE 由调用方重试；行与已提交交易不符抛 CHANNEL_TAX_REVERSE_INVALID。
      */
     void reverse(String orderNo, String refundNo, List<TaxReverseLine> lines);
 
@@ -80,6 +81,10 @@ public interface TaxProvider {
             boolean estimated,
             Instant expiresAt) {}
 
-    /** 冲回行：lineRef 为订单行 id 或 SHIPPING:{子单号}；金额为正数。 */
+    /**
+     * 冲回行：金额为正数。lineRef 必须与提交的那次计算中该行的 lineRef 相同（Stripe 交易行的 reference 来自计算，SUBMIT 复用 CONFIRM 的
+     * calculationId 时即计价行键；交易须在订单行保存它），运费行为 SHIPPING:{子单号}（映射为 Stripe 的 shipping_cost）。
+     * 全部行与运费按原额冲回且此前无冲回时整笔冲回（含州规定费用），否则按行部分冲回（变更 #55）。
+     */
     record TaxReverseLine(String lineRef, Money taxableAmount, Money taxAmount) {}
 }

@@ -17,10 +17,20 @@
 - `AuditApi`：敏感操作审计（operation_log，只追加，按 requestId 幂等）
 - `OpenApiKeyApi`（open-auth 一期：商家 API Key）：`create` / `revoke` / `rotate`（新旧并存 overlap）/ `list` / `authenticate`（web-open 调用）。Key 格式 `yy_live_<8 位>_<43 位>`，库里只存前缀与 HMAC-SHA256（`shop.security.hmac-key`），明文只在创建与轮换时返回一次；过期读时判定并置 EXPIRED，last_used_at 每分钟最多写一次；创建 / 吊销 / 轮换记审计（open:key:*）。放在 `user.api` 而非设计的 `user.api.open`（Modulith 命名接口不覆盖子包）
 - 权限点新增 `open:manage`（发品协议 API Key，敏感）；迭代 2 切片 1 新增 `inventory:warehouse`（仓库与选仓规则）、`fulfillment:setting`（物流与发货设置）
+- 权限点新增 `open:manage`（发品协议 API Key，敏感）
+- `RiskApi`（迭代 2 最小风控，设计变更 iteration-2 #28、#70–#74）：`assess`（黑名单命中 → BLOCK；否则按场景规则在 Redis 固定窗口计频，超阈值 → CHALLENGE / BLOCK；requestId 幂等不重复计数；限时 `assess.timeout-ms` 默认 150ms，超时或故障按 ALLOW 降级、原因码 RISK_DEGRADED 并告警；判定以独立事务写 risk_decision）、`identityKeys`（HMAC，与同类黑名单 value_hash 相同）、`isBlocked`、`refundRisk`（迭代 2 恒 LOW）、`verifyChallenge`（迭代 2 恒 false）。attributes 键常量 `ATTR_PAYMENT_TYPE` / `ATTR_PAYMENT_HASH` / `ATTR_LOW_STOCK`
+  - 迭代 2 处置口径（#72）：CHALLENGE 时 challengeProvider 为 null，调用方按“稍后再试”拒绝（RISK_CHALLENGE_REQUIRED，429），不得放行；BLOCK → RISK_BLOCKED（403）。用户模块自身由 `RiskGate` 处理 SEND_OTP（OtpService，替代迭代 1 的 IP 限流）与 SIGN_UP（验证码注册在消费验证码前、社交注册在建号前）
+- `RiskAdminApi`（web-admin 调用，权限 `risk:manage`）：黑名单增删查（INSERT IGNORE 先建行，已移除的重新激活）、阈值（risk_config，键 `velocity.{scene}`、`assess.timeout-ms`，本地缓存 30 秒）、判定记录；写操作与审计同事务（risk:block:add / remove、risk:config:update）
+- 定时任务：`RiskDecisionPurgeJob`（worker，risk.purge-decisions，每日删 90 天前的判定记录）
 - 事件（shop-events `events.user`）：`UserRegistered`
 
 关键规则：验证码明文只出现在邮件中，库中存 HMAC；验证码校验不在外层事务内（失败计次必须落库）；登录态是服务端会话（会话在接口模块建立，本模块只记录 auth_session 并按 Spring Session 主体索引删除会话）。
-设计变更：iteration-1 #2（服务端会话）、#3（员工统一 admin_account）、#4（地址校验经物流渠道）、#5（OIDC 在 web-buyer）。
+风控规则：黑名单与身份键一律经 `domain/RiskValues` 规范化后取 HMAC（写入与判定同一套，ADDRESS 复用 AddressNormalizer）；库中不存原值，展示用脱敏值。
+设计变更：iteration-1 #2（服务端会话）、#3（员工统一 admin_account）、#4（地址校验经物流渠道）、#5（OIDC 在 web-buyer）；iteration-2 #70–#74（风控）。
+
+## 测试
+- 单测：`domain/RiskValuesTest`（各类型规范化、地址与地址簿哈希一致、掩码）、`domain/VelocityRulesTest`、`application/RiskUnitTest`（阈值缓存与校验、RiskGate 处置口径）
+- 集成：app 的 `RiskIntegrationTest`
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、notification（sendNow 发验证码与账户安全提醒；实现 notification 的 `RecipientResolver`）。监听其他模块的事件只依赖 shop-events，不算模块依赖。

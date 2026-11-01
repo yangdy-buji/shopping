@@ -26,7 +26,7 @@
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、inventory、channel-logistics。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
-freight_template（含 delivery_by）、freight_template_rule、transit_time、carrier_holiday（`db/table-owners.yml`；迁移 V202611161001 预置时效、2026–2027 联邦假日与 seller 1 平台配送默认模板）。
+freight_template（含 delivery_by）、freight_template_rule、transit_time、carrier_holiday（`db/table-owners.yml`；迁移 V202611191802 预置时效、2026–2027 联邦假日与 seller 1 平台配送默认模板）。
 
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join

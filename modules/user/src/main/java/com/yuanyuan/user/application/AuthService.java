@@ -6,6 +6,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.user.api.AuthApi;
+import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.domain.EmailAddresses;
 import com.yuanyuan.user.infrastructure.RedisRateLimiter;
@@ -32,6 +33,7 @@ class AuthService implements AuthApi {
     private final AdminCredentials admins;
     private final RedisRateLimiter limiter;
     private final NotificationSendApi notifications;
+    private final RiskGate risk;
     private final Clock clock;
 
     AuthService(
@@ -42,6 +44,7 @@ class AuthService implements AuthApi {
             AdminCredentials admins,
             RedisRateLimiter limiter,
             NotificationSendApi notifications,
+            RiskGate risk,
             Clock clock) {
         this.otp = otp;
         this.accounts = accounts;
@@ -50,6 +53,7 @@ class AuthService implements AuthApi {
         this.admins = admins;
         this.limiter = limiter;
         this.notifications = notifications;
+        this.risk = risk;
         this.clock = clock;
     }
 
@@ -67,8 +71,14 @@ class AuthService implements AuthApi {
     @Override
     public BuyerLoginResult verifyOtp(VerifyOtpCommand cmd) {
         String email = requireEmail(cmd.email());
-        otp.verify(cmd.challengeId(), email, PURPOSE_LOGIN, cmd.code());
         UserRow u = accounts.findByEmail(email);
+        if (u == null) {
+            // 注册风控在消费验证码之前判定，被拦时验证码仍可用（解除拦截后同一个码可继续注册）；
+            // 每次尝试独立 requestId（同一挑战复用会让首次 BLOCK 在解除后仍被幂等返回），校验次数本身受验证码 5 次上限约束
+            risk.require(signUp("signup-otp-" + cmd.challengeId() + "-" + Hashes.randomToken(8), email, cmd.ip()));
+        }
+        otp.verify(cmd.challengeId(), email, PURPOSE_LOGIN, cmd.code());
+        u = accounts.findByEmail(email);
         if (u == null) {
             u = accounts.register(
                     email,
@@ -84,6 +94,20 @@ class AuthService implements AuthApi {
         accounts.ensureCanLogin(u);
         accounts.markLogin(u, true);
         return new BuyerLoginResult(u.id, UserAccounts.displayName(u), false);
+    }
+
+    private static RiskApi.RiskAssessRequest signUp(String requestId, String email, String ip) {
+        return new RiskApi.RiskAssessRequest(
+                requestId,
+                RiskApi.RiskScene.SIGN_UP,
+                "VISITOR",
+                Hashes.emailHash(email),
+                email,
+                null,
+                ip,
+                null,
+                null,
+                Map.of());
     }
 
     // ---------- Google / Apple ----------
@@ -116,6 +140,7 @@ class AuthService implements AuthApi {
                     .set(bindKey(token), cmd.provider() + "|" + cmd.subject() + "|" + existing.id, BIND_TTL);
             return new SocialLoginResult("BIND_REQUIRED", null, challengeId, token, EmailAddresses.mask(email));
         }
+        risk.require(signUp("signup-social-" + Hashes.randomToken(16), email, cmd.ip()));
         UserRow u = accounts.registerSocial(
                 email,
                 cmd.emailVerified(),

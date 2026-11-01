@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/risk/configs/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改风控阈值（热生效，最长 30 秒） */
+        put: operations["updateConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/product-library/products/{productId}": {
         parameters: {
             query?: never;
@@ -535,6 +552,41 @@ export interface paths {
         put?: never;
         /** 重建单个产品的索引文档 */
         post: operations["reindex"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/risk/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 黑名单列表（生效中，含已到期未移除） */
+        get: operations["blocks"];
+        put?: never;
+        /** 加入黑名单（幂等：已在名单中返回原记录；幂等键 requestId 或请求头 Idempotency-Key） */
+        post: operations["addBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/risk/blocks/{blockId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 移出黑名单 */
+        post: operations["removeBlock"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1489,6 +1541,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/risk/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 判定记录（保留 90 天） */
+        get: operations["decisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/risk/configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 风控阈值（含代码默认值） */
+        get: operations["configs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/product-reviews/submissions": {
         parameters: {
             query?: never;
@@ -1737,6 +1823,11 @@ export interface components {
         };
         AssignRolesRequest: {
             roleIds?: string[];
+        };
+        RiskUpdateConfigRequest: {
+            value: {
+                [key: string]: unknown;
+            };
         };
         AgeRestriction: {
             /** Format: int32 */
@@ -2117,6 +2208,21 @@ export interface components {
         };
         RebuildResponse: {
             index?: string;
+        };
+        RiskAddBlockRequest: {
+            /** @enum {string} */
+            type: "ACCOUNT" | "EMAIL_DOMAIN" | "ADDRESS" | "DEVICE" | "IP" | "CARD";
+            value: string;
+            reason: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            requestId?: string;
+        };
+        RiskIdResponse: {
+            id?: string;
+        };
+        RiskRemoveBlockRequest: {
+            reason?: string;
         };
         ReviewRequest: {
             approve?: boolean;
@@ -2504,6 +2610,65 @@ export interface components {
             /** Format: date-time */
             lastRebuildAt?: string;
             lastRebuildResult?: string;
+        };
+        PageResultRiskDecisionItem: {
+            items?: components["schemas"]["RiskDecisionItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        RiskDecisionItem: {
+            id?: string;
+            /** @enum {string} */
+            scene?: "SEND_OTP" | "SIGN_UP" | "SUBMIT_ORDER" | "CONFIRM_PAYMENT" | "ORDER_ADDRESS_CHANGE" | "CLAIM_COUPON" | "REDEEM_CODE";
+            actorType?: string;
+            actorId?: string;
+            /** @enum {string} */
+            verdict?: "ALLOW" | "CHALLENGE" | "BLOCK";
+            reasons?: string[];
+            /** Format: int32 */
+            score?: number;
+            ipMasked?: string;
+            bizNo?: string;
+            challengePassed?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        RiskConfigItem: {
+            key?: string;
+            value?: {
+                [key: string]: unknown;
+            };
+            defaultValue?: boolean;
+            updatedBy?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        PageResultRiskBlockItem: {
+            items?: components["schemas"]["RiskBlockItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        RiskBlockItem: {
+            id?: string;
+            /** @enum {string} */
+            type?: "ACCOUNT" | "EMAIL_DOMAIN" | "ADDRESS" | "DEVICE" | "IP" | "CARD";
+            valueDisplay?: string;
+            reason?: string;
+            source?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            expired?: boolean;
+            createdBy?: string;
+            /** Format: date-time */
+            createdAt?: string;
         };
         PageResultSubmissionItem: {
             items?: components["schemas"]["SubmissionItem"][];
@@ -3232,6 +3397,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AssignRolesRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskUpdateConfigRequest"];
             };
         };
         responses: {
@@ -4125,6 +4314,80 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    blocks: {
+        parameters: {
+            query?: {
+                type?: "ACCOUNT" | "EMAIL_DOMAIN" | "ADDRESS" | "DEVICE" | "IP" | "CARD";
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultRiskBlockItem"];
+                };
+            };
+        };
+    };
+    addBlock: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskAddBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiskIdResponse"];
+                };
+            };
+        };
+    };
+    removeBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                blockId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RiskRemoveBlockRequest"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
@@ -5705,6 +5968,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["IndexStatus"];
+                };
+            };
+        };
+    };
+    decisions: {
+        parameters: {
+            query?: {
+                scene?: "SEND_OTP" | "SIGN_UP" | "SUBMIT_ORDER" | "CONFIRM_PAYMENT" | "ORDER_ADDRESS_CHANGE" | "CLAIM_COUPON" | "REDEEM_CODE";
+                verdict?: "ALLOW" | "CHALLENGE" | "BLOCK";
+                actorId?: string;
+                from?: string;
+                to?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultRiskDecisionItem"];
+                };
+            };
+        };
+    };
+    configs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiskConfigItem"][];
                 };
             };
         };

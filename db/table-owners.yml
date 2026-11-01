@@ -28,6 +28,9 @@ user:
   - admin_account_role
   - operation_log
   - open_api_key
+  - risk_decision
+  - risk_blocklist
+  - risk_config
 merchant:
   - seller
   - shop
@@ -88,3 +91,8 @@ fulfillment:
   - freight_template_rule
   - transit_time
   - carrier_holiday
+promotion:
+  - promotion_order_lock
+channel-tax:
+  - tax_transaction
+  - tax_reversal

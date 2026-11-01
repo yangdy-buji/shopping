@@ -25,6 +25,7 @@
 - 商品写接口经 `product/ProductAdminSupport.audited`：业务调用与 `AuditApi.record` 在同一事务（TransactionTemplate）提交，action 形如 `product:offer:save`；JSON 中 id 一律字符串
 - `/api/admin/v1/listing`：发品提交记录列表 / 详情（listing:submission 或 product:review）、驳回 / 通过（product:review；驳回联动产品提交，通过联动命中产品库 offer 的内容审核）、`POST validate`（与开放接口同一校验器，供商品表单复用；listing:submission 或 product:offer）。响应 record 以 Listing 前缀命名（ListingSubmissionItem、ListingOfferItem…），避免与商品审核的 SubmissionItem / OfferItem 在 OpenAPI 中重名
 - `/api/admin/v1/system/open-api-keys`：发品协议 API Key 列表、签发、吊销、轮换（open:manage）
+- `/api/admin/v1/risk`（`risk/RiskAdminController`，risk:manage）：`blocks`（列表 / 加入，幂等键 requestId 或 Idempotency-Key）、`blocks/{id}/remove`、`configs`（GET 含默认值）、`configs/{key}`（PUT）、`decisions`；审计在用户模块 RiskAdminApi 内与写操作同事务。响应 record 以 Risk 前缀命名
 - `/api/admin/v1/cms/home`（cms:home）：楼层列表、新建、编辑（version）、`publish`、`offline`、`order`、`preview?at=`
 - `/api/admin/v1/search/index`（system:config，记审计）：状态、`rebuild`（异步，202；已有重建在进行时 409）、`products/{id}/reindex`。部署后的首次全量重建由 worker 自动触发（search 的 `IndexBootstrapJob`），无需在这里手动执行
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
