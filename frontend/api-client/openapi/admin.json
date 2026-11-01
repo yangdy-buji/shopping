@@ -73,6 +73,40 @@
         }
       }
     },
+    "/api/admin/v1/risk/configs/{key}": {
+      "put": {
+        "tags": [
+          "admin-risk"
+        ],
+        "summary": "修改风控阈值（热生效，最长 30 秒）",
+        "operationId": "updateConfig",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskUpdateConfigRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/admin/v1/product-library/products/{productId}": {
       "get": {
         "tags": [
@@ -1047,6 +1081,137 @@
             }
           }
         ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/risk/blocks": {
+      "get": {
+        "tags": [
+          "admin-risk"
+        ],
+        "summary": "黑名单列表（生效中，含已到期未移除）",
+        "operationId": "blocks",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACCOUNT",
+                "EMAIL_DOMAIN",
+                "ADDRESS",
+                "DEVICE",
+                "IP",
+                "CARD"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultRiskBlockItem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-risk"
+        ],
+        "summary": "加入黑名单（幂等：已在名单中返回原记录；幂等键 requestId 或请求头 Idempotency-Key）",
+        "operationId": "addBlock",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskAddBlockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskIdResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/risk/blocks/{blockId}/remove": {
+      "post": {
+        "tags": [
+          "admin-risk"
+        ],
+        "summary": "移出黑名单",
+        "operationId": "removeBlock",
+        "parameters": [
+          {
+            "name": "blockId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskRemoveBlockRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "No Content"
@@ -3071,6 +3236,129 @@
         }
       }
     },
+    "/api/admin/v1/risk/decisions": {
+      "get": {
+        "tags": [
+          "admin-risk"
+        ],
+        "summary": "判定记录（保留 90 天）",
+        "operationId": "decisions",
+        "parameters": [
+          {
+            "name": "scene",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SEND_OTP",
+                "SIGN_UP",
+                "SUBMIT_ORDER",
+                "CONFIRM_PAYMENT",
+                "ORDER_ADDRESS_CHANGE",
+                "CLAIM_COUPON",
+                "REDEEM_CODE"
+              ]
+            }
+          },
+          {
+            "name": "verdict",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALLOW",
+                "CHALLENGE",
+                "BLOCK"
+              ]
+            }
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultRiskDecisionItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/risk/configs": {
+      "get": {
+        "tags": [
+          "admin-risk"
+        ],
+        "summary": "风控阈值（含代码默认值）",
+        "operationId": "configs",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RiskConfigItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/product-reviews/submissions": {
       "get": {
         "tags": [
@@ -3878,6 +4166,18 @@
             "uniqueItems": true
           }
         }
+      },
+      "RiskUpdateConfigRequest": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "value"
+        ]
       },
       "AgeRestriction": {
         "type": "object",
@@ -4822,6 +5122,58 @@
         "type": "object",
         "properties": {
           "index": {
+            "type": "string"
+          }
+        }
+      },
+      "RiskAddBlockRequest": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "ACCOUNT",
+              "EMAIL_DOMAIN",
+              "ADDRESS",
+              "DEVICE",
+              "IP",
+              "CARD"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "type",
+          "value"
+        ]
+      },
+      "RiskIdResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "RiskRemoveBlockRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
             "type": "string"
           }
         }
@@ -5895,6 +6247,173 @@
           },
           "lastRebuildResult": {
             "type": "string"
+          }
+        }
+      },
+      "PageResultRiskDecisionItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskDecisionItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RiskDecisionItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scene": {
+            "type": "string",
+            "enum": [
+              "SEND_OTP",
+              "SIGN_UP",
+              "SUBMIT_ORDER",
+              "CONFIRM_PAYMENT",
+              "ORDER_ADDRESS_CHANGE",
+              "CLAIM_COUPON",
+              "REDEEM_CODE"
+            ]
+          },
+          "actorType": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "ALLOW",
+              "CHALLENGE",
+              "BLOCK"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ipMasked": {
+            "type": "string"
+          },
+          "bizNo": {
+            "type": "string"
+          },
+          "challengePassed": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RiskConfigItem": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "defaultValue": {
+            "type": "boolean"
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PageResultRiskBlockItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskBlockItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RiskBlockItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ACCOUNT",
+              "EMAIL_DOMAIN",
+              "ADDRESS",
+              "DEVICE",
+              "IP",
+              "CARD"
+            ]
+          },
+          "valueDisplay": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

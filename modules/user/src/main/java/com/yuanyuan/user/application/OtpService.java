@@ -1,10 +1,10 @@
 package com.yuanyuan.user.application;
 
 import com.yuanyuan.common.BizException;
-import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.notification.api.NotificationSendApi;
+import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.infrastructure.OtpChallengeMapper;
 import com.yuanyuan.user.infrastructure.OtpChallengeRow;
@@ -18,7 +18,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * 邮箱验证码：同一邮箱 60 秒冷却、同一 IP 每小时 20 次；验证码 10 分钟有效、最多试 5 次；
+ * 邮箱验证码：同一邮箱 60 秒冷却；频率与黑名单经风控 SEND_OTP（默认同一 IP 每小时 20 次，阈值在 risk_config 可调）；验证码 10 分钟有效、最多试 5 次；
  * 明文验证码只出现在邮件里，库中存 HMAC(挑战 id + 验证码)。
  */
 @Component
@@ -27,13 +27,13 @@ class OtpService {
     static final Duration COOLDOWN = Duration.ofSeconds(60);
     static final Duration TTL = Duration.ofMinutes(10);
     static final int MAX_ATTEMPTS = 5;
-    static final int IP_HOURLY_LIMIT = 20;
 
     private final OtpChallengeMapper challenges;
     private final JdbcClient jdbc;
     private final RedisRateLimiter limiter;
     private final NotificationSendApi notifications;
     private final SecurityKeys keys;
+    private final RiskGate risk;
     private final Clock clock;
 
     OtpService(
@@ -42,23 +42,32 @@ class OtpService {
             RedisRateLimiter limiter,
             NotificationSendApi notifications,
             SecurityKeys keys,
+            RiskGate risk,
             Clock clock) {
         this.challenges = challenges;
         this.jdbc = jdbc;
         this.limiter = limiter;
         this.notifications = notifications;
         this.keys = keys;
+        this.risk = risk;
         this.clock = clock;
     }
 
     /** 发送验证码并返回挑战 id；recipientId 为已知账号 id（未注册时 0）。 */
     long send(String email, String purpose, String ip, String deviceId, long recipientId) {
         String target = Hashes.emailHash(email);
-        if (ip != null
-                && !limiter.withinLimit(
-                        "otp:ip:" + ip + ":" + (clock.millis() / 3_600_000), IP_HOURLY_LIMIT, Duration.ofHours(1))) {
-            throw new BizException(CommonError.COMMON_RATE_LIMITED);
-        }
+        // 迭代 2：IP / 设备 / 邮箱频率与黑名单经风控判定（SEND_OTP），替代迭代 1 的 IP 限流（默认阈值相同）
+        risk.require(new RiskApi.RiskAssessRequest(
+                "otp-" + Hashes.randomToken(16),
+                RiskApi.RiskScene.SEND_OTP,
+                recipientId > 0 ? "BUYER" : "VISITOR",
+                recipientId > 0 ? String.valueOf(recipientId) : target,
+                email,
+                null,
+                ip,
+                deviceId,
+                null,
+                Map.of("purpose", purpose)));
         if (!limiter.tryAcquireCooldown("otp:cd:" + target, COOLDOWN)) {
             throw new BizException(
                     UserError.AUTH_OTP_COOLDOWN,

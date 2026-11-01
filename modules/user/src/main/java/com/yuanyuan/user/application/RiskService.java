@@ -1,0 +1,366 @@
+package com.yuanyuan.user.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.crypto.SecurityKeys;
+import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.user.api.RiskApi;
+import com.yuanyuan.user.domain.RiskValues;
+import com.yuanyuan.user.domain.VelocityRules;
+import com.yuanyuan.user.domain.VelocityRules.Rule;
+import com.yuanyuan.user.infrastructure.RiskCounters;
+import com.yuanyuan.user.infrastructure.RiskDecisionMapper;
+import com.yuanyuan.user.infrastructure.RiskDecisionRow;
+import com.yuanyuan.user.infrastructure.UserAddressMapper;
+import com.yuanyuan.user.infrastructure.UserAddressRow;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 风控判定（迭代 2 最小版：黑名单 + 频率规则，设计变更 iteration-2 #28、#70–#74）。
+ *
+ * <ul>
+ *   <li>黑名单命中 → BLOCK（原因码 BLOCKLIST_{类型}）；否则按场景的频率规则在 Redis 计数，超阈值 → CHALLENGE / BLOCK（VELOCITY_{维度}）</li>
+ *   <li>requestId 幂等：已有判定直接返回，不重复计数</li>
+ *   <li>求值（查黑名单、读阈值、Redis 计数）在虚拟线程中执行并限时（risk_config assess.timeout-ms，默认 150ms）；
+ *       超时或故障按 ALLOW 降级，原因码 RISK_DEGRADED，WARN 日志 + 计数器 risk.assess.degraded 告警</li>
+ *   <li>判定记录用独立事务写入（调用方事务回滚时记录仍保留）；写入失败只告警，不影响结论</li>
+ * </ul>
+ */
+@Service
+class RiskService implements RiskApi, DisposableBean {
+
+    static final String DEGRADED = "RISK_DEGRADED";
+    private static final Logger log = LoggerFactory.getLogger(RiskService.class);
+    private static final TypeReference<List<String>> LIST = new TypeReference<>() {};
+
+    private final RiskConfigStore config;
+    private final RiskBlocklist blocklist;
+    private final RiskCounters counters;
+    private final RiskDecisionMapper decisions;
+    private final UserAddressMapper addresses;
+    private final JdbcClient jdbc;
+    private final TransactionTemplate newTx;
+    private final IdGenerator ids;
+    private final SecurityKeys keys;
+    private final JsonMapper json;
+    private final Clock clock;
+    private final ObjectProvider<MeterRegistry> meters;
+    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+
+    RiskService(
+            RiskConfigStore config,
+            RiskBlocklist blocklist,
+            RiskCounters counters,
+            RiskDecisionMapper decisions,
+            UserAddressMapper addresses,
+            JdbcClient jdbc,
+            PlatformTransactionManager txManager,
+            IdGenerator ids,
+            SecurityKeys keys,
+            JsonMapper json,
+            Clock clock,
+            ObjectProvider<MeterRegistry> meters) {
+        this.config = config;
+        this.blocklist = blocklist;
+        this.counters = counters;
+        this.decisions = decisions;
+        this.addresses = addresses;
+        this.jdbc = jdbc;
+        this.newTx = new TransactionTemplate(txManager);
+        this.newTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.ids = ids;
+        this.keys = keys;
+        this.json = json;
+        this.clock = clock;
+        this.meters = meters;
+    }
+
+    @Override
+    public void destroy() {
+        executor.shutdownNow();
+    }
+
+    // ---------- assess ----------
+
+    @Override
+    public RiskAssessment assess(RiskAssessRequest req) {
+        if (req == null
+                || req.scene() == null
+                || req.requestId() == null
+                || req.requestId().isBlank()
+                || req.requestId().length() > 64) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "requestId and scene are required");
+        }
+        RiskAssessment previous = findPrevious(req.requestId());
+        if (previous != null) {
+            return previous;
+        }
+        RiskAssessment result;
+        Duration timeout = config.timeout();
+        CompletableFuture<RiskAssessment> f = CompletableFuture.supplyAsync(() -> evaluate(req), executor);
+        try {
+            result = f.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            f.cancel(true);
+            result = degraded(req, "timeout");
+        } catch (ExecutionException e) {
+            result = degraded(
+                    req,
+                    e.getCause() == null ? "error" : e.getCause().getClass().getSimpleName());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            result = degraded(req, "interrupted");
+        }
+        return persist(req, result);
+    }
+
+    private RiskAssessment findPrevious(String requestId) {
+        try {
+            RiskDecisionRow row = decisions.selectOne(new QueryWrapper<RiskDecisionRow>().eq("request_id", requestId));
+            return row == null ? null : view(row);
+        } catch (RuntimeException e) {
+            // 库不可用：继续判定，写入时再按幂等键去重
+            return null;
+        }
+    }
+
+    private RiskAssessment degraded(RiskAssessRequest req, String cause) {
+        log.warn("risk assess degraded to ALLOW: scene={} cause={}", req.scene(), cause);
+        MeterRegistry registry = meters.getIfAvailable();
+        if (registry != null) {
+            registry.counter("risk.assess.degraded", "scene", req.scene().name())
+                    .increment();
+        }
+        return new RiskAssessment(RiskVerdict.ALLOW, List.of(DEGRADED), 0, null);
+    }
+
+    /** 求值：先查黑名单，未命中再计频。在虚拟线程中执行。 */
+    RiskAssessment evaluate(RiskAssessRequest req) {
+        Map<BlockType, String> values = identityValues(req);
+        Set<String> reasons = new LinkedHashSet<>();
+        for (BlockType hit : blocklist.hits(values)) {
+            reasons.add("BLOCKLIST_" + hit.name());
+        }
+        if (!reasons.isEmpty()) {
+            return new RiskAssessment(RiskVerdict.BLOCK, List.copyOf(reasons), score(RiskVerdict.BLOCK), null);
+        }
+        List<Rule> rules = new ArrayList<>();
+        List<String> counterKeys = new ArrayList<>();
+        List<Duration> ttls = new ArrayList<>();
+        long now = clock.millis();
+        for (Rule rule : config.rules(req.scene())) {
+            String hash = velocityHash(rule.dim(), values, req);
+            if (hash == null) {
+                continue;
+            }
+            rules.add(rule);
+            counterKeys.add("risk:v:" + req.scene().name() + ":" + rule.dim() + ":" + hash.substring(0, 32) + ":"
+                    + rule.window() + ":" + VelocityRules.bucket(rule, now));
+            ttls.add(rule.duration().plusSeconds(60));
+        }
+        List<Long> counts = counters.incrementAll(counterKeys, ttls);
+        RiskVerdict verdict = RiskVerdict.ALLOW;
+        for (int i = 0; i < rules.size(); i++) {
+            RiskVerdict v = VelocityRules.verdict(rules.get(i), counts.get(i));
+            if (v != null) {
+                verdict = VelocityRules.max(verdict, v);
+                reasons.add("VELOCITY_" + rules.get(i).dim());
+            }
+        }
+        return new RiskAssessment(verdict, List.copyOf(reasons), score(verdict), null);
+    }
+
+    /** 本次请求可得的各类身份的规范化值（与黑名单写入同一套规范化）。 */
+    private Map<BlockType, String> identityValues(RiskAssessRequest req) {
+        Map<BlockType, String> v = new EnumMap<>(BlockType.class);
+        Long buyerId = buyerId(req);
+        if (buyerId != null) {
+            v.put(BlockType.ACCOUNT, String.valueOf(buyerId));
+        }
+        putIfValid(v, BlockType.EMAIL_DOMAIN, req.email());
+        putIfValid(v, BlockType.IP, req.ip());
+        putIfValid(v, BlockType.DEVICE, req.deviceId());
+        if (req.addressId() != null) {
+            String nh = addressNormalizedHash(buyerId, req.addressId());
+            if (nh != null) {
+                v.put(BlockType.ADDRESS, nh);
+            }
+        }
+        Map<String, String> attrs = req.attributes() == null ? Map.of() : req.attributes();
+        String payType = attrs.get(ATTR_PAYMENT_TYPE);
+        String payHash = attrs.get(ATTR_PAYMENT_HASH);
+        if (payType != null && payHash != null) {
+            putIfValid(v, BlockType.CARD, payType + ":" + payHash);
+        }
+        return v;
+    }
+
+    private static void putIfValid(Map<BlockType, String> v, BlockType type, String raw) {
+        String n = RiskValues.normalize(type, raw);
+        if (n != null) {
+            v.put(type, n);
+        }
+    }
+
+    /** 计频维度的身份哈希；ACCOUNT 维度对游客按邮箱计（同一邮箱反复发验证码 / 注册）。 */
+    private String velocityHash(String dim, Map<BlockType, String> values, RiskAssessRequest req) {
+        BlockType type = BlockType.valueOf(dim);
+        String n = values.get(type);
+        if (n == null
+                && type == BlockType.ACCOUNT
+                && req.email() != null
+                && !req.email().isBlank()) {
+            n = "email:" + req.email().trim().toLowerCase(java.util.Locale.ROOT);
+        }
+        return n == null ? null : RiskValues.hash(keys.hmacKey(), type, n);
+    }
+
+    private static Long buyerId(RiskAssessRequest req) {
+        if ("BUYER".equals(req.actorType())
+                && req.actorId() != null
+                && req.actorId().matches("\\d{1,19}")) {
+            return Long.parseLong(req.actorId());
+        }
+        return null;
+    }
+
+    private String addressNormalizedHash(Long buyerId, long addressId) {
+        UserAddressRow row = addresses.selectOne(new QueryWrapper<UserAddressRow>()
+                .select("normalized_hash")
+                .eq("id", addressId)
+                .eq(buyerId != null, "user_id", buyerId));
+        return row == null ? null : row.normalizedHash;
+    }
+
+    private static int score(RiskVerdict v) {
+        return switch (v) {
+            case ALLOW -> 0;
+            case CHALLENGE -> 60;
+            case BLOCK -> 100;
+        };
+    }
+
+    /** INSERT IGNORE：并发的同一 requestId 以先写入的为准。 */
+    private RiskAssessment persist(RiskAssessRequest req, RiskAssessment result) {
+        try {
+            Integer inserted = newTx.execute(st -> jdbc.sql("""
+                            INSERT IGNORE INTO risk_decision
+                              (id, scene, actor_type, actor_id, decision, reasons, score, ip, device_id, biz_no,
+                               request_id, created_at)
+                            VALUES (:id, :scene, :actorType, :actorId, :decision, :reasons, :score, :ip, :deviceId,
+                                    :bizNo, :requestId, :createdAt)""")
+                    .param("id", ids.nextId())
+                    .param("scene", req.scene().name())
+                    .param("actorType", truncate(req.actorType() == null ? "VISITOR" : req.actorType(), 16))
+                    .param("actorId", truncate(req.actorId() == null ? "-" : req.actorId(), 64))
+                    .param("decision", result.verdict().name())
+                    .param("reasons", json.writeValueAsString(result.reasonCodes()))
+                    .param("score", result.score())
+                    .param("ip", truncate(req.ip(), 45))
+                    .param("deviceId", truncate(req.deviceId(), 64))
+                    .param("bizNo", truncate(req.bizNo(), 64))
+                    .param("requestId", req.requestId())
+                    .param("createdAt", LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC))
+                    .update());
+            if (inserted != null && inserted == 0) {
+                RiskAssessment first = findPrevious(req.requestId());
+                if (first != null) {
+                    return first;
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn(
+                    "risk decision not recorded: scene={} cause={}",
+                    req.scene(),
+                    e.getClass().getSimpleName());
+        }
+        return result;
+    }
+
+    private RiskAssessment view(RiskDecisionRow row) {
+        RiskVerdict v = RiskVerdict.valueOf(row.decision);
+        return new RiskAssessment(v, json.readValue(row.reasons, LIST), row.score == null ? 0 : row.score, null);
+    }
+
+    private static String truncate(String s, int max) {
+        return s == null || s.length() <= max ? s : s.substring(0, max);
+    }
+
+    // ---------- 其余接口 ----------
+
+    /** 迭代 2 未接入 Turnstile / hCaptcha：恒为 false，不回写 challenge_passed（设计变更 #72）。 */
+    @Override
+    public boolean verifyChallenge(String requestId, String challengeToken, String ip) {
+        return false;
+    }
+
+    /** 各哈希与同类型黑名单的 value_hash 相同，调用方可直接用于合并计数。 */
+    @Override
+    public IdentityKeys identityKeys(Long buyerId, Long addressId, String deviceId, PaymentIdentity paymentIdentity) {
+        byte[] k = keys.hmacKey();
+        String account = buyerId == null ? null : RiskValues.hash(k, BlockType.ACCOUNT, String.valueOf(buyerId));
+        String address = null;
+        if (addressId != null) {
+            String nh = addressNormalizedHash(buyerId, addressId);
+            address = nh == null ? null : RiskValues.hash(k, BlockType.ADDRESS, nh);
+        }
+        String payment = null;
+        if (paymentIdentity != null && paymentIdentity.type() != null && paymentIdentity.hash() != null) {
+            String n = RiskValues.normalize(BlockType.CARD, paymentIdentity.type() + ":" + paymentIdentity.hash());
+            payment = n == null ? null : RiskValues.hash(k, BlockType.CARD, n);
+        }
+        String dn = RiskValues.normalize(BlockType.DEVICE, deviceId);
+        String device = dn == null ? null : RiskValues.hash(k, BlockType.DEVICE, dn);
+        return new IdentityKeys(account, address, payment, device);
+    }
+
+    /** 迭代 2 最小实现：恒为 LOW、不在滥用名单（refund_risk 与售后事件计数随售后在迭代 3，设计变更 #74）。 */
+    @Override
+    public RefundRiskView refundRisk(long buyerId) {
+        return new RefundRiskView(buyerId, "LOW", false, 0, BigDecimal.ZERO);
+    }
+
+    @Override
+    public boolean isBlocked(BlockType type, String rawValue) {
+        if (type == null) {
+            return false;
+        }
+        String n = RiskValues.normalize(type, rawValue);
+        if (n == null) {
+            return false;
+        }
+        Map<BlockType, String> one = new LinkedHashMap<>();
+        one.put(type, n);
+        return !blocklist.hits(one).isEmpty();
+    }
+}

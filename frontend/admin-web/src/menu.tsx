@@ -5,6 +5,7 @@ import {
   SettingOutlined,
   ShoppingCartOutlined,
   CustomerServiceOutlined,
+  SafetyOutlined,
 } from "@ant-design/icons";
 import type { ReactNode } from "react";
 
@@ -54,6 +55,12 @@ export const MENU: MenuNode[] = [
     label: "客服",
     icon: <CustomerServiceOutlined />,
     children: [{ key: "cases", label: "客服队列", path: "/cs/cases", permission: "cs:case" }],
+  },
+  {
+    key: "risk",
+    label: "资金与风控",
+    icon: <SafetyOutlined />,
+    children: [{ key: "risk-control", label: "用户与风控", path: "/risk", permission: "risk:manage" }],
   },
   {
     key: "system",

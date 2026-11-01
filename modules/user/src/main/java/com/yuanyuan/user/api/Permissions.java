@@ -28,6 +28,8 @@ public final class Permissions {
     public static final String SYSTEM_CONFIG = "system:config";
     /** 发品协议 API Key 的签发、轮换与吊销（设计“用户、商家与权限 / open-auth”：open:manage）。 */
     public static final String OPEN_MANAGE = "open:manage";
+    /** 用户与风控：六类黑名单、频率阈值、判定记录（设计未给权限点 code，iteration-2 #73）。 */
+    public static final String RISK_MANAGE = "risk:manage";
 
     public record Definition(String code, String name, boolean sensitive) {}
 
@@ -50,7 +52,8 @@ public final class Permissions {
             new Definition(SYSTEM_ROLE, "角色与权限", true),
             new Definition(SYSTEM_AUDIT, "审计日志", true),
             new Definition(SYSTEM_CONFIG, "参数与功能开关", true),
-            new Definition(OPEN_MANAGE, "发品协议 API Key", true));
+            new Definition(OPEN_MANAGE, "发品协议 API Key", true),
+            new Definition(RISK_MANAGE, "风控名单与阈值", true));
 
     private Permissions() {}
 }
