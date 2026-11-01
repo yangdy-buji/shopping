@@ -1,0 +1,37 @@
+package com.yuanyuan.channel.tax.api;
+
+import com.yuanyuan.common.ErrorCategory;
+import com.yuanyuan.common.ErrorCode;
+
+/** 税务渠道错误码（前缀 CHANNEL_，渠道模块共用）。设计未列具体码，按需最小集（变更 #20）。 */
+public enum TaxError implements ErrorCode {
+    /** 引擎不可用且降级被关闭（功能开关）或收货州不在备用税率表中。 */
+    CHANNEL_TAX_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "We couldn't calculate tax right now. Please try again."),
+    /** 引擎拒绝收货地址（无法定位税区）。 */
+    CHANNEL_TAX_ADDRESS_INVALID(ErrorCategory.INVALID_ARGUMENT, "We couldn't calculate tax for this address."),
+    /** commit 的计算已过期或不存在（补算任务据此重新 quote）。 */
+    CHANNEL_TAX_CALCULATION_EXPIRED(ErrorCategory.CONFLICT, "The tax calculation has expired.");
+
+    private final ErrorCategory category;
+    private final String message;
+
+    TaxError(ErrorCategory category, String message) {
+        this.category = category;
+        this.message = message;
+    }
+
+    @Override
+    public String code() {
+        return name();
+    }
+
+    @Override
+    public ErrorCategory category() {
+        return category;
+    }
+
+    @Override
+    public String defaultMessage() {
+        return message;
+    }
+}

@@ -1,0 +1,85 @@
+package com.yuanyuan.channel.tax.api;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 税务 SPI（交易“计价流水线”TaxProvider；总纲 §3 调用矩阵：交易 → 渠道（税务）quote / commit / reverse）。只被交易调用。
+ * 一期 Stripe Tax 适配（保留 Avalara 扩展位）；引擎超时（3 秒、重试 1 次）或不可用时按州基础税率（sys_config，州 + 邮编前缀）估算，
+ * 返回 estimated = true，不拒单（非功能与安全基线 §4；迭代 2 决定 #2）。
+ *
+ * <p>与设计的差异（变更 #12、#13）：设计把 SPI 放在交易 infrastructure，按调用矩阵与 ArchUnit 放在本模块；Stripe Tax 一次计算只有一个发货地，
+ * 多仓拆单时按分组（子单）各算一次，commit / reverse 按子单进行；州规定费用（REGULATORY_FEE）随税一并返回。
+ * 改地址的 adjust 随迭代 3 加入。
+ */
+public interface TaxProvider {
+
+    /** 计价：CONFIRM 估算；SUBMIT 返回各分组的 calculationId（记入 TAX 明细 source_id）。无副作用。 */
+    TaxQuote quote(TaxRequest request);
+
+    /**
+     * 支付成功后把一个分组的计算提交为正式税务交易（供申报）。幂等键 calculationId；reference 为子单号。
+     * 失败经事件发布登记重试，不阻塞订单主流程。降级估算的子单由补算任务先重新 quote 再 commit。
+     */
+    void commit(String calculationId, String orderNo);
+
+    /**
+     * 按行冲回已提交的税务交易：每行提交应税金额与税额，运费行 lineRef = SHIPPING:{子单号}。幂等键 refundNo（拒付败诉为拒付号）。
+     */
+    void reverse(String orderNo, String refundNo, List<TaxReverseLine> lines);
+
+    /**
+     * @param mode CONFIRM / SUBMIT（SUBMIT 时引擎保存计算供 commit；CONFIRM 可走缓存）
+     * @param shipTo 收货地址（个人信息，不得写日志）
+     */
+    record TaxRequest(String mode, String currency, TaxAddress shipTo, List<TaxGroup> groups) {}
+
+    /** 发货地或收货地。toString 不输出街道。 */
+    record TaxAddress(String line1, String line2, String city, String state, String zip, String country) {
+        @Override
+        public String toString() {
+            return "TaxAddress[state=" + state + ", country=" + country + "]";
+        }
+    }
+
+    /**
+     * 一个拆单分组（一张子单）的计税输入。
+     *
+     * @param groupKey 子单落库后 reference 为子单号；计价阶段为分组键
+     * @param freightAmount 运费扣除运费优惠后的金额（可为 0）
+     */
+    record TaxGroup(String groupKey, TaxAddress shipFrom, List<TaxLine> lines, Money freightAmount) {}
+
+    /**
+     * @param lineRef 行键（计价阶段）或订单行 id（提交后）
+     * @param amount 优惠后的行金额（应税基数）；赠品行传原价并在 discount 中给出 100% 折扣，由引擎按州规则处理
+     * @param taxCode 商品税码（服务行用服务税码）
+     */
+    record TaxLine(String lineRef, Quantity quantity, Money amount, Money discount, String taxCode) {}
+
+    /**
+     * @param estimated 任一分组为降级估算
+     */
+    record TaxQuote(List<GroupTax> groups, boolean estimated, String provider) {}
+
+    /**
+     * @param calculationId 降级估算时为空
+     * @param taxByLine lineRef → 行税额
+     * @param regulatoryFees 州规定费用（费用代码 → 金额），如科罗拉多零售配送费；无则为空 Map
+     * @param expiresAt 计算的有效期（Stripe Tax 计算 90 天内可提交）
+     */
+    record GroupTax(
+            String groupKey,
+            String calculationId,
+            Map<String, Money> taxByLine,
+            Money freightTax,
+            Map<String, Money> regulatoryFees,
+            boolean estimated,
+            Instant expiresAt) {}
+
+    /** 冲回行：lineRef 为订单行 id 或 SHIPPING:{子单号}；金额为正数。 */
+    record TaxReverseLine(String lineRef, Money taxableAmount, Money taxAmount) {}
+}

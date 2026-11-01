@@ -11,7 +11,17 @@
 - `com.yuanyuan.payment.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+迭代 2 切片 0 契约（实现随切片 3）。设计：08-支付“服务接口（Java）”“领域事件（Java）”“关键流程”；专题 01-系统交互 §4.2、§4.3、§5；`docs/design-changes/iteration-2.md` #18、#21。
+- `PaymentApi`（调用方：交易 CheckoutApplicationService、web-buyer 结果页；二期售后）：
+  - `startPayment`：验签 `PayableToken`（common.paytoken），金额只取令牌；payDeadline 读时判定；同一父单一张支付单
+  - `preparePaymentMethod`：失败计数 / 人机验证 → inspect 确认令牌，返回支付方式身份哈希，不扣款
+  - `confirmPayment`：验签 `RiskTicket`，BLOCK 置 FAILED(RISK_BLOCKED)，ALLOW 用 ConfirmationToken 确认（3DS 返回 CLIENT_SECRET）
+  - `queryByParentOrder`、`tryClose`（CLOSABLE / PAYING，交易关单前调用）、`refund` / `queryRefund`（幂等键 (bizType, bizNo)）
+- 枚举：`PaymentMethodType`、`TxnStatus`、`FailReason`、`PayOrderStatus`、`CloseOutcome`、`RefundBizType`、`RefundMethod`、`RefundStatus`（与 channel-payment 同名枚举各自定义：交易与 web-buyer 不能接触渠道类型）
+- `PaymentError`（PAY_）
+- 事件（shop-events `events.payment`）：`PaySucceeded`、`PayFailed`、`PayFlowRecorded`、`RefundSucceeded`、`RefundFailed`；拒付类（DisputeOpened / DisputeClosed / EarlyFraudWarningReceived）随迭代 3
+- 订阅：`ChannelPaymentEvent`（推进尝试与支付单）；交易 `OrderClosed`（兜底关闭）、`PaidAfterClosed`（按该笔交易全额退款）
+- 后续：offSessionCharge、FundTransferApi、SavedMethodApi、PaymentAdminApi
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、channel-payment。监听其他模块的事件只依赖 shop-events，不算模块依赖。

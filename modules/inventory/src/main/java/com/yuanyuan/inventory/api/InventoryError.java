@@ -23,7 +23,13 @@ public enum InventoryError implements ErrorCode {
     INV_ADJUSTMENT_STATE(ErrorCategory.CONFLICT, "This adjustment can no longer be changed."),
     /** 出库数量超过分配中尚未出库的数量。 */
     INV_SHIP_EXCEEDS(ErrorCategory.BUSINESS_RULE, "Shipped quantity exceeds the allocated quantity."),
-    INV_CONCURRENT_UPDATE(ErrorCategory.CONFLICT, "Stock was modified. Please refresh and try again.");
+    INV_CONCURRENT_UPDATE(ErrorCategory.CONFLICT, "Stock was modified. Please refresh and try again."),
+    /** 迭代 2：默认仓不可停用或取消默认（每个卖家、每种 operatorType 须有一个默认仓）。 */
+    INV_WAREHOUSE_DEFAULT_REQUIRED(ErrorCategory.BUSINESS_RULE, "A default warehouse is required."),
+    /** 迭代 2：同一卖家仓库编码重复（不同内容的重复创建）。 */
+    INV_WAREHOUSE_CODE_DUPLICATE(ErrorCategory.CONFLICT, "A warehouse with this code already exists."),
+    /** 迭代 2：选仓规则链非法（未知规则、重复、maxPackages 超出 1–3）。 */
+    INV_RULE_CHAIN_INVALID(ErrorCategory.INVALID_ARGUMENT, "The sourcing rule chain is invalid.");
 
     private final ErrorCategory category;
     private final String message;
