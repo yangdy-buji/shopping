@@ -1,0 +1,237 @@
+package com.yuanyuan.web.buyer.auth;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.web.auth.Auth;
+import com.yuanyuan.common.web.auth.BuyerOnly;
+import com.yuanyuan.common.web.auth.SessionLogin;
+import com.yuanyuan.common.web.auth.SessionPrincipal;
+import com.yuanyuan.user.api.AuthApi;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 买家登录（用户、商家与权限“邮箱验证码一步登录或注册”；API 与鉴权规范 §7）：
+ * 会话滑动 30 天、绝对 90 天；登录时轮换会话 id；新设备登录发提醒邮件。
+ */
+@Tag(name = "buyer-auth")
+@RestController
+@RequestMapping("/api/buyer/v1/auth")
+class BuyerAuthController {
+
+    static final Duration IDLE = Duration.ofDays(30);
+    static final Duration ABSOLUTE = Duration.ofDays(90);
+    static final String DEVICE_COOKIE = "SHOP_DID";
+
+    private final AuthApi auth;
+    private final Clock clock;
+    private final String termsVersion;
+    private final String privacyVersion;
+    private final boolean secureCookies;
+
+    BuyerAuthController(
+            AuthApi auth,
+            Clock clock,
+            @Value("${shop.legal.terms-version:2026-11-01}") String termsVersion,
+            @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion,
+            @Value("${shop.security.secure-cookies:true}") boolean secureCookies) {
+        this.auth = auth;
+        this.clock = clock;
+        this.termsVersion = termsVersion;
+        this.privacyVersion = privacyVersion;
+        this.secureCookies = secureCookies;
+    }
+
+    record SendOtpRequest(@NotBlank String email) {}
+
+    /** challengeId 为字符串：雪花 id 超出 JavaScript 安全整数范围。 */
+    record SendOtpResponse(String challengeId, int cooldownSeconds) {}
+
+    record VerifyOtpRequest(
+            @NotBlank String challengeId,
+            @NotBlank String email,
+            @NotBlank String code,
+            Boolean marketingEmailOptIn) {}
+
+    record BuyerSessionResponse(String userId, String displayName, boolean newlyRegistered) {}
+
+    record SessionItem(String sessionId, String deviceLabel, String ipRegion, Instant createdAt, boolean current) {}
+
+    @Operation(summary = "发送邮箱验证码（60 秒冷却）")
+    @PostMapping("/otp/send")
+    SendOtpResponse sendOtp(@Valid @RequestBody SendOtpRequest req, HttpServletRequest http, HttpServletResponse res) {
+        String device = deviceId(http, res);
+        AuthApi.SendOtpResult r = auth.sendOtp(new AuthApi.SendOtpCommand(req.email(), clientIp(http), device));
+        return new SendOtpResponse(String.valueOf(r.challengeId()), r.cooldownSeconds());
+    }
+
+    @Operation(summary = "校验验证码并登录；邮箱未注册则同时注册")
+    @PostMapping("/otp/verify")
+    BuyerSessionResponse verifyOtp(
+            @Valid @RequestBody VerifyOtpRequest req, HttpServletRequest http, HttpServletResponse res) {
+        AuthApi.BuyerLoginResult r = auth.verifyOtp(new AuthApi.VerifyOtpCommand(
+                parseId(req.challengeId()),
+                req.email(),
+                req.code(),
+                termsVersion,
+                privacyVersion,
+                Boolean.TRUE.equals(req.marketingEmailOptIn()),
+                clientIp(http),
+                http.getHeader("User-Agent")));
+        establish(r, http, res);
+        return new BuyerSessionResponse(String.valueOf(r.userId()), r.displayName(), r.newlyRegistered());
+    }
+
+    @Operation(summary = "当前买家会话；未登录返回 401")
+    @BuyerOnly
+    @GetMapping("/session")
+    BuyerSessionResponse session(HttpServletRequest http) {
+        SessionPrincipal p = Auth.buyer(http);
+        return new BuyerSessionResponse(String.valueOf(p.accountId()), p.displayName(), false);
+    }
+
+    @Operation(summary = "登出当前设备")
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void logout(HttpServletRequest http) {
+        Auth.current(http)
+                .filter(SessionPrincipal::isBuyer)
+                .ifPresent(p -> auth.revokeSession(p.accountType(), p.accountId(), p.authSessionId()));
+        SessionLogin.logout(http);
+    }
+
+    @Operation(summary = "登出全部设备")
+    @BuyerOnly
+    @PostMapping("/logout-all")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void logoutAll(HttpServletRequest http) {
+        SessionPrincipal p = Auth.buyer(http);
+        auth.revokeAll(p.accountType(), p.accountId());
+        SessionLogin.logout(http);
+    }
+
+    @Operation(summary = "登录设备列表")
+    @BuyerOnly
+    @GetMapping("/sessions")
+    List<SessionItem> sessions(HttpServletRequest http) {
+        SessionPrincipal p = Auth.buyer(http);
+        return auth
+                .listSessions(p.accountType(), p.accountId(), http.getSession().getId())
+                .stream()
+                .map(s -> new SessionItem(
+                        String.valueOf(s.sessionId()), s.deviceLabel(), s.ipRegion(), s.createdAt(), s.current()))
+                .toList();
+    }
+
+    @Operation(summary = "远程登出某个设备")
+    @BuyerOnly
+    @DeleteMapping("/sessions/{sessionId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void revoke(@PathVariable String sessionId, HttpServletRequest http) {
+        SessionPrincipal p = Auth.buyer(http);
+        auth.revokeSession(p.accountType(), p.accountId(), parseId(sessionId));
+    }
+
+    record RevokeByTokenRequest(@NotBlank String token) {}
+
+    record RevokeByTokenResponse(boolean revoked) {}
+
+    /**
+     * 新设备提醒邮件中的“不是我”：邮件链接指向买家站确认页（/account/sessions/revoke?token=…），由页面 POST 到这里。
+     * 不用 GET 直接登出：邮件安全网关会预取链接，GET 会误登出买家自己的新设备。令牌一次性。
+     */
+    @Operation(summary = "“不是我”：凭邮件中的一次性令牌登出该设备")
+    @PostMapping("/sessions/revoke")
+    RevokeByTokenResponse revokeByToken(@Valid @RequestBody RevokeByTokenRequest req) {
+        return new RevokeByTokenResponse(auth.revokeByToken(req.token()));
+    }
+
+    // ---------- 供社交登录回调复用 ----------
+
+    void establish(AuthApi.BuyerLoginResult r, HttpServletRequest http, HttpServletResponse res) {
+        Instant now = clock.instant();
+        Instant absolute = now.plus(ABSOLUTE);
+        String sessionId = SessionLogin.rotate(http, IDLE);
+        AuthApi.LoginRecord rec = auth.recordLogin(new AuthApi.RecordLoginCommand(
+                SessionPrincipal.BUYER,
+                r.userId(),
+                sessionId,
+                deviceId(http, res),
+                http.getHeader("User-Agent"),
+                clientIp(http),
+                absolute,
+                r.newlyRegistered()));
+        SessionLogin.bind(
+                http,
+                new SessionPrincipal(
+                        SessionPrincipal.BUYER,
+                        r.userId(),
+                        null,
+                        r.displayName(),
+                        Set.of(),
+                        now,
+                        absolute,
+                        rec.authSessionId()));
+    }
+
+    String deviceId(HttpServletRequest http, HttpServletResponse res) {
+        if (http.getCookies() != null) {
+            for (Cookie c : http.getCookies()) {
+                if (DEVICE_COOKIE.equals(c.getName()) && c.getValue().length() >= 16) {
+                    return c.getValue();
+                }
+            }
+        }
+        Object pending = http.getAttribute(DEVICE_COOKIE);
+        if (pending != null) {
+            return (String) pending;
+        }
+        String id = Hashes.randomToken(16);
+        http.setAttribute(DEVICE_COOKIE, id);
+        res.addHeader(
+                "Set-Cookie",
+                ResponseCookie.from(DEVICE_COOKIE, id)
+                        .path("/")
+                        .httpOnly(true)
+                        .secure(secureCookies)
+                        .sameSite("Lax")
+                        .maxAge(Duration.ofDays(400))
+                        .build()
+                        .toString());
+        return id;
+    }
+
+    static String clientIp(HttpServletRequest http) {
+        return http.getRemoteAddr();
+    }
+
+    static long parseId(String id) {
+        try {
+            return Long.parseLong(id);
+        } catch (NumberFormatException e) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+    }
+}

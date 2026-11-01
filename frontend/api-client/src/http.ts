@@ -1,4 +1,4 @@
-import { networkError, toApiError } from "./errors";
+import { ApiError, networkError, toApiError } from "./errors";
 
 /**
  * 统一 fetch 封装（两个前端共用）：
@@ -26,6 +26,20 @@ export function newIdempotencyKey(): string {
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const unsafe = !SAFE_METHODS.has((options.method ?? "GET").toUpperCase());
+  const hadToken = readCookie("XSRF-TOKEN") !== undefined;
+  try {
+    return await send<T>(path, options);
+  } catch (e) {
+    // 首个写请求时还没有 XSRF Cookie：后端拒绝的同时下发了 Cookie，重试一次即可
+    if (unsafe && !hadToken && e instanceof ApiError && e.status === 403 && readCookie("XSRF-TOKEN") !== undefined) {
+      return send<T>(path, options);
+    }
+    throw e;
+  }
+}
+
+async function send<T>(path: string, options: RequestOptions): Promise<T> {
   const { body, idempotencyKey, baseUrl = "", headers, method = "GET", ...rest } = options;
   const h = new Headers(headers);
   h.set("Accept", "application/json");

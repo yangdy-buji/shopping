@@ -1,0 +1,95 @@
+package com.yuanyuan.common.web.auth;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.time.Clock;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerInterceptor;
+
+/**
+ * 接口级访问控制：
+ * <ul>
+ *   <li>/api/admin：默认拒绝。{@link PublicEndpoint} 放行；{@link StaffOnly} 要求员工会话；
+ *       {@link RequirePermission} 要求员工会话且持有任一权限点；三者都没有的接口返回 403。</li>
+ *   <li>/api/buyer：{@link BuyerOnly} 要求买家会话，其余允许游客。</li>
+ *   <li>会话到达绝对过期时间即失效（滑动续期也不能越过）。</li>
+ * </ul>
+ */
+public class AccessInterceptor implements HandlerInterceptor {
+
+    private static final Logger log = LoggerFactory.getLogger(AccessInterceptor.class);
+
+    private final Clock clock;
+
+    public AccessInterceptor(Clock clock) {
+        this.clock = clock;
+    }
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        if (!(handler instanceof HandlerMethod hm)) {
+            return true;
+        }
+        String path = request.getRequestURI();
+        Optional<SessionPrincipal> principal = currentValid(request);
+
+        if (path.startsWith("/api/admin/")) {
+            if (has(hm, PublicEndpoint.class)) {
+                return true;
+            }
+            RequirePermission perm = find(hm, RequirePermission.class);
+            boolean staffOnly = has(hm, StaffOnly.class);
+            if (perm == null && !staffOnly) {
+                log.warn("admin endpoint without permission declaration denied: {}", hm.getShortLogMessage());
+                throw new BizException(CommonError.COMMON_FORBIDDEN);
+            }
+            SessionPrincipal p = principal
+                    .filter(SessionPrincipal::isAdmin)
+                    .orElseThrow(() -> new BizException(CommonError.COMMON_UNAUTHENTICATED));
+            if (perm != null) {
+                boolean allowed = false;
+                for (String code : perm.value()) {
+                    allowed |= p.hasPermission(code);
+                }
+                if (!allowed) {
+                    throw new BizException(CommonError.COMMON_FORBIDDEN);
+                }
+            }
+            return true;
+        }
+        if (path.startsWith("/api/buyer/") && has(hm, BuyerOnly.class)) {
+            principal
+                    .filter(SessionPrincipal::isBuyer)
+                    .orElseThrow(() -> new BizException(CommonError.COMMON_UNAUTHENTICATED));
+        }
+        return true;
+    }
+
+    private Optional<SessionPrincipal> currentValid(HttpServletRequest request) {
+        Optional<SessionPrincipal> p = Auth.current(request);
+        if (p.isPresent() && p.get().absoluteExpiresAt().isBefore(clock.instant())) {
+            HttpSession s = request.getSession(false);
+            if (s != null) {
+                s.invalidate();
+            }
+            return Optional.empty();
+        }
+        return p;
+    }
+
+    private static boolean has(HandlerMethod hm, Class<? extends java.lang.annotation.Annotation> type) {
+        return find(hm, type) != null;
+    }
+
+    private static <A extends java.lang.annotation.Annotation> A find(HandlerMethod hm, Class<A> type) {
+        A a = AnnotatedElementUtils.findMergedAnnotation(hm.getMethod(), type);
+        return a != null ? a : AnnotatedElementUtils.findMergedAnnotation(hm.getBeanType(), type);
+    }
+}

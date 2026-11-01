@@ -57,11 +57,15 @@
     <mybatis-plus.version>3.5.18</mybatis-plus.version>
     <shedlock.version>7.10.1</shedlock.version>
     <springdoc.version>3.2.0</springdoc.version>
+    <!-- 与 springdoc 3.2.0 传递引入的版本一致；web 模块只需注解 -->
+    <swagger-annotations.version>2.2.55</swagger-annotations.version>
     <archunit.version>1.5.1</archunit.version>
     <logstash-logback.version>9.0</logstash-logback.version>
     <spotless.version>3.10.4</spotless.version>
     <cyclonedx.version>2.9.3</cyclonedx.version>
     <jacoco.version>0.8.16</jacoco.version>
+    <bouncycastle.version>1.86</bouncycastle.version>
+    <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
   </properties>
 
   <dependencyManagement>
@@ -101,6 +105,21 @@
         <groupId>net.logstash.logback</groupId>
         <artifactId>logstash-logback-encoder</artifactId>
         <version>${logstash-logback.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.bouncycastle</groupId>
+        <artifactId>bcprov-jdk18on</artifactId>
+        <version>${bouncycastle.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nimbusds</groupId>
+        <artifactId>nimbus-jose-jwt</artifactId>
+        <version>${nimbus-jose-jwt.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.swagger.core.v3</groupId>
+        <artifactId>swagger-annotations-jakarta</artifactId>
+        <version>${swagger-annotations.version}</version>
       </dependency>
       <!-- 内部模块 -->
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common-core</artifactId><version>${project.version}</version></dependency>

@@ -12,7 +12,8 @@
     "generate": "node scripts/generate.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "types": "node scripts/generate.mjs --from-files"
   },
   "dependencies": {
     "openapi-fetch": "0.17.0"

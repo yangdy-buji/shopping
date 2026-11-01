@@ -14,3 +14,23 @@ infra:
 config:
   - sys_config
   - feature_flag
+user:
+  - user
+  - user_identity
+  - otp_challenge
+  - auth_session
+  - user_address
+  - consent_record
+  - consent_state
+  - admin_account
+  - permission
+  - admin_role
+  - admin_account_role
+  - operation_log
+merchant:
+  - seller
+  - shop
+notification:
+  - notification_template
+  - notification_send_log
+  - suppression_list

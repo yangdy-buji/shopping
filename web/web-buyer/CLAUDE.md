@@ -11,7 +11,11 @@
 - `com.yuanyuan.web.buyer.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+- `/api/buyer/v1/auth`：`otp/send`、`otp/verify`、`session`、`logout`、`logout-all`、`sessions`（列表 / 远程登出）、`sessions/revoke?token=`（“不是我”）、`providers`、`{google|apple}/authorize`、`{provider}/callback`、`social/bind`
+- `/api/buyer/v1/addresses`：列表、新增、编辑（version）、删除、`verify`
+- 会话：滑动 30 天 / 绝对 90 天，Cookie `SHOP_SID`；登录时轮换会话 id；设备 Cookie `SHOP_DID`
+- OIDC（`auth/OidcClient`）：授权码 + PKCE，在这里换码并校验 id_token（签名、iss、aud、exp、nonce），只把校验后的身份交给 user；客户端 id 为空的提供方不启用
+- id 一律以字符串返回（雪花 id 超出 JavaScript 安全整数）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。

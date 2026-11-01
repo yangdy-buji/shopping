@@ -1,0 +1,47 @@
+package com.yuanyuan.user.api;
+
+import com.yuanyuan.common.ErrorCategory;
+import com.yuanyuan.common.ErrorCode;
+
+/** 用户模块错误码（前缀 USER_，认证子前缀 AUTH_）。message 是面向用户的英文文案。 */
+public enum UserError implements ErrorCode {
+    AUTH_OTP_COOLDOWN(ErrorCategory.RATE_LIMITED, "Please wait a moment before requesting another code."),
+    AUTH_OTP_INVALID(ErrorCategory.BUSINESS_RULE, "That code isn't right. Please check and try again."),
+    AUTH_OTP_EXPIRED(ErrorCategory.BUSINESS_RULE, "That code has expired. Please request a new one."),
+    AUTH_OTP_TOO_MANY_ATTEMPTS(ErrorCategory.BUSINESS_RULE, "Too many incorrect attempts. Please request a new code."),
+    AUTH_ACCOUNT_UNAVAILABLE(ErrorCategory.FORBIDDEN, "This account can't be used. Please contact support."),
+    AUTH_SOCIAL_BIND_EXPIRED(
+            ErrorCategory.BUSINESS_RULE, "This sign-in link has expired. Please try signing in again."),
+    AUTH_LOGIN_FAILED(ErrorCategory.UNAUTHENTICATED, "Incorrect email, password or verification code."),
+    AUTH_MFA_ENROLL_EXPIRED(ErrorCategory.BUSINESS_RULE, "The setup session has expired. Please sign in again."),
+    AUTH_PASSWORD_TOO_WEAK(ErrorCategory.INVALID_ARGUMENT, "Use at least 12 characters for your password."),
+    AUTH_SESSION_NOT_FOUND(ErrorCategory.NOT_FOUND, "That session was not found."),
+    USER_ADDRESS_NOT_FOUND(ErrorCategory.NOT_FOUND, "That address was not found."),
+    USER_ADDRESS_LIMIT(ErrorCategory.BUSINESS_RULE, "You can save up to 20 addresses."),
+    USER_ADMIN_EMAIL_TAKEN(ErrorCategory.CONFLICT, "An account with this email already exists."),
+    USER_ROLE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Role not found."),
+    USER_ADMIN_NOT_FOUND(ErrorCategory.NOT_FOUND, "Account not found.");
+
+    private final ErrorCategory category;
+    private final String message;
+
+    UserError(ErrorCategory category, String message) {
+        this.category = category;
+        this.message = message;
+    }
+
+    @Override
+    public String code() {
+        return name();
+    }
+
+    @Override
+    public ErrorCategory category() {
+        return category;
+    }
+
+    @Override
+    public String defaultMessage() {
+        return message;
+    }
+}

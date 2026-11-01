@@ -24,6 +24,33 @@ describe("request", () => {
     expect(calls[1][1].credentials).toBe("omit");
   });
 
+  it("retries once when the first unsafe request had no XSRF cookie yet", async () => {
+    let calls = 0;
+    const cookie = { value: "" };
+    vi.stubGlobal("document", { get cookie() { return cookie.value; } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        calls++;
+        if (calls === 1) {
+          cookie.value = "XSRF-TOKEN=t1"; // 后端在 403 响应中下发了 Cookie
+          return new Response(JSON.stringify({ code: "COMMON_FORBIDDEN", message: "expired" }), { status: 403 });
+        }
+        expect(new Headers(init.headers).get("X-XSRF-TOKEN")).toBe("t1");
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+    await expect(request("/api/admin/v1/auth/login", { method: "POST", body: {} })).resolves.toEqual({ ok: true });
+    expect(calls).toBe(2);
+  });
+
+  it("does not retry a 403 when a token was already present", async () => {
+    vi.stubGlobal("document", { cookie: "XSRF-TOKEN=t0" });
+    const fn = mockFetch(403, { code: "COMMON_FORBIDDEN", message: "no" });
+    await expect(request("/x", { method: "POST" })).rejects.toBeInstanceOf(ApiError);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
   it("returns parsed JSON on success", async () => {
     mockFetch(200, { ok: true });
     await expect(request("/api/buyer/v1/x")).resolves.toEqual({ ok: true });

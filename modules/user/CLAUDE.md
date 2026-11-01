@@ -11,7 +11,14 @@
 - `com.yuanyuan.user.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+- `AuthApi`：邮箱验证码（发送 / 校验即登录或注册）、社交登录（身份已由 web-buyer 按 OIDC 校验）与同邮箱绑定确认、设备登录记录（新设备提醒、会话列表、远程登出、“不是我”链接）、员工登录（Argon2id + 强制 TOTP，首次绑定）与改密
+- `BuyerApi`：买家资料、地址簿（最多 20 个，条件更新）、`addressForOrder`（交易写快照）、`verifyAddress`（经 channel-logistics，渠道不可用时降级为提示核对）
+- `AdminAccountApi`：员工账号、角色、权限点目录（`Permissions`，随代码发布、启动时同步）；停用与改角色立即清除其会话
+- `AuditApi`：敏感操作审计（operation_log，只追加，按 requestId 幂等）
+- 事件（shop-events `events.user`）：`UserRegistered`
+
+关键规则：验证码明文只出现在邮件中，库中存 HMAC；验证码校验不在外层事务内（失败计次必须落库）；登录态是服务端会话（会话在接口模块建立，本模块只记录 auth_session 并按 Spring Session 主体索引删除会话）。
+设计变更：iteration-1 #2（服务端会话）、#3（员工统一 admin_account）、#4（地址校验经物流渠道）、#5（OIDC 在 web-buyer）。
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、notification（sendNow 发验证码与账户安全提醒；实现 notification 的 `RecipientResolver`）。监听其他模块的事件只依赖 shop-events，不算模块依赖。

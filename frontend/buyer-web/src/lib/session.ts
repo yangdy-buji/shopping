@@ -3,7 +3,7 @@
 import { ApiError, request } from "@yuanyuan/api-client";
 import { useEffect, useState } from "react";
 
-/** 当前买家会话（迭代 1 接入 GET /api/buyer/v1/session；未登录返回 401）。 */
+/** 当前买家会话（GET /api/buyer/v1/auth/session；未登录返回 401）。 */
 export interface BuyerSession {
   userId: string;
   displayName: string;
@@ -19,7 +19,7 @@ export function useSession(): SessionState {
   const [state, setState] = useState<SessionState>({ status: "loading" });
   useEffect(() => {
     let active = true;
-    request<BuyerSession>("/api/buyer/v1/session")
+    request<BuyerSession>("/api/buyer/v1/auth/session")
       .then((session) => active && setState({ status: "authenticated", session }))
       .catch((e: unknown) => {
         if (!active) return;

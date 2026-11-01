@@ -68,6 +68,16 @@ public class GlobalExceptionHandler {
         MethodArgumentTypeMismatchException.class
     })
     public ResponseEntity<ErrorBody> handleBadRequest(Exception e) {
+        // 只记异常类型；解析错误的消息可能含请求体片段（个人信息），只在 debug 级别输出
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        log.info(
+                "malformed request: {} ({})",
+                e.getClass().getSimpleName(),
+                root.getClass().getSimpleName());
+        log.debug("malformed request detail", e);
         return error(CommonError.COMMON_INVALID_ARGUMENT, "The request is malformed.", null);
     }
 

@@ -1,0 +1,59 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { accountApi, type SessionItem } from "@/lib/account";
+
+/** 账号概览：地址入口、登录设备列表与远程登出、登出全部设备。 */
+export function AccountOverview() {
+  const router = useRouter();
+  const [sessions, setSessions] = useState<SessionItem[] | null>(null);
+  const [error, setError] = useState<unknown>();
+  const load = () => accountApi.sessions().then(setSessions).catch(setError);
+  useEffect(() => {
+    load();
+  }, []);
+
+  if (error) return <ErrorState error={error} onRetry={load} />;
+  if (!sessions) return <PageSkeleton />;
+  return (
+    <div className="space-y-8">
+      <h1 className="text-2xl font-semibold">Your account</h1>
+      <section aria-labelledby="addr-h" className="space-y-2">
+        <h2 id="addr-h" className="text-lg font-semibold">
+          Addresses
+        </h2>
+        <a href="/account/addresses" className="underline">
+          Manage your addresses
+        </a>
+      </section>
+      <section aria-labelledby="dev-h" className="space-y-3">
+        <h2 id="dev-h" className="text-lg font-semibold">
+          Signed-in devices
+        </h2>
+        <ul className="divide-y divide-line rounded-lg border border-line">
+          {sessions.map((s) => (
+            <li key={s.sessionId} className="flex items-center justify-between p-4">
+              <div>
+                <p className="font-medium">
+                  {s.deviceLabel} {s.current && <span className="ml-2 text-xs text-ink-muted">(this device)</span>}
+                </p>
+                <p className="text-sm text-ink-muted">Signed in {s.createdAt ? new Date(s.createdAt).toLocaleString("en-US") : ""}</p>
+              </div>
+              {!s.current && (
+                <Button variant="secondary" onClick={() => accountApi.revokeSession(s.sessionId!).then(load)}>
+                  Sign out
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        <Button variant="danger" onClick={() => accountApi.logoutAll().then(() => router.push("/login"))}>
+          Sign out of all devices
+        </Button>
+      </section>
+    </div>
+  );
+}

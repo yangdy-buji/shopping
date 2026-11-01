@@ -1,9 +1,11 @@
-import { Layout, Menu, Result, Spin, Typography } from "antd";
+import { useQueryClient } from "@tanstack/react-query";
+import { Button, Layout, Menu, Result, Space, Spin, Typography } from "antd";
 import type { MenuProps } from "antd";
 import { ApiError } from "@yuanyuan/api-client";
 import { useMemo } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { MENU, filterMenu, type MenuNode } from "../menu";
+import { adminApi } from "../api";
 import { useStaffSession } from "../session";
 
 function toItems(nodes: MenuNode[]): MenuProps["items"] {
@@ -19,6 +21,7 @@ export function AdminLayout() {
   const session = useStaffSession();
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const items = useMemo(
     () => toItems(filterMenu(MENU, new Set(session.data?.permissions ?? []))),
     [session.data?.permissions],
@@ -30,10 +33,20 @@ export function AdminLayout() {
   if (session.error instanceof ApiError && session.error.isUnauthenticated) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
-  if (session.isError && !(session.error instanceof ApiError && session.error.status === 404)) {
+  if (session.isError) {
     const err = session.error as ApiError;
     return <Result status="error" title="加载失败" subTitle={`${err.message}${err.traceId ? `（追踪号 ${err.traceId}）` : ""}`} />;
   }
+
+  if (session.data?.mustChangePassword && location.pathname !== "/account/password") {
+    return <Navigate to="/account/password" replace />;
+  }
+
+  const logout = async () => {
+    await adminApi.logout().catch(() => undefined);
+    queryClient.removeQueries({ queryKey: ["admin-session"] });
+    navigate("/login", { replace: true });
+  };
 
   return (
     <Layout style={{ minHeight: "100vh" }}>
@@ -45,7 +58,15 @@ export function AdminLayout() {
       </Layout.Sider>
       <Layout>
         <Layout.Header style={{ background: "#fff", paddingInline: 24 }}>
-          {session.data?.displayName ?? "未登录（后端会话接口迭代 1 提供）"}
+          <Space style={{ float: "right" }}>
+            <span>{session.data?.displayName}</span>
+            <Button size="small" onClick={() => navigate("/account/password")}>
+              修改密码
+            </Button>
+            <Button size="small" onClick={logout}>
+              退出
+            </Button>
+          </Space>
         </Layout.Header>
         <Layout.Content style={{ margin: 24 }}>
           <Outlet />

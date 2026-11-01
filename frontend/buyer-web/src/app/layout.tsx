@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AccountNav } from "@/components/account/account-nav";
 import { SkipLink } from "@/components/ui/skip-link";
 import "./globals.css";
 
@@ -19,9 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               Yuanyuan
             </Link>
             <nav aria-label="Account">
-              <a href="/account" className="text-sm text-ink-muted hover:text-ink">
-                Sign in
-              </a>
+              <AccountNav />
             </nav>
           </div>
         </header>

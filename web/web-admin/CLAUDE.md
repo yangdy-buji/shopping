@@ -11,7 +11,9 @@
 - `com.yuanyuan.web.admin.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+- `/api/admin/v1/auth`：`login`（密码 + TOTP；未绑定时返回 MFA_ENROLL_REQUIRED）、`mfa/enroll`、`password`、`logout`；`/api/admin/v1/session`
+- `/api/admin/v1/system`：员工账号、角色、权限点、审计日志
+- 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。

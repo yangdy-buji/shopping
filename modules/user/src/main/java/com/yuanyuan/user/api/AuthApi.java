@@ -1,0 +1,115 @@
+package com.yuanyuan.user.api;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 认证（用户、商家与权限“邮箱验证码一步登录或注册”；API 与鉴权规范 §7、§8）。
+ * 登录态由接口模块写入服务端会话；本接口只做身份校验、注册、设备登录记录与会话吊销。
+ */
+public interface AuthApi {
+
+    // ---------- 买家：邮箱验证码 ----------
+
+    /** 同一邮箱 60 秒冷却、同一 IP 每小时 20 次；验证码 10 分钟有效、最多试 5 次。 */
+    SendOtpResult sendOtp(SendOtpCommand cmd);
+
+    /** 校验通过即登录；邮箱未注册则同时注册，并记录条款、隐私政策与营销邮件的同意。 */
+    BuyerLoginResult verifyOtp(VerifyOtpCommand cmd);
+
+    // ---------- 买家：Google / Apple ----------
+
+    /** 身份已由接口模块按 OIDC 校验（签名、iss、aud、nonce）；同邮箱已有账号时返回 BIND_REQUIRED 并向该邮箱发验证码。 */
+    SocialLoginResult socialLogin(SocialLoginCommand cmd);
+
+    BuyerLoginResult confirmSocialBind(long challengeId, String code, String bindToken);
+
+    // ---------- 设备登录记录与会话 ----------
+
+    /** 登录成功、会话 id 轮换后调用；买家新设备登录会发提醒邮件（带“不是我”一键登出链接）。 */
+    LoginRecord recordLogin(RecordLoginCommand cmd);
+
+    List<SessionView> listSessions(String accountType, long accountId, String currentSessionId);
+
+    void revokeSession(String accountType, long accountId, long authSessionId);
+
+    /** “不是我”：邮件链接打开买家站确认页，页面 POST 令牌；令牌一次性。返回是否找到并登出。 */
+    boolean revokeByToken(String token);
+
+    void revokeAll(String accountType, long accountId);
+
+    // ---------- 员工 ----------
+
+    AdminLoginResult adminLogin(AdminLoginCommand cmd);
+
+    AdminLoginResult enrollAdminMfa(String enrollToken, String totp);
+
+    void changeAdminPassword(long accountId, String currentPassword, String newPassword);
+
+    // ---------- 命令与结果 ----------
+
+    record SendOtpCommand(String email, String ip, String deviceId) {}
+
+    record SendOtpResult(long challengeId, int cooldownSeconds) {}
+
+    record VerifyOtpCommand(
+            long challengeId,
+            String email,
+            String code,
+            String termsVersion,
+            String privacyVersion,
+            boolean marketingEmailOptIn,
+            String ip,
+            String userAgent) {}
+
+    record BuyerLoginResult(long userId, String displayName, boolean newlyRegistered) {}
+
+    /** @param provider GOOGLE / APPLE */
+    record SocialLoginCommand(
+            String provider,
+            String subject,
+            String email,
+            boolean emailVerified,
+            String termsVersion,
+            String privacyVersion,
+            String ip,
+            String userAgent) {}
+
+    /**
+     * @param status LOGGED_IN / BIND_REQUIRED
+     * @param maskedEmail BIND_REQUIRED 时展示给买家的掩码邮箱
+     */
+    record SocialLoginResult(
+            String status, BuyerLoginResult login, Long challengeId, String bindToken, String maskedEmail) {}
+
+    record RecordLoginCommand(
+            String accountType,
+            long accountId,
+            String sessionId,
+            String deviceId,
+            String userAgent,
+            String ip,
+            Instant absoluteExpiresAt,
+            boolean firstLogin) {}
+
+    record LoginRecord(long authSessionId, boolean newDevice) {}
+
+    record SessionView(long sessionId, String deviceLabel, String ipRegion, Instant createdAt, boolean current) {}
+
+    record AdminLoginCommand(String email, String password, String totp, String ip) {}
+
+    /**
+     * @param status LOGGED_IN / MFA_ENROLL_REQUIRED
+     * @param otpauthUri 绑定 TOTP 时展示为二维码
+     */
+    record AdminLoginResult(
+            String status,
+            Long accountId,
+            String name,
+            Set<String> permissions,
+            boolean mustChangePassword,
+            String enrollToken,
+            String otpauthUri,
+            String totpSecret) {}
+}

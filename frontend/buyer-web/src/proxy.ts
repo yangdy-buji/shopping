@@ -7,7 +7,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * - 带会话的个性化页面 Cache-Control: no-store
  */
 const PAYMENT_ROUTES = ["/checkout", "/pay"];
-const NO_STORE_ROUTES = ["/checkout", "/pay", "/cart", "/account", "/orders"];
+const NO_STORE_ROUTES = ["/checkout", "/pay", "/cart", "/account", "/orders", "/login"];
 
 export function buildPaymentCsp(nonce: string): string {
   return [

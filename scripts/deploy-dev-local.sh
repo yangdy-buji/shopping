@@ -20,6 +20,25 @@ set -a
 # shellcheck source=/dev/null
 . "$ENV_FILE"
 set +a
+# 密钥与初始管理员密码：首次部署时生成，存在仓库外（本机手动部署与自托管 runner 共用同一份）
+SECRETS_DIR=${SHOP_SECRETS_DIR:-$HOME/.config/yuanyuan}
+SECRETS_FILE=$SECRETS_DIR/${DEPLOY_ENV}.secrets
+if [ ! -f "$SECRETS_FILE" ]; then
+  mkdir -p "$SECRETS_DIR" && chmod 700 "$SECRETS_DIR"
+  umask 077
+  {
+    echo "SHOP_DATA_KEY=$(openssl rand -base64 32)"
+    echo "SHOP_HMAC_KEY=$(openssl rand -base64 32)"
+    echo "BOOTSTRAP_ADMIN_EMAIL=admin@example.test"
+    echo "BOOTSTRAP_ADMIN_PASSWORD=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)"
+  } > "$SECRETS_FILE"
+  echo "已生成 ${DEPLOY_ENV} 的密钥与初始管理员密码：${SECRETS_FILE}（管理后台首次登录用其中的邮箱与密码，并绑定 TOTP）"
+fi
+set -a
+# shellcheck source=/dev/null
+. "$SECRETS_FILE"
+set +a
+
 if [ "${OBS:-0}" = "1" ] && [ "$DEPLOY_ENV" != "dev" ]; then
   echo "可观测性栈（OBS=1）只在 dev 上启动" >&2
   exit 2
@@ -45,7 +64,7 @@ echo "==> [${DEPLOY_ENV}] 构建镜像（标签 ${TAG}，compose 项目 ${COMPOS
 docker compose "${PROFILES[@]}" build migrate buyer-web admin-web
 
 echo "==> 启动依赖并执行迁移"
-docker compose up -d mysql redis opensearch
+docker compose up -d mysql redis opensearch mailpit
 docker compose "${PROFILES[@]}" run --rm migrate
 
 if [ "${OBS:-0}" = "1" ]; then

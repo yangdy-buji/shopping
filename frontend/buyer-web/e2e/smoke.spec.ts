@@ -28,3 +28,14 @@ test("unknown pages return 404", async ({ request }) => {
   const res = await request.get("/definitely-not-here");
   expect(res.status()).toBe(404);
 });
+
+test("login page is accessible and not cached", async ({ page, request }) => {
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Sign in or create an account" })).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
+  const res = await request.get("/login");
+  expect(res.headers()["cache-control"]).toContain("no-store");
+});

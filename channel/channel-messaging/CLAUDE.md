@@ -11,7 +11,8 @@
 - `com.yuanyuan.channel.messaging.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+- `EmailSender`：SMTP 发信。本地与 dev 指向 Mailpit（http://localhost:8025 查看），生产指向 SES 的 SMTP 端点（凭证在 Secrets Manager）；失败抛 `CHANNEL_EMAIL_UNAVAILABLE`
+- 只被 notification、report 与 web-hook 调用（ArchUnit）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）。监听其他模块的事件只依赖 shop-events，不算模块依赖。

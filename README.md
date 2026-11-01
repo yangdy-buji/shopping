@@ -84,4 +84,6 @@ docker compose --profile app --profile obs up -d --build   # 加 Grafana（链�
 同一后端镜像按 `SPRING_PROFILES_ACTIVE` 运行：`migrate`（执行 Flyway 后退出，部署前一次性任务）、`web`（接口）、`worker`（定时任务、事件补投）。
 dev 环境部署在本机 Docker：合并到 main 后，`.github/workflows/deploy-dev.yml` 在本机的 GitHub 自托管 runner 上自动执行 `scripts/deploy-dev-local.sh`（镜像标签为 git 短 sha；runner 说明见 `docs/runbook/self-hosted-runner.md`）。也可手动执行该脚本，`OBS=1` 同时起可观测性。
 
+本机 dev 的辅助服务：Mailpit 收件箱 http://localhost:8025 （验证码等邮件在这里看）。首次部署时 `scripts/deploy-dev-local.sh` 在 `~/.config/yuanyuan/{dev,staging}.secrets` 生成数据密钥与初始管理员（admin@example.test）密码；管理后台首次登录须绑定 TOTP。Google 登录配置 `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` 后才显示按钮；EasyPost 地址校验配置 `ADDRESS_VERIFIER=easypost` 与 `EASYPOST_API_KEY` 后启用（默认本地桩）。
+
 staging 与 dev 同机隔离运行（compose 项目 `shop-staging`，买家站 http://localhost:9000 、管理后台 http://localhost:9001）：每周四由 `deploy-staging` 工作流发布 main，或手动 `DEPLOY_ENV=staging scripts/deploy-dev-local.sh`。重置 dev 数据：`scripts/dev-reset.sh`。新代码覆盖率：`scripts/diff-coverage.sh backend|frontend`。回滚见 `docs/runbook/rollback.md`。
