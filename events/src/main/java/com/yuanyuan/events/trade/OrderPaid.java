@@ -10,14 +10,13 @@ import java.util.List;
  * notification（ORDER_CONFIRMED 邮件含收据）、user（新客生命周期）、report。bizNo = orderNo。
  *
  * <p>details 为子单冻结的金额明细（同 order_amount_detail，含出资方与券用途），结算据此生成凭证、不反查。
- * lines 与 freight / tax / regulatoryFee 汇总为通知邮件补充（变更 #27）。
+ * lines 与 freight / tax / regulatoryFee 汇总为通知邮件补充；邮件里的支付方式摘要由通知从 PaySucceeded 取，本事件不带卡信息（变更 #27）。
  *
  * @param fulfillmentType PHYSICAL / VOUCHER / CREDENTIAL
  * @param channelChargeId 渠道扣款 ID（二期 INSTANT 转账 source_transaction）
  * @param orderCountInParent 同一父单的子单数：通知模块按父单聚合 ORDER_CONFIRMED 邮件时据此判断是否已收齐（变更 #27）
  * @param buyerPaidOrderCount 来自 buyer_trade_stats，同一父单各子单相同
  * @param taxEstimated 税为备用税率估算（事后补算，差额平台承担）
- * @param paymentMethodBrief 如 "Visa •••• 4242"（品牌与尾号，不是完整卡信息）
  */
 public record OrderPaid(
         String eventId,
@@ -40,7 +39,6 @@ public record OrderPaid(
         Money taxAmount,
         Money regulatoryFeeAmount,
         boolean taxEstimated,
-        String paymentMethodBrief,
         boolean isFirstPaidOrder,
         boolean isFirstPaidOrderOfAccount,
         int buyerPaidOrderCount)
