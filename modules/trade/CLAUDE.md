@@ -1,6 +1,6 @@
 # trade — 交易（含计价）
 
-> 迭代 0 骨架，随功能开发补全。规格以设计文档为准：`docs/design/01-总纲/`。
+> 迭代 2 切片 4 实现购物车、结算与下单。规格以设计文档为准：`docs/design/01-总纲/`；实现中的细化与偏差见 `docs/design-changes/iteration-2.md` #80–#99。
 
 ## 职责
 交易（含计价）。详见设计分页：06-交易（购物车·计价·订单）；专题 02/03/04/05/09/10。
@@ -17,7 +17,7 @@
 
 - `CartApi`（web-buyer）：`list`、`add`（TRADE_CART_NOT_ALLOWED / TRADE_CART_FULL）、`applyActions(CartActionsCommand)`（`CartAction`：SELECT、UNSELECT、SELECT_SHOP、SELECT_ALL、CHANGE_QTY、CHANGE_SKU、CHANGE_SERVICES、CHANGE_LINE_ATTRS、REMOVE、CLEAR_INVALID、SET_FIELD；版本不一致不报错）、`specOptions`、`count`、`mergeGuest`；CART 模式计价（不算运费与税）
 - `CheckoutApi`（web-buyer）：`createSession`、`getSession`、`applyActions`（`CheckoutAction` 15 种，同批原子，CHECKOUT_VERSION_CONFLICT / CHECKOUT_ACTION_UNSUPPORTED / CHECKOUT_ACTION_INVALID；迭代 2 不支持券、赠品、服务、时段）、`submit`（幂等键 submitToken；TRADE_PRICE_CHANGED 带最新结果）、`checkPaymentRisk`（签发 RiskTicket）、`getSubmitResult`
-- `BuyerOrderApi`（web-buyer）：`list`、`detail`、`cancel`（迭代 2 仅待支付，先 tryClose）、`checkPayable`（签发 PayableToken）
+- `BuyerOrderApi`（web-buyer）：`list`、`detail`、`cancel`（迭代 2 仅待支付，先 tryClose）、`checkPayable`（签发 PayableToken）、`pay`（切片 4 追加：待付款父单重新支付，交易编排支付，变更 #91）
 - `SellerOrderApi`（web-admin，sellerId = 1）：`list`、`detail`；`OpsOrderApi`（web-admin）：`search`、`detail`、`logs`
 - `PriceCalcApi`（web-buyer）：`display`（详情页预估到手价）、`cart`
 - `PurchaseLimitApi`（web-admin / web-buyer）：`save`、`list`、`getLimitView`
@@ -26,11 +26,25 @@
 - `TradeError`（TRADE_ 与 CHECKOUT_）
 - 事件（shop-events `events.trade`）：`OrderCreated`、`OrderPaid`（子单金额明细带 bearer / purpose，另带行与金额汇总供通知邮件）、`OrderClosed`（带行）、`PaidAfterClosed`、`SubmitAborted`、`CartItemAdded`、`CartItemRemoved`；共用 `OrderLineBrief`
 - 订阅（迭代 2）：`PaySucceeded`（校验金额 → WAIT_SHIP、同事务库存 deduct、税务 commit、发 OrderPaid；父单已关闭发 PaidAfterClosed）、`RefundSucceeded`（PAID_AFTER_CLOSED 记退款账本）、自身 `OrderCreated`（删除购物车行）
-- 定时任务（迭代 2）：超时关单（每分钟扫 parent_order.idx_unpaid_deadline + 读时判定，关单前 tryClose）、税务补算（tax_estimated）、待付款与限购计数校正
+- 定时任务（迭代 2）：超时关单（每分钟扫 parent_order.idx_unpaid_deadline + 读时判定，关单前 tryClose）；税务补算（tax_estimated）与待付款 / 限购计数校正未做（变更 #85）
 - 后续：TradeInternalApi（售后用 getOrderForAftersale / getRefundable、自动完成 hold，迭代 3）、付款后取消与改地址、收据、SubscriptionApi（二期）
 
+## 实现（迭代 2 切片 4）
+- 计价：`application/pricing` 的交易步骤只往上下文放输入，不写金额组件——OfferCheck 3（offer 快照、在售 / gift_only / 预售 / 不可售位 / 配送限制）、LimitCheck 5（限购只读校验 + 可售量提示）、BasePrice 10（PriceQueryApi.getEffectivePrices）、Split 20（previewSourcing + `domain/SplitPlanner`，预计送达）、OrderPromotion 30（calculateFreight 按“卖家 + 配送方 + 配送方式”一次、Allocator 按重量分摊；营销 quote）、Gift 35、Tax 60（TaxBases 取计税基数，摘要一致复用税计算）。引擎 `TradeConfiguration` 用 pricing-core `DefaultPricingEngine.withLibrarySteps`（落账 11–61 与汇总 90 在库内）；上下文 `domain/TradePriceContext`（携带 `TradePricingInput` 与 `TradePricingFacts`）
+- 购物车 `application/cart`：内存模型 `CartModel` → 登录（cart_item / cart_meta，本地事务，version + 1）或游客（Redis cart:guest:{token}，Lua 比较 version）写回；`CartCatalog` 读快照、有效价、可售量与限购；`CartViews` 组装 CartResult（CART 模式计价）
+- 结算 `application/checkout`：会话与结果缓存、计价快照（`domain/CheckoutSnapshot` 内含 pricing-core PriceSnapshot）在 `CheckoutStore`（Redis）；`CheckoutCalculator` 一次计算（地址快照 → 计价 → 风控 → 组装 → 新 submitToken）；操作处理器 `CheckoutActionHandlers`（CHANGE_QTY / CHANGE_SKU / REMOVE_LINE / CHANGE_LINE_ATTRS / SET_ADDRESS / SET_SHIPPING / APPLY_PROMO_CODE / REMOVE_PROMO_CODE / SET_FIELD）；`CheckoutApplicationService` 编排提交与支付（幂等 submitToken、处理中标记、SUBMIT 重算比对、废单记录与 SubmitAborted、付款风控签发 RiskTicket）；`OrderPlacementService` 同一事务内限购计数 → 待付款配额 → 营销 lock → sourceAndLock → 落单 → OrderCreated
+- 订单 `application/order`：`OrderPaymentListener`（PaySucceeded → 父单条件更新 → 子单 WAIT_SHIP、库存 deduct、买家已付统计、OrderPaid；父单已关闭发 PaidAfterClosed；RefundSucceeded(PAID_AFTER_CLOSED) 记退款账本）、`OrderCloseService`（先 tryClose，再本地事务关单、unlock、回退限购与配额、OrderClosed）、`PayTimeoutCloseJob`（worker，trade.pay-timeout-close，每分钟）、`OrderFollowUpListener`（OrderCreated 删购物车行、OrderPaid 税务 commit）、买家 / 卖家 / 运营查询与 `OrderViews`
+- 限购 `application/limit`：`PurchaseLimitService`（规则维护与审计、只读校验、提交时 Redis Lua 原子计数 + purchase_record、关单返还、付款前 CARD 维度复核）、`UnpaidQuota`（账号 / 地址 / 设备三维待付款配额，默认 3，sys_config trade.unpaid-quota）
+- 可执行操作：`domain/DefaultOrderActionPolicy`（同时是 OrderActionPolicy 与 OrderActionCalculator），内置流程 `domain/BuiltinFlow`
+- sys_config：trade.pay-timeout（PT15M）、trade.pay-timeout-low-stock（PT5M）、trade.pay-timeout-grace（PT1M）、trade.unpaid-quota（3）、trade.split.max-groups（10）
+- Redis 键：cart:guest:{token}、trade:cart:added:{userId}:{offerId}（加购事件 5 分钟去重）、trade:checkout:session:{sid}、trade:checkout:result:{sid}、trade:checkout:source:{sid}（过期后跳转用，1 天）、trade:submit_token:{token}（快照，10 分钟）与 `:processing`、trade:limit:{limitId}:{window}:{dim}:{value}、trade:unpaid:{dim}:{value}
+
+## 测试
+- 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`
+- 集成：app 的 `TradeFlowIntegrationTest`
+
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、product（batchGetOfferSnapshot、getEffectivePrices）、inventory（previewSourcing / sourceAndLock / unlock / deduct / batchGetStock）、promotion（quote / lock / dropGift / checkIdentityOnPay）、fulfillment（calculateFreight / estimateDelivery）、payment（startPayment / preparePaymentMethod / confirmPayment / tryClose / refund）、user（addressForOrder；风控 RiskApi 尚未提供，见变更 #28）、channel-tax（TaxProvider，ArchUnit 规定只有 trade 能调）。另依赖纯 Java 库 shop-pricing-core（非 Modulith 模块）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、product（batchGetOfferSnapshot、getEffectivePrices）、inventory（previewSourcing / sourceAndLock / unlock / deduct / batchGetStock）、promotion（quote / lock / dropGift / checkIdentityOnPay）、fulfillment（calculateFreight / estimateDelivery）、payment（startPayment / preparePaymentMethod / confirmPayment / tryClose / refund）、user（addressForOrder、getBuyer、listAddresses、RiskApi.assess、AuditApi.record）、channel-tax（TaxProvider，ArchUnit 规定只有 trade 能调）。另依赖纯 Java 库 shop-pricing-core（非 Modulith 模块）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 登记在 `db/table-owners.yml`（module: trade）。
