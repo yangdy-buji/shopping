@@ -45,6 +45,11 @@ public interface WarehouseAdminApi {
         throw new UnsupportedOperationException("迭代 2 切片 1 实现");
     }
 
+    /** 仓库 × 服务类型的到仓提货能力（编辑页回显；迭代 2 切片 1 追加，变更 #44）。 */
+    default List<ServiceCapabilityDto> listServiceCapabilities(long sellerId, long warehouseId) {
+        throw new UnsupportedOperationException("迭代 2 切片 1 实现");
+    }
+
     /** 选仓规则链（sourcing_rule_config）与设置（sourcing_setting），未配置时返回默认顺序。 */
     default RuleChainView getRuleChain(long sellerId) {
         throw new UnsupportedOperationException("迭代 2 切片 1 实现");

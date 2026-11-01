@@ -22,4 +22,14 @@ public interface OrderAllocationMapper extends BaseMapper<OrderAllocationRow> {
             @Param("shipped") BigDecimal shipped,
             @Param("released") BigDecimal released,
             @Param("now") LocalDateTime now);
+
+    /** 改派转入已有分配行（同一行改派回原仓等）：数量追加并置为新状态。 */
+    @Update("UPDATE order_allocation SET quantity = quantity + #{qty}, status = #{to}, version = version + 1,"
+            + " updated_at = #{now} WHERE id = #{id} AND version = #{version}")
+    int addQuantity(
+            @Param("id") long id,
+            @Param("version") int version,
+            @Param("qty") BigDecimal qty,
+            @Param("to") String to,
+            @Param("now") LocalDateTime now);
 }

@@ -32,21 +32,6 @@ public interface InventoryMiscMapper {
     @Select("SELECT default_low_stock_threshold FROM sourcing_setting WHERE seller_id = #{sellerId}")
     BigDecimal defaultLowStockThreshold(@Param("sellerId") long sellerId);
 
-    @Insert(
-            "INSERT INTO sourcing_log (id, biz_no, seller_id, ship_to_zip, ship_to_state, candidates, excluded, rule_trace,"
-                    + " result, split, fallback_used, created_at) VALUES (#{id}, #{bizNo}, #{sellerId}, #{zip}, #{state},"
-                    + " #{candidates}, '[]', #{trace}, #{result}, 0, 0, #{now})")
-    int insertSourcingLog(
-            @Param("id") long id,
-            @Param("bizNo") String bizNo,
-            @Param("sellerId") long sellerId,
-            @Param("zip") String zip,
-            @Param("state") String state,
-            @Param("candidates") String candidates,
-            @Param("trace") String trace,
-            @Param("result") String result,
-            @Param("now") LocalDateTime now);
-
     @Select("SELECT result FROM sourcing_log WHERE biz_no = #{bizNo} ORDER BY created_at DESC LIMIT 1")
     String lastSourcingResult(@Param("bizNo") String bizNo);
 

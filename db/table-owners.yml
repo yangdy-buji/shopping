@@ -53,6 +53,7 @@ inventory:
   - sourcing_setting
   - sourcing_log
   - stock_velocity
+  - zip3_region
 product:
   - offer_price
   - price_guardrail
@@ -82,3 +83,8 @@ product:
   - listing_submission_offer
 search:
   - home_config
+fulfillment:
+  - freight_template
+  - freight_template_rule
+  - transit_time
+  - carrier_holiday
