@@ -1,0 +1,89 @@
+package com.yuanyuan.search.api;
+
+import com.yuanyuan.common.Money;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+/** 买家端搜索、类目列表与前台类目树（web-buyer 调用）。 */
+public interface SearchApi {
+
+    /** 每页最多 48 条；页码 × 每页条数不超过 {@link #MAX_WINDOW}（限制最大翻页深度）。 */
+    int MAX_SIZE = 48;
+
+    int MAX_WINDOW = 1000;
+
+    SearchResultView search(SearchQuery query);
+
+    /** 前台类目树（启用节点，按 sort 排序），短时缓存。 */
+    List<CategoryNodeView> categoryTree();
+
+    /**
+     * @param keyword 为空时按类目浏览
+     * @param attrFilters attrId → valueIds：同一属性内为“或”，不同属性之间为“且”
+     * @param fulfillmentType 履约类型筛选（如 SERVICE_VOUCHER、SUBSCRIPTION）
+     * @param deliveryBy PLATFORM / SELLER
+     * @param sort 为空按 RELEVANCE
+     * @param page 从 1 开始
+     */
+    record SearchQuery(
+            String keyword,
+            Long frontendCategoryId,
+            List<Long> brandIds,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Map<Long, List<Long>> attrFilters,
+            boolean inStockOnly,
+            String fulfillmentType,
+            String deliveryBy,
+            SortType sort,
+            int page,
+            int size) {}
+
+    /**
+     * @param total 款数（family_id 去重计数）
+     * @param relaxedQuery 原查询零结果，已减少匹配词重试
+     * @param didYouMean 零结果时的拼写建议，没有为空
+     * @param redirectUrl 搜索词干预的跳转（搜索运营上线后启用），一期为空
+     */
+    record SearchResultView(
+            long total,
+            int page,
+            int size,
+            List<ItemCardView> items,
+            List<Facet> facets,
+            boolean relaxedQuery,
+            String didYouMean,
+            String redirectUrl) {}
+
+    /**
+     * 列表卡片（代表变体）：一期只展示索引价格，不展示到手价；priceHidden 时不返回价格与划线价。
+     *
+     * @param familyId 详情页 URL /p/{slug}-{familyId}?v={productId}
+     * @param variantCount 命中筛选的同款规格数（卡片“N 种规格”）
+     */
+    record ItemCardView(
+            long productId,
+            long familyId,
+            String slug,
+            long lowestOfferId,
+            String title,
+            String mainImage,
+            String brandName,
+            Money minPrice,
+            Money minStrikePrice,
+            boolean priceHidden,
+            int offerCount,
+            int variantCount,
+            boolean inStock,
+            boolean hasInstallService,
+            List<String> tags) {}
+
+    /** @param key brand / category / attr:{attrId} */
+    record Facet(String name, String key, List<FacetBucket> buckets) {}
+
+    record FacetBucket(String value, String label, long count) {}
+
+    record CategoryNodeView(
+            long id, Long parentId, String name, String slug, String image, List<CategoryNodeView> children) {}
+}

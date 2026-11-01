@@ -34,3 +34,5 @@ notification:
   - notification_template
   - notification_send_log
   - suppression_list
+search:
+  - home_config

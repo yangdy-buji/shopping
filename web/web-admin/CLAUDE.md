@@ -13,6 +13,8 @@
 ## 对外 api
 - `/api/admin/v1/auth`：`login`（密码 + TOTP；未绑定时返回 MFA_ENROLL_REQUIRED）、`mfa/enroll`、`password`、`logout`；`/api/admin/v1/session`
 - `/api/admin/v1/system`：员工账号、角色、权限点、审计日志
+- `/api/admin/v1/cms/home`（cms:home）：楼层列表、新建、编辑（version）、`publish`、`offline`、`order`、`preview?at=`
+- `/api/admin/v1/search/index`（system:config，记审计）：状态、`rebuild`（异步，202）、`products/{id}/reindex`
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 依赖的模块

@@ -24,6 +24,16 @@ class CsrfFilterTest {
     }
 
     @Test
+    void publicCatalogReadsDoNotSetCookies() throws Exception {
+        MockHttpServletResponse res = run("GET", "/api/buyer/v1/catalog/home", null, null);
+        assertThat(res.getStatus()).isEqualTo(200);
+        assertThat(res.getHeader("Set-Cookie")).isNull();
+        // 写操作仍校验令牌
+        assertThat(run("POST", "/api/buyer/v1/catalog/x", null, null).getStatus())
+                .isEqualTo(403);
+    }
+
+    @Test
     void rejectsUnsafeRequestWithoutMatchingHeader() throws Exception {
         assertThat(run("POST", "/api/buyer/v1/x", null, null).getStatus()).isEqualTo(403);
         assertThat(run("POST", "/api/admin/v1/x", "abc", "xyz").getStatus()).isEqualTo(403);

@@ -18,6 +18,9 @@
 - `ArchitectureRulesTest`：ArchUnit 规则 + 反例 fixture
 - `EventCycleProbeTest`：证明事件放在发布模块内会形成循环、放在契约库 shop-events 则不会（设计变更 A）
 - `AppIntegrationTest`：Testcontainers 集成测试、OpenAPI 与提交版本一致
+- `SearchCmsIntegrationTest`：搜索与 CMS 切片端到端（OpenSearch 容器 `OpenSearchTestContainer` 为 JVM 内单例，测试默认指向不可达地址，不连本机 dev 的 9200）
+- `PendingSliceStubsSearch`：商品 / 价格 / 库存实现合并前的临时替身（@ConditionalOnMissingBean），合并后删除
+- `src/test/resources/spring.properties`：测试上下文只缓存 1 个（各测试类容器配置不同、不复用），避免多套容器耗尽 Docker 内存
 - `AccountFlowIntegrationTest`：账号切片端到端（真实 HTTP + Cookie）：CSRF、验证码限流与注册、地址、新设备“不是我”、员工 TOTP、默认拒绝、停用即下线
 
 ## 规则
