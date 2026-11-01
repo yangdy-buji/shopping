@@ -16,7 +16,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import org.springframework.web.util.UrlPathHelper;
 
 /**
- * 技能包与发现文件的公开托管（设计“公网访问与发布”）：/skills/listing/{v1|latest|1.0.0}/…、/.well-known/agent-skills.json、/llms.txt。
+ * 技能包与发现文件的公开托管（设计“公网访问与发布”）：/skills/listing/{v1|latest|当前版本号}/…、/.well-known/agent-skills.json、/llms.txt。
  * 一期 dev 由应用直接提供同一路径；上线后由对象存储 + CDN 托管。公网根地址取 shop.open.public-base-url，未配置时取请求的根地址。
  */
 @Hidden

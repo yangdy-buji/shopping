@@ -57,10 +57,13 @@ export const MENU: MenuNode[] = [
     children: [{ key: "cases", label: "客服队列", path: "/cs/cases", permission: "cs:case" }],
   },
   {
-    key: "finance",
-    label: "资金与结算",
+    key: "finance-risk",
+    label: "资金与风控",
     icon: <AccountBookOutlined />,
-    children: [{ key: "ledger", label: "账本查询", path: "/settlement/ledger", permission: "settlement:read" }],
+    children: [
+      { key: "ledger", label: "账本查询", path: "/settlement/ledger", permission: "settlement:read" },
+      { key: "risk-control", label: "用户与风控", path: "/risk", permission: "risk:manage" },
+    ],
   },
   {
     key: "system",

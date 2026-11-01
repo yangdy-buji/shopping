@@ -221,3 +221,34 @@ export const reviewApi = {
   reviewBrandAuth: (id: string, approve: boolean, note?: string) =>
     request<void>(`${R}/brand-authorizations/${id}/review`, { method: "POST", body: { approve, note } }),
 };
+
+// ---------- 用户与风控（risk:manage）：六类黑名单、频率阈值、判定记录 ----------
+export type RiskBlockItem = S["RiskBlockItem"];
+export type RiskBlockType = NonNullable<RiskBlockItem["type"]>;
+export type RiskAddBlockRequest = S["RiskAddBlockRequest"];
+export type RiskConfigItem = S["RiskConfigItem"];
+export type RiskDecisionItem = S["RiskDecisionItem"];
+export type RiskScene = NonNullable<RiskDecisionItem["scene"]>;
+export type RiskVerdict = NonNullable<RiskDecisionItem["verdict"]>;
+
+/** 频率规则（risk_config velocity.{scene} 的 rules 元素）。 */
+export interface VelocityRule {
+  dim: "IP" | "DEVICE" | "ACCOUNT" | "ADDRESS" | "CARD";
+  window: "1m" | "1h" | "24h";
+  challengeAt?: number | null;
+  blockAt?: number | null;
+}
+
+const RISK = "/api/admin/v1/risk";
+
+export const riskApi = {
+  blocks: (p: { page: number; size: number; type?: string }) => request<S["PageResultRiskBlockItem"]>(`${RISK}/blocks?${qs(p)}`),
+  addBlock: (body: RiskAddBlockRequest, idempotencyKey: string) =>
+    request<S["RiskIdResponse"]>(`${RISK}/blocks`, { method: "POST", body, idempotencyKey }),
+  removeBlock: (id: string, reason?: string) => request<void>(`${RISK}/blocks/${id}/remove`, { method: "POST", body: { reason } }),
+  configs: () => request<RiskConfigItem[]>(`${RISK}/configs`),
+  updateConfig: (key: string, value: Record<string, unknown>) =>
+    request<void>(`${RISK}/configs/${encodeURIComponent(key)}`, { method: "PUT", body: { value } }),
+  decisions: (p: { page: number; size: number; scene?: string; verdict?: string; actorId?: string }) =>
+    request<S["PageResultRiskDecisionItem"]>(`${RISK}/decisions?${qs(p)}`),
+};

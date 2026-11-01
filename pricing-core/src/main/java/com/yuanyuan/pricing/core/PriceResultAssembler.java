@@ -1,0 +1,187 @@
+package com.yuanyuan.pricing.core;
+
+import com.yuanyuan.common.Money;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 由上下文中的明细组装 {@link PriceResult}：金额只来自明细之和（行实付 = 该行全部明细之和；子单实付 = Σ 行实付 + 子单级明细之和；
+ * 父单应付 = 全部明细之和），不另算，从结构上保证恒等式。行级明细补上所在分组的 groupKey。
+ * 只做汇总，不做校验；校验见 {@link PriceValidator}（{@link SummaryStep} 调用）。
+ */
+public final class PriceResultAssembler {
+
+    /** 行级优惠组件（负数）；discountAmount 取其相反数。 */
+    static final Set<AmountComponent> LINE_DISCOUNTS = EnumSet.of(
+            AmountComponent.ORDER_PROMO,
+            AmountComponent.COUPON,
+            AmountComponent.GIFT_PROMO,
+            AmountComponent.ITEM_PROMO);
+
+    private PriceResultAssembler() {}
+
+    public static PriceResult assemble(PriceContext ctx) {
+        Money zero = Money.zero(ctx.currency());
+        Map<String, String> lineGroup = lineGroupIndex(ctx);
+        List<AmountDetail> details = new ArrayList<>(ctx.details().size());
+        for (AmountDetail d : ctx.details()) {
+            details.add(withGroup(d, lineGroup));
+        }
+
+        Map<String, PriceResult.LineResult> lineResults = new LinkedHashMap<>();
+        for (PriceLine l : ctx.lines()) {
+            Money item = zero;
+            Money discount = zero;
+            Money tax = zero;
+            for (AmountDetail d : details) {
+                if (!l.lineKey().equals(d.lineKey())) {
+                    continue;
+                }
+                if (d.component() == AmountComponent.ITEM_PRICE) {
+                    item = item.plus(d.amount());
+                } else if (d.component() == AmountComponent.TAX) {
+                    tax = tax.plus(d.amount());
+                } else if (LINE_DISCOUNTS.contains(d.component())) {
+                    discount = discount.minus(d.amount());
+                }
+            }
+            lineResults.put(
+                    l.lineKey(),
+                    new PriceResult.LineResult(
+                            l.lineKey(),
+                            l.itemType(),
+                            l.parentLineKey(),
+                            lineGroup.get(l.lineKey()),
+                            l.offerId(),
+                            l.productId(),
+                            l.unitPrice(),
+                            l.regularPrice(),
+                            l.priceSource(),
+                            l.priceVersion(),
+                            item,
+                            discount,
+                            tax,
+                            item.minus(discount).plus(tax)));
+        }
+
+        List<PriceResult.GroupResult> groups = new ArrayList<>();
+        for (SplitGroup g : ctx.groups()) {
+            Money item = zero;
+            Money discount = zero;
+            Money lineTax = zero;
+            Money linePay = zero;
+            for (String key : g.lineKeys()) {
+                PriceResult.LineResult lr = lineResults.get(key);
+                if (lr != null) {
+                    item = item.plus(lr.itemAmount());
+                    discount = discount.plus(lr.discountAmount());
+                    lineTax = lineTax.plus(lr.taxAmount());
+                    linePay = linePay.plus(lr.payAmount());
+                }
+            }
+            Money freight = groupSum(details, g.groupKey(), AmountComponent.FREIGHT, zero);
+            Money shippingDiscount = groupSum(details, g.groupKey(), AmountComponent.SHIPPING_PROMO, zero)
+                    .negate();
+            Money freightTax = groupSum(details, g.groupKey(), AmountComponent.TAX, zero);
+            Money fee = groupSum(details, g.groupKey(), AmountComponent.REGULATORY_FEE, zero);
+            groups.add(new PriceResult.GroupResult(
+                    g.groupKey(),
+                    g.sellerId(),
+                    item,
+                    discount,
+                    freight,
+                    shippingDiscount,
+                    freightTax,
+                    fee,
+                    lineTax.plus(freightTax),
+                    linePay.plus(freight)
+                            .minus(shippingDiscount)
+                            .plus(freightTax)
+                            .plus(fee)));
+        }
+
+        Money totalItem = zero;
+        Money totalDiscount = zero;
+        Money totalFreight = zero;
+        Money totalShippingDiscount = zero;
+        Money totalTax = zero;
+        Money totalFee = zero;
+        Money totalPay = zero;
+        for (AmountDetail d : details) {
+            totalPay = totalPay.plus(d.amount());
+            switch (d.component()) {
+                case ITEM_PRICE -> totalItem = totalItem.plus(d.amount());
+                case FREIGHT -> totalFreight = totalFreight.plus(d.amount());
+                case SHIPPING_PROMO -> totalShippingDiscount = totalShippingDiscount.minus(d.amount());
+                case TAX -> totalTax = totalTax.plus(d.amount());
+                case REGULATORY_FEE -> totalFee = totalFee.plus(d.amount());
+                default -> totalDiscount = totalDiscount.minus(d.amount());
+            }
+        }
+
+        Map<String, String> calcIds = new LinkedHashMap<>();
+        boolean estimated = false;
+        if (ctx.taxResult().isPresent()) {
+            TaxResult tax = ctx.taxResult().get();
+            estimated = tax.estimated();
+            for (TaxResult.GroupTax gt : tax.groups()) {
+                if (gt.calculationId() != null && !gt.calculationId().isBlank()) {
+                    calcIds.put(gt.groupKey(), gt.calculationId());
+                }
+            }
+        }
+        PromotionQuote quote = ctx.promotionQuote().orElse(null);
+        return new PriceResult(
+                ctx.mode(),
+                List.copyOf(lineResults.values()),
+                List.copyOf(groups),
+                new PriceResult.Totals(
+                        totalItem, totalDiscount, totalFreight, totalShippingDiscount, totalTax, totalFee, totalPay),
+                List.copyOf(details),
+                List.copyOf(ctx.warnings()),
+                Map.copyOf(calcIds),
+                estimated,
+                quote == null ? null : quote.quoteId(),
+                quote == null ? null : quote.promotionVersionDigest());
+    }
+
+    static Map<String, String> lineGroupIndex(PriceContext ctx) {
+        Map<String, String> index = new LinkedHashMap<>();
+        for (SplitGroup g : ctx.groups()) {
+            for (String key : g.lineKeys()) {
+                index.putIfAbsent(key, g.groupKey());
+            }
+        }
+        return index;
+    }
+
+    private static AmountDetail withGroup(AmountDetail d, Map<String, String> lineGroup) {
+        if (d.lineKey() == null || d.groupKey() != null || !lineGroup.containsKey(d.lineKey())) {
+            return d;
+        }
+        return new AmountDetail(
+                d.lineKey(),
+                lineGroup.get(d.lineKey()),
+                d.component(),
+                d.amount(),
+                d.bearer(),
+                d.sourceType(),
+                d.sourceId(),
+                d.purpose());
+    }
+
+    /** 子单级明细（lineKey 为空）按组件求和。 */
+    private static Money groupSum(List<AmountDetail> details, String groupKey, AmountComponent c, Money zero) {
+        Money sum = zero;
+        for (AmountDetail d : details) {
+            if (d.lineKey() == null && groupKey.equals(d.groupKey()) && d.component() == c) {
+                sum = sum.plus(d.amount());
+            }
+        }
+        return sum;
+    }
+}

@@ -1,6 +1,6 @@
 # channel-tax — 税务渠道（Stripe Tax）
 
-> 迭代 0 骨架，随功能开发补全。规格以设计文档为准：`docs/design/01-总纲/`。
+> 迭代 2 切片 2 实现。规格以设计文档为准：`docs/design/01-总纲/`。
 
 ## 职责
 税务渠道（Stripe Tax）。详见设计分页：06-交易（计价·计税步骤）；专题 01-系统交互 §1（channel 的 tax 子包）；非功能与安全基线 §4（Stripe Tax 降级）。
@@ -19,11 +19,23 @@
   - 改地址 `adjust` 随迭代 3
 - `TaxError`（CHANNEL_TAX_*）
 
+## 实现（迭代 2 切片 2；`docs/design-changes/iteration-2.md` #53–#55、#58）
+- `application.TaxProviderService`（TaxProvider 唯一实现）：配置了 Stripe 密钥且功能开关 `tax.stripe` 打开时按子单调 Stripe Tax；网络 / 超时 / 429 / 5xx / 鉴权失败 / 响应不一致 → 该子单降级为州基础税率估算（estimated、无 calculationId，provider = STRIPE_TAX / MIXED / FALLBACK）；地址无法定位 → CHANNEL_TAX_ADDRESS_INVALID；`tax.fallback.enabled = false` 时不估算 → CHANNEL_TAX_UNAVAILABLE
+- `application.TaxSettings`：运行参数（经 SysConfig 读，30 秒缓存，热调）`tax.fallback.state-rates` / `freight-taxable-states` / `nontaxable-tax-codes` / `enabled`、`tax.regulatory-fee.rules`；解析失败沿用上一次有效值
+- `domain.FallbackTaxCalculator`（子单税只舍入一次再用 Allocator 分到行）、`domain.RegulatoryFees`（州规定费用规则，ORDER / SHIPMENT，两条路径共用）
+- `infrastructure.StripeTaxClient`（REST：calculations、transactions/create_from_calculation、create_reversal、line_items 分页；超时 3 秒重试 1 次；写操作 Idempotency-Key = commit-{calculationId} / reverse-{refundNo}）
+- commit：INSERT IGNORE PENDING → Stripe → 条件更新 COMMITTED（保存各行 original_line_item）；reverse：按 refund_no 幂等，整笔 / 部分冲回；commit / reverse 失败抛异常（交易的事件发布登记重试），外部调用不包在数据库事务内
+- 配置：`shop.channel.tax.stripe.api-key`（STRIPE_TAX_API_KEY，缺省 STRIPE_SECRET_KEY）、`base-url`、`timeout`、`retries`
+
+## 测试
+- 单测：`StripeTaxClientTest`（样本响应：逐行映射、对账、重试、错误分类、分页、冲回请求体）、`FallbackAndFeesTest`、`TaxProviderServiceTest`（选择逻辑、费用合并、提交与冲回幂等分支、运行参数解析）
+- 集成：app `TaxPromotionIntegrationTest`（stripe-mock v0.206.0 + MySQL）
+
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读；SysConfig / FeatureFlags 接口来自 shop-common-core）。另依赖纯计算库 shop-pricing-core（Allocator）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
-登记在 `db/table-owners.yml`（module: channel-tax）。
+登记在 `db/table-owners.yml`（module: channel-tax）：tax_transaction、tax_reversal。运行参数与功能开关属于 config 模块，种子迁移 owner 为 config。
 
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join

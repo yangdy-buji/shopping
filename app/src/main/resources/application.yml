@@ -143,6 +143,13 @@ shop:
       read-timeout-ms: 10000
       max-network-retries: 1
       webhook-tolerance-seconds: 300
+    tax:
+      # Stripe Tax（REST）：密钥为空时只有备用税率估算；是否调用另受功能开关 tax.stripe 控制。超时 3 秒、重试 1 次（非功能与安全基线 §4）
+      stripe:
+        api-key: ${STRIPE_TAX_API_KEY:${STRIPE_API_KEY:}}
+        base-url: ${STRIPE_TAX_BASE_URL:${STRIPE_BASE_URL:https://api.stripe.com}}
+        timeout: PT3S
+        retries: 1
   oidc:
     google:
       client-id: ${GOOGLE_CLIENT_ID:}
