@@ -1,0 +1,633 @@
+package com.yuanyuan;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.events.inventory.StockChanged;
+import com.yuanyuan.events.inventory.StockLow;
+import com.yuanyuan.events.product.OfferChangeType;
+import com.yuanyuan.events.product.OfferChanged;
+import com.yuanyuan.inventory.api.StockApi;
+import com.yuanyuan.inventory.api.StockApi.LockLine;
+import com.yuanyuan.inventory.api.StockApi.SourceAndLockCommand;
+import com.yuanyuan.inventory.api.StockApi.SourceAndLockResult;
+import com.yuanyuan.inventory.api.StockManageApi;
+import com.yuanyuan.inventory.api.StockQueryApi;
+import com.yuanyuan.inventory.api.StockShortageException;
+import java.math.BigDecimal;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.mysql.MySQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 库存切片端到端集成测试（MySQL + Redis 容器）：OfferChanged 建 0 库存行（重复事件幂等）→ 管理后台入库调整确认
+ * → StockChanged(inStock=true) → 预占 / 扣减 / 出库 / 回补 / 补发 / 释放全流程与幂等 → 库存不足 → 防悬挂 →
+ * 并发预占不超卖。
+ */
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"spring.flyway.enabled=true", "management.server.port=0"})
+@ActiveProfiles({"web", "test"})
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class InventoryFlowIntegrationTest {
+
+    static final long SELLER = 1L;
+    static final long WH = 1L;
+    static final long OFFER = 9001L;
+    static final long PRODUCT = 8001L;
+    static final long HOT_OFFER = 9002L;
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Infra {
+        @Bean
+        @ServiceConnection
+        MySQLContainer mysql() {
+            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+        }
+
+        @Bean
+        @ServiceConnection(name = "redis")
+        GenericContainer<?> redis() {
+            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+        }
+
+        @Bean
+        InventoryEvents inventoryEvents() {
+            return new InventoryEvents();
+        }
+    }
+
+    /** 记录库存发出的事件（发布时同步收到）。 */
+    static class InventoryEvents {
+        final List<DomainEvent> received = new CopyOnWriteArrayList<>();
+
+        @EventListener
+        public void on(StockChanged e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(StockLow e) {
+            received.add(e);
+        }
+
+        List<StockChanged> changed(long offerId) {
+            return received.stream()
+                    .filter(e -> e instanceof StockChanged c && c.offerId() == offerId)
+                    .map(e -> (StockChanged) e)
+                    .toList();
+        }
+
+        List<StockLow> low(long offerId) {
+            return received.stream()
+                    .filter(e -> e instanceof StockLow l && l.offerId() == offerId)
+                    .map(e -> (StockLow) e)
+                    .toList();
+        }
+    }
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    ApplicationEventPublisher publisher;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    @Autowired
+    StockApi stockApi;
+
+    @Autowired
+    StockQueryApi queryApi;
+
+    @Autowired
+    StockManageApi manageApi;
+
+    @Autowired
+    InventoryEvents events;
+
+    final JsonMapper json = JsonMapper.builder().build();
+    final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+    final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+
+    @BeforeAll
+    void loginAdmin() throws Exception {
+        JsonNode first = body(send(
+                "POST",
+                "/api/admin/v1/auth/login",
+                "{\"email\":\"admin@example.test\",\"password\":\"Test-Admin-Password-1\"}",
+                null));
+        HttpResponse<String> enrolled = send(
+                "POST",
+                "/api/admin/v1/auth/mfa/enroll",
+                "{\"enrollToken\":\"" + first.get("enrollToken").asString() + "\",\"totp\":\""
+                        + AccountFlowIntegrationTest.totp(
+                                first.get("totpSecret").asString(), 0) + "\"}",
+                null);
+        assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
+    }
+
+    // ---------------------------------------------------------------- OfferChanged → 0 库存行
+
+    @Test
+    @Order(1)
+    void offerChangedCreatesZeroStockRowIdempotently() {
+        OfferChanged created = offerChanged(OFFER, PRODUCT, OfferChangeType.CREATED, "GOODS");
+        publish(created);
+        publish(created); // 同一事件重复投递
+        publish(offerChanged(OFFER, PRODUCT, OfferChangeType.PRODUCT_BOUND, "GOODS")); // 另一事件同一 offer
+        publish(offerChanged(9100L, 8100L, OfferChangeType.CREATED, "SERVICE")); // 服务类不建行
+        publish(offerChanged(9101L, null, OfferChangeType.CREATED, "GOODS")); // 待审核未绑定产品不建行
+        publish(offerChanged(HOT_OFFER, 8002L, OfferChangeType.CREATED, "GOODS"));
+
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(count("SELECT COUNT(*) FROM stock WHERE offer_id = " + HOT_OFFER))
+                    .isEqualTo(1);
+            assertThat(count("SELECT COUNT(*) FROM consumed_event WHERE consumer = 'inventory.initStock'"))
+                    .isEqualTo(3);
+        });
+        assertThat(count("SELECT COUNT(*) FROM stock WHERE offer_id = " + OFFER + " AND warehouse_id = " + WH))
+                .isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM stock WHERE offer_id IN (9100, 9101)"))
+                .isZero();
+        assertThat(count("SELECT COUNT(*) FROM stock_log WHERE offer_id = " + OFFER + " AND biz_type = 'INIT'"))
+                .isEqualTo(1);
+        assertThat(events.changed(OFFER)).isEmpty();
+        List<StockQueryApi.OfferStockView> views = queryApi.batchGetStock(List.of(OFFER, 9100L));
+        assertThat(views).hasSize(1);
+        assertThat(views.get(0).inStock()).isFalse();
+        assertThat(views.get(0).byWarehouse().get(0).warehouseCode()).isEqualTo("OAK1");
+    }
+
+    // ---------------------------------------------------------------- 管理后台：调整单、安全库存、流水
+
+    @Test
+    @Order(2)
+    void adminInboundAdjustmentMakesOfferInStock() throws Exception {
+        assertThat(body(send("GET", "/api/admin/v1/inventory/warehouses", null, null))
+                        .get(0)
+                        .get("code")
+                        .asString())
+                .isEqualTo("OAK1");
+
+        String key = UUID.randomUUID().toString();
+        String req = "{\"warehouseId\":\"1\",\"type\":\"INBOUND\",\"supplierName\":\"Acme\",\"poRef\":\"PO-1\","
+                + "\"lines\":[{\"offerId\":\"" + OFFER + "\",\"quantity\":\"10\",\"unitCost\":\"5.00\"}]}";
+        HttpResponse<String> submitted = send("POST", "/api/admin/v1/inventory/adjustments", req, key);
+        assertThat(submitted.statusCode()).as(submitted.body()).isEqualTo(201);
+        String no = body(submitted).get("adjustmentNo").asString();
+        // 同一 Idempotency-Key 重复提交返回同一调整单
+        assertThat(body(send("POST", "/api/admin/v1/inventory/adjustments", req, key))
+                        .get("adjustmentNo")
+                        .asString())
+                .isEqualTo(no);
+        // 草稿不改库存
+        assertThat(stock(OFFER).get("available")).isEqualTo("0");
+
+        assertThat(send("POST", "/api/admin/v1/inventory/adjustments/" + no + "/confirm", null, null)
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(send("POST", "/api/admin/v1/inventory/adjustments/" + no + "/confirm", null, null)
+                        .statusCode())
+                .isEqualTo(204);
+        Map<String, String> s = stock(OFFER);
+        assertThat(s.get("available")).isEqualTo("10");
+        assertThat(s.get("inStock")).isEqualTo("true");
+        assertThat(events.changed(OFFER)).singleElement().satisfies(e -> {
+            assertThat(e.inStock()).isTrue();
+            assertThat(e.productId()).isEqualTo(PRODUCT);
+            assertThat(e.bizNo()).isEqualTo(String.valueOf(OFFER));
+        });
+        assertThat(jdbc.sql("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = ?")
+                        .param(OFFER)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("5.00");
+
+        JsonNode adjustments = body(send("GET", "/api/admin/v1/inventory/adjustments?status=CONFIRMED", null, null));
+        assertThat(adjustments
+                        .get("items")
+                        .get(0)
+                        .get("items")
+                        .get(0)
+                        .get("afterAvailable")
+                        .asString())
+                .isEqualTo("10");
+
+        // 负调整超过可售被拒绝；取消草稿
+        String bad = body(send(
+                        "POST",
+                        "/api/admin/v1/inventory/adjustments",
+                        "{\"requestId\":\"r-neg\",\"warehouseId\":\"1\",\"type\":\"ADJUST\",\"lines\":[{\"offerId\":\""
+                                + OFFER + "\",\"quantity\":\"-50\"}]}",
+                        null))
+                .get("adjustmentNo")
+                .asString();
+        HttpResponse<String> rejected =
+                send("POST", "/api/admin/v1/inventory/adjustments/" + bad + "/confirm", null, null);
+        assertThat(rejected.statusCode()).isEqualTo(422);
+        assertThat(body(rejected).get("code").asString()).isEqualTo("INV_ADJUST_INSUFFICIENT");
+        assertThat(send("POST", "/api/admin/v1/inventory/adjustments/" + bad + "/cancel", null, null)
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(send("POST", "/api/admin/v1/inventory/adjustments/" + bad + "/confirm", null, null)
+                        .statusCode())
+                .isEqualTo(409);
+        // 服务类 / 无库存行的 offer 不能调整
+        HttpResponse<String> noRow = send(
+                "POST",
+                "/api/admin/v1/inventory/adjustments",
+                "{\"requestId\":\"r-svc\",\"warehouseId\":\"1\",\"type\":\"ADJUST\",\"lines\":[{\"offerId\":\"9100\","
+                        + "\"quantity\":\"1\"}]}",
+                null);
+        assertThat(body(noRow).get("code").asString()).isEqualTo("INV_STOCK_NOT_FOUND");
+
+        // 安全库存 2：可分配 8
+        assertThat(send(
+                                "PUT",
+                                "/api/admin/v1/inventory/stocks/" + OFFER + "/safety-stock",
+                                "{\"warehouseId\":\"1\",\"safetyStock\":\"2\"}",
+                                null)
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(stock(OFFER).get("safetyStock")).isEqualTo("2");
+
+        JsonNode logs = body(send("GET", "/api/admin/v1/inventory/logs?offerId=" + OFFER + "&bizNo=" + no, null, null));
+        assertThat(logs.get("total").asLong()).isEqualTo(1);
+        assertThat(logs.get("items").get(0).get("bizType").asString()).isEqualTo("ADJUST");
+        assertThat(logs.get("items").get(0).get("afterAvailable").asString()).isEqualTo("10");
+        assertThat(logs.get("items").get(0).get("operator").asString()).startsWith("staff:");
+
+        assertThat(body(send("GET", "/api/admin/v1/system/audit-logs?action=inventory:adjustment:confirm", null, null))
+                        .get("total")
+                        .asLong())
+                .isGreaterThanOrEqualTo(1);
+        assertThat(body(send("GET", "/api/admin/v1/inventory/stocks?keyword=" + PRODUCT, null, null))
+                        .get("total")
+                        .asLong())
+                .isEqualTo(1);
+        assertThat(body(send("GET", "/api/admin/v1/inventory/stocks?keyword=abc", null, null))
+                        .get("total")
+                        .asLong())
+                .isZero();
+    }
+
+    // ---------------------------------------------------------------- 交易、履约、售后链路
+
+    @Test
+    @Order(3)
+    void lockDeductShipRestoreReshipWithIdempotency() {
+        // 可售 10、安全库存 2：主商品 3 件锁住，同 offer 赠品 20 件不足 → 只缺赠品
+        SourceAndLockCommand cmd = new SourceAndLockCommand(
+                "P1",
+                SELLER,
+                new StockApi.ShipToDto("10001", "NY", "US"),
+                List.of(line("O1", 11, "GOODS", null, OFFER, 3), line("O1", 12, "GIFT", 11L, OFFER, 20)));
+        SourceAndLockResult r = stockApi.sourceAndLock(cmd);
+        assertThat(r.onlyGiftShort()).isTrue();
+        assertThat(r.giftShortages()).singleElement().satisfies(g -> {
+            assertThat(g.itemId()).isEqualTo(12);
+            assertThat(g.allocatable()).isEqualByComparingTo("5");
+        });
+        assertThat(r.allocations()).singleElement().satisfies(a -> {
+            assertThat(a.status()).isEqualTo("LOCKED");
+            assertThat(a.warehouse().code()).isEqualTo("OAK1");
+        });
+        assertThat(r.lowStock()).isTrue();
+        assertLevels(OFFER, "7", "3", "0", "0");
+        assertThat(events.low(OFFER))
+                .singleElement()
+                .satisfies(l -> assertThat(l.available()).isEqualByComparingTo("7"));
+
+        // 重放：同一结果，不重复预占
+        SourceAndLockResult again = stockApi.sourceAndLock(cmd);
+        assertThat(again.onlyGiftShort()).isTrue();
+        assertThat(again.giftShortages()).hasSize(1);
+        assertThat(again.allocations()).hasSize(1);
+        assertLevels(OFFER, "7", "3", "0", "0");
+        assertThat(stockApi.getLockByOrder("P1").status()).isEqualTo("LOCKED");
+
+        stockApi.deduct(new StockApi.DeductCommand("O1"));
+        stockApi.deduct(new StockApi.DeductCommand("O1"));
+        assertLevels(OFFER, "7", "0", "3", "0");
+        assertThat(stockApi.getLockByOrder("P1").status()).isEqualTo("CONFIRMED");
+
+        StockApi.ShipCommand ship =
+                new StockApi.ShipCommand("D1", "O1", List.of(new StockApi.ShipLine(11, WH, Quantity.of(2))));
+        stockApi.ship(ship);
+        stockApi.ship(ship);
+        assertLevels(OFFER, "7", "0", "1", "0");
+        assertThatThrownBy(() -> stockApi.ship(
+                        new StockApi.ShipCommand("D2", "O1", List.of(new StockApi.ShipLine(11, WH, Quantity.of(5))))))
+                .hasFieldOrPropertyWithValue("code", "INV_SHIP_EXCEEDS");
+
+        // 未出库的 1 件仅退款：释放 committed 回可售；分配随之完结为 SHIPPED
+        StockApi.RestoreCommand refund = new StockApi.RestoreCommand("AS1", "O1", 11, WH, Quantity.of(1), true);
+        stockApi.restore(refund);
+        stockApi.restore(refund);
+        assertLevels(OFFER, "8", "0", "0", "0");
+        assertThat(stockApi.getAllocations("O1"))
+                .singleElement()
+                .satisfies(a -> assertThat(a.status()).isEqualTo("SHIPPED"));
+
+        // 已出库的 1 件退回验收为残次
+        stockApi.restore(new StockApi.RestoreCommand("AS2", "O1", 11, WH, Quantity.of(1), false));
+        assertLevels(OFFER, "8", "0", "0", "1");
+
+        // 补发 1 件：可售 − 1、committed + 1；重放返回同一分配
+        StockApi.ReshipDeductCommand reship = new StockApi.ReshipDeductCommand(
+                "AS3", "O1", SELLER, List.of(new StockApi.ReshipLine(11, OFFER, PRODUCT, Quantity.of(1))), null);
+        assertThat(stockApi.deductForReship(reship))
+                .singleElement()
+                .satisfies(a -> assertThat(a.status()).isEqualTo("DEDUCTED"));
+        assertThat(stockApi.deductForReship(reship)).hasSize(1);
+        assertLevels(OFFER, "7", "0", "1", "1");
+        stockApi.ship(new StockApi.ShipCommand("D3", "O1", List.of(new StockApi.ShipLine(11, WH, Quantity.of(1)))));
+        assertLevels(OFFER, "7", "0", "0", "1");
+        assertThat(stockApi.getAllocations("O1"))
+                .extracting(StockApi.AllocationView::status)
+                .containsOnly("SHIPPED");
+
+        assertThat(count("SELECT COUNT(*) FROM stock_log WHERE offer_id = " + OFFER))
+                .isEqualTo(9);
+        assertThat(stockApi.lockedByUnpaid(List.of(OFFER)))
+                .singleElement()
+                .satisfies(v -> assertThat(v.available()).isEqualByComparingTo("7"));
+    }
+
+    @Test
+    @Order(4)
+    void shortageUnlockTombstoneAndRejections() {
+        // 主商品不足：整体回滚并带缺货行
+        assertThatThrownBy(() -> stockApi.sourceAndLock(new SourceAndLockCommand(
+                        "P2", SELLER, null, List.of(line("O2", 21, "GOODS", null, OFFER, 100)))))
+                .isInstanceOfSatisfying(StockShortageException.class, e -> {
+                    assertThat(e.lines())
+                            .singleElement()
+                            .satisfies(l -> assertThat(l.allocatable()).isEqualByComparingTo("5"));
+                    assertThat(e.details()).containsKey("lines");
+                });
+        assertThat(count("SELECT COUNT(*) FROM order_allocation WHERE parent_order_no = 'P2'"))
+                .isZero();
+        assertThatThrownBy(() -> stockApi.sourceAndLock(new SourceAndLockCommand(
+                        "P2", SELLER, null, List.of(line("O2", 21, "SERVICE", null, OFFER, 1)))))
+                .hasFieldOrPropertyWithValue("code", "INV_SERVICE_NOT_STOCKED");
+
+        // 整父单释放 → 可售回补，写 tombstone，迟到的预占拒绝
+        SourceAndLockCommand p3 =
+                new SourceAndLockCommand("P3", SELLER, null, List.of(line("O3", 31, "GOODS", null, OFFER, 2)));
+        stockApi.sourceAndLock(p3);
+        assertLevels(OFFER, "5", "2", "0", "1");
+        stockApi.unlock(new StockApi.UnlockCommand("P3", null, "PAY_TIMEOUT"));
+        stockApi.unlock(new StockApi.UnlockCommand("P3", null, "PAY_TIMEOUT"));
+        assertLevels(OFFER, "7", "0", "0", "1");
+        StockApi.LockStatusView status = stockApi.getLockByOrder("P3");
+        assertThat(status.status()).isEqualTo("RELEASED");
+        assertThat(status.aborted()).isTrue();
+        assertThatThrownBy(() -> stockApi.sourceAndLock(p3)).hasFieldOrPropertyWithValue("code", "INV_ORDER_ABORTED");
+
+        // 空回滚：从未锁定的父单也写 tombstone
+        stockApi.unlock(new StockApi.UnlockCommand("P4", List.of("O4"), "SUBMIT_ABORTED"));
+        assertThat(stockApi.getLockByOrder("P4").status()).isEqualTo("RELEASED");
+        assertThatThrownBy(() -> stockApi.sourceAndLock(
+                        new SourceAndLockCommand("P4", SELLER, null, List.of(line("O4", 41, "GOODS", null, OFFER, 1)))))
+                .hasFieldOrPropertyWithValue("code", "INV_ORDER_ABORTED");
+        assertThat(stockApi.getLockByOrder("P-none").status()).isEqualTo("NONE");
+
+        // 按子单释放后迟到的支付：不再扣减
+        stockApi.sourceAndLock(
+                new SourceAndLockCommand("P5", SELLER, null, List.of(line("O5", 51, "GOODS", null, OFFER, 1))));
+        stockApi.unlock(new StockApi.UnlockCommand("P5", List.of("O5"), "CANCELLED"));
+        assertThatThrownBy(() -> stockApi.deduct(new StockApi.DeductCommand("O5")))
+                .hasFieldOrPropertyWithValue("code", "INV_ALLOCATION_STATE");
+        assertThatThrownBy(() -> stockApi.deduct(new StockApi.DeductCommand("O-none")))
+                .hasFieldOrPropertyWithValue("code", "INV_ALLOCATION_NOT_FOUND");
+        assertLevels(OFFER, "7", "0", "0", "1");
+
+        // 预演：不锁库存
+        StockApi.PreviewSourcingResult preview = stockApi.previewSourcing(new StockApi.PreviewSourcingQuery(
+                SELLER,
+                "10001",
+                List.of(
+                        new StockApi.PreviewLine(OFFER, Quantity.of(5), null),
+                        new StockApi.PreviewLine(OFFER, Quantity.of(1), OFFER))));
+        assertThat(preview.allDeliverable()).isFalse();
+        assertThat(preview.allocations())
+                .extracting(StockApi.PreviewAllocation::deliverable)
+                .containsExactly(true, false);
+        assertThat(preview.warehouses())
+                .singleElement()
+                .satisfies(w -> assertThat(w.code()).isEqualTo("OAK1"));
+        assertLevels(OFFER, "7", "0", "0", "1");
+
+        // 安全库存提到 7：可分配归零 → StockChanged(false)
+        manageApi.setSafetyStock(
+                new StockManageApi.SetSafetyStockCommand(SELLER, OFFER, WH, BigDecimal.valueOf(7), null, 1));
+        assertThat(events.changed(OFFER)).extracting(StockChanged::inStock).containsExactly(true, false);
+        assertThat(queryApi.batchGetStock(List.of(OFFER)).get(0).inStock()).isFalse();
+        assertThat(manageApi
+                        .listStock(new StockManageApi.StockListQuery(
+                                SELLER, WH, null, true, List.of(OFFER), new PageQuery(1, 20)))
+                        .total())
+                .isEqualTo(1);
+    }
+
+    // ---------------------------------------------------------------- 并发预占不超卖
+
+    @Test
+    @Order(5)
+    void concurrentLocksNeverOversell() throws Exception {
+        String no = manageApi.submitAdjustment(new StockManageApi.AdjustmentCommand(
+                "hot-inbound",
+                SELLER,
+                WH,
+                "INBOUND",
+                List.of(new StockManageApi.AdjustmentLine(HOT_OFFER, BigDecimal.TEN, BigDecimal.ONE)),
+                null,
+                null,
+                null,
+                null,
+                1));
+        manageApi.confirmAdjustment(SELLER, no, 1);
+
+        int threads = 24;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<String>> results = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            int n = i;
+            results.add(pool.submit(() -> {
+                start.await();
+                try {
+                    stockApi.sourceAndLock(new SourceAndLockCommand(
+                            "HP" + n, SELLER, null, List.of(line("HO" + n, 1000 + n, "GOODS", null, HOT_OFFER, 1))));
+                    return "OK";
+                } catch (StockShortageException e) {
+                    return "SHORT";
+                } catch (BizException e) {
+                    return e.code();
+                }
+            }));
+        }
+        start.countDown();
+        List<String> outcomes = new ArrayList<>();
+        for (Future<String> f : results) {
+            outcomes.add(f.get(60, TimeUnit.SECONDS));
+        }
+        pool.shutdown();
+        assertThat(outcomes.stream().filter("OK"::equals).count()).isEqualTo(10);
+        assertThat(outcomes.stream().filter("SHORT"::equals).count()).isEqualTo(threads - 10);
+        assertLevels(HOT_OFFER, "0", "10", "0", "0");
+        assertThat(count("SELECT COUNT(*) FROM stock_log WHERE offer_id = " + HOT_OFFER + " AND biz_type = 'LOCK'"))
+                .isEqualTo(10);
+        assertThat(events.changed(HOT_OFFER)).extracting(StockChanged::inStock).containsExactly(true, false);
+        // 低于 10 件时只在进入低库存那一刻发一次
+        assertThat(events.low(HOT_OFFER)).hasSize(1);
+    }
+
+    // ---------------------------------------------------------------- 工具
+
+    static LockLine line(String orderNo, long itemId, String type, Long parent, long offerId, long qty) {
+        return new LockLine(
+                orderNo,
+                itemId,
+                type,
+                parent,
+                offerId,
+                offerId == OFFER ? PRODUCT : 8002L,
+                Quantity.of(qty),
+                Money.usd("10.00"),
+                Set.of(),
+                null);
+    }
+
+    OfferChanged offerChanged(long offerId, Long productId, OfferChangeType type, String productType) {
+        return new OfferChanged(
+                DomainEvent.newEventId(),
+                String.valueOf(offerId),
+                Instant.now(),
+                offerId,
+                productId,
+                SELLER,
+                type,
+                productType,
+                "PLATFORM",
+                false,
+                Set.of(),
+                1);
+    }
+
+    void publish(OfferChanged e) {
+        tx.executeWithoutResult(s -> publisher.publishEvent(e));
+    }
+
+    long count(String sql) {
+        return jdbc.sql(sql).query(Long.class).single();
+    }
+
+    void assertLevels(long offerId, String available, String locked, String committed, String defective) {
+        Map<String, Object> row = jdbc.sql(
+                        "SELECT available, locked, committed, defective FROM stock WHERE offer_id = ? AND warehouse_id = ?")
+                .params(offerId, WH)
+                .query()
+                .singleRow();
+        assertThat(((BigDecimal) row.get("available"))).isEqualByComparingTo(available);
+        assertThat(((BigDecimal) row.get("locked"))).isEqualByComparingTo(locked);
+        assertThat(((BigDecimal) row.get("committed"))).isEqualByComparingTo(committed);
+        assertThat(((BigDecimal) row.get("defective"))).isEqualByComparingTo(defective);
+    }
+
+    Map<String, String> stock(long offerId) throws Exception {
+        JsonNode item = body(send("GET", "/api/admin/v1/inventory/stocks?keyword=" + offerId, null, null))
+                .get("items")
+                .get(0);
+        return Map.of(
+                "available", item.get("available").asString(),
+                "safetyStock", item.get("safetyStock").asString(),
+                "inStock", String.valueOf(item.get("inStock").asBoolean()));
+    }
+
+    HttpResponse<String> send(String method, String path, String body, String idempotencyKey) throws Exception {
+        if (xsrf() == null) {
+            http.send(
+                    HttpRequest.newBuilder(uri("/api/buyer/v1/auth/providers"))
+                            .GET()
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+        }
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri(path))
+                .header("Content-Type", "application/json")
+                .header("X-XSRF-TOKEN", xsrf())
+                .method(
+                        method,
+                        body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        if (idempotencyKey != null) {
+            b.header("Idempotency-Key", idempotencyKey);
+        }
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    String xsrf() {
+        return cookies.getCookieStore().getCookies().stream()
+                .filter(c -> c.getName().equals("XSRF-TOKEN"))
+                .map(java.net.HttpCookie::getValue)
+                .findFirst()
+                .orElse(null);
+    }
+
+    URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    JsonNode body(HttpResponse<String> r) {
+        return json.readTree(r.body());
+    }
+}

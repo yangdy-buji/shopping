@@ -8,6 +8,17 @@ export type RoleItem = S["RoleItem"];
 export type AuditItem = S["AuditItem"];
 export type PermissionDefinition = S["Definition"];
 export type CreatedAccount = S["CreatedAccountResponse"];
+export type StockItem = S["StockItem"];
+export type WarehouseItem = S["WarehouseItem"];
+export type AdjustmentRecord = S["AdjustmentRecord"];
+export type StockLogItem = S["StockLogItem"];
+export type SubmitAdjustmentRequest = S["SubmitAdjustmentRequest"];
+
+function qs(params: Record<string, string | number | boolean | undefined>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
+  return q.toString();
+}
 
 /** 管理后台接口（同域 /api/admin，员工会话 Cookie + XSRF）。 */
 export const adminApi = {
@@ -35,4 +46,17 @@ export const adminApi = {
   permissions: () => request<PermissionDefinition[]>("/api/admin/v1/system/permissions"),
   auditLogs: (page: number, size: number, action?: string) =>
     request<S["PageResultAuditItem"]>(`/api/admin/v1/system/audit-logs?page=${page}&size=${size}${action ? `&action=${encodeURIComponent(action)}` : ""}`),
+  warehouses: () => request<WarehouseItem[]>("/api/admin/v1/inventory/warehouses"),
+  stocks: (p: { page: number; size: number; warehouseId?: string; keyword?: string; lowStockOnly?: boolean }) =>
+    request<S["PageResultStockItem"]>(`/api/admin/v1/inventory/stocks?${qs(p)}`),
+  setSafetyStock: (offerId: string, body: S["SafetyStockRequest"]) =>
+    request<void>(`/api/admin/v1/inventory/stocks/${offerId}/safety-stock`, { method: "PUT", body }),
+  adjustments: (p: { page: number; size: number; status?: string }) =>
+    request<S["PageResultAdjustmentRecord"]>(`/api/admin/v1/inventory/adjustments?${qs(p)}`),
+  submitAdjustment: (body: SubmitAdjustmentRequest, idempotencyKey: string) =>
+    request<S["SubmitAdjustmentResponse"]>("/api/admin/v1/inventory/adjustments", { method: "POST", body, idempotencyKey }),
+  confirmAdjustment: (no: string) => request<void>(`/api/admin/v1/inventory/adjustments/${no}/confirm`, { method: "POST" }),
+  cancelAdjustment: (no: string) => request<void>(`/api/admin/v1/inventory/adjustments/${no}/cancel`, { method: "POST" }),
+  stockLogs: (p: { page: number; size: number; offerId?: string; bizNo?: string }) =>
+    request<S["PageResultStockLogItem"]>(`/api/admin/v1/inventory/logs?${qs(p)}`),
 };

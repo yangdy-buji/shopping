@@ -73,6 +73,40 @@
         }
       }
     },
+    "/api/admin/v1/inventory/stocks/{offerId}/safety-stock": {
+      "put": {
+        "tags": [
+          "admin-inventory"
+        ],
+        "summary": "设置安全库存与低库存阈值（阈值为空用默认值）",
+        "operationId": "safetyStock",
+        "parameters": [
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SafetyStockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/admin/v1/system/roles": {
       "get": {
         "tags": [
@@ -263,6 +297,144 @@
         "parameters": [
           {
             "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/inventory/adjustments": {
+      "get": {
+        "tags": [
+          "admin-inventory"
+        ],
+        "summary": "调整单列表（含明细）",
+        "operationId": "adjustments",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultAdjustmentRecord"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-inventory"
+        ],
+        "summary": "提交调整单（DRAFT）；幂等键 requestId 或请求头 Idempotency-Key",
+        "operationId": "submit",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitAdjustmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitAdjustmentResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/inventory/adjustments/{adjustmentNo}/confirm": {
+      "post": {
+        "tags": [
+          "admin-inventory"
+        ],
+        "summary": "确认调整单（写库存与流水）",
+        "operationId": "confirm",
+        "parameters": [
+          {
+            "name": "adjustmentNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/inventory/adjustments/{adjustmentNo}/cancel": {
+      "post": {
+        "tags": [
+          "admin-inventory"
+        ],
+        "summary": "取消调整单（仅 DRAFT）",
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "name": "adjustmentNo",
             "in": "path",
             "required": true,
             "schema": {
@@ -488,6 +660,182 @@
           }
         }
       }
+    },
+    "/api/admin/v1/inventory/warehouses": {
+      "get": {
+        "tags": [
+          "admin-inventory"
+        ],
+        "summary": "仓库列表",
+        "operationId": "warehouses",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WarehouseItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/inventory/stocks": {
+      "get": {
+        "tags": [
+          "admin-inventory"
+        ],
+        "summary": "库存列表（keyword 一期只匹配 offerId / productId）",
+        "operationId": "stocks",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lowStockOnly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultStockItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/inventory/logs": {
+      "get": {
+        "tags": [
+          "admin-inventory"
+        ],
+        "summary": "库存流水",
+        "operationId": "logs",
+        "parameters": [
+          {
+            "name": "offerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bizNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultStockLogItem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -522,6 +870,26 @@
             "uniqueItems": true
           }
         }
+      },
+      "SafetyStockRequest": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "safetyStock": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lowStockThreshold": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "safetyStock",
+          "warehouseId"
+        ]
       },
       "RoleItem": {
         "type": "object",
@@ -575,6 +943,74 @@
             "type": "string"
           },
           "initialPassword": {
+            "type": "string"
+          }
+        }
+      },
+      "AdjustmentLineRequest": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "quantity": {
+            "type": "string",
+            "minLength": 1
+          },
+          "unitCost": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "offerId",
+          "quantity"
+        ]
+      },
+      "SubmitAdjustmentRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdjustmentLineRequest"
+            },
+            "minItems": 1
+          },
+          "remark": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "poRef": {
+            "type": "string"
+          },
+          "recoveryAmount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lines",
+          "type",
+          "warehouseId"
+        ]
+      },
+      "SubmitAdjustmentResponse": {
+        "type": "object",
+        "properties": {
+          "adjustmentNo": {
             "type": "string"
           }
         }
@@ -782,6 +1218,299 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AccountItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "WarehouseItem": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "operatorType": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "cutoffTime": {
+            "type": "string",
+            "format": "time-local"
+          },
+          "handlingDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "PageResultStockItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StockItem": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "sellerSku": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "warehouseCode": {
+            "type": "string"
+          },
+          "available": {
+            "type": "string"
+          },
+          "locked": {
+            "type": "string"
+          },
+          "committed": {
+            "type": "string"
+          },
+          "defective": {
+            "type": "string"
+          },
+          "safetyStock": {
+            "type": "string"
+          },
+          "lowStockThreshold": {
+            "type": "string"
+          },
+          "lowStock": {
+            "type": "boolean"
+          },
+          "inStock": {
+            "type": "boolean"
+          },
+          "stockAlertSubscribers": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PageResultStockLogItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockLogItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StockLogItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "bizType": {
+            "type": "string"
+          },
+          "bizNo": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "deltaAvailable": {
+            "type": "string"
+          },
+          "deltaLocked": {
+            "type": "string"
+          },
+          "deltaCommitted": {
+            "type": "string"
+          },
+          "deltaDefective": {
+            "type": "string"
+          },
+          "afterAvailable": {
+            "type": "string"
+          },
+          "afterLocked": {
+            "type": "string"
+          },
+          "afterCommitted": {
+            "type": "string"
+          },
+          "afterDefective": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "operator": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AdjustmentItem": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "unitCost": {
+            "type": "string"
+          },
+          "beforeAvailable": {
+            "type": "string"
+          },
+          "afterAvailable": {
+            "type": "string"
+          }
+        }
+      },
+      "AdjustmentRecord": {
+        "type": "object",
+        "properties": {
+          "adjustmentNo": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "poRef": {
+            "type": "string"
+          },
+          "recoveryAmount": {
+            "type": "string"
+          },
+          "operatorId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdjustmentItem"
+            }
+          }
+        }
+      },
+      "PageResultAdjustmentRecord": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdjustmentRecord"
             }
           },
           "total": {

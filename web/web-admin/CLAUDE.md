@@ -13,6 +13,8 @@
 ## 对外 api
 - `/api/admin/v1/auth`：`login`（密码 + TOTP；未绑定时返回 MFA_ENROLL_REQUIRED）、`mfa/enroll`、`password`、`logout`；`/api/admin/v1/session`
 - `/api/admin/v1/system`：员工账号、角色、权限点、审计日志
+- `/api/admin/v1/inventory`（`inventory:adjust`）：`warehouses`、`stocks`（keyword 一期只匹配 offerId / productId）、`stocks/{offerId}/safety-stock`、`adjustments`（提交幂等键 requestId 或 Idempotency-Key）、`adjustments/{no}/confirm`、`adjustments/{no}/cancel`、`logs`；写操作与审计（inventory:adjustment:submit / confirm / cancel、inventory:safety-stock）用 TransactionTemplate 放在同一事务；sellerSku / title（商品模块）与 stockAlertSubscribers（用户模块）待补充，当前为空
+- id 与数量在 JSON 中以字符串收发（API 规范 §2）
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 依赖的模块
