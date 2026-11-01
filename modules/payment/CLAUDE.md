@@ -26,7 +26,7 @@
 ## 实现（迭代 2 切片 3）
 - `application.PaymentApiService`（PaymentApi）→ `CheckoutPaymentService`（start / prepare / confirm）、`PayCloseService`（tryClose）、`RefundEngine`（退款）
 - `PaymentResultProcessor`：尝试与支付单的唯一状态推进入口（webhook、同步确认、兜底查询、tryClose 共用），每个迁移一个 REQUIRES_NEW 事务（`PaySupport.tx`），条件更新保证乱序 / 重复只生效一次；成功：锁支付单 → 锁尝试 → 校验实收 → COLLECT 流水 + PayFlowRecorded → WAIT_PAY → PAID + PaySucceeded；支付单已关闭 / 已被另一笔支付 → 不发 PaySucceeded，自动全额退款 PAID_AFTER_CLOSED / DUPLICATE_PAYMENT（变更 #63）
-- `ChannelEventProcessor`：订阅 ChannelPaymentEvent，channel_event (provider, event_id) 去重，处理失败置 FAILED 由重试任务再处理
+- `ChannelEventProcessor`：订阅 ChannelPaymentEvent（监听器 NOT_SUPPORTED，不占外层连接），channel_event (provider, event_id) 去重，处理失败置 FAILED 由重试任务再处理
 - `TradeEventListener`：OrderClosed 兜底 tryClose（提交后执行）、PaidAfterClosed 退款（与支付侧退款同一幂等键）
 - 渠道调用一律在数据库事务之外；事务提交后的渠道请求经 `PaySupport.afterCommit`，失败由兜底任务补偿
 - 令牌：`PayTokens` 用 common-core `PayTokenSigner` 验签（变更 #60）；支付方式身份 = HMAC(hmac-key, "pmid:" + 指纹)

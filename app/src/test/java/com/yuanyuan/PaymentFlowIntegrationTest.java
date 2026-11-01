@@ -605,6 +605,31 @@ class PaymentFlowIntegrationTest {
         assertThat(events.of(PaySucceeded.class, p))
                 .singleElement()
                 .satisfies(e -> assertThat(e.txnNo()).isEqualTo(second.txnNo()));
+
+        // 改价后旧尝试（金额与当前应付不一致）先扣款成功：不认作货款，按重复支付全额退款，支付单保持待支付
+        String p3 = parent();
+        PaymentStartView old = start(p3, "15.00");
+        start(p3, "16.00");
+        webhook(paymentIntentEvent(
+                "evt_" + uuid(), "payment_intent.succeeded", channelPaymentId(old.txnNo()), 1500, "ch_" + uuid()));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql(
+                                        "SELECT status FROM refund_order WHERE biz_type = 'DUPLICATE_PAYMENT' AND biz_no = ?")
+                                .param(old.txnNo())
+                                .query(String.class)
+                                .optional())
+                        .contains("SUCCEEDED"));
+        assertThat(payOrderStatus(p3)).isEqualTo("WAIT_PAY");
+        assertThat(events.of(PaySucceeded.class, p3)).isEmpty();
+
+        // 渠道事件监听器不开外层事务（NOT_SUPPORTED），事件发布登记仍按时标记完成
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(count(
+                                "SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE event_type LIKE '%ChannelPaymentEvent'"
+                                        + " AND completion_date IS NULL"))
+                        .isZero());
+        assertThat(count("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE event_type LIKE '%ChannelPaymentEvent'"))
+                .isPositive();
     }
 
     // ---------------------------------------------------------------- 令牌、风控、退款

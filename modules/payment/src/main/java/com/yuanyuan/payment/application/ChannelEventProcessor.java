@@ -19,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -135,7 +136,11 @@ class ChannelEventProcessor {
         }
     }
 
-    @ApplicationModuleListener
+    /**
+     * 不开外层事务（NOT_SUPPORTED）：各步骤自己开 REQUIRES_NEW 事务，事务提交后的渠道调用（如关单后到账退款）不会占着监听器的数据库连接；
+     * 事件发布登记的完成标记不依赖监听器事务。
+     */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(ChannelPaymentEvent event) {
         process(Data.of(event));
     }

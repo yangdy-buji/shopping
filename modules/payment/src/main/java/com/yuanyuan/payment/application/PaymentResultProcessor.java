@@ -109,7 +109,10 @@ class PaymentResultProcessor {
                     txnNo,
                     "PAY",
                     t.payNo);
-            if (orders.markPaid(order.id, order.version, txnNo, t.amount, s.nowUtc(), s.nowUtc()) == 1) {
+            // 尝试金额须等于支付单当前应付（交易改价重签令牌后，旧尝试取消失败又扣款成功的情况按重复支付退款，支付单保持待支付）
+            boolean amountMatches = t.amount.compareTo(order.amount) == 0;
+            if (amountMatches
+                    && orders.markPaid(order.id, order.version, txnNo, t.amount, s.nowUtc(), s.nowUtc()) == 1) {
                 s.publisher.publishEvent(new PaySucceeded(
                         DomainEvent.newEventId(),
                         order.parentOrderNo,
@@ -129,7 +132,7 @@ class PaymentResultProcessor {
                         s.now()));
                 return Outcome.PAID;
             }
-            // 关单后到账或重复支付：该笔全额自动退款，不占用订单货款的可退额度
+            // 关单后到账或重复支付（含金额与当前应付不一致的旧尝试）：该笔全额自动退款，不占用订单货款的可退额度
             RefundBizType type =
                     "CLOSED".equals(order.status) ? RefundBizType.PAID_AFTER_CLOSED : RefundBizType.DUPLICATE_PAYMENT;
             log.warn("late or duplicate payment: txn={} payOrderStatus={} -> refund {}", txnNo, order.status, type);
