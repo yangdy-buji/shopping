@@ -5,6 +5,9 @@
 #   scripts/diff-coverage.sh frontend [基线分支]   # 先 cd frontend && npm run test:coverage（生成各包 coverage/lcov.info）
 #
 # 基线分支默认 origin/main；阈值可用 DIFF_COVER_FAIL_UNDER 覆盖。
+#
+# 后端不计入：各模块的契约包（*/api/*.java）与事件契约库（events/）。它们是按设计先行生成、供并行实现依赖的接口、DTO、
+# 枚举与事件（迭代 2 设计变更 #32），行为由实现模块的测试覆盖；契约包中含逻辑的类型（状态迁移判定等）须由实现模块单测。
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -28,6 +31,7 @@ case "$MODE" in
     ROOTS=()
     while IFS= read -r d; do ROOTS+=("$d"); done < <(ls -d */src/main/java */*/src/main/java 2>/dev/null)
     "${DIFF_COVER[@]}" "$REPORT" --compare-branch="$BASE" --src-roots "${ROOTS[@]}" \
+      --exclude '*/api/*.java' 'events/*' \
       --fail-under="$FAIL_UNDER" --format "markdown:$OUT/backend.md"
     ;;
   frontend)
