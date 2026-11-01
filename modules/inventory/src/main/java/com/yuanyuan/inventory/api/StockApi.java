@@ -1,0 +1,147 @@
+package com.yuanyuan.inventory.api;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
+import java.math.BigDecimal;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 库存写接口（库存与仓储“服务接口”StockApi）：交易、售后、履约在同一应用内同步调用，与调用方同一本地事务（REQUIRED）。
+ * 所有接口以业务单号幂等：重复调用直接返回上次结果。只读汇总 batchGetStock 在 {@link StockQueryApi}。
+ *
+ * <p>一期单仓：选仓只走“只有一个候选仓”（商家 PLATFORM 默认仓）；运营改派 reallocate 随多仓（迭代 2）提供。
+ */
+public interface StockApi {
+
+    /**
+     * 提交订单：选仓并预占。幂等键 parentOrderNo（重放返回首次结果）；父单已释放（tombstone）时抛 INV_ORDER_ABORTED。
+     * SERVICE 行拒绝（INV_SERVICE_NOT_STOCKED）；主商品任一行不足抛 {@link StockShortageException}（调用方事务整体回滚）；
+     * 只缺赠品时不抛异常，锁住主商品并返回 onlyGiftShort = true 与未锁的赠品行。
+     */
+    SourceAndLockResult sourceAndLock(SourceAndLockCommand cmd);
+
+    /** 只读预演：不锁库存、不记 sourcing_log。 */
+    PreviewSourcingResult previewSourcing(PreviewSourcingQuery query);
+
+    /**
+     * 释放预占（待支付取消、超时关单、下单失败与废单补偿）。幂等键 parentOrderNo（+ orderNos）；只释放 LOCKED 分配。
+     * orderNos 为空（整父单）或该父单从未锁定时写 tombstone（保留 7 天），之后同父单号的 sourceAndLock 拒绝。
+     */
+    void unlock(UnlockCommand cmd);
+
+    /** 按父单号查询锁定状态：NONE / LOCKED / RELEASED / CONFIRMED。 */
+    LockStatusView getLockByOrder(String parentOrderNo);
+
+    /** 支付成功确认扣减（locked → committed），幂等键 orderNo；分配已释放（关单后迟到的支付）抛 INV_ALLOCATION_STATE。 */
+    void deduct(DeductCommand cmd);
+
+    /** 出库：committed − n，分配全部出库后转 SHIPPED。幂等键 deliveryNo + itemId。 */
+    void ship(ShipCommand cmd);
+
+    /**
+     * 售后回补。分配仍有已扣减未出库数量（未发货仅退款）时释放 committed；否则按退货入仓处理（可售或残次 + n），
+     * 目标仓无库存行先建。幂等键 (RESTORE | RESTORE_DEFECTIVE, aftersaleNo, itemId, warehouseId)。
+     */
+    void restore(RestoreCommand cmd);
+
+    /** 售后补发：在默认仓扣减（available − n、committed + n，RESHIP_DEDUCT），返回分配供履约建补发发货单。幂等键 aftersaleNo。 */
+    List<AllocationView> deductForReship(ReshipDeductCommand cmd);
+
+    List<AllocationView> getAllocations(String orderNo);
+
+    /** 按待支付订单占用统计（locked 合计），供 report 与风控告警。 */
+    List<LockedByUnpaidView> lockedByUnpaid(List<Long> offerIds);
+
+    record ShipToDto(String postalCode, String state, String country) {}
+
+    /**
+     * @param itemType GOODS / GIFT（SERVICE 拒绝）
+     * @param parentItemId GIFT 行指向主商品行，同仓优先
+     * @param lineAmount 行金额（多仓拆仓时按金额选主仓；单仓不使用）
+     * @param requiredServiceCoverage 可空
+     */
+    record LockLine(
+            String orderNo,
+            long itemId,
+            String itemType,
+            Long parentItemId,
+            long offerId,
+            long productId,
+            Quantity quantity,
+            Money lineAmount,
+            Set<String> requiredCapabilities,
+            ServiceCoverageDto requiredServiceCoverage) {}
+
+    record ServiceCoverageDto(String zip, String serviceType) {}
+
+    record SourceAndLockCommand(String parentOrderNo, long sellerId, ShipToDto shipTo, List<LockLine> lines) {}
+
+    record WarehouseBrief(
+            long id,
+            String code,
+            String postalCode,
+            String state,
+            String timezone,
+            LocalTime cutoffTime,
+            int handlingDays) {}
+
+    /** status：LOCKED / DEDUCTED / SHIPPED / RELEASED / REALLOCATED。 */
+    record AllocationView(
+            String orderNo,
+            long itemId,
+            String itemType,
+            long offerId,
+            Quantity quantity,
+            WarehouseBrief warehouse,
+            String status) {}
+
+    record SourceAndLockResult(
+            String parentOrderNo,
+            List<AllocationView> allocations,
+            boolean split,
+            boolean lowStock,
+            boolean onlyGiftShort,
+            List<ShortageLine> giftShortages) {}
+
+    /** 缺货行：allocatable 为该行可分配到的数量（可售 − 安全库存，扣除同单前序行后）。 */
+    record ShortageLine(long itemId, String itemType, long offerId, Quantity requested, BigDecimal allocatable) {}
+
+    /** @param parentOfferId 赠品预演时填主商品 offer，按同仓优先 */
+    record PreviewLine(long offerId, Quantity quantity, Long parentOfferId) {}
+
+    record PreviewSourcingQuery(long sellerId, String shipToZip, List<PreviewLine> lines) {}
+
+    record PreviewAllocation(long offerId, Long warehouseId, boolean deliverable) {}
+
+    record PreviewSourcingResult(
+            List<PreviewAllocation> allocations,
+            List<WarehouseBrief> warehouses,
+            boolean allDeliverable,
+            boolean split,
+            boolean lowStock) {}
+
+    /** @param orderNos 为空表示整个父单 */
+    record UnlockCommand(String parentOrderNo, List<String> orderNos, String reason) {}
+
+    record DeductCommand(String orderNo) {}
+
+    /** @param aborted 已有未过期的 tombstone */
+    record LockStatusView(String parentOrderNo, String status, List<AllocationView> allocations, boolean aborted) {}
+
+    record ShipLine(long itemId, long warehouseId, Quantity quantity) {}
+
+    record ShipCommand(String deliveryNo, String orderNo, List<ShipLine> lines) {}
+
+    /** warehouseId：未发货仅退款为原分配仓；退货为售后单的 return_warehouse_id。 */
+    record RestoreCommand(
+            String aftersaleNo, String orderNo, long itemId, long warehouseId, Quantity quantity, boolean resellable) {}
+
+    record ReshipLine(long itemId, long offerId, long productId, Quantity quantity) {}
+
+    record ReshipDeductCommand(
+            String aftersaleNo, String orderNo, long sellerId, List<ReshipLine> lines, ShipToDto shipTo) {}
+
+    record LockedByUnpaidView(long offerId, BigDecimal lockedByUnpaid, BigDecimal available) {}
+}

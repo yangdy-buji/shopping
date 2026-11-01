@@ -9,3 +9,9 @@ shop:
   bootstrap:
     admin-email: admin@example.test
     admin-password: Test-Admin-Password-1
+  storage:
+    s3:
+      # 预签名只在本地计算签名，测试不需要 MinIO
+      access-key: test-access-key
+      secret-key: test-secret-key
+      auto-create-bucket: false

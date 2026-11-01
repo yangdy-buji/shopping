@@ -1,0 +1,240 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
+import { attributes, categories, template } from "./fixtures";
+import { OffersPage } from "./OffersPage";
+import { toProductPayload } from "./ProductForm";
+
+const offers = {
+  items: [
+    { offerId: "501", productId: "301", sellerSku: "BRZ-BLK", title: "Breeze Black", status: "DRAFT", contentReviewStatus: "PENDING", publishIntent: false },
+    { offerId: "502", productId: "302", sellerSku: "BRZ-WHT", title: "Breeze White", status: "ON_SHELF", contentReviewStatus: "APPROVED", publishIntent: false },
+    { offerId: "503", submissionId: "900", sellerSku: "BRZ10", title: "Breeze 10000", status: "DRAFT", contentReviewStatus: "PENDING", publishIntent: true },
+  ],
+  total: 3,
+  page: 1,
+  size: 20,
+};
+const detail = {
+  offerId: "501",
+  productId: "301",
+  sellerSku: "BRZ-BLK",
+  fulfillmentType: "PHYSICAL",
+  returnPolicy: { returnable: true, returnDays: 30, buyerPaysReturnShipping: false, policyVersion: "v1" },
+  status: "DRAFT",
+  contentReviewStatus: "PENDING",
+  version: 2,
+  product: { productId: "301", title: "Coolio Breeze 8000 Black" },
+  blockers: [
+    { code: "NO_EFFECTIVE_PRICE", field: "price", message: "Set a price first." },
+    { code: "OUT_OF_STOCK", field: "stock", message: "No sellable stock." },
+  ],
+};
+const warranties = [{ termsId: "70", name: "1-year limited", durationDays: 365, coverage: "Parts", version: 1 }];
+const brands = [{ brandId: "8", name: "Coolio", status: "ENABLED" }];
+
+describe("商品管理", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("toProductPayload 按模板转换属性", () => {
+    const p = toProductPayload(
+      { title: "T", gtin: "", variant: { "100": "1001" }, attr: { "200": 8000, "300": "Steel", "400": ["1", "2"] } },
+      [
+        { attributeId: "200", type: "KEY", inputType: "NUMBER" },
+        { attributeId: "300", type: "NORMAL", inputType: "TEXT" },
+        { attributeId: "400", type: "NORMAL", inputType: "MULTI" },
+        { attributeId: "100", type: "VARIANT", inputType: "SINGLE" },
+      ],
+      ["100"],
+    );
+    expect(p.gtin).toBeUndefined();
+    expect(p.variantAttrs).toEqual([{ attrId: "100", valueId: "1001" }]);
+    expect(p.attrs).toEqual([{ attrId: "200", number: 8000 }, { attrId: "300", text: "Steel" }, { attrId: "400", valueIds: ["1", "2"] }]);
+  });
+
+  it("列表：上架失败显示原因、下架、编辑页展示前置条件并保存", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/offers/on-shelf", body: { succeeded: [], failed: { "501": "CONTENT_NOT_APPROVED,NO_EFFECTIVE_PRICE" } } },
+      { method: "POST", path: "/api/admin/v1/offers/off-shelf", body: { succeeded: ["502"], failed: {} } },
+      { method: "PUT", path: "/api/admin/v1/offers/501", body: { offerId: "501", version: 3, issues: [{ field: "price", code: "NO_EFFECTIVE_PRICE", message: "Set a price first." }], onShelf: false } },
+      { path: "/api/admin/v1/offers/warranty-terms", body: warranties },
+      { path: "/api/admin/v1/offers/501", body: detail },
+      { path: "/api/admin/v1/offers?", body: offers },
+    );
+    renderPage(<OffersPage />);
+    expect(await screen.findByText("BRZ-BLK")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "价格" })[0].getAttribute("href")).toBe("/prices?offerId=501");
+
+    fireEvent.click(screen.getAllByRole("button", { name: /上\s*架/ })[0]);
+    expect(await screen.findByText("未能上架：CONTENT_NOT_APPROVED,NO_EFFECTIVE_PRICE")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /下\s*架/ }));
+    expect(await screen.findByText("已下架")).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /编\s*辑/ })[0]);
+    expect(await screen.findByText("暂不能上架")).toBeTruthy();
+    expect(screen.getByText(/Set a price first\./)).toBeTruthy();
+    const drawer = await lastDialog();
+    fireEvent.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({
+      version: 2,
+      sellerSku: "BRZ-BLK",
+      fulfillmentType: "PHYSICAL",
+      returnPolicy: { returnable: true, returnDays: 30 },
+    });
+
+    fireEvent.change(screen.getByLabelText("搜索商品"), { target: { value: "BRZ10" } });
+    fireEvent.keyDown(screen.getByLabelText("搜索商品"), { key: "Enter", code: "Enter" });
+    await waitFor(() => expect(calls.some((c) => c.path.includes("keyword=BRZ10"))).toBe(true));
+    await pick("状态筛选", "在售");
+    await waitFor(() => expect(calls.some((c) => c.path.includes("status=ON_SHELF"))).toBe(true));
+  });
+
+  it("新建：匹配产品库命中后只填经营信息", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/product-library/match", body: [{ productId: "301", familyId: "201", title: "Coolio Breeze 8000 Black", matchedBy: "GTIN", score: 1, alreadyHasMyOffer: false, status: "ACTIVE" }] },
+      { method: "POST", path: "/api/admin/v1/offers", status: 201, body: { offerId: "510", version: 0, issues: [], onShelf: false } },
+      { path: "/api/admin/v1/offers/warranty-terms", body: warranties },
+      { path: "/api/admin/v1/offers?", body: { items: [], total: 0, page: 1, size: 20 } },
+    );
+    renderPage(<OffersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "新建商品" }));
+    const drawer = await lastDialog();
+    fireEvent.change(within(drawer).getByLabelText("GTIN"), { target: { value: "036000291452" } });
+    fireEvent.click(within(drawer).getByRole("button", { name: "匹配产品库" }));
+    expect(await within(drawer).findByText("Coolio Breeze 8000 Black")).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole("button", { name: /选\s*择/ }));
+    expect(await within(drawer).findByText("产品：Coolio Breeze 8000 Black")).toBeTruthy();
+    fireEvent.change(within(drawer).getByLabelText("商家 SKU"), { target: { value: "BRZ-NEW" } });
+    await pick("保修条款", "1-year limited（365 天）", drawer);
+    fireEvent.click(within(drawer).getByLabelText("保存后立即上架"));
+    fireEvent.click(within(drawer).getByRole("button", { name: /创\s*建/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/api/admin/v1/offers")).toBe(true));
+    expect(calls.find((c) => c.path === "/api/admin/v1/offers")!.body).toMatchObject({
+      productId: "301",
+      sellerSku: "BRZ-NEW",
+      warrantyTermsId: "70",
+      publishNow: true,
+      publishIntent: false,
+    });
+  });
+
+  it("新建：未命中时提交新产品，再以草稿保存（审核通过后自动上架）", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/product-library/match", body: [] },
+      { method: "POST", path: "/api/admin/v1/product-library/submissions", status: 201, body: { id: "900" } },
+      { method: "POST", path: "/api/admin/v1/offers", status: 400, body: { code: "COMMON_INVALID_ARGUMENT", message: "Return policy is required." } },
+      { path: "/api/admin/v1/catalog/categories/11/template", body: template },
+      { path: "/api/admin/v1/catalog/categories", body: categories },
+      { path: "/api/admin/v1/catalog/brands", body: brands },
+      { path: "/api/admin/v1/catalog/attributes", body: attributes },
+      { path: "/api/admin/v1/offers/warranty-terms", body: [] },
+      { path: "/api/admin/v1/offers?", body: { items: [], total: 0, page: 1, size: 20 } },
+    );
+    renderPage(<OffersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "新建商品" }));
+    const drawer = await lastDialog();
+    fireEvent.change(within(drawer).getByLabelText("关键词"), { target: { value: "breeze 10000" } });
+    fireEvent.click(within(drawer).getByRole("button", { name: "匹配产品库" }));
+    expect(await within(drawer).findByText("产品库中没有匹配的产品")).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole("button", { name: "未命中：提交新产品" }));
+    await pick("类目", "Window AC", drawer);
+    fireEvent.change(await within(drawer).findByLabelText("cooling_btu"), { target: { value: "10000" } });
+    fireEvent.change(within(drawer).getByLabelText("款名"), { target: { value: "Breeze 10000" } });
+    fireEvent.change(within(drawer).getByLabelText("标题"), { target: { value: "Coolio Breeze 10000" } });
+    fireEvent.click(within(drawer).getByRole("button", { name: "提交审核" }));
+    expect(await within(drawer).findByText(/新产品待审核：Breeze 10000/)).toBeTruthy();
+    const submitted = calls.find((c) => c.path.endsWith("/submissions"))!.body as { categoryId: string; variants: { attrs: unknown[] }[] };
+    expect(submitted.categoryId).toBe("11");
+    expect(submitted.variants[0].attrs).toEqual([{ attrId: "200", number: 10000 }]);
+    fireEvent.change(within(drawer).getByLabelText("商家 SKU"), { target: { value: "BRZ10-BLK" } });
+    expect(within(drawer).queryByLabelText("保存后立即上架")).toBeNull();
+    fireEvent.click(within(drawer).getByRole("button", { name: /创\s*建/ }));
+    expect(await screen.findByText("Return policy is required.")).toBeTruthy();
+    expect(calls.find((c) => c.path === "/api/admin/v1/offers")!.body).toMatchObject({ submissionId: "900", publishIntent: true });
+  });
+
+  it("产品库：建款、建产品、停产", async () => {
+    const family = { familyId: "201", categoryId: "11", brandId: "8", brandName: "Coolio", name: "Breeze 8000", variantAttrIds: ["100"], status: "ACTIVE", productCount: 1, version: 0 };
+    serve(
+      { method: "POST", path: "/api/admin/v1/product-library/families", status: 201, body: { id: "202" } },
+      { method: "POST", path: "/api/admin/v1/product-library/products/301/retire", status: 204 },
+      { method: "POST", path: "/api/admin/v1/product-library/products", status: 201, body: { productId: "303", version: 0, issues: [{ code: "MAIN_IMAGE_MISSING", message: "Add a main image." }] } },
+      { path: "/api/admin/v1/product-library/families", body: { items: [family], total: 1, page: 1, size: 50 } },
+      { path: "/api/admin/v1/product-library/products", body: { items: [{ productId: "301", familyId: "201", title: "Breeze Black", gtin: "00036000291452", status: "ACTIVE", variantAttrs: [{ attrId: "100", valueId: "1001", value: "Black" }] }], total: 1, page: 1, size: 50 } },
+      { path: "/api/admin/v1/catalog/categories/11/template", body: template },
+      { path: "/api/admin/v1/catalog/categories", body: categories },
+      { path: "/api/admin/v1/catalog/brands", body: brands },
+      { path: "/api/admin/v1/catalog/attributes", body: attributes },
+      { path: "/api/admin/v1/offers?", body: { items: [], total: 0, page: 1, size: 20 } },
+    );
+    renderPage(<OffersPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "产品库" }));
+    fireEvent.click(await screen.findByText("Breeze 8000"));
+    expect(await screen.findByText("Breeze Black")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "新建款" }));
+    let dialog = await lastDialog();
+    await pick("类目", "Window AC", dialog);
+    await pick("品牌", "Coolio", dialog);
+    fireEvent.change(within(dialog).getByLabelText("款名"), { target: { value: "Breeze 12000" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/families"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/families") && c.method === "POST")!.body).toMatchObject({ categoryId: "11", brandId: "8", name: "Breeze 12000" });
+
+    fireEvent.click(screen.getByRole("button", { name: "新建产品" }));
+    dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("标题"), { target: { value: "Breeze White" } });
+    await pick("变体 color", "White", dialog);
+    fireEvent.change(await within(dialog).findByLabelText("cooling_btu"), { target: { value: "8000" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
+    expect(await screen.findByText("Add a main image.")).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/products"))!.body).toMatchObject({
+      familyId: "201",
+      type: "GOODS",
+      brandId: "8",
+      variantAttrs: [{ attrId: "100", valueId: "1002" }],
+      attrs: [{ attrId: "200", number: 8000 }],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /停\s*产/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /确\s*定|OK/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/retire"))).toBe(true));
+  });
+
+  it("保修条款与品牌授权提交", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/offers/warranty-terms", status: 201, body: { id: "71" } },
+      { method: "POST", path: "/api/admin/v1/offers/brand-authorizations", status: 201, body: { id: "80" } },
+      { path: "/api/admin/v1/offers/warranty-terms", body: warranties },
+      { path: "/api/admin/v1/catalog/brands", body: brands },
+      { path: "/api/admin/v1/offers?", body: { items: [], total: 0, page: 1, size: 20 } },
+    );
+    renderPage(<OffersPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "保修与品牌授权" }));
+    expect(await screen.findByText("1-year limited")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("保修名称"), { target: { value: "2-year" } });
+    fireEvent.change(screen.getByLabelText("保修天数"), { target: { value: "730" } });
+    fireEvent.change(screen.getByLabelText("保修范围"), { target: { value: "All parts" } });
+    fireEvent.click(screen.getByRole("button", { name: "新增条款" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/warranty-terms"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/warranty-terms") && c.method === "POST")!.body).toEqual({ name: "2-year", durationDays: 730, coverage: "All parts", enabled: true });
+
+    await pick("授权品牌", "Coolio");
+    await pick("授权类型", "授权经销商");
+    fireEvent.change(screen.getByPlaceholderText("https://…"), { target: { value: "http://localhost:9100/shop-media/auth.pdf" } });
+    fireEvent.click(screen.getByRole("button", { name: /提\s*交/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/brand-authorizations"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/brand-authorizations"))!.body).toMatchObject({
+      brandId: "8",
+      authType: "AUTHORIZED_DEALER",
+      evidence: ["http://localhost:9100/shop-media/auth.pdf"],
+    });
+  });
+});

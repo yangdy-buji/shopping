@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App as AntApp } from "antd";
 import type { ReactElement } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -27,6 +27,12 @@ export function serve(...routes: Route_[]) {
   );
 }
 
+/** 当前打开的最后一个弹窗 / 抽屉（antd 关闭动画在 jsdom 中不结束，旧弹窗可能仍在 DOM 中）。 */
+export async function lastDialog() {
+  const all = await screen.findAllByRole("dialog");
+  return all[all.length - 1];
+}
+
 /** 带数据层、路由与 antd App 的渲染；extra 为额外路由（用于断言跳转）。 */
 export function renderPage(ui: ReactElement, path = "/", extra: Record<string, string> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -44,4 +50,18 @@ export function renderPage(ui: ReactElement, path = "/", extra: Record<string, s
       </AntApp>
     </QueryClientProvider>,
   );
+}
+
+/** 打开 antd Select 并点选项。 */
+export async function pick(label: string, option: string, root: HTMLElement = document.body) {
+  const input = within(root).getByLabelText(label);
+  fireEvent.mouseDown(input.closest(".ant-select")!.querySelector(".ant-select-selector, .ant-select-content") ?? input);
+  const items = await waitFor(() => {
+    const found = Array.from(document.querySelectorAll(".ant-select-item-option, .ant-select-tree-node-content-wrapper")).filter(
+      (n) => n.textContent === option,
+    );
+    if (!found.length) throw new Error(`option ${option} not found`);
+    return found;
+  });
+  fireEvent.click(items[items.length - 1]);
 }

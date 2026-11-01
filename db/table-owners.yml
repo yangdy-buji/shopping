@@ -34,3 +34,46 @@ notification:
   - notification_template
   - notification_send_log
   - suppression_list
+inventory:
+  - warehouse
+  - warehouse_service_area
+  - warehouse_carrier
+  - warehouse_service_capability
+  - warehouse_return_rule
+  - shipping_zone
+  - stock
+  - stock_log
+  - stock_adjustment
+  - stock_adjustment_item
+  - offer_cost
+  - order_allocation
+  - stock_lock_tombstone
+  - sourcing_rule_config
+  - sourcing_setting
+  - sourcing_log
+  - stock_velocity
+product:
+  - offer_price
+  - price_guardrail
+  - price_change_request
+  - price_change_log
+  - price_daily
+  - offer_reference_price
+  - category
+  - attribute
+  - attribute_value
+  - category_attribute
+  - brand
+  - frontend_category
+  - frontend_category_rel
+  - product_family
+  - product
+  - product_attribute_value
+  - product_media
+  - product_detail
+  - product_version
+  - product_submission
+  - warranty_terms
+  - offer
+  - brand_authorization
+  - product_request_log

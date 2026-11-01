@@ -1,24 +1,77 @@
 # product — 商品（含评价、发品协议）
 
-> 迭代 0 骨架，随功能开发补全。规格以设计文档为准：`docs/design/01-总纲/`。
+> 规格以设计文档为准：`docs/design/01-总纲/03-商品（产品库与商家商品）/00-商品（产品库与商家商品）.md`（表结构、领域模型、服务接口、事件）；价格见同目录 `02-价格模型.md`；页面见 `02-角色与交互/02-管理后台（一期）.md` #2、#18、#27–#29。
 
 ## 职责
-商品（含评价、发品协议）。详见设计分页：03-商品（产品库与商家商品）/*；14-评价。
+商品（含评价、发品协议）。迭代 1 已实现：后台类目与属性模板、品牌、前台类目；产品库（款、产品、规格属性、媒体、图文、版本快照）、产品提交与审核（先匹配、后建品）；商家商品 offer 与上下架、店铺保修条款、已授权品牌清单与快速通道；价格子域（见下文）。
 
 ## 包结构
-- `com.yuanyuan.product.api`：对外接口（interface）、DTO（record，命令以 Command 结尾，查询结果以 View 结尾）——其他模块唯一可依赖的包（`@NamedInterface("api")`）
-- 领域事件：不放在本模块，放在事件契约库 shop-events 的 `com.yuanyuan.events.product` 包（实现 `DomainEvent` 的 record；只有本模块能构造，设计变更 A）
-- `com.yuanyuan.product.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
+- `com.yuanyuan.product.api`：对外接口与 DTO（直接放在 api 包，不建子包；Modulith 命名接口只覆盖一个包）。设计里放在 domain 的枚举与值对象（ProductType、OfferStatus、ReturnPolicy、Compliance、VariantAttr……）因被 DTO 引用而放在 api 包，domain 直接复用
+- `domain.catalog`：`Gtins`（GS1 校验位、规范化 14 位）、`CatalogRules`（slug、变体键、产品状态迁移、字段来源优先级、类目层级 ≤ 3）、`ProductMatching`（匹配打分）
+- `domain.offer`：`OfferShelfPolicy`（上架前置条件的唯一判定）、`OfferRules`（状态迁移、快速通道、授权有效期读时判定）
+- `application`：`ProductSupport`（JSON 列、UTC 时间与 LA 业务日、雪花 id、requestId 幂等、事件发布）
+- `application.catalog`：`CategoryService`、`ProductLibraryService`、`SubmissionService`（实现 ProductSubmissionApi）、`CatalogAdminService`（实现 CatalogAdminApi，按子域委派）、`ProductMediaService`（实现 ProductMediaApi）
+- `application.offer`：`OfferService`（实现 OfferSellerApi）、`OfferShelfService`（上下架、封禁、审核联动、自动上架）、`BrandAuthorizationService`、`OfferInternalService`（实现 OfferInternalApi）、`ProductBuyerService`（实现 ProductBuyerApi）、`PricedOfferLookupAdapter`（实现价格子域端口 PricedOfferLookup）、`PublishIntentListener`
+- `infrastructure.catalog` / `infrastructure.offer`：MyBatis-Plus 行对象（public 字段、`IdType.INPUT` + IdGenerator）与 Mapper；无单列主键的表（前台类目绑定、图文、幂等记录）用 `CatalogSqlMapper` 注解 SQL
+- 领域事件在 shop-events 的 `com.yuanyuan.events.product`，只有本模块构造
 
 ## 对外 api
-（暂无）
+- `CatalogAdminApi`（运营）：类目 / 属性 / 模板 / 品牌 / 前台类目、款与产品（运营建品创建即 ACTIVE，requestId 幂等，version 乐观锁）、停产（在售 offer 下架）、封禁（全部 offer BANNED）、品牌授权审核、offer 内容审核、提交审核（通过时同一事务建品并回填 offer、发 PRODUCT_BOUND）、封禁 / 解封 offer、查询；`openRecall` 迭代 5
+- `ProductSubmissionApi`（商家视角）：`matchProducts`（GTIN 精确 → 品牌 + 型号 + 关键属性 → 关键词模糊）、`submitNewProduct`、`suggestEdit`、`withdraw`、`mySubmissions`
+- `OfferSellerApi`（商家视角）：`saveOffer`（productId 或 submissionId；快速通道；publishNow / publishIntent）、`onShelf` / `offShelf`（逐个判定）、保修条款、`getOfferForEdit`（含 `blockers`）、`submitBrandAuthorization`；scheduleShelf / bindServices / listApplicableServices 不在本迭代
+- `ProductBuyerApi`：`getProductDetail`（BLOCKED 照常返回，web-buyer 映射 410）、`getFrontendCategoryTree`、`batchGetCards`
+- `OfferInternalApi`：`batchGetOfferSnapshot`（≤ 200）、`listOnShelfOffersByProduct`、`getProductForIndex`、`listIndexableProductIds`
+- `ProductMediaApi`：`createImageUpload`（预签名 PUT，key `product/yyyy/MM/{id}.{ext}`，jpeg/png/webp ≤ 10 MB）
+- 价格：`PriceQueryApi`、`PriceSellerApi`、`PriceAdminApi`，见下文“价格（子域）”
+- 事件：`ProductChanged`（CREATED / EDITED / RETIRED / BLOCKED）、`OfferChanged`（CREATED / EDITED 带 changedFields / ON_SHELF / OFF_SHELF / BANNED / UNBANNED / PRODUCT_BOUND）、`ProductSubmissionReviewed`；业务事务内经 ApplicationEventPublisher 发布
+- 监听：`PriceChanged`、`StockChanged`（变为有货）→ publish_intent 自动上架（`@ApplicationModuleListener` + ConsumedEventGuard）
+
+## 关键规则
+- 上架前置条件只在 `OfferShelfPolicy` 判定：产品 ACTIVE、内容审核 APPROVED、`PriceQueryApi.hasEffectivePrice`、实物 `StockQueryApi` inStock、配置完整（退货政策；实物须产品毛重、配送方合法、商家配送须备货天数；券与凭证须履约配置）、未封禁、cap_flags 位 2（不可售）未置位。编辑页原因与执行同一判定
+- 一期限制：成色 NEW、销售模式 IN_STOCK、履约类型 PHYSICAL / VOUCHER / CREDENTIAL，其余保存时拒绝（PRODUCT_NOT_SUPPORTED_YET）；类目 restricted_type 非空拒绝建品（PRODUCT_CATEGORY_NOT_ALLOWED）
+- 快速通道：产品 ACTIVE 且品牌在本商家授权清单中（ACTIVE 且 valid_to ≥ 今天，按 LA 业务日）→ 内容审核直接 APPROVED，否则 PENDING
+- 新产品提交审核通过：建款与全部变体（来源 SELLER），关联的待审核 offer 绑定到第一个变体
+- publish_intent 上架后清零（手动下架不会被事件再次自动上架）；停产与封禁也清零
+- 并发：款、产品、offer、提交、授权都用 version 条件更新，影响 0 行抛 PRODUCT_VERSION_CONFLICT（409）
+- 幂等：saveProduct / saveOffer / submitNewProduct / suggestEdit 的 requestId 记在 `product_request_log`（与业务同事务）
+- product 与 offer 不物理删除；产品每次变更写 `product_version` 快照
+
+## 价格（子域）
+规格：03-商品/02-价格模型（全文）；专题“价格与金额一致性”“超时与定时任务”；管理后台 21“价格治理”、30“价格管理”。包：`product.api`（接口与 DTO 直接放 api 包，设计写的 `product.price.api` 因 Modulith 命名接口只覆盖一个包而并入）、`product.{domain,application,infrastructure}.price`。
+
+### 对外 api
+- `PriceQueryApi`（共享契约）：`getEffectivePrices`（≤ 200，按 `at` 判断窗口；无有效价的 offer 不在结果中）、`getProductPriceSummaries`（在售且非赠品 offer 的起价）、`hasEffectivePrice`（上架前置条件、购物车、结算共用）。对外字符串：source = LIST / SALE，strikeType = WAS_PRICE / MSRP / NONE（映射只在 `PriceSource`、`StrikeType`、`PriceCodes`）
+- `PriceSellerApi`：`changePrices`（幂等键 requestId；未触发护栏立即写入，触发返回 NEED_CONFIRM / PENDING_APPROVAL，拦截项 REJECTED）、`confirmChanges`、`previewBatch`、`scheduleSale`（同一套护栏；触发时抛 PRICE_GUARDRAIL_CONFIRM_REQUIRED，改价单已提交可确认）、`cancelSale`、`submitMsrp`、`listChangeLog`、`getOfferPrices`（新增）。命令带 operatorId（设计签名未含）
+- `PriceAdminApi`：`approveChange`（不能审批自己的改价）、`listPendingApprovals`、`saveGuardrail`、`listGuardrails`（新增）、`verifyMsrp`、`getStrikeEvidence`
+- 事件（shop-events `events.product`）：`PriceChanged`（立即生效的改价、限时价 / 计划调价到点开始、限时价结束或取消、MSRP 核验通过；业务事务内发布；COST 不发）、`PriceApprovalRequested`（改价进入待审批）
+- 错误码：`PriceError`（PRICE_ 前缀）
+
+### 规则（实现口径）
+- 取价纯函数在 `domain.price`（jacoco 规则：该包行与分支覆盖率 ≥ 90%）：`EffectivePriceResolver`（窗口 [start, end) 半开、只排除 CANCELED、同类型取 start_at 最新）、`PricePlanner`（REGULAR 截断上一条并取消其后已排期的 REGULAR；SALE 必须有起止、不得与未取消的 SALE 重叠、须已有标准价；开始时间已过去按 now）、`Guardrail`（OFFER → CATEGORY → GLOBAL 就近匹配；BELOW_MIN / ABOVE_MAX 拦截；首次设价不判涨跌幅）、`DailyPriceCalculator`（业务日按 America/Los_Angeles，夏令时日 23 / 25 小时；时间加权只在有价时段内）、`ReferencePriceCalculator`
+- 前期价：截至业务日的 90 天、只计 on_shelf；非永久促销按 on_sale = 0 日子的 regular_price 计天数，取 ≥ 28 天中最近出现的价格；sale_days_90 > 45 为永久促销，限时价一起计算并 was_eligible = 0
+- 划线价：前期价（eligible）优先，其次已核验且在 90 天有效期内的 MSRP；必须高于有效单价
+- MSRP 行的 start_at / end_at = 核验时刻 / +90 天；新提交取消旧的待核验提交，核验通过才替代已核验的旧 MSRP
+- 价格版本 = price_change_log 中该 offer 的最大 price_version（唯一键 (offer_id, price_version) 兜底并发，冲突 409）；立即生效的写入记日志，未来生效的行由定时任务到点记日志（来源 SCHEDULE）
+- 护栏只作用于 REGULAR / SALE，基准为当前标准价、成本为当前 COST 行；全局默认护栏（降幅 30%、二次确认）由迁移预置
+- 只能给 PricedOfferLookup 返回的、属于该商家、productId 非空且非 BANNED 的 offer 设价；不属于该商家按不存在处理
+- 不做本地缓存：PriceChanged 只在发布实例内投递，多实例下缓存会读到旧价（运营改价须即时生效）；`bypassCache` 不影响结果
+- 定时任务（worker，ShedLock）：`product.price-schedule` 每分钟（SCHEDULED → ACTIVE、ACTIVE 到 end_at → EXPIRED，游标翻页、单行事务）；`product.price-daily` 洛杉矶 00:10 生成刚结束业务日的 price_daily 与 offer_reference_price（可重跑覆盖）。逻辑在 `PriceScheduleService`、`PriceSnapshotService`
+- 类目护栏按 offer 所绑定产品的后台类目（`PricedOffer.categoryId`）就近匹配，只匹配该叶子类目本身；
+- 已知缺口：`unitPricePerMeasure` 要等产品净含量；`price_daily.units_sold` 待交易模块合并销量；成本取 COST 行（库存移动加权成本就绪后改读库存）
+
+### 表
+offer_price、price_guardrail、price_change_request、price_change_log、price_daily、offer_reference_price（迁移 `V202611101000__product__price.sql`；price_list / volume_tier 为二期）。
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、inventory。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵：config（只读）、inventory（`StockQueryApi`）。监听其他模块的事件只依赖 shop-events。对象存储经 shop-common 的 `ObjectStorage`（S3 / MinIO，托管基础设施，不是外部渠道）。
 
 ## 归属的表
-登记在 `db/table-owners.yml`（module: product）。
+category、attribute、attribute_value、category_attribute、brand、frontend_category、frontend_category_rel、product_family、product、product_attribute_value、product_media、product_detail、product_version、product_submission、warranty_terms、offer、brand_authorization、product_request_log（迁移 V202611100900–02；价格表见价格子域的迁移）。offer_service、offer_shelf_schedule、recall_case、entity_tag 按计划后续迭代建。
+
+## 测试
+- 领域单测：`CatalogDomainTest`、`OfferDomainTest`
+- 集成测试：app 的 `CatalogFlowIntegrationTest`（真实 HTTP，覆盖建类目到上架、自动上架、PRODUCT_BOUND、封禁 / 停产、买家与内部读接口、事件与审计）
 
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
-- 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
+- 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）；审计由 web-admin 调 AuditApi（本模块不依赖 user）

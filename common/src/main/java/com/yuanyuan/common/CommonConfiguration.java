@@ -7,16 +7,22 @@ import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
 import com.yuanyuan.common.idempotency.RedisIdempotencyStore;
 import com.yuanyuan.common.job.JobHeartbeat;
+import com.yuanyuan.common.storage.ObjectStorage;
+import com.yuanyuan.common.storage.S3ObjectStorage;
+import com.yuanyuan.common.storage.StorageProperties;
 import com.yuanyuan.common.web.auth.AccessInterceptor;
 import com.yuanyuan.common.web.auth.CsrfFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -62,6 +68,39 @@ public class CommonConfiguration {
     @ConditionalOnMissingBean
     Clock clock() {
         return Clock.systemUTC();
+    }
+
+    /** 对象存储（S3 / MinIO）：配置了 bucket 才装配；预签名不走网络，测试无需 MinIO 容器。 */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(prefix = "shop.storage.s3", name = "bucket")
+    @EnableConfigurationProperties(StorageProperties.class)
+    static class StorageConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean
+        ObjectStorage objectStorage(StorageProperties props, Clock clock) {
+            return new S3ObjectStorage(props, clock);
+        }
+
+        @Bean
+        @ConditionalOnProperty(prefix = "shop.storage.s3", name = "auto-create-bucket", havingValue = "true")
+        ApplicationRunner objectStorageBucketInitializer(ObjectStorage storage) {
+            return args -> {
+                // MinIO 与后端同时启动时可能尚未就绪：后台线程重试，不阻塞启动
+                if (storage instanceof S3ObjectStorage s3) {
+                    Thread.ofVirtual().name("storage-bucket-init").start(() -> {
+                        for (int i = 0; i < 10 && !s3.ensureBucket(); i++) {
+                            try {
+                                Thread.sleep(3000);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                                return;
+                            }
+                        }
+                    });
+                }
+            };
+        }
     }
 
     /** 懒加载：只有用到加密或 HMAC 的模块（如 user）才要求配置密钥。 */

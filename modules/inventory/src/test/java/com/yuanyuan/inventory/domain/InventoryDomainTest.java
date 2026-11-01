@@ -1,0 +1,122 @@
+package com.yuanyuan.inventory.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.yuanyuan.common.BizException;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class InventoryDomainTest {
+
+    static BigDecimal d(long v) {
+        return BigDecimal.valueOf(v);
+    }
+
+    static StockLevels levels(long available, long locked, long committed, long defective, long safety) {
+        return new StockLevels(d(available), d(locked), d(committed), d(defective), d(safety));
+    }
+
+    @Test
+    void allocatableAndInStockUseSafetyStock() {
+        StockLevels s = levels(5, 0, 0, 0, 5);
+        assertThat(s.allocatable(false)).isEqualByComparingTo("0");
+        assertThat(s.allocatable(true)).isEqualByComparingTo("5");
+        assertThat(s.inStock()).isFalse();
+        assertThat(levels(6, 0, 0, 0, 5).inStock()).isTrue();
+        assertThat(levels(3, 0, 0, 0, 5).allocatable(false)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void lowStockAndStocktake() {
+        assertThat(levels(9, 0, 0, 0, 0).isLow(d(10))).isTrue();
+        assertThat(levels(10, 0, 0, 0, 0).isLow(d(10))).isFalse();
+        StockLevels s = levels(4, 2, 3, 0, 0);
+        assertThat(s.availableAfterStocktake(d(20))).isEqualByComparingTo("15");
+        assertThat(s.availableAfterStocktake(d(1))).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void deltasMoveQuantitiesBetweenBuckets() {
+        StockLevels s = levels(10, 0, 0, 0, 0);
+        s = s.apply(StockDelta.lock(d(3)));
+        assertThat(s).isEqualTo(levels(7, 3, 0, 0, 0));
+        s = s.apply(StockDelta.deduct(d(2)));
+        assertThat(s).isEqualTo(levels(7, 1, 2, 0, 0));
+        s = s.apply(StockDelta.unlock(d(1)));
+        assertThat(s).isEqualTo(levels(8, 0, 2, 0, 0));
+        s = s.apply(StockDelta.ship(d(1)));
+        assertThat(s).isEqualTo(levels(8, 0, 1, 0, 0));
+        s = s.apply(StockDelta.releaseCommitted(d(1), false));
+        assertThat(s).isEqualTo(levels(8, 0, 0, 1, 0));
+        s = s.apply(StockDelta.returnInbound(d(2), true)).apply(StockDelta.returnInbound(d(1), false));
+        assertThat(s).isEqualTo(levels(10, 0, 0, 2, 0));
+        s = s.apply(StockDelta.reshipDeduct(d(4))).apply(StockDelta.releaseCommitted(d(1), true));
+        assertThat(s).isEqualTo(levels(7, 0, 3, 2, 0));
+        assertThat(s.apply(StockDelta.lock(d(8))).isValid()).isFalse();
+        assertThat(s.withSafetyStock(d(7)).inStock()).isFalse();
+    }
+
+    @Test
+    void adjustmentTypesValidateAndComputeDeltas() {
+        StockLevels s = levels(10, 2, 3, 4, 0);
+        assertThat(AdjustmentType.INBOUND.delta(s, d(5))).isEqualTo(StockDelta.available(d(5)));
+        assertThat(AdjustmentType.ADJUST.delta(s, d(-5))).isEqualTo(StockDelta.available(d(-5)));
+        assertThat(AdjustmentType.STOCKTAKE.delta(s, d(20)).available()).isEqualByComparingTo("5");
+        assertThat(s.apply(AdjustmentType.DAMAGE.delta(s, d(2)))).isEqualTo(levels(8, 2, 3, 6, 0));
+        assertThat(s.apply(AdjustmentType.SCRAP.delta(s, d(4)))).isEqualTo(levels(10, 2, 3, 0, 0));
+        assertThat(AdjustmentType.RTV.bizType()).isEqualTo(StockBizType.RTV);
+        assertThat(AdjustmentType.RTV.isDisposal()).isTrue();
+        assertThat(AdjustmentType.DAMAGE.isDisposal()).isFalse();
+        assertThat(AdjustmentType.INBOUND.bizType()).isEqualTo(StockBizType.ADJUST);
+        assertThat(AdjustmentType.parse("STOCKTAKE")).isEqualTo(AdjustmentType.STOCKTAKE);
+
+        AdjustmentType.ADJUST.validate(d(-3), null);
+        AdjustmentType.STOCKTAKE.validate(d(0), null);
+        AdjustmentType.INBOUND.validate(d(3), new BigDecimal("1.50"));
+        assertThatThrownBy(() -> AdjustmentType.INBOUND.validate(d(3), null)).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> AdjustmentType.ADJUST.validate(d(0), null)).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> AdjustmentType.DAMAGE.validate(d(-1), null)).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> AdjustmentType.ADJUST.validate(new BigDecimal("1.5"), null))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> AdjustmentType.parse("NOPE")).isInstanceOf(BizException.class);
+        assertThat(AdjustmentType.isWhole(new BigDecimal("2.000"))).isTrue();
+    }
+
+    @Test
+    void allocationStatusGuard() {
+        AllocationStatus.LOCKED.require(AllocationStatus.LOCKED, AllocationStatus.DEDUCTED);
+        assertThatThrownBy(() -> AllocationStatus.RELEASED.require(AllocationStatus.LOCKED))
+                .isInstanceOf(BizException.class)
+                .hasFieldOrPropertyWithValue("code", "INV_ALLOCATION_STATE");
+    }
+
+    static SingleWarehouseSourcing.Line line(long item, String type, long offer, long qty) {
+        return new SingleWarehouseSourcing.Line("O1", item, type, type.equals("GIFT") ? 1L : null, offer, d(qty));
+    }
+
+    @Test
+    void sourcingAllocatesGoodsBeforeGifts() {
+        // 赠品与主商品同一 offer：先满足主商品
+        var plan = SingleWarehouseSourcing.plan(
+                List.of(line(2, "GIFT", 100, 1), line(1, "GOODS", 100, 2)), Map.of(100L, d(2)));
+        assertThat(plan.allocated())
+                .extracting(SingleWarehouseSourcing.Line::itemId)
+                .containsExactly(1L);
+        assertThat(plan.onlyGiftShort()).isTrue();
+        assertThat(plan.fulfilled()).isFalse();
+        assertThat(plan.giftShortages().get(0).allocatable()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void sourcingReportsGoodsShortageAndMissingRows() {
+        var plan = SingleWarehouseSourcing.plan(
+                List.of(line(1, "GOODS", 100, 3), line(2, "GOODS", 200, 1)), Map.of(100L, d(2)));
+        assertThat(plan.goodsShortages()).hasSize(2);
+        assertThat(plan.onlyGiftShort()).isFalse();
+        var ok = SingleWarehouseSourcing.plan(List.of(line(1, "GOODS", 100, 2)), Map.of(100L, d(2)));
+        assertThat(ok.fulfilled()).isTrue();
+    }
+}

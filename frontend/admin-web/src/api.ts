@@ -8,6 +8,18 @@ export type RoleItem = S["RoleItem"];
 export type AuditItem = S["AuditItem"];
 export type PermissionDefinition = S["Definition"];
 export type CreatedAccount = S["CreatedAccountResponse"];
+export type StockItem = S["StockItem"];
+export type WarehouseItem = S["WarehouseItem"];
+export type AdjustmentRecord = S["AdjustmentRecord"];
+export type StockLogItem = S["StockLogItem"];
+export type SubmitAdjustmentRequest = S["SubmitAdjustmentRequest"];
+
+/** 查询串：跳过空值。 */
+export function qs(params: Record<string, string | number | boolean | undefined>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
+  return q.toString();
+}
 
 /** 管理后台接口（同域 /api/admin，员工会话 Cookie + XSRF）。 */
 export const adminApi = {
@@ -35,4 +47,122 @@ export const adminApi = {
   permissions: () => request<PermissionDefinition[]>("/api/admin/v1/system/permissions"),
   auditLogs: (page: number, size: number, action?: string) =>
     request<S["PageResultAuditItem"]>(`/api/admin/v1/system/audit-logs?page=${page}&size=${size}${action ? `&action=${encodeURIComponent(action)}` : ""}`),
+  warehouses: () => request<WarehouseItem[]>("/api/admin/v1/inventory/warehouses"),
+  stocks: (p: { page: number; size: number; warehouseId?: string; keyword?: string; lowStockOnly?: boolean }) =>
+    request<S["PageResultStockItem"]>(`/api/admin/v1/inventory/stocks?${qs(p)}`),
+  setSafetyStock: (offerId: string, body: S["SafetyStockRequest"]) =>
+    request<void>(`/api/admin/v1/inventory/stocks/${offerId}/safety-stock`, { method: "PUT", body }),
+  adjustments: (p: { page: number; size: number; status?: string }) =>
+    request<S["PageResultAdjustmentRecord"]>(`/api/admin/v1/inventory/adjustments?${qs(p)}`),
+  submitAdjustment: (body: SubmitAdjustmentRequest, idempotencyKey: string) =>
+    request<S["SubmitAdjustmentResponse"]>("/api/admin/v1/inventory/adjustments", { method: "POST", body, idempotencyKey }),
+  confirmAdjustment: (no: string) => request<void>(`/api/admin/v1/inventory/adjustments/${no}/confirm`, { method: "POST" }),
+  cancelAdjustment: (no: string) => request<void>(`/api/admin/v1/inventory/adjustments/${no}/cancel`, { method: "POST" }),
+  stockLogs: (p: { page: number; size: number; offerId?: string; bizNo?: string }) =>
+    request<S["PageResultStockLogItem"]>(`/api/admin/v1/inventory/logs?${qs(p)}`),
+};
+
+// ---------- 商品：类目与属性、产品库、商品管理、商品审核 ----------
+export type CategoryItem = S["CategoryItem"];
+export type AttributeItem = S["AttributeItem"];
+export type BrandItem = S["BrandItem"];
+export type FrontendCategoryItem = S["FrontendCategoryItem"];
+export type TemplateResponse = S["TemplateResponse"];
+export type FamilyItem = S["FamilyItem"];
+export type ProductItem = S["ProductItem"];
+export type ProductDetail = S["ProductDetail"];
+export type OfferItem = S["OfferItem"];
+export type OfferDetail = S["OfferDetail"];
+export type MatchItem = S["MatchItem"];
+export type SubmissionItem = S["SubmissionItem"];
+export type WarrantyItem = S["WarrantyItem"];
+export type BrandAuthItem = S["BrandAuthItem"];
+export type BatchResponse = S["BatchResponse"];
+export type IdResponse = S["IdResponse"];
+export type UploadTicket = S["UploadTicket"];
+export type SaveCategoryRequest = S["SaveCategoryRequest"];
+export type SaveAttributeRequest = S["SaveAttributeRequest"];
+export type SaveFamilyRequest = S["SaveFamilyRequest"];
+export type SaveProductRequest = S["SaveProductRequest"];
+export type SaveOfferRequest = S["SaveOfferRequest"];
+export type SubmitProductRequest = S["SubmitProductRequest"];
+export type MatchRequest = S["MatchRequest"];
+
+const C = "/api/admin/v1/catalog";
+const L = "/api/admin/v1/product-library";
+const O = "/api/admin/v1/offers";
+const R = "/api/admin/v1/product-reviews";
+
+export const catalogApi = {
+  categories: () => request<CategoryItem[]>(`${C}/categories`),
+  createCategory: (body: SaveCategoryRequest) => request<IdResponse>(`${C}/categories`, { method: "POST", body }),
+  updateCategory: (id: string, body: SaveCategoryRequest) => request<void>(`${C}/categories/${id}`, { method: "PUT", body }),
+  disableCategory: (id: string) => request<void>(`${C}/categories/${id}/disable`, { method: "POST" }),
+  template: (categoryId: string) => request<TemplateResponse>(`${C}/categories/${categoryId}/template`),
+  saveTemplate: (categoryId: string, items: S["TemplateItemRequest"][]) =>
+    request<void>(`${C}/categories/${categoryId}/template`, { method: "PUT", body: { items } }),
+  attributes: () => request<AttributeItem[]>(`${C}/attributes`),
+  createAttribute: (body: SaveAttributeRequest) => request<IdResponse>(`${C}/attributes`, { method: "POST", body }),
+  updateAttribute: (id: string, body: SaveAttributeRequest) => request<void>(`${C}/attributes/${id}`, { method: "PUT", body }),
+  brands: () => request<BrandItem[]>(`${C}/brands`),
+  createBrand: (body: S["SaveBrandRequest"]) => request<IdResponse>(`${C}/brands`, { method: "POST", body }),
+  updateBrand: (id: string, body: S["SaveBrandRequest"]) => request<void>(`${C}/brands/${id}`, { method: "PUT", body }),
+  frontendCategories: () => request<FrontendCategoryItem[]>(`${C}/frontend-categories`),
+  createFrontend: (body: S["SaveFrontendCategoryRequest"]) => request<IdResponse>(`${C}/frontend-categories`, { method: "POST", body }),
+  bindFrontend: (id: string, categoryIds: string[]) =>
+    request<void>(`${C}/frontend-categories/${id}/bindings`, { method: "PUT", body: { categoryIds } }),
+};
+
+export const libraryApi = {
+  families: (params: { keyword?: string; categoryId?: string }) =>
+    request<S["PageResultFamilyItem"]>(`${L}/families?${qs({ page: 1, size: 50, ...params })}`),
+  createFamily: (body: SaveFamilyRequest) => request<IdResponse>(`${L}/families`, { method: "POST", body }),
+  updateFamily: (id: string, body: SaveFamilyRequest) => request<void>(`${L}/families/${id}`, { method: "PUT", body }),
+  products: (params: { keyword?: string; familyId?: string }) =>
+    request<S["PageResultProductItem"]>(`${L}/products?${qs({ page: 1, size: 50, ...params })}`),
+  product: (id: string) => request<ProductDetail>(`${L}/products/${id}`),
+  createProduct: (body: SaveProductRequest) => request<S["SaveProductResponse"]>(`${L}/products`, { method: "POST", body }),
+  updateProduct: (id: string, body: SaveProductRequest) =>
+    request<S["SaveProductResponse"]>(`${L}/products/${id}`, { method: "PUT", body }),
+  retire: (id: string, reason: string) => request<void>(`${L}/products/${id}/retire`, { method: "POST", body: { reason } }),
+  block: (id: string, reason: string) => request<void>(`${L}/products/${id}/block`, { method: "POST", body: { reason } }),
+  match: (body: MatchRequest) => request<MatchItem[]>(`${L}/match`, { method: "POST", body }),
+  submit: (body: SubmitProductRequest) => request<IdResponse>(`${L}/submissions`, { method: "POST", body }),
+  upload: (file: { name: string; type: string; size: number }) =>
+    request<UploadTicket>(`${L}/media/uploads`, {
+      method: "POST",
+      body: { fileName: file.name, contentType: file.type, sizeBytes: file.size },
+    }),
+};
+
+export const offerApi = {
+  list: (params: { status?: string; keyword?: string; page?: number }) =>
+    request<S["PageResultOfferItem"]>(`${O}?${qs({ page: 1, size: 20, ...params })}`),
+  get: (id: string) => request<OfferDetail>(`${O}/${id}`),
+  create: (body: SaveOfferRequest) => request<S["SaveOfferResponse"]>(O, { method: "POST", body }),
+  update: (id: string, body: SaveOfferRequest) => request<S["SaveOfferResponse"]>(`${O}/${id}`, { method: "PUT", body }),
+  onShelf: (offerIds: string[]) => request<BatchResponse>(`${O}/on-shelf`, { method: "POST", body: { offerIds } }),
+  offShelf: (offerIds: string[], reason?: string) =>
+    request<BatchResponse>(`${O}/off-shelf`, { method: "POST", body: { offerIds, reason } }),
+  warranties: () => request<WarrantyItem[]>(`${O}/warranty-terms`),
+  createWarranty: (body: S["SaveWarrantyRequest"]) => request<IdResponse>(`${O}/warranty-terms`, { method: "POST", body }),
+  submitBrandAuth: (body: S["BrandAuthorizationRequest"]) =>
+    request<IdResponse>(`${O}/brand-authorizations`, { method: "POST", body }),
+};
+
+export const reviewApi = {
+  submissions: (status?: string) =>
+    request<S["PageResultSubmissionItem"]>(`${R}/submissions?${qs({ status, page: 1, size: 50 })}`),
+  reviewSubmission: (id: string, approve: boolean, note?: string, mergeIntoProductId?: string) =>
+    request<S["ReviewResponse"]>(`${R}/submissions/${id}/review`, { method: "POST", body: { approve, note, mergeIntoProductId } }),
+  offers: (params: { status?: string; contentReviewStatus?: string }) =>
+    request<S["PageResultOfferItem"]>(`${R}/offers?${qs({ page: 1, size: 50, ...params })}`),
+  reviewContent: (id: string, approve: boolean, note?: string) =>
+    request<void>(`${R}/offers/${id}/content-review`, { method: "POST", body: { approve, note } }),
+  ban: (offerIds: string[], reason: string) => request<BatchResponse>(`${R}/offers/ban`, { method: "POST", body: { offerIds, reason } }),
+  unban: (offerIds: string[]) => request<BatchResponse>(`${R}/offers/unban`, { method: "POST", body: { offerIds } }),
+  brandAuths: (status?: string) =>
+    request<S["PageResultBrandAuthItem"]>(`${R}/brand-authorizations?${qs({ status, page: 1, size: 50 })}`),
+  reviewBrandAuth: (id: string, approve: boolean, note?: string) =>
+    request<void>(`${R}/brand-authorizations/${id}/review`, { method: "POST", body: { approve, note } }),
 };
