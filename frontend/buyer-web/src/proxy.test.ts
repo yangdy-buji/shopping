@@ -1,10 +1,69 @@
-import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { NextRequest, type NextResponse } from "next/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPaymentCsp, proxy } from "./proxy";
 
 function run(path: string) {
-  return proxy(new NextRequest(new URL(path, "https://shop.example.com")));
+  return proxy(new NextRequest(new URL(path, "https://shop.example.com"))) as NextResponse;
 }
+
+function runAsync(path: string) {
+  return Promise.resolve(proxy(new NextRequest(new URL(path, "https://shop.example.com"))));
+}
+
+function backend(status: number, body: unknown) {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const route = {
+  familyId: "9007199254740993",
+  familySlug: "coolio-breeze",
+  productId: "9007199254740995",
+  status: "ACTIVE",
+  requestedMatched: true,
+  canonicalUrl: "/p/coolio-breeze-9007199254740993",
+  url: "/p/coolio-breeze-9007199254740993?v=9007199254740995",
+};
+
+describe("proxy 商品详情状态码", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("规范地址放行，带安全头；后端调用不带 Cookie", async () => {
+    const f = backend(200, route);
+    const res = await runAsync("/p/coolio-breeze-9007199254740993?v=9007199254740995");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    const [url, init] = f.mock.calls[0];
+    expect(String(url)).toContain("/api/buyer/v1/product-families/9007199254740993/route?v=9007199254740995");
+    expect(init.credentials).toBe("omit");
+    expect(new Headers(init.headers).get("cookie")).toBeNull();
+  });
+
+  it("slug 不一致 301 到当前 slug 并保留 v", async () => {
+    backend(200, route);
+    const res = await runAsync("/p/old-name-9007199254740993?v=9007199254740995&utm_source=x");
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe(
+      "https://shop.example.com/p/coolio-breeze-9007199254740993?utm_source=x&v=9007199254740995",
+    );
+  });
+
+  it("封禁 410、不存在 404（重写到对应页面）", async () => {
+    backend(200, { ...route, status: "BLOCKED" });
+    const gone = await runAsync("/p/coolio-breeze-9007199254740993");
+    expect(gone.status).toBe(410);
+    expect(gone.headers.get("x-middleware-rewrite")).toContain("/product-unavailable");
+
+    backend(404, { code: "PRODUCT_FAMILY_NOT_FOUND", message: "Product family not found." });
+    const missing = await runAsync("/p/coolio-breeze-1");
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("x-middleware-rewrite")).toContain("/product-not-found");
+  });
+});
 
 describe("proxy 安全响应头", () => {
   it("支付路由使用带 nonce 的严格 CSP，且每次请求 nonce 不同", () => {

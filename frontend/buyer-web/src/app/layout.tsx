@@ -5,6 +5,8 @@ import { SkipLink } from "@/components/ui/skip-link";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  // canonical、Open Graph 的绝对地址基准（买家站主域，部署时由环境变量提供）
+  metadataBase: new URL(process.env.SITE_URL ?? "http://localhost:3000"),
   title: { default: "Yuanyuan", template: "%s | Yuanyuan" },
   description: "Shop quality products with fast shipping and easy returns.",
 };

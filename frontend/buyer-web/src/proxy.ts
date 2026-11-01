@@ -1,10 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { fetchProductRoute } from "@/lib/product";
+import { decideProductRoute, isProductPath } from "@/lib/product-route";
 
 /**
  * 安全响应头（买家端前端架构 §5）：
  * - 全站：HSTS、nosniff、Referrer-Policy、frame-ancestors 'none'
  * - 结算与支付路由：严格 CSP + 每次请求的 nonce，只允许 Stripe 脚本与 iframe（PCI DSS 4.0.1）
  * - 带会话的个性化页面 Cache-Control: no-store
+ * - 商品详情 /p/{familySlug}-{familyId}：301（slug 或变体参数不规范）、410（封禁）、404（不存在）在这里决定（见 lib/product-route）
  */
 const PAYMENT_ROUTES = ["/checkout", "/pay"];
 const NO_STORE_ROUTES = ["/checkout", "/pay", "/cart", "/account", "/orders", "/login"];
@@ -28,7 +31,27 @@ function startsWithAny(path: string, prefixes: string[]) {
   return prefixes.some((p) => path === p || path.startsWith(p + "/"));
 }
 
-export function proxy(request: NextRequest) {
+export function proxy(request: NextRequest): NextResponse | Promise<NextResponse> {
+  if (isProductPath(request.nextUrl.pathname)) return productProxy(request);
+  return withSecurityHeaders(request, undefined);
+}
+
+/** 商品详情：先问后端路由判定（不带浏览器 Cookie），再放行、301、410 或 404。 */
+async function productProxy(request: NextRequest): Promise<NextResponse> {
+  const decision = await decideProductRoute(request.nextUrl.pathname, request.nextUrl.searchParams, fetchProductRoute);
+  switch (decision.type) {
+    case "redirect":
+      return applyHeaders(NextResponse.redirect(new URL(decision.location, request.url), 301), request.nextUrl.pathname);
+    case "gone":
+      return withSecurityHeaders(request, { rewrite: "/product-unavailable", status: 410 });
+    case "notFound":
+      return withSecurityHeaders(request, { rewrite: "/product-not-found", status: 404 });
+    default:
+      return withSecurityHeaders(request, undefined);
+  }
+}
+
+function withSecurityHeaders(request: NextRequest, rewrite: { rewrite: string; status: number } | undefined) {
   const path = request.nextUrl.pathname;
   const requestHeaders = new Headers(request.headers);
   let csp: string | undefined;
@@ -41,15 +64,20 @@ export function proxy(request: NextRequest) {
     requestHeaders.set("Content-Security-Policy", csp);
   }
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  const response = rewrite
+    ? NextResponse.rewrite(new URL(rewrite.rewrite, request.url), {
+        status: rewrite.status,
+        request: { headers: requestHeaders },
+      })
+    : NextResponse.next({ request: { headers: requestHeaders } });
+  return applyHeaders(response, path, csp);
+}
+
+function applyHeaders(response: NextResponse, path: string, csp?: string) {
   response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  if (csp) {
-    response.headers.set("Content-Security-Policy", csp);
-  } else {
-    response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
-  }
+  response.headers.set("Content-Security-Policy", csp ?? "frame-ancestors 'none'");
   if (startsWithAny(path, NO_STORE_ROUTES)) {
     response.headers.set("Cache-Control", "no-store");
   }
