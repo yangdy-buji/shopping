@@ -6,16 +6,16 @@
 
 关闭对应功能开关（`feature_flag` 表，管理后台“系统设置 / 功能开关”；各实例最迟 30 秒生效）。
 
-## Docker 部署（当前 dev 环境）
+## Docker 部署（当前 dev 环境：本机 Docker）
 
 ```bash
-cd $DEV_DEPLOY_DIR
-# 1. 找到上一个可用版本的镜像标签（git sha）
+cd <仓库根目录>
+# 1. 找到上一个可用版本的镜像标签（git 短 sha，由 scripts/deploy-dev-local.sh 打）
 docker image ls | grep shop-app
 # 2. 切回上一个版本（不执行迁移）
-export SHOP_IMAGE=<registry>/shop-app:<上一版 sha>
-export BUYER_WEB_IMAGE=<registry>/shop-buyer-web:<上一版 sha>
-export ADMIN_WEB_IMAGE=<registry>/shop-admin-web:<上一版 sha>
+export SHOP_IMAGE=shop-app:<上一版 sha>
+export BUYER_WEB_IMAGE=shop-buyer-web:<上一版 sha>
+export ADMIN_WEB_IMAGE=shop-admin-web:<上一版 sha>
 docker compose --profile app up -d --no-build --no-deps web worker buyer-web admin-web
 # 3. 冒烟
 curl -fs http://localhost:8000/healthz && curl -fs http://localhost:8000/

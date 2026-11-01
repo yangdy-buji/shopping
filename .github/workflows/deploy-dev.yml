@@ -1,4 +1,6 @@
-# 合并到 main 后自动部署 dev（一期 AWS 就绪前：Docker 部署到 dev 主机；迭代 0 退出标准）。
+# 远程 dev 主机部署（目前不自动触发）。
+# 一期 AWS 就绪前 dev 环境部署在本机 Docker：合并到 main 后在本机执行 scripts/deploy-dev-local.sh。
+# 本工作流保留为手动触发，待有远程 dev 主机或 AWS 就绪后再恢复合并后自动部署。
 # 流程：构建镜像 → 推送镜像仓库 → 在 dev 主机上执行迁移任务后滚动重启 web / worker / 前端 → 冒烟。
 # 所需配置（仓库 Secrets / Variables）：
 #   REGISTRY（如 ghcr.io/<org>）、REGISTRY_USERNAME、REGISTRY_PASSWORD
@@ -7,10 +9,6 @@
 name: deploy-dev
 
 on:
-  workflow_run:
-    workflows: [ci]
-    branches: [main]
-    types: [completed]
   workflow_dispatch:
 
 concurrency:
@@ -23,7 +21,6 @@ permissions:
 
 jobs:
   build-and-deploy:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.sha }}

@@ -80,4 +80,4 @@ docker compose --profile app --profile obs up -d --build   # 加 Grafana（链�
 | http://localhost:3001 | Grafana（Tempo 链路、Prometheus 指标、Loki 日志） |
 
 同一后端镜像按 `SPRING_PROFILES_ACTIVE` 运行：`migrate`（执行 Flyway 后退出，部署前一次性任务）、`web`（接口）、`worker`（定时任务、事件补投）。
-合并到 main 后由 `.github/workflows/deploy-dev.yml` 构建镜像并部署到 dev 主机（需配置仓库变量，见文件头注释）。回滚见 `docs/runbook/rollback.md`。
+dev 环境部署在本机 Docker：合并到 main 后在本机 `git switch main && git pull && scripts/deploy-dev-local.sh`（镜像标签为 git 短 sha，`OBS=1` 同时起可观测性）。`.github/workflows/deploy-dev.yml` 目前只保留手动触发。回滚见 `docs/runbook/rollback.md`。

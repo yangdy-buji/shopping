@@ -18,6 +18,7 @@
 | 10 | 一期部署先用 Docker | 同一镜像 + compose（migrate / web / worker / 前端 / 网关 / 可观测性）；AWS 就绪后再上 Terraform + ECS | 用户确认；AWS 账号未就绪 | 一期实施计划 迭代 0；工程与交付规范 §5、§9 |
 | 11 | 前端包管理 | npm workspaces（未用 pnpm） | 少一个工具 | 买家端前端架构 |
 | 12 | 买家端组件库 | Tailwind CSS 4 + Radix UI 原语 | 文档“Radix UI 或 React Aria”二选一 | 买家端前端架构 §6 |
+| 13 | CI 平台与 dev 部署 | 代码镜像到 GitHub（yangdy-buji/shopping，私有），CI 用 GitHub Actions；dev 环境部署在本机 Docker（`scripts/deploy-dev-local.sh`，合并后手动执行），deploy-dev 工作流只保留手动触发 | 用户确认；AWS 未就绪 | 一期实施计划 迭代 0 退出标准（“CI/CD 到 ECS dev”）；工程与交付规范 §5、§9 |
 
 ## 二、需要确认的设计冲突
 
@@ -43,7 +44,6 @@ Maven 层面同样无法双向依赖（每个领域一个 jar 时）。
 - shop-pricing-core 要求“无 Spring 依赖”，而 `Money` 在 shop-common（依赖 Spring）。建议把 Money、Quantity 等纯值对象拆到无依赖的 `shop-common-core`，迭代 2 前确定。
 - 渠道模块清单：Stripe Tax（税务）、SES / Twilio（邮件短信）归哪个 channel 模块（目录树只有 channel-payment / logistics / open）。
 - 雪花 id 的 worker id 分配：当前用 MyBatis-Plus 默认生成器（按 MAC / 进程推导，多容器有小概率冲突），迭代 1 建业务表前改为数据库租约分配。
-- CI 平台：仓库远端为 Gogs（无内置 CI）。可选：迁移到 Gitea / Forgejo（兼容 Actions，可直接用 `.github/workflows`）、镜像到 GitHub、或接 Woodpecker / Drone。
 - 新代码覆盖率门禁（≥ 70%）：已生成 JaCoCo 报告，按 diff 判定的门禁待 CI 平台确定后接入。
 - ArchUnit 渠道规则弱于规格：已限定 channel-payment 只被 payment / web-hook、channel-logistics 只被 fulfillment / web-hook 调用；channel-open 与税务、邮件短信渠道待清单确定后补。总纲 §3 调用矩阵“未列出的方向一律禁止”尚未用 `@ApplicationModule(allowedDependencies)` 强制（目前只禁止了 4 个明确列出的方向），待 A 节方案确定后补齐。
 - PII 第二层（链路属性白名单）未做：OTel Java Agent 会采集带查询参数的 URL 等属性；AWS 阶段在 ADOT Collector 配置白名单，Docker 阶段需在 agent 或 collector 上加属性过滤，迭代 1 有带个人信息的接口前完成。
