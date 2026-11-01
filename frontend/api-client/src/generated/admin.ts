@@ -1029,10 +1029,10 @@ export interface paths {
             cookie?: never;
         };
         /** 楼层列表（全部状态，按排序） */
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         /** 新建楼层（草稿，排在最后） */
-        post: operations["create_2"];
+        post: operations["create_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1442,7 +1442,7 @@ export interface paths {
             cookie?: never;
         };
         /** 发品提交记录列表 */
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4498,7 +4498,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: {
                 page?: string;
@@ -4520,7 +4520,7 @@ export interface operations {
             };
         };
     };
-    create_2: {
+    create_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -5154,7 +5154,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: {
                 submissionNo?: string;

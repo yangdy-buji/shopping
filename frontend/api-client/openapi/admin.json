@@ -2476,7 +2476,7 @@
           "admin-cms"
         ],
         "summary": "楼层列表（全部状态，按排序）",
-        "operationId": "list_1",
+        "operationId": "list_2",
         "parameters": [
           {
             "name": "page",
@@ -2509,7 +2509,7 @@
           "admin-cms"
         ],
         "summary": "新建楼层（草稿，排在最后）",
-        "operationId": "create_2",
+        "operationId": "create_3",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3486,7 +3486,7 @@
           "admin-listing"
         ],
         "summary": "发品提交记录列表",
-        "operationId": "list_2",
+        "operationId": "list_3",
         "parameters": [
           {
             "name": "submissionNo",
