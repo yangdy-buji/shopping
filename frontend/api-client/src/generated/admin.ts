@@ -38,16 +38,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/v1/inventory/stocks/{offerId}/safety-stock": {
+    "/api/admin/v1/prices/guardrails": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        /** 设置安全库存与低库存阈值（阈值为空用默认值） */
-        put: operations["safetyStock"];
+        /** 价格护栏列表 */
+        get: operations["guardrails"];
+        /** 保存价格护栏（按范围新建或覆盖，即时生效） */
+        put: operations["saveGuardrail"];
         post?: never;
         delete?: never;
         options?: never;
@@ -142,25 +143,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/v1/inventory/adjustments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 调整单列表（含明细） */
-        get: operations["adjustments"];
-        put?: never;
-        /** 提交调整单（DRAFT）；幂等键 requestId 或请求头 Idempotency-Key */
-        post: operations["submit"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/v1/inventory/adjustments/{adjustmentNo}/confirm": {
+    "/api/admin/v1/prices/sales": {
         parameters: {
             query?: never;
             header?: never;
@@ -169,7 +152,92 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 确认调整单（写库存与流水） */
+        /** 限时价排期（经护栏；触发时返回 PRICE_GUARDRAIL_CONFIRM_REQUIRED，改价单已保留可确认） */
+        post: operations["scheduleSale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/prices/sales/{priceId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消限时价 */
+        post: operations["cancelSale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/prices/msrp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提交 MSRP（须附依据），待核验 */
+        post: operations["submitMsrp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/prices/msrp/{priceId}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 核验 MSRP（通过后 90 天内可作划线价；驳回须填原因） */
+        post: operations["verifyMsrp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/prices/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 改价（经护栏；触发时返回 NEED_CONFIRM / PENDING_APPROVAL；requestId 为幂等键） */
+        post: operations["change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/prices/changes/{requestId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 二次确认触发护栏的改价 */
         post: operations["confirm"];
         delete?: never;
         options?: never;
@@ -177,7 +245,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/v1/inventory/adjustments/{adjustmentNo}/cancel": {
+    "/api/admin/v1/prices/changes/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -186,8 +254,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 取消调整单（仅 DRAFT） */
-        post: operations["cancel"];
+        /** 批量改价预览（不落库） */
+        post: operations["preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/prices/approvals/{changeRequestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 审批改价：通过即生效；驳回须填原因；不能审批自己发起的改价 */
+        post: operations["approve"];
         delete?: never;
         options?: never;
         head?: never;
@@ -313,15 +398,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/v1/inventory/warehouses": {
+    "/api/admin/v1/prices/offers/{offerId}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 仓库列表 */
-        get: operations["warehouses"];
+        /** offer 的当前有效价、划线价、全部价格行与参考价 */
+        get: operations["offer"];
         put?: never;
         post?: never;
         delete?: never;
@@ -330,15 +415,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/v1/inventory/stocks": {
+    "/api/admin/v1/prices/offers/{offerId}/strike-evidence": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 库存列表（keyword 一期只匹配 offerId / productId） */
-        get: operations["stocks"];
+        /** 划线价证据：区间内每日价、参考价与 MSRP 依据（默认近 90 天） */
+        get: operations["strikeEvidence"];
         put?: never;
         post?: never;
         delete?: never;
@@ -347,15 +432,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/v1/inventory/logs": {
+    "/api/admin/v1/prices/offers/{offerId}/logs": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 库存流水 */
+        /** 改价日志 */
         get: operations["logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/prices/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 待审批改价 */
+        get: operations["approvals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -375,10 +477,20 @@ export interface components {
         AssignRolesRequest: {
             roleIds?: string[];
         };
-        SafetyStockRequest: {
-            warehouseId: string;
-            safetyStock: string;
-            lowStockThreshold?: string;
+        PriceGuardrailRequest: {
+            /** @enum {string} */
+            scope?: "OFFER" | "CATEGORY" | "GLOBAL";
+            scopeId?: string;
+            minPrice?: components["schemas"]["PriceMoney"];
+            maxPrice?: components["schemas"]["PriceMoney"];
+            maxDropPct?: number;
+            maxRisePct?: number;
+            minMarginPct?: number;
+            requireApproval?: boolean;
+        };
+        PriceMoney: {
+            amount?: string;
+            currency?: string;
         };
         RoleItem: {
             roleId?: string;
@@ -395,23 +507,60 @@ export interface components {
             accountId?: string;
             initialPassword?: string;
         };
-        AdjustmentLineRequest: {
-            offerId: string;
-            quantity: string;
-            unitCost?: string;
-        };
-        SubmitAdjustmentRequest: {
+        PriceSaleRequest: {
             requestId?: string;
-            warehouseId: string;
-            type: string;
-            lines: components["schemas"]["AdjustmentLineRequest"][];
-            remark?: string;
-            supplierName?: string;
-            poRef?: string;
-            recoveryAmount?: string;
+            offerId?: string;
+            amount?: components["schemas"]["PriceMoney"];
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
         };
-        SubmitAdjustmentResponse: {
-            adjustmentNo?: string;
+        PriceIdResponse: {
+            priceId?: string;
+        };
+        PriceMsrpRequest: {
+            offerId?: string;
+            amount?: components["schemas"]["PriceMoney"];
+            evidenceRef?: string;
+        };
+        PriceDecisionRequest: {
+            approve?: boolean;
+            reason?: string;
+        };
+        PriceChangeRequestBody: {
+            requestId?: string;
+            reason?: string;
+            items?: components["schemas"]["PriceItemRequest"][];
+        };
+        PriceItemRequest: {
+            offerId?: string;
+            /** @enum {string} */
+            type?: "REGULAR" | "SALE" | "MSRP" | "COST";
+            amount?: components["schemas"]["PriceMoney"];
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+        };
+        PriceChangeResultResponse: {
+            requestId?: string;
+            items?: components["schemas"]["PriceItemResultItem"][];
+        };
+        PriceItemResultItem: {
+            offerId?: string;
+            /** @enum {string} */
+            type?: "REGULAR" | "SALE" | "MSRP" | "COST";
+            status?: string;
+            hits?: string[];
+            message?: string;
+            changeRequestId?: string;
+        };
+        PricePreviewResponse: {
+            /** Format: int32 */
+            affectedOffers?: number;
+            avgChangePct?: string;
+            flagged?: components["schemas"]["PriceItemResultItem"][];
         };
         ChangePasswordRequest: {
             currentPassword: string;
@@ -486,25 +635,84 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
-        WarehouseItem: {
-            warehouseId?: string;
-            code?: string;
-            name?: string;
-            type?: string;
-            operatorType?: string;
-            state?: string;
-            city?: string;
-            postalCode?: string;
-            timezone?: string;
-            /** Format: time-local */
-            cutoffTime?: string;
-            /** Format: int32 */
-            handlingDays?: number;
-            isDefault?: boolean;
-            status?: string;
+        PriceEffectiveItem: {
+            unitPrice?: components["schemas"]["PriceMoney"];
+            regularPrice?: components["schemas"]["PriceMoney"];
+            source?: string;
+            priceVersion?: string;
+            strikePrice?: components["schemas"]["PriceMoney"];
+            strikeType?: string;
+            /** Format: date-time */
+            saleEndsAt?: string;
         };
-        PageResultStockItem: {
-            items?: components["schemas"]["StockItem"][];
+        PriceLineItem: {
+            priceId?: string;
+            /** @enum {string} */
+            type?: "REGULAR" | "SALE" | "MSRP" | "COST";
+            amount?: components["schemas"]["PriceMoney"];
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+            status?: string;
+            msrpVerifyStatus?: string;
+            evidenceRef?: string;
+            createdBy?: string;
+            approvedBy?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        PriceOfferOverview: {
+            offerId?: string;
+            productId?: string;
+            priceVersion?: string;
+            effective?: components["schemas"]["PriceEffectiveItem"];
+            lines?: components["schemas"]["PriceLineItem"][];
+            reference?: components["schemas"]["PriceReferenceItem"];
+        };
+        PriceReferenceItem: {
+            wasPrice?: components["schemas"]["PriceMoney"];
+            /** Format: int32 */
+            wasDays?: number;
+            /** Format: int32 */
+            saleDays90?: number;
+            wasEligible?: boolean;
+            msrp?: components["schemas"]["PriceMoney"];
+            /** Format: date-time */
+            computedAt?: string;
+        };
+        PriceDailyItem: {
+            /** Format: date */
+            bizDate?: string;
+            effectivePrice?: components["schemas"]["PriceMoney"];
+            regularPrice?: components["schemas"]["PriceMoney"];
+            onSale?: boolean;
+            onShelf?: boolean;
+            unitsSold?: string;
+        };
+        PriceMsrpEvidenceItem: {
+            priceId?: string;
+            amount?: components["schemas"]["PriceMoney"];
+            evidenceRef?: string;
+            verifyStatus?: string;
+            verifiedBy?: string;
+            /** Format: date-time */
+            verifiedAt?: string;
+            /** Format: date-time */
+            validUntil?: string;
+            /** Format: date-time */
+            submittedAt?: string;
+        };
+        PriceStrikeEvidenceResponse: {
+            offerId?: string;
+            strikePrice?: components["schemas"]["PriceMoney"];
+            strikeType?: string;
+            reference?: components["schemas"]["PriceReferenceItem"];
+            msrp?: components["schemas"]["PriceMsrpEvidenceItem"][];
+            daily?: components["schemas"]["PriceDailyItem"][];
+        };
+        PageResultPriceLogItem: {
+            items?: components["schemas"]["PriceLogItem"][];
             /** Format: int64 */
             total?: number;
             /** Format: int32 */
@@ -512,28 +720,40 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
-        StockItem: {
-            offerId?: string;
-            productId?: string;
-            sellerSku?: string;
-            title?: string;
-            warehouseId?: string;
-            warehouseCode?: string;
-            available?: string;
-            locked?: string;
-            committed?: string;
-            defective?: string;
-            safetyStock?: string;
-            lowStockThreshold?: string;
-            lowStock?: boolean;
-            inStock?: boolean;
-            /** Format: int64 */
-            stockAlertSubscribers?: number;
+        PriceLogItem: {
+            id?: string;
+            /** @enum {string} */
+            priceType?: "REGULAR" | "SALE" | "MSRP" | "COST";
+            oldAmount?: components["schemas"]["PriceMoney"];
+            newAmount?: components["schemas"]["PriceMoney"];
+            /** Format: date-time */
+            effectiveAt?: string;
+            /** @enum {string} */
+            source?: "FORM" | "AGENT" | "BATCH" | "SCHEDULE";
+            requestRef?: string;
+            operatorId?: string;
+            reason?: string;
+            priceVersion?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        PriceGuardrailItem: {
+            id?: string;
+            /** @enum {string} */
+            scope?: "OFFER" | "CATEGORY" | "GLOBAL";
+            scopeId?: string;
+            minPrice?: components["schemas"]["PriceMoney"];
+            maxPrice?: components["schemas"]["PriceMoney"];
+            maxDropPct?: number;
+            maxRisePct?: number;
+            minMarginPct?: number;
+            requireApproval?: boolean;
+            updatedBy?: string;
             /** Format: date-time */
             updatedAt?: string;
         };
-        PageResultStockLogItem: {
-            items?: components["schemas"]["StockLogItem"][];
+        PageResultPriceApprovalItem: {
+            items?: components["schemas"]["PriceApprovalItem"][];
             /** Format: int64 */
             total?: number;
             /** Format: int32 */
@@ -541,57 +761,27 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
-        StockLogItem: {
+        PriceApprovalItem: {
             id?: string;
+            requestId?: string;
             offerId?: string;
-            warehouseId?: string;
-            bizType?: string;
-            bizNo?: string;
-            itemId?: string;
-            deltaAvailable?: string;
-            deltaLocked?: string;
-            deltaCommitted?: string;
-            deltaDefective?: string;
-            afterAvailable?: string;
-            afterLocked?: string;
-            afterCommitted?: string;
-            afterDefective?: string;
-            reason?: string;
-            operator?: string;
+            productId?: string;
+            /** @enum {string} */
+            priceType?: "REGULAR" | "SALE" | "MSRP" | "COST";
+            currentAmount?: components["schemas"]["PriceMoney"];
+            newAmount?: components["schemas"]["PriceMoney"];
             /** Format: date-time */
-            createdAt?: string;
-        };
-        AdjustmentItem: {
-            offerId?: string;
-            quantity?: string;
-            unitCost?: string;
-            beforeAvailable?: string;
-            afterAvailable?: string;
-        };
-        AdjustmentRecord: {
-            adjustmentNo?: string;
-            warehouseId?: string;
-            type?: string;
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+            /** @enum {string} */
+            source?: "FORM" | "AGENT" | "BATCH" | "SCHEDULE";
+            hits?: string[];
             status?: string;
-            remark?: string;
-            supplierName?: string;
-            poRef?: string;
-            recoveryAmount?: string;
             operatorId?: string;
+            reason?: string;
             /** Format: date-time */
             createdAt?: string;
-            /** Format: date-time */
-            confirmedAt?: string;
-            items?: components["schemas"]["AdjustmentItem"][];
-        };
-        PageResultAdjustmentRecord: {
-            items?: components["schemas"]["AdjustmentRecord"][];
-            /** Format: int64 */
-            total?: number;
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            size?: number;
         };
     };
     responses: never;
@@ -650,18 +840,36 @@ export interface operations {
             };
         };
     };
-    safetyStock: {
+    guardrails: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                offerId: string;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PriceGuardrailItem"][];
+                };
             };
+        };
+    };
+    saveGuardrail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SafetyStockRequest"];
+                "application/json": components["schemas"]["PriceGuardrailRequest"];
             };
         };
         responses: {
@@ -827,42 +1035,16 @@ export interface operations {
             };
         };
     };
-    adjustments: {
-        parameters: {
-            query?: {
-                status?: string;
-                page?: number;
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageResultAdjustmentRecord"];
-                };
-            };
-        };
-    };
-    submit: {
+    scheduleSale: {
         parameters: {
             query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SubmitAdjustmentRequest"];
+                "application/json": components["schemas"]["PriceSaleRequest"];
             };
         };
         responses: {
@@ -872,17 +1054,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["SubmitAdjustmentResponse"];
+                    "*/*": components["schemas"]["PriceIdResponse"];
                 };
             };
         };
     };
-    confirm: {
+    cancelSale: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                adjustmentNo: string;
+                priceId: string;
             };
             cookie?: never;
         };
@@ -897,16 +1079,138 @@ export interface operations {
             };
         };
     };
-    cancel: {
+    submitMsrp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceMsrpRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PriceIdResponse"];
+                };
+            };
+        };
+    };
+    verifyMsrp: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                adjustmentNo: string;
+                priceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceChangeRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PriceChangeResultResponse"];
+                };
+            };
+        };
+    };
+    confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PriceChangeResultResponse"];
+                };
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceChangeRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PricePreviewResponse"];
+                };
+            };
+        };
+    };
+    approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                changeRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceDecisionRequest"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
@@ -1071,11 +1375,13 @@ export interface operations {
             };
         };
     };
-    warehouses: {
+    offer: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                offerId: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1086,22 +1392,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["WarehouseItem"][];
+                    "*/*": components["schemas"]["PriceOfferOverview"];
                 };
             };
         };
     };
-    stocks: {
+    strikeEvidence: {
         parameters: {
             query?: {
-                warehouseId?: string;
-                keyword?: string;
-                lowStockOnly?: boolean;
-                page?: number;
-                size?: number;
+                from?: string;
+                to?: string;
             };
             header?: never;
-            path?: never;
+            path: {
+                offerId: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1112,7 +1417,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["PageResultStockItem"];
+                    "*/*": components["schemas"]["PriceStrikeEvidenceResponse"];
                 };
             };
         };
@@ -1120,11 +1425,31 @@ export interface operations {
     logs: {
         parameters: {
             query?: {
-                offerId?: string;
-                warehouseId?: string;
-                bizNo?: string;
-                from?: string;
-                to?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultPriceLogItem"];
+                };
+            };
+        };
+    };
+    approvals: {
+        parameters: {
+            query?: {
                 page?: number;
                 size?: number;
             };
@@ -1140,7 +1465,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["PageResultStockLogItem"];
+                    "*/*": components["schemas"]["PageResultPriceApprovalItem"];
                 };
             };
         };

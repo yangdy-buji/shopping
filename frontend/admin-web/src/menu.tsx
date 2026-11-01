@@ -30,6 +30,7 @@ export const MENU: MenuNode[] = [
     children: [
       { key: "category", label: "类目与属性", path: "/categories", permission: "product:category" },
       { key: "offers", label: "商品管理", path: "/offers", permission: "product:offer" },
+      { key: "prices", label: "价格管理", path: "/prices", permission: "product:price" },
       { key: "inventory", label: "库存调整", path: "/inventory", permission: "inventory:adjust" },
     ],
   },

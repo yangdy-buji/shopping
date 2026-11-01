@@ -52,3 +52,10 @@ inventory:
   - sourcing_setting
   - sourcing_log
   - stock_velocity
+product:
+  - offer_price
+  - price_guardrail
+  - price_change_request
+  - price_change_log
+  - price_daily
+  - offer_reference_price

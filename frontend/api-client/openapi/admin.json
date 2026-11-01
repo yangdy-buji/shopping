@@ -73,28 +73,40 @@
         }
       }
     },
-    "/api/admin/v1/inventory/stocks/{offerId}/safety-stock": {
-      "put": {
+    "/api/admin/v1/prices/guardrails": {
+      "get": {
         "tags": [
-          "admin-inventory"
+          "admin-price"
         ],
-        "summary": "设置安全库存与低库存阈值（阈值为空用默认值）",
-        "operationId": "safetyStock",
-        "parameters": [
-          {
-            "name": "offerId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
+        "summary": "价格护栏列表",
+        "operationId": "guardrails",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PriceGuardrailItem"
+                  }
+                }
+              }
             }
           }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-price"
         ],
+        "summary": "保存价格护栏（按范围新建或覆盖，即时生效）",
+        "operationId": "saveGuardrail",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SafetyStockRequest"
+                "$ref": "#/components/schemas/PriceGuardrailRequest"
               }
             }
           },
@@ -311,77 +323,18 @@
         }
       }
     },
-    "/api/admin/v1/inventory/adjustments": {
-      "get": {
-        "tags": [
-          "admin-inventory"
-        ],
-        "summary": "调整单列表（含明细）",
-        "operationId": "adjustments",
-        "parameters": [
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 1
-            }
-          },
-          {
-            "name": "size",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 20
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/PageResultAdjustmentRecord"
-                }
-              }
-            }
-          }
-        }
-      },
+    "/api/admin/v1/prices/sales": {
       "post": {
         "tags": [
-          "admin-inventory"
+          "admin-price"
         ],
-        "summary": "提交调整单（DRAFT）；幂等键 requestId 或请求头 Idempotency-Key",
-        "operationId": "submit",
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "限时价排期（经护栏；触发时返回 PRICE_GUARDRAIL_CONFIRM_REQUIRED，改价单已保留可确认）",
+        "operationId": "scheduleSale",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SubmitAdjustmentRequest"
+                "$ref": "#/components/schemas/PriceSaleRequest"
               }
             }
           },
@@ -393,7 +346,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/SubmitAdjustmentResponse"
+                  "$ref": "#/components/schemas/PriceIdResponse"
                 }
               }
             }
@@ -401,16 +354,16 @@
         }
       }
     },
-    "/api/admin/v1/inventory/adjustments/{adjustmentNo}/confirm": {
+    "/api/admin/v1/prices/sales/{priceId}/cancel": {
       "post": {
         "tags": [
-          "admin-inventory"
+          "admin-price"
         ],
-        "summary": "确认调整单（写库存与流水）",
-        "operationId": "confirm",
+        "summary": "取消限时价",
+        "operationId": "cancelSale",
         "parameters": [
           {
-            "name": "adjustmentNo",
+            "name": "priceId",
             "in": "path",
             "required": true,
             "schema": {
@@ -425,16 +378,47 @@
         }
       }
     },
-    "/api/admin/v1/inventory/adjustments/{adjustmentNo}/cancel": {
+    "/api/admin/v1/prices/msrp": {
       "post": {
         "tags": [
-          "admin-inventory"
+          "admin-price"
         ],
-        "summary": "取消调整单（仅 DRAFT）",
-        "operationId": "cancel",
+        "summary": "提交 MSRP（须附依据），待核验",
+        "operationId": "submitMsrp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceMsrpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceIdResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/prices/msrp/{priceId}/verify": {
+      "post": {
+        "tags": [
+          "admin-price"
+        ],
+        "summary": "核验 MSRP（通过后 90 天内可作划线价；驳回须填原因）",
+        "operationId": "verifyMsrp",
         "parameters": [
           {
-            "name": "adjustmentNo",
+            "name": "priceId",
             "in": "path",
             "required": true,
             "schema": {
@@ -442,6 +426,143 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/prices/changes": {
+      "post": {
+        "tags": [
+          "admin-price"
+        ],
+        "summary": "改价（经护栏；触发时返回 NEED_CONFIRM / PENDING_APPROVAL；requestId 为幂等键）",
+        "operationId": "change",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceChangeRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChangeResultResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/prices/changes/{requestId}/confirm": {
+      "post": {
+        "tags": [
+          "admin-price"
+        ],
+        "summary": "二次确认触发护栏的改价",
+        "operationId": "confirm",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChangeResultResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/prices/changes/preview": {
+      "post": {
+        "tags": [
+          "admin-price"
+        ],
+        "summary": "批量改价预览（不落库）",
+        "operationId": "preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceChangeRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricePreviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/prices/approvals/{changeRequestId}": {
+      "post": {
+        "tags": [
+          "admin-price"
+        ],
+        "summary": "审批改价：通过即生效；驳回须填原因；不能审批自己发起的改价",
+        "operationId": "approve",
+        "parameters": [
+          {
+            "name": "changeRequestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "204": {
             "description": "No Content"
@@ -661,23 +782,30 @@
         }
       }
     },
-    "/api/admin/v1/inventory/warehouses": {
+    "/api/admin/v1/prices/offers/{offerId}": {
       "get": {
         "tags": [
-          "admin-inventory"
+          "admin-price"
         ],
-        "summary": "仓库列表",
-        "operationId": "warehouses",
+        "summary": "offer 的当前有效价、划线价、全部价格行与参考价",
+        "operationId": "offer",
+        "parameters": [
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/WarehouseItem"
-                  }
+                  "$ref": "#/components/schemas/PriceOfferOverview"
                 }
               }
             }
@@ -685,36 +813,69 @@
         }
       }
     },
-    "/api/admin/v1/inventory/stocks": {
+    "/api/admin/v1/prices/offers/{offerId}/strike-evidence": {
       "get": {
         "tags": [
-          "admin-inventory"
+          "admin-price"
         ],
-        "summary": "库存列表（keyword 一期只匹配 offerId / productId）",
-        "operationId": "stocks",
+        "summary": "划线价证据：区间内每日价、参考价与 MSRP 依据（默认近 90 天）",
+        "operationId": "strikeEvidence",
         "parameters": [
           {
-            "name": "warehouseId",
-            "in": "query",
-            "required": false,
+            "name": "offerId",
+            "in": "path",
+            "required": true,
             "schema": {
               "type": "string"
             }
           },
           {
-            "name": "keyword",
+            "name": "from",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "date"
             }
           },
           {
-            "name": "lowStockOnly",
+            "name": "to",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "boolean"
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceStrikeEvidenceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/prices/offers/{offerId}/logs": {
+      "get": {
+        "tags": [
+          "admin-price"
+        ],
+        "summary": "改价日志",
+        "operationId": "logs",
+        "parameters": [
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -744,7 +905,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/PageResultStockItem"
+                  "$ref": "#/components/schemas/PageResultPriceLogItem"
                 }
               }
             }
@@ -752,56 +913,14 @@
         }
       }
     },
-    "/api/admin/v1/inventory/logs": {
+    "/api/admin/v1/prices/approvals": {
       "get": {
         "tags": [
-          "admin-inventory"
+          "admin-price"
         ],
-        "summary": "库存流水",
-        "operationId": "logs",
+        "summary": "待审批改价",
+        "operationId": "approvals",
         "parameters": [
-          {
-            "name": "offerId",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "warehouseId",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "bizNo",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
           {
             "name": "page",
             "in": "query",
@@ -819,7 +938,7 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 50
+              "default": 20
             }
           }
         ],
@@ -829,7 +948,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/PageResultStockLogItem"
+                  "$ref": "#/components/schemas/PageResultPriceApprovalItem"
                 }
               }
             }
@@ -871,25 +990,50 @@
           }
         }
       },
-      "SafetyStockRequest": {
+      "PriceGuardrailRequest": {
         "type": "object",
         "properties": {
-          "warehouseId": {
+          "scope": {
             "type": "string",
-            "minLength": 1
+            "enum": [
+              "OFFER",
+              "CATEGORY",
+              "GLOBAL"
+            ]
           },
-          "safetyStock": {
-            "type": "string",
-            "minLength": 1
+          "scopeId": {
+            "type": "string"
           },
-          "lowStockThreshold": {
+          "minPrice": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "maxPrice": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "maxDropPct": {
+            "type": "number"
+          },
+          "maxRisePct": {
+            "type": "number"
+          },
+          "minMarginPct": {
+            "type": "number"
+          },
+          "requireApproval": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PriceMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
             "type": "string"
           }
-        },
-        "required": [
-          "safetyStock",
-          "warehouseId"
-        ]
+        }
       },
       "RoleItem": {
         "type": "object",
@@ -947,71 +1091,167 @@
           }
         }
       },
-      "AdjustmentLineRequest": {
-        "type": "object",
-        "properties": {
-          "offerId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "quantity": {
-            "type": "string",
-            "minLength": 1
-          },
-          "unitCost": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "offerId",
-          "quantity"
-        ]
-      },
-      "SubmitAdjustmentRequest": {
+      "PriceSaleRequest": {
         "type": "object",
         "properties": {
           "requestId": {
             "type": "string"
           },
-          "warehouseId": {
+          "offerId": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "startAt": {
             "type": "string",
-            "minLength": 1
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PriceIdResponse": {
+        "type": "object",
+        "properties": {
+          "priceId": {
+            "type": "string"
+          }
+        }
+      },
+      "PriceMsrpRequest": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "evidenceRef": {
+            "type": "string"
+          }
+        }
+      },
+      "PriceDecisionRequest": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PriceChangeRequestBody": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceItemRequest"
+            }
+          }
+        }
+      },
+      "PriceItemRequest": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
           },
           "type": {
             "type": "string",
-            "minLength": 1
+            "enum": [
+              "REGULAR",
+              "SALE",
+              "MSRP",
+              "COST"
+            ]
           },
-          "lines": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdjustmentLineRequest"
-            },
-            "minItems": 1
+          "amount": {
+            "$ref": "#/components/schemas/PriceMoney"
           },
-          "remark": {
-            "type": "string"
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
           },
-          "supplierName": {
-            "type": "string"
-          },
-          "poRef": {
-            "type": "string"
-          },
-          "recoveryAmount": {
-            "type": "string"
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
           }
-        },
-        "required": [
-          "lines",
-          "type",
-          "warehouseId"
-        ]
+        }
       },
-      "SubmitAdjustmentResponse": {
+      "PriceChangeResultResponse": {
         "type": "object",
         "properties": {
-          "adjustmentNo": {
+          "requestId": {
             "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceItemResultItem"
+            }
+          }
+        }
+      },
+      "PriceItemResultItem": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "REGULAR",
+              "SALE",
+              "MSRP",
+              "COST"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          },
+          "changeRequestId": {
+            "type": "string"
+          }
+        }
+      },
+      "PricePreviewResponse": {
+        "type": "object",
+        "properties": {
+          "affectedOffers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "avgChangePct": {
+            "type": "string"
+          },
+          "flagged": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceItemResultItem"
+            }
           }
         }
       },
@@ -1234,76 +1474,81 @@
           }
         }
       },
-      "WarehouseItem": {
+      "PriceEffectiveItem": {
         "type": "object",
         "properties": {
-          "warehouseId": {
+          "unitPrice": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "regularPrice": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "source": {
             "type": "string"
           },
-          "code": {
+          "priceVersion": {
             "type": "string"
           },
-          "name": {
+          "strikePrice": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "strikeType": {
+            "type": "string"
+          },
+          "saleEndsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PriceLineItem": {
+        "type": "object",
+        "properties": {
+          "priceId": {
             "type": "string"
           },
           "type": {
-            "type": "string"
-          },
-          "operatorType": {
-            "type": "string"
-          },
-          "state": {
-            "type": "string"
-          },
-          "city": {
-            "type": "string"
-          },
-          "postalCode": {
-            "type": "string"
-          },
-          "timezone": {
-            "type": "string"
-          },
-          "cutoffTime": {
             "type": "string",
-            "format": "time-local"
+            "enum": [
+              "REGULAR",
+              "SALE",
+              "MSRP",
+              "COST"
+            ]
           },
-          "handlingDays": {
-            "type": "integer",
-            "format": "int32"
+          "amount": {
+            "$ref": "#/components/schemas/PriceMoney"
           },
-          "isDefault": {
-            "type": "boolean"
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "status": {
             "type": "string"
+          },
+          "msrpVerifyStatus": {
+            "type": "string"
+          },
+          "evidenceRef": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
-      "PageResultStockItem": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StockItem"
-            }
-          },
-          "total": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "page": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "size": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
-      "StockItem": {
+      "PriceOfferOverview": {
         "type": "object",
         "properties": {
           "offerId": {
@@ -1312,45 +1557,246 @@
           "productId": {
             "type": "string"
           },
-          "sellerSku": {
+          "priceVersion": {
             "type": "string"
           },
-          "title": {
-            "type": "string"
+          "effective": {
+            "$ref": "#/components/schemas/PriceEffectiveItem"
           },
-          "warehouseId": {
-            "type": "string"
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceLineItem"
+            }
           },
-          "warehouseCode": {
-            "type": "string"
+          "reference": {
+            "$ref": "#/components/schemas/PriceReferenceItem"
+          }
+        }
+      },
+      "PriceReferenceItem": {
+        "type": "object",
+        "properties": {
+          "wasPrice": {
+            "$ref": "#/components/schemas/PriceMoney"
           },
-          "available": {
-            "type": "string"
+          "wasDays": {
+            "type": "integer",
+            "format": "int32"
           },
-          "locked": {
-            "type": "string"
+          "saleDays90": {
+            "type": "integer",
+            "format": "int32"
           },
-          "committed": {
-            "type": "string"
-          },
-          "defective": {
-            "type": "string"
-          },
-          "safetyStock": {
-            "type": "string"
-          },
-          "lowStockThreshold": {
-            "type": "string"
-          },
-          "lowStock": {
+          "wasEligible": {
             "type": "boolean"
           },
-          "inStock": {
+          "msrp": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "computedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PriceDailyItem": {
+        "type": "object",
+        "properties": {
+          "bizDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "effectivePrice": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "regularPrice": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "onSale": {
             "type": "boolean"
           },
-          "stockAlertSubscribers": {
+          "onShelf": {
+            "type": "boolean"
+          },
+          "unitsSold": {
+            "type": "string"
+          }
+        }
+      },
+      "PriceMsrpEvidenceItem": {
+        "type": "object",
+        "properties": {
+          "priceId": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "evidenceRef": {
+            "type": "string"
+          },
+          "verifyStatus": {
+            "type": "string"
+          },
+          "verifiedBy": {
+            "type": "string"
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PriceStrikeEvidenceResponse": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "strikePrice": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "strikeType": {
+            "type": "string"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/PriceReferenceItem"
+          },
+          "msrp": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceMsrpEvidenceItem"
+            }
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceDailyItem"
+            }
+          }
+        }
+      },
+      "PageResultPriceLogItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceLogItem"
+            }
+          },
+          "total": {
             "type": "integer",
             "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PriceLogItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "priceType": {
+            "type": "string",
+            "enum": [
+              "REGULAR",
+              "SALE",
+              "MSRP",
+              "COST"
+            ]
+          },
+          "oldAmount": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "newAmount": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "FORM",
+              "AGENT",
+              "BATCH",
+              "SCHEDULE"
+            ]
+          },
+          "requestRef": {
+            "type": "string"
+          },
+          "operatorId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "priceVersion": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PriceGuardrailItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "OFFER",
+              "CATEGORY",
+              "GLOBAL"
+            ]
+          },
+          "scopeId": {
+            "type": "string"
+          },
+          "minPrice": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "maxPrice": {
+            "$ref": "#/components/schemas/PriceMoney"
+          },
+          "maxDropPct": {
+            "type": "number"
+          },
+          "maxRisePct": {
+            "type": "number"
+          },
+          "minMarginPct": {
+            "type": "number"
+          },
+          "requireApproval": {
+            "type": "boolean"
+          },
+          "updatedBy": {
+            "type": "string"
           },
           "updatedAt": {
             "type": "string",
@@ -1358,13 +1804,13 @@
           }
         }
       },
-      "PageResultStockLogItem": {
+      "PageResultPriceApprovalItem": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StockLogItem"
+              "$ref": "#/components/schemas/PriceApprovalItem"
             }
           },
           "total": {
@@ -1381,149 +1827,71 @@
           }
         }
       },
-      "StockLogItem": {
+      "PriceApprovalItem": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string"
           },
+          "requestId": {
+            "type": "string"
+          },
           "offerId": {
             "type": "string"
           },
-          "warehouseId": {
+          "productId": {
             "type": "string"
           },
-          "bizType": {
-            "type": "string"
+          "priceType": {
+            "type": "string",
+            "enum": [
+              "REGULAR",
+              "SALE",
+              "MSRP",
+              "COST"
+            ]
           },
-          "bizNo": {
-            "type": "string"
+          "currentAmount": {
+            "$ref": "#/components/schemas/PriceMoney"
           },
-          "itemId": {
-            "type": "string"
+          "newAmount": {
+            "$ref": "#/components/schemas/PriceMoney"
           },
-          "deltaAvailable": {
-            "type": "string"
-          },
-          "deltaLocked": {
-            "type": "string"
-          },
-          "deltaCommitted": {
-            "type": "string"
-          },
-          "deltaDefective": {
-            "type": "string"
-          },
-          "afterAvailable": {
-            "type": "string"
-          },
-          "afterLocked": {
-            "type": "string"
-          },
-          "afterCommitted": {
-            "type": "string"
-          },
-          "afterDefective": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "operator": {
-            "type": "string"
-          },
-          "createdAt": {
+          "startAt": {
             "type": "string",
             "format": "date-time"
-          }
-        }
-      },
-      "AdjustmentItem": {
-        "type": "object",
-        "properties": {
-          "offerId": {
-            "type": "string"
           },
-          "quantity": {
-            "type": "string"
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
           },
-          "unitCost": {
-            "type": "string"
+          "source": {
+            "type": "string",
+            "enum": [
+              "FORM",
+              "AGENT",
+              "BATCH",
+              "SCHEDULE"
+            ]
           },
-          "beforeAvailable": {
-            "type": "string"
-          },
-          "afterAvailable": {
-            "type": "string"
-          }
-        }
-      },
-      "AdjustmentRecord": {
-        "type": "object",
-        "properties": {
-          "adjustmentNo": {
-            "type": "string"
-          },
-          "warehouseId": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
+          "hits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "status": {
-            "type": "string"
-          },
-          "remark": {
-            "type": "string"
-          },
-          "supplierName": {
-            "type": "string"
-          },
-          "poRef": {
-            "type": "string"
-          },
-          "recoveryAmount": {
             "type": "string"
           },
           "operatorId": {
             "type": "string"
           },
+          "reason": {
+            "type": "string"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
-          },
-          "confirmedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdjustmentItem"
-            }
-          }
-        }
-      },
-      "PageResultAdjustmentRecord": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdjustmentRecord"
-            }
-          },
-          "total": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "page": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "size": {
-            "type": "integer",
-            "format": "int32"
           }
         }
       }

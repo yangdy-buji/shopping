@@ -1,0 +1,298 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@yuanyuan/api-client";
+import { Alert, App, Button, Descriptions, Form, Input, Modal, Popconfirm, Space, Table, Tag } from "antd";
+import { useState } from "react";
+import {
+  HIT_LABEL,
+  PRICE_TYPE_LABEL,
+  STRIKE_LABEL,
+  money,
+  priceApi,
+  time,
+  toIso,
+  type PriceChangeResult,
+  type PriceLineItem,
+  type PriceLogItem,
+  type PriceType,
+} from "./priceApi";
+
+const STATUS_LABEL: Record<string, string> = { SCHEDULED: "已排期", ACTIVE: "生效中", EXPIRED: "已结束" };
+const MSRP_LABEL: Record<string, string> = { PENDING: "待核验", VERIFIED: "已核验", REJECTED: "已驳回" };
+
+function errorText(e: unknown, fallback: string) {
+  return e instanceof ApiError ? e.message : fallback;
+}
+
+/** 按 offer 查看当前价、有效价、划线价与价格行；改价、限时价、MSRP 提交与核验、改价日志、划线价证据。 */
+export function OfferPricePanel() {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const [offerId, setOfferId] = useState<string>();
+  const [pending, setPending] = useState<PriceChangeResult>();
+  const [logPage, setLogPage] = useState(1);
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [rejecting, setRejecting] = useState<PriceLineItem>();
+
+  const overview = useQuery({ queryKey: ["price-offer", offerId], queryFn: () => priceApi.offer(offerId!), enabled: !!offerId });
+  const logs = useQuery({ queryKey: ["price-logs", offerId, logPage], queryFn: () => priceApi.logs(offerId!, logPage), enabled: !!offerId });
+  const evidence = useQuery({ queryKey: ["price-evidence", offerId], queryFn: () => priceApi.strikeEvidence(offerId!), enabled: !!offerId && evidenceOpen });
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["price-offer", offerId] });
+    qc.invalidateQueries({ queryKey: ["price-logs", offerId] });
+  };
+
+  /** 改价结果：立即生效 / 须二次确认 / 待审批 / 被拦截。 */
+  const handleResult = (r: PriceChangeResult) => {
+    const item = r.items?.[0];
+    switch (item?.status) {
+      case "APPLIED":
+        message.success("已生效");
+        setPending(undefined);
+        break;
+      case "NEED_CONFIRM":
+        setPending(r);
+        break;
+      case "PENDING_APPROVAL":
+        message.info("触发价格护栏，已提交审批");
+        setPending(undefined);
+        break;
+      default:
+        message.error(`价格超出允许范围：${(item?.hits ?? []).map((h) => HIT_LABEL[h] ?? h).join("、")}`);
+    }
+    refresh();
+  };
+
+  const change = async (type: PriceType, amount: string, startAt?: string, endAt?: string, reason?: string) => {
+    try {
+      handleResult(await priceApi.change(offerId!, type, amount, startAt, endAt, reason));
+    } catch (e) {
+      message.error(errorText(e, "保存失败"));
+    }
+  };
+
+  const run = async (work: () => Promise<unknown>, ok: string) => {
+    try {
+      await work();
+      message.success(ok);
+      refresh();
+    } catch (e) {
+      message.error(errorText(e, "操作失败"));
+    }
+  };
+
+  const o = overview.data;
+  const eff = o?.effective;
+
+  return (
+    <Space orientation="vertical" size="large" style={{ width: "100%" }}>
+      <Input.Search
+        aria-label="offerId"
+        placeholder="输入 offerId 查询"
+        enterButton="查询"
+        style={{ maxWidth: 360 }}
+        onSearch={(v) => {
+          setPending(undefined);
+          setLogPage(1);
+          setEvidenceOpen(false);
+          setOfferId(v.trim() || undefined);
+        }}
+      />
+      {overview.isError && <Alert type="error" showIcon message={errorText(overview.error, "查询失败")} />}
+      {o && (
+        <>
+          <Descriptions bordered size="small" column={3} title={`offer ${o.offerId}（产品 ${o.productId}）`}>
+            <Descriptions.Item label="有效单价">{eff ? money(eff.unitPrice) : <Tag color="red">无有效价</Tag>}</Descriptions.Item>
+            <Descriptions.Item label="来源">{eff ? (eff.source === "SALE" ? "限时价" : "标准售价") : "—"}</Descriptions.Item>
+            <Descriptions.Item label="标准售价">{money(eff?.regularPrice)}</Descriptions.Item>
+            <Descriptions.Item label="划线价">{money(eff?.strikePrice)}</Descriptions.Item>
+            <Descriptions.Item label="划线类型">{STRIKE_LABEL[eff?.strikeType ?? "NONE"]}</Descriptions.Item>
+            <Descriptions.Item label="价格版本">{o.priceVersion}</Descriptions.Item>
+            <Descriptions.Item label="限时价结束">{time(eff?.saleEndsAt)}</Descriptions.Item>
+            <Descriptions.Item label="前期价（Was）">
+              {money(o.reference?.wasPrice)} {o.reference?.wasEligible ? <Tag color="green">可展示</Tag> : <Tag>不可展示</Tag>}
+            </Descriptions.Item>
+            <Descriptions.Item label="近 90 天限时价天数">{o.reference?.saleDays90 ?? 0}</Descriptions.Item>
+          </Descriptions>
+
+          {pending && (
+            <Alert
+              type="warning"
+              showIcon
+              message={`触发价格护栏：${(pending.items?.[0]?.hits ?? []).map((h) => HIT_LABEL[h] ?? h).join("、")}，确认后生效`}
+              action={
+                <Button
+                  type="primary"
+                  danger
+                  onClick={async () => {
+                    try {
+                      handleResult(await priceApi.confirm(pending.requestId!));
+                    } catch (e) {
+                      message.error(errorText(e, "确认失败"));
+                    }
+                  }}
+                >
+                  确认改价
+                </Button>
+              }
+            />
+          )}
+
+          <Space wrap align="start">
+            <Form name="regular" layout="inline" aria-label="改价" onFinish={(v: { amount: string; startAt?: string; reason?: string }) => change("REGULAR", v.amount, toIso(v.startAt), undefined, v.reason)}>
+              <Form.Item label="标准售价" name="amount" rules={[{ required: true }]}>
+                <Input prefix="$" style={{ width: 120 }} />
+              </Form.Item>
+              <Form.Item label="生效时间" name="startAt" tooltip="留空为立即生效">
+                <Input type="datetime-local" aria-label="生效时间" />
+              </Form.Item>
+              <Form.Item label="原因" name="reason">
+                <Input style={{ width: 140 }} />
+              </Form.Item>
+              <Button type="primary" htmlType="submit">改价</Button>
+            </Form>
+          </Space>
+          <Form name="sale" layout="inline" aria-label="限时价" onFinish={(v: { amount: string; startAt: string; endAt: string }) => change("SALE", v.amount, toIso(v.startAt), toIso(v.endAt))}>
+            <Form.Item label="限时价" name="amount" rules={[{ required: true }]}>
+              <Input prefix="$" style={{ width: 120 }} />
+            </Form.Item>
+            <Form.Item label="开始" name="startAt" rules={[{ required: true }]}>
+              <Input type="datetime-local" aria-label="开始" />
+            </Form.Item>
+            <Form.Item label="结束" name="endAt" rules={[{ required: true }]}>
+              <Input type="datetime-local" aria-label="结束" />
+            </Form.Item>
+            <Button htmlType="submit">排期限时价</Button>
+          </Form>
+          <Form
+            name="msrp"
+            layout="inline"
+            aria-label="MSRP"
+            onFinish={(v: { amount: string; evidenceRef: string }) => run(() => priceApi.submitMsrp(offerId!, v.amount, v.evidenceRef), "已提交，待核验")}
+          >
+            <Form.Item label="MSRP" name="amount" rules={[{ required: true }]}>
+              <Input prefix="$" style={{ width: 120 }} />
+            </Form.Item>
+            <Form.Item label="依据" name="evidenceRef" rules={[{ required: true }]} tooltip="厂商价目表、包装印刷与主流零售商在售链接">
+              <Input style={{ width: 280 }} placeholder="凭证地址或链接" />
+            </Form.Item>
+            <Button htmlType="submit">提交 MSRP</Button>
+          </Form>
+
+          <Table<PriceLineItem>
+            rowKey="priceId"
+            size="small"
+            title={() => "价格行"}
+            dataSource={o.lines}
+            pagination={false}
+            columns={[
+              { title: "类型", dataIndex: "type", render: (t: string) => PRICE_TYPE_LABEL[t] ?? t },
+              { title: "金额", dataIndex: "amount", render: money },
+              { title: "开始", dataIndex: "startAt", render: time },
+              { title: "结束", dataIndex: "endAt", render: time },
+              {
+                title: "状态",
+                render: (_, r) => (
+                  <>
+                    {STATUS_LABEL[r.status ?? ""] ?? r.status}
+                    {r.msrpVerifyStatus && <Tag style={{ marginLeft: 8 }}>{MSRP_LABEL[r.msrpVerifyStatus] ?? r.msrpVerifyStatus}</Tag>}
+                  </>
+                ),
+              },
+              { title: "依据", dataIndex: "evidenceRef" },
+              {
+                title: "操作",
+                render: (_, r) => (
+                  <Space>
+                    {r.type === "SALE" && r.status !== "EXPIRED" && (
+                      <Popconfirm title="取消该限时价？" onConfirm={() => run(() => priceApi.cancelSale(r.priceId!), "已取消")}>
+                        <Button size="small">取消</Button>
+                      </Popconfirm>
+                    )}
+                    {r.type === "MSRP" && r.msrpVerifyStatus === "PENDING" && (
+                      <>
+                        <Button size="small" type="primary" onClick={() => run(() => priceApi.verifyMsrp(r.priceId!, true), "已核验")}>
+                          核验通过
+                        </Button>
+                        <Button size="small" danger onClick={() => setRejecting(r)}>
+                          驳回
+                        </Button>
+                      </>
+                    )}
+                  </Space>
+                ),
+              },
+            ]}
+          />
+
+          <Table<PriceLogItem>
+            rowKey="id"
+            size="small"
+            title={() => (
+              <Space>
+                改价日志
+                <Button size="small" onClick={() => setEvidenceOpen(true)}>
+                  划线价证据
+                </Button>
+              </Space>
+            )}
+            loading={logs.isPending}
+            dataSource={logs.data?.items}
+            pagination={{ current: logPage, pageSize: 20, total: logs.data?.total, onChange: setLogPage }}
+            columns={[
+              { title: "版本", dataIndex: "priceVersion" },
+              { title: "类型", dataIndex: "priceType", render: (t: string) => PRICE_TYPE_LABEL[t] ?? t },
+              { title: "原价", dataIndex: "oldAmount", render: money },
+              { title: "新价", dataIndex: "newAmount", render: money },
+              { title: "生效时间", dataIndex: "effectiveAt", render: time },
+              { title: "来源", dataIndex: "source" },
+              { title: "操作人", dataIndex: "operatorId" },
+              { title: "原因", dataIndex: "reason" },
+            ]}
+          />
+        </>
+      )}
+
+      <Modal title="划线价证据（近 90 天）" open={evidenceOpen} onCancel={() => setEvidenceOpen(false)} footer={null} width={720}>
+        {evidence.data && (
+          <>
+            <p>
+              当前划线价：{money(evidence.data.strikePrice)}（{STRIKE_LABEL[evidence.data.strikeType ?? "NONE"]}）
+            </p>
+            <Table
+              rowKey="bizDate"
+              size="small"
+              dataSource={evidence.data.daily}
+              pagination={false}
+              columns={[
+                { title: "业务日", dataIndex: "bizDate" },
+                { title: "时间加权价", dataIndex: "effectivePrice", render: money },
+                { title: "标准售价", dataIndex: "regularPrice", render: money },
+                { title: "限时价", dataIndex: "onSale", render: (v: boolean) => (v ? "是" : "否") },
+                { title: "在售有货", dataIndex: "onShelf", render: (v: boolean) => (v ? "是" : "否") },
+              ]}
+            />
+          </>
+        )}
+      </Modal>
+
+      <Modal title="驳回 MSRP" open={!!rejecting} onCancel={() => setRejecting(undefined)} footer={null} destroyOnHidden>
+        <Form
+          name="msrpReject"
+          layout="vertical"
+          onFinish={async (v: { reason: string }) => {
+            await run(() => priceApi.verifyMsrp(rejecting!.priceId!, false, v.reason), "已驳回");
+            setRejecting(undefined);
+          }}
+        >
+          <Form.Item label="驳回原因" name="reason" rules={[{ required: true }]}>
+            <Input />
+          </Form.Item>
+          <Button type="primary" danger htmlType="submit">
+            驳回
+          </Button>
+        </Form>
+      </Modal>
+    </Space>
+  );
+}

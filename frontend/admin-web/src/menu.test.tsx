@@ -8,6 +8,12 @@ describe("filterMenu", () => {
     expect(menu[1].children?.map((c) => c.key)).toEqual(["orders"]);
   });
 
+  it("shows the price page under 商品 with product:price", () => {
+    const menu = filterMenu(MENU, new Set(["product:price"]));
+    expect(menu.map((m) => m.key)).toEqual(["dashboard", "product"]);
+    expect(menu[1].children?.map((c) => c.path)).toEqual(["/prices"]);
+  });
+
   it("hides parents whose children are all hidden", () => {
     const menu = filterMenu(MENU, new Set());
     expect(menu.map((m) => m.key)).toEqual(["dashboard"]);
