@@ -28,6 +28,7 @@
 - `CatalogFlowIntegrationTest` / `PriceFlowIntegrationTest`：商品（类目到上架、自动上架、审核、封禁）与价格（设价、护栏、审批、限时价、快照）各自的端到端（价格与库存用可控替身）
 - `ProductChainIntegrationTest`：切片 2 全链路，不用替身：offer → 库存建 0 库存行 → 内容审核 → 设价 → 入库 → 自动上架 → 类目护栏 → 库存列表按标题搜索；切片 5 买家详情（同一上下文、游客无 Cookie）：详情返回价格与可售、no-cache → 后台改价即时生效 → 限时价与 MSRP 划线 → 隐藏价格 → 变体参数与路由判定 → 下架缺货 → 停产 DISCONTINUED → 封禁 410
 - `InventoryFlowIntegrationTest`：库存切片端到端：OfferChanged 建 0 库存行（幂等）、管理后台调整单与安全库存（HTTP）、预占 / 扣减 / 出库 / 回补 / 补发 / 释放与幂等、防悬挂、并发预占不超卖
+- `MultiWarehouseFreightIntegrationTest`：迭代 2 切片 1 多仓与运费端到端，不用替身：邮编所属州与分区（查表 / 距离退化）→ 管理后台建仓（幂等、编码冲突、配送区域、默认仓不可停用）→ 新仓首次入库建行 → previewSourcing 整单优先、拆仓、按州排除 → sourceAndLock 多仓预占（重放、不足、12 并发不超卖）→ 改派（LOCKED、扣减后改派回原仓、目标仓不足、事件）→ 规则链发布（版本冲突、非法规则）、单笔与历史模拟、选仓日志 → 运费模板与 calculateFreight 多分组（州规则、不配送、加急、多模板、商家配送、停用回退默认）→ estimateDelivery（截单、备货、假日、多仓取最晚）
 
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。

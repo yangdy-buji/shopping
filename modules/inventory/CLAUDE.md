@@ -4,12 +4,12 @@
 
 ## 职责
 按 offer + 仓维护可售（available）、预占（locked）、已扣减未出库（committed）、残次（defective）与安全库存，保证不超卖、每次变动有流水；仓库主数据与选仓。服务类 offer 不建库存行。
-一期单仓（迭代 1）：选仓只走“只有一个候选仓”——商家的 PLATFORM 默认仓（warehouse.is_default = 1，迁移预置 seller 1 的 OAK1）；选仓规则链、服务区域、服务能力、承运商、运费分区等表已按设计建好，逻辑随迭代 2 多仓拆单启用。
+多仓（迭代 2 切片 1）：选仓走规则链（资格过滤 → 按 sourcing_rule_config 顺序的比较规则 → 平台仓优先 → 编码），无仓整单则拆仓（同卖家最多 maxPackages 个仓）；只有一个候选仓时即迭代 1 单仓行为。默认仓（warehouse.is_default = 1，迁移预置 seller 1 的 OAK1）用于 OfferChanged 建 0 库存行；其他仓在第一次入库确认时建行。设计变更 iteration-2 #40–#46。
 
 ## 包结构
-- `api`：`StockQueryApi`、`StockApi`、`StockManageApi`、`WarehouseAdminApi`、`InventoryError`（INV_）、`StockShortageException`
-- `domain`：`StockLevels`（可分配、有货、低库存、盘点判定）、`StockDelta`（各操作的数量增量）、`AdjustmentType`、`AllocationStatus`、`SingleWarehouseSourcing`（单仓选仓：先 GOODS 后 GIFT）
-- `application`：`StockLedger`（**唯一的数量变更路径**：条件更新 → 按行写 stock_log → 维护 in_stock → 发事件）、`StockOrderService`（StockApi）、`StockManageService`、`StockQueryService`、`WarehouseAdminService`、`OfferStockListener`、`TombstonePurgeJob`（worker）
+- `api`：`StockQueryApi`、`StockApi`、`StockManageApi`、`WarehouseAdminApi`、`ShippingZoneQueryApi`、`InventoryError`（INV_）、`StockShortageException`
+- `domain`：`StockLevels`（可分配、有货、低库存、盘点判定）、`StockDelta`（各操作的数量增量）、`AdjustmentType`、`AllocationStatus`、`RuleChainSourcing`（纯计算的选仓规则链：单候选、规则筛选、拆仓、赠品同仓优先、安全库存兜底）、`SourcingRuleCode`、`ServiceAreas`（配送区域判定）、`ZoneEstimator`（分区的距离退化）
+- `application`：`StockLedger`（**唯一的数量变更路径**：条件更新 → 按行写 stock_log → 维护 in_stock → 发事件）、`SourcingEngine`（选仓数据准备：仓库级资格过滤、按 (offer, 仓) 升序加锁、分区、截单、销量、规则链配置）、`StockOrderService`（StockApi）、`PreviewCache`（预演 5 分钟缓存）、`StockManageService`、`StockQueryService`、`WarehouseAdminService`（仓库维护、规则链、模拟、选仓日志）、`ShippingZoneService`（ShippingZoneQueryApi）、`OfferStockListener`、`TombstonePurgeJob`、`StockVelocityJob`（worker）
 - `infrastructure`：MyBatis-Plus 行对象与 Mapper（条件 SQL 用注解）
 - 事件在 shop-events `com.yuanyuan.events.inventory`
 
@@ -18,14 +18,15 @@
 - `StockApi`（与调用方同一事务，REQUIRED）：
   - `sourceAndLock`：幂等键 parentOrderNo（重放从 order_allocation + sourcing_log.result 还原，含 giftShortages）；有未过期 tombstone 抛 INV_ORDER_ABORTED；SERVICE 行 INV_SERVICE_NOT_STOCKED；主商品不足抛 `StockShortageException`（details.lines）；只缺赠品返回 onlyGiftShort；lowStock = 锁后可售低于阈值
   - `previewSourcing`（只读，不记日志）、`unlock`（只释放 LOCKED；整父单或从未锁定时写 tombstone 7 天）、`getLockByOrder`（NONE / LOCKED / RELEASED / CONFIRMED）
-  - `deduct`（幂等键 orderNo；全部 RELEASED 抛 INV_ALLOCATION_STATE）、`ship`（幂等键 deliveryNo + itemId，可分多次出库）、`restore`（分配仍有未出库数量 → 释放 committed；否则退货入仓 available / defective + n，目标仓无行先建；从未出库的分配拒绝 INV_ALLOCATION_STATE）、`deductForReship`（默认仓，幂等键 aftersaleNo）、`getAllocations`、`lockedByUnpaid`
-- `StockManageApi`：`listStock`（keyword 只匹配 offerId / productId 数字；offerIds 供接口层按商品搜索后传入）、`submitAdjustment`（DRAFT，幂等键 (sellerId, requestId)）、`confirmAdjustment` / `cancelAdjustment`（带 sellerId）、`listAdjustments`、`setSafetyStock`、`listLogs`
+  - `deduct`（幂等键 orderNo；全部 RELEASED / REALLOCATED 抛 INV_ALLOCATION_STATE）、`ship`（幂等键 deliveryNo + itemId，可分多次出库）、`restore`（分配仍有未出库数量 → 释放 committed；否则退货入仓 available / defective + n，目标仓无行先建；从未出库的分配拒绝 INV_ALLOCATION_STATE）、`deductForReship`（规则链选仓，幂等键 aftersaleNo）、`getAllocations`、`lockedByUnpaid`
+- `StockManageApi`（目标仓无该 offer 的行而其他仓有时，确认调整单先建 0 库存行）：`listStock`（keyword 只匹配 offerId / productId 数字；offerIds 供接口层按商品搜索后传入）、`submitAdjustment`（DRAFT，幂等键 (sellerId, requestId)）、`confirmAdjustment` / `cancelAdjustment`（带 sellerId）、`listAdjustments`、`setSafetyStock`、`listLogs`
 - `WarehouseAdminApi.listWarehouses`
-- 迭代 2 切片 0 契约（default 方法抛 UnsupportedOperationException，切片 1 覆盖；设计：04-库存与仓储“选仓（订单寻源）”“服务接口”；`docs/design-changes/iteration-2.md` #14、#16）：
-  - `StockApi.reallocate(ReallocateCommand)`：运营改派，幂等键 requestId，发 `AllocationReallocated`
-  - `WarehouseAdminApi`：`createWarehouse`（幂等键 (sellerId, code)）、`updateWarehouse`（expectedVersion）、`changeStatus`、`replaceServiceAreas`、`replaceServiceCapabilities`、`getRuleChain`（`RuleChainView` 含 maxPackages / allowSafetyStockFallback / version）、`saveRuleChain`、`simulate`、`sourcingLogs`；规则参数与日志明细用 `Map<String, Object>`（设计 JsonNode）
-  - 错误码新增 INV_WAREHOUSE_DEFAULT_REQUIRED、INV_WAREHOUSE_CODE_DUPLICATE、INV_RULE_CHAIN_INVALID
-  - 多仓：sourceAndLock / previewSourcing 走规则链（资格过滤 → 整单优先 → 就近分区 → 截单 → 覆盖天数 → 优先级 → 编号），无仓整单则拆仓（同卖家最多 maxPackages 个仓）；previewSourcing 入参只有 shipToZip，配送区域按州判断时由 zip 推导州（变更 #14）
+- 迭代 2 切片 1（设计：04-库存与仓储“选仓（订单寻源）”“服务接口”；变更 #14、#16、#40–#46）：
+  - `sourceAndLock` / `previewSourcing` / `deductForReship` 走规则链；previewSourcing 结果进程内缓存 5 分钟（键：卖家 + zip3 + 全部行），州由 zip3_region 推导；sourcing_log 记候选、排除原因、规则轨迹、结果、split、fallback_used（重放还原 split / lowStock / giftShortages）
+  - `StockApi.reallocate`：幂等键 requestId（REALLOCATE_IN 流水），LOCKED 新仓预占 / DEDUCTED 新仓直接扣减，部分改派记原分配 released_quantity，发 `AllocationReallocated`
+  - `WarehouseAdminApi`：`createWarehouse`（幂等键 (sellerId, code)，同编码不同内容 INV_WAREHOUSE_CODE_DUPLICATE；每个运营方第一个仓自动为默认）、`updateWarehouse`（expectedVersion；默认仓不能取消默认）、`changeStatus`（默认仓不可停用）、`replaceServiceAreas`、`replaceServiceCapabilities`、`listServiceCapabilities`、`getRuleChain`、`saveRuleChain`（与设置共用 sourcing_setting.version）、`simulate`（单笔或历史批量）、`sourcingLogs`
+  - `ShippingZoneQueryApi`：`zone(originZip, destZip)`（shipping_zone 优先，查不到按州中心点距离退化）、`stateOfZip`；履约调用
+  - 契约测试 `ContractCoverageTest`：实现类覆盖全部 default 方法
 - 事件：`StockChanged`（offer 级“有货 ⇄ 无货”切换时，含安全库存变化）、`StockLow`（可售从不低于阈值变为低于阈值时；阈值 = 行上 low_stock_threshold，否则 sourcing_setting 默认 10）、`AllocationReallocated`（迭代 2，改派）
 - 订阅：`OfferChanged` 的 GOODS 且 productId 非空的 CREATED、或 PRODUCT_BOUND → 默认仓建 0 库存行 + INIT 流水（`ConsumedEventGuard` 消费者 `inventory.initStock`，按 offer_id + warehouse_id 幂等；无默认仓记告警跳过）
 
@@ -40,7 +41,7 @@
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`）：config（只读）。不调用商品（sellerSku、标题由 web-admin 补充）。监听 OfferChanged 只依赖 shop-events。
 
 ## 归属的表
-warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capability、warehouse_return_rule、shipping_zone、stock、stock_log、stock_adjustment、stock_adjustment_item、offer_cost、order_allocation、stock_lock_tombstone、sourcing_rule_config、sourcing_setting、sourcing_log、stock_velocity（`db/table-owners.yml`）。
+warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capability、warehouse_return_rule、shipping_zone、stock、stock_log、stock_adjustment、stock_adjustment_item、offer_cost、order_allocation、stock_lock_tombstone、sourcing_rule_config、sourcing_setting、sourcing_log、stock_velocity、zip3_region（`db/table-owners.yml`）。
 
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
