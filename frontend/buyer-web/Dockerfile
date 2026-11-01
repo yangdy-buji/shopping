@@ -9,6 +9,9 @@ RUN npm ci --workspace buyer-web --include-workspace-root
 COPY api-client/ api-client/
 COPY buyer-web/ buyer-web/
 ENV NEXT_TELEMETRY_DISABLED=1
+# Stripe 可发布密钥（pk_test_… / pk_live_…，不是秘密）在构建期写入前端包；为空时结算页显示“支付未配置”（docs/runbook/stripe-test-mode.md）
+ARG NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=
+ENV NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=$NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
 RUN npm run build -w buyer-web
 
 FROM node:24-alpine

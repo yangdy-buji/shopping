@@ -46,6 +46,7 @@ x-backend: &backend
     # 与 STRIPE_API_KEY / STRIPE_WEBHOOK_SECRET（存在仓库外的 secrets 文件）
     STRIPE_BASE_URL: ${STRIPE_BASE_URL:-http://stripe-mock:12111}
     STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_123}
+    # webhook 签名密钥：stripe-mock 阶段由部署脚本首次生成（演示脚本用它自签 webhook）；真实测试环境用 stripe listen / Dashboard 给出的 whsec_…
     STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
@@ -61,6 +62,8 @@ x-backend: &backend
     redis:
       condition: service_healthy
     minio:
+      condition: service_started
+    stripe-mock:
       condition: service_started
   restart: unless-stopped
   profiles: [app]
@@ -148,10 +151,14 @@ services:
       - "127.0.0.1:${MINIO_CONSOLE_PORT:-9101}:9001"
     volumes: [minio-data:/home/minio]
 
-  # Stripe 官方模拟服务（无状态，返回固定样例）：开发期支付适配器对接它（设计变更 iteration-2 决定 #1）
+  # Stripe 官方模拟服务（无状态，返回固定样例）：开发期支付适配器与 Stripe Tax 对接它（设计变更 iteration-2 决定 #1）。
+  # 与其他依赖一样不挂 profile：`docker compose up -d` 只起依赖时也启动（本机 ./mvnw 启动后端时 STRIPE_BASE_URL=http://localhost:12111）；
+  # 切换真实 Stripe 测试环境见 docs/runbook/stripe-test-mode.md
   stripe-mock:
+    restart: unless-stopped
     image: stripe/stripe-mock:v0.206.0
-    profiles: [app]
+    ports: ["127.0.0.1:${STRIPE_MOCK_HOST_PORT:-12111}:12111"]
+    mem_limit: ${STRIPE_MOCK_MEM_LIMIT:-128m}
 
   # 部署前的一次性迁移任务（工程与交付规范 §5）
   migrate:
@@ -198,6 +205,9 @@ services:
     build:
       context: frontend
       dockerfile: buyer-web/Dockerfile
+      args:
+        # 真实 Stripe 测试环境的可发布密钥（pk_test_…）；stripe-mock 阶段为空 → 结算页“支付未配置”
+        NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
     environment:
       API_INTERNAL_URL: http://web:8080
       # canonical 与结构化数据的站点地址（ISR 再生成与动态页在运行时读取）
