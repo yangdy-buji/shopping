@@ -12,7 +12,11 @@ import java.util.Set;
  * 核销（OrderPaid）与释放（OrderClosed）由事件监听驱动，markUsed / release 供补偿与人工修复。本模块不调用库存：赠品是否有货由交易传入 unavailableGiftOfferIds。
  *
  * <p>迭代 2：由空实现提供（quote 不命中任何活动、券候选为空；优惠码只做 SPI 桩：返回 valid = false 与提示；lock 只登记占用以支持幂等与释放）。
- * 满减、优惠券、包邮、优惠码真实规则随迭代 3；售后用的 checkGiftReturn / onRefund 与买家券、运营接口随迭代 3 加入。
+ * 满减、优惠券、包邮、优惠码真实规则随迭代 3（切片 2）；迭代 3 契约追加售后用的 checkGiftReturn 与退款补偿入口 onRefund（default 方法）；
+ * 买家券、运营与搜索查询在 BuyerCouponApi / PromotionAdminApi / PromotionQueryApi。
+ *
+ * <p>行级优惠分摊（LineAllocation，含出资方与券用途）由交易写入 order_amount_detail；部分退款时售后按交易 getRefundable 的组件余额用
+ * shop-pricing-core RefundCalculator.split 拆回各项优惠，营销不另提供分摊查询（变更 iteration-3 #28）。
  */
 public interface PromotionCalcApi {
 
@@ -185,4 +189,44 @@ public interface PromotionCalcApi {
 
     /** @param reasonCode 如 PROMO_CLAIM_LIMIT_BY_PAYMENT */
     record IdentityCheckResult(boolean allowed, String reasonCode, List<Long> refIds) {}
+
+    // ---------------- 迭代 3 追加 ----------------
+
+    /**
+     * 售后试算退赠（无副作用）：退掉这些行后哪些赠品须退回、不退回扣多少；按锁定时留存的赠品行（gift_lines）与剩余参与金额 / 件数重算应得份数，
+     * 不受活动后来改规则影响。returning 含本父单此前已退与本次要退的行；返回空列表表示无需退赠品。
+     */
+    default GiftReturnRequirement checkGiftReturn(GiftReturnQuery query) {
+        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
+    }
+
+    /**
+     * 退款补偿入口（正常由 AftersaleRefunded 事件驱动）：wholeOrderFullyRefunded 且券在有效期内、模板允许返还时券回到可用（发 CouponReturned）；
+     * 部分退款不返还、不扣回满减与包邮；预算不返还（统计用“已用 − 已退分摊”）。幂等键 aftersaleNo。
+     */
+    default void onRefund(RefundNotice notice) {
+        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
+    }
+
+    /** @param lineKey 下单时的计价行键（= 订单行 lineRef） */
+    record ReturningLine(String lineKey, Quantity quantity) {}
+
+    record GiftReturnQuery(String parentOrderNo, List<ReturningLine> returning) {}
+
+    /** @param deductIfNotReturned = 下单时留存的原价 × 数量 */
+    record GiftReturnItem(
+            String giftLineKey, Long promotionId, Long offerId, Quantity qtyToReturn, Money deductIfNotReturned) {}
+
+    /** items 为空 = 无需退赠品。 */
+    record GiftReturnRequirement(List<GiftReturnItem> items) {}
+
+    /**
+     * @param wholeOrderFullyRefunded 本父单所有 GOODS 行都已退完（以交易退款账本为准，运费是否退不影响）
+     * @param refundedAllocations 本次退款拆分中的 ORDER_PROMO / COUPON / GIFT_PROMO 部分（正数）
+     */
+    record RefundNotice(
+            String parentOrderNo,
+            String aftersaleNo,
+            boolean wholeOrderFullyRefunded,
+            List<LineAllocation> refundedAllocations) {}
 }

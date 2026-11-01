@@ -1,0 +1,28 @@
+package com.yuanyuan.events.trade;
+
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * 付款后改收货地址成功（父单维度）。不带地址明细：根约定事件不得含明文个人信息，只带州与邮编前 3 位（§5 二期映射口径，变更 #22）；发货单已由 updateReceiver 同步更新。
+ * 订阅：notification（确认邮件，收件信息由通知按 userId 自取）、report（税务记录）。bizNo = parentOrderNo。
+ *
+ * @param operatorType BUYER / OPS
+ */
+public record OrderAddressChanged(
+        String eventId,
+        String bizNo,
+        Instant occurredAt,
+        String changeNo,
+        long userId,
+        List<String> orderNos,
+        int addressVersion,
+        String newState,
+        String newZip3,
+        boolean crossState,
+        List<OrderFeeDiffBrief> diffs,
+        Money refundAmount,
+        String operatorType)
+        implements DomainEvent {}

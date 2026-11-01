@@ -22,5 +22,38 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <!-- 迭代 3 契约：api 复用 AmountComponent、ItemType；按调用矩阵可同步调用的模块（user 为 refundRisk，变更 iteration-3 #18） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-pricing-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>trade</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>fulfillment</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>promotion</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>inventory</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>payment</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>cs</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>user</artifactId>
+    </dependency>
   </dependencies>
 </project>

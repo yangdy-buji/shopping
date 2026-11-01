@@ -1,0 +1,27 @@
+package com.yuanyuan.events.fulfillment;
+
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
+import java.time.Instant;
+
+/**
+ * 面单费用确定（购买面单、承运商补收或作废退费）：结算记应付物流供应商，自营记 SELF_LOGISTICS_COST；平台不承担运费。幂等键 packageNo + chargeType。bizNo = packageNo。
+ *
+ * @param orderNo 正向面单；退货面单为空
+ * @param aftersaleNo 退货面单；正向为空
+ * @param chargeType PURCHASE / ADJUSTMENT / VOID_REFUND
+ * @param amount PURCHASE 为面单费，ADJUSTMENT 为补收（可负），VOID_REFUND 为退回的面单费（正数）
+ */
+public record ShippingLabelCharged(
+        String eventId,
+        String bizNo,
+        Instant occurredAt,
+        String packageNo,
+        String orderNo,
+        String aftersaleNo,
+        long sellerId,
+        String provider,
+        String chargeType,
+        Money amount,
+        Money costAdjustment)
+        implements DomainEvent {}

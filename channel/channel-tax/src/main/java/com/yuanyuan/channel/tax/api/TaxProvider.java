@@ -13,7 +13,7 @@ import java.util.Map;
  *
  * <p>与设计的差异（变更 #12、#13）：设计把 SPI 放在交易 infrastructure，按调用矩阵与 ArchUnit 放在本模块；Stripe Tax 一次计算只有一个发货地，
  * 多仓拆单时按分组（子单）各算一次，commit / reverse 按子单进行；州规定费用（REGULATORY_FEE）随税一并返回。
- * 改地址的 adjust 随迭代 3 加入。
+ * 改地址的 adjust 迭代 3 追加（default 方法，实现随切片 4，变更 iteration-3 #23）。
  */
 public interface TaxProvider {
 
@@ -31,6 +31,14 @@ public interface TaxProvider {
      * 子单尚未提交（提交待重试或降级待补算）抛 CHANNEL_TAX_UNAVAILABLE 由调用方重试；行与已提交交易不符抛 CHANNEL_TAX_REVERSE_INVALID。
      */
     void reverse(String orderNo, String refundNo, List<TaxReverseLine> lines);
+
+    /**
+     * 付款后改地址：按新地址重算（newRequest.mode = SUBMIT）并调整该子单已提交的税务交易；幂等键 changeNo。返回新的税额（交易据此算差额退款）。
+     * 子单尚未提交时只重算不调整（由 commit 提交新计算）。
+     */
+    default TaxQuote adjust(String orderNo, String changeNo, TaxRequest newRequest) {
+        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
+    }
 
     /**
      * @param mode CONFIRM / SUBMIT（SUBMIT 时引擎保存计算供 commit；CONFIRM 可走缓存）

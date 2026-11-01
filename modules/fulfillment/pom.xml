@@ -22,6 +22,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <!-- 迭代 3：物流渠道（ChannelLogisticsApi、AddressVerifier） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>channel-logistics</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>inventory</artifactId>

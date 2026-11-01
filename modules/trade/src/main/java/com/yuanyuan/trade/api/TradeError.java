@@ -55,7 +55,25 @@ public enum TradeError implements ErrorCode {
     /** 待付款订单达到配额（账号、地址、设备任一维度，默认 3 笔；专题“防恶意占库存与限购”§2）。切片 4 追加。 */
     TRADE_UNPAID_QUOTA_EXCEEDED(
             ErrorCategory.BUSINESS_RULE,
-            "You have too many unpaid orders. Please pay for or cancel an existing order first.");
+            "You have too many unpaid orders. Please pay for or cancel an existing order first."),
+    // ---- 迭代 3 追加（变更 iteration-3 #32）；改地址不可改（已出库）沿用 TRADE_ADDRESS_LOCKED ----
+    /** 每个父单最多改 2 次地址。 */
+    TRADE_ADDRESS_CHANGE_LIMIT(
+            ErrorCategory.BUSINESS_RULE, "The shipping address can only be changed twice per order."),
+    /** 改地址使任一子单应付增加（一期不补款）；details 带增加金额。 */
+    TRADE_ADDRESS_FEE_INCREASED(
+            ErrorCategory.BUSINESS_RULE,
+            "This change would increase your order total. You can cancel for free and place a new order."),
+    /** 新地址不可达（配送限制、PO Box、APO/FPO、送装服务不覆盖）。 */
+    TRADE_ADDRESS_UNDELIVERABLE(ErrorCategory.BUSINESS_RULE, "We can't ship this order to the new address."),
+    /** expectedVersion 与当前地址版本不一致。 */
+    TRADE_ADDRESS_VERSION_CONFLICT(ErrorCategory.CONFLICT, "The shipping address has changed. Please refresh."),
+    /** 付款后取消：已有包裹出库（转为退货流程），或已有进行中的取消 / 售后。 */
+    TRADE_CANCEL_NOT_ALLOWED(
+            ErrorCategory.BUSINESS_RULE,
+            "This order can no longer be canceled. You can request a return after delivery."),
+    /** 支付拒付中：暂停改地址与取消。 */
+    TRADE_DISPUTE_HOLD(ErrorCategory.CONFLICT, "This order is under a payment dispute.");
 
     private final ErrorCategory category;
     private final String message;

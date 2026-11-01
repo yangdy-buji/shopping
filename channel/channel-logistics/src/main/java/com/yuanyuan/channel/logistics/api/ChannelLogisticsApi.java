@@ -1,0 +1,125 @@
+package com.yuanyuan.channel.logistics.api;
+
+import com.yuanyuan.common.Money;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * 物流渠道出站接口（专题“系统交互”§2 ChannelLogisticsApi）：只被 fulfillment 调用（ArchUnit：channel-logistics 只被 fulfillment、user 与 web-hook 依赖）。
+ * 渠道内部按 provider 与能力路由到 {@link LogisticsProvider} 实现（一期 easypost；开发期为本地模拟服务，用户决定 #1）。
+ * 写请求透传幂等键（package.idempotency_key），每次外部调用写 logistics_outbound_call_log（只存请求摘要，不存完整个人信息）。
+ *
+ * <p>地址校验不在本接口：沿用迭代 1 的 {@link AddressVerifier}（用户与履约共用，变更 iteration-3 #12）。
+ */
+public interface ChannelLogisticsApi {
+
+    /** 按包裹尺寸重量询价；draft.options 带签名、保价、危险品、PO Box；无可用服务返回空列表。 */
+    List<RateQuote> quote(String provider, ShipmentDraft draft);
+
+    /**
+     * 购买面单（正向或退货）：返回运单号、面单地址、实际费用；购买后渠道自动订阅轨迹。
+     *
+     * @throws com.yuanyuan.common.BizException CHANNEL_LOGISTICS_UNAVAILABLE（超时 / 熔断）、CHANNEL_LOGISTICS_LABEL_REJECTED（地址、余额、承运商拒收，details 带原因）
+     */
+    CreateShipmentResult createShipment(String provider, CreateShipmentCommand cmd);
+
+    /** 作废面单并申请退费；结果可能异步（SUBMITTED），最终结果经 ChannelVoidResultEvent 回传。 */
+    VoidResult voidShipment(String provider, String providerShipmentId);
+
+    /** 订阅非本平台购买的运单（买家自寄退货、商家配送）；幂等。 */
+    void subscribeTracking(String provider, String carrierCode, String trackingNo);
+
+    /** 兜底轮询（每 6 小时对超过 24 小时无更新的包裹）：只返回标准化轨迹，不发布事件。 */
+    List<TrackingEvent> queryTracking(String provider, String carrierCode, String trackingNo);
+
+    /** 每日交接单（USPS ScanForm / UPS 揽收预约）。 */
+    HandoverResult createHandover(String provider, List<String> providerShipmentIds);
+
+    /**
+     * 地址（含明文个人信息：只用于渠道请求，不得写日志、事件；toString 已掩码）。
+     *
+     * @param residential 住宅地址（UPS 住宅附加费、USPS 轻件优先），未知为空
+     */
+    record PostalAddress(
+            String name,
+            String company,
+            String street1,
+            String street2,
+            String city,
+            String state,
+            String zip,
+            String country,
+            String phone,
+            String email,
+            Boolean residential) {
+        @Override
+        public String toString() {
+            return "PostalAddress[name=***, street1=***, city=***, state=" + state + ", zip3="
+                    + (zip == null || zip.length() < 3 ? "***" : zip.substring(0, 3)) + ", country=" + country + "]";
+        }
+    }
+
+    /** 重量盎司、尺寸英寸。 */
+    record Parcel(
+            BigDecimal weightOz, BigDecimal lengthIn, BigDecimal widthIn, BigDecimal heightIn, String packagingCode) {}
+
+    /**
+     * @param signature 订单行价值 ≥ $500
+     * @param insuranceAmount 包裹价值 > $100 时为申报价值，否则为空
+     * @param hazmatClass 如 LITHIUM_ION_CONTAINED，无为空
+     * @param labelRemark 面单备注（配送备注，按承运商限长截断）
+     */
+    record ShipmentOptions(
+            boolean signature, Money insuranceAmount, String hazmatClass, boolean poBox, String labelRemark) {}
+
+    /** @param candidateServices 如 USPS:GroundAdvantage、UPS:Ground；为空表示不限 */
+    record ShipmentDraft(
+            PostalAddress from,
+            PostalAddress to,
+            Parcel parcel,
+            ShipmentDirection direction,
+            List<String> candidateServices,
+            ShipmentOptions options) {}
+
+    record RateQuote(String rateId, String carrierCode, String serviceLevel, Money rate, Integer estDays) {}
+
+    /**
+     * @param labelFormat PDF / ZPL（4×6）
+     * @param reference 发货单号或售后单号
+     */
+    record CreateShipmentCommand(
+            String idempotencyKey, ShipmentDraft draft, String rateId, String labelFormat, String reference) {}
+
+    /** @param qrCodeUrl 退货面单的免打印二维码（承运商支持时） */
+    record CreateShipmentResult(
+            String providerShipmentId,
+            String carrierCode,
+            String serviceLevel,
+            String trackingNo,
+            String labelUrl,
+            String labelFormat,
+            String qrCodeUrl,
+            Money postage) {}
+
+    record VoidResult(VoidStatus status, String message) {}
+
+    /**
+     * 标准化轨迹。location 只到城市与州；zip 为轨迹点邮编（退货签收地校验、INR 签收邮编核对）。
+     *
+     * @param signatureObtained / deliveryPhotoAvailable 仅签收事件，渠道回传的布尔事实（不含签收人姓名）
+     */
+    record TrackingEvent(
+            String carrierCode,
+            String trackingNo,
+            Instant eventTime,
+            StandardTrackStatus stdStatus,
+            String rawCode,
+            String description,
+            String location,
+            String zip,
+            boolean signatureObtained,
+            boolean deliveryPhotoAvailable) {}
+
+    record HandoverResult(String providerHandoverId, String documentUrl) {}
+}

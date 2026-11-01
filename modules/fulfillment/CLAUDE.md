@@ -20,10 +20,19 @@
   - `estimateDelivery`：按库存返回的仓（截单、备货天数、时区）与“服务级别 × 运费分区”时效（分区经 `ShippingZoneQueryApi.zone`）算日期，多仓各取最晚
 - `SellerFulfillmentApi`（调用方：web-admin；listing 只读）：`saveFreightTemplate`（新建或按 version 修改，规则整体替换；每个服务级别恰一条 ALL 规则；每个卖家 + 配送方第一个模板自动默认，默认模板不能取消默认）、`listFreightTemplates`（含停用）、`disableFreightTemplate`（幂等；默认模板不可停用）；`FreightTemplateDto` 追加 deliveryBy（PLATFORM / SELLER）
 - `FulfillmentError`（FUL_）
-- 后续：fulfill / updateReceiver / 售后协作（迭代 3，订阅 OrderPaid 建履约单）、发货中心与商家配送（迭代 3）、ServiceAppointmentApi（服务类商品）
+- 后续：虚拟商品方法与 ServiceAppointmentApi（服务类商品）
+
+迭代 3 切片 0 契约追加（实现随切片 1；default 方法不改迭代 2 签名）。设计：11-履约与物流“关键流程”“发货时效承诺与延迟”“服务接口（Java）”“领域事件（Java）”；`docs/design-changes/iteration-3.md` #10–#17、#35–#36。
+- `FulfillmentApi` 追加：`verifyAddress`、`fulfill(FulfillCommand)`（交易在支付成功推进时调用建履约单，变更 #10）、`listDeliveries`、`listPackages`（含签收证明事实）、`checkAddressModifiable`、`updateReceiver`、`interceptDelivery`、`holdDelivery` / `releaseDelivery`、`createReshipDelivery`、`createReturnLabel`、`trackReturn`、`voidReturnLabel`、`recordClaim`
+- `BuyerFulfillmentApi`（web-buyer）：`getTracking`、`listDelayNotices`、`respondDelayNotice`
+- `SellerFulfillmentApi` 追加（发货中心 / 发货设置）：`listDeliveryOrders`、`batchCreateLabels`、`mergeLabelsPdf`、`voidLabel`、`confirmOutbound`（返回 OutboundResult）、`shipBySeller`、`importTracking`、`updateTrackingNo`、`listSellerCarriers`、`createHandover`、`listHandovers`、`registerNewShipBy`、`listDelayNotices`、`releaseRiskHold`、`saveShippingRules` / `listShippingRules`、`savePackagingPresets` / `listPackagingPresets`、`saveSetting` / `getSetting`
+- 枚举：`DeliveryStatus`、`PackageStatus`、`TrackStatus`、`Direction`、`LabelFailReason`、`DelayConsent`、`DelayResponse`（不引用 channel-logistics 类型）
+- `FulfillmentError` 追加 19 个码（FUL_DELIVERY_NOT_FOUND、FUL_TRACKING_NO_REUSED、FUL_AFTERSALE_HOLD、FUL_LABEL_FAILED、FUL_DELAY_RESPONSE_CLOSED 等）
+- 事件（shop-events `events.fulfillment`）：`DeliveryLabeled`、`ShippingLabelCharged`、`OrderShipped`、`PackageShipped`、`ShipmentPickedUp`、`PackageDelivered`、`OrderDelivered`、`InterceptResult`、`ReturnShipmentScanned`、`ReturnShipmentSigned`、`PackageReturnedToSender`、`ReturnToSenderReceived`、`LogisticsException`、`PackageTrackingRecovered`、`PackageLost`、`PackageRecovered`、`ShipmentCancelRequired`、`ReshipDeliveryShipped`、`ShipmentDelayed`、`DelayNoticeSent`、`DelayNoticeResponded`、`TrackingNotActivated`；共用 `LineQuantity`、`PackageLineBrief`、`InterceptLineOutcome`
+- 订阅（设计）：ChannelTrackingEvent / ChannelCostAdjustedEvent / ChannelVoidResultEvent（channel-logistics）、OrderClosed（已付关闭拦截）、AllocationReallocated；建单不再订阅 OrderPaid（交易调 fulfill）
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、inventory、channel-logistics。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、inventory（getAllocations / ship）、channel-logistics（ChannelLogisticsApi、AddressVerifier；pom 迭代 3 加入）。不能调用交易与售后（收件信息由交易 fulfill 传入，售后状态由售后同步告知）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 freight_template（含 delivery_by）、freight_template_rule、transit_time、carrier_holiday（`db/table-owners.yml`；迁移 V202611191802 预置时效、2026–2027 联邦假日与 seller 1 平台配送默认模板）。

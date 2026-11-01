@@ -1,0 +1,121 @@
+package com.yuanyuan.aftersale.api;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.Quantity;
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * 买家端售后（售后“服务接口（Java）”AftersaleBuyerApi；调用方 web-buyer，buyerId 由接口层从登录态填入）。所有写接口带 requestId 幂等（重复请求返回第一次的结果）；
+ * 订单或售后单不属于该买家时 AFTERSALE_NOT_FOUND。
+ *
+ * <p>付款后取消（冷静期一键取消 / 申请取消）不在本接口：买家经交易 BuyerOrderApi.cancel 发起，交易发 OrderCancelRequested，售后建系统单（变更 iteration-3 #24）。
+ * 一期不开放平台介入：applyIntervene 不放，买家对结果有异议时 escalate 建客服工单（变更 #25）。礼品退货码（收礼人自助）为二期。
+ */
+public interface AftersaleBuyerApi {
+
+    /**
+     * 订单行可申请的类型、原因、按件可退上限（shop-pricing-core RefundCalculator.maxRefundable，输入取交易 getRefundable）、退货方式与面单费、
+     * 须一并退回的赠品与会被联动退款的服务；只读。INR 在签收后 48 小时内或未过承诺送达上限时不开放（notAllowedReason 说明）。
+     */
+    EligibilityView checkEligibility(EligibilityQuery query);
+
+    /**
+     * 申请：政策内（窗口内、原因可退、凭证齐、不在滥用名单）自动批准并给出退货方式；政策外进 WAIT_SELLER_AUDIT；未发货仅退款直接 INTERCEPTING。
+     * 创建前同步调交易 pauseAutoComplete。须退赠品时 giftChoices 必填（AFTERSALE_GIFT_CHOICE_REQUIRED）。
+     */
+    AftersaleView apply(ApplyAftersaleCommand cmd);
+
+    /**
+     * 未收到货（INR）申报：等同 apply(type = REFUND_ONLY_SHIPPED, reasonCode = NOT_RECEIVED)，preferReship 表示买家选补发；
+     * 按签收证明、风险分与历史 INR 次数判定，低风险小额自动退款或补发，其余转客服（设计表格列有 reportNotReceived，Java 块缺，变更 #25）。
+     */
+    AftersaleView reportNotReceived(ReportNotReceivedCommand cmd);
+
+    /** 只允许在 WAIT_SELLER_AUDIT / WAIT_BUYER_RETURN / REJECTED 撤销；撤销时作废未使用的退货面单。 */
+    AftersaleView cancel(CancelAftersaleCommand cmd);
+
+    /** 待审核时修改，或被拒后修改重提。 */
+    AftersaleView modify(ModifyAftersaleCommand cmd);
+
+    /** 买家自寄时填写退货运单（运费自理）；幂等键 aftersaleNo + trackingNo。 */
+    AftersaleView submitReturnShipment(SubmitReturnShipmentCommand cmd);
+
+    /** 取已生成的退货面单（下载退货标签 / 二维码）；无面单返回 null。 */
+    ReturnLabelView getReturnLabel(long buyerId, String aftersaleNo);
+
+    /** 对处理结果有异议或长时间未处理：联系客服升级，售后调客服 openSystemCase（source = AFTERSALE_ESCALATION），返回工单号；售后单状态不变。 */
+    String escalate(EscalateCommand cmd);
+
+    PageResult<AftersaleSummaryView> list(long buyerId, AftersaleListQuery query);
+
+    AftersaleDetailView detail(long buyerId, String aftersaleNo);
+
+    record EligibilityQuery(long buyerId, String orderNo, long itemId) {}
+
+    record ReasonOption(String code, String name, Responsibility responsibility, boolean requireEvidence) {}
+
+    record GiftToReturnView(
+            long giftItemId, long offerId, String title, Quantity quantity, Money deductIfNotReturned) {}
+
+    record LinkedServiceView(long itemId, String title, String workOrderStatus, Money refundable) {}
+
+    /**
+     * @param maxQuantity 可申请的剩余件数
+     * @param maxRefundable 按剩余全部件数申请时的上限（= 行可退余额）；按件上限随数量由前端调 checkEligibility 或在 apply 时校验
+     * @param returnMethods 可选退货方式（政策内为 PREPAID_LABEL / QR_CODE，免退货为 RETURNLESS）
+     * @param estimatedLabelFee 买家责任原因时从退款扣除的面单费估算
+     * @param policyIn 按当前选择预判是否政策内
+     */
+    record EligibilityView(
+            List<AftersaleType> allowedTypes,
+            List<ReasonOption> reasons,
+            Quantity maxQuantity,
+            Money maxRefundable,
+            Instant deadline,
+            String notAllowedReason,
+            List<ReturnMethod> returnMethods,
+            Money estimatedLabelFee,
+            boolean policyIn,
+            List<GiftToReturnView> giftsToReturn,
+            List<LinkedServiceView> linkedServices) {}
+
+    record ApplyAftersaleCommand(
+            String requestId,
+            long buyerId,
+            String orderNo,
+            AftersaleType type,
+            List<ItemApply> items,
+            List<GiftChoice> giftChoices,
+            String reasonCode,
+            String description,
+            List<String> evidenceFileKeys,
+            ReturnMethod returnMethod) {}
+
+    record ReportNotReceivedCommand(
+            String requestId,
+            long buyerId,
+            String orderNo,
+            List<ItemApply> items,
+            boolean preferReship,
+            String description,
+            List<String> evidenceFileKeys) {}
+
+    record CancelAftersaleCommand(String requestId, long buyerId, String aftersaleNo) {}
+
+    record ModifyAftersaleCommand(
+            String requestId,
+            long buyerId,
+            String aftersaleNo,
+            List<ItemApply> items,
+            List<GiftChoice> giftChoices,
+            String reasonCode,
+            String description,
+            List<String> evidenceFileKeys) {}
+
+    record SubmitReturnShipmentCommand(
+            String requestId, long buyerId, String aftersaleNo, String carrierCode, String trackingNo) {}
+
+    record EscalateCommand(String requestId, long buyerId, String aftersaleNo, String reason) {}
+}

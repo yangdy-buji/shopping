@@ -34,6 +34,25 @@ public final class Permissions {
     public static final String FULFILLMENT_SETTING = "fulfillment:setting";
     /** 用户与风控：六类黑名单、频率阈值、判定记录（设计未给权限点 code，iteration-2 #73）。 */
     public static final String RISK_MANAGE = "risk:manage";
+    // ---- 迭代 3 追加（变更 iteration-3 #33；设计 permission 表注释举例 promotion:issue，其余设计未给 code） ----
+    /** 营销中心：满减 / 包邮 / 买赠活动、券模板、优惠码、数据（管理后台 #17）。 */
+    public static final String PROMOTION_MANAGE = "promotion:manage";
+    /** 批量发券、客服单张补发营销券（敏感：直接产生优惠成本）。 */
+    public static final String PROMOTION_ISSUE = "promotion:issue";
+    /** 售后到仓验收（仓库角色；售后队列的其余操作沿用 aftersale:handle）。 */
+    public static final String AFTERSALE_INSPECT = "aftersale:inspect";
+    /** 客服主管强制退款（代客发起 force = true；超过 $500 另需双人复核）。 */
+    public static final String AFTERSALE_FORCE_REFUND = "aftersale:force_refund";
+    /** 赔付单列表与发起（坐席自批额度内）。 */
+    public static final String CS_COMPENSATION = "cs:compensation";
+    /** 赔付审批（第 2、3 级；审批人不得为发起人）。 */
+    public static final String CS_COMPENSATION_APPROVE = "cs:compensation:approve";
+    /** 财务登记人工打款凭证号。 */
+    public static final String CS_COMPENSATION_PAYOUT = "cs:compensation:payout";
+    /** 投诉与举报（判定、下架、反通知）。 */
+    public static final String CS_COMPLAINT = "cs:complaint";
+    /** 改地址命中人工复核的发货单审核解除（订单详情）。 */
+    public static final String FULFILLMENT_RISK_REVIEW = "fulfillment:risk_review";
 
     public record Definition(String code, String name, boolean sensitive) {}
 
@@ -59,7 +78,16 @@ public final class Permissions {
             new Definition(OPEN_MANAGE, "发品协议 API Key", true),
             new Definition(INVENTORY_WAREHOUSE, "仓库与选仓规则", false),
             new Definition(FULFILLMENT_SETTING, "物流与发货设置", false),
-            new Definition(RISK_MANAGE, "风控名单与阈值", true));
+            new Definition(RISK_MANAGE, "风控名单与阈值", true),
+            new Definition(PROMOTION_MANAGE, "营销中心", false),
+            new Definition(PROMOTION_ISSUE, "发券", true),
+            new Definition(AFTERSALE_INSPECT, "售后验收", false),
+            new Definition(AFTERSALE_FORCE_REFUND, "强制退款", true),
+            new Definition(CS_COMPENSATION, "赔付单", false),
+            new Definition(CS_COMPENSATION_APPROVE, "赔付审批", true),
+            new Definition(CS_COMPENSATION_PAYOUT, "人工打款登记", true),
+            new Definition(CS_COMPLAINT, "投诉与举报", false),
+            new Definition(FULFILLMENT_RISK_REVIEW, "改地址风控复核", false));
 
     private Permissions() {}
 }

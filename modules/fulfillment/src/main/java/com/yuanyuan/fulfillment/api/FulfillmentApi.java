@@ -7,11 +7,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 履约内部接口（履约“服务接口（Java）”FulfillmentApi）：一期进程内调用。迭代 2 只提供交易计价与结算页需要的纯计算：
  * calculateFreight（计价 ORDER_PROMOTION / FREIGHT 步骤）与 estimateDelivery（结算页预计送达）。
- * fulfill、updateReceiver、售后协作、订阅钩子等随迭代 3 加入；上门服务 ServiceAppointmentApi（holdSlot / releaseSlot）随服务类商品（迭代 6）加入。
+ * 迭代 3 契约追加（default 方法，实现随切片 1 履约 / 切片 3 售后联调）：地址校验、建履约单 fulfill（由交易在支付成功推进时调用，变更 iteration-3 #10）、
+ * 发货单与包裹查询、改地址 checkAddressModifiable / updateReceiver、售后协作（拦截、暂停 / 恢复自动打单、补发、退货面单、买家自寄跟踪、理赔回填）。
+ * 虚拟商品 quoteRefund / freezeForRefund / revoke / unfreeze 与订阅钩子随虚拟商品与二期加入；上门服务 ServiceAppointmentApi 随服务类商品（迭代 6）加入（变更 iteration-3 #35）。
  */
 public interface FulfillmentApi {
 
@@ -57,4 +60,291 @@ public interface FulfillmentApi {
 
     /** 日期按收货地业务日；beforeCutoff 表示今天还赶得上截单。 */
     record DeliveryEstimate(LocalDate shipBy, LocalDate earliest, LocalDate latest, boolean beforeCutoff) {}
+
+    // ---------------- 迭代 3 追加 ----------------
+
+    private static UnsupportedOperationException notYet() {
+        return new UnsupportedOperationException("iteration 3 contract, not implemented yet");
+    }
+
+    /** 地址校验（交易下单、改地址预览）：经 channel-logistics 地址校验返回标准化建议与分类；渠道不可用时 deliverable = true 且 messages 提示自行核对。 */
+    default AddressCheckView verifyAddress(PostalAddressDto address) {
+        throw notYet();
+    }
+
+    /**
+     * 建履约单（实物：按库存 getAllocations(orderNo) 每仓一张发货单；auto_label_at = paidAt + 冷静期；商家配送为 PENDING_SELLER_SHIP）。
+     * 由交易在支付成功推进（PaySucceeded → WAIT_SHIP）的同一事务内调用——设计写“履约订阅 OrderPaid 再调交易 getOrderForFulfillment”，
+     * 但履约 → 交易会与交易 → 履约形成依赖环，且收件信息不能进事件（变更 #10）。幂等键 (orderNo, periodNo, fulfillmentType)，重复调用返回已建结果。
+     */
+    default FulfillmentView fulfill(FulfillCommand cmd) {
+        throw notYet();
+    }
+
+    /** 子单的发货单（含行与已发数量），供售后、客服侧栏与管理后台订单详情；无发货单返回空。 */
+    default List<DeliveryView> listDeliveries(String orderNo) {
+        throw notYet();
+    }
+
+    /** 子单的包裹（正向与退货，含最新轨迹与签收证明），供售后 INR 判定、客服侧栏与订单详情；无包裹返回空（变更 #14）。 */
+    default List<PackageView> listPackages(String orderNo) {
+        throw notYet();
+    }
+
+    /** 全部发货单为 PENDING_LABEL / LABELED（可作废重打）/ PENDING_SELLER_SHIP 时为 true。 */
+    default boolean checkAddressModifiable(String orderNo) {
+        throw notYet();
+    }
+
+    /**
+     * 交易改地址：发货单以 PENDING_LABEL / LABELED / PENDING_SELLER_SHIP 且 address_version = expectedVersion 为条件更新收件信息；
+     * LABELED 时作废面单并按新地址重新打单；商家配送通知商家；riskHold = true 时加风控暂停。任一发货单已出库返回 failReason = OUTBOUND。
+     * 回滚用同一接口（旧地址、旧版本作为新版本）。幂等键 changeNo + deliveryNo。
+     */
+    default UpdateReceiverResult updateReceiver(UpdateReceiverCommand cmd) {
+        throw notYet();
+    }
+
+    /**
+     * 按行拦截未出库商品（售后未发货仅退款、冷静期取消、欺诈预警取消、FTC 超期取消共用）：仍在仓内、未挂交接批次的行即成功，
+     * 已买面单同时提交作废；结果在调用内同步确定并立即发 InterceptResult（按行）。商家配送直接扣减发货单行。幂等键 aftersaleNo。
+     */
+    default InterceptResultView interceptDelivery(InterceptCommand cmd) {
+        throw notYet();
+    }
+
+    /** 售后对未出库行建单时暂停自动打单（delivery_order.aftersale_hold = aftersaleNo），履约不反查售后；幂等。 */
+    default void holdDelivery(String aftersaleNo, String orderNo, List<Long> itemIds) {
+        throw notYet();
+    }
+
+    /** 售后关闭 / 驳回 / 退款完成后恢复；只解除同一 aftersaleNo 的暂停；幂等。 */
+    default void releaseDelivery(String aftersaleNo, String orderNo) {
+        throw notYet();
+    }
+
+    /** 补发：建 delivery_type = RESHIP 的发货单（分配来自库存 deductForReship），出库后发 ReshipDeliveryShipped。幂等键 aftersaleNo。 */
+    default ReshipView createReshipDelivery(ReshipCommand cmd) {
+        throw notYet();
+    }
+
+    /**
+     * 退货面单（direction = RETURN，按 shipping_rule 选服务）：返回面单与二维码地址、费用；chargeBuyer = 买家责任（面单费由售后从退款扣）。
+     * 发 ShippingLabelCharged（aftersaleNo）。幂等键 aftersaleNo。
+     */
+    default ReturnLabelView createReturnLabel(CreateReturnLabelCommand cmd) {
+        throw notYet();
+    }
+
+    /** 买家自寄：按运单号订阅轨迹，首扫发 ReturnShipmentScanned、签收发 ReturnShipmentSigned；幂等键 aftersaleNo。 */
+    default void trackReturn(TrackReturnCommand cmd) {
+        throw notYet();
+    }
+
+    /** 售后关闭时同步调用：作废未使用的退货面单并申请退费（结果异步，退费发 ShippingLabelCharged VOID_REFUND）；无面单或已扫描时忽略。 */
+    default void voidReturnLabel(String aftersaleNo) {
+        throw notYet();
+    }
+
+    /** 客服回填丢件 / 破损理赔结果（claimStatus FILED / PAID / DENIED）。 */
+    default void recordClaim(ClaimCommand cmd) {
+        throw notYet();
+    }
+
+    /**
+     * 收件地址（含明文个人信息：只用于履约与本人展示，不得写日志、事件；toString 已掩码）。
+     *
+     * @param country 一期只支持 US
+     */
+    record PostalAddressDto(
+            String name,
+            String company,
+            String street1,
+            String street2,
+            String city,
+            String state,
+            String zip,
+            String country,
+            String phone) {
+        @Override
+        public String toString() {
+            return "PostalAddressDto[name=***, street1=***, city=***, state=" + state + ", zip3="
+                    + (zip == null || zip.length() < 3 ? "***" : zip.substring(0, 3)) + ", country=" + country + "]";
+        }
+    }
+
+    /** @param messages 面向买家的英文提示 */
+    record AddressCheckView(
+            boolean deliverable,
+            PostalAddressDto standardized,
+            boolean poBox,
+            boolean military,
+            Boolean residential,
+            List<String> messages) {}
+
+    /**
+     * 建履约单命令（设计 FulfillCommand 去掉 JsonNode / TagValue：一期标签未启用；追加 deliveryBy、addressVersion；行追加 title、weightLb、hazmatClass——
+     * 履约不能调用商品，打单估重与危险品过滤只能由交易从 offer 快照带入，变更 #11）。
+     *
+     * @param fulfillmentType PHYSICAL（迭代 3 只处理实物）
+     * @param deliveryBy PLATFORM / SELLER
+     * @param buyerEmail / buyerPhone 明文个人信息，只用于渠道面单与通知，不进日志
+     * @param orderExtAttrs 父单 + 子单参数快照（配送备注、礼物装箱单 plat.packing_slip），进拣货单与面单备注
+     */
+    record FulfillCommand(
+            String orderNo,
+            String parentOrderNo,
+            int periodNo,
+            long sellerId,
+            long buyerId,
+            String fulfillmentType,
+            String deliveryBy,
+            List<FulfillmentLineDto> lines,
+            String buyerEmail,
+            String buyerPhone,
+            PostalAddressDto shipTo,
+            int addressVersion,
+            Instant paidAt,
+            Instant promisedShipBy,
+            Instant promisedDeliveryLatest,
+            Map<String, String> orderExtAttrs) {
+        @Override
+        public String toString() {
+            return "FulfillCommand[orderNo=" + orderNo + ", sellerId=" + sellerId + ", deliveryBy=" + deliveryBy
+                    + ", lines=" + (lines == null ? 0 : lines.size()) + ", shipTo=" + shipTo + "]";
+        }
+    }
+
+    /**
+     * @param itemType GOODS / GIFT / SERVICE
+     * @param weightLb 产品重量（磅），缺失时进人工打单队列（MISSING_WEIGHT）
+     * @param hazmatClass 危险品等级（LIMITED_QUANTITY / LITHIUM_ION_CONTAINED …），无为空
+     */
+    record FulfillmentLineDto(
+            long itemId,
+            long offerId,
+            long productId,
+            String itemType,
+            Long parentItemId,
+            String title,
+            Quantity quantity,
+            Money payAmount,
+            BigDecimal weightLb,
+            String hazmatClass,
+            Map<String, String> extAttrs) {}
+
+    /** @param status PENDING / IN_PROGRESS / FULFILLED / FAILED */
+    record FulfillmentView(
+            String fulfillmentNo, String orderNo, int periodNo, String type, String status, List<String> deliveryNos) {}
+
+    record DeliveryItemView(long itemId, long offerId, long productId, Quantity quantity, Quantity shippedQuantity) {}
+
+    /**
+     * @param deliveryType NORMAL / RESHIP
+     * @param aftersaleHold 非空 = 被该售后单暂停自动打单
+     */
+    record DeliveryView(
+            String deliveryNo,
+            String orderNo,
+            long sellerId,
+            long warehouseId,
+            String deliveryBy,
+            String deliveryType,
+            DeliveryStatus status,
+            LabelFailReason labelFailReason,
+            String aftersaleHold,
+            boolean riskHold,
+            int addressVersion,
+            Instant promisedShipBy,
+            Instant currentShipBy,
+            DelayConsent delayConsent,
+            Instant shippedAt,
+            Instant deliveredAt,
+            List<DeliveryItemView> items) {}
+
+    record PackageItemView(long itemId, Quantity quantity) {}
+
+    /**
+     * 包裹视图。签收证明用于售后 INR 判定（核对签名、承运商投递照片、签收邮编与收货邮编一致）：deliveredZip 来自轨迹的签收地邮编，
+     * signatureObtained / deliveryPhotoAvailable 为渠道回传的布尔事实，不含签收人姓名（变更 #14）。
+     *
+     * @param bizNo 正向为发货单号，退货为售后单号
+     * @param latestEvent 最新一条轨迹描述
+     */
+    record PackageView(
+            String packageNo,
+            Direction direction,
+            String bizNo,
+            String carrierCode,
+            String serviceLevel,
+            String trackingNo,
+            PackageStatus status,
+            TrackStatus trackStatus,
+            String latestEvent,
+            Instant outboundAt,
+            Instant pickedUpAt,
+            Instant deliveredAt,
+            String deliveredZip,
+            boolean signatureRequired,
+            boolean signatureObtained,
+            boolean deliveryPhotoAvailable,
+            List<PackageItemView> items) {}
+
+    /**
+     * @param shipTo 新收件人
+     * @param riskHold 风控原因码 MANUAL_REVIEW 时为 true：改地址后发货单加风控暂停，人工审核后解除
+     */
+    record UpdateReceiverCommand(
+            String changeNo,
+            String orderNo,
+            PostalAddressDto shipTo,
+            int expectedVersion,
+            int newVersion,
+            boolean riskHold) {}
+
+    /** @param failReason OUTBOUND / VERSION_MISMATCH / UNDELIVERABLE；成功为空 */
+    record UpdateReceiverResult(boolean success, String failReason, List<String> relabeledDeliveryNos) {}
+
+    record InterceptLine(long itemId, Quantity quantity) {}
+
+    record InterceptCommand(String aftersaleNo, String orderNo, List<InterceptLine> lines) {}
+
+    /** @param reason 失败原因：OUTBOUND（已出库或已挂交接批次）/ NOT_FOUND */
+    record InterceptLineResult(long itemId, Quantity requested, Quantity intercepted, boolean success, String reason) {}
+
+    /** @param pending 3PL 等待 WMS 回执时为 true，最终结果以 InterceptResult 事件为准（一期自营仓恒为 false） */
+    record InterceptResultView(boolean pending, List<InterceptLineResult> lines, List<String> voidedPackageNos) {}
+
+    /** 来自库存 deductForReship 的分配结果。 */
+    record ReshipAllocation(long itemId, long warehouseId, Quantity quantity) {}
+
+    /** @param shipTo 为空时用原发货单收件信息 */
+    record ReshipCommand(
+            String aftersaleNo, String orderNo, List<ReshipAllocation> allocations, PostalAddressDto shipTo) {}
+
+    record ReshipView(String aftersaleNo, List<String> deliveryNos) {}
+
+    record ReturnLineDto(long itemId, Quantity quantity) {}
+
+    record CreateReturnLabelCommand(
+            String aftersaleNo,
+            String orderNo,
+            long returnWarehouseId,
+            List<ReturnLineDto> lines,
+            boolean chargeBuyer) {}
+
+    /** @param qrCodeUrl 承运商支持免打印二维码时非空 */
+    record ReturnLabelView(
+            String packageNo,
+            String carrierCode,
+            String trackingNo,
+            String labelUrl,
+            String qrCodeUrl,
+            Money fee,
+            Instant expiresAt) {}
+
+    record TrackReturnCommand(String aftersaleNo, String carrierCode, String trackingNo) {}
+
+    /** @param claimStatus FILED / PAID / DENIED */
+    record ClaimCommand(String packageNo, String claimStatus, Money claimAmount, long operatorId) {}
 }

@@ -11,7 +11,11 @@
 - `com.yuanyuan.channel.open.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+迭代 3 切片 0 契约（实现随切片 5：通用适配 + 桩，用户决定 #3；`docs/design-changes/iteration-3.md` #20、#32）。
+- `SupportToolApi`（只被 cs 调用）：`verifySidebarRequest`、`fetchTicket`、`updateTicketFields`、`deleteConversation`；`SidebarRequest` / `TicketSnapshot` 含明文邮箱，toString 掩码
+- `SupportWebhookApi`（只被 web-hook 调用）：`receive(provider, headers, body)` 验签 → open_webhook_inbox → 同事务发布 `ChannelTicketEvent`
+- `ChannelOpenError`（CHANNEL_OPEN_*）
+- 事件（shop-events `events.channel.open`）：`ChannelTicketEvent`（只带邮箱哈希与买家令牌，cs 唯一消费方）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）。只被 cs 与 web-hook 调用（ArchUnit 守护）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
