@@ -18,6 +18,11 @@ spring:
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:20}
       connection-timeout: 3000
+      # READ COMMITTED（迭代 2 设计变更 #33）：MySQL 默认 REPEATABLE READ 下，Spring Modulith 标记事件完成的
+      # UPDATE … WHERE LISTENER_ID = ? AND COMPLETION_DATE IS NULL AND SERIALIZED_EVENT = ? 会对该监听器全部未完成行
+      # 加 next-key 锁，并发发布同一监听器的事件（INSERT）被阻塞直至锁等待超时。业务并发控制一律用显式 SELECT … FOR UPDATE、
+      # 条件更新与唯一键，不依赖间隙锁
+      transaction-isolation: TRANSACTION_READ_COMMITTED
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -133,6 +138,23 @@ shop:
       address-verifier: ${ADDRESS_VERIFIER:stub}
     easypost:
       api-key: ${EASYPOST_API_KEY:}
+    stripe:
+      # 支付渠道（channel-payment）。dev / 测试指向 stripe-mock（STRIPE_BASE_URL），生产为 api.stripe.com；
+      # 密钥只来自环境变量 / Secrets Manager：为空时不影响启动，调用即报渠道不可用，webhook 一律拒绝
+      base-url: ${STRIPE_BASE_URL:https://api.stripe.com}
+      api-key: ${STRIPE_API_KEY:}
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+      connect-timeout-ms: 3000
+      read-timeout-ms: 10000
+      max-network-retries: 1
+      webhook-tolerance-seconds: 300
+    tax:
+      # Stripe Tax（REST）：密钥为空时只有备用税率估算；是否调用另受功能开关 tax.stripe 控制。超时 3 秒、重试 1 次（非功能与安全基线 §4）
+      stripe:
+        api-key: ${STRIPE_TAX_API_KEY:${STRIPE_API_KEY:}}
+        base-url: ${STRIPE_TAX_BASE_URL:${STRIPE_BASE_URL:https://api.stripe.com}}
+        timeout: PT3S
+        retries: 1
   oidc:
     google:
       client-id: ${GOOGLE_CLIENT_ID:}

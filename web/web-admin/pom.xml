@@ -43,6 +43,10 @@
       <artifactId>search</artifactId>
     </dependency>
     <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>settlement</artifactId>
+    </dependency>
+    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-validation</artifactId>
     </dependency>

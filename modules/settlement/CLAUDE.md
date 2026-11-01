@@ -20,6 +20,11 @@
 - `SettlementError`（SETTLE_）
 - 本迭代无对外事件；发货转收入（OrderShipped）、退款拆分、拒付、面单费、CompensationPaid 随迭代 3；结算单、转账、佣金为二期
 
+## 实现（迭代 2 切片 3）
+- `domain.PostingRules`（纯函数记账规则）、`Journal`（去 0 分录 + 借贷平衡校验）、`Posting`（负数金额反向记）
+- `application.LedgerService`：订阅 PayFlowRecorded / OrderPaid 写 ledger_journal（uk_source_event 幂等）与 ledger_posting；实现 LedgerQueryApi（业务日按 America/Los_Angeles）
+- 凭证口径：收款 PAY / 父单号，OrderPaid PAY / 子单号，退款 REFUND / 退款单号；赔付券不冲减合同负债（变更 #69）
+
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、payment。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 

@@ -1,0 +1,230 @@
+package com.yuanyuan.payment.application;
+
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundCommand;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundResult;
+import com.yuanyuan.channel.payment.api.ChannelPaymentError;
+import com.yuanyuan.channel.payment.api.RefundChannelStatus;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.events.payment.RefundFailed;
+import com.yuanyuan.events.payment.RefundSucceeded;
+import com.yuanyuan.payment.api.PaymentError;
+import com.yuanyuan.payment.api.RefundBizType;
+import com.yuanyuan.payment.domain.PaymentMappings;
+import com.yuanyuan.payment.infrastructure.PayOrderMapper;
+import com.yuanyuan.payment.infrastructure.PayOrderRow;
+import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
+import com.yuanyuan.payment.infrastructure.PayTransactionRow;
+import com.yuanyuan.payment.infrastructure.RefundMapper;
+import com.yuanyuan.payment.infrastructure.RefundRows.RefundAttemptRow;
+import com.yuanyuan.payment.infrastructure.RefundRows.RefundOrderRow;
+import java.util.Map;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 退款执行（支付“退款”）：退款单 (biz_type, biz_no) 唯一 → 按所属成功交易预留可退余额（实收 − 已退 − 退款中 − 拒付已扣回，拒付中暂停）
+ * → 每次渠道请求新建 refund_attempt（attempt_no 作 Idempotency-Key）→ 结果以渠道同步返回、webhook 或兜底查询为准，
+ * 成功写 REFUND 资金流水并发 RefundSucceeded，失败释放预留并发 RefundFailed。人工重试（PaymentAdminApi.retryRefund）随迭代 3。
+ */
+@Component
+class RefundEngine {
+
+    private static final Logger log = LoggerFactory.getLogger(RefundEngine.class);
+    /** 渠道永久失败（卡已注销等）：转线下退款（线下流程随迭代 3 的 PaymentAdminApi）。 */
+    private static final Set<String> PERMANENT = Set.of("expired_or_canceled_card", "lost_or_stolen_card");
+
+    private final PaySupport s;
+    private final PayOrderMapper orders;
+    private final PayTransactionMapper txns;
+    private final RefundMapper refunds;
+    private final ChannelPaymentApi channels;
+
+    RefundEngine(
+            PaySupport s,
+            PayOrderMapper orders,
+            PayTransactionMapper txns,
+            RefundMapper refunds,
+            ChannelPaymentApi channels) {
+        this.s = s;
+        this.orders = orders;
+        this.txns = txns;
+        this.refunds = refunds;
+        this.channels = channels;
+    }
+
+    record Created(RefundOrderRow refund, String attemptNo) {}
+
+    /**
+     * 在调用方事务内建退款单与首个尝试并预留可退余额；已存在（同一 (bizType, bizNo)）则返回原退款单、attemptNo 为空。
+     * 渠道请求由调用方在事务提交后发起（{@link #submit}）。
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Created create(
+            RefundBizType bizType, String bizNo, String payNo, String txnNo, Money amount, String reason) {
+        if (amount == null || !amount.isPositive()) {
+            throw new BizException(PaymentError.PAY_REFUND_EXCEEDED);
+        }
+        RefundOrderRow existing = refunds.findByBiz(bizType.name(), bizNo);
+        if (existing != null) {
+            return new Created(existing, null);
+        }
+        PayTransactionRow t = txns.findByTxnNo(txnNo);
+        if (t == null || !t.payNo.equals(payNo)) {
+            throw new BizException(PaymentError.PAY_ORDER_NOT_FOUND);
+        }
+        RefundOrderRow r = new RefundOrderRow();
+        r.id = s.ids.nextId();
+        r.refundNo = s.no("RF");
+        r.payNo = payNo;
+        r.txnNo = txnNo;
+        r.bizType = bizType.name();
+        r.bizNo = bizNo;
+        r.amount = amount.amount();
+        r.currency = amount.currency().getCurrencyCode();
+        r.provider = t.provider;
+        r.reason = reason;
+        r.createdAt = s.nowUtc();
+        if (refunds.insertIgnoreOrder(r) == 0) {
+            return new Created(refunds.findByBiz(bizType.name(), bizNo), null);
+        }
+        if (txns.reserveRefund(txnNo, amount.amount(), s.nowUtc()) == 0) {
+            PayTransactionRow cur = txns.findByTxnNo(txnNo);
+            throw new BizException(
+                    Boolean.TRUE.equals(cur.refundHold)
+                            ? PaymentError.PAY_REFUND_ON_HOLD
+                            : PaymentError.PAY_REFUND_EXCEEDED);
+        }
+        RefundAttemptRow a = new RefundAttemptRow();
+        a.id = s.ids.nextId();
+        a.attemptNo = s.no("RA");
+        a.refundNo = r.refundNo;
+        a.seq = 1;
+        a.createdAt = r.createdAt;
+        refunds.insertAttempt(a);
+        return new Created(refunds.findByRefundNo(r.refundNo), a.attemptNo);
+    }
+
+    /** 发起（或按同一 attemptNo 重发，渠道幂等）渠道退款；不在数据库事务中调用。渠道不可用时尝试保持处理中，由兜底任务重发。 */
+    void submit(String attemptNo) {
+        RefundAttemptRow a = refunds.findAttempt(attemptNo);
+        if (a == null || !"PROCESSING".equals(a.status)) {
+            return;
+        }
+        RefundOrderRow r = refunds.findByRefundNo(a.refundNo);
+        PayTransactionRow t = txns.findByTxnNo(r.txnNo);
+        ChannelRefundResult res;
+        try {
+            res = channels.refund(new ChannelRefundCommand(
+                    r.provider,
+                    attemptNo,
+                    r.refundNo,
+                    t.channelPaymentId,
+                    PaymentMappings.money(r.amount, r.currency),
+                    r.reason,
+                    Map.of("refund_no", r.refundNo, "biz_type", r.bizType)));
+        } catch (BizException e) {
+            if (ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE.code().equals(e.code())) {
+                log.warn("refund {} attempt {} channel unavailable, will retry", r.refundNo, attemptNo);
+                return;
+            }
+            apply(attemptNo, null, RefundChannelStatus.FAILED, e.code());
+            return;
+        }
+        apply(attemptNo, res.channelRefundId(), res.status(), res.channelFailCode());
+    }
+
+    /** 退款处理中超时：按渠道退款 ID 查询并推进。 */
+    void query(String attemptNo) {
+        RefundAttemptRow a = refunds.findAttempt(attemptNo);
+        if (a == null || !"PROCESSING".equals(a.status) || a.channelRefundId == null) {
+            return;
+        }
+        RefundOrderRow r = refunds.findByRefundNo(a.refundNo);
+        ChannelRefundResult res = channels.queryRefund(r.provider, a.channelRefundId);
+        apply(attemptNo, a.channelRefundId, res.status(), res.channelFailCode());
+    }
+
+    /** 推进退款尝试与退款单（同步返回、webhook、查询共用；终态条件更新保证只处理一次）。 */
+    void apply(String attemptNo, String channelRefundId, RefundChannelStatus status, String failCode) {
+        s.tx(st -> {
+            RefundAttemptRow a = refunds.findAttempt(attemptNo);
+            if (a == null) {
+                return null;
+            }
+            RefundOrderRow r = refunds.lockByRefundNo(a.refundNo);
+            if (channelRefundId != null) {
+                refunds.bindAttemptChannelRefund(attemptNo, channelRefundId, s.nowUtc());
+                refunds.bindOrderChannelRefund(r.refundNo, channelRefundId, s.nowUtc());
+            }
+            Money amount = PaymentMappings.money(r.amount, r.currency);
+            switch (status) {
+                case SUCCEEDED -> {
+                    if (refunds.finishAttempt(attemptNo, "SUCCEEDED", null, false, s.nowUtc()) == 0) {
+                        return null;
+                    }
+                    refunds.finishOrder(r.refundNo, "SUCCEEDED", null, s.nowUtc());
+                    txns.confirmRefund(r.txnNo, r.amount, s.nowUtc());
+                    orders.addRefunded(r.payNo, r.txnNo, r.amount, s.nowUtc());
+                    PayOrderRow o = orders.findByPayNo(r.payNo);
+                    String ref = channelRefundId != null ? channelRefundId : a.channelRefundId;
+                    s.recordFlow(
+                            "REFUND",
+                            -1,
+                            amount,
+                            r.provider,
+                            ref != null ? ref : r.refundNo,
+                            null,
+                            r.payNo,
+                            o.parentOrderNo,
+                            r.refundNo,
+                            "REFUND",
+                            r.refundNo);
+                    s.publisher.publishEvent(new RefundSucceeded(
+                            DomainEvent.newEventId(),
+                            r.bizNo,
+                            s.now(),
+                            r.refundNo,
+                            r.bizType,
+                            r.payNo,
+                            o.parentOrderNo,
+                            r.txnNo,
+                            amount,
+                            "ONLINE",
+                            s.now()));
+                }
+                case FAILED, CANCELED -> {
+                    boolean permanent = failCode != null && PERMANENT.contains(failCode);
+                    if (refunds.finishAttempt(attemptNo, "FAILED", failCode, permanent, s.nowUtc()) == 0) {
+                        return null;
+                    }
+                    refunds.finishOrder(r.refundNo, "FAILED", failCode, s.nowUtc());
+                    txns.releaseRefund(r.txnNo, r.amount, s.nowUtc());
+                    PayOrderRow o = orders.findByPayNo(r.payNo);
+                    log.error("refund {} failed: code={} permanent={}", r.refundNo, failCode, permanent);
+                    s.publisher.publishEvent(new RefundFailed(
+                            DomainEvent.newEventId(),
+                            r.bizNo,
+                            s.now(),
+                            r.refundNo,
+                            r.bizType,
+                            r.payNo,
+                            o.parentOrderNo,
+                            amount,
+                            failCode,
+                            permanent));
+                }
+                case PENDING -> {
+                    // 等 webhook 或兜底查询
+                }
+            }
+            return null;
+        });
+    }
+}

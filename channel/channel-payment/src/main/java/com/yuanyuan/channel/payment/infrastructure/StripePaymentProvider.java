@@ -1,0 +1,313 @@
+package com.yuanyuan.channel.payment.infrastructure;
+
+import com.stripe.StripeClient;
+import com.stripe.exception.ApiConnectionException;
+import com.stripe.exception.CardException;
+import com.stripe.exception.InvalidRequestException;
+import com.stripe.exception.SignatureVerificationException;
+import com.stripe.exception.StripeException;
+import com.stripe.model.Event;
+import com.stripe.model.PaymentIntent;
+import com.stripe.model.StripeCollection;
+import com.stripe.net.ApiResource;
+import com.stripe.net.RequestOptions;
+import com.stripe.net.Webhook;
+import com.stripe.param.EventListParams;
+import com.stripe.param.PaymentIntentConfirmParams;
+import com.stripe.param.PaymentIntentCreateParams;
+import com.stripe.param.PaymentIntentRetrieveParams;
+import com.stripe.param.RefundCreateParams;
+import com.yuanyuan.channel.payment.api.CaptureMode;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelConfirmCommand;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelCreatePaymentCommand;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelEventView;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentQueryResult;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentResult;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundCommand;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundResult;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.FrontAction;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.PaymentMethodPreview;
+import com.yuanyuan.channel.payment.api.ChannelPaymentError;
+import com.yuanyuan.channel.payment.api.ChannelStatus;
+import com.yuanyuan.channel.payment.api.FailReason;
+import com.yuanyuan.channel.payment.api.SetupFutureUsage;
+import com.yuanyuan.channel.payment.domain.PaymentProvider;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.crypto.Hashes;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Stripe 渠道（支付“Stripe 对接映射”）：唯一依赖 Stripe SDK 的地方。请求用 SDK（固定版本 34.0.0），响应读原始 JSON（{@link StripeJson}）。
+ *
+ * <ul>
+ *   <li>先收集、后创建：createPayment 只创建 PaymentIntent（不确认），confirm 用前端 Payment Element 生成的 ConfirmationToken 确认
+ *   <li>支付方式：Stripe 当前 API 用 allowed_payment_method_types，Apple Pay / Google Pay 是 card 的钱包形态，不是独立类型——
+ *       一期只传 card（设计“显式限定 card、apple_pay、google_pay”，变更 #60）
+ *   <li>幂等：创建用 txnNo、确认用 txnNo + 令牌哈希、退款用 attemptNo 作 Idempotency-Key；网络重试由 SDK 带同一键执行
+ *   <li>base URL 可配置：dev / 测试指向 stripe-mock，生产为 api.stripe.com；API Key 为空时调用即报渠道不可用（启动不失败）
+ * </ul>
+ */
+class StripePaymentProvider implements PaymentProvider {
+
+    private static final Logger log = LoggerFactory.getLogger(StripePaymentProvider.class);
+
+    private final StripeProperties props;
+    private volatile StripeClient client;
+
+    StripePaymentProvider(StripeProperties props) {
+        this.props = props;
+    }
+
+    @Override
+    public String code() {
+        return StripeJson.PROVIDER;
+    }
+
+    private StripeClient client() {
+        StripeClient c = client;
+        if (c == null) {
+            if (props.apiKey() == null || props.apiKey().isBlank()) {
+                log.error("stripe api key is not configured (shop.channel.stripe.api-key)");
+                throw new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE);
+            }
+            synchronized (this) {
+                if (client == null) {
+                    client = StripeClient.builder()
+                            .setApiKey(props.apiKey())
+                            .setApiBase(props.baseUrl())
+                            .setConnectTimeout(props.connectTimeoutMs())
+                            .setReadTimeout(props.readTimeoutMs())
+                            .setMaxNetworkRetries(props.maxNetworkRetries())
+                            .build();
+                }
+                c = client;
+            }
+        }
+        return c;
+    }
+
+    @Override
+    public ChannelPaymentResult createPayment(ChannelCreatePaymentCommand cmd) {
+        PaymentIntentCreateParams.Builder b = PaymentIntentCreateParams.builder()
+                .setAmount(StripeJson.toMinor(cmd.amount()))
+                .setCurrency(cmd.amount().currency().getCurrencyCode().toLowerCase(Locale.ROOT))
+                .addAllowedPaymentMethodType(PaymentIntentCreateParams.AllowedPaymentMethodType.CARD)
+                .setCaptureMethod(
+                        cmd.captureMode() == CaptureMode.MANUAL
+                                ? PaymentIntentCreateParams.CaptureMethod.MANUAL
+                                : PaymentIntentCreateParams.CaptureMethod.AUTOMATIC)
+                .putMetadata("pay_no", cmd.payNo())
+                .putMetadata("txn_no", cmd.txnNo());
+        if (cmd.metadata() != null) {
+            b.putAllMetadata(cmd.metadata());
+        }
+        if (cmd.transferGroup() != null) {
+            b.setTransferGroup(cmd.transferGroup());
+        }
+        if (cmd.statementDescriptor() != null) {
+            b.setStatementDescriptorSuffix(cmd.statementDescriptor());
+        }
+        if (cmd.channelCustomerId() != null) {
+            b.setCustomer(cmd.channelCustomerId());
+        }
+        if (cmd.channelPaymentMethodId() != null) {
+            b.setPaymentMethod(cmd.channelPaymentMethodId());
+        }
+        if (cmd.setupFutureUsage() != null) {
+            b.setSetupFutureUsage(
+                    cmd.setupFutureUsage() == SetupFutureUsage.OFF_SESSION
+                            ? PaymentIntentCreateParams.SetupFutureUsage.OFF_SESSION
+                            : PaymentIntentCreateParams.SetupFutureUsage.ON_SESSION);
+        }
+        PaymentIntent pi = call(() -> client().v1().paymentIntents().create(b.build(), idem(cmd.txnNo())));
+        return StripeJson.paymentResult(json(pi));
+    }
+
+    @Override
+    public PaymentMethodPreview inspect(String confirmationToken) {
+        if (confirmationToken == null || confirmationToken.isBlank()) {
+            throw new BizException(ChannelPaymentError.CHANNEL_PAYMENT_TOKEN_INVALID);
+        }
+        return StripeJson.confirmationTokenPreview(
+                json(call(() -> client().v1().confirmationTokens().retrieve(confirmationToken))));
+    }
+
+    @Override
+    public ChannelPaymentResult confirm(ChannelConfirmCommand cmd) {
+        PaymentIntentConfirmParams.Builder b =
+                PaymentIntentConfirmParams.builder().setConfirmationToken(cmd.confirmationToken());
+        if (props.returnUrl() != null && !props.returnUrl().isBlank()) {
+            b.setReturnUrl(props.returnUrl());
+        }
+        String key =
+                cmd.txnNo() + ":" + Hashes.sha256Hex(cmd.confirmationToken()).substring(0, 16);
+        try {
+            PaymentIntent pi = client().v1().paymentIntents().confirm(cmd.channelPaymentId(), b.build(), idem(key));
+            return StripeJson.paymentResult(json(pi));
+        } catch (CardException e) {
+            // 卡被拒：Stripe 以 402 返回，PaymentIntent 回到 requires_payment_method，可换卡再确认
+            String code = e.getDeclineCode() != null ? e.getDeclineCode() : e.getCode();
+            return new ChannelPaymentResult(
+                    cmd.channelPaymentId(),
+                    ChannelStatus.FAILED,
+                    new FrontAction(FrontAction.Type.NONE, null),
+                    code,
+                    StripeJson.failReason(code) == FailReason.UNKNOWN
+                            ? FailReason.CARD_DECLINED
+                            : StripeJson.failReason(code));
+        } catch (StripeException e) {
+            throw translate(e);
+        }
+    }
+
+    @Override
+    public ChannelPaymentQueryResult queryPayment(String channelPaymentId) {
+        PaymentIntentRetrieveParams params = PaymentIntentRetrieveParams.builder()
+                .addExpand("latest_charge")
+                .addExpand("payment_method")
+                .build();
+        PaymentIntent pi =
+                call(() -> client().v1().paymentIntents().retrieve(channelPaymentId, params, (RequestOptions) null));
+        return StripeJson.queryResult(json(pi));
+    }
+
+    @Override
+    public void cancelPayment(String channelPaymentId) {
+        call(() -> client().v1().paymentIntents().cancel(channelPaymentId));
+    }
+
+    @Override
+    public ChannelRefundResult refund(ChannelRefundCommand cmd) {
+        RefundCreateParams.Builder b = RefundCreateParams.builder()
+                .setPaymentIntent(cmd.channelPaymentId())
+                .setAmount(StripeJson.toMinor(cmd.amount()))
+                .putMetadata("refund_no", cmd.refundNo())
+                .putMetadata("attempt_no", cmd.attemptNo());
+        if (cmd.metadata() != null) {
+            b.putAllMetadata(cmd.metadata());
+        }
+        return StripeJson.refundResult(json(
+                call(() -> client().v1().refunds().create(b.build(), idem(cmd.attemptNo())))));
+    }
+
+    @Override
+    public ChannelRefundResult queryRefund(String channelRefundId) {
+        return StripeJson.refundResult(json(call(() -> client().v1().refunds().retrieve(channelRefundId))));
+    }
+
+    @Override
+    public List<ChannelEventView> listEvents(Instant since) {
+        List<ChannelEventView> out = new ArrayList<>();
+        String after = null;
+        for (int page = 0; page < 50; page++) {
+            EventListParams.Builder b = EventListParams.builder()
+                    .setLimit(100L)
+                    .setCreated(EventListParams.Created.builder()
+                            .setGte(since.getEpochSecond())
+                            .build());
+            if (after != null) {
+                b.setStartingAfter(after);
+            }
+            EventListParams params = b.build();
+            StripeCollection<Event> col = call(() -> client().v1().events().list(params));
+            JsonNode body = StripeJson.parse(col.getLastResponse().body());
+            JsonNode data = body.path("data");
+            for (JsonNode evt : data) {
+                PaymentProvider.ParsedWebhook p = StripeJson.event(evt);
+                if (p.event() != null) {
+                    out.add(p.event());
+                }
+                after = StripeJson.text(evt, "id");
+            }
+            if (!body.path("has_more").asBoolean(false) || data.isEmpty()) {
+                break;
+            }
+        }
+        return out;
+    }
+
+    @Override
+    public ParsedWebhook parseWebhook(Map<String, String> headers, byte[] body) {
+        String secret = props.webhookSecret();
+        String sig = headers == null ? null : headers.get("stripe-signature");
+        String payload = new String(body == null ? new byte[0] : body, StandardCharsets.UTF_8);
+        if (secret == null || secret.isBlank() || sig == null || sig.isBlank()) {
+            // 未配置 webhook 密钥时一律拒绝（fail closed）
+            log.warn(
+                    "stripe webhook rejected: {}",
+                    secret == null || secret.isBlank() ? "secret missing" : "no signature");
+            throw new BizException(ChannelPaymentError.CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID);
+        }
+        try {
+            Webhook.Signature.verifyHeader(payload, sig, secret, props.webhookToleranceSeconds());
+        } catch (SignatureVerificationException e) {
+            log.warn("stripe webhook signature invalid");
+            throw new BizException(ChannelPaymentError.CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID);
+        }
+        JsonNode evt;
+        try {
+            evt = StripeJson.parse(payload);
+        } catch (RuntimeException e) {
+            throw new BizException(ChannelPaymentError.CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID);
+        }
+        return StripeJson.event(evt);
+    }
+
+    // ---------- 工具 ----------
+
+    private static RequestOptions idem(String key) {
+        return RequestOptions.builder().setIdempotencyKey(key).build();
+    }
+
+    private static JsonNode json(ApiResource r) {
+        return StripeJson.parse(r.getLastResponse().body());
+    }
+
+    @FunctionalInterface
+    interface StripeCall<T> {
+        T get() throws StripeException;
+    }
+
+    private static <T> T call(StripeCall<T> c) {
+        try {
+            return c.get();
+        } catch (StripeException e) {
+            throw translate(e);
+        }
+    }
+
+    /** 渠道错误 → 渠道错误码；不把渠道原文透传给调用方（日志只记 code 与 request id）。 */
+    static BizException translate(StripeException e) {
+        log.warn(
+                "stripe call failed: status={} code={} requestId={} type={}",
+                e.getStatusCode(),
+                e.getCode(),
+                e.getRequestId(),
+                e.getClass().getSimpleName());
+        if (e instanceof InvalidRequestException) {
+            String code = e.getCode();
+            if ("payment_intent_unexpected_state".equals(code) || "charge_already_refunded".equals(code)) {
+                return new BizException(ChannelPaymentError.CHANNEL_PAYMENT_STATE);
+            }
+            if ("resource_missing".equals(code) || code != null && code.startsWith("confirmation_token")) {
+                return new BizException(ChannelPaymentError.CHANNEL_PAYMENT_TOKEN_INVALID);
+            }
+            Integer s = e.getStatusCode();
+            if (s != null && s >= 400 && s < 500) {
+                return new BizException(ChannelPaymentError.CHANNEL_PAYMENT_STATE);
+            }
+        }
+        if (e instanceof ApiConnectionException) {
+            return new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE);
+        }
+        return new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE);
+    }
+}

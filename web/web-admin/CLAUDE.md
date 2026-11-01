@@ -27,6 +27,7 @@
 - `/api/admin/v1/orders`（`trade/OrderAdminController`，trade:order:read）：运营视角订单查询（订单号、父单号、买家 id、状态、时间）、`orders/{orderNo}`（收货人默认脱敏，持有 user:read 显示明文）、`orders/{orderNo}/logs`；`/api/admin/v1/purchase-limits`（product:offer，商品编辑页限购设置，审计在交易 PurchaseLimitApi 内同事务）。响应 record 以 Order / Limit 前缀命名
 - `/api/admin/v1/cms/home`（cms:home）：楼层列表、新建、编辑（version）、`publish`、`offline`、`order`、`preview?at=`
 - `/api/admin/v1/search/index`（system:config，记审计）：状态、`rebuild`（异步，202；已有重建在进行时 409）、`products/{id}/reindex`。部署后的首次全量重建由 worker 自动触发（search 的 `IndexBootstrapJob`），无需在这里手动执行
+- `/api/admin/v1/settlement/ledger`（settlement:read，只读）：`journals?bizNo=&bizType=`、`balances?accountPrefix=&asOf=`、`daily-summary?businessDay=`；金额 `MoneyJson`（amount 字符串）
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 测试

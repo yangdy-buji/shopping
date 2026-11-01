@@ -1,0 +1,311 @@
+package com.yuanyuan.channel.tax.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.channel.tax.api.TaxError;
+import com.yuanyuan.channel.tax.api.TaxProvider;
+import com.yuanyuan.channel.tax.domain.FallbackRates;
+import com.yuanyuan.channel.tax.domain.FallbackTaxCalculator;
+import com.yuanyuan.channel.tax.domain.RegulatoryFees;
+import com.yuanyuan.channel.tax.infrastructure.StripeApiException;
+import com.yuanyuan.channel.tax.infrastructure.StripeTaxClient;
+import com.yuanyuan.channel.tax.infrastructure.TaxReversalMapper;
+import com.yuanyuan.channel.tax.infrastructure.TaxReversalRow;
+import com.yuanyuan.channel.tax.infrastructure.TaxTransactionMapper;
+import com.yuanyuan.channel.tax.infrastructure.TaxTransactionRow;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.config.FeatureFlags;
+import com.yuanyuan.common.id.IdGenerator;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+
+/**
+ * {@link TaxProvider} 实现：选择 Stripe Tax 或降级估算，并负责提交 / 冲回的幂等落库。
+ *
+ * <ul>
+ *   <li>选择：配置了 Stripe 密钥且功能开关 {@value #STRIPE_FLAG} 打开时按分组调 Stripe Tax；超时 / 不可用 / 响应异常时该分组降级为
+ *       州基础税率估算（estimated = true，无 calculationId）。降级被关闭（运行参数 tax.fallback.enabled = false）时抛
+ *       CHANNEL_TAX_UNAVAILABLE；地址无法定位税区抛 CHANNEL_TAX_ADDRESS_INVALID。</li>
+ *   <li>州规定费用：两条路径都按规则表计算（{@link RegulatoryFees}）。</li>
+ *   <li>commit / reverse 不降级：失败抛异常，由交易的事件发布登记重试；外部调用不包在数据库事务内。</li>
+ * </ul>
+ */
+@Service
+public class TaxProviderService implements TaxProvider {
+
+    private static final Logger log = LoggerFactory.getLogger(TaxProviderService.class);
+
+    /** 功能开关：是否调用 Stripe Tax（不存在视为关闭 → 只用降级估算）。 */
+    public static final String STRIPE_FLAG = "tax.stripe";
+
+    static final String PROVIDER_STRIPE = "STRIPE_TAX";
+    static final String PROVIDER_FALLBACK = "FALLBACK";
+    static final String PROVIDER_MIXED = "MIXED";
+    static final String SHIPPING_PREFIX = "SHIPPING:";
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+
+    private final Optional<StripeTaxClient> stripe;
+    private final TaxSettings settings;
+    private final FeatureFlags flags;
+    private final TaxTransactionMapper transactions;
+    private final TaxReversalMapper reversals;
+    private final IdGenerator ids;
+    private final JsonMapper json;
+    private final Clock clock;
+
+    public TaxProviderService(
+            Optional<StripeTaxClient> stripe,
+            TaxSettings settings,
+            FeatureFlags flags,
+            TaxTransactionMapper transactions,
+            TaxReversalMapper reversals,
+            IdGenerator ids,
+            JsonMapper json,
+            Clock clock) {
+        this.stripe = stripe;
+        this.settings = settings;
+        this.flags = flags;
+        this.transactions = transactions;
+        this.reversals = reversals;
+        this.ids = ids;
+        this.json = json;
+        this.clock = clock;
+    }
+
+    @Override
+    public TaxQuote quote(TaxRequest request) {
+        if (request.shipTo() == null
+                || request.shipTo().state() == null
+                || request.shipTo().state().isBlank()) {
+            throw new BizException(
+                    TaxError.CHANNEL_TAX_ADDRESS_INVALID, TaxError.CHANNEL_TAX_ADDRESS_INVALID.defaultMessage());
+        }
+        FallbackRates rates = settings.fallbackRates();
+        boolean useStripe = stripe.isPresent() && flags.isOn(STRIPE_FLAG);
+        boolean anyEstimated = false;
+        boolean anyStripe = false;
+        List<GroupTax> computed = new ArrayList<>(request.groups().size());
+        for (TaxGroup g : request.groups()) {
+            GroupTax gt = useStripe ? stripeQuote(request, g) : null;
+            if (gt == null) {
+                if (!settings.fallbackEnabled()) {
+                    throw new BizException(
+                            TaxError.CHANNEL_TAX_UNAVAILABLE, TaxError.CHANNEL_TAX_UNAVAILABLE.defaultMessage());
+                }
+                gt = FallbackTaxCalculator.quote(request.shipTo(), g, rates);
+                anyEstimated = true;
+                log.info(
+                        "tax estimated by fallback rates: group={}, state={}",
+                        g.groupKey(),
+                        request.shipTo().state());
+            } else {
+                anyStripe = true;
+            }
+            computed.add(gt);
+        }
+        Map<String, Map<String, Money>> fees = RegulatoryFees.compute(
+                request, settings.feeRules(), rates, LocalDate.now(clock.withZone(BUSINESS_ZONE)));
+        List<GroupTax> groups = new ArrayList<>(computed.size());
+        for (GroupTax gt : computed) {
+            groups.add(new GroupTax(
+                    gt.groupKey(),
+                    gt.calculationId(),
+                    gt.taxByLine(),
+                    gt.freightTax(),
+                    Map.copyOf(fees.getOrDefault(gt.groupKey(), Map.of())),
+                    gt.estimated(),
+                    gt.expiresAt()));
+        }
+        String provider = !anyEstimated ? PROVIDER_STRIPE : anyStripe ? PROVIDER_MIXED : PROVIDER_FALLBACK;
+        return new TaxQuote(List.copyOf(groups), anyEstimated, provider);
+    }
+
+    private GroupTax stripeQuote(TaxRequest request, TaxGroup g) {
+        try {
+            return stripe.orElseThrow().calculate(request, g);
+        } catch (StripeApiException e) {
+            if (e.addressInvalid()) {
+                throw new BizException(
+                        TaxError.CHANNEL_TAX_ADDRESS_INVALID, TaxError.CHANNEL_TAX_ADDRESS_INVALID.defaultMessage(), e);
+            }
+            if (e.unavailable()) {
+                log.warn("stripe tax unavailable, fall back: group={}, error={}", g.groupKey(), e.getMessage());
+            } else {
+                // 请求被拒（参数问题属于程序缺陷）：不拒单，降级并告警
+                log.error("stripe tax rejected request, fall back: group={}, error={}", g.groupKey(), e.getMessage());
+            }
+            return null;
+        }
+    }
+
+    @Override
+    public void commit(String calculationId, String orderNo) {
+        if (calculationId == null || calculationId.isBlank()) {
+            throw new IllegalArgumentException("calculationId is required (estimated orders are re-quoted first)");
+        }
+        StripeTaxClient client = stripe.orElseThrow(TaxProviderService::unavailable);
+        transactions.insertPending(ids.nextId(), calculationId, orderNo, PROVIDER_STRIPE, "USD", now());
+        TaxTransactionRow row =
+                transactions.selectOne(new QueryWrapper<TaxTransactionRow>().eq("calculation_id", calculationId));
+        if ("COMMITTED".equals(row.status)) {
+            if (!orderNo.equals(row.orderNo)) {
+                log.warn(
+                        "tax calculation already committed for another order: calculation={}, committed={}, requested={}",
+                        calculationId,
+                        row.orderNo,
+                        orderNo);
+            }
+            return;
+        }
+        StripeTaxClient.Transaction txn;
+        try {
+            txn = client.createTransaction(calculationId, orderNo);
+        } catch (StripeApiException e) {
+            if (e.unavailable()) {
+                throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "tax commit unavailable", e);
+            }
+            throw new BizException(
+                    TaxError.CHANNEL_TAX_CALCULATION_EXPIRED,
+                    TaxError.CHANNEL_TAX_CALCULATION_EXPIRED.defaultMessage(),
+                    e);
+        }
+        ArrayNode lines = json.createArrayNode();
+        for (StripeTaxClient.TransactionLine l : txn.lines()) {
+            lines.addObject()
+                    .put("reference", l.reference())
+                    .put("lineItemId", l.lineItemId())
+                    .put("amount", l.amount().toPlainString())
+                    .put("amountTax", l.amountTax().toPlainString());
+        }
+        int updated = transactions.markCommitted(
+                row.id,
+                row.version,
+                txn.id(),
+                json.writeValueAsString(lines),
+                txn.shippingAmount().amount(),
+                txn.shippingTax().amount(),
+                now());
+        if (updated == 0) {
+            log.info("tax transaction committed concurrently: calculation={}", calculationId);
+        }
+    }
+
+    @Override
+    public void reverse(String orderNo, String refundNo, List<TaxReverseLine> lines) {
+        TaxReversalRow done = reversals.selectOne(new QueryWrapper<TaxReversalRow>().eq("refund_no", refundNo));
+        if (done != null && "COMPLETED".equals(done.status)) {
+            return;
+        }
+        TaxTransactionRow txn = transactions.selectOne(new QueryWrapper<TaxTransactionRow>()
+                .eq("order_no", orderNo)
+                .eq("status", "COMMITTED")
+                .orderByDesc("created_at")
+                .last("LIMIT 1"));
+        if (txn == null) {
+            // 尚未提交（提交失败待重试，或降级估算待补算）：抛出让调用方稍后重试
+            throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "no committed tax transaction for order");
+        }
+        StripeTaxClient client = stripe.orElseThrow(TaxProviderService::unavailable);
+
+        Map<String, StripeTaxClient.TransactionLine> committed = new LinkedHashMap<>();
+        for (JsonNode n : json.readTree(txn.lineItems == null ? "[]" : txn.lineItems)) {
+            committed.put(
+                    n.path("reference").asString(""),
+                    new StripeTaxClient.TransactionLine(
+                            n.path("reference").asString(""),
+                            n.path("lineItemId").asString(""),
+                            Money.usd(n.path("amount").asString("0")),
+                            Money.usd(n.path("amountTax").asString("0"))));
+        }
+        Map<String, Money[]> byRef = new LinkedHashMap<>();
+        Money shipAmount = Money.zero();
+        Money shipTax = Money.zero();
+        Money totalTaxable = Money.zero();
+        Money totalTax = Money.zero();
+        for (TaxReverseLine l : lines) {
+            if (l.taxableAmount().isNegative() || l.taxAmount().isNegative()) {
+                throw invalid("reverse amounts must be positive");
+            }
+            totalTaxable = totalTaxable.plus(l.taxableAmount());
+            totalTax = totalTax.plus(l.taxAmount());
+            if (l.lineRef().startsWith(SHIPPING_PREFIX)) {
+                shipAmount = shipAmount.plus(l.taxableAmount());
+                shipTax = shipTax.plus(l.taxAmount());
+            } else if (!committed.containsKey(l.lineRef())) {
+                throw invalid("unknown line reference");
+            } else {
+                byRef.merge(l.lineRef(), new Money[] {l.taxableAmount(), l.taxAmount()}, (a, b) ->
+                        new Money[] {a[0].plus(b[0]), a[1].plus(b[1])});
+            }
+        }
+        boolean priorReversal = reversals.selectCount(new QueryWrapper<TaxReversalRow>()
+                        .eq("order_no", orderNo)
+                        .eq("status", "COMPLETED"))
+                > 0;
+        boolean full = !priorReversal
+                && byRef.size() == committed.size()
+                && committed.values().stream().allMatch(c -> {
+                    Money[] r = byRef.get(c.reference());
+                    return r[0].compareTo(c.amount()) == 0 && r[1].compareTo(c.amountTax()) == 0;
+                })
+                && shipAmount.compareTo(money(txn.shippingAmount)) == 0
+                && shipTax.compareTo(money(txn.shippingTax)) == 0;
+        List<StripeTaxClient.ReversalLine> reversalLines = new ArrayList<>();
+        byRef.forEach((ref, amounts) -> reversalLines.add(
+                new StripeTaxClient.ReversalLine(committed.get(ref).lineItemId(), ref, amounts[0], amounts[1])));
+
+        reversals.insertPending(
+                ids.nextId(),
+                refundNo,
+                orderNo,
+                txn.id,
+                full ? "FULL" : "PARTIAL",
+                totalTaxable.amount(),
+                totalTax.amount(),
+                "USD",
+                now());
+        TaxReversalRow row = reversals.selectOne(new QueryWrapper<TaxReversalRow>().eq("refund_no", refundNo));
+        String reversalId;
+        try {
+            reversalId = client.createReversal(txn.providerTxnId, refundNo, full, reversalLines, shipAmount, shipTax);
+        } catch (StripeApiException e) {
+            if (e.unavailable()) {
+                throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "tax reversal unavailable", e);
+            }
+            throw new BizException(
+                    TaxError.CHANNEL_TAX_REVERSE_INVALID, TaxError.CHANNEL_TAX_REVERSE_INVALID.defaultMessage(), e);
+        }
+        reversals.markCompleted(row.id, row.version, reversalId, now());
+    }
+
+    private static Money money(BigDecimal v) {
+        return v == null ? Money.zero() : Money.usd(v);
+    }
+
+    private static BizException invalid(String message) {
+        return new BizException(TaxError.CHANNEL_TAX_REVERSE_INVALID, message);
+    }
+
+    private static BizException unavailable() {
+        return new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "stripe tax is not configured");
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    }
+}
