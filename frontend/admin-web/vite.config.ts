@@ -10,5 +10,14 @@ export default defineConfig({
     proxy: { "/api/admin": "http://localhost:8080" },
   },
   build: { sourcemap: false },
-  test: { environment: "jsdom" },
+  test: {
+    environment: "jsdom",
+    setupFiles: ["src/test-setup.ts"],
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/main.tsx", "src/test-setup.ts"],
+      reporter: ["lcov", "text-summary"],
+    },
+  },
 });
