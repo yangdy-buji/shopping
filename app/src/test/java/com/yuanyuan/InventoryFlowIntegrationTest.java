@@ -398,6 +398,11 @@ class InventoryFlowIntegrationTest {
 
         assertThat(count("SELECT COUNT(*) FROM stock_log WHERE offer_id = " + OFFER))
                 .isEqualTo(9);
+        // 出库流水按移动加权成本记 unit_cost（COGS）
+        assertThat(jdbc.sql("SELECT unit_cost FROM stock_log WHERE biz_type = 'SHIP' AND biz_no = 'D1'")
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("5.0000");
         assertThat(stockApi.lockedByUnpaid(List.of(OFFER)))
                 .singleElement()
                 .satisfies(v -> assertThat(v.available()).isEqualByComparingTo("7"));
@@ -448,6 +453,10 @@ class InventoryFlowIntegrationTest {
         stockApi.unlock(new StockApi.UnlockCommand("P5", List.of("O5"), "CANCELLED"));
         assertThatThrownBy(() -> stockApi.deduct(new StockApi.DeductCommand("O5")))
                 .hasFieldOrPropertyWithValue("code", "INV_ALLOCATION_STATE");
+        // 从未出库的分配不能按退货入仓回补
+        assertThatThrownBy(
+                        () -> stockApi.restore(new StockApi.RestoreCommand("AS5", "O5", 51, WH, Quantity.of(1), true)))
+                .hasFieldOrPropertyWithValue("code", "INV_ALLOCATION_STATE");
         assertThatThrownBy(() -> stockApi.deduct(new StockApi.DeductCommand("O-none")))
                 .hasFieldOrPropertyWithValue("code", "INV_ALLOCATION_NOT_FOUND");
         assertLevels(OFFER, "7", "0", "0", "1");
@@ -467,6 +476,26 @@ class InventoryFlowIntegrationTest {
                 .singleElement()
                 .satisfies(w -> assertThat(w.code()).isEqualTo("OAK1"));
         assertLevels(OFFER, "7", "0", "0", "1");
+
+        // 残次销毁：只减残次，流水记移动加权成本
+        String scrap = manageApi.submitAdjustment(new StockManageApi.AdjustmentCommand(
+                "scrap-1",
+                SELLER,
+                WH,
+                "SCRAP",
+                List.of(new StockManageApi.AdjustmentLine(OFFER, BigDecimal.ONE, null)),
+                "damaged in return",
+                null,
+                null,
+                null,
+                1));
+        manageApi.confirmAdjustment(SELLER, scrap, 1);
+        assertLevels(OFFER, "7", "0", "0", "0");
+        assertThat(jdbc.sql("SELECT unit_cost FROM stock_log WHERE biz_type = 'SCRAP' AND biz_no = ?")
+                        .param(scrap)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("5.0000");
 
         // 安全库存提到 7：可分配归零 → StockChanged(false)
         manageApi.setSafetyStock(

@@ -474,8 +474,16 @@ class StockOrderService implements StockApi {
                 || cmd.lines().isEmpty()) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
+        // 按 (offer_id, warehouse_id) 升序加行锁，与预占、扣减同一顺序，避免死锁
+        Map<Long, Long> offerByItem = new HashMap<>();
+        for (OrderAllocationRow a :
+                allocations.selectList(new QueryWrapper<OrderAllocationRow>().eq("order_no", cmd.orderNo()))) {
+            offerByItem.putIfAbsent(a.itemId, a.offerId);
+        }
         List<ShipLine> sorted = new ArrayList<>(cmd.lines());
-        sorted.sort(Comparator.comparingLong(ShipLine::itemId));
+        sorted.sort(Comparator.comparingLong((ShipLine l) -> offerByItem.getOrDefault(l.itemId(), Long.MAX_VALUE))
+                .thenComparingLong(ShipLine::warehouseId)
+                .thenComparingLong(ShipLine::itemId));
         LocalDateTime now = ledger.now();
         for (ShipLine line : sorted) {
             requireWholePositive(line.quantity());
@@ -510,7 +518,7 @@ class StockOrderService implements StockApi {
                     List.of(new StockLedger.Part(line.itemId(), StockDelta.ship(qty))),
                     SYSTEM,
                     null,
-                    null);
+                    misc.avgCost(row.offerId));
             BigDecimal left = qty;
             for (OrderAllocationRow a : open) {
                 if (left.signum() == 0) {
@@ -560,6 +568,10 @@ class StockOrderService implements StockApi {
                 .filter(a -> a.remainingCommitted().compareTo(qty) >= 0)
                 .findFirst()
                 .orElse(null);
+        if (unshipped == null && all.stream().noneMatch(a -> a.shippedQuantity.signum() > 0)) {
+            // 没有出过库的货不能按退货入仓回补（否则凭空增加库存）
+            throw new BizException(InventoryError.INV_ALLOCATION_STATE);
+        }
         OrderAllocationRow ref = all.get(0);
         StockRow row = ledger.lock(ref.offerId, cmd.warehouseId());
         if (row == null) {
@@ -655,7 +667,7 @@ class StockOrderService implements StockApi {
                             .toList(),
                     SYSTEM,
                     null,
-                    null);
+                    misc.avgCost(e.getKey()));
         }
         String parent = allocations
                 .selectList(new QueryWrapper<OrderAllocationRow>()

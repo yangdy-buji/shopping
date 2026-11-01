@@ -72,6 +72,11 @@ public enum AdjustmentType {
         };
     }
 
+    /** 残次处置类（流水按移动加权成本记 unit_cost，供账本确认处置损失）。 */
+    public boolean isDisposal() {
+        return this == SCRAP || this == RTV || this == LIQUIDATE || this == HAZMAT_DISPOSAL;
+    }
+
     public static boolean isWhole(BigDecimal q) {
         return q.stripTrailingZeros().scale() <= 0;
     }

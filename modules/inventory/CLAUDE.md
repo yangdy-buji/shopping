@@ -18,7 +18,7 @@
 - `StockApi`（与调用方同一事务，REQUIRED）：
   - `sourceAndLock`：幂等键 parentOrderNo（重放从 order_allocation + sourcing_log.result 还原，含 giftShortages）；有未过期 tombstone 抛 INV_ORDER_ABORTED；SERVICE 行 INV_SERVICE_NOT_STOCKED；主商品不足抛 `StockShortageException`（details.lines）；只缺赠品返回 onlyGiftShort；lowStock = 锁后可售低于阈值
   - `previewSourcing`（只读，不记日志）、`unlock`（只释放 LOCKED；整父单或从未锁定时写 tombstone 7 天）、`getLockByOrder`（NONE / LOCKED / RELEASED / CONFIRMED）
-  - `deduct`（幂等键 orderNo；全部 RELEASED 抛 INV_ALLOCATION_STATE）、`ship`（幂等键 deliveryNo + itemId，可分多次出库）、`restore`（分配仍有未出库数量 → 释放 committed；否则退货入仓 available / defective + n，目标仓无行先建）、`deductForReship`（默认仓，幂等键 aftersaleNo）、`getAllocations`、`lockedByUnpaid`
+  - `deduct`（幂等键 orderNo；全部 RELEASED 抛 INV_ALLOCATION_STATE）、`ship`（幂等键 deliveryNo + itemId，可分多次出库）、`restore`（分配仍有未出库数量 → 释放 committed；否则退货入仓 available / defective + n，目标仓无行先建；从未出库的分配拒绝 INV_ALLOCATION_STATE）、`deductForReship`（默认仓，幂等键 aftersaleNo）、`getAllocations`、`lockedByUnpaid`
 - `StockManageApi`：`listStock`（keyword 只匹配 offerId / productId 数字；offerIds 供接口层按商品搜索后传入）、`submitAdjustment`（DRAFT，幂等键 (sellerId, requestId)）、`confirmAdjustment` / `cancelAdjustment`（带 sellerId）、`listAdjustments`、`setSafetyStock`、`listLogs`
 - `WarehouseAdminApi.listWarehouses`（仓库维护、规则链、模拟、选仓日志随迭代 2）
 - 事件：`StockChanged`（offer 级“有货 ⇄ 无货”切换时，含安全库存变化）、`StockLow`（可售从不低于阈值变为低于阈值时；阈值 = 行上 low_stock_threshold，否则 sourcing_setting 默认 10）
@@ -28,6 +28,7 @@
 - 防超卖：涉及的行先 `SELECT … FOR UPDATE`（按 offer_id、warehouse_id 升序），再条件更新 `WHERE version = ? AND 各数量变更后 >= 0`，影响 0 行即冲突；同一 offer 多行汇总一次更新，流水按行记（唯一键 biz_type + biz_no + item_id + warehouse_id）
 - 幂等先查（分配、流水、墓碑、调整单 requestId），唯一键只做最后防线；不在本模块事务方法内吞唯一键冲突（会把调用方事务标记为只回滚）
 - biz_no：LOCK / UNLOCK 为父单号，DEDUCT 为订单号，SHIP 为发货单号，RESTORE / RESHIP_DEDUCT 为售后单号，调整类为调整单号，INIT 为 offerId
+- stock_log.unit_cost：INBOUND 记采购单价；SHIP、RESHIP_DEDUCT 与残次处置记 offer_cost 移动加权均价
 - 调整单：INBOUND（须单价，更新 offer_cost 移动加权）与 DAMAGE（可售转残次）流水记 ADJUST；STOCKTAKE 可售 = 实盘 − 预占 − 已扣减未出库；处置类只减残次；数量只允许整数
 
 ## 依赖的模块

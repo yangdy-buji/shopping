@@ -223,7 +223,7 @@ class StockManageService implements StockManageApi {
                     List.of(new StockLedger.Part(i.offerId, delta)),
                     operator,
                     reason(type, a.remark),
-                    i.unitCost);
+                    type == AdjustmentType.INBOUND ? i.unitCost : type.isDisposal() ? misc.avgCost(i.offerId) : null);
             i.afterAvailable = row.available;
             items.updateById(i);
         }

@@ -50,6 +50,10 @@ public interface InventoryMiscMapper {
     @Select("SELECT result FROM sourcing_log WHERE biz_no = #{bizNo} ORDER BY created_at DESC LIMIT 1")
     String lastSourcingResult(@Param("bizNo") String bizNo);
 
+    /** 当前移动加权成本（出库、补发、残次处置的流水记 unit_cost）；没有成本记录返回 null。 */
+    @Select("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = #{offerId}")
+    BigDecimal avgCost(@Param("offerId") long offerId);
+
     @Select("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = #{offerId} FOR UPDATE")
     BigDecimal lockAvgCost(@Param("offerId") long offerId);
 

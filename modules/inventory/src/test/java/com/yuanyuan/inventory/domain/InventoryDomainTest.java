@@ -68,6 +68,8 @@ class InventoryDomainTest {
         assertThat(s.apply(AdjustmentType.DAMAGE.delta(s, d(2)))).isEqualTo(levels(8, 2, 3, 6, 0));
         assertThat(s.apply(AdjustmentType.SCRAP.delta(s, d(4)))).isEqualTo(levels(10, 2, 3, 0, 0));
         assertThat(AdjustmentType.RTV.bizType()).isEqualTo(StockBizType.RTV);
+        assertThat(AdjustmentType.RTV.isDisposal()).isTrue();
+        assertThat(AdjustmentType.DAMAGE.isDisposal()).isFalse();
         assertThat(AdjustmentType.INBOUND.bizType()).isEqualTo(StockBizType.ADJUST);
         assertThat(AdjustmentType.parse("STOCKTAKE")).isEqualTo(AdjustmentType.STOCKTAKE);
 
