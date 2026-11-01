@@ -31,6 +31,10 @@
       <artifactId>merchant</artifactId>
     </dependency>
     <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>search</artifactId>
+    </dependency>
+    <dependency>
       <groupId>com.nimbusds</groupId>
       <artifactId>nimbus-jose-jwt</artifactId>
     </dependency>

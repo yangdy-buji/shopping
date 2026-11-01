@@ -162,6 +162,20 @@ shop:
   events:
     resubmit-older-than: PT5M
     retain-completed: P7D
+  search:
+    # 搜索索引（OpenSearch，search 模块自有存储）；不可用不阻止启动，健康指示器 opensearch 如实反映（不在 readiness 组）
+    opensearch:
+      url: ${OPENSEARCH_URL:http://localhost:9200}
+      query-timeout: PT1S
+      write-timeout: PT30S
+    index:
+      # 生产 1 副本；单节点（本地 / dev / staging）为 0，否则集群一直是 yellow
+      replicas: ${OPENSEARCH_REPLICAS:1}
+    rebuild:
+      # 每日低峰全量重建（worker，America/Los_Angeles）
+      cron: ${SEARCH_REBUILD_CRON:0 20 4 * * *}
+      # 新索引文档数低于旧索引的该比例时放弃切换别名
+      min-ratio: 0.5
 
 ---
 spring:
@@ -211,4 +225,7 @@ shop:
       access-key: ${S3_ACCESS_KEY:minio-dev}
       secret-key: ${S3_SECRET_KEY:minio-dev-secret}
       auto-create-bucket: ${S3_AUTO_CREATE_BUCKET:true}
+  search:
+    index:
+      replicas: ${OPENSEARCH_REPLICAS:0}
 

@@ -6,11 +6,13 @@ import Loading from "./loading";
 import NotFound from "./not-found";
 import HomePage, { revalidate } from "./page";
 
+vi.mock("@/lib/api", () => ({ serverFetchPublic: vi.fn(async () => ({ floors: [] })) }));
+
 describe("路由页面", () => {
   afterEach(cleanup);
 
-  it("首页 ISR 60 秒，有页面标题", () => {
-    render(<HomePage />);
+  it("首页 ISR 60 秒，有页面标题", async () => {
+    render(await HomePage());
     expect(revalidate).toBe(60);
     expect(screen.getByRole("heading", { level: 1, name: "Welcome" })).toBeTruthy();
   });

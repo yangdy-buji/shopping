@@ -1,0 +1,94 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "refresh_interval": "1s",
+    "max_result_window": 1000,
+    "analysis": {
+      "filter": {
+        "en_stop": { "type": "stop", "stopwords": "_english_" },
+        "en_stemmer": { "type": "stemmer", "language": "english" },
+        "en_possessive": { "type": "stemmer", "language": "possessive_english" },
+        "en_synonyms": { "type": "synonym_graph", "lenient": true, "synonyms": ["tumbler, travel mug"] }
+      },
+      "analyzer": {
+        "en_index": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["en_possessive", "lowercase", "en_stop", "en_stemmer"]
+        },
+        "en_search": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["en_possessive", "lowercase", "en_synonyms", "en_stop", "en_stemmer"]
+        },
+        "plain": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase"]
+        }
+      },
+      "normalizer": {
+        "lower": { "type": "custom", "filter": ["lowercase"] }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "product_id": { "type": "keyword" },
+      "family_id": { "type": "keyword" },
+      "title": {
+        "type": "text",
+        "analyzer": "en_index",
+        "search_analyzer": "en_search",
+        "fields": {
+          "keyword": { "type": "keyword", "ignore_above": 512 },
+          "plain": { "type": "text", "analyzer": "plain" }
+        }
+      },
+      "gtin": { "type": "keyword" },
+      "model_number": { "type": "keyword", "normalizer": "lower" },
+      "brand_id": { "type": "keyword" },
+      "brand_name": {
+        "type": "text",
+        "analyzer": "en_index",
+        "search_analyzer": "en_search",
+        "fields": { "keyword": { "type": "keyword", "ignore_above": 256 } }
+      },
+      "category_ids": { "type": "keyword" },
+      "frontend_category_ids": { "type": "keyword" },
+      "attrs": {
+        "type": "nested",
+        "properties": {
+          "attr_id": { "type": "keyword" },
+          "attr_name": { "type": "keyword" },
+          "value_id": { "type": "keyword" },
+          "value": { "type": "keyword" },
+          "num_value": { "type": "double" }
+        }
+      },
+      "min_price": { "type": "scaled_float", "scaling_factor": 100 },
+      "max_price": { "type": "scaled_float", "scaling_factor": 100 },
+      "min_strike_price": { "type": "scaled_float", "scaling_factor": 100 },
+      "offer_count": { "type": "integer" },
+      "seller_ids": { "type": "keyword" },
+      "lowest_offer_id": { "type": "keyword" },
+      "in_stock": { "type": "boolean" },
+      "fulfillment_types": { "type": "keyword" },
+      "has_install_service": { "type": "boolean" },
+      "delivery_modes": { "type": "keyword" },
+      "sales": { "type": "long" },
+      "rating_avg": { "type": "float" },
+      "review_count": { "type": "integer" },
+      "rating_sort": { "type": "float" },
+      "tags": { "type": "keyword" },
+      "ext_tags": { "type": "keyword" },
+      "price_hidden": { "type": "boolean" },
+      "slug": { "type": "keyword", "index": false },
+      "bullet_points": { "type": "text", "analyzer": "en_index", "search_analyzer": "en_search" },
+      "main_image": { "type": "keyword", "index": false },
+      "first_on_shelf_time": { "type": "date" },
+      "suggest": { "type": "completion", "analyzer": "simple" }
+    }
+  }
+}
