@@ -51,7 +51,11 @@ public enum TradeError implements ErrorCode {
     /** 操作校验失败；details 带失败操作的序号与原因。 */
     CHECKOUT_ACTION_INVALID(ErrorCategory.INVALID_ARGUMENT, "This change couldn't be applied."),
     /** submitToken 不属于会话当前版本或已作废。 */
-    CHECKOUT_SUBMIT_TOKEN_INVALID(ErrorCategory.CONFLICT, "Please review your order and try again.");
+    CHECKOUT_SUBMIT_TOKEN_INVALID(ErrorCategory.CONFLICT, "Please review your order and try again."),
+    /** 待付款订单达到配额（账号、地址、设备任一维度，默认 3 笔；专题“防恶意占库存与限购”§2）。切片 4 追加。 */
+    TRADE_UNPAID_QUOTA_EXCEEDED(
+            ErrorCategory.BUSINESS_RULE,
+            "You have too many unpaid orders. Please pay for or cancel an existing order first.");
 
     private final ErrorCategory category;
     private final String message;

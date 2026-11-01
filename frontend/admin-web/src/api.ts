@@ -1,4 +1,4 @@
-import { request, type AdminComponents } from "@yuanyuan/api-client";
+import { newIdempotencyKey, request, type AdminComponents } from "@yuanyuan/api-client";
 
 type S = AdminComponents["schemas"];
 export type StaffSession = S["StaffSession"];
@@ -26,6 +26,31 @@ export type ApiKeyItem = S["ApiKeyItem"];
 export type LedgerJournal = S["JournalJson"];
 export type LedgerBalance = S["BalanceJson"];
 export type CreatedApiKey = S["CreatedKeyResponse"];
+
+export type OrderRow = S["OrderRow"];
+export type OrderPage = S["OrderPage"];
+export type OrderDetail = S["OrderDetail"];
+export type OrderLogItem = S["OrderLogItem"];
+export type LimitItem = S["LimitItem"];
+export type LimitRequest = S["LimitRequest"];
+
+export interface OrderFilter {
+  orderNo?: string;
+  parentOrderNo?: string;
+  userId?: string;
+  status?: string;
+}
+
+/** 订单查询（trade:order:read）与商品编辑页的限购设置（product:offer）。 */
+export const tradeAdminApi = {
+  orders: (f: OrderFilter, page: number, size = 20) =>
+    request<OrderPage>(`/api/admin/v1/orders?${qs({ orderNo: f.orderNo, parentOrderNo: f.parentOrderNo, userId: f.userId, statuses: f.status, page, size })}`),
+  order: (orderNo: string) => request<OrderDetail>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}`),
+  logs: (orderNo: string) => request<OrderLogItem[]>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}/logs`),
+  limits: (scope: string, scopeId: string) => request<LimitItem[]>(`/api/admin/v1/purchase-limits?${qs({ scope, scopeId })}`),
+  saveLimit: (body: LimitRequest) =>
+    request<S["LimitIdResponse"]>("/api/admin/v1/purchase-limits", { method: "POST", body, idempotencyKey: newIdempotencyKey() }),
+};
 
 export interface SubmissionFilter {
   submissionNo?: string;

@@ -22,6 +22,7 @@
   - 迭代 2 处置口径（#72）：CHALLENGE 时 challengeProvider 为 null，调用方按“稍后再试”拒绝（RISK_CHALLENGE_REQUIRED，429），不得放行；BLOCK → RISK_BLOCKED（403）。用户模块自身由 `RiskGate` 处理 SEND_OTP（OtpService，替代迭代 1 的 IP 限流）与 SIGN_UP（验证码注册在消费验证码前、社交注册在建号前）
 - `RiskAdminApi`（web-admin 调用，权限 `risk:manage`）：黑名单增删查（INSERT IGNORE 先建行，已移除的重新激活）、阈值（risk_config，键 `velocity.{scene}`、`assess.timeout-ms`，本地缓存 30 秒）、判定记录；写操作与审计同事务（risk:block:add / remove、risk:config:update）
 - 定时任务：`RiskDecisionPurgeJob`（worker，risk.purge-decisions，每日删 90 天前的判定记录）
+- 实现 notification 的 `RecipientResolver`（`application/UserRecipientResolver`，迭代 2 切片 4）：买家未注销返回账号邮箱，员工 ACTIVE 返回登录邮箱；phone 为空、locale en-US
 - 事件（shop-events `events.user`）：`UserRegistered`
 
 关键规则：验证码明文只出现在邮件中，库中存 HMAC；验证码校验不在外层事务内（失败计次必须落库）；登录态是服务端会话（会话在接口模块建立，本模块只记录 auth_session 并按 Spring Session 主体索引删除会话）。

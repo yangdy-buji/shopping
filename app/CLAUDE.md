@@ -26,6 +26,7 @@
 - `app/MigrateProfileTest`：migrate 角色上下文能启动、执行 Flyway、拒绝发号（领域 Bean 的依赖不能只在 web / worker 下可用）
 - `AccountFlowIntegrationTest`：账号切片端到端（真实 HTTP + Cookie）：CSRF、验证码限流与注册、地址、新设备“不是我”、员工 TOTP、默认拒绝、停用即下线
 - `RiskIntegrationTest`：迭代 2 最小风控（MySQL + Redis）：黑名单命中 / 移除 / 重新激活 / 到期读时判定（IP、CARD、ADDRESS）、频率超限 CHALLENGE → BLOCK、requestId 幂等不重复计数、Redis `CLIENT PAUSE` 下按超时 ALLOW 降级、身份键稳定（同一地址不同写法合并）、SEND_OTP 第 21 次 429 RISK_CHALLENGE_REQUIRED 与邮箱域名 403、SIGN_UP 在消费验证码前判定、管理后台 /api/admin/v1/risk（HTTP，含审计）、判定记录 90 天清理任务；不同用例用不同 IP（X-Forwarded-For）与场景隔离计数
+- `TradeFlowIntegrationTest`：迭代 2 切片 4 交易主链路（MySQL + Redis，真实 HTTP + Cookie）：游客加购 → 登录合并 → 购物车操作（截断、换规格、留言）→ 结算会话（改地址、改配送方式、版本冲突、不支持 / 无效操作、优惠码）→ 提交并付款（库存预占、幂等、删除购物车行）→ PaySucceeded → 已支付、库存扣减、OrderPaid、订单确认邮件按父单聚合、税务提交 → 多仓拆单（库存替身开关）→ 价格变化提示与重新支付 → 超时关单（未到期、PAYING 顺延、释放库存）→ 关单后到账（PaidAfterClosed、退款账本、说明邮件）→ 买家取消 → 限购阻断与计数 → 管理后台订单查询与限购。商品与价格用 `TradeTestCatalog` 内存替身，运费 / 税 / 营销 / 支付用本类以 @Primary 注册的 `TradeTestDoubles`（`PendingI2StubsTrade` 在真实实现缺席时用同一批替身让各 @SpringBootTest 启动，合并时删除），计价引擎与风控为真实实现；另覆盖赠品行、预估到手价与购物车小计、卖家视角查询、提交结果查询、付款风控 BLOCK、预占换仓按价格变化处理
 - `CatalogFlowIntegrationTest` / `PriceFlowIntegrationTest`：商品（类目到上架、自动上架、审核、封禁）与价格（设价、护栏、审批、限时价、快照）各自的端到端（价格与库存用可控替身）
 - `ProductChainIntegrationTest`：切片 2 全链路，不用替身：offer → 库存建 0 库存行 → 内容审核 → 设价 → 入库 → 自动上架 → 类目护栏 → 库存列表按标题搜索；切片 5 买家详情（同一上下文、游客无 Cookie）：详情返回价格与可售、no-cache → 后台改价即时生效 → 限时价与 MSRP 划线 → 隐藏价格 → 变体参数与路由判定 → 下架缺货 → 停产 DISCONTINUED → 封禁 410
 - `InventoryFlowIntegrationTest`：库存切片端到端：OfferChanged 建 0 库存行（幂等）、管理后台调整单与安全库存（HTTP）、预占 / 扣减 / 出库 / 回补 / 补发 / 释放与幂等、防悬挂、并发预占不超卖

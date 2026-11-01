@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { offerFixture, pageFixture } from "@/lib/product.fixture";
 import { BuyBox } from "./buy-box";
 import { PriceBlock } from "./price-block";
@@ -8,6 +8,8 @@ import { ProductGallery } from "./product-gallery";
 import { ProductUnavailable } from "./product-unavailable";
 import { VariantSelector } from "./variant-selector";
 import { variantGroups } from "@/lib/product";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
 afterEach(cleanup);
 
@@ -64,13 +66,12 @@ describe("VariantSelector", () => {
 });
 
 describe("BuyBox", () => {
-  it("有货：加购按钮禁用并说明即将开放；退货与保修", () => {
+  it("有货：可加入购物车与立即购买；退货与保修", () => {
     render(<BuyBox page={pageFixture()} offer={offerFixture()} />);
     expect(screen.getByTestId("availability").textContent).toBe("In stock");
     const btn = screen.getByRole("button", { name: "Add to cart" });
-    expect(btn).toHaveProperty("disabled", true);
-    expect(btn.getAttribute("aria-describedby")).toBe("cart-note");
-    expect(screen.getByText("Online ordering opens soon.")).toBeTruthy();
+    expect(btn).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Buy now" })).toBeTruthy();
     expect(screen.getByText("30-day returns, free return shipping")).toBeTruthy();
     expect(screen.getByText("Yuanyuan Store")).toBeTruthy();
     expect(screen.getByText("Yuanyuan warehouse")).toBeTruthy();

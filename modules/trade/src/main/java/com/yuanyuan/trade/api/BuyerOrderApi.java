@@ -30,6 +30,24 @@ public interface BuyerOrderApi {
     /** 去支付前校验（待支付父单重新支付）：返回应付与剩余时间，payable 时签发 payableToken。 */
     PayableView checkPayable(long userId, String parentOrderNo);
 
+    /**
+     * 重新支付（待支付父单“去支付”；切片 4 追加，契约原只有 checkPayable）：校验仍可支付后按“下单即支付”同一编排调用支付
+     * startPayment(payableToken) → preparePaymentMethod → checkPaymentRisk → confirmPayment；不新建订单、不延长 pay_deadline。
+     * 不可支付时 TRADE_PAY_DEADLINE_PASSED / TRADE_STATUS_INVALID。
+     */
+    CheckoutApi.SubmitOrderView pay(PayCommand cmd);
+
+    /** @param requestId 前端幂等键（Idempotency-Key），同一键重复调用复用支付尝试 */
+    record PayCommand(
+            long userId,
+            String parentOrderNo,
+            CheckoutApi.PaymentMethodConfirmation paymentMethod,
+            String captchaToken,
+            String requestId,
+            String clientIp,
+            String sessionId,
+            String deviceId) {}
+
     /** @param statusText 按买家视角的阶段文案 */
     record OrderCardView(
             String orderNo,

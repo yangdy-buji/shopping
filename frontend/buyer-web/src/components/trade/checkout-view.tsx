@@ -1,0 +1,424 @@
+"use client";
+
+import { ApiError } from "@yuanyuan/api-client";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { accountApi, US_STATES, type AddressResponse } from "@/lib/account";
+import { children, data, findAction, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView } from "@/lib/trade";
+import { usePage } from "@/lib/use-page";
+import { NoteField } from "./cart-view";
+import { Messages, MoneyText, QuantityStepper } from "./parts";
+import { PaymentForm, type PaymentHandle } from "./payment-form";
+
+interface Summary {
+  itemAmount?: MoneyData;
+  orderPromo?: MoneyData;
+  coupon?: MoneyData;
+  freight?: MoneyData;
+  shippingDiscount?: MoneyData;
+  tax?: MoneyData;
+  regulatoryFee?: MoneyData;
+  payAmount?: MoneyData;
+}
+
+/**
+ * 结算页（买家端 #7；专题“结算页与购物车组件化协议”）：sid 在地址栏，刷新恢复全部选择；地址、配送方式、数量、删行、优惠码、礼物留言都是一次
+ * 操作请求（版本冲突时用返回的最新组件树重渲染并提示）；点“Pay”先由 Payment Element 生成 ConfirmationToken 再提交订单，
+ * 价格变化时弹出新明细，确认后再付款；需要 3DS 时完成验证后进入支付结果页。
+ */
+export function CheckoutView({ sid }: { sid: string }) {
+  const { page, setPage, run } = usePage();
+  const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [priceChanged, setPriceChanged] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const payment = useRef<PaymentHandle>(null);
+  const router = useRouter();
+
+  useEffect(() => {
+    tradeApi.session(sid).then(setPage, (e) => {
+      if (e instanceof ApiError && e.code === "CHECKOUT_SESSION_EXPIRED") {
+        router.replace(e.details?.source === "BUY_NOW" ? "/" : "/cart");
+        return;
+      }
+      setError(e);
+    });
+  }, [sid, setPage, router]);
+
+  if (error && !page) return <ErrorState error={error} />;
+  if (!page) return <PageSkeleton />;
+
+  const adopt = (e: unknown) => {
+    if (e instanceof ApiError && (e.code === "CHECKOUT_VERSION_CONFLICT" || e.code === "TRADE_PRICE_CHANGED") && e.details?.latest) {
+      setPage(e.details.latest as PageView);
+      setNotice(e.code === "TRADE_PRICE_CHANGED" ? "Prices have changed. Please review your order before paying." : "This page has been updated.");
+      if (e.code === "TRADE_PRICE_CHANGED") setPriceChanged(true);
+      return;
+    }
+    setNotice(e instanceof ApiError ? e.message : "Something went wrong. Please try again.");
+  };
+
+  const apply = (actions: Action[]) => {
+    setNotice(null);
+    return run((seq) => tradeApi.checkoutActions(sid, page.version ?? 0, seq, actions)).catch(adopt);
+  };
+
+  const summary = data<Summary>(page.components?.["summary"]);
+  const bar = data<{ submittable?: boolean; submitToken?: string; orderCount?: number; blockReason?: string; payAmount?: MoneyData }>(
+    page.components?.["submitBar"],
+  );
+  const groups = children(page, "page").filter((c) => c.type === "shopGroup");
+
+  const pay = async () => {
+    if (!payment.current || !summary.payAmount) return;
+    setPaying(true);
+    setNotice(null);
+    try {
+      const token = await payment.current.createConfirmationToken();
+      if (!token.token) {
+        setNotice(token.error ?? "Please check your payment details.");
+        return;
+      }
+      const r = await tradeApi.submit(sid, {
+        expectVersion: page.version ?? 0,
+        submitToken: bar.submitToken ?? "",
+        expectedPayAmount: summary.payAmount,
+        paymentMethod: { methodType: "CARD", confirmationRef: token.token },
+      });
+      if (r.paymentStatus === "REQUIRES_ACTION" && r.nextActionClientSecret) {
+        await payment.current.handleNextAction(r.nextActionClientSecret);
+      }
+      router.push(`/checkout/result?parent=${encodeURIComponent(r.parentOrderNo ?? "")}`);
+    } catch (e) {
+      adopt(e);
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+      <div className="space-y-6">
+        {notice && (
+          <p role="alert" className="rounded border border-line p-3 text-sm">
+            {notice}
+          </p>
+        )}
+        <Messages messages={messagesFor(page, null)} />
+        <AddressSection component={page.components?.["address"]} apply={apply} />
+        {groups.map((g, i) => (
+          <GroupSection key={g.id} page={page} group={g} index={i + 1} total={groups.length} apply={apply} />
+        ))}
+        <PromoSection component={page.components?.["promoCode"]} apply={apply} />
+        <GiftSection component={page.components?.["giftOptions"]} apply={apply} />
+        <section aria-labelledby="payment-heading" className="space-y-3 rounded-lg border border-line p-4">
+          <h2 id="payment-heading" className="font-semibold">Payment</h2>
+          <PaymentForm ref={payment} amount={summary.payAmount?.amount ?? "0"} />
+        </section>
+      </div>
+      <aside aria-label="Order summary" className="h-fit space-y-3 rounded-lg border border-line p-4">
+        <h2 className="text-lg font-semibold">Order summary</h2>
+        <dl className="space-y-1 text-sm">
+          <Row label="Items" value={summary.itemAmount} />
+          {summary.orderPromo && summary.orderPromo.amount !== "0.00" && <Row label="Promotions" value={summary.orderPromo} negative />}
+          <Row label="Shipping" value={summary.freight} />
+          {summary.shippingDiscount && summary.shippingDiscount.amount !== "0.00" && <Row label="Shipping discount" value={summary.shippingDiscount} negative />}
+          <Row label="Sales tax" value={summary.tax} />
+          {summary.regulatoryFee && summary.regulatoryFee.amount !== "0.00" && <Row label="State fees" value={summary.regulatoryFee} />}
+          <div className="flex justify-between border-t border-line pt-2 text-base font-semibold">
+            <dt>Order total</dt>
+            <dd data-testid="pay-amount"><MoneyText value={summary.payAmount} /></dd>
+          </div>
+        </dl>
+        {(bar.orderCount ?? 0) > 1 && <p className="text-xs text-ink-muted">Ships in {bar.orderCount} packages, one payment.</p>}
+        {priceChanged && <p className="text-sm font-medium">Review the new total, then pay again.</p>}
+        {!bar.submittable && bar.blockReason && <p className="text-sm text-danger-600">{bar.blockReason}</p>}
+        <Button className="w-full" disabled={!bar.submittable} loading={paying} onClick={pay}>
+          Pay
+        </Button>
+      </aside>
+    </div>
+  );
+}
+
+function Row({ label, value, negative = false }: { label: string; value?: MoneyData; negative?: boolean }) {
+  return (
+    <div className="flex justify-between">
+      <dt>{label}</dt>
+      <dd><MoneyText value={value} negative={negative} /></dd>
+    </div>
+  );
+}
+
+function AddressSection({ component, apply }: { component: PageComponent | undefined; apply: (a: Action[]) => Promise<unknown> }) {
+  const [addresses, setAddresses] = useState<AddressResponse[] | null>(null);
+  const [adding, setAdding] = useState(false);
+  const action = findAction(component, "SET_ADDRESS");
+  const d = data<{ addressId?: string; shipTo?: { name?: string; line1?: string; city?: string; state?: string; zip?: string } }>(component);
+  useEffect(() => {
+    accountApi.addresses().then(setAddresses, () => setAddresses([]));
+  }, []);
+  return (
+    <section aria-labelledby="address-heading" className="space-y-3 rounded-lg border border-line p-4">
+      <h2 id="address-heading" className="font-semibold">Shipping address</h2>
+      {d.shipTo ? (
+        <p className="text-sm" data-testid="ship-to">
+          {d.shipTo.name}, {d.shipTo.line1}, {d.shipTo.city}, {d.shipTo.state} {d.shipTo.zip}
+        </p>
+      ) : (
+        <p className="text-sm text-danger-600">Please add a shipping address.</p>
+      )}
+      {action && addresses && addresses.length > 0 && (
+        <label className="block text-sm">
+          <span className="text-ink-muted">Ship to</span>
+          <select
+            className="mt-1 w-full rounded border border-line px-2 py-1"
+            value={d.addressId ?? ""}
+            onChange={(e) => apply([toAction(action, { addressId: e.target.value })])}
+          >
+            <option value="" disabled>
+              Choose an address
+            </option>
+            {addresses.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.address?.receiverName}, {a.address?.line1}, {a.address?.city} {a.address?.region}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {adding ? (
+        <NewAddress
+          onCancel={() => setAdding(false)}
+          onSaved={(a) => {
+            setAddresses((prev) => [...(prev ?? []), a]);
+            setAdding(false);
+            if (action) apply([toAction(action, { addressId: a.id })]);
+          }}
+        />
+      ) : (
+        <Button variant="ghost" onClick={() => setAdding(true)}>
+          Add a new address
+        </Button>
+      )}
+    </section>
+  );
+}
+
+function NewAddress({ onSaved, onCancel }: { onSaved: (a: AddressResponse) => void; onCancel: () => void }) {
+  const [form, setForm] = useState({ receiverName: "", phone: "", line1: "", line2: "", city: "", region: "CA", postalCode: "" });
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
+  const save = async () => {
+    try {
+      onSaved(await accountApi.createAddress({ ...form, country: "US" }, false, false));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "We couldn't save this address.");
+    }
+  };
+  return (
+    <div className="grid gap-2 text-sm sm:grid-cols-2">
+      {(
+        [
+          ["receiverName", "Full name"],
+          ["phone", "Phone"],
+          ["line1", "Address line 1"],
+          ["line2", "Address line 2"],
+          ["city", "City"],
+          ["postalCode", "ZIP code"],
+        ] as const
+      ).map(([k, label]) => (
+        <label key={k} className="block">
+          <span className="text-ink-muted">{label}</span>
+          <input className="mt-1 w-full rounded border border-line px-2 py-1" value={form[k]} onChange={set(k)} />
+        </label>
+      ))}
+      <label className="block">
+        <span className="text-ink-muted">State</span>
+        <select className="mt-1 w-full rounded border border-line px-2 py-1" value={form.region} onChange={set("region")}>
+          {US_STATES.map(([code, name]) => (
+            <option key={code} value={code}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error && <p role="alert" className="text-danger-600 sm:col-span-2">{error}</p>}
+      <div className="flex gap-2 sm:col-span-2">
+        <Button onClick={save}>Save address</Button>
+        <Button variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function GroupSection({
+  page,
+  group,
+  index,
+  total,
+  apply,
+}: {
+  page: PageView;
+  group: PageComponent;
+  index: number;
+  total: number;
+  apply: (a: Action[]) => Promise<unknown>;
+}) {
+  const d = data<{ shopName?: string; warehouseDisplayName?: string; deliveryBy?: string; groupKey: string }>(group);
+  const items = children(page, group.id ?? "");
+  const lines = items.filter((c) => c.type === "line");
+  const shipping = items.find((c) => c.type === "shipping");
+  const note = items.find((c) => c.id?.startsWith("note:"));
+  return (
+    <section className="space-y-3 rounded-lg border border-line p-4" aria-label={`Shipment ${index} of ${total}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold">
+          {total > 1 ? `Shipment ${index} of ${total}` : "Items"} · {d.shopName ?? "Yuanyuan"}
+        </h2>
+        <span className="text-sm text-ink-muted">
+          {d.deliveryBy === "SELLER" ? "Shipped by seller" : "Shipped by Yuanyuan"}
+          {d.warehouseDisplayName ? ` · ${d.warehouseDisplayName}` : ""}
+        </span>
+      </div>
+      {lines.map((l) => (
+        <CheckoutLine key={l.id} page={page} line={l} apply={apply} />
+      ))}
+      {shipping && <ShippingChoice component={shipping} apply={apply} />}
+      {note && findAction(note, "SET_FIELD") && (
+        <NoteField label="Delivery note" initial="" onSave={(value) => apply([toAction(findAction(note, "SET_FIELD")!, { value })])} />
+      )}
+    </section>
+  );
+}
+
+function CheckoutLine({ page, line, apply }: { page: PageView; line: PageComponent; apply: (a: Action[]) => Promise<unknown> }) {
+  const d = data<{ lineKey: string; title?: string; image?: string; saleAttrs?: string[]; quantity: string; unitPrice?: MoneyData; payAmount?: MoneyData; maxPurchasable?: string }>(line);
+  const qty = findAction(line, "CHANGE_QTY");
+  const remove = findAction(line, "REMOVE_LINE");
+  return (
+    <div className="flex gap-3 border-t border-line pt-3">
+      {/* 商品图来自对象存储，尺寸固定，不经 next/image */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {d.image && <img src={d.image} alt="" width={64} height={64} className="h-16 w-16 rounded object-cover" />}
+      <div className="flex-1 space-y-1">
+        <p className="font-medium">{d.title}</p>
+        {d.saleAttrs && d.saleAttrs.length > 0 && <p className="text-sm text-ink-muted">{d.saleAttrs.join(" · ")}</p>}
+        <p className="text-sm">
+          <MoneyText value={d.unitPrice} /> each
+        </p>
+        <Messages messages={messagesFor(page, line.id ?? "")} />
+        <div className="flex items-center gap-3">
+          {qty && (
+            <QuantityStepper
+              label={`Quantity for ${d.title}`}
+              value={Number.parseInt(d.quantity, 10)}
+              max={d.maxPurchasable ? Number.parseInt(d.maxPurchasable, 10) : undefined}
+              onChange={(n) => apply([toAction(qty, { quantity: String(n) })])}
+            />
+          )}
+          {remove && (
+            <Button variant="ghost" disabled={!remove.enabled} title={remove.disabledReason} onClick={() => apply([toAction(remove)])}>
+              Remove
+            </Button>
+          )}
+        </div>
+      </div>
+      <p className="font-medium"><MoneyText value={d.payAmount} /></p>
+    </div>
+  );
+}
+
+function ShippingChoice({ component, apply }: { component: PageComponent; apply: (a: Action[]) => Promise<unknown> }) {
+  const d = data<{ options?: string[]; method?: string; freight?: MoneyData; estimate?: { earliest: string; latest: string } }>(component);
+  const action = findAction(component, "SET_SHIPPING");
+  return (
+    <fieldset className="space-y-1 text-sm">
+      <legend className="font-medium">Shipping method</legend>
+      {(d.options ?? []).map((o) => (
+        <label key={o} className="flex items-center gap-2">
+          <input
+            type="radio"
+            name={component.id}
+            checked={d.method === o}
+            disabled={!action}
+            onChange={() => action && apply([toAction(action, { method: o })])}
+          />
+          {o === "EXPEDITED" ? "Expedited" : "Standard"}
+        </label>
+      ))}
+      <p>
+        Shipping: <MoneyText value={d.freight} />
+        {d.estimate && <span className="ml-2 text-ink-muted">Arrives {d.estimate.earliest} – {d.estimate.latest}</span>}
+      </p>
+    </fieldset>
+  );
+}
+
+function PromoSection({ component, apply }: { component: PageComponent | undefined; apply: (a: Action[]) => Promise<unknown> }) {
+  const [code, setCode] = useState("");
+  const applyAction = findAction(component, "APPLY_PROMO_CODE");
+  const d = data<{ codes?: { code: string; valid: boolean; message?: string }[] }>(component);
+  if (!component) return null;
+  return (
+    <section aria-labelledby="promo-heading" className="space-y-2 rounded-lg border border-line p-4">
+      <h2 id="promo-heading" className="font-semibold">Promo code</h2>
+      <div className="flex gap-2">
+        <input
+          aria-label="Promo code"
+          className="flex-1 rounded border border-line px-2 py-1"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+        />
+        <Button
+          variant="secondary"
+          disabled={!applyAction || code.trim() === ""}
+          onClick={() => applyAction && apply([toAction(applyAction, { code: code.trim() })]).then(() => setCode(""))}
+        >
+          Apply
+        </Button>
+      </div>
+      {(d.codes ?? []).map((c) => {
+        const remove = component.actions?.find((a) => a.type === "REMOVE_PROMO_CODE" && a.fixedParams?.code === c.code);
+        return (
+          <p key={c.code} className="flex items-center gap-2 text-sm">
+            <span className="font-mono">{c.code}</span>
+            <span className={c.valid ? "text-success-700" : "text-danger-600"}>{c.message}</span>
+            {remove && (
+              <Button variant="ghost" onClick={() => apply([toAction(remove)])}>
+                Remove
+              </Button>
+            )}
+          </p>
+        );
+      })}
+    </section>
+  );
+}
+
+function GiftSection({ component, apply }: { component: PageComponent | undefined; apply: (a: Action[]) => Promise<unknown> }) {
+  const [gift, setGift] = useState(false);
+  const flag = component?.actions?.find((a) => a.fixedParams?.path === "orderAttrs.plat.gift_order");
+  const message = component?.actions?.find((a) => a.fixedParams?.path === "orderAttrs.plat.gift_message");
+  if (!component || !flag) return null;
+  return (
+    <section className="space-y-2 rounded-lg border border-line p-4">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={gift}
+          onChange={(e) => {
+            setGift(e.target.checked);
+            apply([toAction(flag, { value: e.target.checked ? "true" : "" })]);
+          }}
+        />
+        This order is a gift (prices are hidden on the packing slip)
+      </label>
+      {gift && message && <NoteField label="Gift message" initial="" onSave={(value) => apply([toAction(message, { value })])} />}
+    </section>
+  );
+}

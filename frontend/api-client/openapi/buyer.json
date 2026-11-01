@@ -162,6 +162,88 @@
         }
       }
     },
+    "/api/buyer/v1/orders/{orderNo}/cancel": {
+      "post": {
+        "tags": [
+          "buyer-order"
+        ],
+        "summary": "取消待支付订单（按父单关闭全部子单；支付处理中 TRADE_PAYMENT_IN_PROGRESS）",
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/pay": {
+      "post": {
+        "tags": [
+          "buyer-order"
+        ],
+        "summary": "重新支付待支付父单（不延长付款时限）；Idempotency-Key 复用支付尝试",
+        "operationId": "pay",
+        "parameters": [
+          {
+            "name": "parentOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/csp-reports": {
       "post": {
         "tags": [
@@ -190,6 +272,191 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/checkout/sessions": {
+      "post": {
+        "tags": [
+          "buyer-checkout"
+        ],
+        "summary": "创建结算会话（FROM_CART 带勾选的购物车行，BUY_NOW 带商品与数量）并首算",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/checkout/sessions/{sid}/submit": {
+      "post": {
+        "tags": [
+          "buyer-checkout"
+        ],
+        "summary": "提交订单并付款（幂等键 submitToken；价格变化 TRADE_PRICE_CHANGED，details.latest 为最新组件树）",
+        "operationId": "submit",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/checkout/sessions/{sid}/actions": {
+      "post": {
+        "tags": [
+          "buyer-checkout"
+        ],
+        "summary": "结算页操作列表（同批原子；版本不一致 CHECKOUT_VERSION_CONFLICT，details.latest 为最新组件树）",
+        "operationId": "actions",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cart/items": {
+      "post": {
+        "tags": [
+          "buyer-cart"
+        ],
+        "summary": "加入购物车（同 offer 合并数量；超可售量或限购按上限加入并提示；Idempotency-Key 防重试重复加量）",
+        "operationId": "add",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCartItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cart/actions": {
+      "post": {
+        "tags": [
+          "buyer-cart"
+        ],
+        "summary": "购物车操作列表（勾选、改数量、换规格、删除、清理失效、留言等，同批原子；版本不一致按最新数据执行）",
+        "operationId": "actions_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageView"
+                }
+              }
+            }
           }
         }
       }
@@ -374,7 +641,7 @@
           "buyer-address"
         ],
         "summary": "新增地址（最多 20 个；第一个自动设为默认）",
-        "operationId": "create",
+        "operationId": "create_1",
         "requestBody": {
           "content": {
             "application/json": {
@@ -423,6 +690,43 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/VerifyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/purchase-limits": {
+      "get": {
+        "tags": [
+          "buyer-cart"
+        ],
+        "summary": "限购展示：每人限购与还可买数量（详情页与购物车）",
+        "operationId": "purchaseLimits",
+        "parameters": [
+          {
+            "name": "offerIds",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LimitResponse"
+                  }
                 }
               }
             }
@@ -501,6 +805,181 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/Route"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/orders": {
+      "get": {
+        "tags": [
+          "buyer-order"
+        ],
+        "summary": "订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片）",
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "name": "tab",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/orders/{orderNo}": {
+      "get": {
+        "tags": [
+          "buyer-order"
+        ],
+        "summary": "订单详情（含可执行操作）",
+        "operationId": "detail_1",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/payment-result": {
+      "get": {
+        "tags": [
+          "buyer-order"
+        ],
+        "summary": "支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情",
+        "operationId": "paymentResult",
+        "parameters": [
+          {
+            "name": "parentOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResultResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/checkout/submit-results/{submitToken}": {
+      "get": {
+        "tags": [
+          "buyer-checkout"
+        ],
+        "summary": "提交超时后轮询：PROCESSING / CREATED / ABORTED",
+        "operationId": "submitResult",
+        "parameters": [
+          {
+            "name": "submitToken",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitResultResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/checkout/sessions/{sid}": {
+      "get": {
+        "tags": [
+          "buyer-checkout"
+        ],
+        "summary": "刷新结算页：按会话输入与最新价格、库存重算（过期 CHECKOUT_SESSION_EXPIRED，details.source）",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageView"
                 }
               }
             }
@@ -687,6 +1166,79 @@
                   "items": {
                     "$ref": "#/components/schemas/CategoryNode"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cart": {
+      "get": {
+        "tags": [
+          "buyer-cart"
+        ],
+        "summary": "购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车",
+        "operationId": "list_2",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cart/lines/{lineKey}/spec-options": {
+      "get": {
+        "tags": [
+          "buyer-cart"
+        ],
+        "summary": "换规格候选：同款其他规格的价格、库存与可选状态",
+        "operationId": "specOptions",
+        "parameters": [
+          {
+            "name": "lineKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecOptionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cart/count": {
+      "get": {
+        "tags": [
+          "buyer-cart"
+        ],
+        "summary": "购物车角标（行数）",
+        "operationId": "count",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountResponse"
                 }
               }
             }
@@ -893,6 +1445,407 @@
           }
         }
       },
+      "CancelRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PayRequest": {
+        "type": "object",
+        "properties": {
+          "paymentMethod": {
+            "$ref": "#/components/schemas/PaymentMethodRequest"
+          },
+          "captchaToken": {
+            "type": "string"
+          }
+        }
+      },
+      "PaymentMethodRequest": {
+        "type": "object",
+        "properties": {
+          "methodType": {
+            "type": "string"
+          },
+          "confirmationRef": {
+            "type": "string"
+          }
+        }
+      },
+      "SubmitResponse": {
+        "type": "object",
+        "properties": {
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "orderNos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "payAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "payDeadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "payNo": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "nextActionClientSecret": {
+            "type": "string"
+          },
+          "failReason": {
+            "type": "string"
+          }
+        }
+      },
+      "TradeMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "BuyNowLineRequest": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateSessionRequest": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "cartItemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "buyNowLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BuyNowLineRequest"
+            }
+          },
+          "addressId": {
+            "type": "string"
+          }
+        }
+      },
+      "Component": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentAction"
+            }
+          },
+          "hash": {
+            "type": "string"
+          }
+        }
+      },
+      "ComponentAction": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "fixedParams": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "inputParams": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ParamSpec"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "disabledReason": {
+            "type": "string"
+          }
+        }
+      },
+      "Hierarchy": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string"
+          },
+          "children": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "PageMessage": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "componentId": {
+            "type": "string"
+          }
+        }
+      },
+      "PageView": {
+        "type": "object",
+        "properties": {
+          "pageCode": {
+            "type": "string"
+          },
+          "sid": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requestSeq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "components": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Component"
+            }
+          },
+          "hierarchy": {
+            "$ref": "#/components/schemas/Hierarchy"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageMessage"
+            }
+          }
+        }
+      },
+      "ParamSpec": {
+        "type": "object",
+        "properties": {
+          "valueType": {
+            "type": "string"
+          },
+          "min": {},
+          "max": {},
+          "options": {
+            "type": "array",
+            "items": {}
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MoneyRequest": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "SubmitRequest": {
+        "type": "object",
+        "properties": {
+          "expectVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "submitToken": {
+            "type": "string"
+          },
+          "expectedPayAmount": {
+            "$ref": "#/components/schemas/MoneyRequest"
+          },
+          "acceptedTermsVersions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "captchaToken": {
+            "type": "string"
+          },
+          "marketingSmsOptIn": {
+            "type": "boolean"
+          },
+          "paymentMethod": {
+            "$ref": "#/components/schemas/PaymentMethodRequest"
+          }
+        }
+      },
+      "ActionRequest": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "lineKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lineKey": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "selected": {
+            "type": "boolean"
+          },
+          "newOfferId": {
+            "type": "string"
+          },
+          "serviceOfferIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "extAttrs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "path": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "addressId": {
+            "type": "string"
+          },
+          "groupKey": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "couponId": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "promotionId": {
+            "type": "string"
+          },
+          "giftOfferIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "serviceOfferId": {
+            "type": "string"
+          },
+          "serviceLineKey": {
+            "type": "string"
+          },
+          "slotId": {
+            "type": "string"
+          }
+        }
+      },
+      "ActionsRequest": {
+        "type": "object",
+        "properties": {
+          "expectVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requestSeq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionRequest"
+            }
+          }
+        }
+      },
+      "AddCartItemRequest": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "extAttrs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "BindRequest": {
         "type": "object",
         "properties": {
@@ -1019,6 +1972,23 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "LimitResponse": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "perOrderMax": {
+            "type": "string"
+          },
+          "perBuyerMax": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "string"
           }
         }
       },
@@ -1402,6 +2372,309 @@
           }
         }
       },
+      "ActionResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LineResponse": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "itemType": {
+            "type": "string"
+          },
+          "parentItemId": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "saleAttrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unitPrice": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "payAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "aftersaleStatus": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderCardResponse": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineResponse"
+            }
+          },
+          "payAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionResponse"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrderPageResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderCardResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "OrderDetailResponse": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "subText": {
+            "type": "string"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineResponse"
+            }
+          },
+          "receiver": {
+            "$ref": "#/components/schemas/ReceiverResponse"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineResponse"
+            }
+          },
+          "price": {
+            "$ref": "#/components/schemas/PriceResponse"
+          },
+          "paymentMethodBrief": {
+            "type": "string"
+          },
+          "payDeadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closeReason": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionResponse"
+            }
+          }
+        }
+      },
+      "PriceResponse": {
+        "type": "object",
+        "properties": {
+          "itemAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "orderPromo": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "coupon": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "freight": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "shippingDiscount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "tax": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "regulatoryFee": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "payAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "saved": {
+            "$ref": "#/components/schemas/TradeMoney"
+          }
+        }
+      },
+      "ReceiverResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "zip": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          }
+        }
+      },
+      "TimelineResponse": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PaymentResultResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "payAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "payDeadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failReason": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderDetailResponse"
+            }
+          }
+        }
+      },
+      "SubmitResultResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "order": {
+            "$ref": "#/components/schemas/SubmitResponse"
+          },
+          "abortReason": {
+            "type": "string"
+          }
+        }
+      },
       "Facet": {
         "type": "object",
         "properties": {
@@ -1645,6 +2918,62 @@
             "items": {
               "$ref": "#/components/schemas/CategoryNode"
             }
+          }
+        }
+      },
+      "SpecOptionResponse": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "saleAttrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "effectivePrice": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "inStock": {
+            "type": "boolean"
+          },
+          "maxPurchasable": {
+            "type": "string"
+          },
+          "selectable": {
+            "type": "boolean"
+          },
+          "unselectableReason": {
+            "type": "string"
+          }
+        }
+      },
+      "SpecOptionsResponse": {
+        "type": "object",
+        "properties": {
+          "lineKey": {
+            "type": "string"
+          },
+          "productFamilyId": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecOptionResponse"
+            }
+          }
+        }
+      },
+      "CountResponse": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

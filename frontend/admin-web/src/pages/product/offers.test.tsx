@@ -80,7 +80,7 @@ describe("商品管理", () => {
     expect(await screen.findByText("暂不能上架")).toBeTruthy();
     expect(screen.getByText(/Set a price first\./)).toBeTruthy();
     const drawer = await lastDialog();
-    fireEvent.click(within(drawer).getByRole("button", { name: /保\s*存/ }));
+    fireEvent.click(within(drawer).getByRole("button", { name: /^保\s*存$/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({
       version: 2,

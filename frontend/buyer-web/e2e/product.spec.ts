@@ -29,7 +29,7 @@ test.describe("商品详情", () => {
     await expect(page.getByRole("heading", { level: 1, name: p.title })).toBeVisible();
     await expect(page.getByTestId("unit-price")).toHaveText("Price: $199.00");
     await expect(page.getByTestId("availability")).toHaveText("In stock");
-    await expect(page.getByRole("button", { name: "Add to cart" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Add to cart" })).toBeEnabled();
     // 图文已净化
     await expect(page.getByTestId("detail-html")).toContainText("Whisper-quiet tower fan");
     expect(await page.getByTestId("detail-html").innerHTML()).not.toContain("script");

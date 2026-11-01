@@ -1,0 +1,119 @@
+package com.yuanyuan.trade.application.order;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.trade.api.TradeError;
+import com.yuanyuan.trade.infrastructure.AmountDetailMapper;
+import com.yuanyuan.trade.infrastructure.AmountDetailRow;
+import com.yuanyuan.trade.infrastructure.OrderItemMapper;
+import com.yuanyuan.trade.infrastructure.OrderItemRow;
+import com.yuanyuan.trade.infrastructure.OrderLogMapper;
+import com.yuanyuan.trade.infrastructure.OrderLogRow;
+import com.yuanyuan.trade.infrastructure.ParentOrderMapper;
+import com.yuanyuan.trade.infrastructure.ParentOrderRow;
+import com.yuanyuan.trade.infrastructure.TradeOrderMapper;
+import com.yuanyuan.trade.infrastructure.TradeOrderRow;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.stereotype.Component;
+
+/** 订单读写的公共查询（父单、子单、订单行、明细、日志）。 */
+@Component
+public class OrderLines {
+
+    private final ParentOrderMapper parents;
+    private final TradeOrderMapper orders;
+    private final OrderItemMapper items;
+    private final AmountDetailMapper details;
+    private final OrderLogMapper logs;
+    private final IdGenerator ids;
+
+    OrderLines(
+            ParentOrderMapper parents,
+            TradeOrderMapper orders,
+            OrderItemMapper items,
+            AmountDetailMapper details,
+            OrderLogMapper logs,
+            IdGenerator ids) {
+        this.parents = parents;
+        this.orders = orders;
+        this.items = items;
+        this.details = details;
+        this.logs = logs;
+        this.ids = ids;
+    }
+
+    public ParentOrderRow parent(String parentOrderNo) {
+        return parents.selectOne(new QueryWrapper<ParentOrderRow>().eq("parent_order_no", parentOrderNo));
+    }
+
+    public ParentOrderRow parentByToken(String submitToken) {
+        return parents.selectOne(new QueryWrapper<ParentOrderRow>().eq("submit_token", submitToken));
+    }
+
+    public List<TradeOrderRow> ordersOf(String parentOrderNo) {
+        return orders.selectList(new QueryWrapper<TradeOrderRow>()
+                .eq("parent_order_no", parentOrderNo)
+                .orderByAsc("id"));
+    }
+
+    public TradeOrderRow order(String orderNo) {
+        return orders.selectOne(new QueryWrapper<TradeOrderRow>().eq("order_no", orderNo));
+    }
+
+    public TradeOrderRow requireOrder(String orderNo) {
+        TradeOrderRow o = order(orderNo);
+        if (o == null) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
+        return o;
+    }
+
+    public List<OrderItemRow> itemsOf(String orderNo) {
+        return items.selectList(
+                new QueryWrapper<OrderItemRow>().eq("order_no", orderNo).orderByAsc("item_id"));
+    }
+
+    public List<OrderItemRow> itemsOf(List<String> orderNos) {
+        if (orderNos.isEmpty()) {
+            return List.of();
+        }
+        return items.selectList(
+                new QueryWrapper<OrderItemRow>().in("order_no", orderNos).orderByAsc("item_id"));
+    }
+
+    public List<AmountDetailRow> detailsOf(String orderNo) {
+        return details.selectList(
+                new QueryWrapper<AmountDetailRow>().eq("order_no", orderNo).orderByAsc("id"));
+    }
+
+    public List<OrderLogRow> logsOf(String orderNo) {
+        return logs.selectList(new QueryWrapper<OrderLogRow>()
+                .eq("order_no", orderNo)
+                .orderByAsc("created_at")
+                .orderByAsc("id"));
+    }
+
+    public void log(
+            String orderNo,
+            String from,
+            String to,
+            String event,
+            String operatorType,
+            Long operatorId,
+            String remark,
+            LocalDateTime at) {
+        OrderLogRow r = new OrderLogRow();
+        r.id = ids.nextId();
+        r.orderNo = orderNo;
+        r.fromStatus = from;
+        r.toStatus = to;
+        r.event = event;
+        r.operatorType = operatorType;
+        r.operatorId = operatorId;
+        r.remark = remark;
+        r.createdAt = at;
+        logs.insert(r);
+    }
+}

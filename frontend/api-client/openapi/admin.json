@@ -1434,6 +1434,87 @@
         }
       }
     },
+    "/api/admin/v1/purchase-limits": {
+      "get": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "限购规则列表（商品编辑页按 OFFER 查询）",
+        "operationId": "limits",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LimitItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "新建或修改限购规则（写审计；Idempotency-Key 防重试重复建规则）",
+        "operationId": "saveLimit",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LimitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitIdResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/product-reviews/submissions/{submissionId}/review": {
       "post": {
         "tags": [
@@ -4337,6 +4418,167 @@
         }
       }
     },
+    "/api/admin/v1/orders": {
+      "get": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "订单查询（订单号、父单号、买家 id、状态、创建时间）",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "parentOrderNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "statuses",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "createdFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "createdTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/{orderNo}": {
+      "get": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "订单详情（收货人默认脱敏，持有 user:read 显示明文）",
+        "operationId": "detail",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/{orderNo}/logs": {
+      "get": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "子单状态日志",
+        "operationId": "logs_1",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderLogItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/listing/submissions": {
       "get": {
         "tags": [
@@ -4627,7 +4869,7 @@
           "admin-inventory"
         ],
         "summary": "库存流水",
-        "operationId": "logs_1",
+        "operationId": "logs_2",
         "parameters": [
           {
             "name": "offerId",
@@ -6083,6 +6325,61 @@
         "type": "object",
         "properties": {
           "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "LimitRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scopeId": {
+            "type": "string"
+          },
+          "perOrderMax": {
+            "type": "string"
+          },
+          "perBuyerMax": {
+            "type": "string"
+          },
+          "window": {
+            "type": "string"
+          },
+          "dimensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "refundReturns": {
+            "type": "boolean"
+          },
+          "hot": {
+            "type": "boolean"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "LimitIdResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
             "type": "string"
           }
         }
@@ -7574,6 +7871,35 @@
           }
         }
       },
+      "LimitItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scopeId": {
+            "type": "string"
+          },
+          "perOrderMax": {
+            "type": "string"
+          },
+          "perBuyerMax": {
+            "type": "string"
+          },
+          "window": {
+            "type": "string"
+          },
+          "hot": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "PageResultSubmissionItem": {
         "type": "object",
         "properties": {
@@ -8516,6 +8842,256 @@
             "type": "string"
           },
           "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrderMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "OrderRow": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "buyerMasked": {
+            "type": "string"
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "payAmount": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrderAction": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderDetail": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "receiver": {
+            "$ref": "#/components/schemas/OrderReceiver"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderLine"
+            }
+          },
+          "price": {
+            "$ref": "#/components/schemas/OrderPrice"
+          },
+          "paymentMethodBrief": {
+            "type": "string"
+          },
+          "payDeadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closeReason": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderAction"
+            }
+          }
+        }
+      },
+      "OrderLine": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "itemType": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "saleAttrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unitPrice": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "payAmount": {
+            "$ref": "#/components/schemas/OrderMoney"
+          }
+        }
+      },
+      "OrderPrice": {
+        "type": "object",
+        "properties": {
+          "itemAmount": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "orderPromo": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "coupon": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "freight": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "shippingDiscount": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "tax": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "regulatoryFee": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "payAmount": {
+            "$ref": "#/components/schemas/OrderMoney"
+          }
+        }
+      },
+      "OrderReceiver": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "zip": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderLogItem": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "operatorType": {
+            "type": "string"
+          },
+          "operatorId": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "at": {
             "type": "string",
             "format": "date-time"
           }

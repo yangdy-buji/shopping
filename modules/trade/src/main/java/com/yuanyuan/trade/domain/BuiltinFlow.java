@@ -1,0 +1,61 @@
+package com.yuanyuan.trade.domain;
+
+import com.yuanyuan.trade.api.OrderActionCodes;
+import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.api.Viewer;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 迭代 2 的内置订单流程（交易流程定制未启用，变更 #82）：flow_code 固定、stage 与主状态同名；各阶段按查看方的默认动作白名单。
+ * order_flow_type 按履约类型与配送方判定（PHYSICAL_PLATFORM / PHYSICAL_SELLER / VOUCHER / CREDENTIAL）。
+ */
+public final class BuiltinFlow {
+
+    public static final String FLOW_CODE = "BUILTIN_V1";
+    public static final int FLOW_VERSION = 1;
+
+    private BuiltinFlow() {}
+
+    public static String orderFlowType(String fulfillmentType, String deliveryBy) {
+        if ("PHYSICAL".equals(fulfillmentType)) {
+            return "SELLER".equals(deliveryBy) ? "PHYSICAL_SELLER" : "PHYSICAL_PLATFORM";
+        }
+        return fulfillmentType == null ? "PHYSICAL_PLATFORM" : fulfillmentType;
+    }
+
+    public static String stageOf(OrderStatus status) {
+        return status.name();
+    }
+
+    /** 当前阶段的动作白名单（迭代 2：待支付可支付与取消；已发货可看物流；运营动作随迭代 3）。 */
+    public static Map<Viewer, Set<String>> stageActions(OrderStatus status) {
+        return switch (status) {
+            case WAIT_PAY -> Map.of(Viewer.BUYER, Set.of(OrderActionCodes.PAY, OrderActionCodes.CANCEL));
+            case SHIPPED -> Map.of(Viewer.BUYER, Set.of(OrderActionCodes.VIEW_LOGISTICS));
+            default -> Map.of();
+        };
+    }
+
+    /** 买家视角的阶段文案（买家端全局规范：Payment pending / Ordered / Shipped / Delivered / Canceled）。 */
+    public static String buyerStatusText(OrderStatus status) {
+        return switch (status) {
+            case WAIT_PAY -> "Payment pending";
+            case WAIT_SHIP -> "Ordered";
+            case SHIPPED -> "Shipped";
+            case COMPLETED -> "Delivered";
+            case CLOSED -> "Canceled";
+        };
+    }
+
+    /** 管理后台文案。 */
+    public static String opsStatusText(OrderStatus status) {
+        return switch (status) {
+            case WAIT_PAY -> "待支付";
+            case WAIT_SHIP -> "待发货";
+            case SHIPPED -> "已发货";
+            case COMPLETED -> "已完成";
+            case CLOSED -> "已关闭";
+        };
+    }
+}
