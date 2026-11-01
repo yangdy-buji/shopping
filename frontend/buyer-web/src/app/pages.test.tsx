@@ -1,0 +1,41 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import CheckoutPage, { dynamic, metadata } from "./checkout/page";
+import RouteError from "./error";
+import Loading from "./loading";
+import NotFound from "./not-found";
+import HomePage, { revalidate } from "./page";
+
+describe("路由页面", () => {
+  afterEach(cleanup);
+
+  it("首页 ISR 60 秒，有页面标题", () => {
+    render(<HomePage />);
+    expect(revalidate).toBe(60);
+    expect(screen.getByRole("heading", { level: 1, name: "Welcome" })).toBeTruthy();
+  });
+
+  it("加载态是骨架屏", () => {
+    render(<Loading />);
+    expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy();
+  });
+
+  it("路由错误边界可重试", () => {
+    const reset = vi.fn();
+    render(<RouteError error={new Error("boom")} reset={reset} />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(reset).toHaveBeenCalledOnce();
+  });
+
+  it("404 页给出回首页的链接", () => {
+    render(<NotFound />);
+    expect(screen.getByRole("link", { name: "Go to homepage" }).getAttribute("href")).toBe("/");
+  });
+
+  it("结算页动态渲染且不被搜索引擎收录", () => {
+    render(<CheckoutPage />);
+    expect(dynamic).toBe("force-dynamic");
+    expect(metadata.robots).toEqual({ index: false });
+    expect(screen.getByRole("heading", { name: "Checkout" })).toBeTruthy();
+  });
+});

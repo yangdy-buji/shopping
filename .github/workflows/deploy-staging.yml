@@ -1,0 +1,39 @@
+# staging 部署（一期 AWS 就绪前 staging 与 dev 同在开发机 Docker 上，按 compose 项目 shop-staging 隔离）。
+# 节奏：每周四把 main 发布到 staging（一期实施计划“每周四发布到 staging”），也可手动触发并指定提交。
+# 端口：买家站 9000、管理后台 9001；环境差异见 deploy/env/staging.env。
+name: deploy-staging
+
+on:
+  schedule:
+    - cron: '0 18 * * 4' # 周四 18:00 UTC（太平洋时间 10:00 / 11:00）
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 要部署的分支、标签或提交（默认 main）
+        required: false
+        default: main
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, macOS, ARM64, dev-local]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref || 'main' }}
+      - name: 部署到 staging
+        env:
+          DEPLOY_ENV: staging
+        run: scripts/deploy-dev-local.sh
+      - name: 失败时输出日志
+        if: failure()
+        env:
+          COMPOSE_PROJECT_NAME: shop-staging
+        run: docker compose --profile app logs --tail=200 migrate web worker buyer-web gateway || true

@@ -3,15 +3,19 @@ package com.yuanyuan;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.baomidou.mybatisplus.core.config.GlobalConfig;
+import com.baomidou.mybatisplus.core.toolkit.GlobalConfigUtils;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.id.IdGenerator;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -106,6 +110,12 @@ class AppIntegrationTest {
     @Autowired
     FeatureFlags featureFlags;
 
+    @Autowired
+    IdGenerator idGenerator;
+
+    @Autowired
+    SqlSessionFactory sqlSessionFactory;
+
     @LocalManagementPort
     int managementPort;
 
@@ -146,8 +156,9 @@ class AppIntegrationTest {
 
     @Test
     void flywayCreatedInfraTables() {
-        for (String table :
-                new String[] {"EVENT_PUBLICATION", "consumed_event", "shedlock", "sys_config", "feature_flag"}) {
+        for (String table : new String[] {
+            "EVENT_PUBLICATION", "consumed_event", "shedlock", "id_worker_lease", "sys_config", "feature_flag"
+        }) {
             Integer n = jdbc.sql(
                             "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?")
                     .param(table)
@@ -192,5 +203,17 @@ class AppIntegrationTest {
         assertThat(sysConfig.getDuration("test.timeout", Duration.ZERO)).isEqualTo(Duration.ofMinutes(15));
         assertThat(featureFlags.isOn("test.flag")).isTrue();
         assertThat(featureFlags.isOn("missing.flag")).isFalse();
+    }
+
+    /** MyBatis-Plus 的 ASSIGN_ID 与注入的 IdGenerator 是同一个租约生成器，且已持有 worker id。 */
+    @Test
+    void mybatisPlusUsesTheLeasedIdGenerator() {
+        GlobalConfig global = GlobalConfigUtils.getGlobalConfig(sqlSessionFactory.getConfiguration());
+        assertThat(global.getIdentifierGenerator()).isSameAs(idGenerator);
+        assertThat(idGenerator.nextId()).isPositive();
+        Integer held = jdbc.sql("SELECT COUNT(*) FROM id_worker_lease WHERE lease_until > UTC_TIMESTAMP(3)")
+                .query(Integer.class)
+                .single();
+        assertThat(held).isEqualTo(1);
     }
 }

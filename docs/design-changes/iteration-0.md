@@ -37,13 +37,13 @@
 设计中“A 同步调用 B，同时 B 订阅 A 的事件”（商品 → 库存 + 库存订阅 OfferChanged；交易 → 履约 + 履约订阅 OrderPaid）会被 Modulith 判为循环。
 用户确认采用“事件契约单独成库”，见第一节第 14 项。
 
-### B. 其他待确认
+### B. 其他事项（均已完成）
 
 - C1、C2、C3 已由用户确认并回写，见第一节第 18–20 项。
-- 雪花 id 的 worker id 分配：当前用 MyBatis-Plus 默认生成器（按 MAC / 进程推导，多容器有小概率冲突），迭代 1 建业务表前改为数据库租约分配。
-- 新代码覆盖率门禁（≥ 70%）：已生成 JaCoCo 报告，按 diff 判定的门禁待 CI 平台确定后接入。
-- PII 第二层（链路属性白名单）未做：OTel Java Agent 会采集带查询参数的 URL 等属性；AWS 阶段在 ADOT Collector 配置白名单，Docker 阶段需在 agent 或 collector 上加属性过滤，迭代 1 有带个人信息的接口前完成。
-- 测试数据构造器（common 的 Builder，工程与交付规范 §6）未做：已配置 shop-common test-jar，迭代 1 随第一批领域对象补充。
-- staging 环境未建（一期实施计划允许迭代 1 补齐）。
-- CI 工作流只做过 YAML 语法校验，未在任何平台运行；首次运行可能需要调整（如组织账号下 gitleaks-action 需要 GITLEAKS_LICENSE；Trivy 文件系统扫描可能因传递依赖的高危漏洞失败）。
+- 雪花 id worker id：已改为数据库租约分配（`id_worker_lease`，见 app/id/LeasedIdGenerator）。
+- 新代码覆盖率门禁：已接入（`scripts/diff-coverage.sh`，后端 JaCoCo 聚合 + 前端 vitest lcov，PR 上 ≥ 70%）；shop-pricing-core 行与分支 ≥ 90%。
+- PII 第二层（链路属性白名单）：已在 alloy 的 transform 处理器实现（deploy/docker/alloy/config.alloy），AWS 阶段同一组语句放进 ADOT Collector。
+- 测试数据构造器：common test-jar 提供 TestData（id、单号、金额、测试联系方式）与 MutableClock；dev 一键重置 `scripts/dev-reset.sh` 与演示数据目录 db/seed/dev（表归属校验覆盖）。各领域的场景构造器随领域对象在迭代 1 起提交。
+- staging：与 dev 同机按 compose 项目 shop-staging 隔离（端口 9000 / 9001），每周四由 deploy-staging 工作流发布 main。
+- CI 已在 GitHub Actions 上运行通过（含 Semgrep、gitleaks、Trivy）。
 

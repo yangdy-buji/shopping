@@ -39,10 +39,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   let res: Response;
   try {
     res = await fetch(baseUrl + path, {
+      // 默认携带同域会话 Cookie；服务端渲染调用公开接口时传 credentials: "omit"
+      credentials: "include",
       ...rest,
       method,
       headers: h,
-      credentials: "include",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
