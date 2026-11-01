@@ -19,6 +19,8 @@ public enum ProductError implements ErrorCode {
     PRODUCT_FRONTEND_CATEGORY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Frontend category not found."),
     PRODUCT_FAMILY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Product family not found."),
     PRODUCT_NOT_FOUND(ErrorCategory.NOT_FOUND, "Product not found."),
+    /** 封禁（BLOCKED）商品的买家详情：web-buyer 返回 410（URL 与 SEO 规则）。 */
+    PRODUCT_GONE(ErrorCategory.GONE, "This item is no longer available."),
     PRODUCT_GTIN_INVALID(ErrorCategory.INVALID_ARGUMENT, "The GTIN/UPC is not valid."),
     PRODUCT_GTIN_TAKEN(ErrorCategory.CONFLICT, "A product with this GTIN already exists."),
     PRODUCT_VARIANT_DUPLICATED(ErrorCategory.CONFLICT, "This variant already exists in the family."),

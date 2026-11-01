@@ -1,0 +1,215 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { offerFixture, pageFixture } from "@/lib/product.fixture";
+import { BuyBox } from "./buy-box";
+import { PriceBlock } from "./price-block";
+import { ProductDetail } from "./product-detail";
+import { ProductGallery } from "./product-gallery";
+import { ProductUnavailable } from "./product-unavailable";
+import { VariantSelector } from "./variant-selector";
+import { variantGroups } from "@/lib/product";
+
+afterEach(cleanup);
+
+describe("PriceBlock", () => {
+  it("限时价：现价、MSRP 划线与截止时间", () => {
+    render(<PriceBlock offer={offerFixture()} />);
+    expect(screen.getByTestId("unit-price").textContent).toBe("Price: $179.00");
+    expect(screen.getByTestId("strike-price").textContent).toBe("MSRP: $229.99");
+    expect(screen.getByText("Limited-time deal")).toBeTruthy();
+    expect(screen.getByTestId("sale-ends").textContent).toBe("Deal ends Nov 20, 12:00 AM PST");
+  });
+
+  it("标准价 + Was 划线；无划线时不显示", () => {
+    const base = offerFixture().price!;
+    const { rerender } = render(
+      <PriceBlock offer={offerFixture({ price: { ...base, source: "LIST", strikeType: "WAS_PRICE", saleEndsAt: undefined } })} />,
+    );
+    expect(screen.getByTestId("strike-price").textContent).toBe("Was: $229.99");
+    expect(screen.queryByText("Limited-time deal")).toBeNull();
+    rerender(
+      <PriceBlock
+        offer={offerFixture({ price: { ...base, source: "LIST", strikeType: "NONE", strikePrice: undefined, saleEndsAt: undefined } })}
+      />,
+    );
+    expect(screen.queryByTestId("strike-price")).toBeNull();
+  });
+
+  it("隐藏价格不展示金额；无价格与无 offer", () => {
+    const { rerender, container } = render(<PriceBlock offer={offerFixture({ priceHidden: true, price: undefined })} />);
+    expect(screen.getByText("See price in cart")).toBeTruthy();
+    expect(container.textContent).not.toContain("$");
+    rerender(<PriceBlock offer={offerFixture({ price: undefined })} />);
+    expect(screen.getByText("Price not available")).toBeTruthy();
+    rerender(<PriceBlock offer={undefined} />);
+    expect(container.textContent).toBe("");
+  });
+});
+
+describe("VariantSelector", () => {
+  it("当前项不是链接，其他取值是 ?v= 链接，无在售的标注 unavailable", () => {
+    render(<VariantSelector groups={variantGroups(pageFixture())} />);
+    const color = screen.getByRole("group", { name: "Color: Black" });
+    expect(within(color).getByText("Black").getAttribute("aria-current")).toBe("true");
+    const white = within(color).getByRole("link", { name: "White (unavailable)" });
+    expect(white.getAttribute("href")).toBe("/p/coolio-breeze-9007199254740993?v=9007199254740996");
+    const size = screen.getByRole("group", { name: "Size: Large" });
+    expect(within(size).getByRole("link", { name: "Small" })).toBeTruthy();
+  });
+
+  it("无维度不渲染", () => {
+    const { container } = render(<VariantSelector groups={[]} />);
+    expect(container.innerHTML).toBe("");
+  });
+});
+
+describe("BuyBox", () => {
+  it("有货：加购按钮禁用并说明即将开放；退货与保修", () => {
+    render(<BuyBox page={pageFixture()} offer={offerFixture()} />);
+    expect(screen.getByTestId("availability").textContent).toBe("In stock");
+    const btn = screen.getByRole("button", { name: "Add to cart" });
+    expect(btn).toHaveProperty("disabled", true);
+    expect(btn.getAttribute("aria-describedby")).toBe("cart-note");
+    expect(screen.getByText("Online ordering opens soon.")).toBeTruthy();
+    expect(screen.getByText("30-day returns, free return shipping")).toBeTruthy();
+    expect(screen.getByText("Yuanyuan Store")).toBeTruthy();
+    expect(screen.getByText("Yuanyuan warehouse")).toBeTruthy();
+  });
+
+  it("缺货、停产、不可退与买家付退货运费", () => {
+    const { rerender } = render(
+      <BuyBox
+        page={pageFixture({ availability: "OUT_OF_STOCK" })}
+        offer={offerFixture({
+          fulfillmentType: "VOUCHER",
+          shopName: undefined,
+          warranty: undefined,
+          returnPolicy: { returnable: true, returnDays: 14, buyerPaysReturnShipping: true },
+        })}
+      />,
+    );
+    expect(screen.getByTestId("availability").textContent).toBe("Currently unavailable");
+    expect(screen.getByRole("button", { name: "Out of stock" })).toBeTruthy();
+    expect(screen.getByText("14-day returns (buyer pays return shipping)")).toBeTruthy();
+    expect(screen.queryByText("Ships from")).toBeNull();
+
+    rerender(
+      <BuyBox
+        page={pageFixture({ availability: "DISCONTINUED" })}
+        offer={offerFixture({ returnPolicy: { returnable: false, returnDays: 0, buyerPaysReturnShipping: false } })}
+      />,
+    );
+    expect(screen.getByTestId("availability").textContent).toBe("Discontinued");
+    expect(screen.getByRole("button", { name: "No longer available" })).toBeTruthy();
+    expect(screen.getByText("Not returnable")).toBeTruthy();
+
+    rerender(<BuyBox page={pageFixture({ availability: "OUT_OF_STOCK" })} offer={undefined} />);
+    expect(screen.queryByText("Returns")).toBeNull();
+  });
+});
+
+describe("ProductGallery", () => {
+  it("缩略图切换主图", () => {
+    render(
+      <ProductGallery
+        title="Fan"
+        images={[
+          { url: "https://img.example/a.jpg", alt: "Front" },
+          { url: "https://img.example/b.jpg", alt: "" },
+        ]}
+      />,
+    );
+    expect(screen.getByAltText("Front")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show image 2 of 2" }));
+    expect(screen.getByAltText("Fan").getAttribute("src")).toBe("https://img.example/b.jpg");
+    expect(screen.getByRole("button", { name: "Show image 2 of 2" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("单图不显示缩略图；无图显示占位", () => {
+    const { rerender } = render(<ProductGallery title="Fan" images={[{ url: "https://img.example/a.jpg", alt: "A" }]} />);
+    expect(screen.queryByRole("list", { name: "Product images" })).toBeNull();
+    rerender(<ProductGallery title="Fan" images={[]} />);
+    expect(screen.getByText("No image available")).toBeTruthy();
+  });
+});
+
+describe("ProductDetail", () => {
+  it("标题、品牌、要点、规格、包装清单、图文、Prop 65 与 JSON-LD", () => {
+    const { container } = render(<ProductDetail page={pageFixture()} />);
+    expect(screen.getByRole("heading", { level: 1, name: "Coolio Breeze Fan Black Large" })).toBeTruthy();
+    expect(screen.getByText("Coolio")).toBeTruthy();
+    expect(screen.getByText("Remote control")).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: "Cooling capacity" }).nextElementSibling?.textContent).toBe("8000 BTU");
+    expect(screen.getByRole("rowheader", { name: "Model number" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "What's in the box" })).toBeTruthy();
+    expect(screen.getByTestId("detail-html").innerHTML).toContain("<strong>description</strong>");
+    expect(screen.getByText(/including Lead/).textContent).toContain("to cause cancer");
+    const ld = container.querySelector('script[type="application/ld+json"]')!;
+    expect(ld.innerHTML).not.toContain("</script>");
+    expect(JSON.parse(ld.innerHTML).offers.price).toBe("179.00");
+    // 主图与媒体中重复的图片只出现一次
+    expect(screen.getAllByRole("button", { name: /Show image/ })).toHaveLength(2);
+  });
+
+  it("停产页展示同类推荐：可见价格、隐藏价格；非停产或无推荐不渲染", () => {
+    const similar = [
+      {
+        productId: "21",
+        familyId: "88",
+        title: "Breeze 6000",
+        brandName: "Coolio",
+        mainImage: "https://img.example/b.jpg",
+        url: "/p/coolio-breeze-88?v=21",
+        minPrice: { amount: "149.00", currency: "USD" },
+        priceHidden: false,
+      },
+      { productId: "22", familyId: "89", title: "Arctic 5000", url: "/p/coolio-arctic-89?v=22", priceHidden: true },
+    ];
+    const { rerender } = render(<ProductDetail page={pageFixture({ status: "RETIRED", similar })} />);
+    const region = screen.getByRole("region", { name: "Similar items" });
+    expect(region.querySelectorAll("li")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: /Breeze 6000/ }).getAttribute("href")).toBe("/p/coolio-breeze-88?v=21");
+    expect(screen.getByText("$149.00")).toBeTruthy();
+    expect(screen.getByText("See price in cart")).toBeTruthy();
+    rerender(<ProductDetail page={pageFixture({ similar })} />);
+    expect(screen.queryByRole("region", { name: "Similar items" })).toBeNull();
+    rerender(<ProductDetail page={pageFixture({ status: "RETIRED", similar: [] })} />);
+    expect(screen.queryByRole("region", { name: "Similar items" })).toBeNull();
+  });
+
+  it("停产提示；Prop 65 生殖毒性与两者；缺省内容不渲染", () => {
+    const { rerender } = render(
+      <ProductDetail page={pageFixture({ status: "RETIRED", prop65: { warningType: "REPRO", chemicals: [] } })} />,
+    );
+    expect(screen.getByRole("note").textContent).toBe("This product has been discontinued.");
+    expect(screen.getByText(/reproductive harm/).textContent).not.toContain("including");
+    rerender(<ProductDetail page={pageFixture({ prop65: { warningType: "BOTH" } })} />);
+    expect(screen.getByText(/cancer and birth defects/)).toBeTruthy();
+    rerender(
+      <ProductDetail
+        page={pageFixture({
+          title: undefined,
+          brandName: undefined,
+          prop65: undefined,
+          attrs: [],
+          inTheBox: [],
+          bulletPoints: [],
+          detailHtml: undefined,
+          media: undefined,
+          mainImage: undefined,
+        })}
+      />,
+    );
+    expect(screen.queryByRole("heading", { name: "Specifications" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Product description" })).toBeNull();
+    expect(screen.getByText("No image available")).toBeTruthy();
+  });
+});
+
+describe("ProductUnavailable", () => {
+  it("说明已下线并给出继续购物的入口", () => {
+    render(<ProductUnavailable />);
+    expect(screen.getByRole("heading", { level: 1, name: "This item is no longer available" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Continue shopping" }).getAttribute("href")).toBe("/");
+  });
+});

@@ -163,6 +163,40 @@ class SearchService implements SearchApi {
         }
     }
 
+    @Override
+    public List<ItemCardView> similarItems(long categoryId, long excludeFamilyId, int limit) {
+        if (limit < 1 || limit >= MAX_SIZE) {
+            return List.of();
+        }
+        Criteria c = new Criteria(
+                null,
+                false,
+                List.of(categoryId),
+                null,
+                null,
+                null,
+                null,
+                true,
+                null,
+                null,
+                null,
+                SortType.RELEVANCE,
+                0,
+                limit + 1,
+                new LinkedHashMap<>(),
+                false);
+        try {
+            // 按款折叠，每款一条：多取一条，排除当前款后截断
+            return searcher.search(c).items().stream()
+                    .filter(i -> i.familyId() != excludeFamilyId)
+                    .limit(limit)
+                    .toList();
+        } catch (OpenSearchUnavailableException e) {
+            log.warn("search unavailable for similar items: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
     /** 按条件取卡片（首页商品楼层的 query 配置）；失败时返回空，楼层不展示。 */
     List<ItemCardView> cardsByQuery(String keyword, Long frontendCategoryId, SortType sort, int limit) {
         try {

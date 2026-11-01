@@ -193,6 +193,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/product-families/{familyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商品详情：产品 + offers + 有效价 + 可售 + 店铺名 + 同款变体；v 为空或不属于该款时取默认变体 */
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/product-families/{familyId}/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 详情页路由判定（slug、变体参数、状态），不含价格与库存；供买家端 301 / 410 / 404 判定 */
+        get: operations["route"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/catalog/search": {
         parameters: {
             query?: never;
@@ -400,6 +434,128 @@ export interface components {
             military?: boolean;
             residential?: boolean;
             messages?: string[];
+        };
+        Attr: {
+            code?: string;
+            name?: string;
+            unit?: string;
+            values?: string[];
+            number?: string;
+        };
+        Dimension: {
+            attrId?: string;
+            name?: string;
+        };
+        Media: {
+            mediaType?: string;
+            url?: string;
+            altText?: string;
+        };
+        MoneyView: {
+            amount?: string;
+            currency?: string;
+        };
+        Offer: {
+            offerId?: string;
+            sellerId?: string;
+            shopId?: string;
+            shopName?: string;
+            condition?: string;
+            fulfillmentType?: string;
+            /** Format: int32 */
+            handlingDays?: number;
+            returnPolicy?: components["schemas"]["Returns"];
+            warranty?: components["schemas"]["Warranty"];
+            priceHidden?: boolean;
+            price?: components["schemas"]["Price"];
+            inStock?: boolean;
+            purchasable?: boolean;
+        };
+        Price: {
+            unitPrice?: components["schemas"]["MoneyView"];
+            regularPrice?: components["schemas"]["MoneyView"];
+            source?: string;
+            strikePrice?: components["schemas"]["MoneyView"];
+            strikeType?: string;
+            /** Format: date-time */
+            saleEndsAt?: string;
+            priceVersion?: string;
+        };
+        ProductPageView: {
+            productId?: string;
+            familyId?: string;
+            title?: string;
+            slug?: string;
+            familySlug?: string;
+            canonicalUrl?: string;
+            url?: string;
+            status?: string;
+            availability?: string;
+            brandName?: string;
+            gtin?: string;
+            modelNumber?: string;
+            productType?: string;
+            mainImage?: string;
+            media?: components["schemas"]["Media"][];
+            attrs?: components["schemas"]["Attr"][];
+            bulletPoints?: string[];
+            inTheBox?: string[];
+            detailHtml?: string;
+            prop65?: components["schemas"]["Prop65"];
+            variantDimensions?: components["schemas"]["Dimension"][];
+            variantAttrs?: components["schemas"]["VariantValue"][];
+            siblings?: components["schemas"]["Sibling"][];
+            offers?: components["schemas"]["Offer"][];
+            similar?: components["schemas"]["SimilarItem"][];
+        };
+        Prop65: {
+            warningType?: string;
+            chemicals?: string[];
+        };
+        Returns: {
+            returnable?: boolean;
+            /** Format: int32 */
+            returnDays?: number;
+            buyerPaysReturnShipping?: boolean;
+        };
+        Sibling: {
+            productId?: string;
+            title?: string;
+            variantAttrs?: components["schemas"]["VariantValue"][];
+            url?: string;
+            status?: string;
+            onSale?: boolean;
+        };
+        SimilarItem: {
+            productId?: string;
+            familyId?: string;
+            title?: string;
+            mainImage?: string;
+            brandName?: string;
+            url?: string;
+            minPrice?: components["schemas"]["MoneyView"];
+            minStrikePrice?: components["schemas"]["MoneyView"];
+            priceHidden?: boolean;
+        };
+        VariantValue: {
+            attrId?: string;
+            valueId?: string;
+            value?: string;
+        };
+        Warranty: {
+            name?: string;
+            /** Format: int32 */
+            durationDays?: number;
+            coverage?: string;
+        };
+        Route: {
+            familyId?: string;
+            familySlug?: string;
+            productId?: string;
+            status?: string;
+            requestedMatched?: boolean;
+            canonicalUrl?: string;
+            url?: string;
         };
         Facet: {
             name?: string;
@@ -814,6 +970,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["VerifyResponse"];
+                };
+            };
+        };
+    };
+    detail: {
+        parameters: {
+            query?: {
+                v?: string;
+            };
+            header?: never;
+            path: {
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProductPageView"];
+                };
+            };
+        };
+    };
+    route: {
+        parameters: {
+            query?: {
+                v?: string;
+            };
+            header?: never;
+            path: {
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Route"];
                 };
             };
         };

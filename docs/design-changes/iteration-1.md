@@ -120,6 +120,21 @@
 
 本切片未做（按计划或依赖）：MCP 服务（迭代 5）、uploadImage 预签名上传（对象存储接入后）、ReviewDeadlineJob 审核超时告警（依赖通知）、API Key 90 天未使用提醒（依赖通知）。
 
+## 一（续）、切片 5 商品详情实现中的细化与偏差（待回写主文档）
+
+| # | 事项 | 实现 | 理由 | 回写位置 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 90 | 详情页渲染与缓存（请用户复核） | 页面服务端动态渲染（读取 ?v= 即为动态页，Next 默认 `private, no-cache, no-store`），每次请求向后端取当前有效价与可售；后端详情与路由判定接口 `Cache-Control: no-cache`；价格模块不做本地缓存（#34）。改价、上下架在下一次请求即生效，无需失效通知。未采用“ISR + CDN 60 秒 + 商品变更事件失效、价格客户端另取” | 设计内部有冲突：JSON-LD 的 offers.price 必须在服务端 HTML 中，而矩阵要求价格客户端获取；PriceChanged 只在发布实例内投递，本地与 dev 没有 CDN，也没有失效通道；退出标准要求运营改价即时生效。AWS 阶段如需 CDN：页面 s-maxage 短缓存 + 价格岛客户端刷新 + CloudFront 按 ProductChanged / OfferChanged / PriceChanged 失效（需评估 CsrfFilter 对匿名 GET 下发的 Set-Cookie） | 买家端前端架构 §2 | 已回写（按建议实现，请用户复核） |
+| 91 | 301 / 410 / 404 的判定位置 | buyer-web 的 proxy 对 /p/{段} 先调 `GET /api/buyer/v1/product-families/{familyId}/route?v=`（不带 Cookie，只读商品不取价）：slug 不一致 → 301 到当前 slug（保留有效 v 与其他参数）；v 不属于该款或非数字 → 301 到款页；BLOCKED → 重写到 /product-unavailable 并返回 410；款不存在或段不合法 → 404。详情接口 `GET /api/buyer/v1/product-families/{familyId}?v=`；页面对 404 / 410 再兜底一次 | App Router 页面只能产生 200 / 404 / 307 / 308，301 与 410 须在 proxy 决定；路由判定接口不取价格、库存与店铺名，但内部仍按款组装商品详情（媒体、属性、图文、offer 快照），每次详情页请求多一次商品读；变体链接关闭预取（prefetch={false}），避免每个变体各触发一次。需要时可为它增加只读款、产品状态与 slug 的轻量方法。不保存 slug 历史：任何不一致都 301 到当前 slug。路径中的 familyId 与设计的详情页 URL 一致（API 规范“雪花 id 不作路径参数”针对业务单据） | 商品“URL 与 SEO”；买家端前端架构 §7 | 已回写（实现细化节） |
+| 92 | 410 的错误类别 | common 的 ErrorCategory 增加 GONE(410)；ProductError 增加 PRODUCT_GONE（web-buyer 对 BLOCKED 详情抛出） | 设计要求封禁商品 410，原映射表没有 410 | API 与鉴权规范 §3 映射表 | 已回写（实现细化节） |
+| 93 | 按款取详情 | ProductBuyerApi 新增 `getFamilyDetail(familyId, productId)` 返回 FamilyDetailView(detail, requestedMatched)；默认变体：有在售 offer 的 ACTIVE → ACTIVE → RETIRED → BLOCKED（同级按 id）；DRAFT 对买家不可见（款下没有可见变体按款不存在）；ProductDetailView 增加 variantDimensions（维度名，供选择器分组），siblings 不含 BLOCKED / DRAFT | 设计 URL 以款为主（不带 v 也要能打开），原接口只能按 productId 取；VariantAttr 只有取值没有维度名 | 商品“服务接口” | 已回写（实现细化节） |
+| 94 | 能力位的读取 | OfferBrief 增加 priceHidden（cap_flags 位 3）与 addToCartDenied（位 1 或位 2）；位定义与判定集中在商品模块 `domain.offer.CapFlags`（OfferShelfPolicy 同用），web-buyer 不读位图；隐藏价格时详情不输出价格（含 JSON-LD），仍按有价判定可购买 | 设计写“隐藏价格、加购按钮由能力判定决定”，OfferBrief 原无能力字段；展示与执行共用一套判定 | 商品“服务接口”；专题“模型扩展与打标” | 已回写（实现细化节） |
+| 95 | 商品图片 | next/image 以 unoptimized 方式直出对象存储 URL（主图 priority、缩略图懒加载） | 本地 MinIO、未来 CloudFront 的域名未定，Next 图片优化需要 remotePatterns；多尺寸 WebP / AVIF 由 AWS 阶段 CloudFront 图片处理或配置 remotePatterns 后启用 | 买家端前端架构 §9 | 已回写（实现细化节） |
+| 96 | JSON-LD 字段口径 | sku = productId（产品没有 sku 字段，sellerSku 是商家内部编码），mpn = 型号，description = 要点拼接，seller = 店铺名，限时价输出 priceValidUntil；aggregateRating 随评价（迭代 5），BreadcrumbList 待类目路径进入详情接口 | 设计写“sku 取产品”但产品表无 sku | 商品“URL 与 SEO”；买家端前端架构 §7 | 已回写（按建议实现，请用户复核） |
+| 97 | 加购按钮与本切片未做的详情模块 | 有货时“Add to cart”禁用并说明 “Online ordering opens soon.”，缺货 / 停产显示原因；立即购买、收藏、到货通知、预估到手价、邮编预计送达、活动标签与优惠券、赠品、可选服务、买家可选参数、限购提示、评价不在本切片 | 购物车与计价在迭代 2，评价迭代 5；预计送达依赖选仓预演与承运商时效（迭代 2–3），因此本切片也未调用 previewSourcing，其结果缓存随预计送达交付 | 买家端页面清单 #4 | 已回写（实现细化节） |
+| 98 | 停产页的同类推荐 | 停产（RETIRED）显示 “discontinued” 提示，并给出同类推荐：web-buyer 调 SearchApi.similarItems（新增）取同一后台类目下有货的其他款最多 4 个（与列表同口径价格，隐藏价格不给价）；搜索不可用时为空、不展示 | 设计要求停产页“同类推荐”；推荐依赖搜索索引 | 商品“URL 与 SEO”；搜索与导购“服务接口” | 已回写（实现细化节） |
+| 99 | 可售口径（web-buyer 组装） | availability：RETIRED → DISCONTINUED；任一 offer 可购买 → IN_STOCK；否则（含全部下架）OUT_OF_STOCK。offer 可购买 = 有效价 > 0 且有货且未禁止加购；只有实物（PHYSICAL）看库存 inStock，库存结果中没有该 offer 按无货（#42），券、凭证、服务不看库存 | 与上架前置条件 OfferShelfPolicy 的实物判定一致；购物车（迭代 2）应复用同一口径 | 商品“URL 与 SEO” | 已回写（实现细化节） |
+
 ## 二、本切片按计划留到后续迭代的内容
 
 | 内容 | 计划迭代 | 原因 |
@@ -131,6 +146,7 @@
 | EasyPost 真实地址校验 | 测试 key 就绪后 | 适配器与录制响应测试已完成，运行时用桩 |
 | 库存 reallocate 与 AllocationReallocated 事件 | 迭代 3（履约） | 改派需要多仓（迭代 2）且由履约消费 |
 | 选仓规则链、仓库增删改、服务区域与能力、规则模拟、选仓日志、shipping_zone 导入、stock_velocity 汇总、库存每日对账 | 迭代 2（多仓与下单） | 一期迭代 1 只有单仓；对账依赖交易订单 |
-| previewSourcing 结果缓存 | 切片 5 | 详情页高频调用时再加 |
+| previewSourcing 结果缓存 | 随详情页预计送达（迭代 2–3） | 切片 5 的详情页尚未调用 previewSourcing（#97） |
 | 运费模板纳入上架前置条件 | 迭代 2（履约运费） | 运费模板归履约模块，尚未实现 |
 | price_daily.units_sold、成本改读库存移动加权成本 | 迭代 2（交易） | 依赖订单销量与成本接口 |
+| 详情页 E2E 进 CI | 待定（需用户确认） | 商品详情 Playwright 用例需要真实后端，CI 前端作业没有后端时跳过；本地按 frontend/README.md 运行 |

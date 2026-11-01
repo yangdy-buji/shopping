@@ -73,6 +73,30 @@ class SearchServiceTest {
     }
 
     @Test
+    void similarItemsFiltersByBackendCategoryInStockAndExcludesTheCurrentFamily() {
+        org.mockito.ArgumentCaptor<ItemSearcher.Criteria> criteria =
+                org.mockito.ArgumentCaptor.forClass(ItemSearcher.Criteria.class);
+        when(searcher.search(criteria.capture()))
+                .thenReturn(
+                        new ItemSearcher.Result(3, List.of(card(1, 100), card(2, 200), card(3, 300)), List.of(), null));
+        assertThat(service.similarItems(10L, 200L, 2))
+                .extracting(c -> c.familyId())
+                .containsExactly(100L, 300L);
+        assertThat(criteria.getValue().backendCategoryIds()).containsExactly(10L);
+        assertThat(criteria.getValue().inStockOnly()).isTrue();
+        assertThat(criteria.getValue().size()).isEqualTo(3);
+        assertThat(service.similarItems(10L, 200L, 0)).isEmpty();
+        assertThat(service.similarItems(10L, 200L, 48)).isEmpty();
+        when(searcher.search(any())).thenThrow(new OpenSearchUnavailableException("down"));
+        assertThat(service.similarItems(10L, 200L, 2)).isEmpty();
+    }
+
+    static com.yuanyuan.search.api.SearchApi.ItemCardView card(long productId, long familyId) {
+        return new com.yuanyuan.search.api.SearchApi.ItemCardView(
+                productId, familyId, "s", productId, "t", null, "b", null, null, false, 1, 1, true, false, List.of());
+    }
+
+    @Test
     void exposesTheCategoryTree() {
         assertThat(service.categoryTree())
                 .singleElement()

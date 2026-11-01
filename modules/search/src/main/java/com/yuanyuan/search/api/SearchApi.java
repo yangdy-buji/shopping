@@ -19,6 +19,12 @@ public interface SearchApi {
     List<CategoryNodeView> categoryTree();
 
     /**
+     * 同类推荐（停产详情页“同类推荐”，商品领域页“URL 与 SEO”）：同一后台类目下有货的其他款，按相关度取前 limit 个；
+     * 排除 excludeFamilyId。搜索不可用或参数无效时返回空列表（推荐位不展示），不抛异常。
+     */
+    List<ItemCardView> similarItems(long categoryId, long excludeFamilyId, int limit);
+
+    /**
      * @param keyword 为空时按类目浏览
      * @param attrFilters attrId → valueIds：同一属性内为“或”，不同属性之间为“且”
      * @param fulfillmentType 履约类型筛选（商品模块取值：PHYSICAL、VOUCHER、CREDENTIAL）

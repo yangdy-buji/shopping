@@ -66,7 +66,7 @@ class OfferDomainTest {
                 null,
                 null,
                 null,
-                OfferShelfPolicy.CAP_NOT_SELLABLE);
+                CapFlags.NOT_SELLABLE);
         assertThat(codes(f))
                 .containsExactly(
                         "PRODUCT_NOT_ACTIVE:productId",

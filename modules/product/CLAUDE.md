@@ -8,7 +8,7 @@
 ## 包结构
 - `com.yuanyuan.product.api`：对外接口与 DTO（直接放在 api 包，不建子包；Modulith 命名接口只覆盖一个包）。设计里放在 domain 的枚举与值对象（ProductType、OfferStatus、ReturnPolicy、Compliance、VariantAttr……）因被 DTO 引用而放在 api 包，domain 直接复用
 - `domain.catalog`：`Gtins`（GS1 校验位、规范化 14 位）、`CatalogRules`（slug、变体键、产品状态迁移、字段来源优先级、类目层级 ≤ 3）、`ProductMatching`（匹配打分）
-- `domain.offer`：`OfferShelfPolicy`（上架前置条件的唯一判定）、`OfferRules`（状态迁移、快速通道、授权有效期读时判定）
+- `domain.offer`：`OfferShelfPolicy`（上架前置条件的唯一判定）、`OfferRules`（状态迁移、快速通道、授权有效期读时判定）、`CapFlags`（cap_flags 位：0 不可搜索 / 1 不可加购 / 2 不可售 / 3 隐藏价格）
 - `application`：`ProductSupport`（JSON 列、UTC 时间与 LA 业务日、雪花 id、requestId 幂等、事件发布）
 - `application.catalog`：`CategoryService`、`ProductLibraryService`、`SubmissionService`（实现 ProductSubmissionApi）、`CatalogAdminService`（实现 CatalogAdminApi，按子域委派）、`ProductMediaService`（实现 ProductMediaApi）
 - `application.offer`：`OfferService`（实现 OfferSellerApi）、`OfferShelfService`（上下架、封禁、审核联动、自动上架）、`BrandAuthorizationService`、`OfferInternalService`（实现 OfferInternalApi）、`ProductBuyerService`（实现 ProductBuyerApi）、`PricedOfferLookupAdapter`（实现价格子域端口 PricedOfferLookup）、`PublishIntentListener`
@@ -19,7 +19,7 @@
 - `CatalogAdminApi`（运营）：类目 / 属性 / 模板 / 品牌 / 前台类目、款与产品（运营建品创建即 ACTIVE，requestId 幂等，version 乐观锁）、停产（在售 offer 下架）、封禁（全部 offer BANNED）、品牌授权审核、offer 内容审核、提交审核（通过时同一事务建品并回填 offer、发 PRODUCT_BOUND）、封禁 / 解封 offer、查询；`openRecall` 迭代 5
 - `ProductSubmissionApi`（商家视角）：`matchProducts`（GTIN 精确 → 品牌 + 型号 + 关键属性 → 关键词模糊）、`submitNewProduct`、`suggestEdit`、`withdraw`、`mySubmissions`
 - `OfferSellerApi`（商家视角）：`saveOffer`（productId 或 submissionId；快速通道；publishNow / publishIntent）、`onShelf` / `offShelf`（逐个判定）、保修条款、`getOfferForEdit`（含 `blockers`）、`submitBrandAuthorization`；scheduleShelf / bindServices / listApplicableServices 不在本迭代
-- `ProductBuyerApi`：`getProductDetail`（BLOCKED 照常返回，web-buyer 映射 410）、`getFrontendCategoryTree`（节点带由名称生成的 slug）、`batchGetCards`
+- `ProductBuyerApi`：`getProductDetail`（BLOCKED 照常返回，web-buyer 映射 410）、`getFamilyDetail`（按款取详情；v 无效时取默认变体：在售 ACTIVE → ACTIVE → RETIRED → BLOCKED，DRAFT 不可见；返回 requestedMatched）、`getFrontendCategoryTree`（节点带由名称生成的 slug）、`batchGetCards`。OfferBrief 带 priceHidden / addToCartDenied（cap_flags 判定在 `domain.offer.CapFlags`），详情带 variantDimensions
 - `OfferInternalApi`：`batchGetOfferSnapshot`（≤ 200）、`listOnShelfOffersByProduct`、`getProductForIndex`、`getProductsForIndex`（≤ 200，搜索回查批量版，不存在的不返回）、`listIndexableProductIds`；`ProductIndexView.searchableAttrValues`（模板 searchable 的属性值，带 valueId）与 `OfferSnapshotView.firstOnShelfAt` 为切片 4 追加（设计变更 #84、#85）
 - `ProductMediaApi`：`createImageUpload`（预签名 PUT，key `product/yyyy/MM/{id}.{ext}`，jpeg/png/webp ≤ 10 MB）
 - 价格：`PriceQueryApi`、`PriceSellerApi`、`PriceAdminApi`，见下文“价格（子域）”
@@ -97,7 +97,7 @@ offer_price、price_guardrail、price_change_request、price_change_log、price_
 category、attribute、attribute_value、category_attribute、brand、frontend_category、frontend_category_rel、product_family、product、product_attribute_value、product_media、product_detail、product_version、product_submission、warranty_terms、offer、brand_authorization、product_request_log（迁移 V202611100900–02；价格表见价格子域的迁移）；发品协议 listing_submission、listing_submission_offer（V202611140900）。offer_service、offer_shelf_schedule、recall_case、entity_tag 按计划后续迭代建。
 
 ## 测试
-- 领域单测：`CatalogDomainTest`、`OfferDomainTest`；发品协议 `ListingValidatorTest`（黄金样例与每个同步问题代码）、`ListingSpecAndRulesTest`、`ListingSkillPackServiceTest`、`ListingConversionMappingTest`（图文渲染、图片选择、合规映射、19 位 id）、`HttpListingImageInspectorTest`（SSRF / DNS 固定、重定向、WebP、缓存、转存）
+- 领域单测：`CatalogDomainTest`、`OfferDomainTest`、`ProductBuyerServiceTest`（默认变体、能力位）；发品协议 `ListingValidatorTest`（黄金样例与每个同步问题代码）、`ListingSpecAndRulesTest`、`ListingSkillPackServiceTest`、`ListingConversionMappingTest`（图文渲染、图片选择、合规映射、19 位 id）、`HttpListingImageInspectorTest`（SSRF / DNS 固定、重定向、WebP、缓存、转存）
 - 集成测试：app 的 `CatalogFlowIntegrationTest`（真实 HTTP，覆盖建类目到上架、自动上架、PRODUCT_BOUND、封禁 / 停产、买家与内部读接口、事件与审计）；`ListingProtocolIntegrationTest`（协议层，端口用 `ListingPortDoubles` 替身）；`ListingCatalogIntegrationTest`（发品全链路，不用替身，含 MinIO）
 
 ## 禁止事项
