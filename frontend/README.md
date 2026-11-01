@@ -55,3 +55,11 @@ cd frontend/buyer-web && npm run build && API_INTERNAL_URL=http://localhost:2808
 # 3. 运行（首次登录绑定 TOTP，密钥与会话存在 buyer-web/.e2e-auth/，不入库）
 E2E_BASE_URL=http://localhost:3105 E2E_BACKEND_URL=http://localhost:28080 E2E_ADMIN_PASSWORD=<初始密码> npx playwright test
 ```
+
+对 dev（经网关，含 OpenSearch，“从搜索进入详情”用例也会运行）：管理后台端口不转发 /api/buyer，另设买家接口地址；
+TOTP 已绑定时用 `E2E_ADMIN_TOTP_SECRET` 传入密钥：
+
+```bash
+E2E_BASE_URL=http://localhost:8000 E2E_BACKEND_URL=http://localhost:8001 E2E_BUYER_API_URL=http://localhost:8000 \
+  E2E_ADMIN_PASSWORD=<dev.secrets 中的初始密码> npx playwright test e2e/product.spec.ts
+```

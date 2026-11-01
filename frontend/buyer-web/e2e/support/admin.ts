@@ -7,6 +7,11 @@ import { expect, request, type APIRequestContext } from "@playwright/test";
  * 员工账号：E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD，首次登录在 global-setup 中绑定 TOTP 并保存会话（TOTP 只能绑定一次）。
  */
 export const BACKEND = process.env.E2E_BACKEND_URL;
+/**
+ * 买家接口地址：直连后端时与 BACKEND 相同；经网关运行（dev / staging）时管理后台端口不转发 /api/buyer，
+ * 需设 E2E_BUYER_API_URL 为买家站地址（如 http://localhost:8000）。
+ */
+export const BUYER_API = process.env.E2E_BUYER_API_URL ?? BACKEND;
 export const ADMIN_STATE = ".e2e-auth/admin-state.json";
 
 /** RFC 6238（HMAC-SHA1、30 秒、6 位），与后端 Totp 一致。 */
@@ -154,7 +159,9 @@ export async function seedProduct(api: APIRequestContext): Promise<SeededProduct
     .poll(async () => (await call(api, "GET", `/api/admin/v1/offers/${offerId}`)).status, { timeout: 15_000 })
     .toBe("ON_SHELF");
 
-  const buyerView = await (await api.get(`/api/buyer/v1/product-families/${familyId}`)).json();
+  const buyer = await request.newContext({ baseURL: BUYER_API });
+  const buyerView = await (await buyer.get(`/api/buyer/v1/product-families/${familyId}`)).json();
+  await buyer.dispose();
   return {
     familyId,
     blackId,
