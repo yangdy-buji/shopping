@@ -1,0 +1,17 @@
+{
+  "id": "tax_1QTxn",
+  "object": "tax.transaction",
+  "currency": "usd",
+  "reference": "S100",
+  "type": "transaction",
+  "livemode": false,
+  "line_items": {
+    "object": "list",
+    "data": [
+      {"id": "tax_li_A", "object": "tax.transaction_line_item", "amount": 7428, "amount_tax": 706, "quantity": 1, "reference": "A", "type": "transaction"}
+    ],
+    "has_more": true,
+    "url": "/v1/tax/transactions/tax_1QTxn/line_items"
+  },
+  "shipping_cost": {"amount": 650, "amount_tax": 14}
+}

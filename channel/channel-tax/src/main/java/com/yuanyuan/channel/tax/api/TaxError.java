@@ -10,7 +10,10 @@ public enum TaxError implements ErrorCode {
     /** 引擎拒绝收货地址（无法定位税区）。 */
     CHANNEL_TAX_ADDRESS_INVALID(ErrorCategory.INVALID_ARGUMENT, "We couldn't calculate tax for this address."),
     /** commit 的计算已过期或不存在（补算任务据此重新 quote）。 */
-    CHANNEL_TAX_CALCULATION_EXPIRED(ErrorCategory.CONFLICT, "The tax calculation has expired.");
+    CHANNEL_TAX_CALCULATION_EXPIRED(ErrorCategory.CONFLICT, "The tax calculation has expired."),
+    /** 冲回请求与已提交的税务交易不符（行不存在、金额超出），重试无效，需人工处理（切片 2 追加）。 */
+    CHANNEL_TAX_REVERSE_INVALID(
+            ErrorCategory.INVALID_ARGUMENT, "The tax reversal does not match the committed transaction.");
 
     private final ErrorCategory category;
     private final String message;

@@ -1,0 +1,26 @@
+{
+  "id": "taxcalc_1QCAgroup",
+  "object": "tax.calculation",
+  "amount_total": 11849,
+  "currency": "usd",
+  "expires_at": 1795000000,
+  "livemode": false,
+  "line_items": {
+    "object": "list",
+    "data": [
+      {"id": "tax_li_A", "object": "tax.calculation_line_item", "amount": 7428, "amount_tax": 706, "quantity": 1, "reference": "A", "tax_behavior": "exclusive", "tax_code": "txcd_99999999"},
+      {"id": "tax_li_B", "object": "tax.calculation_line_item", "amount": 2786, "amount_tax": 265, "quantity": 2, "reference": "B", "tax_behavior": "exclusive", "tax_code": "txcd_99999999"}
+    ],
+    "has_more": false,
+    "url": "/v1/tax/calculations/taxcalc_1QCAgroup/line_items"
+  },
+  "shipping_cost": {"amount": 650, "amount_tax": 14, "tax_behavior": "exclusive", "tax_code": "txcd_92010001"},
+  "tax_amount_exclusive": 1014,
+  "tax_amount_inclusive": 0,
+  "tax_breakdown": [
+    {"amount": 985, "inclusive": false, "taxability_reason": "standard_rated", "taxable_amount": 10864,
+     "tax_rate_details": {"country": "US", "percentage_decimal": "9.5", "state": "CA", "tax_type": "sales_tax"}},
+    {"amount": 29, "inclusive": false, "taxability_reason": "standard_rated", "taxable_amount": 0,
+     "tax_rate_details": {"country": "US", "flat_amount": {"amount": 29, "currency": "usd"}, "percentage_decimal": "0.0", "state": "CO", "tax_type": "retail_delivery_fee"}}
+  ]
+}

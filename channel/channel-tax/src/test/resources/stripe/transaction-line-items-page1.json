@@ -1,0 +1,8 @@
+{
+  "object": "list",
+  "data": [
+    {"id": "tax_li_A", "object": "tax.transaction_line_item", "amount": 7428, "amount_tax": 706, "quantity": 1, "reference": "A", "type": "transaction"}
+  ],
+  "has_more": true,
+  "url": "/v1/tax/transactions/tax_1QTxn/line_items"
+}
