@@ -198,10 +198,10 @@ class ListingProtocolIntegrationTest {
         assertThat(key)
                 .startsWith("yy_live_")
                 .startsWith(body(created).get("prefix").asString());
-        String readOnlyKey = body(admin.post(
-                        "/api/admin/v1/system/open-api-keys", "{\"name\":\"Reader\",\"scopes\":[\"listing:read\"]}"))
-                .get("plaintextKey")
-                .asString();
+        JsonNode reader = body(admin.post(
+                "/api/admin/v1/system/open-api-keys", "{\"name\":\"Reader\",\"scopes\":[\"listing:read\"]}"));
+        String readOnlyKey = reader.get("plaintextKey").asString();
+        String readOnlyKeyId = reader.get("keyId").asString();
         assertThat(jdbc.sql("SELECT key_hash FROM open_api_key WHERE id = ?")
                         .param(Long.parseLong(keyId))
                         .query(String.class)
@@ -419,6 +419,21 @@ class ListingProtocolIntegrationTest {
                 3)));
         await().atMost(Duration.ofSeconds(10)).until(() -> "PUBLISHED".equals(status(key, no4)));
 
+        // 轮换（重叠期 0：旧 Key 立即失效，新 Key 同 scope 可用）
+        HttpResponse<String> rotated =
+                admin.post("/api/admin/v1/system/open-api-keys/" + readOnlyKeyId + "/rotate", "{\"overlapHours\":0}");
+        assertThat(rotated.statusCode()).as(rotated.body()).isEqualTo(200);
+        String newReader = body(rotated).get("plaintextKey").asString();
+        assertThat(open("GET", "/open/listing/v1/submissions/" + no2, readOnlyKey, null, null, Map.of())
+                        .statusCode())
+                .isEqualTo(401);
+        assertThat(open("GET", "/open/listing/v1/submissions/" + no2, newReader, null, null, Map.of())
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(admin.post("/api/admin/v1/system/open-api-keys/" + readOnlyKeyId + "/rotate", null)
+                        .statusCode())
+                .isEqualTo(409);
+
         // 吊销后立即被拒；审计
         assertThat(admin.post("/api/admin/v1/system/open-api-keys/" + keyId + "/revoke", null)
                         .statusCode())
@@ -426,10 +441,11 @@ class ListingProtocolIntegrationTest {
         assertThat(open("GET", "/open/listing/v1/submissions/" + no2, key, null, null, Map.of())
                         .statusCode())
                 .isEqualTo(401);
-        assertThat(jdbc.sql("SELECT COUNT(*) FROM operation_log WHERE action IN ('open:key:create', 'open:key:revoke')")
+        assertThat(jdbc.sql(
+                                "SELECT COUNT(*) FROM operation_log WHERE action IN ('open:key:create', 'open:key:revoke', 'open:key:rotate')")
                         .query(Integer.class)
                         .single())
-                .isEqualTo(3);
+                .isEqualTo(4);
     }
 
     @Test
