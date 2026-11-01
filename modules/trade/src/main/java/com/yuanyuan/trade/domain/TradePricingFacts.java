@@ -26,6 +26,8 @@ public final class TradePricingFacts {
     public final Map<String, Quantity> maxPurchasable = new HashMap<>();
     /** 优惠码校验结论：code → (valid, message)。 */
     public final Map<String, PromoOutcome> promoOutcomes = new LinkedHashMap<>();
+    /** 最后一次营销试算的请求（提交时以同一请求调 lock）。 */
+    public com.yuanyuan.promotion.api.PromotionCalcApi.QuoteRequest quoteRequest;
     public String taxInputDigest;
     public TaxResult taxResultForReuse;
 

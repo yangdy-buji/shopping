@@ -66,8 +66,10 @@ public class OrderPromotionStep implements PriceStep {
         QuoteResult q = promotion.quote(req);
         Set<Long> noStock = unavailableGifts(t, q);
         if (!noStock.isEmpty()) {
-            q = promotion.quote(request(t, freights, noStock));
+            req = request(t, freights, noStock);
+            q = promotion.quote(req);
         }
+        t.facts().quoteRequest = req;
         ctx.setPromotionQuote(map(q, ctx.currency()));
         if (q.promoCode() != null) {
             t.facts().promoOutcomes.put(q.promoCode().code(),

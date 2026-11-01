@@ -1,0 +1,407 @@
+package com.yuanyuan.trade.application.checkout;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.crypto.PayTokenSigner;
+import com.yuanyuan.common.paytoken.PayableToken;
+import com.yuanyuan.common.paytoken.PayerType;
+import com.yuanyuan.common.paytoken.RiskTicket;
+import com.yuanyuan.events.trade.SubmitAborted;
+import com.yuanyuan.payment.api.PaymentApi;
+import com.yuanyuan.payment.api.PaymentMethodType;
+import com.yuanyuan.payment.api.TxnStatus;
+import com.yuanyuan.pricing.core.PriceWarning;
+import com.yuanyuan.pricing.core.PricingMode;
+import com.yuanyuan.promotion.api.PromotionCalcApi;
+import com.yuanyuan.trade.api.CheckoutApi;
+import com.yuanyuan.trade.api.CheckoutApi.CheckPaymentRiskCommand;
+import com.yuanyuan.trade.api.CheckoutApi.RiskTicketView;
+import com.yuanyuan.trade.api.CheckoutApi.SubmitOrderCommand;
+import com.yuanyuan.trade.api.CheckoutApi.SubmitOrderView;
+import com.yuanyuan.trade.api.CheckoutApi.SubmitResultView;
+import com.yuanyuan.trade.api.TradeError;
+import com.yuanyuan.trade.application.limit.PurchaseLimitService;
+import com.yuanyuan.trade.application.order.OrderLines;
+import com.yuanyuan.trade.domain.CheckoutSession;
+import com.yuanyuan.trade.domain.PriceSnapshot;
+import com.yuanyuan.trade.domain.PriceWarnings;
+import com.yuanyuan.trade.domain.TradeKeys;
+import com.yuanyuan.trade.infrastructure.ParentOrderRow;
+import com.yuanyuan.trade.infrastructure.TradeJson;
+import com.yuanyuan.trade.infrastructure.TradeSqlMapper;
+import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.user.api.RiskApi;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
+
+/**
+ * “下单即支付”编排（交易“提交订单 submit”“下单即支付”；专题“结算页与购物车组件化协议”§4.5、“废单与资源补偿”）。本方法不在事务内：
+ * <ol>
+ *   <li>幂等：同一 submitToken 已落单直接返回首次结果（支付状态按支付模块当前状态）；submitToken 原子置为处理中（防并发重复提交）</li>
+ *   <li>校验 submitToken 属于会话当前版本；快照已过期按价格变化处理；试算要求人机验证时调 verifyChallenge</li>
+ *   <li>SUBMIT 模式重算并与快照、expectedPayAmount 比对：不一致返回 TRADE_PRICE_CHANGED（details.latest = 最新结果与新 submitToken，会话保留）；
+ *       阻断类警告返回 TRADE_SUBMIT_BLOCKED</li>
+ *   <li>{@link OrderPlacementService#place} 同一本地事务预占资源并落单（失败整体回滚、记废单并发 SubmitAborted）</li>
+ *   <li>事务提交后：签发 PayableToken → 支付 startPayment → preparePaymentMethod → 本服务 checkPaymentRisk 签发 RiskTicket → confirmPayment
+ *       （按 PaymentApi 契约的顺序，变更 #87）；支付失败不影响订单，订单停在待支付，可在 pay_deadline 前重新支付</li>
+ * </ol>
+ */
+@Service
+public class CheckoutApplicationService {
+
+    private static final Logger log = LoggerFactory.getLogger(CheckoutApplicationService.class);
+    static final Duration RISK_TICKET_TTL = Duration.ofMinutes(5);
+
+    private final CheckoutStore store;
+    private final CheckoutCalculator calculator;
+    private final OrderPlacementService placement;
+    private final OrderLines orders;
+    private final TradeSqlMapper sql;
+    private final PaymentApi payment;
+    private final RiskApi risk;
+    private final PromotionCalcApi promotion;
+    private final PurchaseLimitService limits;
+    private final PayTokenSigner signer;
+    private final IdGenerator ids;
+    private final ApplicationEventPublisher events;
+    private final TransactionTemplate tx;
+    private final Clock clock;
+
+    CheckoutApplicationService(
+            CheckoutStore store,
+            CheckoutCalculator calculator,
+            OrderPlacementService placement,
+            OrderLines orders,
+            TradeSqlMapper sql,
+            PaymentApi payment,
+            RiskApi risk,
+            PromotionCalcApi promotion,
+            PurchaseLimitService limits,
+            PayTokenSigner signer,
+            IdGenerator ids,
+            ApplicationEventPublisher events,
+            TransactionTemplate tx,
+            Clock clock) {
+        this.store = store;
+        this.calculator = calculator;
+        this.placement = placement;
+        this.orders = orders;
+        this.sql = sql;
+        this.payment = payment;
+        this.risk = risk;
+        this.promotion = promotion;
+        this.limits = limits;
+        this.signer = signer;
+        this.ids = ids;
+        this.events = events;
+        this.tx = tx;
+        this.clock = clock;
+    }
+
+    // ---------------------------------------------------------------- 提交并支付
+
+    public SubmitOrderView submit(SubmitOrderCommand cmd, Supplier<CheckoutSession> session) {
+        if (cmd.submitToken() == null || cmd.submitToken().isBlank()) {
+            throw new BizException(TradeError.CHECKOUT_SUBMIT_TOKEN_INVALID);
+        }
+        ParentOrderRow existing = orders.parentByToken(cmd.submitToken());
+        if (existing != null) {
+            if (existing.userId != cmd.userId()) {
+                throw new BizException(TradeError.CHECKOUT_SUBMIT_TOKEN_INVALID);
+            }
+            return replay(existing);
+        }
+        CheckoutSession s = session.get();
+        if (cmd.expectVersion() != s.version()) {
+            throw CheckoutService.conflict(store.lastResult(s.sid()));
+        }
+        if (!cmd.submitToken().equals(s.currentToken())) {
+            throw new BizException(TradeError.CHECKOUT_SUBMIT_TOKEN_INVALID);
+        }
+        if (!store.markProcessing(cmd.submitToken())) {
+            throw new BizException(TradeError.TRADE_SUBMIT_IN_PROGRESS);
+        }
+        String parentOrderNo = TradeKeys.parentOrderNo(ids.nextId(), s.userId());
+        OrderPlacementService.Attempt attempt = new OrderPlacementService.Attempt();
+        OrderPlacementService.Placed placed;
+        try {
+            PriceSnapshot snapshot = store.snapshot(cmd.submitToken());
+            if (snapshot != null && snapshot.riskBlocked()) {
+                abort(parentOrderNo, s, cmd.submitToken(), "RISK_BLOCKED", attempt);
+                throw new BizException(TradeError.TRADE_RISK_BLOCKED);
+            }
+            if (snapshot != null && snapshot.challengeRequired()) {
+                boolean passed = cmd.captchaToken() != null
+                        && !cmd.captchaToken().isBlank()
+                        && risk.verifyChallenge(s.sid() + ":" + s.version(), cmd.captchaToken(), cmd.clientIp());
+                if (!passed) {
+                    throw new BizException(TradeError.TRADE_CHALLENGE_REQUIRED);
+                }
+            }
+            CheckoutApi.CheckoutResult previous = store.lastResult(s.sid());
+            CheckoutCalculator.Calculation calc = calculator.compute(
+                    s, s.input(), PricingMode.SUBMIT, cmd.clientIp(), CheckoutService.reuse(snapshot), previous, List.of(), 0, s.version());
+            Money pay = calc.priced().result().totals().pay();
+            boolean changed = snapshot == null
+                    || !snapshot.payAmount().equals(pay)
+                    || (cmd.expectedPayAmount() != null && !cmd.expectedPayAmount().equals(pay));
+            if (changed) {
+                persistLatest(s, calc);
+                abort(parentOrderNo, s, cmd.submitToken(), "PRICE_CHANGED", attempt);
+                throw priceChanged(calc.result());
+            }
+            PriceWarning blocking = PriceWarnings.firstBlocking(calc.result().warnings()).orElse(null);
+            if (blocking != null) {
+                abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
+                if (PriceWarnings.ADDRESS_REQUIRED.equals(blocking.code())) {
+                    throw new BizException(TradeError.TRADE_ADDRESS_REQUIRED);
+                }
+                throw new BizException(TradeError.TRADE_SUBMIT_BLOCKED, TradeError.TRADE_SUBMIT_BLOCKED.defaultMessage(),
+                        Map.of("code", blocking.code(), "lineKey", blocking.lineKey() == null ? "" : blocking.lineKey(), "reason", blocking.message()));
+            }
+            try {
+                placed = placement.place(s, calc, parentOrderNo, cmd.submitToken(), attempt);
+            } catch (OrderPlacementService.WarehouseChanged e) {
+                CheckoutCalculator.Calculation fresh = calculator.compute(
+                        s, s.input(), PricingMode.CONFIRM, cmd.clientIp(), null, calc.result(), List.of(
+                                new CheckoutApi.PriceChange("GROUP_CHANGED", null, "Your items have been regrouped for shipping.", null)),
+                        0, s.version());
+                persistLatest(s, fresh);
+                abort(parentOrderNo, s, cmd.submitToken(), "STOCK_SHORT", attempt);
+                throw priceChanged(fresh.result());
+            } catch (BizException e) {
+                abort(parentOrderNo, s, cmd.submitToken(), abortReason(e), attempt);
+                throw e;
+            } catch (RuntimeException e) {
+                abort(parentOrderNo, s, cmd.submitToken(), "TX_ROLLBACK", attempt);
+                throw e;
+            }
+        } finally {
+            store.clearProcessing(cmd.submitToken());
+        }
+        store.delete(s.sid(), cmd.submitToken());
+        return pay(placed, s.userId(), cmd);
+    }
+
+    private void persistLatest(CheckoutSession s, CheckoutCalculator.Calculation calc) {
+        CheckoutSession updated = s.withInput(calc.input(), s.version()).withToken(calc.token(), clock.instant().plus(CheckoutStore.SESSION_TTL));
+        if (store.save(updated, s.version())) {
+            store.saveResult(s.sid(), calc.result());
+            store.saveSnapshot(calc.token(), calc.snapshot());
+            store.deleteSnapshot(s.currentToken());
+        }
+    }
+
+    private static BizException priceChanged(CheckoutApi.CheckoutResult latest) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("latest", latest);
+        details.put("submitToken", latest.submitToken());
+        return new BizException(TradeError.TRADE_PRICE_CHANGED, TradeError.TRADE_PRICE_CHANGED.defaultMessage(), details);
+    }
+
+    static String abortReason(BizException e) {
+        String code = e.code();
+        if (code.startsWith("INV_") || TradeError.TRADE_STOCK_NOT_ENOUGH.name().equals(code)) {
+            return "STOCK_SHORT";
+        }
+        if (code.startsWith("PROMO_")) {
+            return "PROMO_LOCK_FAILED";
+        }
+        if (TradeError.TRADE_LIMIT_EXCEEDED.name().equals(code) || TradeError.TRADE_UNPAID_QUOTA_EXCEEDED.name().equals(code)) {
+            return "VALIDATION";
+        }
+        return "TX_ROLLBACK";
+    }
+
+    /** 废单：落单事务已回滚（或未开始），记提交记录（getSubmitResult 返回 ABORTED）并发 SubmitAborted（一期供报表与二期映射）。 */
+    private void abort(String parentOrderNo, CheckoutSession s, String token, String reason, OrderPlacementService.Attempt attempt) {
+        try {
+            tx.executeWithoutResult(st -> {
+                LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+                if (sql.insertSaga(parentOrderNo, token, s.userId(), reason, "COMPENSATED", now) > 0) {
+                    events.publishEvent(new SubmitAborted(
+                            UUID.randomUUID().toString(), parentOrderNo, clock.instant(), s.userId(), reason, List.copyOf(attempt.resources)));
+                }
+            });
+        } catch (RuntimeException e) {
+            log.warn("record submit abort failed: parent={}, reason={}", parentOrderNo, reason, e);
+        }
+    }
+
+    // ---------------------------------------------------------------- 支付编排
+
+    private SubmitOrderView pay(OrderPlacementService.Placed placed, long userId, SubmitOrderCommand cmd) {
+        PayableToken token = issue(placed.parentOrderNo(), userId, placed.payAmount(), placed.payDeadline());
+        if (cmd.paymentMethod() == null || cmd.paymentMethod().confirmationRef() == null) {
+            return new SubmitOrderView(placed.parentOrderNo(), placed.orderNos(), placed.payAmount(), placed.payDeadline(), token, null,
+                    "FAILED", null, "PAYMENT_METHOD_REQUIRED");
+        }
+        String payNo = null;
+        try {
+            PaymentMethodType method = methodOf(cmd.paymentMethod().methodType());
+            PaymentApi.PaymentStartView start = payment.startPayment(new PaymentApi.StartPaymentCommand(
+                    placed.parentOrderNo() + ":" + cmd.submitToken(), token, method, null, false, cmd.clientIp(), cmd.sessionId()));
+            payNo = start.payNo();
+            String no = payNo;
+            tx.executeWithoutResult(st -> sql.setPayNo(placed.parentOrderNo(), no, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
+            PaymentApi.PaymentMethodPreviewView preview = payment.preparePaymentMethod(new PaymentApi.PreparePaymentMethodCommand(
+                    userId, start.payNo(), start.txnNo(), cmd.paymentMethod().confirmationRef(), cmd.captchaToken(), cmd.clientIp(), cmd.sessionId()));
+            RiskTicketView ticket = checkPaymentRisk(new CheckPaymentRiskCommand(
+                    userId, placed.parentOrderNo(), start.txnNo(), preview.paymentIdentity(), cmd.clientIp(), cmd.sessionId(), cmd.deviceId()));
+            PaymentApi.PaymentConfirmView confirm = payment.confirmPayment(new PaymentApi.ConfirmPaymentCommand(
+                    userId, start.payNo(), start.txnNo(), cmd.paymentMethod().confirmationRef(), ticket.riskTicket(), cmd.clientIp(), cmd.sessionId()));
+            String status = status(confirm.status(), confirm.nextAction());
+            return new SubmitOrderView(
+                    placed.parentOrderNo(), placed.orderNos(), placed.payAmount(), placed.payDeadline(), token, start.payNo(), status,
+                    "REQUIRES_ACTION".equals(status) && confirm.nextAction() != null ? confirm.nextAction().value() : null,
+                    confirm.failReason() == null ? null : confirm.failReason().name());
+        } catch (BizException e) {
+            // 订单已提交：支付失败不影响订单，买家可在 pay_deadline 前重新支付
+            log.info("payment after submit failed: parent={}, code={}", placed.parentOrderNo(), e.code());
+            return new SubmitOrderView(placed.parentOrderNo(), placed.orderNos(), placed.payAmount(), placed.payDeadline(), token, payNo,
+                    "FAILED", null, e.code());
+        }
+    }
+
+    static PaymentMethodType methodOf(String type) {
+        try {
+            return type == null ? PaymentMethodType.CARD : PaymentMethodType.valueOf(type);
+        } catch (IllegalArgumentException e) {
+            return PaymentMethodType.CARD;
+        }
+    }
+
+    static String status(TxnStatus s, PaymentApi.FrontAction next) {
+        if (s == null) {
+            return "PROCESSING";
+        }
+        return switch (s) {
+            case SUCCEEDED -> "SUCCEEDED";
+            case FAILED, CANCELED -> "FAILED";
+            default -> next != null && next.value() != null ? "REQUIRES_ACTION" : "PROCESSING";
+        };
+    }
+
+    public PayableToken issue(String parentOrderNo, long userId, Money amount, Instant payDeadline) {
+        return signer.sign(new PayableToken(parentOrderNo, PayerType.BUYER, userId, amount, "NORMAL", payDeadline, clock.instant(), null));
+    }
+
+    /** 同一 submitToken 的重复提交：返回首次结果，支付状态取支付模块当前状态。 */
+    SubmitOrderView replay(ParentOrderRow p) {
+        List<String> orderNos = orders.ordersOf(p.parentOrderNo).stream().map(o -> o.orderNo).toList();
+        Money amount = Money.usd(p.totalPayAmount);
+        Instant deadline = p.payDeadline.toInstant(ZoneOffset.UTC);
+        String status;
+        String failReason = null;
+        String payNo = p.payNo;
+        if ("PAID".equals(p.payStatus)) {
+            status = "SUCCEEDED";
+        } else if ("CLOSED".equals(p.payStatus)) {
+            status = "FAILED";
+            failReason = "ORDER_CLOSED";
+        } else {
+            status = "FAILED";
+            try {
+                PaymentApi.PayOrderView v = payment.queryByParentOrder(p.parentOrderNo);
+                payNo = v.payNo();
+                if (v.status() == com.yuanyuan.payment.api.PayOrderStatus.PAID) {
+                    status = "SUCCEEDED";
+                } else if (v.transactions() != null && !v.transactions().isEmpty()) {
+                    PaymentApi.TxnView last = v.transactions().getLast();
+                    status = last.status() == TxnStatus.SUCCEEDED ? "SUCCEEDED" : last.status().isFinal() ? "FAILED" : "PROCESSING";
+                    failReason = last.failReason() == null ? null : last.failReason().name();
+                }
+            } catch (BizException e) {
+                failReason = e.code();
+            }
+        }
+        PayableToken token = "UNPAID".equals(p.payStatus) && clock.instant().isBefore(deadline) ? issue(p.parentOrderNo, p.userId, amount, deadline) : null;
+        return new SubmitOrderView(p.parentOrderNo, orderNos, amount, deadline, token, payNo, status, null, failReason);
+    }
+
+    // ---------------------------------------------------------------- 付款风控
+
+    /**
+     * 付款确认前：按支付方式身份限购（CARD）、用户风控 assess(CONFIRM_PAYMENT)、营销 checkIdentityOnPay；回填 purchase_record.card_fingerprint 与
+     * parent_order.risk_identity.paymentIdentityHash；ALLOW / CHALLENGE / BLOCK 都签发 RiskTicket（5 分钟，绑定父单号、txnNo 与支付方式身份）。
+     */
+    public RiskTicketView checkPaymentRisk(CheckPaymentRiskCommand cmd) {
+        ParentOrderRow p = orders.parent(cmd.parentOrderNo());
+        if (p == null || p.userId != cmd.userId()) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
+        String decision = "ALLOW";
+        String reason = null;
+        String message = null;
+        Boolean cardOk = tx.execute(st -> limits.checkCard(p.parentOrderNo, cmd.paymentIdentity()));
+        if (!Boolean.TRUE.equals(cardOk)) {
+            decision = "BLOCK";
+            reason = "LIMIT_EXCEEDED_BY_PAYMENT";
+            message = "You've reached the purchase limit for an item in this order.";
+        }
+        if ("ALLOW".equals(decision)) {
+            PromotionCalcApi.IdentityCheckResult promo = promotion.checkIdentityOnPay(p.parentOrderNo, cmd.paymentIdentity());
+            if (promo != null && !promo.allowed()) {
+                decision = "BLOCK";
+                reason = promo.reasonCode();
+                message = "A promotion in this order can't be used with this payment method.";
+            }
+        }
+        if ("ALLOW".equals(decision)) {
+            try {
+                RiskApi.RiskAssessment a = risk.assess(new RiskApi.RiskAssessRequest(
+                        cmd.parentOrderNo() + ":" + cmd.txnNo(), RiskApi.RiskScene.CONFIRM_PAYMENT, "BUYER", String.valueOf(cmd.userId()),
+                        null, null, cmd.clientIp(), cmd.deviceId(), cmd.parentOrderNo(),
+                        cmd.paymentIdentity() == null ? Map.of() : Map.of("paymentIdentity", cmd.paymentIdentity())));
+                if (a != null && a.verdict() != RiskApi.RiskVerdict.ALLOW) {
+                    decision = a.verdict().name();
+                    reason = a.reasonCodes() == null || a.reasonCodes().isEmpty() ? null : a.reasonCodes().getFirst();
+                    message = a.verdict() == RiskApi.RiskVerdict.BLOCK ? TradeError.TRADE_RISK_BLOCKED.defaultMessage() : "Please complete the verification.";
+                }
+            } catch (RuntimeException e) {
+                log.warn("payment risk assess degraded to ALLOW: parent={}", cmd.parentOrderNo());
+            }
+        }
+        if (cmd.paymentIdentity() != null) {
+            Map<String, String> identity = new LinkedHashMap<>(TradeJson.read(p.riskIdentity, new TypeReference<Map<String, String>>() {}) == null
+                    ? Map.of()
+                    : TradeJson.read(p.riskIdentity, new TypeReference<Map<String, String>>() {}));
+            identity.put("paymentIdentityHash", cmd.paymentIdentity());
+            tx.executeWithoutResult(st -> sql.setRiskIdentity(p.parentOrderNo, TradeJson.write(identity), LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
+        }
+        RiskTicket ticket = signer.sign(new RiskTicket(
+                p.parentOrderNo, cmd.txnNo(), cmd.paymentIdentity(), decision, reason, clock.instant().plus(RISK_TICKET_TTL), null));
+        return new RiskTicketView(decision, reason, ticket, message);
+    }
+
+    // ---------------------------------------------------------------- 提交结果
+
+    public SubmitResultView getSubmitResult(long userId, String submitToken) {
+        ParentOrderRow p = orders.parentByToken(submitToken);
+        if (p != null) {
+            if (p.userId != userId) {
+                throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+            }
+            return new SubmitResultView("CREATED", p.parentOrderNo, replay(p), null);
+        }
+        if (store.processing(submitToken)) {
+            return new SubmitResultView("PROCESSING", null, null, null);
+        }
+        String reason = sql.abortReason(submitToken, userId);
+        return new SubmitResultView("ABORTED", null, null, reason == null ? "NOT_SUBMITTED" : reason);
+    }
+}

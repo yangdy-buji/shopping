@@ -1,0 +1,332 @@
+package com.yuanyuan.trade.application.checkout;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.product.api.OfferInternalApi;
+import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
+import com.yuanyuan.trade.api.CheckoutAction;
+import com.yuanyuan.trade.api.CheckoutApi;
+import com.yuanyuan.trade.api.CheckoutApi.PriceChange;
+import com.yuanyuan.trade.application.FieldWhitelist;
+import com.yuanyuan.trade.application.pricing.OfferCheckStep;
+import com.yuanyuan.trade.domain.CheckoutSession.Input;
+import com.yuanyuan.trade.domain.CheckoutSession.LineInput;
+import com.yuanyuan.trade.domain.SplitPlanner;
+import com.yuanyuan.user.api.BuyerApi;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.stereotype.Component;
+
+/** 迭代 2 支持的结算页操作处理器（券、赠品、服务、时段返回 CHECKOUT_ACTION_UNSUPPORTED，见 {@link CheckoutService}）。 */
+final class CheckoutActionHandlers {
+
+    private CheckoutActionHandlers() {}
+
+    static LineInput line(Input in, String lineKey) {
+        return in.line(lineKey).orElseThrow(() -> new CheckoutActionHandler.Invalid("This item is no longer in your order."));
+    }
+
+    static void requireQuantity(Quantity q) {
+        if (q == null || !q.isPositive() || !q.isWhole()) {
+            throw new CheckoutActionHandler.Invalid("Quantity must be a whole number greater than 0.");
+        }
+    }
+
+    /** 上次计算中该行的最大可买数量（可售量与限购剩余取小）。 */
+    static Optional<Quantity> maxOf(CheckoutActionHandler.Context ctx, String lineKey) {
+        if (ctx.last() == null) {
+            return Optional.empty();
+        }
+        return ctx.last().groups().stream()
+                .flatMap(g -> g.lines().stream())
+                .filter(l -> l.lineKey().equals(lineKey))
+                .map(CheckoutApi.CheckoutLineView::maxPurchasable)
+                .filter(java.util.Objects::nonNull)
+                .findFirst();
+    }
+
+    /** CHANGE_QTY（FULL）：按可售量与限购剩余截断，记 QTY_CAPPED。 */
+    @Component
+    static class ChangeQty implements CheckoutActionHandler<CheckoutAction.ChangeQty> {
+        public Class<CheckoutAction.ChangeQty> actionType() {
+            return CheckoutAction.ChangeQty.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.ChangeQty a) {
+            return RecalcScope.FULL;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.ChangeQty a, Context ctx) {
+            requireQuantity(a.quantity());
+            line(in, a.lineKey());
+            Quantity q = a.quantity();
+            List<PriceChange> notices = new ArrayList<>();
+            Optional<Quantity> max = maxOf(ctx, a.lineKey());
+            if (max.isPresent() && max.get().isPositive() && q.compareTo(max.get()) > 0) {
+                q = max.get();
+                notices.add(new PriceChange("QTY_CAPPED", a.lineKey(), "We've updated the quantity to " + q + ", the most you can buy.", null));
+            }
+            List<LineInput> lines = in.mutableLines();
+            for (int i = 0; i < lines.size(); i++) {
+                if (lines.get(i).lineKey().equals(a.lineKey())) {
+                    lines.set(i, lines.get(i).withQuantity(q));
+                }
+            }
+            return new Outcome(in.withLines(lines), notices);
+        }
+    }
+
+    /** CHANGE_SKU（FULL）：只限同产品族、同卖家；目标规格已在会话中则合并（MERGED）；lineKey 不变；不回写购物车。 */
+    @Component
+    static class ChangeSku implements CheckoutActionHandler<CheckoutAction.ChangeSku> {
+        private final OfferInternalApi offers;
+
+        ChangeSku(OfferInternalApi offers) {
+            this.offers = offers;
+        }
+
+        public Class<CheckoutAction.ChangeSku> actionType() {
+            return CheckoutAction.ChangeSku.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.ChangeSku a) {
+            return RecalcScope.FULL;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.ChangeSku a, Context ctx) {
+            LineInput cur = line(in, a.lineKey());
+            if (cur.offerId() == a.newOfferId()) {
+                return Outcome.of(in);
+            }
+            Map<Long, OfferSnapshotView> snaps = new LinkedHashMap<>();
+            offers.batchGetOfferSnapshot(List.of(cur.offerId(), a.newOfferId())).forEach(v -> snaps.put(v.offerId(), v));
+            OfferSnapshotView from = snaps.get(cur.offerId());
+            OfferSnapshotView to = snaps.get(a.newOfferId());
+            if (from == null || to == null || from.familyId() != to.familyId() || from.sellerId() != to.sellerId()) {
+                throw new Invalid("Choose another option of the same item.");
+            }
+            if (OfferCheckStep.verdict(to, null) != null) {
+                throw new Invalid("This option isn't available.");
+            }
+            List<LineInput> lines = in.mutableLines();
+            Optional<LineInput> same = lines.stream().filter(l -> l.offerId() == a.newOfferId() && !l.lineKey().equals(a.lineKey())).findFirst();
+            if (same.isPresent()) {
+                lines.removeIf(l -> l.lineKey().equals(same.get().lineKey()));
+                for (int i = 0; i < lines.size(); i++) {
+                    if (lines.get(i).lineKey().equals(a.lineKey())) {
+                        lines.set(i, lines.get(i).withOffer(a.newOfferId()).withQuantity(cur.quantity().plus(same.get().quantity())));
+                    }
+                }
+                return new Outcome(in.withLines(lines), List.of(new PriceChange("MERGED", a.lineKey(), "This option was already in your order; quantities were combined.", null)));
+            }
+            for (int i = 0; i < lines.size(); i++) {
+                if (lines.get(i).lineKey().equals(a.lineKey())) {
+                    lines.set(i, lines.get(i).withOffer(a.newOfferId()));
+                }
+            }
+            return Outcome.of(in.withLines(lines));
+        }
+    }
+
+    /** REMOVE_LINE（FULL）：至少保留一行。 */
+    @Component
+    static class RemoveLine implements CheckoutActionHandler<CheckoutAction.RemoveLine> {
+        public Class<CheckoutAction.RemoveLine> actionType() {
+            return CheckoutAction.RemoveLine.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.RemoveLine a) {
+            return RecalcScope.FULL;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.RemoveLine a, Context ctx) {
+            line(in, a.lineKey());
+            if (in.lines().size() <= 1) {
+                throw new Invalid("At least one item is required.");
+            }
+            List<LineInput> lines = in.mutableLines();
+            lines.removeIf(l -> l.lineKey().equals(a.lineKey()));
+            return Outcome.of(in.withLines(lines));
+        }
+    }
+
+    /** CHANGE_LINE_ATTRS（FULL）：一期扩展参数未启用，非空参数拒绝。 */
+    @Component
+    static class ChangeLineAttrs implements CheckoutActionHandler<CheckoutAction.ChangeLineAttrs> {
+        public Class<CheckoutAction.ChangeLineAttrs> actionType() {
+            return CheckoutAction.ChangeLineAttrs.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.ChangeLineAttrs a) {
+            return RecalcScope.FULL;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.ChangeLineAttrs a, Context ctx) {
+            line(in, a.lineKey());
+            if (a.extAttrs() != null && !a.extAttrs().isEmpty()) {
+                throw new Invalid("Item options aren't available yet.");
+            }
+            return Outcome.of(in);
+        }
+    }
+
+    /** SET_ADDRESS（FULL）：地址须属于本人（用户模块 addressForOrder 校验）；可配送性由重算的配送限制与运费给出警告。 */
+    @Component
+    static class SetAddress implements CheckoutActionHandler<CheckoutAction.SetAddress> {
+        private final BuyerApi buyers;
+
+        SetAddress(BuyerApi buyers) {
+            this.buyers = buyers;
+        }
+
+        public Class<CheckoutAction.SetAddress> actionType() {
+            return CheckoutAction.SetAddress.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.SetAddress a) {
+            return RecalcScope.FULL;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.SetAddress a, Context ctx) {
+            if (a.address() != null) {
+                throw new Invalid("Please choose a saved address.");
+            }
+            if (a.addressId() == null) {
+                throw new Invalid("Please choose an address.");
+            }
+            try {
+                buyers.addressForOrder(ctx.userId(), a.addressId());
+            } catch (BizException e) {
+                throw new Invalid("This address isn't available.");
+            }
+            return Outcome.of(in.withAddress(a.addressId()));
+        }
+    }
+
+    /** SET_SHIPPING（FULL）：校验该分组可选的配送方式。 */
+    @Component
+    static class SetShipping implements CheckoutActionHandler<CheckoutAction.SetShipping> {
+        public Class<CheckoutAction.SetShipping> actionType() {
+            return CheckoutAction.SetShipping.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.SetShipping a) {
+            return RecalcScope.FULL;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.SetShipping a, Context ctx) {
+            if (!SplitPlanner.PHYSICAL_METHODS.contains(a.method())) {
+                throw new Invalid("This shipping method isn't available.");
+            }
+            if (ctx.last() != null) {
+                CheckoutApi.SplitGroupView g = ctx.last().groups().stream()
+                        .filter(x -> x.groupKey().equals(a.groupKey()))
+                        .findFirst()
+                        .orElseThrow(() -> new Invalid("This shipment is no longer in your order."));
+                if (!g.shippingMethodOptions().contains(a.method())) {
+                    throw new Invalid("This shipping method isn't available for this shipment.");
+                }
+            }
+            return Outcome.of(in.withShipping(a.groupKey(), a.method()));
+        }
+    }
+
+    /** APPLY_PROMO_CODE（PRICE）：只记入会话，由营销 quote 校验（不占用）；迭代 2 为 SPI 桩。 */
+    @Component
+    static class ApplyPromoCode implements CheckoutActionHandler<CheckoutAction.ApplyPromoCode> {
+        public Class<CheckoutAction.ApplyPromoCode> actionType() {
+            return CheckoutAction.ApplyPromoCode.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.ApplyPromoCode a) {
+            return RecalcScope.PRICE;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.ApplyPromoCode a, Context ctx) {
+            String code = a.code() == null ? "" : a.code().trim().toUpperCase(java.util.Locale.ROOT);
+            if (code.isEmpty() || code.length() > 32 || !code.matches("[A-Z0-9_-]+")) {
+                throw new Invalid("Enter a valid promo code.");
+            }
+            List<String> codes = new ArrayList<>(in.promoCodes());
+            codes.remove(code);
+            codes.add(code);
+            return Outcome.of(in.withPromoCodes(codes));
+        }
+    }
+
+    /** REMOVE_PROMO_CODE（PRICE）。 */
+    @Component
+    static class RemovePromoCode implements CheckoutActionHandler<CheckoutAction.RemovePromoCode> {
+        public Class<CheckoutAction.RemovePromoCode> actionType() {
+            return CheckoutAction.RemovePromoCode.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.RemovePromoCode a) {
+            return RecalcScope.PRICE;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.RemovePromoCode a, Context ctx) {
+            List<String> codes = new ArrayList<>(in.promoCodes());
+            codes.removeIf(c -> c.equalsIgnoreCase(a.code()));
+            return Outcome.of(in.withPromoCodes(codes));
+        }
+    }
+
+    /** SET_FIELD（NONE）：路径须在白名单内（orderAttrs.* / groupAttrs.{groupKey}.*），空串表示清空。 */
+    @Component
+    static class SetField implements CheckoutActionHandler<CheckoutAction.SetField> {
+        private final FieldWhitelist whitelist;
+
+        SetField(FieldWhitelist whitelist) {
+            this.whitelist = whitelist;
+        }
+
+        public Class<CheckoutAction.SetField> actionType() {
+            return CheckoutAction.SetField.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.SetField a) {
+            return RecalcScope.NONE;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.SetField a, Context ctx) {
+            String path = a.path() == null ? "" : a.path();
+            if (!path.startsWith("orderAttrs.") && !path.startsWith("groupAttrs.")) {
+                throw new Invalid("This field can't be changed.");
+            }
+            whitelist.validate(path, a.value()).ifPresent(r -> {
+                throw new Invalid(r);
+            });
+            String value = a.value() == null ? "" : a.value();
+            Map<String, String> order = new LinkedHashMap<>(in.orderAttrs());
+            Map<String, Map<String, String>> group = new LinkedHashMap<>();
+            in.groupAttrs().forEach((k, v) -> group.put(k, new LinkedHashMap<>(v)));
+            if (path.startsWith("orderAttrs.")) {
+                String code = path.substring("orderAttrs.".length());
+                if (value.isEmpty()) {
+                    order.remove(code);
+                } else {
+                    order.put(code, value);
+                }
+            } else {
+                String rest = path.substring("groupAttrs.".length());
+                int dot = rest.indexOf('.');
+                String groupKey = rest.substring(0, dot);
+                String code = rest.substring(dot + 1);
+                Map<String, String> attrs = group.computeIfAbsent(groupKey, k -> new LinkedHashMap<>());
+                if (value.isEmpty()) {
+                    attrs.remove(code);
+                    if (attrs.isEmpty()) {
+                        group.remove(groupKey);
+                    }
+                } else {
+                    attrs.put(code, value);
+                }
+            }
+            return Outcome.of(in.withAttrs(order, group));
+        }
+    }
+}
