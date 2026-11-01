@@ -554,9 +554,32 @@ class CatalogFlowIntegrationTest {
                         .get("total")
                         .asLong())
                 .isEqualTo(1);
-        String offer2 = ok("POST", "/api/admin/v1/offers", offer("BRZ-WHT", whiteProduct, null, true))
-                .get("offerId")
+        // 店铺保修条款：文本变化即新版本，offer 引用后进入下单快照
+        String terms = ok(
+                        "POST",
+                        "/api/admin/v1/offers/warranty-terms",
+                        Map.of("name", "1-year limited", "durationDays", 365, "coverage", "Parts and labor"))
+                .get("id")
                 .asString();
+        ok(
+                "PUT",
+                "/api/admin/v1/offers/warranty-terms/" + terms,
+                Map.of("name", "1-year limited", "durationDays", 365, "coverage", "Parts and labor, excluding misuse"));
+        assertThat(get("/api/admin/v1/offers/warranty-terms")
+                        .get(0)
+                        .get("version")
+                        .asInt())
+                .isEqualTo(2);
+        Map<String, Object> whiteOffer = offer("BRZ-WHT", whiteProduct, null, true);
+        whiteOffer.put("warrantyTermsId", terms);
+        String offer2 =
+                ok("POST", "/api/admin/v1/offers", whiteOffer).get("offerId").asString();
+        assertThat(internalApi
+                        .batchGetOfferSnapshot(List.of(Long.parseLong(offer2)))
+                        .getFirst()
+                        .warranty()
+                        .version())
+                .isEqualTo(2);
         assertThat(get("/api/admin/v1/offers/" + offer2)
                         .get("contentReviewStatus")
                         .asString())
