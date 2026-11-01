@@ -19,7 +19,7 @@ node --test deploy/docker/easypost-mock/test.mjs                 # 接口与签�
 | 环境变量 | 说明 |
 | --- | --- |
 | `PORT` | 监听端口，默认 12112 |
-| `EASYPOST_MOCK_WEBHOOK_URL` | webhook 投递地址。compose 中为 `http://gateway:8000/webhooks/easypost`。未配置时只更新状态，不投递 |
+| `EASYPOST_MOCK_WEBHOOK_URL` | webhook 投递地址。compose 中为 `http://gateway:8000/webhooks/logistics/easypost`。未配置时只更新状态，不投递 |
 | `EASYPOST_MOCK_WEBHOOK_SECRET` | webhook 签名密钥。compose 中与后端的 `EASYPOST_WEBHOOK_SECRET` 同源；为空时不带签名头 |
 | `EASYPOST_MOCK_PUBLIC_BASE_URL` | `label_url` 和 tracker `public_url` 的前缀，须是浏览器能打开的地址（管理后台要打开面单打印）。compose 中为 `http://localhost:${EASYPOST_MOCK_HOST_PORT}`；未设置时取请求的 Host。注意：后端容器内的 localhost 指向它自己，服务端下载面单（如转存 S3）时，适配器须把 host 换成 `easypost-mock:12112` |
 | `EASYPOST_MOCK_AUTO_ADVANCE_SECONDS` | 自动推进，演示用。大于 0 时，买面单 N 秒后轨迹推进到 `in_transit`，2N 秒后推进到 `delivered`，每一步都投递 webhook。已申请作废的面单不再推进。默认关闭 |

@@ -169,7 +169,7 @@ services:
     mem_limit: ${STRIPE_MOCK_MEM_LIMIT:-128m}
 
   # EasyPost 本地模拟服务（deploy/docker/easypost-mock，Node 标准库，状态在内存）：开发期履约的取号面单、作废、退货面单与轨迹
-  # 对接它，轨迹 webhook 按 EasyPost 签名方式（X-Hmac-Signature）自签投递到网关 /webhooks/easypost（迭代 3 用户决定 #1）。
+  # 对接它，轨迹 webhook 按 EasyPost 签名方式（X-Hmac-Signature）自签投递到网关 /webhooks/logistics/easypost（迭代 3 用户决定 #1）。
   # 与 stripe-mock 一样不挂 profile（本机 ./mvnw 启动后端时 EASYPOST_BASE_URL=http://localhost:12112）；只起依赖时网关不在，
   # webhook 投递失败属预期。推进轨迹：curl -X POST "localhost:12112/_mock/trackers/{运单号}/advance?status=delivered"。
   # 切换真实 EasyPost 测试环境见 docs/runbook/easypost-test-mode.md
@@ -179,7 +179,7 @@ services:
     build:
       context: deploy/docker/easypost-mock
     environment:
-      EASYPOST_MOCK_WEBHOOK_URL: http://gateway:8000/webhooks/easypost
+      EASYPOST_MOCK_WEBHOOK_URL: http://gateway:8000/webhooks/logistics/easypost
       EASYPOST_MOCK_WEBHOOK_SECRET: ${EASYPOST_WEBHOOK_SECRET:-}
       # 面单链接须浏览器可达（管理后台打开面单打印）；后端容器内 localhost 指向自身，服务端下载面单（如转存 S3）时
       # 由适配器把 host 换成 easypost-mock:12112

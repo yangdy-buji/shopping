@@ -1,6 +1,6 @@
 # 切换到 EasyPost 测试环境
 
-开发期还没有 EasyPost 账号和 key，dev / staging 先对接本地模拟服务 easypost-mock（`deploy/docker/easypost-mock`，接口清单见同目录 README）。轨迹 webhook 由模拟服务按 EasyPost 的签名方式自签，投递到网关的 `/webhooks/easypost`（迭代 3 用户决定 #1）。
+开发期还没有 EasyPost 账号和 key，dev / staging 先对接本地模拟服务 easypost-mock（`deploy/docker/easypost-mock`，接口清单见同目录 README）。轨迹 webhook 由模拟服务按 EasyPost 的签名方式自签，投递到网关的 `/webhooks/logistics/easypost`（迭代 3 用户决定 #1）。
 
 用户提供 EasyPost **测试模式** API key（`EZTK…`）后，按本页切换。只用测试 key，不要放生产 key（`EZAK…`）。测试模式买的面单不扣费，也不会真的寄出。
 
@@ -30,7 +30,7 @@ WEBHOOK_SECRET=$(openssl rand -hex 32)
 curl -s https://api.easypost.com/v2/webhooks \
   -H "Authorization: Basic $(printf '%s:' "$EASYPOST_TEST_KEY" | base64)" \
   -H 'Content-Type: application/json' \
-  -d "{\"webhook\":{\"url\":\"https://<随机名>.trycloudflare.com/webhooks/easypost\",\"webhook_secret\":\"$WEBHOOK_SECRET\"}}"
+  -d "{\"webhook\":{\"url\":\"https://<随机名>.trycloudflare.com/webhooks/logistics/easypost\",\"webhook_secret\":\"$WEBHOOK_SECRET\"}}"
 # 返回 hook_… ；隧道地址每次重启都会变，变了要 PATCH /v2/webhooks/{id} 更新 url，或删掉重建
 ```
 
@@ -58,7 +58,7 @@ ADDRESS_VERIFIER=easypost              # 可选：买家地址校验也改走 Ea
 1. 下单付款，冷静期过后自动打单（或在管理后台发货中心手动打单）。
 2. 发货中心能看到运单号；面单链接指向 EasyPost 托管的面单文件（测试面单不能实际使用）。
 3. 轨迹：测试模式下 EasyPost 对测试面单与测试运单号推送模拟轨迹（推送节奏以实际为准，不能手动推进）。验证各状态映射时，用官方测试运单号单独建 tracker：`EZ1000000001`…`EZ7000000007`，依次对应 pre_transit、in_transit、out_for_delivery、delivered、return_to_sender、failure、unknown。
-4. 隧道终端和后端日志中应能看到 `POST /webhooks/easypost` 返回 2xx。验签失败多半是 `EASYPOST_WEBHOOK_SECRET` 与创建 webhook 时设置的值不一致。
+4. 隧道终端和后端日志中应能看到 `POST /webhooks/logistics/easypost` 返回 2xx。验签失败多半是 `EASYPOST_WEBHOOK_SECRET` 与创建 webhook 时设置的值不一致。
 5. 作废：出库前拦截或改地址时调用 `POST /v2/shipments/{id}/refund`，结果先是 `submitted`，之后异步变为 `refunded` / `rejected`（生产环境 USPS 退费至少 15 天）。
 
 事件中 `mode` 为 `test`。按设计，生产环境丢弃 test 事件，dev / staging 正常处理。

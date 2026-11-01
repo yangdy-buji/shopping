@@ -28,7 +28,7 @@ before(async () => {
   });
   const rport = await listen(receiver);
   mock = createMockServer({
-    webhookUrl: `http://127.0.0.1:${rport}/webhooks/easypost`,
+    webhookUrl: `http://127.0.0.1:${rport}/webhooks/logistics/easypost`,
     webhookSecret: SECRET,
     autoAdvanceSeconds: 0,
     log: () => {},
@@ -338,7 +338,7 @@ test('advance posts a signed tracker.updated Event; signature matches EasyPost v
 
   assert.equal(received.length, 1);
   const { headers, raw, url } = received[0];
-  assert.equal(url, '/webhooks/easypost');
+  assert.equal(url, '/webhooks/logistics/easypost');
   // 独立复算：HMAC-SHA256(NFKD(secret), 原始请求体)，"hmac-sha256-hex=" + 十六进制
   const nfkdKey = Buffer.from(SECRET.normalize('NFKD'), 'utf8');
   const expected = 'hmac-sha256-hex=' + createHmac('sha256', nfkdKey).update(raw).digest('hex');
