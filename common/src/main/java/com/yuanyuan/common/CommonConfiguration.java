@@ -7,6 +7,7 @@ import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
 import com.yuanyuan.common.idempotency.RedisIdempotencyStore;
 import com.yuanyuan.common.job.JobHeartbeat;
+import com.yuanyuan.common.paytoken.PayTokenSigner;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.storage.S3ObjectStorage;
 import com.yuanyuan.common.storage.StorageProperties;
@@ -112,19 +113,19 @@ public class CommonConfiguration {
         return SecurityKeys.fromBase64(dataKey, hmacKey);
     }
 
-    /** 应付令牌与风控票据签名（交易签发、支付验签），懒加载。 */
-    @Bean
-    @Lazy
-    @ConditionalOnMissingBean
-    com.yuanyuan.common.crypto.PayTokenSigner payTokenSigner(SecurityKeys keys) {
-        return new com.yuanyuan.common.crypto.PayTokenSigner(keys.hmacKey());
-    }
-
     @Bean
     @Lazy
     @ConditionalOnMissingBean
     SecretCipher secretCipher(SecurityKeys keys) {
         return new AesGcmSecretCipher(keys.dataKey());
+    }
+
+    /** 支付令牌签名（交易签发、支付验签，算法见 PayTokenSigner；迭代 2 设计变更 #60）。 */
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    PayTokenSigner payTokenSigner(SecurityKeys keys) {
+        return PayTokenSigner.fromHmacKey(keys.hmacKey());
     }
 
     /** 接口模块的鉴权与 CSRF（只在 Web 应用中装配）。 */

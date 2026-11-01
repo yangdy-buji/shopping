@@ -13,7 +13,7 @@
 - `common.job`：`JobHeartbeat`（定时任务心跳指标）
 - `common.web`：`ErrorBody`、`GlobalExceptionHandler`
 - `common.web.auth`：会话主体 `SessionPrincipal`、`Auth`（读会话）、`SessionLogin`（登录时轮换会话 id、写主体索引）、注解 `@RequirePermission` / `@StaffOnly` / `@BuyerOnly` / `@PublicEndpoint`、`AccessInterceptor`（/api/admin 默认拒绝、绝对过期）、`CsrfFilter`（双提交令牌）
-- `common.crypto`：`AesGcmSecretCipher`、`SecurityKeys`（`shop.security.data-key` / `hmac-key`，懒加载，只有用到的模块要求配置）、`PayTokenSigner`（PayableToken / RiskTicket 的 HMAC-SHA256 签名与验签，密钥按用途从 hmac-key 派生；交易签发、支付验签，迭代 2 切片 4 新增，切片 3 共用）
+- `common.crypto`：`AesGcmSecretCipher`、`SecurityKeys`（`shop.security.data-key` / `hmac-key`，懒加载，只有用到的模块要求配置）
 - `common.storage`：`S3ObjectStorage`（`ObjectStorage` 接口在 shop-common-core）——预签名 PUT、服务端写入（`put`，发品协议转存抓取的图片）与公开地址；配置 `shop.storage.s3.*`（配置了 bucket 才装配）。签名包含 host：`public-endpoint` 为浏览器可达地址，`endpoint` 为服务端地址；`auto-create-bucket` 仅本地与 dev（启动后后台重试建桶并允许匿名读）。放在这里而不是某个 channel 模块：对象存储是托管基础设施（与 MySQL、Redis 同类），商品图片、发品上传、售后凭证、导出文件都要用
 - `CommonConfiguration`：自动装配以上组件
 

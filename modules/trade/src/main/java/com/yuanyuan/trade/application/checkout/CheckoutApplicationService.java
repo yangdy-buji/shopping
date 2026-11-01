@@ -2,7 +2,7 @@ package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
-import com.yuanyuan.common.crypto.PayTokenSigner;
+import com.yuanyuan.common.paytoken.PayTokenSigner;
 import com.yuanyuan.common.paytoken.PayableToken;
 import com.yuanyuan.common.paytoken.PayerType;
 import com.yuanyuan.common.paytoken.RiskTicket;
@@ -318,7 +318,7 @@ public class CheckoutApplicationService {
     }
 
     public PayableToken issue(String parentOrderNo, long userId, Money amount, Instant payDeadline) {
-        return signer.sign(new PayableToken(parentOrderNo, PayerType.BUYER, userId, amount, "NORMAL", payDeadline, clock.instant(), null));
+        return signer.signed(new PayableToken(parentOrderNo, PayerType.BUYER, userId, amount, "NORMAL", payDeadline, clock.instant(), null));
     }
 
     /** 同一 submitToken 的重复提交：返回首次结果，支付状态取支付模块当前状态。 */
@@ -404,7 +404,7 @@ public class CheckoutApplicationService {
             identity.put("paymentIdentityHash", cmd.paymentIdentity());
             tx.executeWithoutResult(st -> sql.setRiskIdentity(p.parentOrderNo, TradeJson.write(identity), LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
         }
-        RiskTicket ticket = signer.sign(new RiskTicket(
+        RiskTicket ticket = signer.signed(new RiskTicket(
                 p.parentOrderNo, cmd.txnNo(), cmd.paymentIdentity(), decision, reason, clock.instant().plus(RISK_TICKET_TTL), null));
         return new RiskTicketView(decision, reason, ticket, message);
     }
