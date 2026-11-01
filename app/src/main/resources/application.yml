@@ -57,7 +57,7 @@ mybatis-plus:
   global-config:
     banner: false
     db-config:
-      # 雪花 id（总纲 §11 主键）；多实例 worker id 分配见迭代 1 待办
+      # 雪花 id（总纲 §11 主键）；worker id 由数据库租约分配（app/id/LeasedIdGenerator，表 id_worker_lease）
       id-type: assign_id
 
 springdoc:

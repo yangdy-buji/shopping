@@ -10,6 +10,7 @@ infra:
   - event_publication
   - consumed_event
   - shedlock
+  - id_worker_lease
 config:
   - sys_config
   - feature_flag
