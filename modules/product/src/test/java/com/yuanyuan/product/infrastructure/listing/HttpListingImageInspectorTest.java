@@ -184,7 +184,9 @@ class HttpListingImageInspectorTest {
         bodies.put("/t.txt", "plain".getBytes());
         ObjectStorage storage = mock(ObjectStorage.class);
         when(storage.publicUrl(anyString())).thenAnswer(i -> "https://cdn.example.test/" + i.getArgument(0));
-        ObjectStorageListingImageStore store = new ObjectStorageListingImageStore(new SafeImageFetcher(true), storage);
+        SafeImageFetcher fetcher = new SafeImageFetcher(true);
+        HttpListingImageInspector inspector = new HttpListingImageInspector(fetcher);
+        ObjectStorageListingImageStore store = new ObjectStorageListingImageStore(fetcher, storage, inspector);
 
         String stored = store.rehost(url("/k.png")).orElseThrow();
         assertThat(stored)
@@ -195,6 +197,12 @@ class HttpListingImageInspectorTest {
         assertThat(store.rehost(url("/w.webp")).orElseThrow()).endsWith(".webp");
         assertThat(store.rehost(url("/t.txt"))).isEmpty();
         assertThat(store.rehost(url("/missing"))).isEmpty();
+
+        // 校验之后对方换了图（尺寸不同）：不转存
+        bodies.put("/swap.png", png(1200, 1200, Color.WHITE, Color.RED));
+        assertThat(inspector.inspectUrl(url("/swap.png")).width()).isEqualTo(1200);
+        bodies.put("/swap.png", png(800, 800, Color.WHITE, Color.RED));
+        assertThat(store.rehost(url("/swap.png"))).isEmpty();
 
         doThrow(new IllegalStateException("down")).when(storage).put(anyString(), anyString(), any());
         assertThat(store.rehost(url("/k.png"))).isEmpty();
