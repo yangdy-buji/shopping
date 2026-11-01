@@ -1,0 +1,134 @@
+package com.yuanyuan.trade.api;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 购物车（交易“服务接口”CartApi；专题“结算页与购物车组件化协议”§6）：登录与游客共用，调用方 web-buyer。
+ * 购物车页的全部修改走 applyActions（类型化操作列表），改完数据后按 CART 模式计价（不算运费与税），返回完整 CartResult（一次往返）。
+ * 版本语义：expectVersion 为客户端看到的版本，不一致时不报错，按最新数据执行并返回最新购物车，前端丢弃版本更旧的响应。
+ * 游客购物车存 Redis cart:guest:{token}（30 天、最多 50 行，同样维护 version），结算前须登录。
+ */
+public interface CartApi {
+
+    /** 按店铺分组，含失效行、降价提示与已勾选合计。 */
+    CartResult list(CartOwner owner);
+
+    /**
+     * 商品页加购：同 offer + 方案 + 服务组合 + 扩展属性合并数量；gift_only、预售、能力位“不可加购”的 offer 拒绝（TRADE_CART_NOT_ALLOWED）；
+     * 行数超限 TRADE_CART_FULL。登录购物车同用户同 offer 5 分钟内只发一次 CartItemAdded。
+     */
+    CartResult add(CartOwner owner, AddCartItemCommand cmd);
+
+    /** 购物车页的全部修改：一组 {@link CartAction}，在一个本地事务内按顺序执行，全部成功才生效。 */
+    CartResult applyActions(CartOwner owner, CartActionsCommand cmd);
+
+    /** 同族其他规格的价格、库存、可选状态，供换规格弹层（只读）。 */
+    SpecOptionsView specOptions(CartOwner owner, String lineKey);
+
+    /** 顶部购物车角标（行数）。 */
+    int count(CartOwner owner);
+
+    /** 登录后合并游客购物车，规则同 add；超限行记入 adjustments；合并后删除游客购物车。 */
+    CartResult mergeGuest(long userId, String guestCartToken);
+
+    /** 购物车主人：userId 与 guestCartToken 二选一。 */
+    record CartOwner(Long userId, String guestCartToken) {}
+
+    /** @param requestSeq 前端递增序号，响应原样回显 */
+    record CartActionsCommand(long expectVersion, List<CartAction> actions, long requestSeq) {}
+
+    /**
+     * @param planId 方案（订阅二期）；一期为空
+     * @param optionalServiceOfferIds 可选服务（迭代 6），一期为空
+     * @param extAttrs 买家选择的扩展属性（一期未启用）
+     */
+    record AddCartItemCommand(
+            long offerId,
+            Long planId,
+            List<Long> optionalServiceOfferIds,
+            Quantity quantity,
+            Map<String, String> extAttrs) {}
+
+    /**
+     * @param adjustments 本次被调整的行与原因
+     * @param cartAttrs 购物车级参数，仅 buyer_visible
+     * @param allowedActions 各行与各店铺当前可执行的操作
+     */
+    record CartResult(
+            long version,
+            long requestSeq,
+            List<CartShopGroup> groups,
+            List<CartLineView> invalidLines,
+            CartSummary summary,
+            List<CartAdjustment> adjustments,
+            Map<String, String> cartAttrs,
+            Map<Long, Map<String, String>> sellerAttrs,
+            List<ActionPermission> allowedActions) {}
+
+    /** @param code QTY_CAPPED_STOCK / QTY_CAPPED_LIMIT / MERGED / SERVICE_DROPPED / LINE_INVALID / LINES_OVER_LIMIT / ATTR_DROPPED / ATTR_REQUIRED */
+    record CartAdjustment(String lineKey, String code, String message) {}
+
+    /** @param promotionHints 凑单与活动提示（迭代 2 营销空实现为空） */
+    record CartShopGroup(long sellerId, String shopName, List<CartLineView> lines, List<String> promotionHints) {}
+
+    /**
+     * @param lineKey 登录购物车为 cart_item_id；游客为 offerId-planId-serviceKey-attrKey
+     * @param cartItemId 游客为 0
+     * @param condition 成色（一期 NEW）
+     * @param addPrice 加购时的单价，priceDropped 据此判断降价提示
+     * @param invalidReason 失效原因（OFFER_UNAVAILABLE / OUT_OF_STOCK / ...），有效行为空
+     */
+    record CartLineView(
+            String lineKey,
+            long cartItemId,
+            long offerId,
+            long productId,
+            long sellerId,
+            String sellerSku,
+            String condition,
+            String title,
+            String image,
+            List<SaleAttr> saleAttrs,
+            Quantity quantity,
+            Money currentPrice,
+            Money addPrice,
+            boolean priceDropped,
+            boolean selected,
+            String invalidReason,
+            Quantity maxPurchasable,
+            Map<String, String> extAttrs,
+            List<ServiceLineView> services,
+            List<GiftHint> giftHints) {}
+
+    /** @param mode INCLUDED / OPTIONAL；requiresSlot 送装一体 */
+    record ServiceLineView(
+            long serviceOfferId, String name, String mode, Money unitPrice, boolean selected, boolean requiresSlot) {}
+
+    /** 买赠提示与 N 选 M 候选（迭代 3）。 */
+    record GiftHint(long promotionId, String text, List<GiftOptionView> options, int choose) {}
+
+    record GiftOptionView(long offerId, String title, String image, Money regularPrice, boolean inStock) {}
+
+    /** 只算已勾选行，不含运费与税。 */
+    record CartSummary(
+            int selectedCount,
+            Money itemAmount,
+            Money orderPromo,
+            Money estimatedCoupon,
+            Money estimatedSubtotal,
+            Money saved) {}
+
+    record SpecOptionsView(String lineKey, long productFamilyId, List<SpecOptionView> options) {}
+
+    record SpecOptionView(
+            long offerId,
+            List<SaleAttr> saleAttrs,
+            Money effectivePrice,
+            boolean inStock,
+            Quantity maxPurchasable,
+            boolean selectable,
+            String unselectableReason) {}
+}

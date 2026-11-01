@@ -1,0 +1,22 @@
+package com.yuanyuan.events.trade;
+
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
+import java.time.Instant;
+
+/**
+ * 登录购物车加购（trade-events）：同用户同 offer 5 分钟内只发一次，改数量不发；游客购物车不发。订阅：report（加购漏斗）、notification（弃购邮件，后续迭代）。
+ * bizNo = userId。
+ */
+public record CartItemAdded(
+        String eventId,
+        String bizNo,
+        Instant occurredAt,
+        long userId,
+        String lineKey,
+        long offerId,
+        long productId,
+        Quantity quantity,
+        Money currentPrice)
+        implements DomainEvent {}

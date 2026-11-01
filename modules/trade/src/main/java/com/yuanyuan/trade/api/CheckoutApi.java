@@ -1,0 +1,251 @@
+package com.yuanyuan.trade.api;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.paytoken.PayableToken;
+import com.yuanyuan.common.paytoken.RiskTicket;
+import com.yuanyuan.pricing.core.ItemType;
+import com.yuanyuan.pricing.core.PriceWarning;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 结算：结算会话 + 操作列表 + 提交（交易“服务接口”CheckoutApi；专题“结算页与购物车组件化协议”§3–§5、§8）。调用方 web-buyer，
+ * 由其 CheckoutPageAssembler 把 CheckoutResult 组装为页面组件树；交易不感知页面结构。
+ * 会话存 Redis trade:checkout:session:{sid}（30 分钟，活动续期），只存买家选择；每次计算按 CONFIRM 模式重算并生成新的 submitToken（10 分钟）与计价快照。
+ *
+ * <p>“下单即支付”由交易 CheckoutApplicationService 编排：submit 在同一本地事务内（限购计数、营销 lock、库存 sourceAndLock）落单，
+ * 事务提交后依次调支付 startPayment(payableToken) → preparePaymentMethod → 本接口 checkPaymentRisk 签发 riskTicket → 支付 confirmPayment。
+ */
+public interface CheckoutApi {
+
+    /** FROM_CART / BUY_NOW / REORDER（REORDER 一期可选），创建会话并首算。地址为空取默认地址。 */
+    CheckoutResult createSession(CreateSessionCommand cmd);
+
+    /** 刷新页面：按会话输入与最新价格、库存重算，version 不变（生成新的 submitToken，旧的作废）。过期 CHECKOUT_SESSION_EXPIRED（details 带 source）。 */
+    CheckoutResult getSession(long userId, String sid);
+
+    /**
+     * 一组 {@link CheckoutAction}，同批原子：任一失败执行已完成操作的撤销动作、会话保持原样；成功 version + 1。
+     * 版本不一致 CHECKOUT_VERSION_CONFLICT（details 带最新结果）；未知类型 CHECKOUT_ACTION_UNSUPPORTED；校验失败 CHECKOUT_ACTION_INVALID（带序号与原因）。
+     */
+    CheckoutResult applyActions(ApplyActionsCommand cmd);
+
+    /**
+     * 提交并支付；幂等键 submitToken（已落单则返回第一次的结果）。SUBMIT 模式重算并与快照、expectedPayAmount 比对：
+     * 不一致或快照过期返回 TRADE_PRICE_CHANGED（details 带最新 CheckoutResult 与新 submitToken，会话保留）；阻断警告 TRADE_SUBMIT_BLOCKED；
+     * 主商品缺货 TRADE_STOCK_NOT_ENOUGH。提交成功删除会话与结果缓存，按 lines.cartItemId 删除来源购物车行。
+     */
+    SubmitOrderView submit(SubmitOrderCommand cmd);
+
+    /**
+     * 付款确认前的风控（CheckoutApplicationService 编排调用）：按支付方式身份限购（CountDimension.CARD）、用户风控 assess(CONFIRM_PAYMENT)、
+     * 营销 checkIdentityOnPay；回填 purchase_record.payment_identity 并签发 riskTicket（ALLOW / CHALLENGE / BLOCK 都签发）。
+     */
+    RiskTicketView checkPaymentRisk(CheckPaymentRiskCommand cmd);
+
+    /** 提交超时后由前端经 web-buyer 轮询：PROCESSING 处理中 / CREATED 已成单（带父单号与支付结果）/ ABORTED 废单（带原因）。 */
+    SubmitResultView getSubmitResult(long userId, String submitToken);
+
+    /**
+     * @param cartItemIds FROM_CART 时勾选的购物车行
+     * @param buyNowLines BUY_NOW 时的行
+     * @param reorderNo REORDER 时的原订单号
+     * @param addressId 为空取默认地址
+     */
+    record CreateSessionCommand(
+            long userId,
+            CheckoutSource source,
+            List<Long> cartItemIds,
+            List<BuyNowLine> buyNowLines,
+            String reorderNo,
+            Long addressId,
+            String deviceId,
+            String clientIp) {}
+
+    /** @param requestSeq 前端递增序号，响应原样回显，前端只采用最新序号 */
+    record ApplyActionsCommand(
+            long userId,
+            String sid,
+            long expectVersion,
+            List<CheckoutAction> actions,
+            long requestSeq,
+            String deviceId,
+            String clientIp) {}
+
+    /** @param planId 订阅方案（二期），一期为空 */
+    record BuyNowLine(
+            long offerId,
+            Long planId,
+            List<Long> optionalServiceOfferIds,
+            Quantity quantity,
+            Map<String, String> extAttrs) {}
+
+    /**
+     * 结算会话的一次计算结果（领域结果，不含展示结构）。设计的 slotPickers（上门时段）与 autoRenewDisclosures（订阅披露）分别随服务类商品与二期订阅加入；
+     * 设计未给出收货地址与已用优惠码，结算页地址组件与优惠码组件需要，补充 addressId / shipTo / promoCodes（变更 #25）。
+     *
+     * @param submitToken 本次计算的提交令牌（10 分钟；同一会话只保留最新的）
+     * @param groups 预拆单分组，一个分组提交后成为一张子单
+     * @param warnings 计价警告（blocking 的在提交时拒绝）
+     * @param riskChallenge 风控要求人机验证时返回，否则为空
+     * @param changes 与上次计算相比的变化
+     * @param allowedActions 各行、分组、券当前可执行的操作，由 web-buyer 挂到组件上
+     */
+    record CheckoutResult(
+            String sid,
+            CheckoutSource source,
+            long version,
+            Instant expireAt,
+            String submitToken,
+            Long addressId,
+            ReceiverSnapshot shipTo,
+            List<SplitGroupView> groups,
+            PriceBreakdownView price,
+            List<CouponOptionView> couponOptions,
+            List<PromoCodeView> promoCodes,
+            List<PriceWarning> warnings,
+            RiskChallenge riskChallenge,
+            long requestSeq,
+            List<PriceChange> changes,
+            List<ActionPermission> allowedActions) {}
+
+    /**
+     * 结算页分组 = 预拆单结果。
+     *
+     * @param fulfillmentType PHYSICAL / VOUCHER / CREDENTIAL / SUBSCRIPTION
+     * @param warehouseDisplayName 如 "Ships from NJ"，虚拟分组为空
+     * @param shippingMethodOptions 可选配送方式（STANDARD / EXPEDITED）
+     */
+    record SplitGroupView(
+            String groupKey,
+            long sellerId,
+            String shopName,
+            String fulfillmentType,
+            String deliveryBy,
+            String warehouseDisplayName,
+            boolean needsShipping,
+            List<String> shippingMethodOptions,
+            String shippingMethod,
+            Money freight,
+            DeliveryEstimateView deliveryEstimate,
+            List<CheckoutLineView> lines) {}
+
+    /**
+     * 结算行（设计 SplitGroupView.lines 复用订单 LineView，但结算阶段没有 itemId，只有 lineKey，单独定义，变更 #25）。
+     *
+     * @param lineKey 购物车行键或立即购买键（bn-…）；服务行 = 主行键 + ":" + serviceOfferId；赠品行 = "gift:" + promotionId + ":" + offerId
+     * @param discount 正数的优惠合计
+     * @param maxPurchasable 可售量与限购剩余取小
+     */
+    record CheckoutLineView(
+            String lineKey,
+            ItemType itemType,
+            String parentLineKey,
+            long offerId,
+            long productId,
+            String title,
+            String image,
+            List<SaleAttr> saleAttrs,
+            Money unitPrice,
+            Money regularPrice,
+            Quantity quantity,
+            Money itemAmount,
+            Money discount,
+            Money tax,
+            Money payAmount,
+            Quantity maxPurchasable,
+            Map<String, String> extAttrs) {}
+
+    /** 来自履约 estimateDelivery。 */
+    record DeliveryEstimateView(LocalDate earliest, LocalDate latest, boolean beforeCutoff) {}
+
+    record CouponOptionView(
+            long couponId, String name, Money discount, boolean selected, boolean usable, String unusableReason) {}
+
+    record PromoCodeView(String code, boolean valid, String message) {}
+
+    /** 风控要求人机验证时返回。 */
+    record RiskChallenge(String type, String siteKey) {}
+
+    /**
+     * @param code FREIGHT_CHANGED / TAX_CHANGED / COUPON_DROPPED / QTY_CAPPED / GIFT_UNAVAILABLE / PRICE_CHANGED / PROMO_CHANGED /
+     *     EXT_ATTR_DROPPED / GROUP_CHANGED / MERGED
+     * @param amountDelta 金额变化，可空
+     */
+    record PriceChange(String code, String lineKey, String message, Money amountDelta) {}
+
+    /**
+     * 两份设计的提交命令字段不同（交易页：expectedPayAmount、acceptedTermsVersions、marketingSmsOptIn；组件化协议页：expectedPayable、termsVersion、
+     * deviceId、clientIp），取并集（变更 #25）。
+     *
+     * @param expectedPayAmount 前端看到的应付金额
+     * @param acceptedTermsVersions 本次勾选同意的条款版本
+     * @param captchaToken 风控 CHALLENGE 时的人机验证令牌
+     * @param marketingSmsOptIn 结算页勾选的营销短信同意（consent_source = CHECKOUT_SMS_OPTIN）
+     */
+    record SubmitOrderCommand(
+            long userId,
+            String sid,
+            long expectVersion,
+            String submitToken,
+            Money expectedPayAmount,
+            List<String> acceptedTermsVersions,
+            String captchaToken,
+            boolean marketingSmsOptIn,
+            PaymentMethodConfirmation paymentMethod,
+            String deviceId,
+            String clientIp,
+            String sessionId) {}
+
+    /**
+     * 支付方式确认凭证。
+     *
+     * @param methodType CARD / APPLE_PAY / GOOGLE_PAY / PAYPAL（迭代 2 只有前三种）
+     * @param confirmationRef Stripe ConfirmationToken 或 PayPal 授权结果
+     */
+    record PaymentMethodConfirmation(String methodType, String confirmationRef) {}
+
+    /**
+     * 提交结果（两份设计取并集，变更 #25）。
+     *
+     * @param payableToken 去支付校验与重新支付用
+     * @param paymentStatus SUCCEEDED / REQUIRES_ACTION / FAILED / PROCESSING
+     * @param nextActionClientSecret REQUIRES_ACTION（3DS）时前端 handleNextAction 用
+     * @param failReason 支付失败原因（面向买家的通用提示码）
+     */
+    record SubmitOrderView(
+            String parentOrderNo,
+            List<String> orderNos,
+            Money payAmount,
+            Instant payDeadline,
+            PayableToken payableToken,
+            String payNo,
+            String paymentStatus,
+            String nextActionClientSecret,
+            String failReason) {}
+
+    /** @param status PROCESSING / CREATED / ABORTED */
+    record SubmitResultView(String status, String parentOrderNo, SubmitOrderView order, String abortReason) {}
+
+    /**
+     * @param paymentIdentity 支付方式身份哈希（来自支付 preparePaymentMethod）
+     * @param txnNo 支付尝试流水号（riskTicket 绑定）
+     */
+    record CheckPaymentRiskCommand(
+            long userId,
+            String parentOrderNo,
+            String txnNo,
+            String paymentIdentity,
+            String clientIp,
+            String sessionId,
+            String deviceId) {}
+
+    /**
+     * @param decision ALLOW / CHALLENGE / BLOCK
+     * @param riskTicket 签发的票据（设计为签名字符串，这里直接用 common.paytoken.RiskTicket record，交易传给支付 confirmPayment 验签）
+     */
+    record RiskTicketView(String decision, String reasonCode, RiskTicket riskTicket, String message) {}
+}
