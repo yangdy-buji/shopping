@@ -1,0 +1,149 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { serverFetchPublic } from "@/lib/api";
+import CategoryPage, { generateMetadata } from "./c/[slug]/page";
+import CategoriesPage, { revalidate as categoriesRevalidate } from "./c/page";
+import HomePage from "./page";
+import SearchPage, { dynamic, metadata as searchMetadata } from "./search/page";
+
+vi.mock("@/lib/api", () => ({ serverFetchPublic: vi.fn() }));
+const fetchPublic = vi.mocked(serverFetchPublic);
+
+const usd = (amount: string) => ({ amount, currency: "USD" });
+const item = { productId: "91", familyId: "9", slug: "steel-mug", title: "Steel Mug", minPrice: usd("12.00"), inStock: true };
+const tree = [
+  {
+    id: "1",
+    name: "Kitchen",
+    slug: "kitchen",
+    children: [{ id: "11", name: "Drinkware", slug: "drinkware", children: [] }],
+  },
+];
+const result = {
+  total: 1,
+  page: 1,
+  size: 24,
+  items: [item],
+  facets: [{ name: "Category", key: "category", buckets: [{ value: "11", label: "Drinkware", count: 1 }] }],
+};
+
+/** 按路径返回预设数据的服务端请求桩。 */
+function serve(routes: Record<string, unknown>) {
+  fetchPublic.mockImplementation(async (path: string) => {
+    const hit = Object.entries(routes).find(([prefix]) => path.startsWith(prefix));
+    if (!hit) throw new Error("unavailable");
+    return hit[1] as never;
+  });
+}
+
+const props = (slug: string, sp: Record<string, string> = {}) => ({
+  params: Promise.resolve({ slug }),
+  searchParams: Promise.resolve(sp),
+});
+
+describe("导购页面", () => {
+  beforeEach(() => {
+    fetchPublic.mockReset();
+  });
+  afterEach(cleanup);
+
+  it("首页渲染楼层；接口不可用时降级为空态", async () => {
+    serve({ "/api/buyer/v1/catalog/home": { page: "HOME", floors: [{ id: "3", type: "PRODUCT_LIST", title: "Top picks", items: [item] }] } });
+    const { container } = render(await HomePage());
+    expect(screen.getByRole("heading", { level: 1, name: "Welcome" })).toBeTruthy();
+    const site = JSON.parse(container.querySelector('script[type="application/ld+json"]')!.innerHTML);
+    expect(site["@type"]).toBe("WebSite");
+    expect(site.potentialAction.target.urlTemplate).toBe("http://localhost:8000/search?q={search_term_string}");
+    expect(screen.getByRole("heading", { name: "Top picks" })).toBeTruthy();
+    cleanup();
+
+    serve({});
+    render(await HomePage());
+    expect(screen.getByText("New arrivals are on the way")).toBeTruthy();
+  });
+
+  it("搜索页：不缓存、不收录；有关键词时查询并保留条件", async () => {
+    expect(dynamic).toBe("force-dynamic");
+    expect(searchMetadata.robots).toEqual({ index: false, follow: true });
+    serve({ "/api/buyer/v1/catalog/search": result });
+    render(await SearchPage({ searchParams: Promise.resolve({ q: "mug", category: "1", sort: "PRICE_ASC" }) }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("mug");
+    expect(fetchPublic.mock.calls[0][0]).toContain("q=mug");
+    expect(fetchPublic.mock.calls[0][0]).toContain("categoryId=1");
+    expect(screen.getByRole("link", { name: /Drinkware/ }).getAttribute("href")).toBe("/search?q=mug&category=11");
+    expect(screen.getByRole("link", { name: /Steel Mug/ })).toBeTruthy();
+  });
+
+  it("搜索页：没有关键词时提示输入；接口不可用时提示稍后重试", async () => {
+    render(await SearchPage({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByText("What are you looking for?")).toBeTruthy();
+    expect(fetchPublic).not.toHaveBeenCalled();
+    cleanup();
+
+    serve({});
+    render(await SearchPage({ searchParams: Promise.resolve({ q: "mug" }) }));
+    expect(screen.getByText("Search is temporarily unavailable")).toBeTruthy();
+  });
+
+  it("全部类目页：列出一级与二级类目", async () => {
+    expect(categoriesRevalidate).toBe(60);
+    serve({ "/api/buyer/v1/catalog/categories": tree });
+    render(await CategoriesPage());
+    expect(screen.getByRole("link", { name: "Kitchen" }).getAttribute("href")).toBe("/c/kitchen-1");
+    expect(screen.getByRole("link", { name: "Drinkware" }).getAttribute("href")).toBe("/c/drinkware-11");
+    cleanup();
+
+    serve({ "/api/buyer/v1/catalog/categories": [] });
+    render(await CategoriesPage());
+    expect(screen.getByText("No categories yet")).toBeTruthy();
+    cleanup();
+
+    serve({});
+    render(await CategoriesPage());
+    expect(screen.getByText("Categories are temporarily unavailable")).toBeTruthy();
+  });
+
+  it("类目列表页：面包屑、按类目查询、子类目链接", async () => {
+    serve({ "/api/buyer/v1/catalog/categories": tree, "/api/buyer/v1/catalog/search": { ...result, facets: [] } });
+    const { container } = render(await CategoryPage(props("drinkware-11", { page: "2" })));
+    expect(screen.getByRole("heading", { level: 1, name: "Drinkware" })).toBeTruthy();
+    const crumbs = JSON.parse(container.querySelector('script[type="application/ld+json"]')!.innerHTML);
+    expect(crumbs["@type"]).toBe("BreadcrumbList");
+    expect(crumbs.itemListElement.map((i: { name: string }) => i.name)).toEqual(["All categories", "Kitchen", "Drinkware"]);
+    expect(crumbs.itemListElement[2].item).toBe("http://localhost:8000/c/drinkware-11");
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" }).textContent).toContain("Kitchen");
+    expect(fetchPublic.mock.calls.find((c) => c[0].includes("/search"))![0]).toContain("categoryId=11");
+    cleanup();
+
+    serve({ "/api/buyer/v1/catalog/categories": tree, "/api/buyer/v1/catalog/search": result });
+    render(await CategoryPage(props("kitchen-1")));
+    expect(screen.getByRole("link", { name: /Drinkware/ }).getAttribute("href")).toBe("/c/drinkware-11");
+  });
+
+  it("类目列表页：canonical 只保留类目与页码，带筛选时 noindex", async () => {
+    serve({ "/api/buyer/v1/catalog/categories": tree });
+    const plain = await generateMetadata(props("drinkware-11", { page: "2" }));
+    expect(plain.title).toBe("Drinkware");
+    expect(plain.alternates?.canonical).toBe("/c/drinkware-11?page=2");
+    expect(plain.robots).toBeUndefined();
+    const filtered = await generateMetadata(props("drinkware-11", { sort: "NEWEST", brand: "7" }));
+    expect(filtered.alternates?.canonical).toBe("/c/drinkware-11");
+    expect(filtered.robots).toEqual({ index: false, follow: true });
+    expect((await generateMetadata(props("nope-404"))).robots).toEqual({ index: false });
+  });
+
+  it("类目不存在返回 404；接口不可用时提示稍后重试", async () => {
+    serve({ "/api/buyer/v1/catalog/categories": tree });
+    await expect(CategoryPage(props("nope-404"))).rejects.toThrow();
+    await expect(CategoryPage(props("no-id"))).rejects.toThrow();
+
+    serve({});
+    render(await CategoryPage(props("drinkware-11")));
+    expect(screen.getByText("This category is temporarily unavailable")).toBeTruthy();
+    cleanup();
+
+    serve({ "/api/buyer/v1/catalog/categories": tree });
+    render(await CategoryPage(props("drinkware-11")));
+    expect(screen.getByText("This category is temporarily unavailable")).toBeTruthy();
+  });
+});

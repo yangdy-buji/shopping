@@ -603,7 +603,13 @@ public class CategoryService {
             long parent, Map<Long, List<FrontendCategoryRow>> byParent, Map<Long, List<Long>> b) {
         return byParent.getOrDefault(parent, List.of()).stream()
                 .map(r -> new FrontendCategoryNode(
-                        r.id, r.name, r.icon, r.sort, b.getOrDefault(r.id, List.of()), buyerNodes(r.id, byParent, b)))
+                        r.id,
+                        r.name,
+                        r.icon,
+                        r.sort,
+                        b.getOrDefault(r.id, List.of()),
+                        buyerNodes(r.id, byParent, b),
+                        CatalogRules.slug(r.name, "c")))
                 .toList();
     }
 }

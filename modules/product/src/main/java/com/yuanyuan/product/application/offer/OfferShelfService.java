@@ -180,13 +180,19 @@ public class OfferShelfService {
         OfferRules.requireCanOnShelf(OfferStatus.valueOf(o.status));
         LocalDateTime now = support.now();
         // 上架后清除 publish_intent：之后手动下架不会被事件再次自动上架
+        // first_on_shelf_at 只在首次上架时写入（搜索新品排序）；on_shelf_at 为最近一次上架时间
+        boolean first = o.firstOnShelfAt == null;
         update(
                 o,
                 w -> w.set("status", OfferStatus.ON_SHELF.name())
                         .set("on_shelf_at", now)
+                        .set(first, "first_on_shelf_at", now)
                         .set("publish_intent", false));
         o.status = OfferStatus.ON_SHELF.name();
         o.onShelfAt = now;
+        if (first) {
+            o.firstOnShelfAt = now;
+        }
         o.publishIntent = false;
         emit(o, OfferChangeType.ON_SHELF, Set.of());
     }

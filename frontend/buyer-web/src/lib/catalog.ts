@@ -1,0 +1,128 @@
+import type { BuyerComponents } from "@yuanyuan/api-client";
+import { serverFetchPublic } from "./api";
+
+type S = BuyerComponents["schemas"];
+export type ItemCard = S["ItemCard"];
+export type MoneyDto = S["MoneyDto"];
+export type SearchResponse = S["SearchResponse"];
+export type Facet = S["Facet"];
+export type HomeResponse = S["HomeResponse"];
+export type Floor = S["Floor"];
+export type CategoryNode = S["CategoryNode"];
+
+/** Next 页面的 searchParams（已 await）。 */
+export type PageSearchParams = Record<string, string | string[] | undefined>;
+
+export const SORTS = [
+  { value: "RELEVANCE", label: "Featured" },
+  { value: "PRICE_ASC", label: "Price: low to high" },
+  { value: "PRICE_DESC", label: "Price: high to low" },
+  { value: "NEWEST", label: "Newest arrivals" },
+  { value: "RATING", label: "Avg. customer review" },
+] as const;
+
+export const PAGE_SIZE = 24;
+/** 与后端一致：页码 × 每页条数 ≤ 1000。 */
+export const MAX_PAGE = Math.floor(1000 / PAGE_SIZE);
+
+/**
+ * 公开导购数据（服务端渲染，经内网调用后端，不带浏览器 Cookie；买家端前端架构 §3）：
+ * 首页楼层与类目树缓存 60 秒，搜索结果不缓存。
+ */
+export const catalogApi = {
+  home: () => serverFetchPublic<HomeResponse>("/api/buyer/v1/catalog/home", { next: { revalidate: 60 } }),
+  categories: () => serverFetchPublic<CategoryNode[]>("/api/buyer/v1/catalog/categories", { next: { revalidate: 60 } }),
+  search: (query: URLSearchParams) =>
+    serverFetchPublic<SearchResponse>(`/api/buyer/v1/catalog/search?${query.toString()}`, { cache: "no-store" }),
+};
+
+function all(v: string | string[] | undefined): string[] {
+  if (v === undefined) return [];
+  return (Array.isArray(v) ? v : [v]).filter((s) => s !== "");
+}
+
+function one(v: string | string[] | undefined): string | undefined {
+  return all(v)[0];
+}
+
+/** 页面查询参数中可传给后端的筛选项（q、brand、attr、价格、有货、排序、页码）。 */
+export interface Criteria {
+  q?: string;
+  brand: string[];
+  attr: string[];
+  minPrice?: string;
+  maxPrice?: string;
+  inStock: boolean;
+  sort?: string;
+  page: number;
+}
+
+export function parseCriteria(sp: PageSearchParams): Criteria {
+  const page = Number.parseInt(one(sp.page) ?? "1", 10);
+  const sort = one(sp.sort);
+  const price = (v?: string) => (v && /^\d+(\.\d{1,2})?$/.test(v) ? v : undefined);
+  return {
+    q: one(sp.q)?.trim().slice(0, 128) || undefined,
+    brand: all(sp.brand).filter((b) => /^\d+$/.test(b)),
+    attr: all(sp.attr).filter((a) => /^\d+:\d+$/.test(a)),
+    minPrice: price(one(sp.minPrice)),
+    maxPrice: price(one(sp.maxPrice)),
+    inStock: one(sp.inStock) === "true",
+    sort: SORTS.some((s) => s.value === sort) ? sort : undefined,
+    page: Number.isFinite(page) && page >= 1 ? Math.min(page, MAX_PAGE) : 1,
+  };
+}
+
+/** 有任何筛选或排序（类目页据此 noindex）。 */
+export function hasRefinements(c: Criteria): boolean {
+  return !!(c.q || c.brand.length || c.attr.length || c.minPrice || c.maxPrice || c.inStock || c.sort);
+}
+
+/** 页面 URL 的查询串（不含类目；page 为 1 时省略）。 */
+export function toQuery(c: Criteria, overrides: Partial<Criteria> = {}): URLSearchParams {
+  const m = { ...c, ...overrides };
+  const p = new URLSearchParams();
+  if (m.q) p.set("q", m.q);
+  m.brand.forEach((b) => p.append("brand", b));
+  m.attr.forEach((a) => p.append("attr", a));
+  if (m.minPrice) p.set("minPrice", m.minPrice);
+  if (m.maxPrice) p.set("maxPrice", m.maxPrice);
+  if (m.inStock) p.set("inStock", "true");
+  if (m.sort) p.set("sort", m.sort);
+  if (m.page > 1) p.set("page", String(m.page));
+  return p;
+}
+
+/** 后端搜索接口的查询串。 */
+export function toApiQuery(c: Criteria, categoryId?: string): URLSearchParams {
+  const p = toQuery(c, { page: 1 });
+  if (categoryId) p.set("categoryId", categoryId);
+  p.set("page", String(c.page));
+  p.set("size", String(PAGE_SIZE));
+  return p;
+}
+
+/** 商品详情页地址：/p/{slug}-{familyId}?v={productId}（买家端前端架构 §7）。 */
+export function productHref(item: ItemCard): string {
+  return `/p/${item.slug ?? "item"}-${item.familyId}?v=${item.productId}`;
+}
+
+export function categoryHref(c: Pick<CategoryNode, "slug" | "id">): string {
+  return `/c/${c.slug ?? "category"}-${c.id}`;
+}
+
+/** 从 /c/{slug}-{id} 的路径段取类目 id。 */
+export function categoryIdFromSlug(segment: string): string | undefined {
+  const m = /-(\d+)$/.exec(segment) ?? /^(\d+)$/.exec(segment);
+  return m?.[1];
+}
+
+/** 在类目树中找到节点及其祖先路径（面包屑）。 */
+export function findCategoryPath(tree: CategoryNode[], id: string): CategoryNode[] | undefined {
+  for (const node of tree) {
+    if (node.id === id) return [node];
+    const sub = findCategoryPath(node.children ?? [], id);
+    if (sub) return [node, ...sub];
+  }
+  return undefined;
+}

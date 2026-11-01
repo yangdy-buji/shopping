@@ -77,3 +77,5 @@ product:
   - offer
   - brand_authorization
   - product_request_log
+search:
+  - home_config

@@ -38,6 +38,7 @@ public class OfferRow {
     public Long capFlags;
     public String createdVia;
     public LocalDateTime onShelfAt;
+    public LocalDateTime firstOnShelfAt;
     public Integer version;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
