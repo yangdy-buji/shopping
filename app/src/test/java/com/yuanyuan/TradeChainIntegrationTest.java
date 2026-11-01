@@ -18,6 +18,8 @@ import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.PriceQueryApi;
 import com.yuanyuan.promotion.api.PromotionCalcApi;
 import com.yuanyuan.settlement.api.LedgerQueryApi;
+import com.yuanyuan.trade.application.limit.CounterReconciler;
+import com.yuanyuan.trade.application.tax.TaxRecalcService;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.net.CookieManager;
@@ -180,6 +182,12 @@ class TradeChainIntegrationTest {
     @Autowired
     StringRedisTemplate redis;
 
+    @Autowired
+    TaxRecalcService taxRecalc;
+
+    @Autowired
+    CounterReconciler reconciler;
+
     final JsonMapper json = JsonMapper.builder().build();
     final String tag = UUID.randomUUID().toString().substring(0, 6);
     Browser admin;
@@ -212,7 +220,10 @@ class TradeChainIntegrationTest {
             Map<String, ?> beans = ctx.getBeansOfType(api);
             assertThat(beans).as(api.getSimpleName()).hasSize(1);
             Class<?> impl = AopUtils.getTargetClass(beans.values().iterator().next());
-            assertThat(impl.getName()).as(api.getSimpleName()).startsWith(pkg).doesNotContain("Stub", "Pending", "Test");
+            assertThat(impl.getName())
+                    .as(api.getSimpleName())
+                    .startsWith(pkg)
+                    .doesNotContain("Stub", "Pending", "Test");
         });
     }
 
@@ -257,11 +268,12 @@ class TradeChainIntegrationTest {
         JsonNode t = adminOk(
                 "POST",
                 "/api/admin/v1/fulfillment/freight-templates",
-                json.readTree("{\"name\":\"Chain flat " + tag + "\",\"deliveryBy\":\"PLATFORM\",\"chargeMode\":\"FIXED\","
-                        + "\"isDefault\":true,\"rules\":[{\"serviceLevel\":\"STANDARD\",\"regionType\":\"ALL\","
-                        + "\"undeliverable\":false,\"firstUnit\":\"1\",\"firstFee\":{\"amount\":\"6.99\",\"currency\":\"USD\"},"
-                        + "\"priority\":10},{\"serviceLevel\":\"EXPEDITED\",\"regionType\":\"ALL\",\"undeliverable\":false,"
-                        + "\"firstUnit\":\"1\",\"firstFee\":{\"amount\":\"14.99\",\"currency\":\"USD\"},\"priority\":10}]}"));
+                json.readTree(
+                        "{\"name\":\"Chain flat " + tag + "\",\"deliveryBy\":\"PLATFORM\",\"chargeMode\":\"FIXED\","
+                                + "\"isDefault\":true,\"rules\":[{\"serviceLevel\":\"STANDARD\",\"regionType\":\"ALL\","
+                                + "\"undeliverable\":false,\"firstUnit\":\"1\",\"firstFee\":{\"amount\":\"6.99\",\"currency\":\"USD\"},"
+                                + "\"priority\":10},{\"serviceLevel\":\"EXPEDITED\",\"regionType\":\"ALL\",\"undeliverable\":false,"
+                                + "\"firstUnit\":\"1\",\"firstFee\":{\"amount\":\"14.99\",\"currency\":\"USD\"},\"priority\":10}]}"));
         assertThat(t.get("templateId").asString()).isNotBlank();
     }
 
@@ -343,10 +355,11 @@ class TradeChainIntegrationTest {
                 .containsExactlyInAnyOrderElementsOf(paidOrders);
 
         // 订单确认邮件按父单聚合，一封（真实 SMTP → Mailpit）
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(mails(BUYER_EMAIL).stream()
-                        .filter(m -> m.subject().equals("Order confirmed: " + paidParent))
-                        .count())
-                .isEqualTo(1));
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(mails(BUYER_EMAIL).stream()
+                                .filter(m -> m.subject().equals("Order confirmed: " + paidParent))
+                                .count())
+                        .isEqualTo(1));
         Mail confirmation = mails(BUYER_EMAIL).stream()
                 .filter(m -> m.subject().equals("Order confirmed: " + paidParent))
                 .findFirst()
@@ -412,7 +425,8 @@ class TradeChainIntegrationTest {
             assertThat(posting(j, "SALES_TAX_PAYABLE", "C")).as("应交销售税 " + o).isEqualByComparingTo(taxes);
             suspense = suspense.add(posting(j, "BUYER_RECEIPT_SUSPENSE", "D"));
             feeTotal = feeTotal.add(dec(order, "regulatory_fee_amount"));
-            if (Boolean.TRUE.equals(order.get("tax_estimated")) || Integer.valueOf(1).equals(order.get("tax_estimated"))) {
+            if (Boolean.TRUE.equals(order.get("tax_estimated"))
+                    || Integer.valueOf(1).equals(order.get("tax_estimated"))) {
                 estimated++;
             }
         }
@@ -435,6 +449,26 @@ class TradeChainIntegrationTest {
                         .single())
                 .isZero();
         assertNoStuckEventListeners();
+
+        // 两张子单登记税务补算；stripe-mock 下 Stripe Tax 仍不可用（功能开关关闭 → 估算），补算任务不提交、留在 PENDING
+        assertThat(jdbc.sql("SELECT status FROM order_tax_recalc WHERE parent_order_no = ?")
+                        .param(paidParent)
+                        .query(String.class)
+                        .list())
+                .containsExactly("PENDING", "PENDING");
+        TaxRecalcService.RunResult run = taxRecalc.runOnce();
+        assertThat(run.committed()).isZero();
+        assertThat(jdbc.sql(
+                                "SELECT status FROM order_tax_recalc WHERE parent_order_no = ? AND last_error = 'ENGINE_UNAVAILABLE'")
+                        .param(paidParent)
+                        .query(String.class)
+                        .list())
+                .containsExactly("PENDING", "PENDING");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM tax_transaction WHERE order_no IN (?, ?)")
+                        .params(paidOrders.get(0), paidOrders.get(1))
+                        .query(Long.class)
+                        .single())
+                .isZero();
     }
 
     // ---------------------------------------------------------------- 4. 不付款：超时关单释放库存
@@ -454,7 +488,8 @@ class TradeChainIntegrationTest {
             assertThat(r.get("orderNos")).hasSize(2);
             assertThat(stock(offerA, nj, "locked")).isEqualByComparingTo("2");
             assertThat(stock(offerB, tx, "locked")).isEqualByComparingTo("1");
-            assertThat(redis.opsForValue().get("trade:unpaid:ACCOUNT:" + buyerId)).isEqualTo("1");
+            assertThat(redis.opsForValue().get("trade:unpaid:ACCOUNT:" + buyerId))
+                    .isEqualTo("1");
             assertThat(Duration.between(
                             dbTime("SELECT created_at FROM parent_order WHERE parent_order_no = ?", parent),
                             dbTime("SELECT pay_deadline FROM parent_order WHERE parent_order_no = ?", parent)))
@@ -499,6 +534,9 @@ class TradeChainIntegrationTest {
             assertThat(column("SELECT status FROM pay_order WHERE parent_order_no = ?", parent))
                     .isEqualTo("CLOSED");
             assertNoStuckEventListeners();
+            // 计数与订单一致：校正任务没有差异
+            assertThat(reconciler.reconcileUnpaid().mismatched()).isZero();
+            assertThat(reconciler.reconcileLimits().mismatched()).isZero();
         } finally {
             jdbc.sql("DELETE FROM sys_config WHERE config_key IN ('trade.pay-timeout', 'trade.pay-timeout-grace')")
                     .update();
@@ -510,12 +548,13 @@ class TradeChainIntegrationTest {
      * 各模块之间的事件监听全部完成（事件发布登记没有未完成项）；搜索索引监听除外（本测试不启动 OpenSearch，测试配置指向不可达地址）。
      */
     void assertNoStuckEventListeners() {
-        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(jdbc.sql(
-                                "SELECT listener_id FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
-                                        + " AND listener_id NOT LIKE 'com.yuanyuan.search.%'")
-                        .query(String.class)
-                        .list())
-                .isEmpty());
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(
+                                jdbc.sql("SELECT listener_id FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                                                + " AND listener_id NOT LIKE 'com.yuanyuan.search.%'")
+                                        .query(String.class)
+                                        .list())
+                        .isEmpty());
     }
 
     // ---------------------------------------------------------------- 工具：后台
@@ -524,7 +563,15 @@ class TradeChainIntegrationTest {
         return adminOk(
                         "POST",
                         "/api/admin/v1/product-library/families",
-                        Map.of("categoryId", leaf, "brandId", brand, "name", name + " " + tag, "variantAttrIds", List.of()))
+                        Map.of(
+                                "categoryId",
+                                leaf,
+                                "brandId",
+                                brand,
+                                "name",
+                                name + " " + tag,
+                                "variantAttrIds",
+                                List.of()))
                 .get("id")
                 .asString();
     }
@@ -551,7 +598,8 @@ class TradeChainIntegrationTest {
                 "returnPolicy",
                 Map.of("returnable", true, "returnDays", 30, "buyerPaysReturnShipping", false, "policyVersion", "v1"));
         offer.put("publishIntent", true);
-        String offerId = adminOk("POST", "/api/admin/v1/offers", offer).get("offerId").asString();
+        String offerId =
+                adminOk("POST", "/api/admin/v1/offers", offer).get("offerId").asString();
         // 库存监听 OfferChanged 在默认仓建 0 库存行后才能在其他仓首次入库
         await().atMost(Duration.ofSeconds(20))
                 .until(() -> jdbc.sql("SELECT COUNT(*) FROM stock WHERE offer_id = ?")
@@ -596,7 +644,12 @@ class TradeChainIntegrationTest {
                                 "supplierName", "Chain Supplier",
                                 "lines",
                                         List.of(Map.of(
-                                                "offerId", offerId, "quantity", String.valueOf(qty), "unitCost", "50.00"))))
+                                                "offerId",
+                                                offerId,
+                                                "quantity",
+                                                String.valueOf(qty),
+                                                "unitCost",
+                                                "50.00"))))
                 .get("adjustmentNo")
                 .asString();
         adminOk("POST", "/api/admin/v1/inventory/adjustments/" + no + "/confirm", null);
@@ -638,7 +691,8 @@ class TradeChainIntegrationTest {
         HttpResponse<String> enrolled = b.post(
                 "/api/admin/v1/auth/mfa/enroll",
                 "{\"enrollToken\":\"" + first.get("enrollToken").asString() + "\",\"totp\":\""
-                        + AccountFlowIntegrationTest.totp(first.get("totpSecret").asString(), 0) + "\"}");
+                        + AccountFlowIntegrationTest.totp(
+                                first.get("totpSecret").asString(), 0) + "\"}");
         assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
     }
 
@@ -734,7 +788,8 @@ class TradeChainIntegrationTest {
 
     JsonNode submit(JsonNode page, String confirmationToken) throws Exception {
         String sid = page.get("sid").asString();
-        String token = component(page, "submitBar").get("data").get("submitToken").asString();
+        String token =
+                component(page, "submitBar").get("data").get("submitToken").asString();
         String pay = component(page, "summary")
                 .get("data")
                 .get("payAmount")
@@ -762,9 +817,11 @@ class TradeChainIntegrationTest {
 
     static String succeeded(String id, String pi, long amount, String charge) {
         return "{\"id\":\"" + id + "\",\"object\":\"event\",\"api_version\":\"2026-09-30.preview\","
-                + "\"type\":\"payment_intent.succeeded\",\"created\":" + Instant.now().getEpochSecond()
+                + "\"type\":\"payment_intent.succeeded\",\"created\":"
+                + Instant.now().getEpochSecond()
                 + ",\"data\":{\"object\":{\"id\":\"" + pi + "\",\"object\":\"payment_intent\",\"amount\":" + amount
-                + ",\"amount_received\":" + amount + ",\"currency\":\"usd\",\"status\":\"succeeded\",\"latest_charge\":\""
+                + ",\"amount_received\":" + amount
+                + ",\"currency\":\"usd\",\"status\":\"succeeded\",\"latest_charge\":\""
                 + charge + "\",\"metadata\":{}}}}";
     }
 
@@ -846,7 +903,9 @@ class TradeChainIntegrationTest {
 
     static BigDecimal money(JsonNode data, String field) {
         JsonNode m = data.get(field);
-        return m == null || m.isNull() ? BigDecimal.ZERO : new BigDecimal(m.get("amount").asString());
+        return m == null || m.isNull()
+                ? BigDecimal.ZERO
+                : new BigDecimal(m.get("amount").asString());
     }
 
     static JsonNode component(JsonNode page, String id) {
@@ -883,7 +942,9 @@ class TradeChainIntegrationTest {
                                 .build(),
                         HttpResponse.BodyHandlers.ofString());
                 http.send(
-                        HttpRequest.newBuilder(uri("/api/admin/v1/session")).GET().build(),
+                        HttpRequest.newBuilder(uri("/api/admin/v1/session"))
+                                .GET()
+                                .build(),
                         HttpResponse.BodyHandlers.ofString());
             }
             HttpRequest.Builder b = HttpRequest.newBuilder(uri(path))

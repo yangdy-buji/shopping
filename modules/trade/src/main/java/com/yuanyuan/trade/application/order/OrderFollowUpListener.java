@@ -7,6 +7,7 @@ import com.yuanyuan.events.trade.OrderCreated;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.trade.application.cart.CartModel;
 import com.yuanyuan.trade.application.cart.CartStores;
+import com.yuanyuan.trade.application.tax.TaxRecalcService;
 import com.yuanyuan.trade.infrastructure.AmountDetailRow;
 import java.time.Clock;
 import java.util.LinkedHashSet;
@@ -21,7 +22,8 @@ import org.springframework.stereotype.Component;
  * 交易订阅自身事件的后续动作（失败经事件发布登记重试，不阻塞主流程）：
  * <ul>
  *   <li>OrderCreated：按“user_id + cart_item_id”删除本次结算选中的购物车行（其他项不受影响），发 CartItemRemoved（reason = ORDERED）</li>
- *   <li>OrderPaid：把子单的税务计算提交为正式交易（TaxProvider.commit，幂等键 calculationId）；降级估算的子单由补算任务重算后再提交（迭代 2 未做补算任务，变更 #88）</li>
+ *   <li>OrderPaid：把子单的税务计算提交为正式交易（TaxProvider.commit，幂等键 calculationId）；降级估算的子单登记到税务补算
+ *       （order_tax_recalc），由补算任务 trade.tax-recalc 在 Stripe Tax 可用时重算后再提交（变更 #99、#101）</li>
  * </ul>
  */
 @Component
@@ -31,6 +33,7 @@ class OrderFollowUpListener {
     private final CartStores carts;
     private final OrderLines orders;
     private final TaxProvider tax;
+    private final TaxRecalcService taxRecalc;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -39,12 +42,14 @@ class OrderFollowUpListener {
             CartStores carts,
             OrderLines orders,
             TaxProvider tax,
+            TaxRecalcService taxRecalc,
             ApplicationEventPublisher events,
             Clock clock) {
         this.guard = guard;
         this.carts = carts;
         this.orders = orders;
         this.tax = tax;
+        this.taxRecalc = taxRecalc;
         this.events = events;
         this.clock = clock;
     }
@@ -71,7 +76,12 @@ class OrderFollowUpListener {
 
     @ApplicationModuleListener
     void on(OrderPaid e) {
-        if (e.taxEstimated() || !guard.firstTime(e.eventId(), "trade.taxCommit")) {
+        if (e.taxEstimated()) {
+            // 登记幂等（INSERT IGNORE），不需要消费记录
+            taxRecalc.enroll(e.bizNo());
+            return;
+        }
+        if (!guard.firstTime(e.eventId(), "trade.taxCommit")) {
             return;
         }
         Set<String> calculations = new LinkedHashSet<>();

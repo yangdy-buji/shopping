@@ -102,6 +102,7 @@ trade:
   - purchase_record
   - buyer_trade_stats
   - checkout_field_whitelist
+  - order_tax_recalc
 fulfillment:
   - freight_template
   - freight_template_rule

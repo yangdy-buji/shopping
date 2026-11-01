@@ -26,7 +26,8 @@
 - `TradeError`（TRADE_ 与 CHECKOUT_）
 - 事件（shop-events `events.trade`）：`OrderCreated`、`OrderPaid`（子单金额明细带 bearer / purpose，另带行与金额汇总供通知邮件）、`OrderClosed`（带行）、`PaidAfterClosed`、`SubmitAborted`、`CartItemAdded`、`CartItemRemoved`；共用 `OrderLineBrief`
 - 订阅（迭代 2）：`PaySucceeded`（校验金额 → WAIT_SHIP、同事务库存 deduct、税务 commit、发 OrderPaid；父单已关闭发 PaidAfterClosed）、`RefundSucceeded`（PAID_AFTER_CLOSED 记退款账本）、自身 `OrderCreated`（删除购物车行）
-- 定时任务（迭代 2）：超时关单（每分钟扫 parent_order.idx_unpaid_deadline + 读时判定，关单前 tryClose）；税务补算（tax_estimated）与待付款 / 限购计数校正未做（变更 #85）
+- `TaxRecalcQueryApi`（web-admin，settlement:read；切片 5 追加，变更 #101）：降级估算税的补算记录 `list` 与汇总 `summary`（估算 / 重算 / 差异）
+- 定时任务（迭代 2）：超时关单 trade.pay-timeout-close（每分钟扫 parent_order.idx_unpaid_deadline + 读时判定，关单前 tryClose）；计数校正 trade.unpaid-quota-reconcile（每小时）与 trade.limit-count-reconcile（每日，变更 #100）；税务补算 trade.tax-recalc（每小时，变更 #101）
 - 后续：TradeInternalApi（售后用 getOrderForAftersale / getRefundable、自动完成 hold，迭代 3）、付款后取消与改地址、收据、SubscriptionApi（二期）
 
 ## 实现（迭代 2 切片 4）
@@ -35,13 +36,15 @@
 - 结算 `application/checkout`：会话与结果缓存、计价快照（`domain/CheckoutSnapshot` 内含 pricing-core PriceSnapshot）在 `CheckoutStore`（Redis）；`CheckoutCalculator` 一次计算（地址快照 → 计价 → 风控 → 组装 → 新 submitToken）；操作处理器 `CheckoutActionHandlers`（CHANGE_QTY / CHANGE_SKU / REMOVE_LINE / CHANGE_LINE_ATTRS / SET_ADDRESS / SET_SHIPPING / APPLY_PROMO_CODE / REMOVE_PROMO_CODE / SET_FIELD）；`CheckoutApplicationService` 编排提交与支付（幂等 submitToken、处理中标记、SUBMIT 重算比对、废单记录与 SubmitAborted、付款风控签发 RiskTicket）；`OrderPlacementService` 同一事务内限购计数 → 待付款配额 → 营销 lock → sourceAndLock → 落单 → OrderCreated
 - 订单 `application/order`：`OrderPaymentListener`（PaySucceeded → 父单条件更新 → 子单 WAIT_SHIP、库存 deduct、买家已付统计、OrderPaid；父单已关闭发 PaidAfterClosed；RefundSucceeded(PAID_AFTER_CLOSED) 记退款账本）、`OrderCloseService`（先 tryClose，再本地事务关单、unlock、回退限购与配额、OrderClosed）、`PayTimeoutCloseJob`（worker，trade.pay-timeout-close，每分钟）、`OrderFollowUpListener`（OrderCreated 删购物车行、OrderPaid 税务 commit）、买家 / 卖家 / 运营查询与 `OrderViews`
 - 限购 `application/limit`：`PurchaseLimitService`（规则维护与审计、只读校验、提交时 Redis Lua 原子计数 + purchase_record、关单返还、付款前 CARD 维度复核）、`UnpaidQuota`（账号 / 地址 / 设备三维待付款配额，默认 3，sys_config trade.unpaid-quota）
+- 计数校正 `application/limit/CounterReconciler`（任务 `CounterReconcileJobs`，worker）：待付款配额以 UNPAID 父单数、限购计数以 purchase_record 为准；只修正连续两轮观察到的同一差异（观察存 trade:reconcile:{unpaid|limit}），Lua 比较后设置
+- 税务补算 `application/tax/TaxRecalcService`（任务 `TaxRecalcJob`，worker；表 order_tax_recalc）：OrderPaid（tax_estimated）登记 → 按父单重建计税请求 quote(SUBMIT)，仍估算留 PENDING；否则记差异（QUOTED）并 commit（COMMITTED）；不改订单金额与账本
 - 可执行操作：`domain/DefaultOrderActionPolicy`（同时是 OrderActionPolicy 与 OrderActionCalculator），内置流程 `domain/BuiltinFlow`
 - sys_config：trade.pay-timeout（PT15M）、trade.pay-timeout-low-stock（PT5M）、trade.pay-timeout-grace（PT1M）、trade.unpaid-quota（3）、trade.split.max-groups（10）
-- Redis 键：cart:guest:{token}、trade:cart:added:{userId}:{offerId}（加购事件 5 分钟去重）、trade:checkout:session:{sid}、trade:checkout:result:{sid}、trade:checkout:source:{sid}（过期后跳转用，1 天）、trade:submit_token:{token}（快照，10 分钟）与 `:processing`、trade:limit:{limitId}:{window}:{dim}:{value}、trade:unpaid:{dim}:{value}
+- Redis 键：cart:guest:{token}、trade:cart:added:{userId}:{offerId}（加购事件 5 分钟去重）、trade:checkout:session:{sid}、trade:checkout:result:{sid}、trade:checkout:source:{sid}（过期后跳转用，1 天）、trade:submit_token:{token}（快照，10 分钟）与 `:processing`、trade:limit:{limitId}:{window}:{dim}:{value}、trade:unpaid:{dim}:{value}、trade:reconcile:{unpaid|limit}（校正任务上一轮观察到的差异）
 
 ## 测试
 - 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`
-- 集成：app 的 `TradeFlowIntegrationTest`
+- 集成：app 的 `TradeFlowIntegrationTest`（含税务补算与计数校正，Order 13 / 14）、`TradeChainIntegrationTest`（不用替身的退出标准全链路）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、product（batchGetOfferSnapshot、getEffectivePrices）、inventory（previewSourcing / sourceAndLock / unlock / deduct / batchGetStock）、promotion（quote / lock / dropGift / checkIdentityOnPay）、fulfillment（calculateFreight / estimateDelivery）、payment（startPayment / preparePaymentMethod / confirmPayment / tryClose / refund）、user（addressForOrder、getBuyer、listAddresses、RiskApi.assess、AuditApi.record）、channel-tax（TaxProvider，ArchUnit 规定只有 trade 能调）。另依赖纯 Java 库 shop-pricing-core（非 Modulith 模块）。监听其他模块的事件只依赖 shop-events，不算模块依赖。

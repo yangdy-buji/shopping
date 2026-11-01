@@ -106,6 +106,11 @@ public interface TradeSqlMapper {
             @Param("refundStatus") String refundStatus,
             @Param("now") LocalDateTime now);
 
+    /** 待付款配额校正：全部待付款父单的买家与合并身份（{addressHash, deviceHash}），走 idx_unpaid_deadline。 */
+    @Select(
+            "SELECT user_id AS userId, CAST(risk_identity AS CHAR) AS riskIdentity FROM parent_order WHERE pay_status = 'UNPAID'")
+    List<java.util.Map<String, Object>> unpaidIdentities();
+
     // ---------------------------------------------------------------- 限购
 
     @Select(
