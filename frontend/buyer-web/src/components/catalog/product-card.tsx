@@ -1,8 +1,6 @@
 import { formatMoney as format, type Money } from "@yuanyuan/api-client";
 import Link from "next/link";
-import { productHref, type ItemCard } from "@/lib/catalog";
-
-type MoneyDto = { amount?: string; currency?: string };
+import { productHref, type ItemCard, type MoneyDto } from "@/lib/catalog";
 
 function formatMoney(m: MoneyDto): string {
   return format({ amount: m.amount ?? "0", currency: m.currency ?? "USD" } satisfies Money);

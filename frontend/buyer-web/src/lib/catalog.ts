@@ -3,6 +3,7 @@ import { serverFetchPublic } from "./api";
 
 type S = BuyerComponents["schemas"];
 export type ItemCard = S["ItemCard"];
+export type MoneyDto = S["MoneyDto"];
 export type SearchResponse = S["SearchResponse"];
 export type Facet = S["Facet"];
 export type HomeResponse = S["HomeResponse"];
