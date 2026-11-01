@@ -16,7 +16,8 @@ x-backend: &backend
     DB_PASSWORD: ${DB_PASSWORD:-shop}
     REDIS_HOST: redis
     OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
-    OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+    # 链路与指标先经 alloy 做 PII 白名单过滤再进 lgtm（deploy/docker/alloy/config.alloy）
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
     OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
     OTEL_METRICS_EXPORTER: otlp
     OTEL_TRACES_EXPORTER: otlp

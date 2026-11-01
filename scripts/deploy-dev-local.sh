@@ -33,11 +33,13 @@ echo "==> 启动依赖并执行迁移"
 docker compose up -d mysql redis opensearch
 docker compose "${PROFILES[@]}" run --rm migrate
 
-echo "==> 重启应用"
-docker compose "${PROFILES[@]}" up -d --no-build web worker buyer-web admin-web gateway
 if [ "${OBS:-0}" = "1" ]; then
+  # 先起采集端，应用启动后的第一批链路就能送达
   docker compose "${PROFILES[@]}" up -d --no-build lgtm alloy
 fi
+
+echo "==> 重启应用"
+docker compose "${PROFILES[@]}" up -d --no-build web worker buyer-web admin-web gateway
 
 echo "==> 冒烟"
 for _ in $(seq 1 30); do

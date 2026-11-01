@@ -1,4 +1,4 @@
-// 采集 compose 项目 shop 中后端容器的 stdout（JSON 日志，已在应用内掩码 PII），推送到 lgtm 内的 Loki。
+// 日志：采集 compose 项目 shop 中后端容器的 stdout（JSON 日志，已在应用内掩码 PII），推送到 lgtm 内的 Loki。
 discovery.docker "containers" {
   host = "unix:///var/run/docker.sock"
   filter {
@@ -37,5 +37,73 @@ loki.process "json" {
 loki.write "lgtm" {
   endpoint {
     url = "http://lgtm:3100/loki/api/v1/push"
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 链路与指标：应用（OTel Java Agent）→ 本 collector → lgtm。
+// PII 第二层（非功能与安全基线 §5）：链路属性按白名单保留，其余丢弃；剩余字符串值再做邮箱、电话、卡号掩码。
+// AWS 阶段把下方 transform 语句原样放进 ADOT Collector 的 transform 处理器。
+// ---------------------------------------------------------------------------
+otelcol.receiver.otlp "default" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces  = [otelcol.processor.transform.pii.input]
+    metrics = [otelcol.processor.transform.pii.input]
+  }
+}
+
+otelcol.processor.transform "pii" {
+  error_mode = "ignore"
+
+  trace_statements {
+    context = "resource"
+    statements = [
+      // 进程命令行可能带密码等启动参数
+      `keep_matching_keys(attributes, "^(service\\.|telemetry\\.|deployment\\.|host\\.name$|host\\.arch$|os\\.type$|container\\.id$|process\\.pid$|process\\.runtime\\.)")`,
+    ]
+  }
+
+  trace_statements {
+    context = "span"
+    statements = [
+      // 出站请求的完整 URL 去掉查询串（查询参数可能带邮箱、电话、令牌）
+      `replace_pattern(attributes["url.full"], "\\?.*$", "")`,
+      `keep_matching_keys(attributes, "^(http\\.request\\.method|http\\.response\\.status_code|http\\.route|url\\.scheme|url\\.path|url\\.full|server\\.address|server\\.port|network\\.protocol\\.(name|version)|db\\.(system|system\\.name|namespace|name|operation|operation\\.name|collection\\.name|sql\\.table|query\\.text|statement)|code\\..+|thread\\.(id|name)|error\\.type|job\\.name|biz\\..+)$")`,
+      // 白名单内仍可能混入个人信息的值（如 url.path 中的邮箱、SQL 中的字面量）统一掩码
+      `replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***@***")`,
+      `replace_all_patterns(attributes, "value", "\\b(?:\\d[ -]?){13,19}\\b", "****")`,
+      `replace_all_patterns(attributes, "value", "\\(?\\b\\d{3}\\)?[ .-]?\\d{3}[ .-]?\\d{4}\\b", "***-***-****")`,
+    ]
+  }
+
+  trace_statements {
+    context = "spanevent"
+    statements = [
+      // 异常事件：保留类型与堆栈，消息与堆栈中的个人信息掩码
+      `keep_matching_keys(attributes, "^(exception\\.(type|message|stacktrace|escaped))$")`,
+      `replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***@***")`,
+      `replace_all_patterns(attributes, "value", "\\b(?:\\d[ -]?){13,19}\\b", "****")`,
+      `replace_all_patterns(attributes, "value", "\\(?\\b\\d{3}\\)?[ .-]?\\d{3}[ .-]?\\d{4}\\b", "***-***-****")`,
+    ]
+  }
+
+  output {
+    traces  = [otelcol.exporter.otlphttp.lgtm.input]
+    metrics = [otelcol.exporter.otlphttp.lgtm.input]
+  }
+}
+
+otelcol.exporter.otlphttp "lgtm" {
+  client {
+    endpoint = "http://lgtm:4318"
+    tls {
+      insecure = true
+    }
   }
 }

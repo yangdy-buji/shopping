@@ -40,10 +40,8 @@
 ### B. 其他待确认
 
 - C1、C2、C3 已由用户确认并回写，见第一节第 18–20 项。
-- 雪花 id 的 worker id 分配：当前用 MyBatis-Plus 默认生成器（按 MAC / 进程推导，多容器有小概率冲突），迭代 1 建业务表前改为数据库租约分配。
-- 新代码覆盖率门禁（≥ 70%）：已生成 JaCoCo 报告，按 diff 判定的门禁待 CI 平台确定后接入。
-- PII 第二层（链路属性白名单）未做：OTel Java Agent 会采集带查询参数的 URL 等属性；AWS 阶段在 ADOT Collector 配置白名单，Docker 阶段需在 agent 或 collector 上加属性过滤，迭代 1 有带个人信息的接口前完成。
-- 测试数据构造器（common 的 Builder，工程与交付规范 §6）未做：已配置 shop-common test-jar，迭代 1 随第一批领域对象补充。
-- staging 环境未建（一期实施计划允许迭代 1 补齐）。
-- CI 工作流只做过 YAML 语法校验，未在任何平台运行；首次运行可能需要调整（如组织账号下 gitleaks-action 需要 GITLEAKS_LICENSE；Trivy 文件系统扫描可能因传递依赖的高危漏洞失败）。
+- 雪花 id worker id：已改为数据库租约分配（`id_worker_lease`，见 app/id/LeasedIdGenerator）。
+- 新代码覆盖率门禁：已接入（`scripts/diff-coverage.sh`，后端 JaCoCo 聚合 + 前端 vitest lcov，PR 上 ≥ 70%）；shop-pricing-core 行与分支 ≥ 90%。
+- PII 第二层（链路属性白名单）：已在 alloy 的 transform 处理器实现（deploy/docker/alloy/config.alloy），AWS 阶段同一组语句放进 ADOT Collector。
+- CI 已在 GitHub Actions 上运行通过（含 Semgrep、gitleaks、Trivy）。
 
