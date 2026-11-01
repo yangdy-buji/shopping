@@ -57,9 +57,14 @@ public interface InventoryMiscMapper {
     @Select("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = #{offerId} FOR UPDATE")
     BigDecimal lockAvgCost(@Param("offerId") long offerId);
 
-    @Insert("INSERT INTO offer_cost (offer_id, seller_id, avg_unit_cost, qty_basis, currency, version, updated_at)"
-            + " VALUES (#{offerId}, #{sellerId}, #{avg}, #{qty}, 'USD', 0, #{now})")
-    int insertCost(
+    /**
+     * 首次入库建成本行；已存在时不变并返回 0。不能先对不存在的行做 SELECT … FOR UPDATE 再 INSERT：
+     * 那样会拿间隙锁，两个不同 offer 的首次入库并发时互相等待插入意向锁而死锁。
+     */
+    @Insert(
+            "INSERT IGNORE INTO offer_cost (offer_id, seller_id, avg_unit_cost, qty_basis, currency, version, updated_at)"
+                    + " VALUES (#{offerId}, #{sellerId}, #{avg}, #{qty}, 'USD', 0, #{now})")
+    int insertCostIfAbsent(
             @Param("offerId") long offerId,
             @Param("sellerId") long sellerId,
             @Param("avg") BigDecimal avg,

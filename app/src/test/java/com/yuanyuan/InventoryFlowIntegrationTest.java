@@ -562,6 +562,85 @@ class InventoryFlowIntegrationTest {
         assertThat(events.low(HOT_OFFER)).hasSize(1);
     }
 
+    // ---------------------------------------------------------------- 并发首次入库（不同 offer）不死锁
+
+    @Test
+    @Order(6)
+    void concurrentFirstInboundsForDifferentOffersDoNotDeadlock() throws Exception {
+        int n = 8;
+        List<String> nos = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            long offerId = 9300L + i;
+            publish(offerChanged(offerId, 8300L + i, OfferChangeType.CREATED, "GOODS"));
+        }
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(count("SELECT COUNT(*) FROM stock WHERE offer_id BETWEEN 9300 AND 9307"))
+                                .isEqualTo(n));
+        for (int i = 0; i < n; i++) {
+            nos.add(manageApi.submitAdjustment(new StockManageApi.AdjustmentCommand(
+                    "first-inbound-" + i,
+                    SELLER,
+                    WH,
+                    "INBOUND",
+                    List.of(new StockManageApi.AdjustmentLine(
+                            9300L + i, BigDecimal.valueOf(3), new BigDecimal("12.50"))),
+                    null,
+                    null,
+                    null,
+                    null,
+                    1)));
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(n);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<String>> results = new ArrayList<>();
+        for (String no : nos) {
+            results.add(pool.submit(() -> {
+                start.await();
+                try {
+                    manageApi.confirmAdjustment(SELLER, no, 1);
+                    return "OK";
+                } catch (RuntimeException e) {
+                    return e.getClass().getSimpleName();
+                }
+            }));
+        }
+        start.countDown();
+        List<String> outcomes = new ArrayList<>();
+        for (Future<String> f : results) {
+            outcomes.add(f.get(60, TimeUnit.SECONDS));
+        }
+        pool.shutdown();
+        // 曾因先对不存在的 offer_cost 行加锁读、再插入而间隙锁死锁（dev 上并行 E2E 复现）
+        assertThat(outcomes).containsOnly("OK");
+        assertThat(
+                        count(
+                                "SELECT COUNT(*) FROM offer_cost WHERE offer_id BETWEEN 9300 AND 9307 AND avg_unit_cost = 12.5"))
+                .isEqualTo(n);
+
+        // 再次入库：移动加权均价 = (3 × 12.50 + 3 × 20.00) ÷ 6 = 16.25
+        String again = manageApi.submitAdjustment(new StockManageApi.AdjustmentCommand(
+                "second-inbound-9300",
+                SELLER,
+                WH,
+                "INBOUND",
+                List.of(new StockManageApi.AdjustmentLine(9300L, BigDecimal.valueOf(3), new BigDecimal("20.00"))),
+                null,
+                null,
+                null,
+                null,
+                1));
+        manageApi.confirmAdjustment(SELLER, again, 1);
+        assertThat(jdbc.sql("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = 9300")
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("16.25");
+        assertThat(jdbc.sql("SELECT qty_basis FROM offer_cost WHERE offer_id = 9300")
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("6");
+    }
+
     // ---------------------------------------------------------------- 工具
 
     static LockLine line(String orderNo, long itemId, String type, Long parent, long offerId, long qty) {

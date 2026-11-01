@@ -307,13 +307,14 @@ class StockManageService implements StockManageApi {
     /** 移动加权成本：avg = (在手数量 × 旧均价 + 入库数量 × 入库单价) ÷ (在手数量 + 入库数量)，在手取全仓 available + locked + committed。 */
     private void updateMovingAverage(StockRow row, BigDecimal qty, BigDecimal unitCost) {
         BigDecimal onHand = stocks.onHand(row.offerId);
-        BigDecimal oldAvg = misc.lockAvgCost(row.offerId);
         BigDecimal newQty = onHand.add(qty);
         LocalDateTime now = ledger.now();
-        if (oldAvg == null) {
-            misc.insertCost(row.offerId, row.sellerId, unitCost.setScale(4, RoundingMode.HALF_UP), newQty, now);
+        // 先尝试建行（首次入库），已存在再加行锁读旧均价；同一 offer 的并发已由前面锁住的库存行串行化
+        if (misc.insertCostIfAbsent(row.offerId, row.sellerId, unitCost.setScale(4, RoundingMode.HALF_UP), newQty, now)
+                == 1) {
             return;
         }
+        BigDecimal oldAvg = misc.lockAvgCost(row.offerId);
         BigDecimal avg = onHand.multiply(oldAvg).add(qty.multiply(unitCost)).divide(newQty, 4, RoundingMode.HALF_UP);
         misc.updateCost(row.offerId, avg, newQty, now);
     }

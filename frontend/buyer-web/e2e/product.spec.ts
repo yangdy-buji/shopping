@@ -87,6 +87,8 @@ test.describe("商品详情", () => {
       .poll(
         async () => {
           await page.goto(`/search?q=${encodeURIComponent(p.title)}`);
+          // 结果区随服务端流式渲染到达（有 loading 骨架），先等标题出现再数链接
+          await page.getByRole("heading", { level: 1, name: /Results for/ }).waitFor();
           return page.getByRole("link", { name: new RegExp(p.title) }).count();
         },
         { timeout: 30_000, intervals: [1_000] },
