@@ -20,9 +20,7 @@ jobs:
   deploy:
     runs-on: [self-hosted, macOS, ARM64, dev-local]
     timeout-minutes: 40
-    env:
-      # 与开发机上手动 docker compose 共用同一个 compose 项目（同一套容器与数据卷）
-      COMPOSE_PROJECT_NAME: shopping
+    # compose 项目名取 compose.yaml 的 name: shop，与开发机上手动 docker compose 共用同一套容器与数据卷
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: 部署到本机 Docker

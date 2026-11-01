@@ -9,7 +9,7 @@
 | runner 名称 / 标签 | `shopping-dev-mac` / `self-hosted, macOS, ARM64, dev-local` |
 | 安装目录 | `~/actions-runner-shopping`（不在仓库内） |
 | 运行方式 | launchd 用户服务 `actions.runner.yangdy-buji-shopping.shopping-dev-mac`，登录后自动启动 |
-| 工作目录 | `~/actions-runner-shopping/_work/shopping/shopping`；compose 项目名固定为 `shopping`，与手动 `docker compose` 共用容器和数据卷 |
+| 工作目录 | `~/actions-runner-shopping/_work/shopping/shopping`；compose 项目名为 `shop`（compose.yaml 的 `name`），与手动 `docker compose` 共用容器和数据卷 |
 
 ## 日常操作
 
