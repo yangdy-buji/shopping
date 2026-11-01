@@ -19,10 +19,10 @@
 - 单仓 Maven 多模块；groupId `com.yuanyuan`；基础包 `com.yuanyuan.{module}`，模块内分 `api` / `domain` / `application` / `infrastructure`；artifactId 用模块名（如 shop-common、shop-pricing-core、trade、shop-app）。
 - 一个后端应用：JDK 25 + Spring Boot 4 + Spring Modulith 模块化单体。模块之间只能通过对方的 `api` 包交互；用 Modulith verify 测试与 ArchUnit 守住边界。
 - 数据：一个 MySQL；表归属模块，禁止跨模块 join 与外键；Flyway 迁移只做前向兼容变更。
-- 事件：一期不用 MQ，用 Spring Modulith 事件发布登记（与业务同事务落库、失败重试）；事件名以设计文档“系统交互”§5 的事件目录为准。
+- 事件：一期不用 MQ，用 Spring Modulith 事件发布登记（与业务同事务落库、失败重试）；事件名以设计文档“系统交互”§5 的事件目录为准；事件类放在 shop-events 的 `com.yuanyuan.events.{发布模块}`，只有发布模块能构造。
 - 定时任务：Spring 调度 + ShedLock；截止时间以业务表字段为准，扫表 + 读时判定（见“超时与定时任务”专题）。
 - 配置：Parameter Store + Secrets Manager；可热调参数放 `sys_config` 表，功能开关放 `feature_flag` 表。一期不引入 Nacos、XXL-JOB、RocketMQ、K8s。
-- 接口模块：web-buyer（/api/buyer/v1）、web-admin（/api/admin/v1）、web-open（/open/…，发品协议与 MCP）、web-hook（/webhooks/…）。外部渠道只经 channel-payment（Stripe、PayPal 直连）、channel-logistics（EasyPost）、channel-open 接入。
+- 接口模块：web-buyer（/api/buyer/v1）、web-admin（/api/admin/v1）、web-open（/open/…，发品协议与 MCP）、web-hook（/webhooks/…）。外部渠道只经 channel-payment（Stripe、PayPal 直连）、channel-logistics（EasyPost）、channel-tax（Stripe Tax）、channel-messaging（SES、Twilio）、channel-open（客服工具）接入。
 - 前端：`frontend/buyer-web`（Next.js App Router）、`frontend/admin-web`（React + Vite + Ant Design，管理后台按角色菜单）。
 - 部署：AWS ECS Fargate，同一镜像分 web 与 worker 两种角色；基础设施 Terraform（`infra/`）；CI 用 GitHub Actions。
 
@@ -46,6 +46,7 @@
 ## 当前进度
 - 2026-11-02 开工，迭代 0：工程底座（多模块骨架、common 模块、CI/CD 到 ECS dev、Terraform、Flyway、可观测性、两个前端脚手架、外部账号开通）。
 - 2026-10-31 迭代 0 工程底座已完成首版（分支 feat/iteration-0）：后端骨架与 common、边界校验、Flyway、Docker 部署、两个前端脚手架、CI 工作流。待确认事项与需回写设计的变更见 `docs/design-changes/iteration-0.md`。
+- 2026-10-31 用户确认：事件契约库 shop-events、纯 Java 库 shop-common-core、channel-tax / channel-messaging、Terraform 推后；以上与迭代 0 的实现决定已回写 Claude Docs 与 `docs/design/`。仍待确认的见 `docs/design-changes/iteration-0.md` B 节（C1 用户 ↔ 通知同步循环等）。
 - 一期 AWS 就绪前先用 Docker 部署（compose），Terraform 推后；dev 环境部署在本机 Docker（`scripts/deploy-dev-local.sh`）。
 - 远端：`origin` 为内部 Gogs，`github` 为 GitHub（yangdy-buji/shopping，私有），CI 跑在 GitHub Actions。
 - 常用命令（详见 README.md）：
