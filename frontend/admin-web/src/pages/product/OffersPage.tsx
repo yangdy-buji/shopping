@@ -36,6 +36,7 @@ import { leafTreeData } from "./CategoriesPage";
 import { LibraryTab } from "./LibraryTab";
 import { ImageInput } from "./ImageInput";
 import { ProductFields, toProductPayload, type ProductFormValues } from "./ProductForm";
+import { PurchaseLimitPanel } from "../trade/PurchaseLimitPanel";
 
 export const OFFER_STATUS: Record<string, { color?: string; label: string }> = {
   DRAFT: { label: "草稿" },
@@ -296,6 +297,7 @@ function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; onClose: 
             <OfferFields bound={!!o.productId} warranties={warranties.data ?? []} />
             <Button type="primary" htmlType="submit">保存</Button>
           </Form>
+          <PurchaseLimitPanel offerId={offerId} />
         </>
       )}
     </Drawer>
