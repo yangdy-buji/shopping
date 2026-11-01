@@ -10,6 +10,7 @@ import { children, data, findAction, messagesFor, toAction, tradeApi, type Actio
 import { usePage } from "@/lib/use-page";
 import { NoteField } from "./cart-view";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
+import { publishableKey } from "@/lib/stripe";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
 
 interface Summary {
@@ -135,7 +136,8 @@ export function CheckoutView({ sid }: { sid: string }) {
         {(bar.orderCount ?? 0) > 1 && <p className="text-xs text-ink-muted">Ships in {bar.orderCount} packages, one payment.</p>}
         {priceChanged && <p className="text-sm font-medium">Review the new total, then pay again.</p>}
         {!bar.submittable && bar.blockReason && <p className="text-sm text-danger-600">{bar.blockReason}</p>}
-        <Button className="w-full" disabled={!bar.submittable} loading={paying} onClick={pay}>
+        {/* 未配置 Stripe 可发布密钥（stripe-mock 阶段）时不能付款：按钮禁用，支付区显示“支付未配置” */}
+        <Button className="w-full" disabled={!bar.submittable || !publishableKey()} loading={paying} onClick={pay}>
           Pay
         </Button>
       </aside>
