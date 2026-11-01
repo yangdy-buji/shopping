@@ -7,6 +7,7 @@ import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
 import com.yuanyuan.common.idempotency.RedisIdempotencyStore;
 import com.yuanyuan.common.job.JobHeartbeat;
+import com.yuanyuan.common.paytoken.PayTokenSigner;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.storage.S3ObjectStorage;
 import com.yuanyuan.common.storage.StorageProperties;
@@ -67,7 +68,9 @@ public class CommonConfiguration {
     @Bean
     @ConditionalOnMissingBean
     Clock clock() {
-        return Clock.systemUTC();
+        // 按毫秒走：库里时间列一律 DATETIME(3)，MySQL 写入时对多余的小数位四舍五入；带微秒的 now 与刚写入的值比较
+        // （如 updated_at < now）可能得出错误结论（迭代 2 设计变更 #34）
+        return Clock.tick(Clock.systemUTC(), java.time.Duration.ofMillis(1));
     }
 
     /** 对象存储（S3 / MinIO）：配置了 bucket 才装配；预签名不走网络，测试无需 MinIO 容器。 */
@@ -117,6 +120,14 @@ public class CommonConfiguration {
     @ConditionalOnMissingBean
     SecretCipher secretCipher(SecurityKeys keys) {
         return new AesGcmSecretCipher(keys.dataKey());
+    }
+
+    /** 支付令牌签名（交易签发、支付验签，算法见 PayTokenSigner；迭代 2 设计变更 #60）。 */
+    @Bean
+    @Lazy
+    @ConditionalOnMissingBean
+    PayTokenSigner payTokenSigner(SecurityKeys keys) {
+        return PayTokenSigner.fromHmacKey(keys.hmacKey());
     }
 
     /** 接口模块的鉴权与 CSRF（只在 Web 应用中装配）。 */

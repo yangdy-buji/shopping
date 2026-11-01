@@ -74,6 +74,8 @@
     <commonmark.version>0.30.1</commonmark.version>
     <!-- 发品协议抓图：ImageIO 的 WebP 解码插件 -->
     <imageio-webp.version>3.15.3</imageio-webp.version>
+    <!-- 支付渠道：Stripe 官方 SDK（只在 channel-payment 使用；固定版本，发布满 2 周；开发与测试对接同期的 stripe-mock v0.206.0） -->
+    <stripe-java.version>34.0.0</stripe-java.version>
   </properties>
 
   <dependencyManagement>
@@ -92,6 +94,11 @@
         <groupId>com.twelvemonkeys.imageio</groupId>
         <artifactId>imageio-webp</artifactId>
         <version>${imageio-webp.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.stripe</groupId>
+        <artifactId>stripe-java</artifactId>
+        <version>${stripe-java.version}</version>
       </dependency>
       <dependency>
         <groupId>software.amazon.awssdk</groupId>

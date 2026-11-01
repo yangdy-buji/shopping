@@ -1507,6 +1507,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/settlement/ledger/journals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按业务单号查凭证与分录（bizNo：子单号、父单号或退款单号；bizType 可选：PAY / REFUND / FEE） */
+        get: operations["journals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/ledger/daily-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 业务日（America/Los_Angeles）分录发生额汇总；借贷不平时 500 SETTLE_LEDGER_UNBALANCED */
+        get: operations["dailySummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/ledger/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 科目余额（截至 asOf，默认当前；accountPrefix 如 DEFERRED_REVENUE） */
+        get: operations["balances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/session": {
         parameters: {
             query?: never;
@@ -2599,6 +2650,31 @@ export interface components {
             page?: number;
             /** Format: int32 */
             size?: number;
+        };
+        JournalJson: {
+            journalNo?: string;
+            bizType?: string;
+            bizNo?: string;
+            sourceEventId?: string;
+            reversalOfJournalNo?: string;
+            /** Format: date-time */
+            occurredAt?: string;
+            postings?: components["schemas"]["PostingJson"][];
+        };
+        MoneyJson: {
+            amount?: string;
+            currency?: string;
+        };
+        PostingJson: {
+            accountCode?: string;
+            direction?: string;
+            amount?: components["schemas"]["MoneyJson"];
+        };
+        BalanceJson: {
+            accountCode?: string;
+            debit?: components["schemas"]["MoneyJson"];
+            credit?: components["schemas"]["MoneyJson"];
+            balance?: components["schemas"]["MoneyJson"];
         };
         IndexStatus: {
             available?: boolean;
@@ -5928,6 +6004,74 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResultAuditItem"];
+                };
+            };
+        };
+    };
+    journals: {
+        parameters: {
+            query: {
+                bizNo: string;
+                bizType?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["JournalJson"][];
+                };
+            };
+        };
+    };
+    dailySummary: {
+        parameters: {
+            query: {
+                businessDay: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BalanceJson"][];
+                };
+            };
+        };
+    };
+    balances: {
+        parameters: {
+            query?: {
+                asOf?: string;
+                accountPrefix?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BalanceJson"][];
                 };
             };
         };

@@ -6,7 +6,7 @@ import {
   ShoppingCartOutlined,
   HomeOutlined,
   CustomerServiceOutlined,
-  SafetyOutlined,
+  AccountBookOutlined,
 } from "@ant-design/icons";
 import type { ReactNode } from "react";
 
@@ -70,10 +70,13 @@ export const MENU: MenuNode[] = [
     children: [{ key: "cases", label: "客服队列", path: "/cs/cases", permission: "cs:case" }],
   },
   {
-    key: "risk",
+    key: "finance-risk",
     label: "资金与风控",
-    icon: <SafetyOutlined />,
-    children: [{ key: "risk-control", label: "用户与风控", path: "/risk", permission: "risk:manage" }],
+    icon: <AccountBookOutlined />,
+    children: [
+      { key: "ledger", label: "账本查询", path: "/settlement/ledger", permission: "settlement:read" },
+      { key: "risk-control", label: "用户与风控", path: "/risk", permission: "risk:manage" },
+    ],
   },
   {
     key: "system",

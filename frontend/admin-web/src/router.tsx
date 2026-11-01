@@ -20,6 +20,7 @@ import { SubmissionsPage } from "./pages/listing/SubmissionsPage";
 import { SourcingRulesPage } from "./pages/warehouse/SourcingRulesPage";
 import { WarehousesPage } from "./pages/warehouse/WarehousesPage";
 import { FreightTemplatesPage } from "./pages/fulfillment/FreightTemplatesPage";
+import { LedgerPage } from "./pages/settlement/LedgerPage";
 
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
@@ -45,6 +46,7 @@ export const router = createBrowserRouter([
       { path: "risk", element: <RiskPage /> },
       { path: "listing/submissions", element: <SubmissionsPage /> },
       { path: "listing/submissions/:submissionNo", element: <SubmissionDetailPage /> },
+      { path: "settlement/ledger", element: <LedgerPage /> },
       { path: "403", element: <ForbiddenPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

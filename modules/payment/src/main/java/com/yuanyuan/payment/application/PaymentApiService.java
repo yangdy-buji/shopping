@@ -1,0 +1,145 @@
+package com.yuanyuan.payment.application;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.payment.api.CloseOutcome;
+import com.yuanyuan.payment.api.PayOrderStatus;
+import com.yuanyuan.payment.api.PaymentApi;
+import com.yuanyuan.payment.api.PaymentError;
+import com.yuanyuan.payment.api.PaymentMethodType;
+import com.yuanyuan.payment.api.RefundBizType;
+import com.yuanyuan.payment.api.RefundMethod;
+import com.yuanyuan.payment.api.RefundStatus;
+import com.yuanyuan.payment.api.TxnStatus;
+import com.yuanyuan.payment.domain.PaymentMappings;
+import com.yuanyuan.payment.infrastructure.PayOrderMapper;
+import com.yuanyuan.payment.infrastructure.PayOrderRow;
+import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
+import com.yuanyuan.payment.infrastructure.PayTransactionRow;
+import com.yuanyuan.payment.infrastructure.RefundMapper;
+import com.yuanyuan.payment.infrastructure.RefundRows.RefundOrderRow;
+import java.util.List;
+import org.springframework.stereotype.Service;
+
+/** PaymentApi 实现（支付“服务接口”）：收银台委托 CheckoutPaymentService，关单委托 PayCloseService，退款委托 RefundEngine。 */
+@Service
+class PaymentApiService implements PaymentApi {
+
+    private final CheckoutPaymentService checkout;
+    private final PayCloseService close;
+    private final RefundEngine refunds;
+    private final PaySupport s;
+    private final PayOrderMapper orders;
+    private final PayTransactionMapper txns;
+    private final RefundMapper refundMapper;
+
+    PaymentApiService(
+            CheckoutPaymentService checkout,
+            PayCloseService close,
+            RefundEngine refunds,
+            PaySupport s,
+            PayOrderMapper orders,
+            PayTransactionMapper txns,
+            RefundMapper refundMapper) {
+        this.checkout = checkout;
+        this.close = close;
+        this.refunds = refunds;
+        this.s = s;
+        this.orders = orders;
+        this.txns = txns;
+        this.refundMapper = refundMapper;
+    }
+
+    @Override
+    public PaymentStartView startPayment(StartPaymentCommand cmd) {
+        return checkout.start(cmd);
+    }
+
+    @Override
+    public PaymentMethodPreviewView preparePaymentMethod(PreparePaymentMethodCommand cmd) {
+        return checkout.prepare(cmd);
+    }
+
+    @Override
+    public PaymentConfirmView confirmPayment(ConfirmPaymentCommand cmd) {
+        return checkout.confirm(cmd);
+    }
+
+    @Override
+    public PayOrderView queryByParentOrder(String parentOrderNo) {
+        PayOrderRow o = parentOrderNo == null ? null : orders.findByParent(parentOrderNo);
+        if (o == null || o.userId == 0L) {
+            throw new BizException(PaymentError.PAY_ORDER_NOT_FOUND);
+        }
+        List<TxnView> list = txns.listByPayNo(o.payNo).stream()
+                .map(PaymentApiService::txnView)
+                .toList();
+        return new PayOrderView(
+                o.payNo,
+                o.parentOrderNo,
+                PayOrderStatus.valueOf(o.status),
+                PaymentMappings.money(o.amount, o.currency),
+                PaymentMappings.money(o.paidAmount, o.currency),
+                PaymentMappings.money(o.refundedAmount, o.currency),
+                o.paidTxnNo,
+                PaymentMappings.instant(o.paidAt),
+                PaymentMappings.instant(o.expireAt),
+                list);
+    }
+
+    static TxnView txnView(PayTransactionRow t) {
+        return new TxnView(
+                t.txnNo,
+                t.provider,
+                PaymentMethodType.valueOf(t.method),
+                TxnStatus.valueOf(t.status),
+                t.cardBrand,
+                t.cardLast4,
+                PaymentMappings.money(t.refundedAmount, t.currency),
+                "FAILED".equals(t.status) ? PaymentMappings.failReason(t.failCode) : null,
+                PaymentMappings.instant(t.createdAt));
+    }
+
+    @Override
+    public CloseOutcome tryClose(String parentOrderNo, String reason) {
+        return close.tryClose(parentOrderNo, reason);
+    }
+
+    @Override
+    public RefundView refund(RefundRequestCommand cmd) {
+        if (cmd.bizType() == null || cmd.bizNo() == null || cmd.bizNo().isBlank()) {
+            throw new BizException(PaymentError.PAY_REFUND_NOT_FOUND);
+        }
+        PayOrderRow o = cmd.payNo() == null ? null : orders.findByPayNo(cmd.payNo());
+        if (o == null) {
+            throw new BizException(PaymentError.PAY_ORDER_NOT_FOUND);
+        }
+        String txnNo = cmd.txnNo() != null ? cmd.txnNo() : o.paidTxnNo;
+        if (txnNo == null) {
+            throw new BizException(PaymentError.PAY_REFUND_EXCEEDED);
+        }
+        RefundEngine.Created c =
+                s.tx(st -> refunds.create(cmd.bizType(), cmd.bizNo(), o.payNo, txnNo, cmd.amount(), cmd.reason()));
+        if (c.attemptNo() != null) {
+            refunds.submit(c.attemptNo());
+        }
+        return queryRefund(c.refund().refundNo);
+    }
+
+    @Override
+    public RefundView queryRefund(String refundNo) {
+        RefundOrderRow r = refundNo == null ? null : refundMapper.findByRefundNo(refundNo);
+        if (r == null) {
+            throw new BizException(PaymentError.PAY_REFUND_NOT_FOUND);
+        }
+        return new RefundView(
+                r.refundNo,
+                RefundBizType.valueOf(r.bizType),
+                r.bizNo,
+                r.txnNo,
+                PaymentMappings.money(r.amount, r.currency),
+                RefundMethod.valueOf(r.refundMethod),
+                RefundStatus.valueOf(r.status),
+                r.attemptCount == null ? 0 : r.attemptCount,
+                PaymentMappings.instant(r.finishedAt));
+    }
+}

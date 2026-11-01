@@ -728,7 +728,8 @@ class MultiWarehouseFreightIntegrationTest {
 
         // 日均销量：近 30 天 DEDUCT 流水汇总（O-MW-1 在德州扣减了 A × 1）
         tx.executeWithoutResult(s -> {
-            java.time.LocalDateTime now = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
+            java.time.LocalDateTime now = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC)
+                    .truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
             sourcingMapper.refreshVelocity(now.minusDays(30), now);
             sourcingMapper.zeroStaleVelocity(now);
         });

@@ -38,6 +38,8 @@
 | 29 | TradeInternalApi 的调用方向 | 迭代 2 不放 TradeInternalApi | 设计写“售后、支付查可退余额 getRefundable”，但支付 → 交易被明确禁止；getOrderForFulfillment 需要履约 → 交易，调用矩阵未列（履约订阅 OrderPaid，同时同步调交易会形成依赖环） | 交易“服务接口”internal；总纲 §3 | 已决定：迭代 2 不放 TradeInternalApi；可退余额只给售后（迭代 3），履约查订单方向另议（迭代 3 前定） |
 | 30 | 通知邮件的聚合粒度 | OrderPaid 按子单发、ORDER_CONFIRMED 按父单一封：通知按 parentOrderNo 聚合，收齐 orderCountInParent 条后发送 | 一张父单多仓拆单会有多条 OrderPaid | 通知与统计 §2 | 已决定：下单确认邮件按父单聚合，收齐 orderCountInParent 个子单后发一封 |
 | 31 | LedgerQueryApi 的调用方 | 迭代 2 只给 web-admin 调用（退出演示核对） | 资金与结算 §7 写“报表模块经只读接口 LedgerQueryApi 导出财务报表”，但总纲 §3 调用矩阵中 report 只能调商家、用户与渠道（消息），report 的 allowedDependencies 也没有 settlement | 总纲 §3；资金与结算 §7 | 已决定：迭代 2 只给 web-admin；report → settlement 的矩阵调整随报表需求再定 |
+| 34 | 应用时钟精度 | 共享 Clock Bean 改为按毫秒走（Clock.tick 1ms）；按 Clock 取的 now 与 DATETIME(3) 列精度一致 | MySQL 写 DATETIME(3) 时对微秒四舍五入，带微秒的 now 与刚写入的值比较会出错（选仓日均销量刷新后被误归零，CI 偶发） | 总纲 §11 时间约定 | 记录于此 |
+| 33 | 数据库事务隔离级别 | 应用连接池设为 READ COMMITTED（hikari transaction-isolation） | Modulith 事件完成标记的 UPDATE 在 REPEATABLE READ 下锁住该监听器全部未完成行及间隙，监听器增多后并发发布事件的 INSERT 锁等待超时（CI 复现）；业务并发控制均为显式行锁、条件更新与唯一键，不依赖间隙锁 | 工程与交付规范 / 非功能与安全基线（数据库） | 记录于此 |
 | 32 | 契约包不计入新代码覆盖率门禁 | scripts/diff-coverage.sh 后端排除 `*/api/*.java` 与 `events/`；契约中含逻辑的类型（如 OrderStatus 迁移判定）由实现模块单测 | 契约先行（一期实施计划 §6）的 PR 只有接口与枚举，按门禁必然 0%；实现合并后这些类型自然被覆盖 | 工程与交付规范 §5 | 记录于此 |
 
 ### 切片 1 多仓与运费
@@ -77,6 +79,21 @@
 | 73 | RiskAdminApi 与后台 | 新增 `user.api.RiskAdminApi`（追加，不改 RiskApi 签名）：addBlock（同值生效中则幂等返回原 id，已移除则重新激活；INSERT IGNORE 先建行）、removeBlock、listBlocks、updateConfig、追加 listConfigs（设计只有 updateConfig，后台读不到当前值）、listDecisions；设计的 `JsonNode` 改 `Map<String, Object>`（同 #16）；BlockView 增加 expired、createdBy，RiskDecisionView 增加 actorType、score、ipMasked、bizNo、challengePassed；写操作与审计同事务（risk:block:add / risk:block:remove / risk:config:update，detail 只含脱敏值）。权限点新增 `risk:manage`（风控名单与阈值，敏感；设计未给 code）；web-admin `/api/admin/v1/risk`（blocks、blocks/{id}/remove、configs、configs/{key}、decisions）；admin-web 菜单新增分组“资金与风控 → 用户与风控”（设计菜单分组；页面 #13 的风控部分：黑名单、频率规则、判定记录；用户查询与封禁、退款滥用名单、一键关单不在本切片）；UserError 追加 RISK_CHALLENGE_REQUIRED、RISK_BLOCKED、RISK_BLOCK_NOT_FOUND、RISK_BLOCK_INVALID、RISK_CONFIG_INVALID | 设计 RiskAdminApi 返回字段不够后台展示；api 不依赖 Jackson | 用户“服务接口 / 风控”；管理后台 #13；权限点目录 | 待回写 |
 | 74 | refundRisk 与事件计数 | `refundRisk` 迭代 2 恒返回 LOW、不在滥用名单、计数 0；refund_risk 表与 AftersaleRefunded / AftersaleClosed 监听留到迭代 3（售后）；设计的 OrderClosed / PayFailed 风控计频、DisputeOpened 风险标记、一次性邮箱库、账号注册时长与关联账号数等信号留到上线加固或对应切片 | 售后在迭代 3；迭代 2 决定 #28 只要求黑名单 + 频率规则 | 用户“风控” | 记录于此 |
 
+### 切片 3 支付（channel-payment、payment、账本最小版、web-hook）
+
+| # | 事项 | 实现 | 理由 | 回写位置 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 60 | 支付令牌签名算法 | common-core 新增 `PayTokenSigner`（纯 JDK）：派生密钥 `K = HMAC-SHA256(shop.security.hmac-key, "yuanyuan:paytoken:v1")`；签名 `"v1." + base64url无填充(HMAC-SHA256(K, 前缀 + canonicalPayload()))`，前缀 PayableToken 为 `PAYABLE\|`、RiskTicket 为 `RISK\|`；常量时间验签；shop-common 装配为懒加载 Bean。交易（切片 4）签发 payableToken / riskTicket 必须用它（`signer.signed(token)`）。支付方式身份 = `HMAC-SHA256(hmac-key, "pmid:" + 渠道指纹)` 十六进制 64 位，存 pay_transaction.card_fingerprint（不存渠道原始指纹） | 设计只规定共用 record 与规范化顺序，算法“由实现决定”；两个切片并行，需要一个双方共用的实现 | 支付“服务接口”令牌段；common-core CLAUDE.md | 待回写（请切片 4 采用） |
+| 61 | Stripe 支付方式参数 | 创建 PaymentIntent 传 `allowed_payment_method_types = [card]`；Apple Pay / Google Pay 是 card 的钱包形态，按 `card.wallet.type` 识别为 APPLE_PAY / GOOGLE_PAY。SDK 固定 stripe-java 34.0.0（2026-10-01 发布），开发与测试对接同期 stripe-mock v0.206.0 | 设计写“显式限定 payment_method_types 为 card、apple_pay、google_pay”；当前 Stripe API 已改为 allowed_payment_method_types，且 apple_pay / google_pay 不是可选的独立类型（stripe-mock 对 payment_method_types 直接报参数不允许） | 支付“Stripe 对接映射” | 待回写 |
+| 62 | 未发起支付即关单 | tryClose 找不到支付单时写一张 CLOSED 的“墓碑”支付单（user_id = 0、金额 0）再返回 CLOSABLE；此后用仍在有效期内的旧 payableToken 发起支付返回 PAY_ORDER_CLOSED；queryByParentOrder 对墓碑返回 PAY_ORDER_NOT_FOUND | 买家取消早于 startPayment 完成时，旧令牌在 payDeadline 前仍可验签通过，会在关单后扣款 | 支付“关单与迟到的支付” | 记录于此 |
+| 63 | 关单后到账、重复支付的事件 | 支付单已 CLOSED（或已被另一笔支付）时，成功的那笔：尝试置 SUCCEEDED、写 COLLECT 流水并发 PayFlowRecorded，**不发 PaySucceeded**，支付侧直接建退款单全额退款（PAID_AFTER_CLOSED / DUPLICATE_PAYMENT，biz_no = txnNo）；订阅交易 PaidAfterClosed 也按同一 (biz_type, biz_no) 退款，两条路径只退一次；成功那笔的金额与支付单当前应付不一致（交易改价重签令牌后，旧尝试取消失败又先扣款成功）同样不认作货款，按 DUPLICATE_PAYMENT 全额退款，支付单保持待支付 | 设计 PayOrder.markPaid 返回 false 即由支付退款（竞态清单“支付 markPaid 返回 false”）；PaySucceeded “支付单只发一次” | 支付“关单与迟到的支付”；交易状态机 §6 | **待用户确认**：正常关单（先 tryClose）后才到账时交易收不到 PaySucceeded，也就不会发 PaidAfterClosed，通知的“关单后到账说明邮件”不会触发。建议通知改为订阅 RefundSucceeded(refundBizType = PAID_AFTER_CLOSED) 发说明邮件 |
+| 64 | 本迭代的支付表 | 只建 pay_order、pay_transaction、refund_order、refund_attempt、channel_event、pay_flow；pay_transaction 增加 client_secret_enc（PaymentIntent client_secret 的 AES-GCM 密文，复用尝试时返回原前端动作）、confirm_token_hash（confirmPayment 幂等）；pay_order 增加 close_reason；refund_attempt 增加 idx_channel_refund；channel_event.payload 存标准化字段（不存渠道原文）、增加 process_note。拒付、已保存支付方式、路由、对账、pay_attempt_block 随后续迭代建表；付款尝试失败计数与 24 小时暂停只用 Redis（pay:fail / pay:block） | 迭代 2 范围 | 支付“表结构” | 记录于此 |
+| 65 | 人机验证令牌 | preparePaymentMethod 在失败 5 次（session / 账号 / IP）时返回 captchaRequired，带 captchaToken 即放行、不校验；10 次暂停 24 小时（PAY_CAPTCHA_REQUIRED）；riskTicket = CHALLENGE 时 confirmPayment 返回 PAY_CAPTCHA_REQUIRED 不扣款 | 令牌校验在用户模块 RiskApi.verifyChallenge，支付不能调用用户（allowedDependencies 只有 config、channel-payment）；决定 #28 人机验证挑战留到上线加固 | 支付“防恶意占库存与盗卡测试” | 记录于此（上线加固时由交易在 checkPaymentRisk 前校验） |
+| 66 | webhook 验签失败的状态码 | 返回 400（CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID），不落收件箱 | API 与鉴权规范 §10“验签失败返回 400 并告警”、契约 PaymentWebhookApi 注释均为 400；切片任务说明写的是 401 | API 与鉴权规范 §10 | 按设计实现，**请用户确认** |
+| 67 | 渠道手续费流水 | 迭代 2 不写 FEE 流水：payment_intent.succeeded 不带手续费，取 balance_transaction 需要额外调用；ChannelPaymentEvent.fee 为空 | 退出标准只核对订单金额、税额与合同负债；手续费随迭代 3 对账（fetchSettlement / Balance Transactions）补齐 | 支付“手续费”“对账任务” | 记录于此 |
+| 68 | 收件箱与渠道状态 | payment_webhook_inbox（channel-payment）保存原始请求体的 AES-GCM 密文（可能含账单地址、邮箱），状态 PUBLISHED / IGNORED，重复投递返回 DUPLICATE；渠道把“requires_payment_method + last_payment_error”报为 ChannelStatus.FAILED；confirmPayment 同步返回 succeeded 时先 queryPayment 取扣款 ID 与实收再推进（结果与 webhook 共用条件更新，只生效一次） | 原文排障需要但不得明文落库；契约 ChannelStatus 注释“REQUIRES_PAYMENT_METHOD → CREATED / FAILED” | 系统交互 §2；支付“webhook 处理” | 记录于此 |
+| 69 | 账本凭证口径 | 凭证 bizType / bizNo：收款 PAY / 父单号，OrderPaid PAY / 子单号，退款 REFUND / 退款单号，手续费 FEE / 父单号；OrderPaid 中 COUPON 且 purpose = COMPENSATION 不冲减合同负债，另借 COMPENSATION_COUPON_LIABILITY；明细之和 ≠ payAmount 时抛 SETTLE_EVENT_AMOUNT_MISMATCH（事件留在发布登记中待人工处理）；PayFlowRecorded 的 DISPUTE / PAYOUT 本迭代不记账；OrderPaid 一律按自营口径（二期平台商家另写规则）。管理后台只读接口 /api/admin/v1/settlement/ledger（journals、balances、daily-summary，权限点 settlement:read）与“资金与结算 / 账本查询”页 | 资金与结算 §5 表格；按父单号与子单号都能查到两侧凭证，便于退出演示逐笔核对 | 资金与结算 §5、§7 | 记录于此 |
+
 ## 三、本迭代按计划留到后续迭代的内容
 
 | 内容 | 计划迭代 | 原因 |
@@ -86,6 +103,7 @@
 | 交易：付款后取消、改地址（previewAddressChange / changeAddress、OrderAddressChanged、OrderAdjustmentRefunded）、rebuy、收据、SellerOrderApi 备注与导出、OpsOrderApi 强制关单与代为完成、TradeInternalApi、OrderCancelRequested / OrderCompleted 等事件 | 迭代 3 | 一期实施计划迭代 3（取消、改地址、售后）；切片 0 只放迭代 2 用到的方法 |
 | 营销：checkGiftReturn、onRefund、PromotionQueryApi、BuyerCouponApi、PromotionAdminApi、PromotionChanged 等事件 | 迭代 3 | 同上 |
 | 支付：offSessionCharge、FundTransferApi、SavedMethodApi、PaymentAdminApi、拒付事件（DisputeOpened / DisputeClosed / EarlyFraudWarningReceived） | 迭代 3 / 二期 | 拒付与对账后台随迭代 3；代扣、转账为二期 |
+| 支付（切片 3 实现后的余项）：退款人工重试与线下退款（永久失败目前只发 RefundFailed(permanent)）、FEE 流水与日对账、拒付 / 早期欺诈预警 / 卡信息更新事件的处理（本迭代 channel_event 记 IGNORED）、AmountCheckJob、PayPal 渠道、ChannelRouter 与 provider_route | 迭代 3 / 一期后续 | 见变更 #64、#67 |
 | 渠道支付：queryDispute、fetchSettlement、chargeOffSession、Connect | 迭代 3 / 二期 | 同上 |
 | 税务 adjust（改地址重算） | 迭代 3 | 随改地址 |
 | 履约：fulfill / updateReceiver / 售后协作 / 发货中心；ServiceAppointmentApi（holdSlot / releaseSlot） | 迭代 3；服务类商品随迭代 6 | 迭代 1 #13 服务类商品推后 |

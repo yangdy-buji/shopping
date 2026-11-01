@@ -12,12 +12,19 @@
 
 ## 对外 api
 迭代 2 切片 0 契约（实现随切片 3：Stripe 卡、Apple Pay、Google Pay，开发期 stripe-mock）。设计：08-支付“渠道扩展：Provider SPI”“领域模型与 Provider SPI”“Stripe 对接映射”；专题 01-系统交互 §2；`docs/design-changes/iteration-2.md` #18、#19。
-- `ChannelPaymentApi`（只被 payment 调用）：`createPayment`（幂等键 txnNo，transfer_group = 父单号，显式 payment_method_types）、`inspectPaymentMethod`（取卡指纹等，不扣款）、`confirmPayment`（ConfirmationToken 服务端确认）、`queryPayment`、`cancelPayment`、`refund`（幂等键 attemptNo）、`queryRefund`、`listEvents`（补拉，只返回不发布）
+- `ChannelPaymentApi`（只被 payment 调用）：`createPayment`（幂等键 txnNo，transfer_group = 父单号，显式限定支付方式：allowed_payment_method_types = card，变更 #61）、`inspectPaymentMethod`（取卡指纹等，不扣款）、`confirmPayment`（ConfirmationToken 服务端确认）、`queryPayment`、`cancelPayment`、`refund`（幂等键 attemptNo）、`queryRefund`、`listEvents`（补拉，只返回不发布）
 - `PaymentWebhookApi.receive(provider, headers, body)`（只被 web-hook 调用）：验签 → 写 payment_webhook_inbox（去重）→ 同事务发布 `ChannelPaymentEvent` → 返回 `WebhookAck`
 - 枚举：`PaymentMethodType`、`ChannelStatus`、`FailReason`、`RefundChannelStatus`、`StandardEventType`、`SetupFutureUsage`、`CaptureMode`（payment.api 另有自己的同名枚举，payment 映射，调用方不接触渠道类型）
 - `ChannelPaymentError`（CHANNEL_PAYMENT_*）
 - 事件：`com.yuanyuan.events.channel.payment.ChannelPaymentEvent`（payment 唯一消费方；不带原始负载）
 - 后续：拒付查询、对账文件、代扣、Connect 转账
+
+## 实现（迭代 2 切片 3）
+- `domain.PaymentProvider`（SPI）；`infrastructure.StripePaymentProvider` 是唯一依赖 Stripe SDK 的类（stripe-java 34.0.0，ArchUnit 守护“Stripe SDK 只在 channel.payment.infrastructure”）：请求用 SDK，响应读原始 JSON（`StripeJson`，事件 api_version 与 SDK 不一致也能解析）
+- 配置 `shop.channel.stripe.*`：base-url（dev / 测试为 stripe-mock，生产 api.stripe.com）、api-key、webhook-secret、超时（连接 3 秒 / 读取 10 秒）、SDK 网络重试 1 次；密钥为空不影响启动（调用报 CHANNEL_PAYMENT_UNAVAILABLE，webhook 一律拒绝）
+- PaymentIntent：allowed_payment_method_types = [card]，钱包按 card.wallet.type 识别（变更 #61）；幂等键：创建 txnNo、确认 txnNo + 令牌哈希、退款 attemptNo
+- `application.PaymentWebhookService`（PaymentWebhookApi）：验签（容忍 300 秒）→ payment_webhook_inbox（原文 AES-GCM 密文，(provider, channel_event_id) 唯一）→ 同事务发布 ChannelPaymentEvent；返回 PUBLISHED / DUPLICATE / IGNORED
+- 测试：`StripeJsonTest`（映射）、`StripePaymentProviderTest`（自签样本验签、错误翻译）；stripe-mock 端到端在 app 的 `PaymentFlowIntegrationTest`
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）。监听其他模块的事件只依赖 shop-events，不算模块依赖。

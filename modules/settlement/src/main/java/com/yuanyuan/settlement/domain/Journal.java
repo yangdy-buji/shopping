@@ -1,0 +1,35 @@
+package com.yuanyuan.settlement.domain;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.settlement.api.SettlementError;
+import java.time.Instant;
+import java.util.List;
+
+/** 记账凭证：构造时去掉 0 金额分录并校验借贷平衡（不平即程序缺陷，拒绝写入，SETTLE_LEDGER_UNBALANCED）。 */
+public record Journal(String bizType, String bizNo, String sourceEventId, Instant occurredAt, List<Posting> postings) {
+
+    public static Journal of(
+            String bizType, String bizNo, String sourceEventId, Instant occurredAt, List<Posting> all) {
+        List<Posting> ps = all.stream().filter(p -> !p.amount().isZero()).toList();
+        if (ps.isEmpty()) {
+            throw new BizException(SettlementError.SETTLE_LEDGER_UNBALANCED, "empty journal " + sourceEventId);
+        }
+        Money zero = Money.zero(ps.getFirst().amount().currency());
+        Money d = zero;
+        Money c = zero;
+        for (Posting p : ps) {
+            if ("D".equals(p.direction())) {
+                d = d.plus(p.amount());
+            } else {
+                c = c.plus(p.amount());
+            }
+        }
+        if (d.compareTo(c) != 0) {
+            throw new BizException(
+                    SettlementError.SETTLE_LEDGER_UNBALANCED,
+                    "journal " + sourceEventId + " debit " + d.toPlainString() + " != credit " + c.toPlainString());
+        }
+        return new Journal(bizType, bizNo, sourceEventId, occurredAt, ps);
+    }
+}
