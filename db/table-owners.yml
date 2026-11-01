@@ -27,6 +27,10 @@ user:
   - admin_role
   - admin_account_role
   - operation_log
+  - open_api_key
+product:
+  - listing_submission
+  - listing_submission_offer
 merchant:
   - seller
   - shop

@@ -126,6 +126,123 @@
         }
       }
     },
+    "/api/admin/v1/system/open-api-keys": {
+      "get": {
+        "tags": [
+          "admin-open-api-key"
+        ],
+        "summary": "API Key 列表",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApiKeyItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-open-api-key"
+        ],
+        "summary": "签发 API Key（明文只返回这一次）",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedKeyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/system/open-api-keys/{keyId}/rotate": {
+      "post": {
+        "tags": [
+          "admin-open-api-key"
+        ],
+        "summary": "轮换：签发新 Key，旧 Key 在重叠期后过期（默认 24 小时，0 为立即吊销）",
+        "operationId": "rotate",
+        "parameters": [
+          {
+            "name": "keyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateKeyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedKeyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/system/open-api-keys/{keyId}/revoke": {
+      "post": {
+        "tags": [
+          "admin-open-api-key"
+        ],
+        "summary": "吊销（立即失效）",
+        "operationId": "revoke",
+        "parameters": [
+          {
+            "name": "keyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/admin/v1/system/accounts": {
       "get": {
         "tags": [
@@ -173,7 +290,7 @@
           "admin-system"
         ],
         "summary": "创建员工账号；返回一次性初始密码",
-        "operationId": "create",
+        "operationId": "create_1",
         "requestBody": {
           "content": {
             "application/json": {
@@ -273,6 +390,109 @@
         "responses": {
           "204": {
             "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/listing/validate": {
+      "post": {
+        "tags": [
+          "admin-listing"
+        ],
+        "summary": "校验 Listing Markdown（与开放接口同一校验器，dryRun；供商品表单复用）",
+        "operationId": "validate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/listing/submissions/{submissionNo}/reject": {
+      "post": {
+        "tags": [
+          "admin-listing"
+        ],
+        "summary": "驳回（须按字段或章节标注 Issue）",
+        "operationId": "reject",
+        "parameters": [
+          {
+            "name": "submissionNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/listing/submissions/{submissionNo}/approve": {
+      "post": {
+        "tags": [
+          "admin-listing"
+        ],
+        "summary": "通过（仅全部命中产品库、没有产品提交的发品）",
+        "operationId": "approve",
+        "parameters": [
+          {
+            "name": "submissionNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionItem"
+                }
+              }
+            }
           }
         }
       }
@@ -488,6 +708,154 @@
           }
         }
       }
+    },
+    "/api/admin/v1/listing/submissions": {
+      "get": {
+        "tags": [
+          "admin-listing"
+        ],
+        "summary": "发品提交记录列表",
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "name": "submissionNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "externalRef",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SUBMITTED",
+                "VALIDATION_FAILED",
+                "IN_REVIEW",
+                "REJECTED",
+                "APPROVED",
+                "PUBLISHED",
+                "WITHDRAWN",
+                "SUPERSEDED"
+              ]
+            }
+          },
+          {
+            "name": "clientType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "API",
+                "MCP",
+                "AGENT_INTERNAL",
+                "WORKBENCH"
+              ]
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSubmissionItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/listing/submissions/{submissionNo}": {
+      "get": {
+        "tags": [
+          "admin-listing"
+        ],
+        "summary": "提交详情（含 Markdown 原文）",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "submissionNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionDetailView"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -544,6 +912,52 @@
           }
         }
       },
+      "CreateKeyRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "CreatedKeyResponse": {
+        "type": "object",
+        "properties": {
+          "keyId": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "plaintextKey": {
+            "type": "string"
+          }
+        }
+      },
+      "RotateKeyRequest": {
+        "type": "object",
+        "properties": {
+          "overlapHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "CreateAccountRequest": {
         "type": "object",
         "properties": {
@@ -576,6 +990,186 @@
           },
           "initialPassword": {
             "type": "string"
+          }
+        }
+      },
+      "ValidateRequest": {
+        "type": "object",
+        "properties": {
+          "markdown": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "markdown"
+        ]
+      },
+      "Issue": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "ERROR",
+              "WARNING"
+            ]
+          },
+          "location": {
+            "$ref": "#/components/schemas/IssueLocation"
+          },
+          "message": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "suggestion": {
+            "type": "string"
+          }
+        }
+      },
+      "IssueLocation": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "FRONTMATTER",
+              "SECTION"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ValidationView": {
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "boolean"
+          },
+          "specVersion": {
+            "type": "string"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            }
+          }
+        }
+      },
+      "RejectRequest": {
+        "type": "object",
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            }
+          }
+        }
+      },
+      "OfferItem": {
+        "type": "object",
+        "properties": {
+          "sellerSku": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "matchResult": {
+            "type": "string"
+          },
+          "offerStatus": {
+            "type": "string"
+          }
+        }
+      },
+      "SubmissionItem": {
+        "type": "object",
+        "properties": {
+          "submissionNo": {
+            "type": "string"
+          },
+          "externalRef": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUBMITTED",
+              "VALIDATION_FAILED",
+              "IN_REVIEW",
+              "REJECTED",
+              "APPROVED",
+              "PUBLISHED",
+              "WITHDRAWN",
+              "SUPERSEDED"
+            ]
+          },
+          "clientType": {
+            "type": "string",
+            "enum": [
+              "API",
+              "MCP",
+              "AGENT_INTERNAL",
+              "WORKBENCH"
+            ]
+          },
+          "publishIntent": {
+            "type": "boolean"
+          },
+          "errorCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warningCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            }
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferItem"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -691,6 +1285,45 @@
           }
         }
       },
+      "ApiKeyItem": {
+        "type": "object",
+        "properties": {
+          "keyId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          }
+        }
+      },
       "AuditItem": {
         "type": "object",
         "properties": {
@@ -795,6 +1428,62 @@
           "size": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "PageResultSubmissionItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SubmissionDetailView": {
+        "type": "object",
+        "properties": {
+          "submission": {
+            "$ref": "#/components/schemas/SubmissionItem"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "specVersion": {
+            "type": "string"
+          },
+          "categorySpecEtag": {
+            "type": "string"
+          },
+          "contentSha256": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "productSubmissionId": {
+            "type": "string"
+          },
+          "reviewDeadlineAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

@@ -13,6 +13,8 @@
 ## 对外 api
 - `/api/admin/v1/auth`：`login`（密码 + TOTP；未绑定时返回 MFA_ENROLL_REQUIRED）、`mfa/enroll`、`password`、`logout`；`/api/admin/v1/session`
 - `/api/admin/v1/system`：员工账号、角色、权限点、审计日志
+- `/api/admin/v1/listing`：发品提交记录列表 / 详情（listing:submission 或 product:review）、驳回 / 通过（product:review）、`POST validate`（与开放接口同一校验器，供商品表单复用；listing:submission 或 product:offer）
+- `/api/admin/v1/system/open-api-keys`：发品协议 API Key 列表、签发、吊销、轮换（open:manage）
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 依赖的模块

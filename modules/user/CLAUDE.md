@@ -15,6 +15,8 @@
 - `BuyerApi`：买家资料、地址簿（最多 20 个，条件更新）、`addressForOrder`（交易写快照）、`verifyAddress`（经 channel-logistics，渠道不可用时降级为提示核对）
 - `AdminAccountApi`：员工账号、角色、权限点目录（`Permissions`，随代码发布、启动时同步）；停用与改角色立即清除其会话
 - `AuditApi`：敏感操作审计（operation_log，只追加，按 requestId 幂等）
+- `OpenApiKeyApi`（open-auth 一期：商家 API Key）：`create` / `revoke` / `rotate`（新旧并存 overlap）/ `list` / `authenticate`（web-open 调用）。Key 格式 `yy_live_<8 位>_<43 位>`，库里只存前缀与 HMAC-SHA256（`shop.security.hmac-key`），明文只在创建与轮换时返回一次；过期读时判定并置 EXPIRED，last_used_at 每分钟最多写一次；创建 / 吊销 / 轮换记审计（open:key:*）。放在 `user.api` 而非设计的 `user.api.open`（Modulith 命名接口不覆盖子包）
+- 权限点新增 `open:manage`（发品协议 API Key，敏感）
 - 事件（shop-events `events.user`）：`UserRegistered`
 
 关键规则：验证码明文只出现在邮件中，库中存 HMAC；验证码校验不在外层事务内（失败计次必须落库）；登录态是服务端会话（会话在接口模块建立，本模块只记录 auth_session 并按 Spring Session 主体索引删除会话）。

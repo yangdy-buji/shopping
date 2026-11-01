@@ -11,7 +11,12 @@
 - `com.yuanyuan.web.open.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+- `/open/listing/v1`（`ListingOpenController`）：`GET spec?categoryId=`（公开，ETag + If-None-Match → 304，Cache-Control 10 分钟）、`GET categories?query=`（公开）、`POST validate`（listing:write）、`POST submissions`（listing:write，请求体 text/markdown 或 {"markdown"}，可带 Idempotency-Key）、`GET submissions/{no}`、`GET submissions`（listing:read 或 write）、`POST submissions/{no}/withdraw`
+- 技能包与发现（`SkillPackController`，公开）：`/skills/listing/{v1|latest|1.0.0}/…`（含 listing-skill.zip 与 .sha256）、`/.well-known/agent-skills.json`、`/llms.txt`；公网根地址 `shop.open.public-base-url`，未配置取请求根地址
+- 鉴权（`auth` 包）：`ApiKeyInterceptor` 拦 /open/**，默认拒绝；每个接口用 `@OpenAccess(public_ = true)` 或 `@OpenAccess(scopes = …)` 声明；`Authorization: Bearer <key>` 经 `OpenApiKeyApi.authenticate`；调用日志只记 Key 前缀
+- 限流（`OpenRateLimiter`，Redis 固定窗口，sys_config 可调）：每 Key 每分钟 120、validate 每商家每分钟 60、submit 每商家每日 500 / 同一 externalRef 每日 20（业务日 LA），超限 429 + Retry-After
+- 错误码 `OpenError`（OPEN_UNAUTHENTICATED 401、OPEN_SCOPE_MISSING 403、OPEN_RATE_LIMITED 429）；OpenAPI 分组 open 提交在 `frontend/api-client/openapi/open.json` 并做破坏性变更比对
+- 未做：MCP（迭代 5）、uploadImage 预签名上传（对象存储接入后）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。

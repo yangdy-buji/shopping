@@ -8,6 +8,8 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 
 const base = process.env.OPENAPI_URL ?? "http://localhost:8080/v3/api-docs";
 const groups = ["buyer", "admin"];
+// open（开放接口）是对外契约：只提交 JSON 供契约比对，前端不生成类型
+const contractOnly = ["open"];
 mkdirSync("openapi", { recursive: true });
 const fromFiles = process.argv.includes("--from-files");
 for (const group of groups) {
@@ -26,4 +28,11 @@ for (const group of groups) {
   execFileSync("npx", ["openapi-typescript", `openapi/${group}.json`, "-o", `src/generated/${group}.ts`], {
     stdio: "inherit",
   });
+}
+for (const group of contractOnly) {
+  const spec = fromFiles
+    ? JSON.parse(readFileSync(`openapi/${group}.json`, "utf8"))
+    : await (await fetch(`${base}/${group}`)).json();
+  delete spec.servers;
+  writeFileSync(`openapi/${group}.json`, JSON.stringify(spec, null, 2) + "\n");
 }
