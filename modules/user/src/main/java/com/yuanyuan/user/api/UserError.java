@@ -24,7 +24,14 @@ public enum UserError implements ErrorCode {
     USER_API_KEY_NOT_FOUND(ErrorCategory.NOT_FOUND, "API key not found."),
     USER_API_KEY_INVALID(
             ErrorCategory.INVALID_ARGUMENT, "Choose a name, at least one known scope and a future expiry date."),
-    USER_API_KEY_NOT_ACTIVE(ErrorCategory.CONFLICT, "Only active API keys can be rotated.");
+    USER_API_KEY_NOT_ACTIVE(ErrorCategory.CONFLICT, "Only active API keys can be rotated."),
+    /** 风控 CHALLENGE 且人机验证未启用（迭代 2）时由调用方抛出：等同限流，稍后再试（设计变更 #72）。 */
+    RISK_CHALLENGE_REQUIRED(ErrorCategory.RATE_LIMITED, "Too many attempts. Please try again later."),
+    /** 风控 BLOCK：通用文案，不透露命中的名单或规则。 */
+    RISK_BLOCKED(ErrorCategory.FORBIDDEN, "We can't complete this request. Please contact support."),
+    RISK_BLOCK_NOT_FOUND(ErrorCategory.NOT_FOUND, "Blocklist entry not found."),
+    RISK_BLOCK_INVALID(ErrorCategory.INVALID_ARGUMENT, "Enter a valid value and a reason for this blocklist type."),
+    RISK_CONFIG_INVALID(ErrorCategory.INVALID_ARGUMENT, "Unknown setting or invalid value.");
 
     private final ErrorCategory category;
     private final String message;
