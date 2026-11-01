@@ -11,8 +11,8 @@ import java.util.Set;
 
 /**
  * 管理后台：仓库与选仓规则（由 web-admin 调用，传入 sellerId；库存与仓储“服务接口”WarehouseAdminApi）。
- * 迭代 1 只实现 listWarehouses；仓库维护、服务区域、服务能力、选仓规则链、模拟与选仓日志为迭代 2 切片 1 契约，
- * 默认实现抛 UnsupportedOperationException，由切片 1 在 WarehouseAdminService 中覆盖。
+ * 仓库维护、服务区域、服务能力、选仓规则链、模拟与选仓日志为迭代 2 切片 0 契约（default 方法抛 UnsupportedOperationException），
+ * 已由切片 1 在 WarehouseAdminService 中全部覆盖（ContractCoverageTest 守护）。
  * 与设计的差异：设计用 JsonNode 表达规则参数与日志明细，api 不引入 Jackson，改为 {@code Map<String, Object>}（变更 #16）。
  */
 public interface WarehouseAdminApi {

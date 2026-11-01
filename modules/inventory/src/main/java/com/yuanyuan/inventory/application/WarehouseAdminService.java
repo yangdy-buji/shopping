@@ -2,10 +2,12 @@ package com.yuanyuan.inventory.application;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.inventory.api.InventoryError;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
@@ -13,6 +15,8 @@ import com.yuanyuan.inventory.domain.RuleChainSourcing;
 import com.yuanyuan.inventory.domain.ServiceAreas;
 import com.yuanyuan.inventory.domain.SourcingRuleCode;
 import com.yuanyuan.inventory.infrastructure.SourcingMapper;
+import com.yuanyuan.inventory.infrastructure.StockMapper;
+import com.yuanyuan.inventory.infrastructure.StockRow;
 import com.yuanyuan.inventory.infrastructure.WarehouseMapper;
 import com.yuanyuan.inventory.infrastructure.WarehouseRow;
 import java.math.BigDecimal;
@@ -33,6 +37,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
@@ -63,6 +68,8 @@ class WarehouseAdminService implements WarehouseAdminApi {
     private final SourcingMapper sourcing;
     private final SourcingEngine engine;
     private final StockOrderService orders;
+    private final StockMapper stocks;
+    private final ApplicationEventPublisher events;
     private final IdGenerator ids;
     private final Clock clock;
 
@@ -71,8 +78,12 @@ class WarehouseAdminService implements WarehouseAdminApi {
             SourcingMapper sourcing,
             SourcingEngine engine,
             StockOrderService orders,
+            StockMapper stocks,
+            ApplicationEventPublisher events,
             IdGenerator ids,
             Clock clock) {
+        this.stocks = stocks;
+        this.events = events;
         this.warehouses = warehouses;
         this.sourcing = sourcing;
         this.engine = engine;
@@ -191,6 +202,23 @@ class WarehouseAdminService implements WarehouseAdminApi {
         }
         if (warehouses.changeStatus(w.id, w.version, status, now()) == 0) {
             throw new BizException(InventoryError.INV_CONCURRENT_UPDATE);
+        }
+        boolean wasActive = "ACTIVE".equals(w.status);
+        boolean nowActive = "ACTIVE".equals(status);
+        if (wasActive != nowActive) {
+            // offer 级有货只算启用仓（与 batchGetStock 同口径）：该仓有货的行若是 offer 唯一有货的启用仓，切换有货状态
+            for (StockRow r : stocks.inStockRowsOf(warehouseId)) {
+                if (stocks.countOtherInStock(r.offerId, r.id) == 0) {
+                    events.publishEvent(new StockChanged(
+                            DomainEvent.newEventId(),
+                            String.valueOf(r.offerId),
+                            clock.instant(),
+                            r.offerId,
+                            r.productId,
+                            r.sellerId,
+                            nowActive));
+                }
+            }
         }
     }
 

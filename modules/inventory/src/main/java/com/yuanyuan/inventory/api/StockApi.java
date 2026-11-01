@@ -11,8 +11,8 @@ import java.util.Set;
  * 库存写接口（库存与仓储“服务接口”StockApi）：交易、售后、履约在同一应用内同步调用，与调用方同一本地事务（REQUIRED）。
  * 所有接口以业务单号幂等：重复调用直接返回上次结果。只读汇总 batchGetStock 在 {@link StockQueryApi}。
  *
- * <p>迭代 1 单仓：选仓只走“只有一个候选仓”（商家 PLATFORM 默认仓）；迭代 2 切片 1 启用选仓规则链、拆仓（同一卖家最多 3 个发货仓）
- * 与运营改派 reallocate（契约已加，默认实现抛 UnsupportedOperationException）。
+ * <p>迭代 2 切片 1：选仓走规则链（资格过滤 → 比较规则 → 平台仓优先 → 编码），无仓整单则拆仓（同一卖家最多 maxPackages 个发货仓），
+ * 只有一个候选仓时即迭代 1 的单仓行为；运营改派 reallocate 已实现（default 方法由 StockOrderService 覆盖）。
  */
 public interface StockApi {
 
@@ -47,7 +47,7 @@ public interface StockApi {
      */
     void restore(RestoreCommand cmd);
 
-    /** 售后补发：在默认仓扣减（available − n、committed + n，RESHIP_DEDUCT），返回分配供履约建补发发货单。幂等键 aftersaleNo。 */
+    /** 售后补发：按选仓规则链选仓并扣减（available − n、committed + n，RESHIP_DEDUCT），返回分配供履约建补发发货单。幂等键 aftersaleNo。 */
     List<AllocationView> deductForReship(ReshipDeductCommand cmd);
 
     /**

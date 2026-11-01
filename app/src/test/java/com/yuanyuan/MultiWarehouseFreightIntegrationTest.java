@@ -9,6 +9,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.events.inventory.AllocationReallocated;
+import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.events.product.OfferChanged;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
@@ -26,7 +27,9 @@ import com.yuanyuan.inventory.api.StockApi.PreviewSourcingQuery;
 import com.yuanyuan.inventory.api.StockApi.PreviewSourcingResult;
 import com.yuanyuan.inventory.api.StockApi.SourceAndLockCommand;
 import com.yuanyuan.inventory.api.StockApi.SourceAndLockResult;
+import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.inventory.api.StockShortageException;
+import com.yuanyuan.inventory.infrastructure.SourcingMapper;
 import java.math.BigDecimal;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
@@ -115,9 +118,16 @@ class MultiWarehouseFreightIntegrationTest {
     static class Reallocations {
         final List<AllocationReallocated> received = new CopyOnWriteArrayList<>();
 
+        final List<StockChanged> stockChanged = new CopyOnWriteArrayList<>();
+
         @EventListener
         public void on(AllocationReallocated e) {
             received.add(e);
+        }
+
+        @EventListener
+        public void on(StockChanged e) {
+            stockChanged.add(e);
         }
     }
 
@@ -144,6 +154,12 @@ class MultiWarehouseFreightIntegrationTest {
 
     @Autowired
     Reallocations reallocations;
+
+    @Autowired
+    StockQueryApi queryApi;
+
+    @Autowired
+    SourcingMapper sourcingMapper;
 
     final JsonMapper json = JsonMapper.builder().build();
     final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
@@ -655,6 +671,73 @@ class MultiWarehouseFreightIntegrationTest {
         assertThatThrownBy(() ->
                         fulfillmentApi.estimateDelivery(new EstimateDeliveryQuery(List.of(), NY_ZIP, null, order)))
                 .isInstanceOf(BizException.class);
+    }
+
+    // ---------------------------------------------------------------- 仓库维护、启停用与有货、日均销量
+
+    @Test
+    @Order(10)
+    void maintainWarehouseStatusFlipsOfferInStockAndVelocity() throws Exception {
+        JsonNode before = body(send("GET", "/api/admin/v1/inventory/warehouses/" + tx1, null, null));
+        int version = before.path("version").asInt();
+        String update = warehouseJson("TX1", "Dallas Hub", "TX", "Dallas", "75201", "America/Chicago", 20, version);
+        HttpResponse<String> updated = send("PUT", "/api/admin/v1/inventory/warehouses/" + tx1, update, null);
+        assertThat(updated.statusCode()).as(updated.body()).isEqualTo(200);
+        assertThat(send("PUT", "/api/admin/v1/inventory/warehouses/" + tx1, update, null)
+                        .statusCode())
+                .isEqualTo(409);
+        HttpResponse<String> caps = send(
+                "PUT",
+                "/api/admin/v1/inventory/warehouses/" + tx1 + "/service-capabilities",
+                "{\"capabilities\":[{\"serviceType\":\"DELIVERY_INSTALL\",\"providerId\":\"0\","
+                        + "\"zipPrefixes\":[\"750\",\"752\"],\"enabled\":true}]}",
+                null);
+        assertThat(caps.statusCode()).as(caps.body()).isEqualTo(200);
+        JsonNode after = body(send("GET", "/api/admin/v1/inventory/warehouses/" + tx1, null, null));
+        assertThat(after.path("name").asString()).isEqualTo("Dallas Hub");
+        assertThat(after.path("priority").asInt()).isEqualTo(20);
+        assertThat(after.path("serviceCapabilities").get(0).path("zipPrefixes")).hasSize(2);
+
+        // D 只在德州仓有货：停用德州仓 → offer 级无货（StockChanged false），重新启用 → 有货
+        long d = 9304L;
+        publish(offerChanged(d, d - 1000));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> count("SELECT COUNT(*) FROM stock WHERE offer_id = 9304") == 1);
+        inbound(tx1, Map.of(d, 3));
+        assertThat(queryApi.batchGetStock(List.of(d)).get(0).inStock()).isTrue();
+        reallocations.stockChanged.clear();
+        HttpResponse<String> suspended = send(
+                "POST", "/api/admin/v1/inventory/warehouses/" + tx1 + "/status", "{\"status\":\"SUSPENDED\"}", null);
+        assertThat(suspended.statusCode()).as(suspended.body()).isEqualTo(200);
+        assertThat(queryApi.batchGetStock(List.of(d)).get(0).inStock()).isFalse();
+        assertThat(reallocations.stockChanged)
+                .filteredOn(e -> e.offerId() == d)
+                .singleElement()
+                .satisfies(e -> assertThat(e.inStock()).isFalse());
+        // A 在新泽西仍有货：停用德州仓不切换 A
+        assertThat(reallocations.stockChanged).noneMatch(e -> e.offerId() == A);
+        send("POST", "/api/admin/v1/inventory/warehouses/" + tx1 + "/status", "{\"status\":\"ACTIVE\"}", null);
+        assertThat(reallocations.stockChanged)
+                .filteredOn(e -> e.offerId() == d)
+                .extracting(StockChanged::inStock)
+                .containsExactly(false, true);
+        assertThat(body(send("GET", "/api/admin/v1/inventory/warehouses/" + tx1, null, null))
+                        .path("status")
+                        .asString())
+                .isEqualTo("ACTIVE");
+
+        // 日均销量：近 30 天 DEDUCT 流水汇总（O-MW-1 在德州扣减了 A × 1）
+        tx.executeWithoutResult(s -> {
+            java.time.LocalDateTime now = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
+            sourcingMapper.refreshVelocity(now.minusDays(30), now);
+            sourcingMapper.zeroStaleVelocity(now);
+        });
+        BigDecimal velocity = jdbc.sql(
+                        "SELECT avg_daily_30d FROM stock_velocity WHERE offer_id = ? AND warehouse_id = ?")
+                .params(A, tx1)
+                .query(BigDecimal.class)
+                .single();
+        assertThat(velocity).isPositive();
     }
 
     // ---------------------------------------------------------------- 工具
