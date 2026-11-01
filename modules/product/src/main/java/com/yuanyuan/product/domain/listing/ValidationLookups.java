@@ -26,16 +26,28 @@ public interface ValidationLookups {
      * 图片检查结果。
      *
      * @param fetched 能否抓取并解码；false 时 reason 说明原因
-     * @param whiteBorderPermille 四周边缘像素中接近纯白的比例（千分比 0~1000；api / domain 禁用浮点）
+     * @param whiteBorderPermille 四周边缘（各边 3%）像素中接近纯白的比例（千分比 0~1000；api / domain 禁用浮点）
+     * @param whiteCorners 四个角（各 3% × 3%）中接近纯白的个数 0~4：≥ 3 视为背景是白的，边缘不白是因为主体贴边
      */
-    record ImageCheck(boolean fetched, String reason, int width, int height, int whiteBorderPermille) {
+    record ImageCheck(
+            boolean fetched, String reason, int width, int height, int whiteBorderPermille, int whiteCorners) {
 
         public static ImageCheck failed(String reason) {
-            return new ImageCheck(false, reason, 0, 0, 0);
+            return new ImageCheck(false, reason, 0, 0, 0, 0);
         }
 
+        /** 只知道边缘白色比例时：比例达标视为四角都白。 */
         public static ImageCheck ok(int width, int height, double whiteBorderRatio) {
-            return new ImageCheck(true, null, width, height, (int) Math.round(whiteBorderRatio * 1000));
+            return ok(width, height, whiteBorderRatio, whiteBorderRatio >= 0.9 ? 4 : 0);
+        }
+
+        public static ImageCheck ok(int width, int height, double whiteBorderRatio, int whiteCorners) {
+            return new ImageCheck(true, null, width, height, (int) Math.round(whiteBorderRatio * 1000), whiteCorners);
+        }
+
+        /** 背景是否为白（四角至少三个是白的）。 */
+        public boolean whiteBackground() {
+            return whiteCorners >= 3;
         }
     }
 }

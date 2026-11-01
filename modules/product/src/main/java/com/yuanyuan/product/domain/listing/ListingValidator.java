@@ -546,59 +546,38 @@ public final class ListingValidator {
             return true;
         }
 
-        /** Specifications 中名称等于属性编码或属性名的行：头部没写则并入属性，写了且不同则 WARNING（以头部为准）。 */
+        /**
+         * Specifications 中能对应属性的行（规则见 {@link SpecificationMatching}）：头部没写则并入属性，写了且不一致则 WARNING
+         * SPECIFICATION_CONFLICT（以头部为准）。
+         */
         void mergeSpecifications(Map<String, AttrValue> attrs, List<SpecRow> specs) {
-            Map<String, Attribute> byName = new HashMap<>();
-            for (Attribute a : category.nonVariantAttributes()) {
-                byName.put(a.code().toLowerCase(), a);
-                byName.put(a.name().toLowerCase(), a);
-            }
+            List<Attribute> candidates = category.nonVariantAttributes();
             for (SpecRow row : new ArrayList<>(specs)) {
-                Attribute a = byName.get(row.name().toLowerCase());
-                if (a == null) {
+                Optional<Attribute> matched = SpecificationMatching.match(row.name(), candidates);
+                if (matched.isEmpty()) {
                     continue;
                 }
+                Attribute a = matched.get();
                 AttrValue header = attrs.get(a.code());
                 if (header != null) {
-                    String headerText = header.number() != null && header.unit() == null
-                            ? header.number().stripTrailingZeros().toPlainString()
-                            : String.join(", ", header.values());
-                    if (!headerText.equalsIgnoreCase(row.value())) {
+                    if (!SpecificationMatching.agrees(a, header, row.value())) {
+                        String headerText = SpecificationMatching.display(header, a);
                         issues.section(
                                 IssueCode.SPECIFICATION_CONFLICT,
                                 "Specifications",
                                 row.line(),
-                                "Row \"" + row.name() + "\" (" + row.value() + ") conflicts with attributes." + a.code()
-                                        + " (" + headerText + "); the front matter wins.",
+                                "Row \"" + row.name() + "\" (" + row.value() + ") matches attributes." + a.code()
+                                        + " but disagrees with it (" + headerText + "); the front matter wins.",
                                 headerText);
                     }
                     specs.remove(row);
                     continue;
                 }
-                AttrValue candidate = "MULTI".equals(a.inputType())
-                        ? new AttrValue(List.of(row.value().split("\\s*,\\s*")), null, null)
-                        : AttrValue.text(row.value());
-                if ("NUMBER".equals(a.inputType())) {
-                    try {
-                        candidate = new AttrValue(
-                                List.of(row.value()), new BigDecimal(row.value().trim()), null);
-                    } catch (NumberFormatException e) {
-                        continue;
-                    }
-                }
-                if (fits(a, candidate)) {
-                    attrs.put(a.code(), candidate);
+                SpecificationMatching.toValue(a, row.value()).ifPresent(v -> {
+                    attrs.put(a.code(), v);
                     specs.remove(row);
-                }
+                });
             }
-        }
-
-        boolean fits(Attribute a, AttrValue v) {
-            if (!a.isEnum() || a.allowedValues().isEmpty()) {
-                return "MULTI".equals(a.inputType()) || v.values().size() == 1;
-            }
-            return v.values().stream().allMatch(a.allowedValues()::contains)
-                    && ("MULTI".equals(a.inputType()) || v.values().size() == 1);
         }
 
         void netContent(boolean categoryUsable) {
@@ -713,16 +692,36 @@ public final class ListingValidator {
                             "longer side >= " + MIN_IMAGE_SIDE + " pixels");
                 }
                 if ("MAIN".equals(img.role()) && check.whiteBorderPermille() < MIN_WHITE_PERMILLE) {
-                    issues.field(
-                            IssueCode.IMAGE_MAIN_BACKGROUND,
-                            p + (img.url() != null ? ".url" : ".uploadId"),
-                            "The MAIN image background is not pure white.",
-                            "pure white background (RGB 255,255,255)");
+                    mainBackground(check, p + (img.url() != null ? ".url" : ".uploadId"));
                 }
             }
             if (!hasMain) {
                 issues.field(
                         IssueCode.FIELD_REQUIRED, "images", "At least one image must have role MAIN.", "role: MAIN");
+            }
+        }
+
+        /**
+         * 主图白底：四角不白 = 背景不是纯白（ERROR）；四角是白的但边缘白色比例不足 = 主体贴边或边距不足（WARNING：设计只要求白底，
+         * 贴边的白底产品图不拦，但提示留白边）。
+         */
+        void mainBackground(ValidationLookups.ImageCheck check, String path) {
+            int whitePercent = check.whiteBorderPermille() / 10;
+            if (!check.whiteBackground()) {
+                issues.field(
+                        IssueCode.IMAGE_MAIN_BACKGROUND,
+                        path,
+                        "The MAIN image background is not pure white: the corners are not white and only "
+                                + whitePercent + "% of the outer border is white.",
+                        "a pure white background (RGB 255,255,255) around the product");
+            } else {
+                issues.field(
+                        IssueCode.IMAGE_MAIN_BACKGROUND,
+                        IssueSeverity.WARNING,
+                        path,
+                        "The MAIN image background is white, but the product touches or nearly touches the edge of the"
+                                + " frame (only " + whitePercent + "% of the outer 3% border is white).",
+                        "a white margin of at least 3% of the width and height on every side");
             }
         }
 
@@ -912,7 +911,7 @@ public final class ListingValidator {
                     tooLong("offer.titleSuffix", 128);
                 }
                 ContentRules.priceOrPromo(o.titleSuffix())
-                        .ifPresent(h -> issues.field(
+                        .forEach(h -> issues.field(
                                 h.code(),
                                 "offer.titleSuffix",
                                 "titleSuffix contains \"" + h.matched() + "\".",
@@ -947,24 +946,13 @@ public final class ListingValidator {
                 if (title.isBlank()) {
                     issues.section(
                             IssueCode.FIELD_REQUIRED, "Title", null, "Title is empty.", "one line of plain text");
-                } else {
-                    if (title.length() > TITLE_MAX) {
-                        issues.section(
-                                IssueCode.FIELD_TYPE,
-                                "Title",
-                                null,
-                                "Title is " + title.length() + " characters.",
-                                "<= " + TITLE_MAX + " characters");
-                    }
-                    content("Title", sectionLine("Title", 1), title, true);
-                    ContentRules.allCaps(title)
-                            .ifPresent(h -> issues.section(
-                                    h.code(),
-                                    IssueSeverity.WARNING,
-                                    "Title",
-                                    sectionLine("Title", 1),
-                                    "Avoid all-caps words such as \"" + h.matched() + "\".",
-                                    "Title Case"));
+                } else if (title.length() > TITLE_MAX) {
+                    issues.section(
+                            IssueCode.FIELD_TYPE,
+                            "Title",
+                            null,
+                            "Title is " + title.length() + " characters.",
+                            "<= " + TITLE_MAX + " characters");
                 }
             }
             if (doc.keyFeatures().isEmpty() && sectionPresent("Key Features")) {
@@ -980,27 +968,18 @@ public final class ListingValidator {
                         "Key Features has " + doc.keyFeatures().size() + " bullet points.",
                         MIN_FEATURES + "-" + MAX_FEATURES + " bullet points");
             }
-            for (String f : doc.keyFeatures()) {
-                content("Key Features", findLine("Key Features", f), f, true);
+            if (doc.description() != null && doc.description().isBlank()) {
+                issues.section(
+                        IssueCode.FIELD_REQUIRED, "Description", null, "Description is empty.", "paragraphs or lists");
             }
-            if (doc.description() != null) {
-                if (doc.description().isBlank()) {
-                    issues.section(
-                            IssueCode.FIELD_REQUIRED,
-                            "Description",
-                            null,
-                            "Description is empty.",
-                            "paragraphs or lists");
-                } else {
-                    contentByLine("Description", doc.description());
-                }
-            }
+            // 正文逐行检查（每处命中一条 Issue，行号为原文行号）；标题与卖点另查全大写单词（WARNING）
+            sectionLines("Title", true);
+            sectionLines("Key Features", true);
+            sectionLines("Description", false);
             for (SpecRow row : doc.specifications()) {
-                content("Specifications", row.line(), row.name() + " " + row.value(), true);
+                content("Specifications", row.line(), row.name() + " " + row.value());
             }
-            for (String item : doc.inTheBox()) {
-                content("In the Box", findLine("In the Box", item), item, true);
-            }
+            sectionLines("In the Box", false);
             if (sectionPresent("Sources") && doc.sources().isEmpty()) {
                 issues.section(
                         IssueCode.FIELD_REQUIRED,
@@ -1011,47 +990,58 @@ public final class ListingValidator {
             }
         }
 
-        /** 逐行检查（按内容在原文中找回行号）。 */
-        void contentByLine(String section, String text) {
-            for (String l : text.split("\n", -1)) {
-                if (!l.isBlank()) {
-                    content(section, findLine(section, l.trim()), l, true);
+        /** 章节标题之后、下一个二级标题之前的每个非空行。 */
+        void sectionLines(String section, boolean checkCaps) {
+            Integer heading = parsedSectionLine(section);
+            if (heading == null) {
+                return;
+            }
+            for (int i = heading; i < rawLines.size(); i++) {
+                String l = rawLines.get(i);
+                if (l.matches("##(\\s.*)?")) {
+                    break;
+                }
+                if (l.isBlank()) {
+                    continue;
+                }
+                content(section, i + 1, l);
+                if (checkCaps) {
+                    for (ContentRules.Hit h : ContentRules.allCaps(l, doc.brand())) {
+                        issues.section(
+                                h.code(),
+                                IssueSeverity.WARNING,
+                                section,
+                                i + 1,
+                                "Avoid all-caps words such as \"" + h.matched() + "\".",
+                                "Title Case or sentence case; acronyms such as USB or HDMI are fine");
+                    }
                 }
             }
         }
 
-        void content(String section, Integer line, String text, boolean checkLinks) {
-            Optional<ContentRules.Hit> hit = ContentRules.html(text);
-            if (hit.isEmpty() && checkLinks) {
-                hit = ContentRules.link(text);
+        void content(String section, Integer line, String text) {
+            List<ContentRules.Hit> markup = ContentRules.html(text);
+            if (markup.isEmpty()) {
+                markup = ContentRules.link(text);
             }
-            hit.ifPresent(h -> issues.section(
-                    h.code(),
+            report(section, line, markup, "plain Markdown without HTML or links");
+            report(section, line, ContentRules.priceOrPromo(text), "no price, money amount, discount or promotion");
+            report(
                     section,
                     line,
-                    "Contains \"" + abbreviate(h.matched()) + "\".",
-                    "plain Markdown without HTML or links"));
-            ContentRules.priceOrPromo(text)
-                    .ifPresent(h -> issues.section(
-                            h.code(),
-                            section,
-                            line,
-                            "Contains \"" + abbreviate(h.matched()) + "\".",
-                            "no price, discount or promotion"));
-            ContentRules.healthClaim(text)
-                    .ifPresent(h -> issues.section(
-                            h.code(),
-                            section,
-                            line,
-                            "Contains \"" + abbreviate(h.matched()) + "\".",
-                            "no disease or medical claims, no unverified certifications"));
-            ContentRules.prohibited(text)
-                    .ifPresent(h -> issues.section(
-                            h.code(),
-                            section,
-                            line,
-                            "Contains \"" + abbreviate(h.matched()) + "\".",
-                            "factual wording without rankings or guarantees"));
+                    ContentRules.healthClaim(text),
+                    "no disease or medical claims, no unverified certifications");
+            report(
+                    section,
+                    line,
+                    ContentRules.prohibited(text),
+                    "factual wording without superlatives, rankings or guarantees");
+        }
+
+        void report(String section, Integer line, List<ContentRules.Hit> hits, String expected) {
+            for (ContentRules.Hit h : hits) {
+                issues.section(h.code(), section, line, "Contains \"" + abbreviate(h.matched()) + "\".", expected);
+            }
         }
 
         // -------------------------------------------------------------- 工具
@@ -1066,31 +1056,6 @@ public final class ListingValidator {
 
         final Map<String, Integer> sectionLines;
         final List<String> rawLines;
-
-        Integer sectionLine(String section, int offset) {
-            Integer h = parsedSectionLine(section);
-            return h == null ? null : findLineFrom(h, doc.title(), h + offset);
-        }
-
-        Integer findLine(String section, String text) {
-            Integer h = parsedSectionLine(section);
-            if (h == null) {
-                return null;
-            }
-            return findLineFrom(h, text, h);
-        }
-
-        Integer findLineFrom(int heading, String text, Integer fallback) {
-            if (text == null) {
-                return fallback;
-            }
-            for (int i = heading; i < rawLines.size(); i++) {
-                if (rawLines.get(i).contains(text)) {
-                    return i + 1;
-                }
-            }
-            return fallback;
-        }
 
         boolean missing(String path, Object value) {
             if (value == null || value instanceof String s && s.isBlank()) {

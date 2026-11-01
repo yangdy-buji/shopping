@@ -6,6 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.product.api.ListingSkillPackApi.SkillFile;
 import com.yuanyuan.product.domain.listing.ListingCatalog;
+import com.yuanyuan.product.domain.listing.ListingDocument;
+import com.yuanyuan.product.domain.listing.ListingMarkdownParser;
+import com.yuanyuan.product.domain.listing.ListingSpecGenerator;
+import com.yuanyuan.product.domain.listing.ListingValidator;
+import com.yuanyuan.product.domain.listing.ValidationLookups;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -80,7 +85,7 @@ class ListingSkillPackServiceTest {
                 .doesNotContain("<platform-domain>");
         assertThat(skill.contentType()).startsWith("text/markdown");
 
-        SkillFile zip = service.file("1.0.0", "listing-skill.zip", "https://open.example.com");
+        SkillFile zip = service.file("1.1.0", "listing-skill.zip", "https://open.example.com");
         List<String> names = new ArrayList<>();
         try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip.content()))) {
             for (ZipEntry e; (e = in.getNextEntry()) != null; ) {
@@ -93,9 +98,21 @@ class ListingSkillPackServiceTest {
                         "listing-skill/reference/fields.md",
                         "listing-skill/reference/issue-codes.md",
                         "listing-skill/reference/listing-md-v1.schema.json",
-                        "listing-skill/examples/keyboard.md",
+                        "listing-skill/examples/1203.md",
                         "listing-skill/scripts/check_listing.py",
+                        "listing-skill/templates/README.md",
                         "listing-skill/templates/1203.md");
+        // 不再分发与真实类目不符的静态示例；README 与实际内容一致（999 不存在，不列出）
+        assertThat(names).doesNotContain("listing-skill/examples/keyboard.md", "listing-skill/templates/999.md");
+        String readme = new String(
+                service.file("v1", "templates/README.md", "https://open.example.com")
+                        .content(),
+                StandardCharsets.UTF_8);
+        assertThat(readme)
+                .contains("| Electronics > Keyboards | `\"1203\"` | templates/1203.md | examples/1203.md |")
+                .contains("https://open.example.com/open/listing/v1/spec?categoryId=<id>")
+                .contains("frontmatterSchema")
+                .doesNotContain("999");
         assertThat(service.build("https://open.example.com").zipSha()).isEqualTo(zip.sha256());
         assertThat(new String(
                         service.file("latest", "listing-skill.zip.sha256", "https://open.example.com")
@@ -110,7 +127,69 @@ class ListingSkillPackServiceTest {
                 .isEqualTo("application/json");
         assertThat(service.file("v1", "scripts/check_listing.py", "https://x").contentType())
                 .startsWith("text/x-python");
-        assertThat(service.currentVersion()).isEqualTo("1.0.0");
+        assertThat(service.currentVersion()).isEqualTo("1.1.0");
+    }
+
+    @Test
+    void bundledExamplesPassTheValidatorForTheirCategory() {
+        ListingSpecGenerator specs = new ListingSpecGenerator();
+        String example =
+                new String(service.file("v1", "examples/1203.md", "https://x").content(), StandardCharsets.UTF_8);
+        assertThat(example).isEqualTo(specs.example(CAT, specs.etag(CAT)));
+        ValidationLookups lookups = new ValidationLookups() {
+            @Override
+            public Optional<ListingCatalog.Category> category(long categoryId) {
+                return catalog.findCategory(categoryId);
+            }
+
+            @Override
+            public String currentSpecEtag(ListingCatalog.Category category) {
+                return specs.etag(category);
+            }
+
+            @Override
+            public Optional<ListingCatalog.GtinMapping> productByGtin(String gtin14) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<ListingCatalog.SkuOwner> offerBySellerSku(String sellerSku) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> externalRefOfSku(String sellerSku) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean warrantyTermsUsable(long warrantyTermsId) {
+                return false;
+            }
+
+            @Override
+            public ImageCheck inspectImage(ListingDocument.Image image) {
+                return ImageCheck.ok(1600, 1600, 1.0);
+            }
+        };
+        ListingValidator.Validated v =
+                new ListingValidator().validate(new ListingMarkdownParser().parse(example), lookups);
+        assertThat(v.issues()).isEmpty();
+        // 模板不预填合规事实
+        String template =
+                new String(service.file("v1", "templates/1203.md", "https://x").content(), StandardCharsets.UTF_8);
+        assertThat(template)
+                .doesNotContain("type: NONE")
+                .doesNotContain("required: false")
+                .contains("# prop65:");
+    }
+
+    @Test
+    void emptyTemplateListStillHasReadme() {
+        ListingSkillPackService none = new ListingSkillPackService(catalog, "");
+        String readme =
+                new String(none.file("v1", "templates/README.md", "https://x").content(), StandardCharsets.UTF_8);
+        assertThat(readme).contains("no category templates").contains("https://x/open/listing/v1/spec");
     }
 
     @Test
@@ -125,6 +204,29 @@ class ListingSkillPackServiceTest {
         assertThat(ListingSkillPackService.issueCodesMd())
                 .contains("| GTIN_CHECKSUM_INVALID | validation | ERROR |")
                 .contains("| REVIEW_IP_RISK | review |");
-        assertThat(service.fieldsMd()).contains("`variants[].gtin`").contains("## Body sections");
+        assertThat(service.fieldsMd())
+                .contains("`variants[].gtin`")
+                .contains("## Body sections")
+                .contains("| `attributes` | object |")
+                .contains("| `variants[].variantAttrs` | object |")
+                .contains("| `categoryId` | id (string) |")
+                .contains("| `compliance.hazmat` | NONE or object |")
+                .contains("quoted strings")
+                .contains("Capacity");
+        // issue-codes.md 每行 6 列（说明中的竖线已转义）
+        for (String row : ListingSkillPackService.issueCodesMd().split("\n")) {
+            if (row.startsWith("|")) {
+                assertThat(row.replace("\\|", "")
+                                .chars()
+                                .filter(ch -> ch == '|')
+                                .count())
+                        .as(row)
+                        .isEqualTo(6);
+            }
+        }
+        assertThat(ListingSkillPackService.issueCodesMd())
+                .contains("touches the edge")
+                .contains("2 cents per hour")
+                .contains("Key Features outside 3-7");
     }
 }

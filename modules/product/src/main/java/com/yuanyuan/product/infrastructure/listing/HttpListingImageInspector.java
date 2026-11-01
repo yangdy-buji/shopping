@@ -96,13 +96,47 @@ class HttpListingImageInspector implements ListingImageInspector {
                 int step = Math.max(1, Math.max(w, h) / 1000);
                 param.setSourceSubsampling(step, step, 0, 0);
                 BufferedImage img = reader.read(0, param);
-                return ImageCheck.ok(w, h, whiteBorderRatio(img));
+                return ImageCheck.ok(w, h, whiteBorderRatio(img), whiteCorners(img));
             } finally {
                 reader.dispose();
             }
         } catch (IOException | RuntimeException e) {
             return ImageCheck.failed("the image can't be decoded");
         }
+    }
+
+    /** 四个角（各 3% × 3%）中至少 90% 像素接近纯白的角数：用来区分“背景不白”与“主体贴边”。 */
+    static int whiteCorners(BufferedImage img) {
+        int w = img.getWidth();
+        int h = img.getHeight();
+        int bw = Math.max(1, w * 3 / 100);
+        int bh = Math.max(1, h * 3 / 100);
+        int corners = 0;
+        int[][] origins = {{0, 0}, {w - bw, 0}, {0, h - bh}, {w - bw, h - bh}};
+        for (int[] o : origins) {
+            long total = 0;
+            long white = 0;
+            for (int y = o[1]; y < o[1] + bh; y++) {
+                for (int x = o[0]; x < o[0] + bw; x++) {
+                    total++;
+                    if (nearWhite(img.getRGB(x, y))) {
+                        white++;
+                    }
+                }
+            }
+            if (white * 10 >= total * 9) {
+                corners++;
+            }
+        }
+        return corners;
+    }
+
+    private static boolean nearWhite(int argb) {
+        int alpha = (argb >>> 24) & 0xFF;
+        int r = (argb >> 16) & 0xFF;
+        int g = (argb >> 8) & 0xFF;
+        int bl = argb & 0xFF;
+        return alpha < 16 || (r >= 245 && g >= 245 && bl >= 245);
     }
 
     /** 外圈（各边 3%）像素中 RGB 都 ≥ 245 且不透明（或完全透明按白处理）的比例。 */
@@ -119,13 +153,8 @@ class HttpListingImageInspector implements ListingImageInspector {
                 if (!edgeRow && x >= bw && x < w - bw) {
                     continue;
                 }
-                int argb = img.getRGB(x, y);
-                int alpha = (argb >>> 24) & 0xFF;
-                int r = (argb >> 16) & 0xFF;
-                int g = (argb >> 8) & 0xFF;
-                int bl = argb & 0xFF;
                 total++;
-                if (alpha < 16 || (r >= 245 && g >= 245 && bl >= 245)) {
+                if (nearWhite(img.getRGB(x, y))) {
                     white++;
                 }
             }

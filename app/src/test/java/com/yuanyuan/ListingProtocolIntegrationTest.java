@@ -199,8 +199,7 @@ class ListingProtocolIntegrationTest {
     }
 
     static String golden() throws Exception {
-        try (InputStream in =
-                ListingProtocolIntegrationTest.class.getResourceAsStream("/listing/skill/examples/keyboard.md")) {
+        try (InputStream in = ListingProtocolIntegrationTest.class.getResourceAsStream("/listing/golden-keyboard.md")) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
@@ -245,6 +244,11 @@ class ListingProtocolIntegrationTest {
         assertThat(spec.headers().firstValue("ETag")).contains("\"" + etag + "\"");
         assertThat(spec.headers().firstValue("Cache-Control").orElse("")).contains("max-age=600");
         assertThat(body(spec).get("templateMarkdown").asString()).contains("switch_type:");
+        // frontmatterSchema 是对象（不必二次解析）；旧的字符串字段保留（已弃用），内容相同
+        JsonNode schemaObject = body(spec).get("frontmatterSchema");
+        assertThat(schemaObject.isObject()).isTrue();
+        assertThat(schemaObject.at("/properties/categoryId/const").asString()).isEqualTo("1203");
+        assertThat(body(spec).get("frontmatterJsonSchema").asString()).contains("\"const\":\"1203\"");
         assertThat(open(
                                 "GET",
                                 "/open/listing/v1/spec?categoryId=1203",
@@ -301,6 +305,19 @@ class ListingProtocolIntegrationTest {
         assertThat(body(skipped).get("code").asString()).isEqualTo("LISTING_REVISION_CONFLICT");
         assertThat(body(skipped).get("details").get("expectedRevision").asInt()).isEqualTo(2);
         assertThat(submit(key, good).statusCode()).isEqualTo(409); // revision 1 已用于不同内容
+
+        // dryRun 与 submit 同口径：已提交的同一 revision + 同内容只给 WARNING（等同重试）；同 revision 不同内容才是 ERROR
+        JsonNode dryRetry = body(open("POST", "/open/listing/v1/validate", key, "text/markdown", bad, Map.of()));
+        JsonNode retryIssue = find(dryRetry.get("issues"), "REVISION_CONFLICT");
+        assertThat(retryIssue.get("severity").asString()).isEqualTo("WARNING");
+        assertThat(retryIssue.get("message").asString())
+                .contains("already submitted")
+                .contains(no1);
+        JsonNode dryChanged = body(open("POST", "/open/listing/v1/validate", key, "text/markdown", good, Map.of()));
+        JsonNode changedIssue = find(dryChanged.get("issues"), "REVISION_CONFLICT");
+        assertThat(changedIssue.get("severity").asString()).isEqualTo("ERROR");
+        assertThat(changedIssue.get("message").asString()).contains("expected revision 2");
+        assertThat(dryChanged.get("passed").asBoolean()).isFalse();
 
         // dryRun 中 revision 不连续以 Issue 返回（定位到 revision 字段）；submit 的 409 details 带同一 Issue
         JsonNode dryConflict = body(open(
@@ -497,7 +514,7 @@ class ListingProtocolIntegrationTest {
                 .contains("http://localhost:" + port + "/open/listing/v1/spec");
         assertThat(skill.body()).doesNotContain("<platform-domain>");
         HttpResponse<byte[]> zip = anon.send(
-                HttpRequest.newBuilder(uri("/skills/listing/1.0.0/listing-skill.zip"))
+                HttpRequest.newBuilder(uri("/skills/listing/1.1.0/listing-skill.zip"))
                         .build(),
                 HttpResponse.BodyHandlers.ofByteArray());
         assertThat(zip.statusCode()).isEqualTo(200);

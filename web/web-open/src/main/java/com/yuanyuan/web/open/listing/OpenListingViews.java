@@ -2,9 +2,13 @@ package com.yuanyuan.web.open.listing;
 
 import com.yuanyuan.product.api.ListingProtocolApi;
 import com.yuanyuan.product.api.ListingProtocolApi.Issue;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 开放接口的响应体（id 一律为字符串，API 与鉴权规范 §2）。Issue 结构与设计一致。 */
 final class OpenListingViews {
@@ -17,13 +21,25 @@ final class OpenListingViews {
         }
     }
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /**
+     * 类目规范。frontmatterSchema 为 JSON Schema 对象（Agent 直接使用，不必二次解析）；frontmatterJsonSchema 是同一份 Schema 的 JSON
+     * 字符串，为兼容 1.0 客户端保留，已弃用。
+     */
     record SpecView(
             String specVersion,
             String etag,
             String categoryId,
             String categoryPath,
             String templateMarkdown,
+
+            @Schema(description = "已弃用：与 frontmatterSchema 相同的 JSON Schema，序列化为字符串", deprecated = true) @Deprecated
             String frontmatterJsonSchema,
+
+            @Schema(description = "头部 JSON Schema（draft 2020-12）对象")
+            Map<String, Object> frontmatterSchema,
+
             List<ListingProtocolApi.FieldDoc> fields,
             String exampleMarkdown,
             String specMarkdown) {
@@ -35,9 +51,14 @@ final class OpenListingViews {
                     s.categoryPath(),
                     s.templateMarkdown(),
                     s.frontmatterJsonSchema(),
+                    schemaObject(s.frontmatterJsonSchema()),
                     s.fields(),
                     s.exampleMarkdown(),
                     s.specMarkdown());
+        }
+
+        static Map<String, Object> schemaObject(String json) {
+            return json == null ? null : JSON.readValue(json, new TypeReference<Map<String, Object>>() {});
         }
     }
 

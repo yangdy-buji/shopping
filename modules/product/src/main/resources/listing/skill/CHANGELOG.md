@@ -1,6 +1,14 @@
 # Changelog — listing-publisher
 
-## 1.0.0 — 2026-11-13
+## 1.1.0 — 2026-11-01
+- Templates no longer pre-fill compliance facts: required compliance fields are left empty with a REQUIRED comment, optional ones are commented out.
+- Examples are generated from the live category spec (examples/<categoryId>.md, fictional values that pass the validator); the static keyboard example that didn't match the real spec was removed. templates/README.md lists the bundled files.
+- Ids (categoryId, offerId, warrantyTermsId, freightTemplateId, serviceOfferId) are documented and typed as quoted strings in fields.md and the JSON Schema; unquoted numbers are still accepted.
+- The spec response adds `frontmatterSchema` (JSON object); `frontmatterJsonSchema` (string) is deprecated. Category schemas list required compliance fields, required attributes and netContent, so check_listing.py finds them locally; check_listing.py also accepts a saved spec response and flags left-over placeholders.
+- Validator: superlatives such as "best" are reported; all-caps words are checked in Title and Key Features (4+ letters); every occurrence is reported with its own line; money amounts are reported in full ("$19.99", "2 cents"); IMAGE_MAIN_BACKGROUND tells a non-white background (ERROR) apart from a product touching the frame edge (WARNING); Specifications rows match attributes by normalized name and compare number + unit; validating an already-submitted revision with the same content only warns (it is a retry).
+- Docs: REST table shows auth and scopes; SUPERSEDED and "submit revision + 1 without withdrawing"; GTIN, package-dimension and image-source guidance; category search `limit` (max 50) and relevance order; OpenAPI at /v3/api-docs/open.
+
+## 1.0.0 — 2026-11-01
 - First release of the listing skill for listing-md/v1.
 - REST endpoints for spec, category search, validate, submit, status, list and withdraw.
 - Reference: field dictionary, issue codes, compliance notes, front-matter JSON Schema; local check script.
