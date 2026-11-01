@@ -617,6 +617,28 @@ class InventoryFlowIntegrationTest {
                         count(
                                 "SELECT COUNT(*) FROM offer_cost WHERE offer_id BETWEEN 9300 AND 9307 AND avg_unit_cost = 12.5"))
                 .isEqualTo(n);
+
+        // 再次入库：移动加权均价 = (3 × 12.50 + 3 × 20.00) ÷ 6 = 16.25
+        String again = manageApi.submitAdjustment(new StockManageApi.AdjustmentCommand(
+                "second-inbound-9300",
+                SELLER,
+                WH,
+                "INBOUND",
+                List.of(new StockManageApi.AdjustmentLine(9300L, BigDecimal.valueOf(3), new BigDecimal("20.00"))),
+                null,
+                null,
+                null,
+                null,
+                1));
+        manageApi.confirmAdjustment(SELLER, again, 1);
+        assertThat(jdbc.sql("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = 9300")
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("16.25");
+        assertThat(jdbc.sql("SELECT qty_basis FROM offer_cost WHERE offer_id = 9300")
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("6");
     }
 
     // ---------------------------------------------------------------- 工具
