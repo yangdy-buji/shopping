@@ -37,6 +37,7 @@ class CheckoutService implements CheckoutApi {
 
     /** 会话过期后仍保留来源 1 天，供 CHECKOUT_SESSION_EXPIRED 的 details.source（前端按来源跳转）。 */
     private static final Duration SOURCE_TTL = Duration.ofDays(1);
+
     private static final Set<Class<?>> UNSUPPORTED = Set.of(
             CheckoutAction.ApplyCoupon.class,
             CheckoutAction.RemoveCoupon.class,
@@ -92,7 +93,13 @@ class CheckoutService implements CheckoutApi {
                             .findFirst()
                             .orElseThrow(() -> new BizException(TradeError.TRADE_CART_LINE_NOT_FOUND));
                     lines.add(new CheckoutSession.LineInput(
-                            l.lineKey, l.offerId, l.planId == 0 ? null : l.planId, l.quantity, l.serviceOfferIds, l.extAttrs, l.cartItemId));
+                            l.lineKey,
+                            l.offerId,
+                            l.planId == 0 ? null : l.planId,
+                            l.quantity,
+                            l.serviceOfferIds,
+                            l.extAttrs,
+                            l.cartItemId));
                 }
                 cart.cartAttrs.forEach((k, v) -> orderAttrs.put(k, v));
                 sellerAttrs = cart.sellerAttrs;
@@ -103,17 +110,22 @@ class CheckoutService implements CheckoutApi {
                 }
                 for (BuyNowLine b : cmd.buyNowLines()) {
                     requireQuantity(b.quantity());
-                    if (b.optionalServiceOfferIds() != null && !b.optionalServiceOfferIds().isEmpty()) {
-                        throw new BizException(TradeError.CHECKOUT_ACTION_UNSUPPORTED, "Add-on services aren't available yet.");
+                    if (b.optionalServiceOfferIds() != null
+                            && !b.optionalServiceOfferIds().isEmpty()) {
+                        throw new BizException(
+                                TradeError.CHECKOUT_ACTION_UNSUPPORTED, "Add-on services aren't available yet.");
                     }
                     String key = TradeKeys.buyNowLineKey(b.offerId(), b.planId(), "", TradeKeys.attrKey(b.extAttrs()));
                     if (lines.stream().anyMatch(x -> x.lineKey().equals(key))) {
                         continue;
                     }
-                    lines.add(new CheckoutSession.LineInput(key, b.offerId(), b.planId(), b.quantity(), List.of(), Map.of(), null));
+                    lines.add(new CheckoutSession.LineInput(
+                            key, b.offerId(), b.planId(), b.quantity(), List.of(), Map.of(), null));
                 }
             }
-            case REORDER -> throw new BizException(TradeError.CHECKOUT_ACTION_UNSUPPORTED, "Reorder from checkout isn't available yet.");
+            case REORDER ->
+                throw new BizException(
+                        TradeError.CHECKOUT_ACTION_UNSUPPORTED, "Reorder from checkout isn't available yet.");
         }
         Long addressId = cmd.addressId() != null ? cmd.addressId() : calculator.defaultAddress(cmd.userId());
         if (cmd.addressId() != null) {
@@ -124,8 +136,18 @@ class CheckoutService implements CheckoutApi {
         Instant now = clock.instant();
         String sid = Hashes.randomToken(16);
         CheckoutSession session = new CheckoutSession(
-                sid, cmd.userId(), cmd.source(), null, 1, input, null, cmd.deviceId(), now, now.plus(CheckoutStore.SESSION_TTL));
-        CheckoutCalculator.Calculation calc = calculator.compute(session, input, PricingMode.CONFIRM, cmd.clientIp(), null, null, List.of(), 0, 1);
+                sid,
+                cmd.userId(),
+                cmd.source(),
+                null,
+                1,
+                input,
+                null,
+                cmd.deviceId(),
+                now,
+                now.plus(CheckoutStore.SESSION_TTL));
+        CheckoutCalculator.Calculation calc =
+                calculator.compute(session, input, PricingMode.CONFIRM, cmd.clientIp(), null, null, List.of(), 0, 1);
         CheckoutSession.Input normalized = withSellerAttrs(calc, sellerAttrs);
         session = session.withInput(normalized, 1).withToken(calc.token(), now.plus(CheckoutStore.SESSION_TTL));
         if (!store.save(session, -1)) {
@@ -138,7 +160,8 @@ class CheckoutService implements CheckoutApi {
     }
 
     /** 子单参数：购物车里该卖家的 sellerAttrs 带入其分组。 */
-    private static CheckoutSession.Input withSellerAttrs(CheckoutCalculator.Calculation calc, Map<String, Map<String, String>> sellerAttrs) {
+    private static CheckoutSession.Input withSellerAttrs(
+            CheckoutCalculator.Calculation calc, Map<String, Map<String, String>> sellerAttrs) {
         CheckoutSession.Input in = calc.input();
         if (sellerAttrs == null || sellerAttrs.isEmpty()) {
             return in;
@@ -198,13 +221,16 @@ class CheckoutService implements CheckoutApi {
                 }
             } catch (CheckoutActionHandler.Invalid e) {
                 throw new BizException(
-                        TradeError.CHECKOUT_ACTION_INVALID, e.getMessage(), Map.of("index", i, "type", a.type(), "reason", e.getMessage()));
+                        TradeError.CHECKOUT_ACTION_INVALID,
+                        e.getMessage(),
+                        Map.of("index", i, "type", a.type(), "reason", e.getMessage()));
             }
         }
         long next = s.version() + 1;
         if (scope == CheckoutActionHandler.RecalcScope.NONE && last != null) {
             CheckoutResult r = reuseResult(last, next, cmd.requestSeq(), s.currentToken());
-            CheckoutSession updated = s.withInput(input, next).withToken(s.currentToken(), clock.instant().plus(CheckoutStore.SESSION_TTL));
+            CheckoutSession updated = s.withInput(input, next)
+                    .withToken(s.currentToken(), clock.instant().plus(CheckoutStore.SESSION_TTL));
             if (!store.save(updated, s.version())) {
                 throw conflict(store.lastResult(s.sid()));
             }
@@ -234,7 +260,8 @@ class CheckoutService implements CheckoutApi {
     }
 
     private void persist(CheckoutSession s, CheckoutCalculator.Calculation calc, long expected, long next) {
-        CheckoutSession updated = s.withInput(calc.input(), next).withToken(calc.token(), clock.instant().plus(CheckoutStore.SESSION_TTL));
+        CheckoutSession updated = s.withInput(calc.input(), next)
+                .withToken(calc.token(), clock.instant().plus(CheckoutStore.SESSION_TTL));
         if (!store.save(updated, expected)) {
             throw conflict(store.lastResult(s.sid()));
         }
@@ -252,8 +279,22 @@ class CheckoutService implements CheckoutApi {
 
     private static CheckoutResult reuseResult(CheckoutResult r, long version, long requestSeq, String token) {
         return new CheckoutResult(
-                r.sid(), r.source(), version, r.expireAt(), token, r.addressId(), r.shipTo(), r.groups(), r.price(),
-                r.couponOptions(), r.promoCodes(), r.warnings(), r.riskChallenge(), requestSeq, List.of(), r.allowedActions());
+                r.sid(),
+                r.source(),
+                version,
+                r.expireAt(),
+                token,
+                r.addressId(),
+                r.shipTo(),
+                r.groups(),
+                r.price(),
+                r.couponOptions(),
+                r.promoCodes(),
+                r.warnings(),
+                r.riskChallenge(),
+                requestSeq,
+                List.of(),
+                r.allowedActions());
     }
 
     static BizException conflict(CheckoutResult latest) {
@@ -261,7 +302,8 @@ class CheckoutService implements CheckoutApi {
         if (latest != null) {
             details.put("latest", latest);
         }
-        return new BizException(TradeError.CHECKOUT_VERSION_CONFLICT, TradeError.CHECKOUT_VERSION_CONFLICT.defaultMessage(), details);
+        return new BizException(
+                TradeError.CHECKOUT_VERSION_CONFLICT, TradeError.CHECKOUT_VERSION_CONFLICT.defaultMessage(), details);
     }
 
     /** 读会话并校验属主；过期抛 CHECKOUT_SESSION_EXPIRED（details.source）。 */
@@ -271,7 +313,8 @@ class CheckoutService implements CheckoutApi {
             String source = sid == null ? null : redis.opsForValue().get("trade:checkout:source:" + sid);
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("source", source == null ? CheckoutSource.FROM_CART.name() : source);
-            throw new BizException(TradeError.CHECKOUT_SESSION_EXPIRED, TradeError.CHECKOUT_SESSION_EXPIRED.defaultMessage(), details);
+            throw new BizException(
+                    TradeError.CHECKOUT_SESSION_EXPIRED, TradeError.CHECKOUT_SESSION_EXPIRED.defaultMessage(), details);
         }
         if (s.userId() != userId) {
             throw new BizException(TradeError.CHECKOUT_SESSION_FORBIDDEN);
@@ -281,7 +324,8 @@ class CheckoutService implements CheckoutApi {
 
     private static void requireQuantity(Quantity q) {
         if (q == null || !q.isPositive() || !q.isWhole()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Quantity must be a whole number greater than 0.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT, "Quantity must be a whole number greater than 0.");
         }
     }
 

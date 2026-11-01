@@ -56,7 +56,9 @@ public class SplitStep implements PriceStep {
         Map<Long, List<PriceLine>> physicalBySeller = new LinkedHashMap<>();
         for (PriceLine l : ctx.lines()) {
             if ("PHYSICAL".equals(l.fulfillmentType()) && l.itemType() != ItemType.SERVICE) {
-                physicalBySeller.computeIfAbsent(l.sellerId(), k -> new ArrayList<>()).add(l);
+                physicalBySeller
+                        .computeIfAbsent(l.sellerId(), k -> new ArrayList<>())
+                        .add(l);
             }
         }
         String zip = ctx.shipTo() == null ? null : ctx.shipTo().zip();
@@ -68,7 +70,8 @@ public class SplitStep implements PriceStep {
                         : ctx.line(l.parentLineKey()).map(PriceLine::offerId).orElse(null);
                 lines.add(new StockApi.PreviewLine(l.offerId(), l.quantity(), parentOffer));
             }
-            StockApi.PreviewSourcingResult r = stock.previewSourcing(new StockApi.PreviewSourcingQuery(e.getKey(), zip, lines));
+            StockApi.PreviewSourcingResult r =
+                    stock.previewSourcing(new StockApi.PreviewSourcingQuery(e.getKey(), zip, lines));
             r.warehouses().forEach(w -> facts.warehouses.put(w.id(), w));
             facts.lowStock |= r.lowStock();
             for (StockApi.PreviewAllocation a : r.allocations()) {
@@ -76,7 +79,8 @@ public class SplitStep implements PriceStep {
             }
             for (PriceLine l : e.getValue()) {
                 if (facts.previewWarehouse.get(l.offerId()) == null && l.itemType() == ItemType.GOODS) {
-                    ctx.warn(PriceWarnings.of(PriceWarnings.UNDELIVERABLE, l.lineKey(), "This item can't be delivered to this address."));
+                    ctx.warn(PriceWarnings.of(
+                            PriceWarnings.UNDELIVERABLE, l.lineKey(), "This item can't be delivered to this address."));
                 }
             }
         }
@@ -105,13 +109,17 @@ public class SplitStep implements PriceStep {
             if (physical && g.warehouseId() != null && zip != null) {
                 StockApi.WarehouseBrief w = facts.warehouses.get(g.warehouseId());
                 if (w != null) {
-                    FulfillmentApi.DeliveryEstimate est = fulfillment.estimateDelivery(new FulfillmentApi.EstimateDeliveryQuery(
-                            List.of(new FulfillmentApi.EstimateWarehouse(w.id(), w.postalCode(), w.timezone(), w.cutoffTime(), w.handlingDays())),
-                            zip,
-                            g.shippingMethod(),
-                            ctx.at()));
+                    FulfillmentApi.DeliveryEstimate est =
+                            fulfillment.estimateDelivery(new FulfillmentApi.EstimateDeliveryQuery(
+                                    List.of(new FulfillmentApi.EstimateWarehouse(
+                                            w.id(), w.postalCode(), w.timezone(), w.cutoffTime(), w.handlingDays())),
+                                    zip,
+                                    g.shippingMethod(),
+                                    ctx.at()));
                     if (est != null) {
-                        facts.estimates.put(g.groupKey(), new TradePricingFacts.Estimate(est.earliest(), est.latest(), est.beforeCutoff()));
+                        facts.estimates.put(
+                                g.groupKey(),
+                                new TradePricingFacts.Estimate(est.earliest(), est.latest(), est.beforeCutoff()));
                     }
                 }
             }

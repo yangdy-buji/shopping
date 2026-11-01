@@ -44,6 +44,7 @@ class CartService implements CartApi {
     static final int GUEST_MAX_LINES = 50;
     /** capFlags 位 1：不可加购。 */
     static final long CAP_NO_CART = 1L << 1;
+
     private static final Duration ADDED_EVENT_WINDOW = Duration.ofMinutes(5);
 
     private final CartStores stores;
@@ -101,7 +102,8 @@ class CartService implements CartApi {
     public CartResult add(CartOwner owner, AddCartItemCommand cmd) {
         validate(owner);
         requireQuantity(cmd.quantity());
-        if (cmd.optionalServiceOfferIds() != null && !cmd.optionalServiceOfferIds().isEmpty()) {
+        if (cmd.optionalServiceOfferIds() != null
+                && !cmd.optionalServiceOfferIds().isEmpty()) {
             throw new BizException(TradeError.TRADE_CART_ACTION_UNSUPPORTED, "Add-on services aren't available yet.");
         }
         CartCatalog.Facts facts = catalog.load(List.of(cmd.offerId()));
@@ -115,7 +117,8 @@ class CartService implements CartApi {
             long plan = cmd.planId() == null ? 0 : cmd.planId();
             String attrKey = "";
             if (cmd.extAttrs() != null && !cmd.extAttrs().isEmpty()) {
-                adj.add(new CartAdjustment(null, "ATTR_DROPPED", "Item options aren't available yet and were removed."));
+                adj.add(new CartAdjustment(
+                        null, "ATTR_DROPPED", "Item options aren't available yet and were removed."));
             }
             Optional<CartModel.Line> existing = m.find(cmd.offerId(), plan, "", attrKey);
             CartModel.Line line;
@@ -242,7 +245,8 @@ class CartService implements CartApi {
         switch (action) {
             case CartAction.Select s -> keys(m, s.lineKeys()).forEach(l -> l.selected = true);
             case CartAction.Unselect s -> keys(m, s.lineKeys()).forEach(l -> l.selected = false);
-            case CartAction.SelectShop s -> m.lines.stream().filter(l -> l.sellerId == s.sellerId()).forEach(l -> l.selected = s.selected());
+            case CartAction.SelectShop s ->
+                m.lines.stream().filter(l -> l.sellerId == s.sellerId()).forEach(l -> l.selected = s.selected());
             case CartAction.SelectAll s -> m.lines.forEach(l -> l.selected = s.selected());
             case CartAction.ChangeQty c -> {
                 requireQuantity(c.quantity());
@@ -254,13 +258,15 @@ class CartService implements CartApi {
             case CartAction.ChangeServices c -> {
                 line(m, c.lineKey());
                 if (c.serviceOfferIds() != null && !c.serviceOfferIds().isEmpty()) {
-                    throw new BizException(TradeError.TRADE_CART_ACTION_UNSUPPORTED, "Add-on services aren't available yet.");
+                    throw new BizException(
+                            TradeError.TRADE_CART_ACTION_UNSUPPORTED, "Add-on services aren't available yet.");
                 }
             }
             case CartAction.ChangeLineAttrs c -> {
                 line(m, c.lineKey());
                 if (c.extAttrs() != null && !c.extAttrs().isEmpty()) {
-                    adj.add(new CartAdjustment(c.lineKey(), "ATTR_DROPPED", "Item options aren't available yet and were removed."));
+                    adj.add(new CartAdjustment(
+                            c.lineKey(), "ATTR_DROPPED", "Item options aren't available yet and were removed."));
                 }
             }
             case CartAction.Remove r -> {
@@ -283,7 +289,8 @@ class CartService implements CartApi {
         }
     }
 
-    private void changeSku(CartOwner owner, CartModel m, CartAction.ChangeSku c, CartCatalog.Facts facts, List<CartAdjustment> adj) {
+    private void changeSku(
+            CartOwner owner, CartModel m, CartAction.ChangeSku c, CartCatalog.Facts facts, List<CartAdjustment> adj) {
         CartModel.Line l = line(m, c.lineKey());
         if (l.offerId == c.newOfferId()) {
             return;
@@ -302,7 +309,8 @@ class CartService implements CartApi {
             CartModel.Line t = target.get();
             t.quantity = t.quantity.plus(l.quantity);
             m.lines.remove(l);
-            adj.add(new CartAdjustment(t.lineKey, "MERGED", "This option is already in your cart; quantities were combined."));
+            adj.add(new CartAdjustment(
+                    t.lineKey, "MERGED", "This option is already in your cart; quantities were combined."));
             cap(owner, m, t, facts, adj);
             return;
         }
@@ -350,9 +358,11 @@ class CartService implements CartApi {
     }
 
     /** 按可售量与限购上限截断数量并记 QTY_CAPPED_STOCK / QTY_CAPPED_LIMIT；上限为 0 时保留数量，行显示为失效（缺货 / 限购已满）。 */
-    private void cap(CartOwner owner, CartModel m, CartModel.Line l, CartCatalog.Facts facts, List<CartAdjustment> adj) {
+    private void cap(
+            CartOwner owner, CartModel m, CartModel.Line l, CartCatalog.Facts facts, List<CartAdjustment> adj) {
         Quantity stockCap = facts.stockCap(l.offerId);
-        PurchaseLimitService.LineVerdict v = catalog.limits(owner.userId(), List.of(l), facts).get(l.lineKey);
+        PurchaseLimitService.LineVerdict v =
+                catalog.limits(owner.userId(), List.of(l), facts).get(l.lineKey);
         Quantity limitCap = v == null ? null : v.maxPurchasable();
         // 同 offer 的其他行占用的单笔额度
         if (limitCap != null) {
@@ -368,9 +378,16 @@ class CartService implements CartApi {
             return;
         }
         l.quantity = max;
-        adj.add(stockBinding
-                ? new CartAdjustment(l.lineKey, "QTY_CAPPED_STOCK", "Only " + max + " available. We've updated the quantity.")
-                : new CartAdjustment(l.lineKey, "QTY_CAPPED_LIMIT", "Limit " + max + " for this item. We've updated the quantity."));
+        adj.add(
+                stockBinding
+                        ? new CartAdjustment(
+                                l.lineKey,
+                                "QTY_CAPPED_STOCK",
+                                "Only " + max + " available. We've updated the quantity.")
+                        : new CartAdjustment(
+                                l.lineKey,
+                                "QTY_CAPPED_LIMIT",
+                                "Limit " + max + " for this item. We've updated the quantity."));
     }
 
     // ---------------------------------------------------------------- 换规格候选
@@ -391,7 +408,10 @@ class CartService implements CartApi {
         List<Long> productIds = new ArrayList<>();
         productIds.add(cur.productId());
         if (detail != null && detail.siblings() != null) {
-            detail.siblings().stream().map(VariantOption::productId).filter(id -> id != cur.productId()).forEach(productIds::add);
+            detail.siblings().stream()
+                    .map(VariantOption::productId)
+                    .filter(id -> id != cur.productId())
+                    .forEach(productIds::add);
         }
         for (Long productId : productIds) {
             for (OfferSnapshotView o : offers.listOnShelfOffersByProduct(productId)) {
@@ -440,17 +460,21 @@ class CartService implements CartApi {
             CartCatalog.Facts facts = catalog.load(offerIds);
             // 按加购时间从新到旧并入；超出行数上限的保留最新
             List<CartModel.Line> incoming = new ArrayList<>(guest.lines);
-            incoming.sort(Comparator.comparing((CartModel.Line g) -> g.createdAt == null ? clock.instant() : g.createdAt).reversed());
+            incoming.sort(
+                    Comparator.comparing((CartModel.Line g) -> g.createdAt == null ? clock.instant() : g.createdAt)
+                            .reversed());
             for (CartModel.Line g : incoming) {
                 Optional<CartModel.Line> same = m.find(g.offerId, g.planId, g.serviceKey, g.attrKey);
                 if (same.isPresent()) {
                     same.get().quantity = same.get().quantity.plus(g.quantity);
-                    adj.add(new CartAdjustment(same.get().lineKey, "MERGED", "Items from your guest cart were combined."));
+                    adj.add(new CartAdjustment(
+                            same.get().lineKey, "MERGED", "Items from your guest cart were combined."));
                     cap(owner, m, same.get(), facts, adj);
                     continue;
                 }
                 if (m.lines.size() >= USER_MAX_LINES) {
-                    adj.add(new CartAdjustment(CartModel.guestKey(g), "LINES_OVER_LIMIT", "Your cart is full; some items weren't added."));
+                    adj.add(new CartAdjustment(
+                            CartModel.guestKey(g), "LINES_OVER_LIMIT", "Your cart is full; some items weren't added."));
                     continue;
                 }
                 CartModel.Line l = g.copy();
@@ -521,14 +545,18 @@ class CartService implements CartApi {
     }
 
     private static void validate(CartOwner owner) {
-        if (owner == null || (owner.userId() == null && (owner.guestCartToken() == null || owner.guestCartToken().isBlank()))) {
+        if (owner == null
+                || (owner.userId() == null
+                        && (owner.guestCartToken() == null
+                                || owner.guestCartToken().isBlank()))) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "A cart owner is required.");
         }
     }
 
     private static void requireQuantity(Quantity q) {
         if (q == null || !q.isPositive() || !q.isWhole()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Quantity must be a whole number greater than 0.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT, "Quantity must be a whole number greater than 0.");
         }
     }
 

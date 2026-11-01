@@ -55,7 +55,10 @@ public final class CartModel {
 
         /** 行身份：offer + 方案 + 服务组合 + 扩展参数组合。 */
         public boolean sameIdentity(long offer, long plan, String svc, String attr) {
-            return offerId == offer && planId == plan && Objects.equals(serviceKey, svc) && Objects.equals(attrKey, attr);
+            return offerId == offer
+                    && planId == plan
+                    && Objects.equals(serviceKey, svc)
+                    && Objects.equals(attrKey, attr);
         }
     }
 
@@ -78,7 +81,9 @@ public final class CartModel {
     }
 
     public Optional<Line> find(long offerId, long planId, String serviceKey, String attrKey) {
-        return lines.stream().filter(l -> l.sameIdentity(offerId, planId, serviceKey, attrKey)).findFirst();
+        return lines.stream()
+                .filter(l -> l.sameIdentity(offerId, planId, serviceKey, attrKey))
+                .findFirst();
     }
 
     /** 游客行键（登录购物车落库后改为 cart_item_id）。 */

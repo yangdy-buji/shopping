@@ -79,22 +79,26 @@ class BuyerOrderService implements BuyerOrderApi {
         long total = orderMapper.selectCount(q);
         q.orderByDesc("created_at").orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset());
         List<TradeOrderRow> rows = orderMapper.selectList(q);
-        Map<String, List<OrderItemRow>> items = orders.itemsOf(rows.stream().map(o -> o.orderNo).toList()).stream()
+        Map<String, List<OrderItemRow>> items = orders
+                .itemsOf(rows.stream().map(o -> o.orderNo).toList())
+                .stream()
                 .collect(Collectors.groupingBy(i -> i.orderNo));
         Map<String, ParentOrderRow> parents = new HashMap<>();
-        List<OrderCardView> cards = rows.stream().map(o -> {
-            ParentOrderRow parent = parents.computeIfAbsent(o.parentOrderNo, orders::parent);
-            OrderStatus status = OrderStatus.valueOf(o.status);
-            return new OrderCardView(
-                    o.orderNo,
-                    o.parentOrderNo,
-                    status,
-                    BuiltinFlow.buyerStatusText(status),
-                    views.lines(items.getOrDefault(o.orderNo, List.of())),
-                    Money.usd(o.payAmount),
-                    views.actions(o, parent, Viewer.BUYER),
-                    o.createdAt.toInstant(ZoneOffset.UTC));
-        }).toList();
+        List<OrderCardView> cards = rows.stream()
+                .map(o -> {
+                    ParentOrderRow parent = parents.computeIfAbsent(o.parentOrderNo, orders::parent);
+                    OrderStatus status = OrderStatus.valueOf(o.status);
+                    return new OrderCardView(
+                            o.orderNo,
+                            o.parentOrderNo,
+                            status,
+                            BuiltinFlow.buyerStatusText(status),
+                            views.lines(items.getOrDefault(o.orderNo, List.of())),
+                            Money.usd(o.payAmount),
+                            views.actions(o, parent, Viewer.BUYER),
+                            o.createdAt.toInstant(ZoneOffset.UTC));
+                })
+                .toList();
         return PageResult.of(cards, total, page);
     }
 
@@ -113,7 +117,8 @@ class BuyerOrderService implements BuyerOrderApi {
         ParentOrderRow p = orders.parent(o.parentOrderNo);
         policy.check(
                 OrderActionCodes.CANCEL,
-                DefaultOrderActionPolicy.context(o.fulfillmentType, OrderStatus.valueOf(o.status), p.payDeadline.toInstant(ZoneOffset.UTC)),
+                DefaultOrderActionPolicy.context(
+                        o.fulfillmentType, OrderStatus.valueOf(o.status), p.payDeadline.toInstant(ZoneOffset.UTC)),
                 Viewer.BUYER,
                 clock.instant());
         closer.close(o.parentOrderNo, CloseReason.BUYER_CANCEL, OperatorType.BUYER, userId);
@@ -147,12 +152,24 @@ class BuyerOrderService implements BuyerOrderApi {
                     ? new BizException(TradeError.TRADE_PAY_DEADLINE_PASSED)
                     : new BizException(TradeError.TRADE_STATUS_INVALID);
         }
-        List<String> orderNos = orders.ordersOf(cmd.parentOrderNo()).stream().map(o -> o.orderNo).toList();
+        List<String> orderNos = orders.ordersOf(cmd.parentOrderNo()).stream()
+                .map(o -> o.orderNo)
+                .toList();
         String requestId = cmd.requestId() == null || cmd.requestId().isBlank()
                 ? cmd.parentOrderNo() + ":repay:" + java.util.UUID.randomUUID()
                 : cmd.parentOrderNo() + ":repay:" + cmd.requestId();
-        return checkout.pay(new CheckoutApplicationService.PayRequest(cmd.parentOrderNo(), orderNos, v.amount(), v.payDeadline(),
-                cmd.userId(), cmd.paymentMethod(), cmd.captchaToken(), requestId, cmd.clientIp(), cmd.sessionId(), cmd.deviceId()));
+        return checkout.pay(new CheckoutApplicationService.PayRequest(
+                cmd.parentOrderNo(),
+                orderNos,
+                v.amount(),
+                v.payDeadline(),
+                cmd.userId(),
+                cmd.paymentMethod(),
+                cmd.captchaToken(),
+                requestId,
+                cmd.clientIp(),
+                cmd.sessionId(),
+                cmd.deviceId()));
     }
 
     private TradeOrderRow owned(long userId, String orderNo) {

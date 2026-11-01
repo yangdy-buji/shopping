@@ -56,7 +56,8 @@ public class LimitCheckStep implements PriceStep {
         for (PriceLine l : ctx.lines()) {
             OfferSnapshotView o = t.facts().offers.get(l.offerId());
             if (l.itemType() == ItemType.GOODS && o != null) {
-                lines.add(new LimitLine(l.lineKey(), null, 0, o.sellerId(), o.offerId(), o.productId(), o.categoryId(), l.quantity()));
+                lines.add(new LimitLine(
+                        l.lineKey(), null, 0, o.sellerId(), o.offerId(), o.productId(), o.categoryId(), l.quantity()));
             }
         }
         if (lines.isEmpty()) {
@@ -72,7 +73,9 @@ public class LimitCheckStep implements PriceStep {
                 Quantity byStock = new Quantity(avail.max(BigDecimal.ZERO).setScale(0, RoundingMode.DOWN));
                 max = max == null || byStock.compareTo(max) < 0 ? byStock : max;
                 if (byStock.compareTo(l.quantity()) < 0) {
-                    ctx.warn(PriceWarnings.of(PriceWarnings.OUT_OF_STOCK, l.lineKey(),
+                    ctx.warn(PriceWarnings.of(
+                            PriceWarnings.OUT_OF_STOCK,
+                            l.lineKey(),
                             byStock.isZero() ? "This item is out of stock." : "Only " + byStock + " left in stock."));
                 }
             }
@@ -80,7 +83,9 @@ public class LimitCheckStep implements PriceStep {
                 t.facts().maxPurchasable.put(l.lineKey(), max);
             }
             if (v != null && v.exceeded(l.quantity())) {
-                ctx.warn(PriceWarnings.of(PriceWarnings.LIMIT_EXCEEDED, l.lineKey(),
+                ctx.warn(PriceWarnings.of(
+                        PriceWarnings.LIMIT_EXCEEDED,
+                        l.lineKey(),
                         v.message() + " You can buy " + v.maxPurchasable() + " more."));
             }
         }
@@ -103,7 +108,8 @@ public class LimitCheckStep implements PriceStep {
         if (t.buyerId() == null) {
             return null;
         }
-        String address = t.input().receiver() == null ? null : t.input().receiver().normalizedHash();
+        String address =
+                t.input().receiver() == null ? null : t.input().receiver().normalizedHash();
         String device = t.input().deviceId() == null || t.input().deviceId().isBlank()
                 ? null
                 : Hashes.sha256Hex(t.input().deviceId());

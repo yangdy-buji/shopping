@@ -30,11 +30,13 @@ public record CheckoutSession(
         Instant expireAt) {
 
     public CheckoutSession withInput(Input next, long nextVersion) {
-        return new CheckoutSession(sid, userId, source, sourceRef, nextVersion, next, currentToken, deviceId, createdAt, expireAt);
+        return new CheckoutSession(
+                sid, userId, source, sourceRef, nextVersion, next, currentToken, deviceId, createdAt, expireAt);
     }
 
     public CheckoutSession withToken(String token, Instant newExpireAt) {
-        return new CheckoutSession(sid, userId, source, sourceRef, version, input, token, deviceId, createdAt, newExpireAt);
+        return new CheckoutSession(
+                sid, userId, source, sourceRef, version, input, token, deviceId, createdAt, newExpireAt);
     }
 
     /**
@@ -56,7 +58,8 @@ public record CheckoutSession(
         }
 
         public Input withLines(List<LineInput> next) {
-            return new Input(List.copyOf(next), addressId, shippingByGroup, couponMode, promoCodes, orderAttrs, groupAttrs);
+            return new Input(
+                    List.copyOf(next), addressId, shippingByGroup, couponMode, promoCodes, orderAttrs, groupAttrs);
         }
 
         public Input withAddress(Long next) {

@@ -10,9 +10,10 @@ import org.apache.ibatis.annotations.Param;
 public interface OrderDigestMapper extends BaseMapper<OrderDigestRow> {
 
     /** 按（父单号, 子单号, 种类）幂等登记；重复投递不覆盖。 */
-    @Insert("INSERT INTO notification_order_digest (id, parent_order_no, order_no, kind, user_id, expected_count, payload, created_at)"
-            + " VALUES (#{id}, #{parent}, #{orderNo}, #{kind}, #{userId}, #{expected}, #{payload}, #{now})"
-            + " ON DUPLICATE KEY UPDATE id = id")
+    @Insert(
+            "INSERT INTO notification_order_digest (id, parent_order_no, order_no, kind, user_id, expected_count, payload, created_at)"
+                    + " VALUES (#{id}, #{parent}, #{orderNo}, #{kind}, #{userId}, #{expected}, #{payload}, #{now})"
+                    + " ON DUPLICATE KEY UPDATE id = id")
     int insertIgnore(
             @Param("id") long id,
             @Param("parent") String parentOrderNo,

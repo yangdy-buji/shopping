@@ -61,12 +61,21 @@ public class CheckoutPageAssembler {
         children.put("page", root);
         List<PageView.PageMessage> messages = new ArrayList<>();
         for (PriceWarning w : r.warnings()) {
-            messages.add(new PageView.PageMessage(w.blocking() ? "BLOCK" : "WARN", w.code(), w.message(), componentOf(w.lineKey())));
+            messages.add(new PageView.PageMessage(
+                    w.blocking() ? "BLOCK" : "WARN", w.code(), w.message(), componentOf(w.lineKey())));
         }
         for (CheckoutApi.PriceChange c : r.changes()) {
-            messages.add(new PageView.PageMessage("INFO", c.code(), c.message(), c.lineKey() == null ? null : "line:" + c.lineKey()));
+            messages.add(new PageView.PageMessage(
+                    "INFO", c.code(), c.message(), c.lineKey() == null ? null : "line:" + c.lineKey()));
         }
-        return new PageView("CHECKOUT", r.sid(), r.version(), r.requestSeq(), components, new PageView.Hierarchy("page", children), messages);
+        return new PageView(
+                "CHECKOUT",
+                r.sid(),
+                r.version(),
+                r.requestSeq(),
+                components,
+                new PageView.Hierarchy("page", children),
+                messages);
     }
 
     static String componentOf(String lineKey) {
@@ -116,7 +125,8 @@ public class CheckoutPageAssembler {
             Map<String, Object> d = new LinkedHashMap<>();
             d.put("addressId", r.addressId() == null ? null : String.valueOf(r.addressId()));
             d.put("shipTo", receiver(r.shipTo()));
-            return List.of(component("address", "address", d, actions(r.allowedActions(), "address", null, "SET_ADDRESS")));
+            return List.of(
+                    component("address", "address", d, actions(r.allowedActions(), "address", null, "SET_ADDRESS")));
         }
     }
 
@@ -170,7 +180,9 @@ public class CheckoutPageAssembler {
                     ld.put("offerId", String.valueOf(l.offerId()));
                     ld.put("title", l.title());
                     ld.put("image", l.image());
-                    ld.put("saleAttrs", l.saleAttrs().stream().map(SaleAttr::value).toList());
+                    ld.put(
+                            "saleAttrs",
+                            l.saleAttrs().stream().map(SaleAttr::value).toList());
                     ld.put("unitPrice", money(l.unitPrice()));
                     ld.put("regularPrice", money(l.regularPrice()));
                     ld.put("quantity", qty(l.quantity()));
@@ -178,8 +190,17 @@ public class CheckoutPageAssembler {
                     ld.put("discount", money(l.discount()));
                     ld.put("payAmount", money(l.payAmount()));
                     ld.put("maxPurchasable", qty(l.maxPurchasable()));
-                    out.add(component("line:" + l.lineKey(), "line", ld,
-                            actions(r.allowedActions(), l.lineKey(), "lineKey", "CHANGE_QTY", "CHANGE_SKU", "REMOVE_LINE")));
+                    out.add(component(
+                            "line:" + l.lineKey(),
+                            "line",
+                            ld,
+                            actions(
+                                    r.allowedActions(),
+                                    l.lineKey(),
+                                    "lineKey",
+                                    "CHANGE_QTY",
+                                    "CHANGE_SKU",
+                                    "REMOVE_LINE")));
                 }
                 if (g.needsShipping()) {
                     Map<String, Object> sd = new LinkedHashMap<>();
@@ -192,10 +213,17 @@ public class CheckoutPageAssembler {
                         est.put("latest", String.valueOf(g.deliveryEstimate().latest()));
                         sd.put("estimate", est);
                     }
-                    out.add(component("shipping:" + g.groupKey(), "shipping", sd, actions(r.allowedActions(), g.groupKey(), "groupKey", "SET_SHIPPING")));
+                    out.add(component(
+                            "shipping:" + g.groupKey(),
+                            "shipping",
+                            sd,
+                            actions(r.allowedActions(), g.groupKey(), "groupKey", "SET_SHIPPING")));
                 }
                 String notePath = "groupAttrs." + g.groupKey() + ".plat.delivery_note";
-                out.add(component("note:" + g.groupKey(), "fieldInput", Map.of("label", "Delivery note"),
+                out.add(component(
+                        "note:" + g.groupKey(),
+                        "fieldInput",
+                        Map.of("label", "Delivery note"),
                         actions(r.allowedActions(), notePath, null, "SET_FIELD")));
             }
             return out;
@@ -218,7 +246,8 @@ public class CheckoutPageAssembler {
 
         public List<PageView.Component> provide(CheckoutApi.CheckoutResult r, PageContext ctx) {
             List<Map<String, Object>> codes = new ArrayList<>();
-            List<PageView.ComponentAction> acts = new ArrayList<>(actions(r.allowedActions(), "promoCode", null, "APPLY_PROMO_CODE"));
+            List<PageView.ComponentAction> acts =
+                    new ArrayList<>(actions(r.allowedActions(), "promoCode", null, "APPLY_PROMO_CODE"));
             for (CheckoutApi.PromoCodeView p : r.promoCodes()) {
                 Map<String, Object> c = new LinkedHashMap<>();
                 c.put("code", p.code());
@@ -277,8 +306,23 @@ public class CheckoutPageAssembler {
             bar.put("orderCount", r.groups().size());
             bar.put("submittable", !blocked);
             bar.put("submitToken", r.submitToken());
-            bar.put("blockReason", r.warnings().stream().filter(PriceWarning::blocking).map(PriceWarning::message).findFirst().orElse(null));
-            out.add(component("submitBar", "submitBar", bar, List.of(new PageView.ComponentAction("SUBMIT", Map.of("submitToken", r.submitToken() == null ? "" : r.submitToken()), Map.of(), !blocked, blocked ? (String) bar.get("blockReason") : null))));
+            bar.put(
+                    "blockReason",
+                    r.warnings().stream()
+                            .filter(PriceWarning::blocking)
+                            .map(PriceWarning::message)
+                            .findFirst()
+                            .orElse(null));
+            out.add(component(
+                    "submitBar",
+                    "submitBar",
+                    bar,
+                    List.of(new PageView.ComponentAction(
+                            "SUBMIT",
+                            Map.of("submitToken", r.submitToken() == null ? "" : r.submitToken()),
+                            Map.of(),
+                            !blocked,
+                            blocked ? (String) bar.get("blockReason") : null))));
             return out;
         }
     }

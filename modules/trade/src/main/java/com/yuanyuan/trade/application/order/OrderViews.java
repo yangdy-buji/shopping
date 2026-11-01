@@ -49,7 +49,10 @@ public class OrderViews {
 
     public List<ActionView> actions(TradeOrderRow o, ParentOrderRow p, Viewer viewer) {
         return actions.compute(
-                DefaultOrderActionPolicy.context(o.fulfillmentType, OrderStatus.valueOf(o.status), instant(p.payDeadline)), viewer, clock.instant());
+                DefaultOrderActionPolicy.context(
+                        o.fulfillmentType, OrderStatus.valueOf(o.status), instant(p.payDeadline)),
+                viewer,
+                clock.instant());
     }
 
     public OrderDetailView detail(TradeOrderRow o, ParentOrderRow p, Viewer viewer) {
@@ -66,7 +69,8 @@ public class OrderViews {
         if (o.closedAt != null) {
             timeline.add(new OrderDetailView.TimelineEntry("Canceled", instant(o.closedAt)));
         }
-        String statusText = viewer == Viewer.BUYER ? BuiltinFlow.buyerStatusText(status) : BuiltinFlow.opsStatusText(status);
+        String statusText =
+                viewer == Viewer.BUYER ? BuiltinFlow.buyerStatusText(status) : BuiltinFlow.opsStatusText(status);
         Map<String, String> ext = TradeJson.readStringMap(o.extAttrs);
         return new OrderDetailView(
                 o.orderNo,

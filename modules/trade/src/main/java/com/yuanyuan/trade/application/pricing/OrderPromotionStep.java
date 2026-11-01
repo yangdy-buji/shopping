@@ -72,14 +72,26 @@ public class OrderPromotionStep implements PriceStep {
         t.facts().quoteRequest = req;
         ctx.setPromotionQuote(map(q, ctx.currency()));
         if (q.promoCode() != null) {
-            t.facts().promoOutcomes.put(q.promoCode().code(),
-                    new TradePricingFacts.PromoOutcome(q.promoCode().code(), q.promoCode().valid(), q.promoCode().message()));
+            t.facts()
+                    .promoOutcomes
+                    .put(
+                            q.promoCode().code(),
+                            new TradePricingFacts.PromoOutcome(
+                                    q.promoCode().code(),
+                                    q.promoCode().valid(),
+                                    q.promoCode().message()));
         }
         if (q.giftGroups() != null) {
             for (PromotionCalcApi.GiftGroup gg : q.giftGroups()) {
-                boolean none = gg.options() == null || gg.options().stream().noneMatch(PromotionCalcApi.GiftOptionView::available);
-                if (none && gg.triggerLineKeys() != null && !gg.triggerLineKeys().isEmpty()) {
-                    ctx.warn(PriceWarnings.of(PriceWarnings.GIFT_UNAVAILABLE, gg.triggerLineKeys().getFirst(), "The free gift is no longer available."));
+                boolean none = gg.options() == null
+                        || gg.options().stream().noneMatch(PromotionCalcApi.GiftOptionView::available);
+                if (none
+                        && gg.triggerLineKeys() != null
+                        && !gg.triggerLineKeys().isEmpty()) {
+                    ctx.warn(PriceWarnings.of(
+                            PriceWarnings.GIFT_UNAVAILABLE,
+                            gg.triggerLineKeys().getFirst(),
+                            "The free gift is no longer available."));
                 }
             }
         }
@@ -91,7 +103,9 @@ public class OrderPromotionStep implements PriceStep {
         Map<String, List<SplitGroup>> byQuery = new LinkedHashMap<>();
         for (SplitGroup g : t.groups()) {
             if ("PHYSICAL".equals(g.fulfillmentType())) {
-                byQuery.computeIfAbsent(g.sellerId() + ":" + g.deliveryBy() + ":" + g.shippingMethod(), k -> new ArrayList<>()).add(g);
+                byQuery.computeIfAbsent(
+                                g.sellerId() + ":" + g.deliveryBy() + ":" + g.shippingMethod(), k -> new ArrayList<>())
+                        .add(g);
             }
         }
         if (byQuery.isEmpty()) {
@@ -105,12 +119,19 @@ public class OrderPromotionStep implements PriceStep {
                 for (String key : g.lineKeys()) {
                     PriceLine l = t.line(key).orElseThrow();
                     if (l.itemType() != ItemType.SERVICE) {
-                        lines.add(new FulfillmentApi.FreightLine(l.offerId(), l.quantity(), null, l.weightLb(), l.freightTemplateId()));
+                        lines.add(new FulfillmentApi.FreightLine(
+                                l.offerId(), l.quantity(), null, l.weightLb(), l.freightTemplateId()));
                     }
                 }
             }
             queries.add(new FulfillmentApi.FreightQuery(
-                    e.getKey(), first.sellerId(), first.deliveryBy(), t.shipTo().state(), t.shipTo().zip(), first.shippingMethod(), lines));
+                    e.getKey(),
+                    first.sellerId(),
+                    first.deliveryBy(),
+                    t.shipTo().state(),
+                    t.shipTo().zip(),
+                    first.shippingMethod(),
+                    lines));
         }
         Map<String, FulfillmentApi.FreightQuote> quotes = new LinkedHashMap<>();
         for (FulfillmentApi.FreightQuote fq : fulfillment.calculateFreight(queries)) {
@@ -124,7 +145,10 @@ public class OrderPromotionStep implements PriceStep {
                 String reason = fq == null || fq.undeliverableReason() == null
                         ? "This order can't be shipped to this address."
                         : fq.undeliverableReason();
-                t.warn(PriceWarnings.of(PriceWarnings.UNDELIVERABLE, "seller:" + groups.getFirst().sellerId(), reason));
+                t.warn(PriceWarnings.of(
+                        PriceWarnings.UNDELIVERABLE,
+                        "seller:" + groups.getFirst().sellerId(),
+                        reason));
                 groups.forEach(g -> t.setGroupFreight(g.groupKey(), Money.zero(t.currency())));
                 continue;
             }
@@ -146,7 +170,8 @@ public class OrderPromotionStep implements PriceStep {
             for (int i = 0; i < groups.size(); i++) {
                 SplitGroup g = groups.get(i);
                 t.setGroupFreight(g.groupKey(), parts.get(i));
-                out.add(new PromotionCalcApi.FreightGroup(g.groupKey(), g.sellerId(), g.shippingMethod(), parts.get(i)));
+                out.add(new PromotionCalcApi.FreightGroup(
+                        g.groupKey(), g.sellerId(), g.shippingMethod(), parts.get(i)));
             }
         }
         return out;
@@ -179,7 +204,8 @@ public class OrderPromotionStep implements PriceStep {
         }
         PromotionCalcApi.ShipTo shipTo = t.shipTo() == null
                 ? null
-                : new PromotionCalcApi.ShipTo(t.shipTo().country(), t.shipTo().state(), t.shipTo().zip());
+                : new PromotionCalcApi.ShipTo(
+                        t.shipTo().country(), t.shipTo().state(), t.shipTo().zip());
         return new QuoteRequest(
                 quoteMode(t.mode()),
                 t.buyerId(),
@@ -190,7 +216,8 @@ public class OrderPromotionStep implements PriceStep {
                 null,
                 t.input().promoCode(),
                 shipTo,
-                new PromotionCalcApi.ClientContext(t.input().deviceId(), t.input().clientIp()),
+                new PromotionCalcApi.ClientContext(
+                        t.input().deviceId(), t.input().clientIp()),
                 noStock);
     }
 
@@ -205,21 +232,27 @@ public class OrderPromotionStep implements PriceStep {
 
     /** 选中的赠品在收货地是否可配送（营销不调库存，由交易按 previewSourcing 判定）。 */
     private Set<Long> unavailableGifts(TradePriceContext t, QuoteResult q) {
-        if (q.giftLines() == null || q.giftLines().isEmpty() || t.shipTo() == null || !t.mode().full()) {
+        if (q.giftLines() == null
+                || q.giftLines().isEmpty()
+                || t.shipTo() == null
+                || !t.mode().full()) {
             return Set.of();
         }
         Map<Long, List<StockApi.PreviewLine>> bySeller = new LinkedHashMap<>();
         for (PromotionCalcApi.GiftLine g : q.giftLines()) {
-            PriceLine trigger = g.triggerLineKeys() == null || g.triggerLineKeys().isEmpty()
-                    ? null
-                    : t.line(g.triggerLineKeys().getFirst()).orElse(null);
+            PriceLine trigger =
+                    g.triggerLineKeys() == null || g.triggerLineKeys().isEmpty()
+                            ? null
+                            : t.line(g.triggerLineKeys().getFirst()).orElse(null);
             long seller = trigger == null ? 1L : trigger.sellerId();
             bySeller.computeIfAbsent(seller, k -> new ArrayList<>())
-                    .add(new StockApi.PreviewLine(g.offerId(), g.quantity(), trigger == null ? null : trigger.offerId()));
+                    .add(new StockApi.PreviewLine(
+                            g.offerId(), g.quantity(), trigger == null ? null : trigger.offerId()));
         }
         Set<Long> out = new HashSet<>();
         for (Map.Entry<Long, List<StockApi.PreviewLine>> e : bySeller.entrySet()) {
-            StockApi.PreviewSourcingResult r = stock.previewSourcing(new StockApi.PreviewSourcingQuery(e.getKey(), t.shipTo().zip(), e.getValue()));
+            StockApi.PreviewSourcingResult r = stock.previewSourcing(
+                    new StockApi.PreviewSourcingQuery(e.getKey(), t.shipTo().zip(), e.getValue()));
             r.allocations().stream().filter(a -> !a.deliverable()).forEach(a -> out.add(a.offerId()));
         }
         return out;

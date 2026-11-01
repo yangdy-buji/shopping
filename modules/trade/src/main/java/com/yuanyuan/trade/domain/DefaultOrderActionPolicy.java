@@ -23,14 +23,14 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
 
     @Override
     public ActionView evaluate(String actionCode, OrderActionContext ctx, Viewer viewer, Instant now) {
-        Set<String> allowed = ctx.stageActions() == null
-                ? Set.of()
-                : ctx.stageActions().getOrDefault(viewer, Set.of());
+        Set<String> allowed =
+                ctx.stageActions() == null ? Set.of() : ctx.stageActions().getOrDefault(viewer, Set.of());
         if (!allowed.contains(actionCode)) {
             return new ActionView(actionCode, false, "This action isn't available for this order.", null);
         }
         return switch (actionCode) {
-            case OrderActionCodes.PAY -> payOrCancel(actionCode, ctx, now, "The payment window for this order has closed.");
+            case OrderActionCodes.PAY ->
+                payOrCancel(actionCode, ctx, now, "The payment window for this order has closed.");
             case OrderActionCodes.CANCEL -> payOrCancel(actionCode, ctx, now, null);
             case OrderActionCodes.VIEW_LOGISTICS ->
                 ctx.packageOutbound()

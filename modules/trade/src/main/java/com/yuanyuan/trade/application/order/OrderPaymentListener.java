@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderPaid;
@@ -18,7 +19,6 @@ import com.yuanyuan.trade.infrastructure.RefundDetailRow;
 import com.yuanyuan.trade.infrastructure.TradeJson;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeSqlMapper;
-import com.yuanyuan.common.id.IdGenerator;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -98,7 +98,10 @@ class OrderPaymentListener {
         Money expected = Money.usd(p.totalPayAmount);
         if (e.amount() == null || !e.amount().equals(expected)) {
             // 金额或币种不一致：不推进，转人工（告警）
-            log.error("PaySucceeded amount mismatch, manual review required: parent={}, payNo={}", p.parentOrderNo, e.payNo());
+            log.error(
+                    "PaySucceeded amount mismatch, manual review required: parent={}, payNo={}",
+                    p.parentOrderNo,
+                    e.payNo());
             return;
         }
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
@@ -108,7 +111,13 @@ class OrderPaymentListener {
             ParentOrderRow cur = orders.parent(p.parentOrderNo);
             if ("CLOSED".equals(cur.payStatus)) {
                 events.publishEvent(new PaidAfterClosed(
-                        UUID.randomUUID().toString(), p.parentOrderNo, clock.instant(), p.userId, e.payNo(), e.txnNo(), e.amount()));
+                        UUID.randomUUID().toString(),
+                        p.parentOrderNo,
+                        clock.instant(),
+                        p.userId,
+                        e.payNo(),
+                        e.txnNo(),
+                        e.amount()));
             }
             return;
         }
@@ -122,12 +131,23 @@ class OrderPaymentListener {
             if (sql.markOrderPaid(o.orderNo, o.version, e.payNo(), paidAtDb, now) == 0) {
                 throw new IllegalStateException("order changed concurrently: " + o.orderNo);
             }
-            orders.log(o.orderNo, OrderStatus.WAIT_PAY.name(), OrderStatus.WAIT_SHIP.name(), "PAY", "SYSTEM", null, e.payNo(), now);
+            orders.log(
+                    o.orderNo,
+                    OrderStatus.WAIT_PAY.name(),
+                    OrderStatus.WAIT_SHIP.name(),
+                    "PAY",
+                    "SYSTEM",
+                    null,
+                    e.payNo(),
+                    now);
             if ("PHYSICAL".equals(o.fulfillmentType)) {
                 stock.deduct(new StockApi.DeductCommand(o.orderNo));
             }
         }
-        unpaid.release(p.userId, identity == null ? null : identity.get("addressHash"), identity == null ? null : identity.get("deviceHash"));
+        unpaid.release(
+                p.userId,
+                identity == null ? null : identity.get("addressHash"),
+                identity == null ? null : identity.get("deviceHash"));
         for (TradeOrderRow o : subs) {
             List<OrderItemRow> items = orders.itemsOf(o.orderNo);
             List<AmountDetailRow> details = orders.detailsOf(o.orderNo);
@@ -168,7 +188,8 @@ class OrderPaymentListener {
     }
 
     private static String capitalize(String s) {
-        return s.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + s.substring(1).toLowerCase(java.util.Locale.ROOT);
+        return s.substring(0, 1).toUpperCase(java.util.Locale.ROOT)
+                + s.substring(1).toLowerCase(java.util.Locale.ROOT);
     }
 
     private record Stats(boolean firstPaid, boolean firstPaidOfAccount, int accountCount) {}

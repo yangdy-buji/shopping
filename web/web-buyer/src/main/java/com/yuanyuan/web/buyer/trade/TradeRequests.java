@@ -52,7 +52,8 @@ final class TradeRequests {
     record BuyNowLineRequest(String offerId, String quantity) {}
 
     /** @param source FROM_CART / BUY_NOW */
-    record CreateSessionRequest(String source, List<String> cartItemIds, List<BuyNowLineRequest> buyNowLines, String addressId) {}
+    record CreateSessionRequest(
+            String source, List<String> cartItemIds, List<BuyNowLineRequest> buyNowLines, String addressId) {}
 
     record MoneyRequest(String amount, String currency) {}
 
@@ -121,12 +122,15 @@ final class TradeRequests {
         return switch (type) {
             case "SELECT" -> new CartAction.Select(keys(a));
             case "UNSELECT" -> new CartAction.Unselect(keys(a));
-            case "SELECT_SHOP" -> new CartAction.SelectShop(id(a.sellerId(), "sellerId"), !Boolean.FALSE.equals(a.selected()));
+            case "SELECT_SHOP" ->
+                new CartAction.SelectShop(id(a.sellerId(), "sellerId"), !Boolean.FALSE.equals(a.selected()));
             case "SELECT_ALL" -> new CartAction.SelectAll(!Boolean.FALSE.equals(a.selected()));
             case "CHANGE_QTY" -> new CartAction.ChangeQty(a.lineKey(), quantity(a.quantity()));
             case "CHANGE_SKU" -> new CartAction.ChangeSku(a.lineKey(), id(a.newOfferId(), "newOfferId"));
-            case "CHANGE_SERVICES" -> new CartAction.ChangeServices(a.lineKey(), ids(a.serviceOfferIds(), "serviceOfferIds"));
-            case "CHANGE_LINE_ATTRS" -> new CartAction.ChangeLineAttrs(a.lineKey(), a.extAttrs() == null ? Map.of() : a.extAttrs());
+            case "CHANGE_SERVICES" ->
+                new CartAction.ChangeServices(a.lineKey(), ids(a.serviceOfferIds(), "serviceOfferIds"));
+            case "CHANGE_LINE_ATTRS" ->
+                new CartAction.ChangeLineAttrs(a.lineKey(), a.extAttrs() == null ? Map.of() : a.extAttrs());
             case "REMOVE" -> new CartAction.Remove(keys(a));
             case "CLEAR_INVALID" -> new CartAction.ClearInvalid();
             case "SET_FIELD" -> new CartAction.SetField(a.path(), a.value());
@@ -148,7 +152,8 @@ final class TradeRequests {
             case "CHANGE_QTY" -> new CheckoutAction.ChangeQty(a.lineKey(), quantity(a.quantity()));
             case "CHANGE_SKU" -> new CheckoutAction.ChangeSku(a.lineKey(), id(a.newOfferId(), "newOfferId"));
             case "REMOVE_LINE" -> new CheckoutAction.RemoveLine(a.lineKey());
-            case "CHANGE_LINE_ATTRS" -> new CheckoutAction.ChangeLineAttrs(a.lineKey(), a.extAttrs() == null ? Map.of() : a.extAttrs());
+            case "CHANGE_LINE_ATTRS" ->
+                new CheckoutAction.ChangeLineAttrs(a.lineKey(), a.extAttrs() == null ? Map.of() : a.extAttrs());
             case "SET_ADDRESS" -> new CheckoutAction.SetAddress(optionalId(a.addressId(), "addressId"), null);
             case "SET_SHIPPING" -> new CheckoutAction.SetShipping(a.groupKey(), a.method());
             case "APPLY_COUPON" -> new CheckoutAction.ApplyCoupon(id(a.couponId(), "couponId"));
@@ -156,8 +161,12 @@ final class TradeRequests {
             case "SET_COUPON_MODE" -> new CheckoutAction.SetCouponMode(couponMode(a.mode()));
             case "APPLY_PROMO_CODE" -> new CheckoutAction.ApplyPromoCode(a.code());
             case "REMOVE_PROMO_CODE" -> new CheckoutAction.RemovePromoCode(a.code());
-            case "SELECT_GIFT" -> new CheckoutAction.SelectGift(id(a.promotionId(), "promotionId"), ids(a.giftOfferIds(), "giftOfferIds"));
-            case "TOGGLE_SERVICE" -> new CheckoutAction.ToggleService(a.lineKey(), id(a.serviceOfferId(), "serviceOfferId"), !Boolean.FALSE.equals(a.selected()));
+            case "SELECT_GIFT" ->
+                new CheckoutAction.SelectGift(
+                        id(a.promotionId(), "promotionId"), ids(a.giftOfferIds(), "giftOfferIds"));
+            case "TOGGLE_SERVICE" ->
+                new CheckoutAction.ToggleService(
+                        a.lineKey(), id(a.serviceOfferId(), "serviceOfferId"), !Boolean.FALSE.equals(a.selected()));
             case "HOLD_SLOT" -> new CheckoutAction.HoldSlot(a.serviceLineKey(), id(a.slotId(), "slotId"));
             case "SET_FIELD" -> new CheckoutAction.SetField(a.path(), a.value());
             default -> throw new BizException(com.yuanyuan.trade.api.TradeError.CHECKOUT_ACTION_UNSUPPORTED);

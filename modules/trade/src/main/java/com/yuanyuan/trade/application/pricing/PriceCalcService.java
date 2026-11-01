@@ -36,7 +36,8 @@ class PriceCalcService implements PriceCalcApi {
         if (lines.isEmpty()) {
             return List.of();
         }
-        PriceResult r = pricing.price(PricingMode.DISPLAY, query.userId(), lines, TradePricingInput.empty()).result();
+        PriceResult r = pricing.price(PricingMode.DISPLAY, query.userId(), lines, TradePricingInput.empty())
+                .result();
         List<DisplayPriceView> out = new ArrayList<>();
         for (PriceResult.LineResult lr : r.lines()) {
             if (lr.priceVersion() == 0 && lr.unitPrice().isZero()) {
@@ -68,7 +69,8 @@ class PriceCalcService implements PriceCalcApi {
             Money zero = Money.zero();
             return new CartPriceView(zero, zero, zero, zero, List.of());
         }
-        return summarize(pricing.price(PricingMode.CART, userId, selected, TradePricingInput.empty()).result());
+        return summarize(pricing.price(PricingMode.CART, userId, selected, TradePricingInput.empty())
+                .result());
     }
 
     static CartPriceView summarize(PriceResult r) {
@@ -82,6 +84,10 @@ class PriceCalcService implements PriceCalcApi {
             }
         }
         return new CartPriceView(
-                r.totals().item(), orderPromo, coupon, r.totals().item().minus(r.totals().discount()), List.of());
+                r.totals().item(),
+                orderPromo,
+                coupon,
+                r.totals().item().minus(r.totals().discount()),
+                List.of());
     }
 }

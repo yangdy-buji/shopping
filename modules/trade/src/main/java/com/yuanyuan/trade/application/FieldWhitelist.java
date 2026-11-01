@@ -38,7 +38,9 @@ public class FieldWhitelist {
             if ("BOOL".equals(r.valueType) && !("true".equals(value) || "false".equals(value))) {
                 return Optional.of("This field must be true or false.");
             }
-            if (r.valueRegex != null && !r.valueRegex.isBlank() && !Pattern.compile(r.valueRegex).matcher(value).matches()) {
+            if (r.valueRegex != null
+                    && !r.valueRegex.isBlank()
+                    && !Pattern.compile(r.valueRegex).matcher(value).matches()) {
                 return Optional.of("This value isn't allowed.");
             }
             return Optional.empty();

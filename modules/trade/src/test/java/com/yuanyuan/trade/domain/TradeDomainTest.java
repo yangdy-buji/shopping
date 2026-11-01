@@ -30,44 +30,68 @@ class TradeDomainTest {
 
     // ---------------------------------------------------------------- 拆单
 
-    static SplitPlanner.SplitLine line(String key, ItemType type, String parent, long seller, String ft, String by, Long wh) {
-        return new SplitPlanner.SplitLine(key, type, parent, seller, ft, by, wh, wh == null ? null : "9462" + wh, wh == null ? null : "CA");
+    static SplitPlanner.SplitLine line(
+            String key, ItemType type, String parent, long seller, String ft, String by, Long wh) {
+        return new SplitPlanner.SplitLine(
+                key, type, parent, seller, ft, by, wh, wh == null ? null : "9462" + wh, wh == null ? null : "CA");
     }
 
     @Test
     void splitBySellerFulfillmentDeliveryAndWarehouse() {
-        List<SplitGroup> groups = SplitPlanner.split(List.of(
-                line("a", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L),
-                line("b", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 2L),
-                line("c", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L),
-                line("v", ItemType.GOODS, null, 1, "VOUCHER", null, null),
-                line("svc", ItemType.SERVICE, "a", 1, "PHYSICAL", "PLATFORM", null),
-                line("gift-same", ItemType.GIFT, "a", 1, "PHYSICAL", "PLATFORM", 1L),
-                line("gift-other", ItemType.GIFT, "c", 1, "PHYSICAL", "PLATFORM", 3L)), Map.of(), 10);
+        List<SplitGroup> groups = SplitPlanner.split(
+                List.of(
+                        line("a", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L),
+                        line("b", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 2L),
+                        line("c", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L),
+                        line("v", ItemType.GOODS, null, 1, "VOUCHER", null, null),
+                        line("svc", ItemType.SERVICE, "a", 1, "PHYSICAL", "PLATFORM", null),
+                        line("gift-same", ItemType.GIFT, "a", 1, "PHYSICAL", "PLATFORM", 1L),
+                        line("gift-other", ItemType.GIFT, "c", 1, "PHYSICAL", "PLATFORM", 3L)),
+                Map.of(),
+                10);
         assertThat(groups).hasSize(4);
-        SplitGroup wh1 = groups.stream().filter(g -> g.lineKeys().contains("a")).findFirst().orElseThrow();
+        SplitGroup wh1 = groups.stream()
+                .filter(g -> g.lineKeys().contains("a"))
+                .findFirst()
+                .orElseThrow();
         assertThat(wh1.lineKeys()).containsExactly("a", "c", "svc", "gift-same");
         assertThat(wh1.shippingMethod()).isEqualTo("STANDARD");
         assertThat(wh1.shipFromZip()).isEqualTo("94621");
-        SplitGroup voucher = groups.stream().filter(g -> g.lineKeys().contains("v")).findFirst().orElseThrow();
+        SplitGroup voucher = groups.stream()
+                .filter(g -> g.lineKeys().contains("v"))
+                .findFirst()
+                .orElseThrow();
         assertThat(voucher.shippingMethod()).isNull();
         assertThat(voucher.warehouseId()).isNull();
-        assertThat(groups.stream().filter(g -> g.lineKeys().equals(List.of("gift-other"))).count()).isEqualTo(1);
+        assertThat(groups.stream()
+                        .filter(g -> g.lineKeys().equals(List.of("gift-other")))
+                        .count())
+                .isEqualTo(1);
 
         // 同输入的分组键稳定；选择的配送方式按分组键生效，非法值恢复标准
-        List<SplitGroup> again = SplitPlanner.split(List.of(line("a", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L)),
-                Map.of(wh1.groupKey(), "EXPEDITED"), 10);
+        List<SplitGroup> again = SplitPlanner.split(
+                List.of(line("a", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L)),
+                Map.of(wh1.groupKey(), "EXPEDITED"),
+                10);
         assertThat(again.getFirst().groupKey()).isEqualTo(wh1.groupKey());
         assertThat(again.getFirst().shippingMethod()).isEqualTo("EXPEDITED");
-        assertThat(SplitPlanner.split(List.of(line("a", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L)),
-                Map.of(wh1.groupKey(), "OVERNIGHT"), 10).getFirst().shippingMethod()).isEqualTo("STANDARD");
+        assertThat(SplitPlanner.split(
+                                List.of(line("a", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L)),
+                                Map.of(wh1.groupKey(), "OVERNIGHT"),
+                                10)
+                        .getFirst()
+                        .shippingMethod())
+                .isEqualTo("STANDARD");
     }
 
     @Test
     void splitRejectsTooManyGroups() {
-        assertThatThrownBy(() -> SplitPlanner.split(List.of(
-                line("a", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L),
-                line("b", ItemType.GOODS, null, 2, "PHYSICAL", "PLATFORM", 1L)), Map.of(), 1))
+        assertThatThrownBy(() -> SplitPlanner.split(
+                        List.of(
+                                line("a", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L),
+                                line("b", ItemType.GOODS, null, 2, "PHYSICAL", "PLATFORM", 1L)),
+                        Map.of(),
+                        1))
                 .isInstanceOf(SplitPlanner.SplitInvariantException.class);
     }
 
@@ -76,7 +100,9 @@ class TradeDomainTest {
     @Test
     void keysAreStableAndCarryUserGene() {
         assertThat(TradeKeys.serviceKey(List.of())).isEmpty();
-        assertThat(TradeKeys.serviceKey(List.of(3L, 1L))).isEqualTo(TradeKeys.serviceKey(List.of(1L, 3L))).hasSize(16);
+        assertThat(TradeKeys.serviceKey(List.of(3L, 1L)))
+                .isEqualTo(TradeKeys.serviceKey(List.of(1L, 3L)))
+                .hasSize(16);
         assertThat(TradeKeys.attrKey(Map.of())).isEmpty();
         assertThat(TradeKeys.attrKey(Map.of("b", "2", "a", "1"))).hasSize(16);
         assertThat(TradeKeys.guestLineKey(7, null, "", "")).isEqualTo("7-0--");
@@ -92,18 +118,25 @@ class TradeDomainTest {
         Instant at = Instant.parse("2026-11-03T06:00:00Z"); // 洛杉矶 11-02
         LimitRule day = rule(LimitScope.OFFER, 7001, LimitWindow.DAY, null, null);
         assertThat(day.windowKey(at)).isEqualTo("2026-11-02");
-        assertThat(rule(LimitScope.GLOBAL, 0, LimitWindow.WEEK, null, null).windowKey(at)).isEqualTo("2026-W45");
-        assertThat(rule(LimitScope.GLOBAL, 0, LimitWindow.MONTH, null, null).windowKey(at)).isEqualTo("2026-11");
-        assertThat(rule(LimitScope.GLOBAL, 0, LimitWindow.ACTIVITY, null, null).windowKey(at)).isEqualTo("ACT-9");
-        assertThat(rule(LimitScope.GLOBAL, 0, LimitWindow.LIFETIME, null, null).windowKey(at)).isEqualTo("ALL");
+        assertThat(rule(LimitScope.GLOBAL, 0, LimitWindow.WEEK, null, null).windowKey(at))
+                .isEqualTo("2026-W45");
+        assertThat(rule(LimitScope.GLOBAL, 0, LimitWindow.MONTH, null, null).windowKey(at))
+                .isEqualTo("2026-11");
+        assertThat(rule(LimitScope.GLOBAL, 0, LimitWindow.ACTIVITY, null, null).windowKey(at))
+                .isEqualTo("ACT-9");
+        assertThat(rule(LimitScope.GLOBAL, 0, LimitWindow.LIFETIME, null, null).windowKey(at))
+                .isEqualTo("ALL");
         assertThat(rule(LimitScope.GLOBAL, 0, null, null, null).windowKey(at)).isEqualTo("ALL");
 
         assertThat(day.covers(1, 7001, 1, 1)).isTrue();
         assertThat(day.covers(1, 7002, 1, 1)).isFalse();
         assertThat(day.covers(2, 7001, 1, 1)).isFalse();
-        assertThat(rule(LimitScope.GLOBAL, 0, null, null, null).covers(2, 1, 1, 1)).isTrue();
-        assertThat(rule(LimitScope.PRODUCT, 5, null, null, null).covers(1, 1, 5, 1)).isTrue();
-        assertThat(rule(LimitScope.CATEGORY, 9, null, null, null).covers(1, 1, 5, 9)).isTrue();
+        assertThat(rule(LimitScope.GLOBAL, 0, null, null, null).covers(2, 1, 1, 1))
+                .isTrue();
+        assertThat(rule(LimitScope.PRODUCT, 5, null, null, null).covers(1, 1, 5, 1))
+                .isTrue();
+        assertThat(rule(LimitScope.CATEGORY, 9, null, null, null).covers(1, 1, 5, 9))
+                .isTrue();
 
         LimitRule activity = rule(LimitScope.OFFER, 1, LimitWindow.ACTIVITY, at, at.plusSeconds(60));
         assertThat(activity.activeAt(at)).isTrue();
@@ -113,8 +146,20 @@ class TradeDomainTest {
     }
 
     static LimitRule rule(LimitScope scope, long scopeId, LimitWindow window, Instant start, Instant end) {
-        return new LimitRule(9, 1, scope, scopeId, Quantity.of(10), Quantity.of(2), window, EnumSet.allOf(CountDimension.class), false,
-                false, start, end, 0);
+        return new LimitRule(
+                9,
+                1,
+                scope,
+                scopeId,
+                Quantity.of(10),
+                Quantity.of(2),
+                window,
+                EnumSet.allOf(CountDimension.class),
+                false,
+                false,
+                start,
+                end,
+                0);
     }
 
     // ---------------------------------------------------------------- 可执行操作
@@ -126,18 +171,33 @@ class TradeDomainTest {
         var waitPay = DefaultOrderActionPolicy.context("PHYSICAL", OrderStatus.WAIT_PAY, deadline);
         assertThat(policy.compute(waitPay, Viewer.BUYER, deadline.minusSeconds(60)))
                 .extracting(ActionView::code, ActionView::enabled)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("CANCEL", true), org.assertj.core.groups.Tuple.tuple("PAY", true));
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("CANCEL", true),
+                        org.assertj.core.groups.Tuple.tuple("PAY", true));
         ActionView expired = policy.evaluate(OrderActionCodes.PAY, waitPay, Viewer.BUYER, deadline.plusSeconds(1));
         assertThat(expired.enabled()).isFalse();
         assertThat(expired.deadline()).isEqualTo(deadline);
-        assertThat(policy.evaluate(OrderActionCodes.CANCEL, waitPay, Viewer.BUYER, deadline.plusSeconds(1)).enabled()).isTrue();
-        assertThat(policy.evaluate(OrderActionCodes.PAY, waitPay, Viewer.OPS, deadline).enabled()).isFalse();
+        assertThat(policy.evaluate(OrderActionCodes.CANCEL, waitPay, Viewer.BUYER, deadline.plusSeconds(1))
+                        .enabled())
+                .isTrue();
+        assertThat(policy.evaluate(OrderActionCodes.PAY, waitPay, Viewer.OPS, deadline)
+                        .enabled())
+                .isFalse();
 
         var shipped = DefaultOrderActionPolicy.context("PHYSICAL", OrderStatus.SHIPPED, deadline);
-        assertThat(policy.evaluate(OrderActionCodes.VIEW_LOGISTICS, shipped, Viewer.BUYER, deadline).reason()).isEqualTo("Tracking isn't available yet.");
-        assertThat(policy.compute(DefaultOrderActionPolicy.context("PHYSICAL", OrderStatus.CLOSED, deadline), Viewer.BUYER, deadline)).isEmpty();
-        assertThatThrownBy(() -> policy.check(OrderActionCodes.CANCEL,
-                        DefaultOrderActionPolicy.context("PHYSICAL", OrderStatus.WAIT_SHIP, deadline), Viewer.BUYER, deadline))
+        assertThat(policy.evaluate(OrderActionCodes.VIEW_LOGISTICS, shipped, Viewer.BUYER, deadline)
+                        .reason())
+                .isEqualTo("Tracking isn't available yet.");
+        assertThat(policy.compute(
+                        DefaultOrderActionPolicy.context("PHYSICAL", OrderStatus.CLOSED, deadline),
+                        Viewer.BUYER,
+                        deadline))
+                .isEmpty();
+        assertThatThrownBy(() -> policy.check(
+                        OrderActionCodes.CANCEL,
+                        DefaultOrderActionPolicy.context("PHYSICAL", OrderStatus.WAIT_SHIP, deadline),
+                        Viewer.BUYER,
+                        deadline))
                 .isInstanceOf(BizException.class)
                 .hasFieldOrPropertyWithValue("code", "TRADE_ACTION_NOT_ALLOWED");
         policy.check(OrderActionCodes.CANCEL, waitPay, Viewer.BUYER, deadline);
@@ -161,21 +221,46 @@ class TradeDomainTest {
         assertThat(PriceWarnings.isBlocking(PriceWarnings.LIMIT_EXCEEDED)).isTrue();
         assertThat(PriceWarnings.isBlocking(PriceWarnings.GIFT_UNAVAILABLE)).isFalse();
         assertThat(PriceWarnings.isBlocking(PriceWarnings.OUT_OF_STOCK)).isFalse();
-        assertThat(PriceWarnings.firstBlocking(List.of(PriceWarnings.of(PriceWarnings.TAX_ESTIMATED, null, "x"),
-                PriceWarnings.of(PriceWarnings.SHIP_RESTRICTED, "l", "y")))).get().extracting("code").isEqualTo("SHIP_RESTRICTED");
+        assertThat(PriceWarnings.firstBlocking(List.of(
+                        PriceWarnings.of(PriceWarnings.TAX_ESTIMATED, null, "x"),
+                        PriceWarnings.of(PriceWarnings.SHIP_RESTRICTED, "l", "y"))))
+                .get()
+                .extracting("code")
+                .isEqualTo("SHIP_RESTRICTED");
     }
 
     // ---------------------------------------------------------------- 计价上下文
 
     @Test
     void priceContextAssemblesFromDetails() {
-        PriceLine l = new PriceLine("L1", 1, 2, 3, null, ItemType.GOODS, null, null, "IN_STOCK", null, Quantity.of(2), "PHYSICAL", "P",
-                null, null, Money.usd("10.00"), Money.usd("12.00"), "LIST", 1);
-        TradePriceContext ctx = new TradePriceContext(PricingMode.CONFIRM, 1L, null, Money.USD, Instant.EPOCH, List.of(l), null);
+        PriceLine l = new PriceLine(
+                "L1",
+                1,
+                2,
+                3,
+                null,
+                ItemType.GOODS,
+                null,
+                null,
+                "IN_STOCK",
+                null,
+                Quantity.of(2),
+                "PHYSICAL",
+                "P",
+                null,
+                null,
+                Money.usd("10.00"),
+                Money.usd("12.00"),
+                "LIST",
+                1);
+        TradePriceContext ctx =
+                new TradePriceContext(PricingMode.CONFIRM, 1L, null, Money.USD, Instant.EPOCH, List.of(l), null);
         assertThat(ctx.input()).isNotNull();
-        ctx.setGroups(List.of(new SplitGroup("G1", 1, "PHYSICAL", 1L, "94621", "CA", "PLATFORM", "STANDARD", List.of("L1"))));
+        ctx.setGroups(
+                List.of(new SplitGroup("G1", 1, "PHYSICAL", 1L, "94621", "CA", "PLATFORM", "STANDARD", List.of("L1"))));
         ctx.setGroupFreight("G1", Money.usd("5.99"));
-        ctx.addDetail(new AmountDetail("L1", null, AmountComponent.ITEM_PRICE, Money.usd("20.00"), null, null, "", null));
+        ctx.addDetail(
+                new AmountDetail("L1", null, AmountComponent.ITEM_PRICE, Money.usd("20.00"), null, null, "", null));
         ctx.addDetail(new AmountDetail("L1", null, AmountComponent.TAX, Money.usd("1.45"), null, null, "", null));
         ctx.addDetail(new AmountDetail(null, "G1", AmountComponent.FREIGHT, Money.usd("5.99"), null, null, "", null));
         ctx.warn(PriceWarnings.of(PriceWarnings.TAX_ESTIMATED, null, "a"));
@@ -193,17 +278,32 @@ class TradeDomainTest {
 
     @Test
     void checkoutSessionInputIsImmutable() {
-        CheckoutSession.LineInput li = new CheckoutSession.LineInput("L1", 7, null, Quantity.ONE, List.of(), Map.of(), 101L);
-        CheckoutSession.Input in = new CheckoutSession.Input(List.of(li), 1L, Map.of(), com.yuanyuan.trade.api.CouponMode.AUTO, List.of(),
-                Map.of(), Map.of());
-        CheckoutSession.Input next = in.withShipping("G1", "EXPEDITED").withAddress(2L).withPromoCodes(List.of("A"))
+        CheckoutSession.LineInput li =
+                new CheckoutSession.LineInput("L1", 7, null, Quantity.ONE, List.of(), Map.of(), 101L);
+        CheckoutSession.Input in = new CheckoutSession.Input(
+                List.of(li), 1L, Map.of(), com.yuanyuan.trade.api.CouponMode.AUTO, List.of(), Map.of(), Map.of());
+        CheckoutSession.Input next = in.withShipping("G1", "EXPEDITED")
+                .withAddress(2L)
+                .withPromoCodes(List.of("A"))
                 .withLines(List.of(li.withQuantity(Quantity.of(3)).withOffer(8)));
         assertThat(in.shippingByGroup()).isEmpty();
         assertThat(next.shippingByGroup()).containsEntry("G1", "EXPEDITED");
-        assertThat(next.line("L1")).get().extracting(CheckoutSession.LineInput::offerId).isEqualTo(8L);
+        assertThat(next.line("L1"))
+                .get()
+                .extracting(CheckoutSession.LineInput::offerId)
+                .isEqualTo(8L);
         assertThat(next.mutableLines()).hasSize(1);
-        CheckoutSession s = new CheckoutSession("sid", 1, com.yuanyuan.trade.api.CheckoutSource.BUY_NOW, null, 1, in, null, null,
-                Instant.EPOCH, Instant.EPOCH);
+        CheckoutSession s = new CheckoutSession(
+                "sid",
+                1,
+                com.yuanyuan.trade.api.CheckoutSource.BUY_NOW,
+                null,
+                1,
+                in,
+                null,
+                null,
+                Instant.EPOCH,
+                Instant.EPOCH);
         assertThat(s.withInput(next, 2).version()).isEqualTo(2);
         assertThat(s.withToken("t", Instant.EPOCH).currentToken()).isEqualTo("t");
     }

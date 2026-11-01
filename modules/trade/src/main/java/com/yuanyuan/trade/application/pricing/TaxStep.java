@@ -73,18 +73,23 @@ public class TaxStep implements PriceStep {
             result = reuse.result();
         } else {
             TaxProvider.TaxQuote q = tax.quote(new TaxProvider.TaxRequest(
-                    ctx.mode() == PricingMode.SUBMIT ? "SUBMIT" : "CONFIRM", ctx.currency().getCurrencyCode(), to, groups));
+                    ctx.mode() == PricingMode.SUBMIT ? "SUBMIT" : "CONFIRM",
+                    ctx.currency().getCurrencyCode(),
+                    to,
+                    groups));
             result = map(q);
         }
         t.facts().taxResultForReuse = result;
         ctx.setTaxResult(result);
         if (result.estimated()) {
-            ctx.warn(PriceWarnings.of(PriceWarnings.TAX_ESTIMATED, null, "Sales tax is estimated and may be finalized after payment."));
+            ctx.warn(PriceWarnings.of(
+                    PriceWarnings.TAX_ESTIMATED, null, "Sales tax is estimated and may be finalized after payment."));
         }
     }
 
     static TaxProvider.TaxAddress address(ShipToAddress a) {
-        return new TaxProvider.TaxAddress(a.line1(), a.line2(), a.city(), a.state(), a.zip(), a.country() == null ? "US" : a.country());
+        return new TaxProvider.TaxAddress(
+                a.line1(), a.line2(), a.city(), a.state(), a.zip(), a.country() == null ? "US" : a.country());
     }
 
     static TaxResult map(TaxProvider.TaxQuote q) {

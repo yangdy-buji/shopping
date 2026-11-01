@@ -62,13 +62,18 @@ public class BasePriceStep implements PriceStep {
             }
             EffectivePriceView p = byOffer.get(l.offerId());
             if (p == null) {
-                ctx.warn(PriceWarnings.of(PriceWarnings.OFFER_UNAVAILABLE, l.lineKey(), "This item has no price right now."));
+                ctx.warn(PriceWarnings.of(
+                        PriceWarnings.OFFER_UNAVAILABLE, l.lineKey(), "This item has no price right now."));
                 ctx.replaceLine(withPrice(l, zero, zero, "NONE", 0));
                 continue;
             }
             boolean included = "INCLUDED".equals(l.serviceMode());
             ctx.replaceLine(withPrice(
-                    l, included ? zero : p.unitPrice(), p.regularPrice() == null ? p.unitPrice() : p.regularPrice(), p.source(), p.priceVersion()));
+                    l,
+                    included ? zero : p.unitPrice(),
+                    p.regularPrice() == null ? p.unitPrice() : p.regularPrice(),
+                    p.source(),
+                    p.priceVersion()));
         }
     }
 

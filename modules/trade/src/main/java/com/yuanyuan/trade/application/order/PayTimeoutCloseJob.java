@@ -36,7 +36,8 @@ class PayTimeoutCloseJob {
     private final JobHeartbeat heartbeat;
     private final Clock clock;
 
-    PayTimeoutCloseJob(TradeSqlMapper sql, OrderCloseService closer, SysConfig config, JobHeartbeat heartbeat, Clock clock) {
+    PayTimeoutCloseJob(
+            TradeSqlMapper sql, OrderCloseService closer, SysConfig config, JobHeartbeat heartbeat, Clock clock) {
         this.sql = sql;
         this.closer = closer;
         this.config = config;
@@ -58,14 +59,17 @@ class PayTimeoutCloseJob {
         int closed = 0;
         for (int round = 0; round < 20; round++) {
             List<String> due = sql.dueUnpaid(
-                    LocalDateTime.ofInstant(now.minus(grace), ZoneOffset.UTC), LocalDateTime.ofInstant(now, ZoneOffset.UTC), 100);
+                    LocalDateTime.ofInstant(now.minus(grace), ZoneOffset.UTC),
+                    LocalDateTime.ofInstant(now, ZoneOffset.UTC),
+                    100);
             if (due.isEmpty()) {
                 break;
             }
             int progressed = 0;
             for (String parent : due) {
                 try {
-                    OrderCloseService.Result r = closer.close(parent, CloseReason.PAY_TIMEOUT, OperatorType.SYSTEM, null);
+                    OrderCloseService.Result r =
+                            closer.close(parent, CloseReason.PAY_TIMEOUT, OperatorType.SYSTEM, null);
                     if (r == OrderCloseService.Result.CLOSED) {
                         closed++;
                     }

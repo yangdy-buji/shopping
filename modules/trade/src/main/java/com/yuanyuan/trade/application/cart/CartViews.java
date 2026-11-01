@@ -37,8 +37,10 @@ public class CartViews {
         this.pricing = pricing;
     }
 
-    public CartApi.CartResult build(Long userId, CartModel m, long requestSeq, List<CartApi.CartAdjustment> adjustments) {
-        CartCatalog.Facts facts = catalog.load(m.lines.stream().map(l -> l.offerId).toList());
+    public CartApi.CartResult build(
+            Long userId, CartModel m, long requestSeq, List<CartApi.CartAdjustment> adjustments) {
+        CartCatalog.Facts facts =
+                catalog.load(m.lines.stream().map(l -> l.offerId).toList());
         Map<String, PurchaseLimitService.LineVerdict> limits = catalog.limits(userId, m.lines, facts);
         Map<Long, List<CartApi.CartLineView>> bySeller = new LinkedHashMap<>();
         List<CartApi.CartLineView> invalid = new ArrayList<>();
@@ -101,7 +103,8 @@ public class CartViews {
         for (Map.Entry<Long, List<CartApi.CartLineView>> e : bySeller.entrySet()) {
             groups.add(new CartApi.CartShopGroup(e.getKey(), null, e.getValue(), List.of()));
             boolean all = e.getValue().stream().allMatch(CartApi.CartLineView::selected);
-            actions.add(new ActionPermission("SELECT_SHOP", String.valueOf(e.getKey()), true, null, Map.of("selected", !all)));
+            actions.add(new ActionPermission(
+                    "SELECT_SHOP", String.valueOf(e.getKey()), true, null, Map.of("selected", !all)));
         }
         if (!invalid.isEmpty()) {
             actions.add(new ActionPermission("CLEAR_INVALID", "cart", true, null, Map.of()));
@@ -130,16 +133,24 @@ public class CartViews {
         if (selected.isEmpty()) {
             return new CartApi.CartSummary(0, zero, zero, zero, zero, zero);
         }
-        PriceResult r = pricing.price(PricingMode.CART, userId, selected, TradePricingInput.empty()).result();
+        PriceResult r = pricing.price(PricingMode.CART, userId, selected, TradePricingInput.empty())
+                .result();
         Map<com.yuanyuan.pricing.core.AmountComponent, Money> byComp = new HashMap<>();
         for (com.yuanyuan.pricing.core.AmountDetail d : r.details()) {
             byComp.merge(d.component(), d.amount(), Money::plus);
         }
-        Money orderPromo = byComp.getOrDefault(com.yuanyuan.pricing.core.AmountComponent.ORDER_PROMO, zero).negate();
-        Money coupon = byComp.getOrDefault(com.yuanyuan.pricing.core.AmountComponent.COUPON, zero).negate();
+        Money orderPromo = byComp.getOrDefault(com.yuanyuan.pricing.core.AmountComponent.ORDER_PROMO, zero)
+                .negate();
+        Money coupon = byComp.getOrDefault(com.yuanyuan.pricing.core.AmountComponent.COUPON, zero)
+                .negate();
         Money subtotal = r.totals().item().minus(r.totals().discount());
         return new CartApi.CartSummary(
-                selected.size(), r.totals().item(), orderPromo, coupon, subtotal, saved.plus(r.totals().discount()));
+                selected.size(),
+                r.totals().item(),
+                orderPromo,
+                coupon,
+                subtotal,
+                saved.plus(r.totals().discount()));
     }
 
     static Quantity maxPurchasable(Quantity stockCap, PurchaseLimitService.LineVerdict limit) {

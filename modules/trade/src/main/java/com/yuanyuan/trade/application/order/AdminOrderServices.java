@@ -46,16 +46,27 @@ final class AdminOrderServices {
     }
 
     static PageResult<SellerOrderRowView> page(
-            TradeOrderMapper mapper, OrderLines orders, OrderViews views, QueryWrapper<TradeOrderRow> q, PageQuery page) {
+            TradeOrderMapper mapper,
+            OrderLines orders,
+            OrderViews views,
+            QueryWrapper<TradeOrderRow> q,
+            PageQuery page) {
         PageQuery pq = page == null ? new PageQuery(1, 20) : page;
         long total = mapper.selectCount(q);
         q.orderByDesc("created_at").orderByDesc("id").last("LIMIT " + pq.size() + " OFFSET " + pq.offset());
         List<TradeOrderRow> rows = mapper.selectList(q);
-        Map<String, Long> counts = orders.itemsOf(rows.stream().map(o -> o.orderNo).toList()).stream()
+        Map<String, Long> counts = orders
+                .itemsOf(rows.stream().map(o -> o.orderNo).toList())
+                .stream()
                 .filter(i -> "GOODS".equals(i.itemType))
                 .collect(Collectors.groupingBy((OrderItemRow i) -> i.orderNo, Collectors.counting()));
         return PageResult.of(
-                rows.stream().map(o -> views.row(o, counts.getOrDefault(o.orderNo, 0L).intValue())).toList(), total, pq);
+                rows.stream()
+                        .map(o ->
+                                views.row(o, counts.getOrDefault(o.orderNo, 0L).intValue()))
+                        .toList(),
+                total,
+                pq);
     }
 
     @Service

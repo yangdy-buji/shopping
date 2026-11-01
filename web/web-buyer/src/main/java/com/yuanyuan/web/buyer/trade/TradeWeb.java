@@ -34,7 +34,10 @@ class TradeWeb {
     private final CheckoutPageAssembler checkoutPages;
     private final boolean secureCookies;
 
-    TradeWeb(CartApi carts, CheckoutPageAssembler checkoutPages, @Value("${shop.security.secure-cookies:true}") boolean secureCookies) {
+    TradeWeb(
+            CartApi carts,
+            CheckoutPageAssembler checkoutPages,
+            @Value("${shop.security.secure-cookies:true}") boolean secureCookies) {
         this.carts = carts;
         this.checkoutPages = checkoutPages;
         this.secureCookies = secureCookies;
@@ -45,7 +48,9 @@ class TradeWeb {
             return Optional.empty();
         }
         for (Cookie c : http.getCookies()) {
-            if (name.equals(c.getName()) && c.getValue() != null && !c.getValue().isBlank()) {
+            if (name.equals(c.getName())
+                    && c.getValue() != null
+                    && !c.getValue().isBlank()) {
                 return Optional.of(c.getValue());
             }
         }
@@ -53,7 +58,10 @@ class TradeWeb {
     }
 
     static Long buyerId(HttpServletRequest http) {
-        return Auth.current(http).filter(SessionPrincipal::isBuyer).map(SessionPrincipal::accountId).orElse(null);
+        return Auth.current(http)
+                .filter(SessionPrincipal::isBuyer)
+                .map(SessionPrincipal::accountId)
+                .orElse(null);
     }
 
     static String deviceId(HttpServletRequest http) {
@@ -81,26 +89,30 @@ class TradeWeb {
             return Optional.empty();
         }
         String token = Hashes.randomToken(24);
-        res.addHeader("Set-Cookie", ResponseCookie.from(CART_COOKIE, token)
-                .path("/")
-                .httpOnly(true)
-                .secure(secureCookies)
-                .sameSite("Lax")
-                .maxAge(CART_TTL)
-                .build()
-                .toString());
+        res.addHeader(
+                "Set-Cookie",
+                ResponseCookie.from(CART_COOKIE, token)
+                        .path("/")
+                        .httpOnly(true)
+                        .secure(secureCookies)
+                        .sameSite("Lax")
+                        .maxAge(CART_TTL)
+                        .build()
+                        .toString());
         return Optional.of(new CartApi.CartOwner(null, token));
     }
 
     private void clear(HttpServletResponse res) {
-        res.addHeader("Set-Cookie", ResponseCookie.from(CART_COOKIE, "")
-                .path("/")
-                .httpOnly(true)
-                .secure(secureCookies)
-                .sameSite("Lax")
-                .maxAge(0)
-                .build()
-                .toString());
+        res.addHeader(
+                "Set-Cookie",
+                ResponseCookie.from(CART_COOKIE, "")
+                        .path("/")
+                        .httpOnly(true)
+                        .secure(secureCookies)
+                        .sameSite("Lax")
+                        .maxAge(0)
+                        .build()
+                        .toString());
     }
 
     /** 错误详情里的最新结算结果（CHECKOUT_VERSION_CONFLICT、TRADE_PRICE_CHANGED）转为组件树，前端直接重渲染。 */

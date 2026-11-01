@@ -111,9 +111,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
     // ---------------------------------------------------------------- 只读校验
 
     public List<LimitRule> activeRules(Instant at) {
-        return limits
-                .selectList(new QueryWrapper<PurchaseLimitRow>().eq("status", "ACTIVE"))
-                .stream()
+        return limits.selectList(new QueryWrapper<PurchaseLimitRow>().eq("status", "ACTIVE")).stream()
                 .map(PurchaseLimitService::toRule)
                 .filter(r -> r.activeAt(at))
                 .toList();
@@ -236,7 +234,8 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                         throw new BizException(TradeError.TRADE_LIMIT_EXCEEDED);
                     }
                     BigDecimal q = l.quantity().value();
-                    undo.add(() -> keys.forEach(k -> redis.opsForValue().increment(k, q.negate().doubleValue())));
+                    undo.add(() -> keys.forEach(
+                            k -> redis.opsForValue().increment(k, q.negate().doubleValue())));
                     PurchaseRecordRow rec = new PurchaseRecordRow();
                     rec.id = ids.nextId();
                     rec.limitId = r.id();
@@ -357,12 +356,14 @@ public class PurchaseLimitService implements PurchaseLimitApi {
             if (!rule.dimensions().contains(CountDimension.CARD)) {
                 continue;
             }
-            BigDecimal used = sql.countedQuantity(limitId, parts[1], "card_fingerprint", paymentIdentityHash, parentOrderNo);
+            BigDecimal used =
+                    sql.countedQuantity(limitId, parts[1], "card_fingerprint", paymentIdentityHash, parentOrderNo);
             if ((used == null ? BigDecimal.ZERO : used).add(e.getValue()).compareTo(row.perBuyerMax) > 0) {
                 return false;
             }
         }
-        sql.fillCardFingerprint(parentOrderNo, paymentIdentityHash, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        sql.fillCardFingerprint(
+                parentOrderNo, paymentIdentityHash, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
         return true;
     }
 
@@ -393,7 +394,8 @@ public class PurchaseLimitService implements PurchaseLimitApi {
         Set<CountDimension> dims = cmd.dimensions() == null || cmd.dimensions().isEmpty()
                 ? EnumSet.allOf(CountDimension.class)
                 : cmd.dimensions();
-        row.countDimensions = TradeJson.write(dims.stream().map(Enum::name).sorted().toList());
+        row.countDimensions =
+                TradeJson.write(dims.stream().map(Enum::name).sorted().toList());
         row.refundReturns = cmd.refundReturns();
         row.hot = cmd.hot();
         row.startAt = cmd.startAt() == null ? null : LocalDateTime.ofInstant(cmd.startAt(), ZoneOffset.UTC);
@@ -407,7 +409,8 @@ public class PurchaseLimitService implements PurchaseLimitApi {
         } else {
             int expected = row.version;
             row.version = expected + 1;
-            int n = limits.update(row, new QueryWrapper<PurchaseLimitRow>().eq("id", row.id).eq("version", expected));
+            int n = limits.update(
+                    row, new QueryWrapper<PurchaseLimitRow>().eq("id", row.id).eq("version", expected));
             if (n == 0) {
                 throw new BizException(TradeError.TRADE_LIMIT_RULE_INVALID, "The rule was changed by someone else.");
             }
@@ -448,14 +451,16 @@ public class PurchaseLimitService implements PurchaseLimitApi {
         }
         for (Quantity q : new Quantity[] {cmd.perOrderMax(), cmd.perBuyerMax()}) {
             if (q != null && (!q.isPositive() || !q.isWhole())) {
-                throw new BizException(TradeError.TRADE_LIMIT_RULE_INVALID, "Limits must be whole numbers greater than 0.");
+                throw new BizException(
+                        TradeError.TRADE_LIMIT_RULE_INVALID, "Limits must be whole numbers greater than 0.");
             }
         }
         if (cmd.perBuyerMax() != null && cmd.window() == null) {
             throw new BizException(TradeError.TRADE_LIMIT_RULE_INVALID, "A per-customer limit needs a time window.");
         }
         if (cmd.window() == LimitWindow.ACTIVITY && (cmd.startAt() == null || cmd.endAt() == null)) {
-            throw new BizException(TradeError.TRADE_LIMIT_RULE_INVALID, "An activity limit needs a start and end time.");
+            throw new BizException(
+                    TradeError.TRADE_LIMIT_RULE_INVALID, "An activity limit needs a start and end time.");
         }
         if (cmd.startAt() != null && cmd.endAt() != null && !cmd.endAt().isAfter(cmd.startAt())) {
             throw new BizException(TradeError.TRADE_LIMIT_RULE_INVALID, "End time must be after start time.");
@@ -499,7 +504,8 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                 if (!(r.scope() == LimitScope.GLOBAL || (r.scope() == LimitScope.OFFER && r.scopeId() == offerId))) {
                     continue;
                 }
-                if (r.perOrderMax() != null && (perOrder == null || r.perOrderMax().compareTo(perOrder) < 0)) {
+                if (r.perOrderMax() != null
+                        && (perOrder == null || r.perOrderMax().compareTo(perOrder) < 0)) {
                     perOrder = r.perOrderMax();
                 }
                 if (r.perBuyerMax() != null) {
@@ -507,8 +513,12 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                         perBuyer = r.perBuyerMax();
                     }
                     if (userId != null) {
-                        BigDecimal used = sql.countedQuantity(r.id(), r.windowKey(at), "user_id", String.valueOf(userId), null);
-                        Quantity rem = new Quantity(r.perBuyerMax().value().subtract(used == null ? BigDecimal.ZERO : used).max(BigDecimal.ZERO));
+                        BigDecimal used =
+                                sql.countedQuantity(r.id(), r.windowKey(at), "user_id", String.valueOf(userId), null);
+                        Quantity rem = new Quantity(r.perBuyerMax()
+                                .value()
+                                .subtract(used == null ? BigDecimal.ZERO : used)
+                                .max(BigDecimal.ZERO));
                         if (remaining == null || rem.compareTo(remaining) < 0) {
                             remaining = rem;
                         }
@@ -524,7 +534,9 @@ public class PurchaseLimitService implements PurchaseLimitApi {
         List<String> dims = TradeJson.read(r.countDimensions, new TypeReference<List<String>>() {});
         Set<CountDimension> set = dims == null || dims.isEmpty()
                 ? EnumSet.allOf(CountDimension.class)
-                : dims.stream().map(CountDimension::valueOf).collect(Collectors.toCollection(() -> EnumSet.noneOf(CountDimension.class)));
+                : dims.stream()
+                        .map(CountDimension::valueOf)
+                        .collect(Collectors.toCollection(() -> EnumSet.noneOf(CountDimension.class)));
         return new LimitRule(
                 r.id,
                 r.sellerId,

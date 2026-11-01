@@ -63,8 +63,10 @@ public class CartStores {
         CartModel m = new CartModel();
         Long v = sql.cartVersion(userId);
         m.version = v == null ? 0 : v;
-        for (CartItemRow r : items.selectList(
-                new QueryWrapper<CartItemRow>().eq("user_id", userId).orderByDesc("created_at").orderByDesc("id"))) {
+        for (CartItemRow r : items.selectList(new QueryWrapper<CartItemRow>()
+                .eq("user_id", userId)
+                .orderByDesc("created_at")
+                .orderByDesc("id"))) {
             m.lines.add(fromRow(r));
         }
         m.cartAttrs = new LinkedHashMap<>(TradeJson.readStringMap(sql.cartExtAttrs(userId)));
@@ -80,7 +82,8 @@ public class CartStores {
         before.lines.stream().filter(l -> l.cartItemId != 0).forEach(l -> old.put(l.cartItemId, l));
         Map<Long, CartModel.Line> kept = new HashMap<>();
         after.lines.stream().filter(l -> l.cartItemId != 0).forEach(l -> kept.put(l.cartItemId, l));
-        List<Long> removed = old.keySet().stream().filter(id -> !kept.containsKey(id)).toList();
+        List<Long> removed =
+                old.keySet().stream().filter(id -> !kept.containsKey(id)).toList();
         if (!removed.isEmpty()) {
             items.delete(new QueryWrapper<CartItemRow>().eq("user_id", userId).in("id", removed));
         }
@@ -102,7 +105,8 @@ public class CartStores {
             }
         }
         sql.bumpCartVersion(userId, now);
-        if (!Objects.equals(before.cartAttrs, after.cartAttrs) || !Objects.equals(before.sellerAttrs, after.sellerAttrs)) {
+        if (!Objects.equals(before.cartAttrs, after.cartAttrs)
+                || !Objects.equals(before.sellerAttrs, after.sellerAttrs)) {
             sql.updateCartAttrs(userId, TradeJson.write(after.cartAttrs), TradeJson.write(after.sellerAttrs), now);
         }
         Long v = sql.cartVersion(userId);
@@ -115,7 +119,8 @@ public class CartStores {
         if (cartItemIds == null || cartItemIds.isEmpty()) {
             return List.of();
         }
-        List<CartItemRow> rows = items.selectList(new QueryWrapper<CartItemRow>().eq("user_id", userId).in("id", cartItemIds));
+        List<CartItemRow> rows = items.selectList(
+                new QueryWrapper<CartItemRow>().eq("user_id", userId).in("id", cartItemIds));
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -190,7 +195,11 @@ public class CartStores {
             String addPrice,
             Instant addedAt) {}
 
-    public record GuestValue(long version, List<GuestLine> lines, Map<String, String> cartAttrs, Map<String, Map<String, String>> sellerAttrs) {}
+    public record GuestValue(
+            long version,
+            List<GuestLine> lines,
+            Map<String, String> cartAttrs,
+            Map<String, Map<String, String>> sellerAttrs) {}
 
     public CartModel loadGuest(String token) {
         CartModel m = new CartModel();
@@ -245,7 +254,11 @@ public class CartStores {
         long next = before.version + 1;
         String json = TradeJson.write(new GuestValue(next, lines, after.cartAttrs, after.sellerAttrs));
         Long ok = redis.execute(
-                GUEST_CAS, List.of(GUEST_PREFIX + token), String.valueOf(before.version), json, String.valueOf(GUEST_TTL.toSeconds()));
+                GUEST_CAS,
+                List.of(GUEST_PREFIX + token),
+                String.valueOf(before.version),
+                json,
+                String.valueOf(GUEST_TTL.toSeconds()));
         if (ok != null && ok == 1L) {
             after.version = next;
             return true;

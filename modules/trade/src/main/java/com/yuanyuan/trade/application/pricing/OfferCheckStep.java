@@ -54,7 +54,8 @@ public class OfferCheckStep implements PriceStep {
         for (PriceLine l : ctx.lines()) {
             OfferSnapshotView o = t.facts().offers.get(l.offerId());
             if (o == null) {
-                ctx.warn(PriceWarnings.of(PriceWarnings.OFFER_UNAVAILABLE, l.lineKey(), "This item is no longer available."));
+                ctx.warn(PriceWarnings.of(
+                        PriceWarnings.OFFER_UNAVAILABLE, l.lineKey(), "This item is no longer available."));
                 continue;
             }
             ctx.replaceLine(enrich(l, o));
@@ -102,7 +103,9 @@ public class OfferCheckStep implements PriceStep {
         if (r == null) {
             return false;
         }
-        return (r.blockedStates() != null && to.state() != null && r.blockedStates().contains(to.state()))
+        return (r.blockedStates() != null
+                        && to.state() != null
+                        && r.blockedStates().contains(to.state()))
                 || (r.noPoBox() && to.poBox())
                 || (r.noApoFpo() && to.military());
     }
@@ -144,6 +147,7 @@ public class OfferCheckStep implements PriceStep {
 
     /** 快照按 id 取（供其他步骤与组装复用）。 */
     static Map<Long, OfferSnapshotView> index(List<OfferSnapshotView> list) {
-        return list.stream().collect(java.util.stream.Collectors.toMap(OfferSnapshotView::offerId, v -> v, (a, b) -> a));
+        return list.stream()
+                .collect(java.util.stream.Collectors.toMap(OfferSnapshotView::offerId, v -> v, (a, b) -> a));
     }
 }

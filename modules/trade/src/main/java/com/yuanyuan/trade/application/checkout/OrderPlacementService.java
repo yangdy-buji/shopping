@@ -164,11 +164,21 @@ public class OrderPlacementService {
             OfferSnapshotView o = ctx.facts().offers.get(l.offerId());
             if (l.itemType() == ItemType.GOODS && o != null) {
                 limitLines.add(new PurchaseLimitService.LimitLine(
-                        l.lineKey(), orderNoByGroup.get(groupByLine.get(l.lineKey())), itemIds.get(l.lineKey()),
-                        o.sellerId(), o.offerId(), o.productId(), o.categoryId(), l.quantity()));
+                        l.lineKey(),
+                        orderNoByGroup.get(groupByLine.get(l.lineKey())),
+                        itemIds.get(l.lineKey()),
+                        o.sellerId(),
+                        o.offerId(),
+                        o.productId(),
+                        o.categoryId(),
+                        l.quantity()));
             }
         }
-        limits.reserve(parentOrderNo, new PurchaseLimitService.BuyerIdentity(userId, addressHash, deviceHash), limitLines, now);
+        limits.reserve(
+                parentOrderNo,
+                new PurchaseLimitService.BuyerIdentity(userId, addressHash, deviceHash),
+                limitLines,
+                now);
 
         // 20 待付款配额
         attempt.resources.add("UNPAID_QUOTA");
@@ -179,9 +189,19 @@ public class OrderPlacementService {
         if (ctx.facts().quoteRequest != null) {
             PromotionCalcApi.QuoteRequest req = ctx.facts().quoteRequest;
             PromotionCalcApi.QuoteRequest submitReq = new PromotionCalcApi.QuoteRequest(
-                    com.yuanyuan.promotion.api.QuoteMode.SUBMIT, req.buyerId(), req.currency(), req.at(), req.lines(), req.freights(),
-                    req.selection(), req.promoCode(), req.shipTo(), req.client(), req.unavailableGiftOfferIds());
-            Money expectedDiscount = ctx.promotionQuote().map(q -> q.totalDiscount()).orElse(Money.zero());
+                    com.yuanyuan.promotion.api.QuoteMode.SUBMIT,
+                    req.buyerId(),
+                    req.currency(),
+                    req.at(),
+                    req.lines(),
+                    req.freights(),
+                    req.selection(),
+                    req.promoCode(),
+                    req.shipTo(),
+                    req.client(),
+                    req.unavailableGiftOfferIds());
+            Money expectedDiscount =
+                    ctx.promotionQuote().map(q -> q.totalDiscount()).orElse(Money.zero());
             promotion.lock(new PromotionCalcApi.LockCommand(parentOrderNo, submitReq, expectedDiscount));
         }
 
@@ -195,17 +215,19 @@ public class OrderPlacementService {
                 continue;
             }
             PriceResult.LineResult lr = lineResults.get(l.lineKey());
-            lockBySeller.computeIfAbsent(l.sellerId(), k -> new ArrayList<>()).add(new StockApi.LockLine(
-                    orderNoByGroup.get(groupByLine.get(l.lineKey())),
-                    itemIds.get(l.lineKey()),
-                    l.itemType().name(),
-                    l.parentLineKey() == null ? null : itemIds.get(l.parentLineKey()),
-                    l.offerId(),
-                    l.productId(),
-                    l.quantity(),
-                    lr == null ? Money.zero() : lr.itemAmount(),
-                    java.util.Set.of(),
-                    null));
+            lockBySeller
+                    .computeIfAbsent(l.sellerId(), k -> new ArrayList<>())
+                    .add(new StockApi.LockLine(
+                            orderNoByGroup.get(groupByLine.get(l.lineKey())),
+                            itemIds.get(l.lineKey()),
+                            l.itemType().name(),
+                            l.parentLineKey() == null ? null : itemIds.get(l.parentLineKey()),
+                            l.offerId(),
+                            l.productId(),
+                            l.quantity(),
+                            lr == null ? Money.zero() : lr.itemAmount(),
+                            java.util.Set.of(),
+                            null));
         }
         boolean lowStock = ctx.facts().lowStock;
         java.util.Set<String> droppedGiftKeys = new java.util.HashSet<>();
@@ -214,16 +236,28 @@ public class OrderPlacementService {
         for (Map.Entry<Long, List<StockApi.LockLine>> e : lockBySeller.entrySet()) {
             StockApi.SourceAndLockResult res;
             try {
-                StockApi.ShipToDto shipTo = receiver == null ? null : new StockApi.ShipToDto(receiver.zip(), receiver.state(), receiver.country());
-                res = stock.sourceAndLock(new StockApi.SourceAndLockCommand(parentOrderNo, e.getKey(), shipTo, e.getValue()));
+                StockApi.ShipToDto shipTo = receiver == null
+                        ? null
+                        : new StockApi.ShipToDto(receiver.zip(), receiver.state(), receiver.country());
+                res = stock.sourceAndLock(
+                        new StockApi.SourceAndLockCommand(parentOrderNo, e.getKey(), shipTo, e.getValue()));
             } catch (StockShortageException ex) {
-                throw new BizException(TradeError.TRADE_STOCK_NOT_ENOUGH, TradeError.TRADE_STOCK_NOT_ENOUGH.defaultMessage(), ex.details());
+                throw new BizException(
+                        TradeError.TRADE_STOCK_NOT_ENOUGH,
+                        TradeError.TRADE_STOCK_NOT_ENOUGH.defaultMessage(),
+                        ex.details());
             }
             lowStock |= res.lowStock();
             for (StockApi.AllocationView a : res.allocations()) {
                 String lineKey = lineKeyByItem.get(a.itemId());
-                SplitGroup g = ctx.groups().stream().filter(x -> x.lineKeys().contains(lineKey)).findFirst().orElse(null);
-                if (g != null && g.warehouseId() != null && a.warehouse() != null && a.warehouse().id() != g.warehouseId()) {
+                SplitGroup g = ctx.groups().stream()
+                        .filter(x -> x.lineKeys().contains(lineKey))
+                        .findFirst()
+                        .orElse(null);
+                if (g != null
+                        && g.warehouseId() != null
+                        && a.warehouse() != null
+                        && a.warehouse().id() != g.warehouseId()) {
                     throw new WarehouseChanged();
                 }
             }
@@ -254,7 +288,10 @@ public class OrderPlacementService {
         p.userId = userId;
         p.source = s.source() == CheckoutSource.BUY_NOW ? "BUY_NOW" : "CART";
         p.bizType = "NORMAL";
-        List<Long> cartItemIds = s.input().lines().stream().map(CheckoutSession.LineInput::cartItemId).filter(Objects::nonNull).toList();
+        List<Long> cartItemIds = s.input().lines().stream()
+                .map(CheckoutSession.LineInput::cartItemId)
+                .filter(Objects::nonNull)
+                .toList();
         p.cartItemIds = cartItemIds.isEmpty() ? null : TradeJson.write(cartItemIds);
         p.currency = "USD";
         PriceResult.Totals t = r.totals();
@@ -279,7 +316,9 @@ public class OrderPlacementService {
         p.riskIdentity = TradeJson.write(identity);
         p.addressChangeCount = 0;
         p.giftOrder = "true".equals(s.input().orderAttrs().get("plat.gift_order"));
-        p.extAttrs = s.input().orderAttrs().isEmpty() ? null : TradeJson.write(s.input().orderAttrs());
+        p.extAttrs = s.input().orderAttrs().isEmpty()
+                ? null
+                : TradeJson.write(s.input().orderAttrs());
         p.createdAt = nowDb;
         p.updatedAt = nowDb;
         p.version = 0;
@@ -298,7 +337,9 @@ public class OrderPlacementService {
             o.userId = userId;
             o.sellerId = g.sellerId();
             OfferSnapshotView first = g.lineKeys().stream()
-                    .map(k -> ctx.line(k).map(pl -> ctx.facts().offers.get(pl.offerId())).orElse(null))
+                    .map(k -> ctx.line(k)
+                            .map(pl -> ctx.facts().offers.get(pl.offerId()))
+                            .orElse(null))
                     .filter(Objects::nonNull)
                     .findFirst()
                     .orElse(null);
@@ -328,13 +369,15 @@ public class OrderPlacementService {
             o.payAmount = (gr == null ? zero : gr.payAmount()).amount();
             o.refundedAmount = BigDecimal.ZERO;
             o.taxEstimated = ctx.taxResult()
-                    .map(tr -> tr.groups().stream().anyMatch(gt -> gt.groupKey().equals(g.groupKey()) && gt.estimated()))
+                    .map(tr ->
+                            tr.groups().stream().anyMatch(gt -> gt.groupKey().equals(g.groupKey()) && gt.estimated()))
                     .orElse(false);
             o.receiverSnapshot = receiver == null ? null : TradeJson.write(receiver);
             o.addressVersion = 1;
             o.aftersaleStatus = "NONE";
             o.refundStatus = "NONE";
-            com.yuanyuan.trade.domain.TradePricingFacts.Estimate est = ctx.facts().estimates.get(g.groupKey());
+            com.yuanyuan.trade.domain.TradePricingFacts.Estimate est =
+                    ctx.facts().estimates.get(g.groupKey());
             if (est != null) {
                 o.promisedDeliveryFrom = est.earliest();
                 o.promisedDeliveryTo = est.latest();
@@ -370,24 +413,68 @@ public class OrderPlacementService {
                 it.giftLineKey = pl.itemType() == ItemType.GIFT ? key : null;
                 it.planId = pl.planId() == null ? 0L : pl.planId();
                 it.lineKey = key;
-                it.cartItemId = s.input().line(key).map(CheckoutSession.LineInput::cartItemId).orElse(null);
+                it.cartItemId = s.input()
+                        .line(key)
+                        .map(CheckoutSession.LineInput::cartItemId)
+                        .orElse(null);
                 it.title = os == null ? "Item " + pl.offerId() : CheckoutCalculator.title(os);
                 it.image = os == null ? null : os.image();
                 it.saleAttrs = os == null ? null : TradeJson.write(CheckoutCalculator.saleAttrs(os));
-                it.productSnapshot = TradeJson.write(os == null
-                        ? new OrderSnapshots.ProductSnapshot(pl.productId(), 0, null, null, null, null, List.of(), 0)
-                        : new OrderSnapshots.ProductSnapshot(os.productId(), os.familyId(), os.gtin(), brands.get(os.productId()), null,
-                                os.productType() == null ? null : os.productType().name(), CheckoutCalculator.saleAttrs(os), os.productVersion()));
-                it.offerSnapshot = TradeJson.write(os == null
-                        ? new OrderSnapshots.OfferSnapshot(pl.offerId(), null, null, null, pl.fulfillmentType(), null, null, null, false, 0)
-                        : new OrderSnapshots.OfferSnapshot(os.offerId(), os.sellerSku(), os.condition() == null ? null : os.condition().name(),
-                                os.saleMode() == null ? null : os.saleMode().name(), os.fulfillmentType(), os.handlingDays(),
-                                os.warranty() == null ? null : os.warranty().name(),
-                                os.returnPolicy() == null ? null : os.returnPolicy().policyVersion(), os.giftOnly(), os.offerVersion()));
-                it.afterSalePolicy = TradeJson.write(os == null || os.returnPolicy() == null
-                        ? new OrderSnapshots.AfterSalePolicy(0, false, false, null)
-                        : new OrderSnapshots.AfterSalePolicy(os.returnPolicy().returnDays(), false,
-                                !os.returnPolicy().buyerPaysReturnShipping(), os.returnPolicy().policyVersion()));
+                it.productSnapshot = TradeJson.write(
+                        os == null
+                                ? new OrderSnapshots.ProductSnapshot(
+                                        pl.productId(), 0, null, null, null, null, List.of(), 0)
+                                : new OrderSnapshots.ProductSnapshot(
+                                        os.productId(),
+                                        os.familyId(),
+                                        os.gtin(),
+                                        brands.get(os.productId()),
+                                        null,
+                                        os.productType() == null
+                                                ? null
+                                                : os.productType().name(),
+                                        CheckoutCalculator.saleAttrs(os),
+                                        os.productVersion()));
+                it.offerSnapshot = TradeJson.write(
+                        os == null
+                                ? new OrderSnapshots.OfferSnapshot(
+                                        pl.offerId(),
+                                        null,
+                                        null,
+                                        null,
+                                        pl.fulfillmentType(),
+                                        null,
+                                        null,
+                                        null,
+                                        false,
+                                        0)
+                                : new OrderSnapshots.OfferSnapshot(
+                                        os.offerId(),
+                                        os.sellerSku(),
+                                        os.condition() == null
+                                                ? null
+                                                : os.condition().name(),
+                                        os.saleMode() == null
+                                                ? null
+                                                : os.saleMode().name(),
+                                        os.fulfillmentType(),
+                                        os.handlingDays(),
+                                        os.warranty() == null
+                                                ? null
+                                                : os.warranty().name(),
+                                        os.returnPolicy() == null
+                                                ? null
+                                                : os.returnPolicy().policyVersion(),
+                                        os.giftOnly(),
+                                        os.offerVersion()));
+                it.afterSalePolicy = TradeJson.write(
+                        os == null || os.returnPolicy() == null
+                                ? new OrderSnapshots.AfterSalePolicy(0, false, false, null)
+                                : new OrderSnapshots.AfterSalePolicy(
+                                        os.returnPolicy().returnDays(),
+                                        false,
+                                        !os.returnPolicy().buyerPaysReturnShipping(),
+                                        os.returnPolicy().policyVersion()));
                 it.taxCode = pl.taxCode();
                 it.unitPrice = lr.unitPrice().amount();
                 it.regularPrice = lr.regularPrice().amount();
@@ -406,8 +493,19 @@ public class OrderPlacementService {
                 it.updatedAt = nowDb;
                 it.version = 0;
                 items.insert(it);
-                briefs.add(new OrderLineBrief(orderNo, it.itemId, it.itemType, it.parentItemId, it.offerId, it.productId, it.title,
-                        it.image, pl.quantity(), lr.unitPrice(), lr.payAmount(), Map.of()));
+                briefs.add(new OrderLineBrief(
+                        orderNo,
+                        it.itemId,
+                        it.itemType,
+                        it.parentItemId,
+                        it.offerId,
+                        it.productId,
+                        it.title,
+                        it.image,
+                        pl.quantity(),
+                        lr.unitPrice(),
+                        lr.payAmount(),
+                        Map.of()));
             }
         }
         for (AmountDetail d : r.details()) {
@@ -430,13 +528,15 @@ public class OrderPlacementService {
             row.bearer = d.bearer();
             row.purpose = d.purpose();
             row.sourceType = d.sourceType();
-            row.sourceId = d.component() == AmountComponent.TAX && (d.sourceId() == null || d.sourceId().isBlank())
+            row.sourceId = d.component() == AmountComponent.TAX
+                            && (d.sourceId() == null || d.sourceId().isBlank())
                     ? r.taxCalculationIds().getOrDefault(groupKey, "")
                     : d.sourceId();
             row.createdAt = nowDb;
             details.insert(row);
             if (d.amount().isNegative() && d.component() != AmountComponent.TAX) {
-                discounts.add(new OrderCreated.AppliedDiscount(orderNo, d.component().name(), d.sourceId(), d.amount().negate()));
+                discounts.add(new OrderCreated.AppliedDiscount(
+                        orderNo, d.component().name(), d.sourceId(), d.amount().negate()));
             }
         }
         sql.insertSaga(parentOrderNo, submitToken, userId, "", "DONE", nowDb);
@@ -459,7 +559,11 @@ public class OrderPlacementService {
 
     /** 品牌名（订单行产品快照）：取商品卡片，一次批量调用。 */
     private Map<Long, String> brands(TradePriceContext ctx) {
-        List<Long> productIds = ctx.lines().stream().map(PriceLine::productId).filter(id -> id > 0).distinct().toList();
+        List<Long> productIds = ctx.lines().stream()
+                .map(PriceLine::productId)
+                .filter(id -> id > 0)
+                .distinct()
+                .toList();
         Map<Long, String> out = new HashMap<>();
         if (!productIds.isEmpty()) {
             products.batchGetCards(productIds).forEach(c -> out.put(c.productId(), c.brandName()));

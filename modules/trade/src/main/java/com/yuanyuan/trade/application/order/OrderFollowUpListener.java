@@ -35,7 +35,12 @@ class OrderFollowUpListener {
     private final Clock clock;
 
     OrderFollowUpListener(
-            ConsumedEventGuard guard, CartStores carts, OrderLines orders, TaxProvider tax, ApplicationEventPublisher events, Clock clock) {
+            ConsumedEventGuard guard,
+            CartStores carts,
+            OrderLines orders,
+            TaxProvider tax,
+            ApplicationEventPublisher events,
+            Clock clock) {
         this.guard = guard;
         this.carts = carts;
         this.orders = orders;
@@ -46,13 +51,21 @@ class OrderFollowUpListener {
 
     @ApplicationModuleListener
     void on(OrderCreated e) {
-        if (e.cartItemIds() == null || e.cartItemIds().isEmpty() || !guard.firstTime(e.eventId(), "trade.cartOrdered")) {
+        if (e.cartItemIds() == null
+                || e.cartItemIds().isEmpty()
+                || !guard.firstTime(e.eventId(), "trade.cartOrdered")) {
             return;
         }
         List<CartModel.Line> removed = carts.deleteUserLines(e.userId(), e.cartItemIds());
         for (CartModel.Line l : removed) {
             events.publishEvent(new CartItemRemoved(
-                    UUID.randomUUID().toString(), String.valueOf(e.userId()), clock.instant(), e.userId(), l.lineKey, l.offerId, "ORDERED"));
+                    UUID.randomUUID().toString(),
+                    String.valueOf(e.userId()),
+                    clock.instant(),
+                    e.userId(),
+                    l.lineKey,
+                    l.offerId,
+                    "ORDERED"));
         }
     }
 

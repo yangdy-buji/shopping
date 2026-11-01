@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.order;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.infrastructure.AmountDetailMapper;
 import com.yuanyuan.trade.infrastructure.AmountDetailRow;
@@ -13,7 +14,6 @@ import com.yuanyuan.trade.infrastructure.ParentOrderMapper;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeOrderMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
-import com.yuanyuan.common.id.IdGenerator;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -53,7 +53,9 @@ public class OrderLines {
     }
 
     public List<TradeOrderRow> ordersOf(String parentOrderNo) {
-        return orders.selectList(new QueryWrapper<TradeOrderRow>().eq("parent_order_no", parentOrderNo).orderByAsc("id"));
+        return orders.selectList(new QueryWrapper<TradeOrderRow>()
+                .eq("parent_order_no", parentOrderNo)
+                .orderByAsc("id"));
     }
 
     public TradeOrderRow order(String orderNo) {
@@ -69,25 +71,39 @@ public class OrderLines {
     }
 
     public List<OrderItemRow> itemsOf(String orderNo) {
-        return items.selectList(new QueryWrapper<OrderItemRow>().eq("order_no", orderNo).orderByAsc("item_id"));
+        return items.selectList(
+                new QueryWrapper<OrderItemRow>().eq("order_no", orderNo).orderByAsc("item_id"));
     }
 
     public List<OrderItemRow> itemsOf(List<String> orderNos) {
         if (orderNos.isEmpty()) {
             return List.of();
         }
-        return items.selectList(new QueryWrapper<OrderItemRow>().in("order_no", orderNos).orderByAsc("item_id"));
+        return items.selectList(
+                new QueryWrapper<OrderItemRow>().in("order_no", orderNos).orderByAsc("item_id"));
     }
 
     public List<AmountDetailRow> detailsOf(String orderNo) {
-        return details.selectList(new QueryWrapper<AmountDetailRow>().eq("order_no", orderNo).orderByAsc("id"));
+        return details.selectList(
+                new QueryWrapper<AmountDetailRow>().eq("order_no", orderNo).orderByAsc("id"));
     }
 
     public List<OrderLogRow> logsOf(String orderNo) {
-        return logs.selectList(new QueryWrapper<OrderLogRow>().eq("order_no", orderNo).orderByAsc("created_at").orderByAsc("id"));
+        return logs.selectList(new QueryWrapper<OrderLogRow>()
+                .eq("order_no", orderNo)
+                .orderByAsc("created_at")
+                .orderByAsc("id"));
     }
 
-    public void log(String orderNo, String from, String to, String event, String operatorType, Long operatorId, String remark, LocalDateTime at) {
+    public void log(
+            String orderNo,
+            String from,
+            String to,
+            String event,
+            String operatorType,
+            Long operatorId,
+            String remark,
+            LocalDateTime at) {
         OrderLogRow r = new OrderLogRow();
         r.id = ids.nextId();
         r.orderNo = orderNo;

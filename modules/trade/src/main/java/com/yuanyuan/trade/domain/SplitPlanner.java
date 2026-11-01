@@ -71,7 +71,9 @@ public final class SplitPlanner {
             }
             SplitLine parent = byKey.get(l.parentLineKey());
             String key = groupKey(parent);
-            if (l.itemType() == ItemType.GIFT && parent.physical() && !Objects.equals(l.warehouseId(), parent.warehouseId())) {
+            if (l.itemType() == ItemType.GIFT
+                    && parent.physical()
+                    && !Objects.equals(l.warehouseId(), parent.warehouseId())) {
                 key = groupKey(l);
                 representative.putIfAbsent(key, l);
             }
@@ -115,7 +117,10 @@ public final class SplitPlanner {
             throw new SplitInvariantException("every line must belong to exactly one group");
         }
         for (SplitGroup g : groups) {
-            long sellers = g.lineKeys().stream().map(k -> lines.get(k).sellerId()).distinct().count();
+            long sellers = g.lineKeys().stream()
+                    .map(k -> lines.get(k).sellerId())
+                    .distinct()
+                    .count();
             if (sellers != 1) {
                 throw new SplitInvariantException("group mixes sellers");
             }

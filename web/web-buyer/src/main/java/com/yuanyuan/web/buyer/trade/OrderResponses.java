@@ -19,7 +19,9 @@ final class OrderResponses {
 
     record TradeMoney(String amount, String currency) {
         static TradeMoney of(Money m) {
-            return m == null ? null : new TradeMoney(m.toPlainString(), m.currency().getCurrencyCode());
+            return m == null
+                    ? null
+                    : new TradeMoney(m.toPlainString(), m.currency().getCurrencyCode());
         }
     }
 
@@ -30,67 +32,166 @@ final class OrderResponses {
     }
 
     record LineResponse(
-            String itemId, String itemType, String parentItemId, String offerId, String productId, String title, String image,
-            List<String> saleAttrs, TradeMoney unitPrice, String quantity, TradeMoney discount, TradeMoney payAmount, String aftersaleStatus) {
+            String itemId,
+            String itemType,
+            String parentItemId,
+            String offerId,
+            String productId,
+            String title,
+            String image,
+            List<String> saleAttrs,
+            TradeMoney unitPrice,
+            String quantity,
+            TradeMoney discount,
+            TradeMoney payAmount,
+            String aftersaleStatus) {
         static LineResponse of(LineView l) {
             return new LineResponse(
-                    String.valueOf(l.itemId()), l.itemType().name(), l.parentItemId() == null ? null : String.valueOf(l.parentItemId()),
-                    String.valueOf(l.offerId()), String.valueOf(l.productId()), l.title(), l.image(),
-                    l.saleAttrs().stream().map(SaleAttr::value).toList(), TradeMoney.of(l.unitPrice()), l.quantity().toString(),
-                    TradeMoney.of(l.discount()), TradeMoney.of(l.payAmount()), l.aftersaleStatus() == null ? null : l.aftersaleStatus().name());
+                    String.valueOf(l.itemId()),
+                    l.itemType().name(),
+                    l.parentItemId() == null ? null : String.valueOf(l.parentItemId()),
+                    String.valueOf(l.offerId()),
+                    String.valueOf(l.productId()),
+                    l.title(),
+                    l.image(),
+                    l.saleAttrs().stream().map(SaleAttr::value).toList(),
+                    TradeMoney.of(l.unitPrice()),
+                    l.quantity().toString(),
+                    TradeMoney.of(l.discount()),
+                    TradeMoney.of(l.payAmount()),
+                    l.aftersaleStatus() == null ? null : l.aftersaleStatus().name());
         }
     }
 
     record PriceResponse(
-            TradeMoney itemAmount, TradeMoney orderPromo, TradeMoney coupon, TradeMoney freight, TradeMoney shippingDiscount, TradeMoney tax,
-            TradeMoney regulatoryFee, TradeMoney payAmount, TradeMoney saved) {
+            TradeMoney itemAmount,
+            TradeMoney orderPromo,
+            TradeMoney coupon,
+            TradeMoney freight,
+            TradeMoney shippingDiscount,
+            TradeMoney tax,
+            TradeMoney regulatoryFee,
+            TradeMoney payAmount,
+            TradeMoney saved) {
         static PriceResponse of(PriceBreakdownView p) {
-            return p == null ? null : new PriceResponse(TradeMoney.of(p.itemAmount()), TradeMoney.of(p.orderPromo()), TradeMoney.of(p.coupon()),
-                    TradeMoney.of(p.freight()), TradeMoney.of(p.shippingDiscount()), TradeMoney.of(p.tax()), TradeMoney.of(p.regulatoryFee()),
-                    TradeMoney.of(p.payAmount()), TradeMoney.of(p.saved()));
+            return p == null
+                    ? null
+                    : new PriceResponse(
+                            TradeMoney.of(p.itemAmount()),
+                            TradeMoney.of(p.orderPromo()),
+                            TradeMoney.of(p.coupon()),
+                            TradeMoney.of(p.freight()),
+                            TradeMoney.of(p.shippingDiscount()),
+                            TradeMoney.of(p.tax()),
+                            TradeMoney.of(p.regulatoryFee()),
+                            TradeMoney.of(p.payAmount()),
+                            TradeMoney.of(p.saved()));
         }
     }
 
-    record ReceiverResponse(String name, String phone, String line1, String line2, String city, String state, String zip, String country) {
+    record ReceiverResponse(
+            String name,
+            String phone,
+            String line1,
+            String line2,
+            String city,
+            String state,
+            String zip,
+            String country) {
         static ReceiverResponse of(ReceiverSnapshot r) {
-            return r == null ? null : new ReceiverResponse(r.name(), r.phone(), r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country());
+            return r == null
+                    ? null
+                    : new ReceiverResponse(
+                            r.name(), r.phone(), r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country());
         }
     }
 
     record TimelineResponse(String label, Instant at) {}
 
     record OrderCardResponse(
-            String orderNo, String parentOrderNo, String status, String statusText, List<LineResponse> lines, TradeMoney payAmount,
-            List<ActionResponse> actions, Instant createdAt) {
+            String orderNo,
+            String parentOrderNo,
+            String status,
+            String statusText,
+            List<LineResponse> lines,
+            TradeMoney payAmount,
+            List<ActionResponse> actions,
+            Instant createdAt) {
         static OrderCardResponse of(BuyerOrderApi.OrderCardView c) {
-            return new OrderCardResponse(c.orderNo(), c.parentOrderNo(), c.status().name(), c.statusText(),
-                    c.lines().stream().map(LineResponse::of).toList(), TradeMoney.of(c.payAmount()),
-                    c.actions().stream().map(ActionResponse::of).toList(), c.createdAt());
+            return new OrderCardResponse(
+                    c.orderNo(),
+                    c.parentOrderNo(),
+                    c.status().name(),
+                    c.statusText(),
+                    c.lines().stream().map(LineResponse::of).toList(),
+                    TradeMoney.of(c.payAmount()),
+                    c.actions().stream().map(ActionResponse::of).toList(),
+                    c.createdAt());
         }
     }
 
     record OrderPageResponse(List<OrderCardResponse> items, long total, int page, int size) {}
 
     record OrderDetailResponse(
-            String orderNo, String parentOrderNo, String status, String statusText, String subText, List<TimelineResponse> timeline,
-            ReceiverResponse receiver, List<LineResponse> lines, PriceResponse price, String paymentMethodBrief, Instant payDeadline,
-            Instant createdAt, Instant paidAt, String closeReason, List<ActionResponse> actions) {
+            String orderNo,
+            String parentOrderNo,
+            String status,
+            String statusText,
+            String subText,
+            List<TimelineResponse> timeline,
+            ReceiverResponse receiver,
+            List<LineResponse> lines,
+            PriceResponse price,
+            String paymentMethodBrief,
+            Instant payDeadline,
+            Instant createdAt,
+            Instant paidAt,
+            String closeReason,
+            List<ActionResponse> actions) {
         static OrderDetailResponse of(OrderDetailView d) {
-            return new OrderDetailResponse(d.orderNo(), d.parentOrderNo(), d.status().name(), d.statusText(), d.subText(),
-                    d.timeline().stream().map(t -> new TimelineResponse(t.label(), t.at())).toList(), ReceiverResponse.of(d.receiver()),
-                    d.lines().stream().map(LineResponse::of).toList(), PriceResponse.of(d.price()), d.paymentMethodBrief(), d.payDeadline(),
-                    d.createdAt(), d.paidAt(), d.closeReason() == null ? null : d.closeReason().name(),
+            return new OrderDetailResponse(
+                    d.orderNo(),
+                    d.parentOrderNo(),
+                    d.status().name(),
+                    d.statusText(),
+                    d.subText(),
+                    d.timeline().stream()
+                            .map(t -> new TimelineResponse(t.label(), t.at()))
+                            .toList(),
+                    ReceiverResponse.of(d.receiver()),
+                    d.lines().stream().map(LineResponse::of).toList(),
+                    PriceResponse.of(d.price()),
+                    d.paymentMethodBrief(),
+                    d.payDeadline(),
+                    d.createdAt(),
+                    d.paidAt(),
+                    d.closeReason() == null ? null : d.closeReason().name(),
                     d.actions().stream().map(ActionResponse::of).toList());
         }
     }
 
     /** 提交 / 重新支付的结果。payableToken 不下发给浏览器（只在服务端编排使用）。 */
     record SubmitResponse(
-            String parentOrderNo, List<String> orderNos, TradeMoney payAmount, Instant payDeadline, String payNo, String paymentStatus,
-            String nextActionClientSecret, String failReason) {
+            String parentOrderNo,
+            List<String> orderNos,
+            TradeMoney payAmount,
+            Instant payDeadline,
+            String payNo,
+            String paymentStatus,
+            String nextActionClientSecret,
+            String failReason) {
         static SubmitResponse of(CheckoutApi.SubmitOrderView v) {
-            return v == null ? null : new SubmitResponse(v.parentOrderNo(), v.orderNos(), TradeMoney.of(v.payAmount()), v.payDeadline(),
-                    v.payNo(), v.paymentStatus(), v.nextActionClientSecret(), v.failReason());
+            return v == null
+                    ? null
+                    : new SubmitResponse(
+                            v.parentOrderNo(),
+                            v.orderNos(),
+                            TradeMoney.of(v.payAmount()),
+                            v.payDeadline(),
+                            v.payNo(),
+                            v.paymentStatus(),
+                            v.nextActionClientSecret(),
+                            v.failReason());
         }
     }
 
@@ -100,5 +201,10 @@ final class OrderResponses {
      * 支付结果页：status = SUCCEEDED（已支付）/ PROCESSING（处理中，前端轮询）/ FAILED（可在时限内重新支付）/ CLOSED（已关闭）。
      */
     record PaymentResultResponse(
-            String status, String parentOrderNo, TradeMoney payAmount, Instant payDeadline, String failReason, List<OrderDetailResponse> orders) {}
+            String status,
+            String parentOrderNo,
+            TradeMoney payAmount,
+            Instant payDeadline,
+            String failReason,
+            List<OrderDetailResponse> orders) {}
 }

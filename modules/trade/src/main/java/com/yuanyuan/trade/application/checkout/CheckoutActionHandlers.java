@@ -26,7 +26,8 @@ final class CheckoutActionHandlers {
     private CheckoutActionHandlers() {}
 
     static LineInput line(Input in, String lineKey) {
-        return in.line(lineKey).orElseThrow(() -> new CheckoutActionHandler.Invalid("This item is no longer in your order."));
+        return in.line(lineKey)
+                .orElseThrow(() -> new CheckoutActionHandler.Invalid("This item is no longer in your order."));
     }
 
     static void requireQuantity(Quantity q) {
@@ -67,7 +68,11 @@ final class CheckoutActionHandlers {
             Optional<Quantity> max = maxOf(ctx, a.lineKey());
             if (max.isPresent() && max.get().isPositive() && q.compareTo(max.get()) > 0) {
                 q = max.get();
-                notices.add(new PriceChange("QTY_CAPPED", a.lineKey(), "We've updated the quantity to " + q + ", the most you can buy.", null));
+                notices.add(new PriceChange(
+                        "QTY_CAPPED",
+                        a.lineKey(),
+                        "We've updated the quantity to " + q + ", the most you can buy.",
+                        null));
             }
             List<LineInput> lines = in.mutableLines();
             for (int i = 0; i < lines.size(); i++) {
@@ -102,7 +107,8 @@ final class CheckoutActionHandlers {
                 return Outcome.of(in);
             }
             Map<Long, OfferSnapshotView> snaps = new LinkedHashMap<>();
-            offers.batchGetOfferSnapshot(List.of(cur.offerId(), a.newOfferId())).forEach(v -> snaps.put(v.offerId(), v));
+            offers.batchGetOfferSnapshot(List.of(cur.offerId(), a.newOfferId()))
+                    .forEach(v -> snaps.put(v.offerId(), v));
             OfferSnapshotView from = snaps.get(cur.offerId());
             OfferSnapshotView to = snaps.get(a.newOfferId());
             if (from == null || to == null || from.familyId() != to.familyId() || from.sellerId() != to.sellerId()) {
@@ -112,15 +118,28 @@ final class CheckoutActionHandlers {
                 throw new Invalid("This option isn't available.");
             }
             List<LineInput> lines = in.mutableLines();
-            Optional<LineInput> same = lines.stream().filter(l -> l.offerId() == a.newOfferId() && !l.lineKey().equals(a.lineKey())).findFirst();
+            Optional<LineInput> same = lines.stream()
+                    .filter(l -> l.offerId() == a.newOfferId() && !l.lineKey().equals(a.lineKey()))
+                    .findFirst();
             if (same.isPresent()) {
                 lines.removeIf(l -> l.lineKey().equals(same.get().lineKey()));
                 for (int i = 0; i < lines.size(); i++) {
                     if (lines.get(i).lineKey().equals(a.lineKey())) {
-                        lines.set(i, lines.get(i).withOffer(a.newOfferId()).withQuantity(cur.quantity().plus(same.get().quantity())));
+                        lines.set(
+                                i,
+                                lines.get(i)
+                                        .withOffer(a.newOfferId())
+                                        .withQuantity(
+                                                cur.quantity().plus(same.get().quantity())));
                     }
                 }
-                return new Outcome(in.withLines(lines), List.of(new PriceChange("MERGED", a.lineKey(), "This option was already in your order; quantities were combined.", null)));
+                return new Outcome(
+                        in.withLines(lines),
+                        List.of(new PriceChange(
+                                "MERGED",
+                                a.lineKey(),
+                                "This option was already in your order; quantities were combined.",
+                                null)));
             }
             for (int i = 0; i < lines.size(); i++) {
                 if (lines.get(i).lineKey().equals(a.lineKey())) {

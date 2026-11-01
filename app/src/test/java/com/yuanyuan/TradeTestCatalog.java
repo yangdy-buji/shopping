@@ -53,21 +53,62 @@ final class TradeTestCatalog {
         }
 
         OfferSnapshotView snapshot(Item i) {
-            return new OfferSnapshotView(i.offerId(), i.productId(), i.familyId(), 100L, 1L, 1L, "SKU-" + i.offerId(), i.title(), null,
-                    "https://img.test/" + i.offerId() + ".jpg", List.of(new VariantAttr(1L, i.offerId(), i.color())), ProductType.GOODS, "0001",
-                    ItemCondition.NEW, SaleMode.IN_STOCK, BillingMode.ONE_TIME, "PHYSICAL", Map.of(), List.of("PLATFORM"), "P0000000",
-                    null, new BigDecimal("2.5"), 1, new ReturnPolicy(true, 30, false, "RP-1"), null, false, null, List.of(), null, null,
-                    Map.of(), List.of(), 0L, Map.of(), OfferStatus.ON_SHELF, ProductStatus.ACTIVE, 1, 1, Instant.parse("2026-10-01T00:00:00Z"));
+            return new OfferSnapshotView(
+                    i.offerId(),
+                    i.productId(),
+                    i.familyId(),
+                    100L,
+                    1L,
+                    1L,
+                    "SKU-" + i.offerId(),
+                    i.title(),
+                    null,
+                    "https://img.test/" + i.offerId() + ".jpg",
+                    List.of(new VariantAttr(1L, i.offerId(), i.color())),
+                    ProductType.GOODS,
+                    "0001",
+                    ItemCondition.NEW,
+                    SaleMode.IN_STOCK,
+                    BillingMode.ONE_TIME,
+                    "PHYSICAL",
+                    Map.of(),
+                    List.of("PLATFORM"),
+                    "P0000000",
+                    null,
+                    new BigDecimal("2.5"),
+                    1,
+                    new ReturnPolicy(true, 30, false, "RP-1"),
+                    null,
+                    false,
+                    null,
+                    List.of(),
+                    null,
+                    null,
+                    Map.of(),
+                    List.of(),
+                    0L,
+                    Map.of(),
+                    OfferStatus.ON_SHELF,
+                    ProductStatus.ACTIVE,
+                    1,
+                    1,
+                    Instant.parse("2026-10-01T00:00:00Z"));
         }
 
         @Override
         public List<OfferSnapshotView> batchGetOfferSnapshot(List<Long> offerIds) {
-            return offerIds.stream().filter(items::containsKey).map(id -> snapshot(items.get(id))).toList();
+            return offerIds.stream()
+                    .filter(items::containsKey)
+                    .map(id -> snapshot(items.get(id)))
+                    .toList();
         }
 
         @Override
         public List<OfferSnapshotView> listOnShelfOffersByProduct(long productId) {
-            return items.values().stream().filter(i -> i.productId() == productId).map(this::snapshot).toList();
+            return items.values().stream()
+                    .filter(i -> i.productId() == productId)
+                    .map(this::snapshot)
+                    .toList();
         }
 
         @Override
@@ -92,7 +133,17 @@ final class TradeTestCatalog {
                 Item i = items.get(q.offerId());
                 Money p = prices.get(q.offerId());
                 if (i != null && p != null) {
-                    out.add(new EffectivePriceView(i.offerId(), i.productId(), p, p, "LIST", versions.get(q.offerId()), null, "NONE", null, null));
+                    out.add(new EffectivePriceView(
+                            i.offerId(),
+                            i.productId(),
+                            p,
+                            p,
+                            "LIST",
+                            versions.get(q.offerId()),
+                            null,
+                            "NONE",
+                            null,
+                            null));
                 }
             }
             return out;
@@ -116,12 +167,41 @@ final class TradeTestCatalog {
                     .filter(i -> i.familyId() == familyOf(productId))
                     .map(i -> new VariantOption(i.productId(), i.title(), List.of(), "p", ProductStatus.ACTIVE, true))
                     .toList();
-            return new ProductDetailView(productId, familyOf(productId), 100L, "t", List.of(), null, null, "Acme", null, null, ProductType.GOODS,
-                    List.of(), List.of(), List.of(), siblings, null, null, List.of(), List.of(), null, "p", "f", "/p/f", "/p/f", ProductStatus.ACTIVE, List.of());
+            return new ProductDetailView(
+                    productId,
+                    familyOf(productId),
+                    100L,
+                    "t",
+                    List.of(),
+                    null,
+                    null,
+                    "Acme",
+                    null,
+                    null,
+                    ProductType.GOODS,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    siblings,
+                    null,
+                    null,
+                    List.of(),
+                    List.of(),
+                    null,
+                    "p",
+                    "f",
+                    "/p/f",
+                    "/p/f",
+                    ProductStatus.ACTIVE,
+                    List.of());
         }
 
         private long familyOf(long productId) {
-            return items.values().stream().filter(i -> i.productId() == productId).map(Item::familyId).findFirst().orElse(0L);
+            return items.values().stream()
+                    .filter(i -> i.productId() == productId)
+                    .map(Item::familyId)
+                    .findFirst()
+                    .orElse(0L);
         }
 
         @Override
@@ -137,7 +217,8 @@ final class TradeTestCatalog {
         @Override
         public List<ProductCardView> batchGetCards(List<Long> productIds) {
             return productIds.stream()
-                    .map(id -> new ProductCardView(id, familyOf(id), "card", null, "Acme", "/p", ProductStatus.ACTIVE, true, null))
+                    .map(id -> new ProductCardView(
+                            id, familyOf(id), "card", null, "Acme", "/p", ProductStatus.ACTIVE, true, null))
                     .toList();
         }
     }
@@ -150,8 +231,10 @@ final class TradeTestCatalog {
         final List<String> deducted = new CopyOnWriteArrayList<>();
         final List<String> unlocked = new CopyOnWriteArrayList<>();
         final Map<String, List<AllocationView>> locks = new ConcurrentHashMap<>();
-        static final WarehouseBrief OAK = new WarehouseBrief(1L, "OAK1", "94621", "CA", "America/Los_Angeles", LocalTime.of(14, 0), 1);
-        static final WarehouseBrief NJ = new WarehouseBrief(2L, "EWR1", "07114", "NJ", "America/New_York", LocalTime.of(14, 0), 1);
+        static final WarehouseBrief OAK =
+                new WarehouseBrief(1L, "OAK1", "94621", "CA", "America/Los_Angeles", LocalTime.of(14, 0), 1);
+        static final WarehouseBrief NJ =
+                new WarehouseBrief(2L, "EWR1", "07114", "NJ", "America/New_York", LocalTime.of(14, 0), 1);
 
         SwitchableStock(ApplicationContext context) {
             this.context = context;
@@ -171,7 +254,14 @@ final class TradeTestCatalog {
                 return real().sourceAndLock(cmd);
             }
             List<AllocationView> a = cmd.lines().stream()
-                    .map(l -> new AllocationView(l.orderNo(), l.itemId(), l.itemType(), l.offerId(), l.quantity(), of(l.offerId()), "LOCKED"))
+                    .map(l -> new AllocationView(
+                            l.orderNo(),
+                            l.itemId(),
+                            l.itemType(),
+                            l.offerId(),
+                            l.quantity(),
+                            of(l.offerId()),
+                            "LOCKED"))
                     .toList();
             locks.put(cmd.parentOrderNo(), a);
             return new SourceAndLockResult(cmd.parentOrderNo(), a, true, false, false, List.of());
@@ -182,7 +272,9 @@ final class TradeTestCatalog {
             if (!multiWarehouse) {
                 return real().previewSourcing(query);
             }
-            List<PreviewAllocation> a = query.lines().stream().map(l -> new PreviewAllocation(l.offerId(), of(l.offerId()).id(), true)).toList();
+            List<PreviewAllocation> a = query.lines().stream()
+                    .map(l -> new PreviewAllocation(l.offerId(), of(l.offerId()).id(), true))
+                    .toList();
             return new PreviewSourcingResult(a, List.of(OAK, NJ), true, true, false);
         }
 
@@ -202,7 +294,9 @@ final class TradeTestCatalog {
 
         @Override
         public void deduct(DeductCommand cmd) {
-            boolean simulated = locks.values().stream().flatMap(List::stream).anyMatch(a -> a.orderNo().equals(cmd.orderNo()));
+            boolean simulated = locks.values().stream()
+                    .flatMap(List::stream)
+                    .anyMatch(a -> a.orderNo().equals(cmd.orderNo()));
             if (simulated) {
                 deducted.add(cmd.orderNo());
                 return;

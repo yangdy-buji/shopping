@@ -53,8 +53,13 @@ class CartController {
     record CountResponse(int count) {}
 
     record SpecOptionResponse(
-            String offerId, List<String> saleAttrs, Map<String, Object> effectivePrice, boolean inStock, String maxPurchasable,
-            boolean selectable, String unselectableReason) {}
+            String offerId,
+            List<String> saleAttrs,
+            Map<String, Object> effectivePrice,
+            boolean inStock,
+            String maxPurchasable,
+            boolean selectable,
+            String unselectableReason) {}
 
     record SpecOptionsResponse(String lineKey, String productFamilyId, List<SpecOptionResponse> options) {}
 
@@ -81,12 +86,14 @@ class CartController {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Choose an item.");
         }
         CartApi.CartOwner owner = web.owner(http, res, true).orElseThrow();
-        CartApi.CartResult r = carts.add(owner, new CartApi.AddCartItemCommand(
-                TradeRequests.id(req.offerId(), "offerId"),
-                null,
-                List.of(),
-                req.quantity() == null ? Quantity.ONE : TradeRequests.quantity(req.quantity()),
-                req.extAttrs() == null ? Map.of() : req.extAttrs()));
+        CartApi.CartResult r = carts.add(
+                owner,
+                new CartApi.AddCartItemCommand(
+                        TradeRequests.id(req.offerId(), "offerId"),
+                        null,
+                        List.of(),
+                        req.quantity() == null ? Quantity.ONE : TradeRequests.quantity(req.quantity()),
+                        req.extAttrs() == null ? Map.of() : req.extAttrs()));
         return pages.assemble(r, ctx(Optional.of(owner)));
     }
 
@@ -95,11 +102,16 @@ class CartController {
     PageView actions(@RequestBody TradeRequests.ActionsRequest req, HttpServletRequest http, HttpServletResponse res) {
         CartApi.CartOwner owner = web.owner(http, res, true).orElseThrow();
         List<CartAction> actions = new ArrayList<>();
-        for (TradeRequests.ActionRequest a : req.actions() == null ? List.<TradeRequests.ActionRequest>of() : req.actions()) {
+        for (TradeRequests.ActionRequest a :
+                req.actions() == null ? List.<TradeRequests.ActionRequest>of() : req.actions()) {
             actions.add(TradeRequests.cart(a));
         }
-        CartApi.CartResult r = carts.applyActions(owner, new CartApi.CartActionsCommand(
-                req.expectVersion() == null ? 0 : req.expectVersion(), actions, req.requestSeq() == null ? 0 : req.requestSeq()));
+        CartApi.CartResult r = carts.applyActions(
+                owner,
+                new CartApi.CartActionsCommand(
+                        req.expectVersion() == null ? 0 : req.expectVersion(),
+                        actions,
+                        req.requestSeq() == null ? 0 : req.requestSeq()));
         return pages.assemble(r, ctx(Optional.of(owner)));
     }
 
@@ -109,11 +121,19 @@ class CartController {
         CartApi.CartOwner owner = web.owner(http, res, false)
                 .orElseThrow(() -> new BizException(com.yuanyuan.trade.api.TradeError.TRADE_CART_LINE_NOT_FOUND));
         CartApi.SpecOptionsView v = carts.specOptions(owner, lineKey);
-        return new SpecOptionsResponse(v.lineKey(), String.valueOf(v.productFamilyId()), v.options().stream()
-                .map(o -> new SpecOptionResponse(String.valueOf(o.offerId()), o.saleAttrs().stream().map(SaleAttr::value).toList(),
-                        PageSupport.money(o.effectivePrice()), o.inStock(), PageSupport.qty(o.maxPurchasable()), o.selectable(),
-                        o.unselectableReason()))
-                .toList());
+        return new SpecOptionsResponse(
+                v.lineKey(),
+                String.valueOf(v.productFamilyId()),
+                v.options().stream()
+                        .map(o -> new SpecOptionResponse(
+                                String.valueOf(o.offerId()),
+                                o.saleAttrs().stream().map(SaleAttr::value).toList(),
+                                PageSupport.money(o.effectivePrice()),
+                                o.inStock(),
+                                PageSupport.qty(o.maxPurchasable()),
+                                o.selectable(),
+                                o.unselectableReason()))
+                        .toList());
     }
 
     @Operation(summary = "限购展示：每人限购与还可买数量（详情页与购物车）")
@@ -125,18 +145,30 @@ class CartController {
         Map<Long, PurchaseLimitApi.LimitView> m = limits.getLimitView(
                 offerIds.stream().map(s -> TradeRequests.id(s, "offerIds")).toList(), TradeWeb.buyerId(http));
         return m.values().stream()
-                .map(v -> new LimitResponse(String.valueOf(v.offerId()), PageSupport.qty(v.perOrderMax()), PageSupport.qty(v.perBuyerMax()),
+                .map(v -> new LimitResponse(
+                        String.valueOf(v.offerId()),
+                        PageSupport.qty(v.perOrderMax()),
+                        PageSupport.qty(v.perBuyerMax()),
                         PageSupport.qty(v.remaining())))
                 .toList();
     }
 
     private static ComponentProvider.PageContext ctx(Optional<CartApi.CartOwner> owner) {
-        return new ComponentProvider.PageContext(owner.map(CartApi.CartOwner::userId).orElse(null), "en-US", Map.of());
+        return new ComponentProvider.PageContext(
+                owner.map(CartApi.CartOwner::userId).orElse(null), "en-US", Map.of());
     }
 
     private static CartApi.CartResult empty() {
         Money zero = Money.zero();
-        return new CartApi.CartResult(0, 0, List.of(), List.of(), new CartApi.CartSummary(0, zero, zero, zero, zero, zero), List.of(),
-                new LinkedHashMap<>(), new LinkedHashMap<>(), List.of());
+        return new CartApi.CartResult(
+                0,
+                0,
+                List.of(),
+                List.of(),
+                new CartApi.CartSummary(0, zero, zero, zero, zero, zero),
+                List.of(),
+                new LinkedHashMap<>(),
+                new LinkedHashMap<>(),
+                List.of());
     }
 }

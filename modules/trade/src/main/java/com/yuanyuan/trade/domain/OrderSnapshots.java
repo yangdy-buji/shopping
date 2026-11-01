@@ -10,7 +10,14 @@ public final class OrderSnapshots {
 
     /** 型号快照上没有（OfferSnapshotView 不带型号，变更 #17），一期为空；品牌取商品卡片。 */
     public record ProductSnapshot(
-            long productId, long familyId, String gtin, String brand, String model, String productType, List<SaleAttr> specs, long productVersion) {}
+            long productId,
+            long familyId,
+            String gtin,
+            String brand,
+            String model,
+            String productType,
+            List<SaleAttr> specs,
+            long productVersion) {}
 
     public record OfferSnapshot(
             long offerId,

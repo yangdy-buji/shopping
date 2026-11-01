@@ -42,7 +42,8 @@ public class PricingService {
 
     public Priced price(PricingMode mode, Long buyerId, List<PriceLine> lines, TradePricingInput input, Instant at) {
         ReceiverSnapshot r = input == null ? null : input.receiver();
-        ShipToAddress shipTo = r == null ? null : new ShipToAddress(r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country());
+        ShipToAddress shipTo =
+                r == null ? null : new ShipToAddress(r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country());
         TradePriceContext ctx = new TradePriceContext(mode, buyerId, shipTo, Money.USD, at, lines, input);
         PriceResult result = engine.price(ctx);
         return new Priced(ctx, result);
@@ -50,7 +51,26 @@ public class PricingService {
 
     /** 初始计价行：只有行键、offer 与数量；卖家、产品、履约类型等由 OFFER_CHECK 按快照补全，单价由 BASE_PRICE 写入。 */
     public static PriceLine line(String lineKey, long offerId, Long planId, Quantity quantity) {
-        return new PriceLine(lineKey, 0L, 0L, offerId, planId, ItemType.GOODS, null, null, null, null, quantity, null, null, null, null, null, null, null, 0L);
+        return new PriceLine(
+                lineKey,
+                0L,
+                0L,
+                offerId,
+                planId,
+                ItemType.GOODS,
+                null,
+                null,
+                null,
+                null,
+                quantity,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0L);
     }
 
     /** 某行按组件的明细合计（优惠为负）。 */

@@ -33,7 +33,12 @@ public class CartCatalog {
     private final PurchaseLimitService limits;
     private final Clock clock;
 
-    CartCatalog(OfferInternalApi offers, PriceQueryApi prices, StockQueryApi stock, PurchaseLimitService limits, Clock clock) {
+    CartCatalog(
+            OfferInternalApi offers,
+            PriceQueryApi prices,
+            StockQueryApi stock,
+            PurchaseLimitService limits,
+            Clock clock) {
         this.offers = offers;
         this.prices = prices;
         this.stock = stock;
@@ -107,8 +112,7 @@ public class CartCatalog {
     }
 
     /** 限购上限（登录用户含每人周期限购，游客只有单笔上限）：lineKey → 最大可买数量。 */
-    public Map<String, PurchaseLimitService.LineVerdict> limits(
-            Long userId, List<CartModel.Line> lines, Facts facts) {
+    public Map<String, PurchaseLimitService.LineVerdict> limits(Long userId, List<CartModel.Line> lines, Facts facts) {
         List<PurchaseLimitService.LimitLine> in = new ArrayList<>();
         for (CartModel.Line l : lines) {
             OfferSnapshotView o = facts.offers().get(l.offerId);
@@ -120,7 +124,8 @@ public class CartCatalog {
         if (in.isEmpty()) {
             return Map.of();
         }
-        PurchaseLimitService.BuyerIdentity who = userId == null ? null : new PurchaseLimitService.BuyerIdentity(userId, null, null);
+        PurchaseLimitService.BuyerIdentity who =
+                userId == null ? null : new PurchaseLimitService.BuyerIdentity(userId, null, null);
         return limits.check(who, in, facts.at());
     }
 }

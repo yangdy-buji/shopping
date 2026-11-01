@@ -20,6 +20,7 @@ public final class TradePricingFacts {
     public final Map<Long, StockApi.WarehouseBrief> warehouses = new HashMap<>();
     /** offerId → 预演的仓库（不可配送为空）。 */
     public final Map<Long, Long> previewWarehouse = new HashMap<>();
+
     public boolean lowStock;
     public final Map<String, List<String>> shippingOptions = new LinkedHashMap<>();
     public final Map<String, Estimate> estimates = new LinkedHashMap<>();
@@ -28,6 +29,7 @@ public final class TradePricingFacts {
     public final Map<String, PromoOutcome> promoOutcomes = new LinkedHashMap<>();
     /** 最后一次营销试算的请求（提交时以同一请求调 lock）。 */
     public com.yuanyuan.promotion.api.PromotionCalcApi.QuoteRequest quoteRequest;
+
     public String taxInputDigest;
     public TaxResult taxResultForReuse;
 

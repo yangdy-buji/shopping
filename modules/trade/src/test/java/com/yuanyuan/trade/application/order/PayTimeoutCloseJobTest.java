@@ -32,16 +32,20 @@ class PayTimeoutCloseJobTest {
         SysConfig config = key -> Optional.empty();
         Instant now = Instant.parse("2026-11-01T10:00:00Z");
         when(sql.dueUnpaid(any(), any(), anyInt())).thenReturn(List.of("P1", "P2", "P3"));
-        when(closer.close("P1", CloseReason.PAY_TIMEOUT, OperatorType.SYSTEM, null)).thenReturn(OrderCloseService.Result.CLOSED);
-        when(closer.close("P2", CloseReason.PAY_TIMEOUT, OperatorType.SYSTEM, null)).thenReturn(OrderCloseService.Result.POSTPONED);
-        when(closer.close("P3", CloseReason.PAY_TIMEOUT, OperatorType.SYSTEM, null)).thenThrow(new IllegalStateException("boom"));
+        when(closer.close("P1", CloseReason.PAY_TIMEOUT, OperatorType.SYSTEM, null))
+                .thenReturn(OrderCloseService.Result.CLOSED);
+        when(closer.close("P2", CloseReason.PAY_TIMEOUT, OperatorType.SYSTEM, null))
+                .thenReturn(OrderCloseService.Result.POSTPONED);
+        when(closer.close("P3", CloseReason.PAY_TIMEOUT, OperatorType.SYSTEM, null))
+                .thenThrow(new IllegalStateException("boom"));
         PayTimeoutCloseJob job = new PayTimeoutCloseJob(
                 sql, closer, config, new JobHeartbeat(new SimpleMeterRegistry()), Clock.fixed(now, ZoneOffset.UTC));
         job.run();
-        verify(sql).dueUnpaid(
-                eq(LocalDateTime.ofInstant(now.minus(Duration.ofMinutes(1)), ZoneOffset.UTC)),
-                eq(LocalDateTime.ofInstant(now, ZoneOffset.UTC)),
-                eq(100));
+        verify(sql)
+                .dueUnpaid(
+                        eq(LocalDateTime.ofInstant(now.minus(Duration.ofMinutes(1)), ZoneOffset.UTC)),
+                        eq(LocalDateTime.ofInstant(now, ZoneOffset.UTC)),
+                        eq(100));
         assertThat(job.scan()).isEqualTo(1);
     }
 }

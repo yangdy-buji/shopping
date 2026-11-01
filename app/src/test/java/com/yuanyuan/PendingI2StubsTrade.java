@@ -59,7 +59,11 @@ public class PendingI2StubsTrade {
             for (FreightQuery q : list) {
                 queries.add(q);
                 boolean ok = q.shipToState() == null || !blockedStates.contains(q.shipToState());
-                out.add(new FreightQuote(q.queryKey(), q.sellerId(), ok, ok ? ("EXPEDITED".equals(q.serviceLevel()) ? expedited : standard) : null,
+                out.add(new FreightQuote(
+                        q.queryKey(),
+                        q.sellerId(),
+                        ok,
+                        ok ? ("EXPEDITED".equals(q.serviceLevel()) ? expedited : standard) : null,
                         ok ? null : "This item can't be shipped to " + q.shipToState()));
             }
             return out;
@@ -86,9 +90,22 @@ public class PendingI2StubsTrade {
 
         @Override
         public QuoteResult quote(QuoteRequest r) {
-            PromoCodeOutcome code = r.promoCode() == null ? null : new PromoCodeOutcome(r.promoCode(), false, "This code isn't valid.");
-            return new QuoteResult(List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, List.of(), code,
-                    Money.zero(), "q-" + r.mode(), "v0");
+            PromoCodeOutcome code =
+                    r.promoCode() == null ? null : new PromoCodeOutcome(r.promoCode(), false, "This code isn't valid.");
+            return new QuoteResult(
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    null,
+                    List.of(),
+                    code,
+                    Money.zero(),
+                    "q-" + r.mode(),
+                    "v0");
         }
 
         @Override
@@ -139,12 +156,25 @@ public class PendingI2StubsTrade {
             for (TaxGroup g : request.groups()) {
                 Map<String, Money> byLine = new LinkedHashMap<>();
                 for (TaxLine l : g.lines()) {
-                    BigDecimal base = l.amount().amount().subtract(l.discount() == null ? BigDecimal.ZERO : l.discount().amount()).max(BigDecimal.ZERO);
+                    BigDecimal base = l.amount()
+                            .amount()
+                            .subtract(
+                                    l.discount() == null
+                                            ? BigDecimal.ZERO
+                                            : l.discount().amount())
+                            .max(BigDecimal.ZERO);
                     byLine.put(l.lineRef(), Money.usd(base.multiply(rate).setScale(2, RoundingMode.HALF_UP)));
                 }
-                Money freightTax = Money.usd(g.freightAmount().amount().multiply(rate).setScale(2, RoundingMode.HALF_UP));
-                groups.add(new GroupTax(g.groupKey(), estimated ? null : "taxcalc_" + g.groupKey() + "_" + quotes.get(), byLine, freightTax,
-                        Map.of(), estimated, Instant.now().plusSeconds(86400)));
+                Money freightTax =
+                        Money.usd(g.freightAmount().amount().multiply(rate).setScale(2, RoundingMode.HALF_UP));
+                groups.add(new GroupTax(
+                        g.groupKey(),
+                        estimated ? null : "taxcalc_" + g.groupKey() + "_" + quotes.get(),
+                        byLine,
+                        freightTax,
+                        Map.of(),
+                        estimated,
+                        Instant.now().plusSeconds(86400)));
             }
             return new TaxQuote(groups, estimated, estimated ? "FALLBACK" : "STUB");
         }
@@ -194,35 +224,68 @@ public class PendingI2StubsTrade {
             tokens.put(parent, cmd.payableToken());
             String payNo = "PAY" + parent;
             String txnNo = "TXN" + seq.incrementAndGet();
-            orders.put(parent, new PayOrderView(payNo, parent, PayOrderStatus.WAIT_PAY, cmd.payableToken().amount(), Money.zero(), Money.zero(),
-                    null, null, cmd.payableToken().payDeadline(), List.of()));
-            return new PaymentStartView(payNo, txnNo, "STRIPE", cmd.payableToken().amount(), cmd.payableToken().payDeadline(), true,
-                    new FrontAction("CLIENT_SECRET", "pi_secret"), List.of());
+            orders.put(
+                    parent,
+                    new PayOrderView(
+                            payNo,
+                            parent,
+                            PayOrderStatus.WAIT_PAY,
+                            cmd.payableToken().amount(),
+                            Money.zero(),
+                            Money.zero(),
+                            null,
+                            null,
+                            cmd.payableToken().payDeadline(),
+                            List.of()));
+            return new PaymentStartView(
+                    payNo,
+                    txnNo,
+                    "STRIPE",
+                    cmd.payableToken().amount(),
+                    cmd.payableToken().payDeadline(),
+                    true,
+                    new FrontAction("CLIENT_SECRET", "pi_secret"),
+                    List.of());
         }
 
         @Override
         public PaymentMethodPreviewView preparePaymentMethod(PreparePaymentMethodCommand cmd) {
-            return new PaymentMethodPreviewView(cmd.txnNo(), "card_fp_" + cmd.confirmationToken(), "visa", "4242", false);
+            return new PaymentMethodPreviewView(
+                    cmd.txnNo(), "card_fp_" + cmd.confirmationToken(), "visa", "4242", false);
         }
 
         @Override
         public PaymentConfirmView confirmPayment(ConfirmPaymentCommand cmd) {
-            if (!signer.verify(cmd.riskTicket()) || !cmd.txnNo().equals(cmd.riskTicket().txnNo())) {
+            if (!signer.verify(cmd.riskTicket())
+                    || !cmd.txnNo().equals(cmd.riskTicket().txnNo())) {
                 throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "bad risk ticket");
             }
             String parent = cmd.riskTicket().parentOrderNo();
             if ("BLOCK".equals(cmd.riskTicket().decision())) {
                 record(parent, cmd.txnNo(), TxnStatus.FAILED, FailReason.RISK_BLOCKED);
-                return new PaymentConfirmView(cmd.payNo(), cmd.txnNo(), TxnStatus.FAILED, null, FailReason.RISK_BLOCKED, "Payment declined.");
+                return new PaymentConfirmView(
+                        cmd.payNo(), cmd.txnNo(), TxnStatus.FAILED, null, FailReason.RISK_BLOCKED, "Payment declined.");
             }
             return switch (cmd.confirmationToken()) {
                 case "tok_3ds" -> {
                     record(parent, cmd.txnNo(), TxnStatus.PROCESSING, null);
-                    yield new PaymentConfirmView(cmd.payNo(), cmd.txnNo(), TxnStatus.PROCESSING, new FrontAction("CLIENT_SECRET", "pi_3ds_secret"), null, null);
+                    yield new PaymentConfirmView(
+                            cmd.payNo(),
+                            cmd.txnNo(),
+                            TxnStatus.PROCESSING,
+                            new FrontAction("CLIENT_SECRET", "pi_3ds_secret"),
+                            null,
+                            null);
                 }
                 case "tok_decline" -> {
                     record(parent, cmd.txnNo(), TxnStatus.FAILED, FailReason.CARD_DECLINED);
-                    yield new PaymentConfirmView(cmd.payNo(), cmd.txnNo(), TxnStatus.FAILED, null, FailReason.CARD_DECLINED, "Your card was declined.");
+                    yield new PaymentConfirmView(
+                            cmd.payNo(),
+                            cmd.txnNo(),
+                            TxnStatus.FAILED,
+                            null,
+                            FailReason.CARD_DECLINED,
+                            "Your card was declined.");
                 }
                 default -> {
                     record(parent, cmd.txnNo(), TxnStatus.SUCCEEDED, null);
@@ -237,10 +300,29 @@ public class PendingI2StubsTrade {
                 return;
             }
             List<TxnView> txns = new ArrayList<>(o.transactions());
-            txns.add(new TxnView(txnNo, "STRIPE", com.yuanyuan.payment.api.PaymentMethodType.CARD, status, "visa", "4242", Money.zero(), reason, Instant.now()));
-            orders.put(parent, new PayOrderView(o.payNo(), parent, status == TxnStatus.SUCCEEDED ? PayOrderStatus.PAID : o.status(), o.amount(),
-                    status == TxnStatus.SUCCEEDED ? o.amount() : o.paidAmount(), o.refundedAmount(), status == TxnStatus.SUCCEEDED ? txnNo : null,
-                    status == TxnStatus.SUCCEEDED ? Instant.now() : null, o.expireAt(), txns));
+            txns.add(new TxnView(
+                    txnNo,
+                    "STRIPE",
+                    com.yuanyuan.payment.api.PaymentMethodType.CARD,
+                    status,
+                    "visa",
+                    "4242",
+                    Money.zero(),
+                    reason,
+                    Instant.now()));
+            orders.put(
+                    parent,
+                    new PayOrderView(
+                            o.payNo(),
+                            parent,
+                            status == TxnStatus.SUCCEEDED ? PayOrderStatus.PAID : o.status(),
+                            o.amount(),
+                            status == TxnStatus.SUCCEEDED ? o.amount() : o.paidAmount(),
+                            o.refundedAmount(),
+                            status == TxnStatus.SUCCEEDED ? txnNo : null,
+                            status == TxnStatus.SUCCEEDED ? Instant.now() : null,
+                            o.expireAt(),
+                            txns));
         }
 
         @Override
@@ -270,5 +352,4 @@ public class PendingI2StubsTrade {
             throw new UnsupportedOperationException("queryRefund is not stubbed");
         }
     }
-
 }

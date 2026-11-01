@@ -94,7 +94,8 @@ public class OrderCloseService {
             return Result.ALREADY_DONE;
         }
         Instant now = clock.instant();
-        if (reason == CloseReason.PAY_TIMEOUT && p.payDeadline.toInstant(ZoneOffset.UTC).isAfter(now)) {
+        if (reason == CloseReason.PAY_TIMEOUT
+                && p.payDeadline.toInstant(ZoneOffset.UTC).isAfter(now)) {
             return Result.NOT_DUE;
         }
         CloseOutcome outcome = payment.tryClose(parentOrderNo, reason.name());
@@ -103,11 +104,20 @@ public class OrderCloseService {
                 throw new BizException(TradeError.TRADE_PAYMENT_IN_PROGRESS);
             }
             if (p.closeRetryCount != null && p.closeRetryCount >= MAX_RETRIES) {
-                log.error("close postponed {} times and payment still in progress, manual handling required: parent={}", MAX_RETRIES, parentOrderNo);
-                sql.postponeClose(parentOrderNo, LocalDateTime.ofInstant(now.plus(Duration.ofHours(1)), ZoneOffset.UTC), LocalDateTime.ofInstant(now, ZoneOffset.UTC));
+                log.error(
+                        "close postponed {} times and payment still in progress, manual handling required: parent={}",
+                        MAX_RETRIES,
+                        parentOrderNo);
+                sql.postponeClose(
+                        parentOrderNo,
+                        LocalDateTime.ofInstant(now.plus(Duration.ofHours(1)), ZoneOffset.UTC),
+                        LocalDateTime.ofInstant(now, ZoneOffset.UTC));
                 return Result.MANUAL;
             }
-            sql.postponeClose(parentOrderNo, LocalDateTime.ofInstant(now.plus(RETRY_DELAY), ZoneOffset.UTC), LocalDateTime.ofInstant(now, ZoneOffset.UTC));
+            sql.postponeClose(
+                    parentOrderNo,
+                    LocalDateTime.ofInstant(now.plus(RETRY_DELAY), ZoneOffset.UTC),
+                    LocalDateTime.ofInstant(now, ZoneOffset.UTC));
             return Result.POSTPONED;
         }
         Boolean closed = tx.execute(s -> closeLocally(p, reason, operatorType, operatorId));
@@ -128,12 +138,23 @@ public class OrderCloseService {
             if (sql.closeUnpaidOrder(o.orderNo, o.version, reason.name(), now) == 0) {
                 throw new IllegalStateException("order changed concurrently: " + o.orderNo);
             }
-            orders.log(o.orderNo, OrderStatus.WAIT_PAY.name(), OrderStatus.CLOSED.name(), trigger(reason), operatorType.name(), operatorId, null, now);
+            orders.log(
+                    o.orderNo,
+                    OrderStatus.WAIT_PAY.name(),
+                    OrderStatus.CLOSED.name(),
+                    trigger(reason),
+                    operatorType.name(),
+                    operatorId,
+                    null,
+                    now);
             limits.release(p.parentOrderNo, o.orderNo);
         }
         stock.unlock(new StockApi.UnlockCommand(p.parentOrderNo, List.of(), reason.name()));
         Map<String, String> identity = TradeJson.read(p.riskIdentity, new TypeReference<Map<String, String>>() {});
-        unpaid.release(p.userId, identity == null ? null : identity.get("addressHash"), identity == null ? null : identity.get("deviceHash"));
+        unpaid.release(
+                p.userId,
+                identity == null ? null : identity.get("addressHash"),
+                identity == null ? null : identity.get("deviceHash"));
         for (TradeOrderRow o : subs) {
             events.publishEvent(new OrderClosed(
                     UUID.randomUUID().toString(),

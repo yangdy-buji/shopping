@@ -35,7 +35,8 @@ public class GiftStep implements PriceStep {
     @Override
     public void apply(PriceContext ctx) {
         TradePriceContext t = TradePriceContext.trade(ctx);
-        List<PromotionQuote.GiftLine> gifts = ctx.promotionQuote().map(PromotionQuote::giftLines).orElse(List.of());
+        List<PromotionQuote.GiftLine> gifts =
+                ctx.promotionQuote().map(PromotionQuote::giftLines).orElse(List.of());
         if (gifts.isEmpty()) {
             return;
         }
@@ -50,7 +51,8 @@ public class GiftStep implements PriceStep {
         List<SplitGroup> groups = new ArrayList<>(ctx.groups());
         for (PromotionQuote.GiftLine g : gifts) {
             OfferSnapshotView o = t.facts().offers.get(g.offerId());
-            String parent = g.triggerLineKeys().isEmpty() ? null : g.triggerLineKeys().getFirst();
+            String parent =
+                    g.triggerLineKeys().isEmpty() ? null : g.triggerLineKeys().getFirst();
             PriceLine trigger = parent == null ? null : ctx.line(parent).orElse(null);
             ctx.addLine(new PriceLine(
                     g.giftLineKey(),
@@ -74,11 +76,23 @@ public class GiftStep implements PriceStep {
                     0));
             for (int i = 0; i < groups.size(); i++) {
                 SplitGroup sg = groups.get(i);
-                if (parent != null && sg.lineKeys().contains(parent) && !sg.lineKeys().contains(g.giftLineKey())) {
+                if (parent != null
+                        && sg.lineKeys().contains(parent)
+                        && !sg.lineKeys().contains(g.giftLineKey())) {
                     List<String> keys = new ArrayList<>(sg.lineKeys());
                     keys.add(g.giftLineKey());
-                    groups.set(i, new SplitGroup(sg.groupKey(), sg.sellerId(), sg.fulfillmentType(), sg.warehouseId(),
-                            sg.shipFromZip(), sg.shipFromState(), sg.deliveryBy(), sg.shippingMethod(), List.copyOf(keys)));
+                    groups.set(
+                            i,
+                            new SplitGroup(
+                                    sg.groupKey(),
+                                    sg.sellerId(),
+                                    sg.fulfillmentType(),
+                                    sg.warehouseId(),
+                                    sg.shipFromZip(),
+                                    sg.shipFromState(),
+                                    sg.deliveryBy(),
+                                    sg.shippingMethod(),
+                                    List.copyOf(keys)));
                 }
             }
         }

@@ -31,7 +31,8 @@ public final class PageSupport {
         return q == null ? null : q.toString();
     }
 
-    public static PageView.Component component(String id, String type, Map<String, Object> data, List<PageView.ComponentAction> actions) {
+    public static PageView.Component component(
+            String id, String type, Map<String, Object> data, List<PageView.ComponentAction> actions) {
         Map<String, Object> forHash = new LinkedHashMap<>();
         forHash.put("data", data);
         forHash.put("actions", actions);
@@ -40,7 +41,8 @@ public final class PageSupport {
     }
 
     /** 交易给出的可执行操作 → 组件操作；固定参数为目标键，输入参数按操作类型给出约束。 */
-    public static List<PageView.ComponentAction> actions(List<ActionPermission> all, String targetKey, String fixedName, String... types) {
+    public static List<PageView.ComponentAction> actions(
+            List<ActionPermission> all, String targetKey, String fixedName, String... types) {
         List<PageView.ComponentAction> out = new ArrayList<>();
         for (String type : types) {
             for (ActionPermission p : all) {
@@ -54,15 +56,31 @@ public final class PageSupport {
                 Map<String, PageView.ParamSpec> inputs = new LinkedHashMap<>();
                 Map<String, Object> c = p.constraints() == null ? Map.of() : p.constraints();
                 switch (type) {
-                    case "CHANGE_QTY" -> inputs.put("quantity", new PageView.ParamSpec("INT", c.getOrDefault("min", 1), c.get("maxQuantity"), null, true));
-                    case "SET_SHIPPING" -> inputs.put("method", new PageView.ParamSpec("ENUM", null, null, listOf(c.get("options")), true));
-                    case "CHANGE_SKU" -> inputs.put("newOfferId", new PageView.ParamSpec("STRING", null, null, null, true));
-                    case "SET_ADDRESS" -> inputs.put("addressId", new PageView.ParamSpec("STRING", null, null, null, true));
-                    case "APPLY_PROMO_CODE" -> inputs.put("code", new PageView.ParamSpec("STRING", null, 32, null, true));
+                    case "CHANGE_QTY" ->
+                        inputs.put(
+                                "quantity",
+                                new PageView.ParamSpec(
+                                        "INT", c.getOrDefault("min", 1), c.get("maxQuantity"), null, true));
+                    case "SET_SHIPPING" ->
+                        inputs.put(
+                                "method", new PageView.ParamSpec("ENUM", null, null, listOf(c.get("options")), true));
+                    case "CHANGE_SKU" ->
+                        inputs.put("newOfferId", new PageView.ParamSpec("STRING", null, null, null, true));
+                    case "SET_ADDRESS" ->
+                        inputs.put("addressId", new PageView.ParamSpec("STRING", null, null, null, true));
+                    case "APPLY_PROMO_CODE" ->
+                        inputs.put("code", new PageView.ParamSpec("STRING", null, 32, null, true));
                     case "SET_FIELD" -> {
                         fixed.clear();
                         fixed.put("path", targetKey);
-                        inputs.put("value", new PageView.ParamSpec("BOOL".equals(c.get("valueType")) ? "BOOL" : "STRING", null, c.get("maxLength"), null, false));
+                        inputs.put(
+                                "value",
+                                new PageView.ParamSpec(
+                                        "BOOL".equals(c.get("valueType")) ? "BOOL" : "STRING",
+                                        null,
+                                        c.get("maxLength"),
+                                        null,
+                                        false));
                     }
                     case "SELECT_SHOP", "SELECT_ALL" -> fixed.put("selected", c.getOrDefault("selected", true));
                     default -> {}

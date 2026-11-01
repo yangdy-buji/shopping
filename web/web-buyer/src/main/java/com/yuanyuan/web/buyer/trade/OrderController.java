@@ -68,13 +68,17 @@ class OrderController {
     @Operation(summary = "订单详情（含可执行操作）")
     @GetMapping("/{orderNo}")
     OrderResponses.OrderDetailResponse detail(@PathVariable String orderNo, HttpServletRequest http) {
-        return OrderResponses.OrderDetailResponse.of(orders.detail(Auth.buyer(http).accountId(), orderNo));
+        return OrderResponses.OrderDetailResponse.of(
+                orders.detail(Auth.buyer(http).accountId(), orderNo));
     }
 
     @Operation(summary = "取消待支付订单（按父单关闭全部子单；支付处理中 TRADE_PAYMENT_IN_PROGRESS）")
     @PostMapping("/{orderNo}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void cancel(@PathVariable String orderNo, @RequestBody(required = false) TradeRequests.CancelRequest req, HttpServletRequest http) {
+    void cancel(
+            @PathVariable String orderNo,
+            @RequestBody(required = false) TradeRequests.CancelRequest req,
+            HttpServletRequest http) {
         orders.cancel(Auth.buyer(http).accountId(), orderNo, req == null ? null : req.reason());
     }
 
@@ -89,7 +93,11 @@ class OrderController {
         CheckoutApi.SubmitOrderView v = orders.pay(new BuyerOrderApi.PayCommand(
                 userId,
                 parentOrderNo,
-                req.paymentMethod() == null ? null : new CheckoutApi.PaymentMethodConfirmation(req.paymentMethod().methodType(), req.paymentMethod().confirmationRef()),
+                req.paymentMethod() == null
+                        ? null
+                        : new CheckoutApi.PaymentMethodConfirmation(
+                                req.paymentMethod().methodType(),
+                                req.paymentMethod().confirmationRef()),
                 req.captchaToken(),
                 idempotencyKey,
                 http.getRemoteAddr(),
@@ -117,15 +125,20 @@ class OrderController {
                     status = "PROCESSING"; // 支付已成功，订单推进中
                 } else if (v.transactions() != null && !v.transactions().isEmpty()) {
                     PaymentApi.TxnView last = v.transactions().getLast();
-                    status = last.status() == TxnStatus.SUCCEEDED || !last.status().isFinal() ? "PROCESSING" : "FAILED";
-                    failReason = last.failReason() == null ? null : last.failReason().name();
+                    status = last.status() == TxnStatus.SUCCEEDED
+                                    || !last.status().isFinal()
+                            ? "PROCESSING"
+                            : "FAILED";
+                    failReason =
+                            last.failReason() == null ? null : last.failReason().name();
                 }
             } catch (BizException e) {
                 failReason = e.code();
             }
         }
         List<OrderResponses.OrderDetailResponse> subs = new ArrayList<>();
-        for (BuyerOrderApi.OrderCardView c : orders.list(userId, BuyerOrderTab.ALL, new PageQuery(1, 50)).items()) {
+        for (BuyerOrderApi.OrderCardView c :
+                orders.list(userId, BuyerOrderTab.ALL, new PageQuery(1, 50)).items()) {
             if (parentOrderNo.equals(c.parentOrderNo())) {
                 OrderDetailView d = orders.detail(userId, c.orderNo());
                 subs.add(OrderResponses.OrderDetailResponse.of(d));

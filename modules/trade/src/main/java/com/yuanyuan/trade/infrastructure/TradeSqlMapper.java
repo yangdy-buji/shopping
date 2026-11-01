@@ -31,7 +31,8 @@ public interface TradeSqlMapper {
     @Select("SELECT seller_attrs FROM cart_meta WHERE user_id = #{userId}")
     String cartSellerAttrs(@Param("userId") long userId);
 
-    @Update("UPDATE cart_meta SET ext_attrs = #{ext}, seller_attrs = #{seller}, updated_at = #{now} WHERE user_id = #{userId}")
+    @Update(
+            "UPDATE cart_meta SET ext_attrs = #{ext}, seller_attrs = #{seller}, updated_at = #{now} WHERE user_id = #{userId}")
     int updateCartAttrs(
             @Param("userId") long userId,
             @Param("ext") String ext,
@@ -40,8 +41,9 @@ public interface TradeSqlMapper {
 
     // ---------------------------------------------------------------- 父单与子单状态
 
-    @Update("UPDATE parent_order SET pay_status = 'PAID', pay_no = #{payNo}, payment_brief = #{brief}, paid_at = #{paidAt},"
-            + " version = version + 1, updated_at = #{now} WHERE parent_order_no = #{no} AND pay_status = 'UNPAID'")
+    @Update(
+            "UPDATE parent_order SET pay_status = 'PAID', pay_no = #{payNo}, payment_brief = #{brief}, paid_at = #{paidAt},"
+                    + " version = version + 1, updated_at = #{now} WHERE parent_order_no = #{no} AND pay_status = 'UNPAID'")
     int markParentPaid(
             @Param("no") String parentOrderNo,
             @Param("payNo") String payNo,
@@ -56,9 +58,12 @@ public interface TradeSqlMapper {
     @Update("UPDATE parent_order SET close_retry_at = #{retryAt}, close_retry_count = close_retry_count + 1,"
             + " version = version + 1, updated_at = #{now} WHERE parent_order_no = #{no} AND pay_status = 'UNPAID'")
     int postponeClose(
-            @Param("no") String parentOrderNo, @Param("retryAt") LocalDateTime retryAt, @Param("now") LocalDateTime now);
+            @Param("no") String parentOrderNo,
+            @Param("retryAt") LocalDateTime retryAt,
+            @Param("now") LocalDateTime now);
 
-    @Update("UPDATE parent_order SET pay_no = #{payNo}, updated_at = #{now} WHERE parent_order_no = #{no} AND pay_no IS NULL")
+    @Update(
+            "UPDATE parent_order SET pay_no = #{payNo}, updated_at = #{now} WHERE parent_order_no = #{no} AND pay_no IS NULL")
     int setPayNo(@Param("no") String parentOrderNo, @Param("payNo") String payNo, @Param("now") LocalDateTime now);
 
     @Update("UPDATE parent_order SET risk_identity = #{identity}, updated_at = #{now} WHERE parent_order_no = #{no}")
@@ -72,9 +77,10 @@ public interface TradeSqlMapper {
     List<String> dueUnpaid(
             @Param("dueBefore") LocalDateTime dueBefore, @Param("now") LocalDateTime now, @Param("limit") int limit);
 
-    @Update("UPDATE trade_order SET status = 'WAIT_SHIP', stage = 'WAIT_SHIP', stage_entered_at = #{now}, pay_no = #{payNo},"
-            + " paid_at = #{paidAt}, version = version + 1, updated_at = #{now}"
-            + " WHERE order_no = #{no} AND status = 'WAIT_PAY' AND version = #{version}")
+    @Update(
+            "UPDATE trade_order SET status = 'WAIT_SHIP', stage = 'WAIT_SHIP', stage_entered_at = #{now}, pay_no = #{payNo},"
+                    + " paid_at = #{paidAt}, version = version + 1, updated_at = #{now}"
+                    + " WHERE order_no = #{no} AND status = 'WAIT_PAY' AND version = #{version}")
     int markOrderPaid(
             @Param("no") String orderNo,
             @Param("version") int version,
@@ -91,8 +97,9 @@ public interface TradeSqlMapper {
             @Param("reason") String reason,
             @Param("now") LocalDateTime now);
 
-    @Update("UPDATE trade_order SET refunded_amount = refunded_amount + #{amount}, refund_status = #{refundStatus},"
-            + " version = version + 1, updated_at = #{now} WHERE order_no = #{no} AND refunded_amount + #{amount} <= pay_amount")
+    @Update(
+            "UPDATE trade_order SET refunded_amount = refunded_amount + #{amount}, refund_status = #{refundStatus},"
+                    + " version = version + 1, updated_at = #{now} WHERE order_no = #{no} AND refunded_amount + #{amount} <= pay_amount")
     int addRefunded(
             @Param("no") String orderNo,
             @Param("amount") BigDecimal amount,
@@ -101,9 +108,10 @@ public interface TradeSqlMapper {
 
     // ---------------------------------------------------------------- 限购
 
-    @Select("<script>SELECT COALESCE(SUM(quantity), 0) FROM purchase_record WHERE limit_id = #{limitId} AND window_key = #{window}"
-            + " AND status = 'COUNTED' AND ${column} = #{value}"
-            + "<if test='excludeParent != null'> AND parent_order_no &lt;&gt; #{excludeParent}</if></script>")
+    @Select(
+            "<script>SELECT COALESCE(SUM(quantity), 0) FROM purchase_record WHERE limit_id = #{limitId} AND window_key = #{window}"
+                    + " AND status = 'COUNTED' AND ${column} = #{value}"
+                    + "<if test='excludeParent != null'> AND parent_order_no &lt;&gt; #{excludeParent}</if></script>")
     BigDecimal countedQuantity(
             @Param("limitId") long limitId,
             @Param("window") String window,
@@ -116,16 +124,18 @@ public interface TradeSqlMapper {
     int returnPurchaseRecords(
             @Param("parent") String parentOrderNo, @Param("orderNo") String orderNo, @Param("now") LocalDateTime now);
 
-    @Update("UPDATE purchase_record SET card_fingerprint = #{card}, updated_at = #{now} WHERE parent_order_no = #{parent}"
-            + " AND status = 'COUNTED'")
+    @Update(
+            "UPDATE purchase_record SET card_fingerprint = #{card}, updated_at = #{now} WHERE parent_order_no = #{parent}"
+                    + " AND status = 'COUNTED'")
     int fillCardFingerprint(
             @Param("parent") String parentOrderNo, @Param("card") String card, @Param("now") LocalDateTime now);
 
     // ---------------------------------------------------------------- 买家已付统计
 
-    @Insert("INSERT INTO buyer_trade_stats (identity_type, identity_key, paid_order_count, first_order_no, first_paid_at,"
-            + " last_paid_at, updated_at) VALUES (#{type}, #{key}, 0, #{orderNo}, #{paidAt}, #{paidAt}, #{now})"
-            + " ON DUPLICATE KEY UPDATE identity_key = identity_key")
+    @Insert(
+            "INSERT INTO buyer_trade_stats (identity_type, identity_key, paid_order_count, first_order_no, first_paid_at,"
+                    + " last_paid_at, updated_at) VALUES (#{type}, #{key}, 0, #{orderNo}, #{paidAt}, #{paidAt}, #{now})"
+                    + " ON DUPLICATE KEY UPDATE identity_key = identity_key")
     int ensureStats(
             @Param("type") String type,
             @Param("key") String key,
@@ -133,11 +143,13 @@ public interface TradeSqlMapper {
             @Param("paidAt") LocalDateTime paidAt,
             @Param("now") LocalDateTime now);
 
-    @Select("SELECT paid_order_count FROM buyer_trade_stats WHERE identity_type = #{type} AND identity_key = #{key} FOR UPDATE")
+    @Select(
+            "SELECT paid_order_count FROM buyer_trade_stats WHERE identity_type = #{type} AND identity_key = #{key} FOR UPDATE")
     Integer lockStats(@Param("type") String type, @Param("key") String key);
 
-    @Update("UPDATE buyer_trade_stats SET paid_order_count = paid_order_count + 1, last_paid_at = #{paidAt}, updated_at = #{now}"
-            + " WHERE identity_type = #{type} AND identity_key = #{key}")
+    @Update(
+            "UPDATE buyer_trade_stats SET paid_order_count = paid_order_count + 1, last_paid_at = #{paidAt}, updated_at = #{now}"
+                    + " WHERE identity_type = #{type} AND identity_key = #{key}")
     int incrementStats(
             @Param("type") String type,
             @Param("key") String key,
@@ -146,9 +158,10 @@ public interface TradeSqlMapper {
 
     // ---------------------------------------------------------------- 提交记录
 
-    @Insert("INSERT INTO submit_saga (parent_order_no, submit_token, user_id, abort_reason, status, created_at, updated_at)"
-            + " VALUES (#{parent}, #{token}, #{userId}, #{reason}, #{status}, #{now}, #{now})"
-            + " ON DUPLICATE KEY UPDATE parent_order_no = parent_order_no")
+    @Insert(
+            "INSERT INTO submit_saga (parent_order_no, submit_token, user_id, abort_reason, status, created_at, updated_at)"
+                    + " VALUES (#{parent}, #{token}, #{userId}, #{reason}, #{status}, #{now}, #{now})"
+                    + " ON DUPLICATE KEY UPDATE parent_order_no = parent_order_no")
     int insertSaga(
             @Param("parent") String parentOrderNo,
             @Param("token") String submitToken,
@@ -157,7 +170,8 @@ public interface TradeSqlMapper {
             @Param("status") String status,
             @Param("now") LocalDateTime now);
 
-    @Select("SELECT abort_reason FROM submit_saga WHERE submit_token = #{token} AND user_id = #{userId} AND status = 'COMPENSATED'")
+    @Select(
+            "SELECT abort_reason FROM submit_saga WHERE submit_token = #{token} AND user_id = #{userId} AND status = 'COMPENSATED'")
     String abortReason(@Param("token") String submitToken, @Param("userId") long userId);
 
     // ---------------------------------------------------------------- 运营统计

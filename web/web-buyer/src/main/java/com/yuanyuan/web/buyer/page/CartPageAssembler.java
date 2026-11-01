@@ -54,9 +54,17 @@ public class CartPageAssembler {
         children.put("page", root);
         List<PageView.PageMessage> messages = new ArrayList<>();
         for (CartApi.CartAdjustment a : r.adjustments()) {
-            messages.add(new PageView.PageMessage("INFO", a.code(), a.message(), a.lineKey() == null ? null : "line:" + a.lineKey()));
+            messages.add(new PageView.PageMessage(
+                    "INFO", a.code(), a.message(), a.lineKey() == null ? null : "line:" + a.lineKey()));
         }
-        return new PageView("CART", null, r.version(), r.requestSeq(), components, new PageView.Hierarchy("page", children), messages);
+        return new PageView(
+                "CART",
+                null,
+                r.version(),
+                r.requestSeq(),
+                components,
+                new PageView.Hierarchy("page", children),
+                messages);
     }
 
     private static String parentOf(CartApi.CartResult r, String lineKey) {
@@ -126,13 +134,29 @@ public class CartPageAssembler {
                 data.put("promotionHints", g.promotionHints());
                 Map<String, String> attrs = r.sellerAttrs().get(g.sellerId());
                 data.put("deliveryNote", attrs == null ? null : attrs.get("plat.delivery_note"));
-                List<PageView.ComponentAction> acts = new ArrayList<>(actions(r.allowedActions(), String.valueOf(g.sellerId()), "sellerId", "SELECT_SHOP"));
-                acts.add(new PageView.ComponentAction("SET_FIELD", Map.of("path", "sellerAttrs." + g.sellerId() + ".plat.delivery_note"),
-                        Map.of("value", new PageView.ParamSpec("STRING", null, 240, null, false)), true, null));
+                List<PageView.ComponentAction> acts = new ArrayList<>(
+                        actions(r.allowedActions(), String.valueOf(g.sellerId()), "sellerId", "SELECT_SHOP"));
+                acts.add(new PageView.ComponentAction(
+                        "SET_FIELD",
+                        Map.of("path", "sellerAttrs." + g.sellerId() + ".plat.delivery_note"),
+                        Map.of("value", new PageView.ParamSpec("STRING", null, 240, null, false)),
+                        true,
+                        null));
                 out.add(component("shop:" + g.sellerId(), "shopGroup", data, acts));
                 for (CartApi.CartLineView l : g.lines()) {
-                    out.add(component("line:" + l.lineKey(), "line", line(l),
-                            actions(r.allowedActions(), l.lineKey(), "lineKey", "SELECT", "UNSELECT", "CHANGE_QTY", "CHANGE_SKU", "REMOVE")));
+                    out.add(component(
+                            "line:" + l.lineKey(),
+                            "line",
+                            line(l),
+                            actions(
+                                    r.allowedActions(),
+                                    l.lineKey(),
+                                    "lineKey",
+                                    "SELECT",
+                                    "UNSELECT",
+                                    "CHANGE_QTY",
+                                    "CHANGE_SKU",
+                                    "REMOVE")));
                 }
             }
             return out;
@@ -156,10 +180,17 @@ public class CartPageAssembler {
 
         public List<PageView.Component> provide(CartApi.CartResult r, PageContext ctx) {
             List<PageView.Component> out = new ArrayList<>();
-            out.add(component("invalid", "invalidLines", Map.of("count", r.invalidLines().size()),
+            out.add(component(
+                    "invalid",
+                    "invalidLines",
+                    Map.of("count", r.invalidLines().size()),
                     actions(r.allowedActions(), "cart", null, "CLEAR_INVALID")));
             for (CartApi.CartLineView l : r.invalidLines()) {
-                out.add(component("line:" + l.lineKey(), "line", line(l), actions(r.allowedActions(), l.lineKey(), "lineKey", "REMOVE")));
+                out.add(component(
+                        "line:" + l.lineKey(),
+                        "line",
+                        line(l),
+                        actions(r.allowedActions(), l.lineKey(), "lineKey", "REMOVE")));
             }
             return out;
         }
@@ -184,9 +215,16 @@ public class CartPageAssembler {
             Map<String, Object> gift = new LinkedHashMap<>();
             gift.put("label", "Gift message");
             gift.put("value", r.cartAttrs().get("plat.gift_message"));
-            PageView.Component giftMessage = component("field:giftMessage", "fieldInput", gift, List.of(new PageView.ComponentAction(
-                    "SET_FIELD", Map.of("path", "cartAttrs.plat.gift_message"),
-                    Map.of("value", new PageView.ParamSpec("STRING", null, 240, null, false)), true, null)));
+            PageView.Component giftMessage = component(
+                    "field:giftMessage",
+                    "fieldInput",
+                    gift,
+                    List.of(new PageView.ComponentAction(
+                            "SET_FIELD",
+                            Map.of("path", "cartAttrs.plat.gift_message"),
+                            Map.of("value", new PageView.ParamSpec("STRING", null, 240, null, false)),
+                            true,
+                            null)));
             CartApi.CartSummary s = r.summary();
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("selectedCount", s.selectedCount());
@@ -197,7 +235,8 @@ public class CartPageAssembler {
             data.put("saved", money(s.saved()));
             data.put("checkoutEnabled", s.selectedCount() > 0);
             List<ActionPermission> all = r.allowedActions();
-            return List.of(giftMessage, component("summary", "summary", data, actions(all, "cart", null, "SELECT_ALL")));
+            return List.of(
+                    giftMessage, component("summary", "summary", data, actions(all, "cart", null, "SELECT_ALL")));
         }
     }
 }

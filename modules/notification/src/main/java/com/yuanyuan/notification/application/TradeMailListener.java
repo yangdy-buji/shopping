@@ -5,10 +5,10 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.payment.PaySucceeded;
-import com.yuanyuan.events.trade.OrderLineBrief;
-import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderCreated;
+import com.yuanyuan.events.trade.OrderLineBrief;
+import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.api.RecipientResolver;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
@@ -118,8 +118,15 @@ class TradeMailListener {
                 e.payAmount().toPlainString(),
                 e.taxEstimated(),
                 e.paidAt());
-        digests.insertIgnore(ids.nextId(), e.parentOrderNo(), e.bizNo(), "ORDER", e.userId(), e.orderCountInParent(),
-                JSON.writeValueAsString(d), now());
+        digests.insertIgnore(
+                ids.nextId(),
+                e.parentOrderNo(),
+                e.bizNo(),
+                "ORDER",
+                e.userId(),
+                e.orderCountInParent(),
+                JSON.writeValueAsString(d),
+                now());
         afterCommit(e.parentOrderNo());
     }
 
@@ -131,7 +138,15 @@ class TradeMailListener {
         String brief = e.cardLast4() == null || e.cardLast4().isBlank()
                 ? label(e.method())
                 : (e.cardBrand() == null ? "Card" : label(e.cardBrand())) + " ending in " + e.cardLast4();
-        digests.insertIgnore(ids.nextId(), e.parentOrderNo(), "", "PAYMENT", 0, 0, JSON.writeValueAsString(new PaymentDigest(brief)), now());
+        digests.insertIgnore(
+                ids.nextId(),
+                e.parentOrderNo(),
+                "",
+                "PAYMENT",
+                0,
+                0,
+                JSON.writeValueAsString(new PaymentDigest(brief)),
+                now());
         afterCommit(e.parentOrderNo());
     }
 
@@ -158,9 +173,13 @@ class TradeMailListener {
 
     /** 收齐全部子单与支付方式摘要后按父单发一封 ORDER_CONFIRMED。 */
     void trySendConfirmation(String parentOrderNo) {
-        List<OrderDigestRow> rows = digests.selectList(new QueryWrapper<OrderDigestRow>().eq("parent_order_no", parentOrderNo).orderByAsc("id"));
-        List<OrderDigestRow> orders = rows.stream().filter(r -> "ORDER".equals(r.kind)).toList();
-        Optional<OrderDigestRow> payment = rows.stream().filter(r -> "PAYMENT".equals(r.kind)).findFirst();
+        List<OrderDigestRow> rows = digests.selectList(new QueryWrapper<OrderDigestRow>()
+                .eq("parent_order_no", parentOrderNo)
+                .orderByAsc("id"));
+        List<OrderDigestRow> orders =
+                rows.stream().filter(r -> "ORDER".equals(r.kind)).toList();
+        Optional<OrderDigestRow> payment =
+                rows.stream().filter(r -> "PAYMENT".equals(r.kind)).findFirst();
         if (orders.isEmpty() || payment.isEmpty() || orders.size() < orders.getFirst().expectedCount) {
             return;
         }
@@ -174,7 +193,9 @@ class TradeMailListener {
             log.info("order confirmation skipped, no recipient: parent={}", parentOrderNo);
             return;
         }
-        List<OrderDigest> subs = orders.stream().map(r -> JSON.readValue(r.payload, OrderDigest.class)).toList();
+        List<OrderDigest> subs = orders.stream()
+                .map(r -> JSON.readValue(r.payload, OrderDigest.class))
+                .toList();
         PaymentDigest pay = JSON.readValue(payment.get().payload, PaymentDigest.class);
         sender.sendNow(new NotificationSendApi.SendNowCommand(
                 "ORDER_CONFIRMED:" + parentOrderNo,
@@ -186,7 +207,8 @@ class TradeMailListener {
                 confirmationVariables(parentOrderNo, subs, pay.brief(), buyerBaseUrl)));
     }
 
-    static Map<String, String> confirmationVariables(String parentOrderNo, List<OrderDigest> subs, String paymentBrief, String baseUrl) {
+    static Map<String, String> confirmationVariables(
+            String parentOrderNo, List<OrderDigest> subs, String paymentBrief, String baseUrl) {
         BigDecimal item = BigDecimal.ZERO;
         BigDecimal discount = BigDecimal.ZERO;
         BigDecimal freight = BigDecimal.ZERO;
@@ -199,10 +221,20 @@ class TradeMailListener {
         for (int i = 0; i < subs.size(); i++) {
             OrderDigest d = subs.get(i);
             if (subs.size() > 1) {
-                items.append("Shipment ").append(i + 1).append(" of ").append(subs.size()).append(":\n");
+                items.append("Shipment ")
+                        .append(i + 1)
+                        .append(" of ")
+                        .append(subs.size())
+                        .append(":\n");
             }
             for (Line l : d.lines()) {
-                items.append("- ").append(l.title()).append(" x ").append(l.quantity()).append("  ").append(usd(new BigDecimal(l.payAmount()))).append('\n');
+                items.append("- ")
+                        .append(l.title())
+                        .append(" x ")
+                        .append(l.quantity())
+                        .append("  ")
+                        .append(usd(new BigDecimal(l.payAmount())))
+                        .append('\n');
             }
             item = item.add(new BigDecimal(d.itemAmount()));
             discount = discount.add(new BigDecimal(d.discountAmount()));
@@ -244,7 +276,8 @@ class TradeMailListener {
     /** 关单后到账：支付侧全额自动退款（RefundSucceeded，refundBizType = PAID_AFTER_CLOSED）后给买家发说明邮件（决定 #63）。 */
     @ApplicationModuleListener
     void on(RefundSucceeded e) {
-        if (!"PAID_AFTER_CLOSED".equals(e.refundBizType()) || !guard.firstTime(e.eventId(), "notification.paidAfterClosed")) {
+        if (!"PAID_AFTER_CLOSED".equals(e.refundBizType())
+                || !guard.firstTime(e.eventId(), "notification.paidAfterClosed")) {
             return;
         }
         if (!mappings.templates("RefundSucceeded", "BUYER").contains("PAID_AFTER_CLOSED")) {
@@ -267,7 +300,13 @@ class TradeMailListener {
         v.put("paidAmount", usd(e.amount().amount()));
         v.put("shopUrl", buyerBaseUrl);
         sender.sendNow(new NotificationSendApi.SendNowCommand(
-                "PAID_AFTER_CLOSED:" + e.parentOrderNo(), "PAID_AFTER_CLOSED", "EMAIL", "BUYER", created.userId, to.get().email(), v));
+                "PAID_AFTER_CLOSED:" + e.parentOrderNo(),
+                "PAID_AFTER_CLOSED",
+                "EMAIL",
+                "BUYER",
+                created.userId,
+                to.get().email(),
+                v));
     }
 
     static String usd(BigDecimal amount) {
@@ -282,7 +321,9 @@ class TradeMailListener {
         StringBuilder out = new StringBuilder();
         for (String w : s.split(" ")) {
             if (!w.isEmpty()) {
-                out.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1)).append(' ');
+                out.append(Character.toUpperCase(w.charAt(0)))
+                        .append(w.substring(1))
+                        .append(' ');
             }
         }
         return out.toString().trim();

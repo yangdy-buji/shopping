@@ -35,7 +35,8 @@ class TradeConfiguration {
         details.put("code", w.code());
         details.put("lineKey", w.lineKey() == null ? "" : w.lineKey());
         details.put("reason", w.message());
-        return new BizException(TradeError.TRADE_SUBMIT_BLOCKED, TradeError.TRADE_SUBMIT_BLOCKED.defaultMessage(), details);
+        return new BizException(
+                TradeError.TRADE_SUBMIT_BLOCKED, TradeError.TRADE_SUBMIT_BLOCKED.defaultMessage(), details);
     }
 
     @Bean

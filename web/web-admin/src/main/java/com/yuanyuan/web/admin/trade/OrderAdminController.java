@@ -60,38 +60,91 @@ class OrderAdminController {
 
     record OrderMoney(String amount, String currency) {
         static OrderMoney of(Money m) {
-            return m == null ? null : new OrderMoney(m.toPlainString(), m.currency().getCurrencyCode());
+            return m == null
+                    ? null
+                    : new OrderMoney(m.toPlainString(), m.currency().getCurrencyCode());
         }
     }
 
     record OrderRow(
-            String orderNo, String parentOrderNo, String status, String buyerMasked, int itemCount, OrderMoney payAmount, Instant createdAt,
+            String orderNo,
+            String parentOrderNo,
+            String status,
+            String buyerMasked,
+            int itemCount,
+            OrderMoney payAmount,
+            Instant createdAt,
             Instant paidAt) {}
 
     record OrderPage(List<OrderRow> items, long total, int page, int size) {}
 
-    record OrderLine(String itemId, String itemType, String offerId, String title, List<String> saleAttrs, OrderMoney unitPrice, String quantity,
-            OrderMoney discount, OrderMoney payAmount) {}
+    record OrderLine(
+            String itemId,
+            String itemType,
+            String offerId,
+            String title,
+            List<String> saleAttrs,
+            OrderMoney unitPrice,
+            String quantity,
+            OrderMoney discount,
+            OrderMoney payAmount) {}
 
     record OrderReceiver(String name, String phone, String email, String address, String state, String zip) {}
 
-    record OrderPrice(OrderMoney itemAmount, OrderMoney orderPromo, OrderMoney coupon, OrderMoney freight, OrderMoney shippingDiscount, OrderMoney tax,
-            OrderMoney regulatoryFee, OrderMoney payAmount) {}
+    record OrderPrice(
+            OrderMoney itemAmount,
+            OrderMoney orderPromo,
+            OrderMoney coupon,
+            OrderMoney freight,
+            OrderMoney shippingDiscount,
+            OrderMoney tax,
+            OrderMoney regulatoryFee,
+            OrderMoney payAmount) {}
 
     record OrderAction(String code, boolean enabled, String reason) {}
 
     record OrderDetail(
-            String orderNo, String parentOrderNo, String sellerId, String status, String statusText, OrderReceiver receiver, List<OrderLine> lines,
-            OrderPrice price, String paymentMethodBrief, Instant payDeadline, Instant createdAt, Instant paidAt, String closeReason,
+            String orderNo,
+            String parentOrderNo,
+            String sellerId,
+            String status,
+            String statusText,
+            OrderReceiver receiver,
+            List<OrderLine> lines,
+            OrderPrice price,
+            String paymentMethodBrief,
+            Instant payDeadline,
+            Instant createdAt,
+            Instant paidAt,
+            String closeReason,
             List<OrderAction> actions) {}
 
-    record OrderLogItem(String event, String from, String to, String operatorType, String operatorId, String remark, Instant at) {}
+    record OrderLogItem(
+            String event, String from, String to, String operatorType, String operatorId, String remark, Instant at) {}
 
     record LimitRequest(
-            String id, String scope, String scopeId, String perOrderMax, String perBuyerMax, String window, List<String> dimensions,
-            Boolean refundReturns, Boolean hot, Instant startAt, Instant endAt, Integer priority) {}
+            String id,
+            String scope,
+            String scopeId,
+            String perOrderMax,
+            String perBuyerMax,
+            String window,
+            List<String> dimensions,
+            Boolean refundReturns,
+            Boolean hot,
+            Instant startAt,
+            Instant endAt,
+            Integer priority) {}
 
-    record LimitItem(String id, String scope, String scopeId, String perOrderMax, String perBuyerMax, String window, boolean hot, String status) {}
+    record LimitItem(
+            String id,
+            String scope,
+            String scopeId,
+            String perOrderMax,
+            String perBuyerMax,
+            String window,
+            boolean hot,
+            String status) {}
 
     record LimitIdResponse(String id) {}
 
@@ -109,14 +162,33 @@ class OrderAdminController {
             @RequestParam(defaultValue = "20") int size) {
         Set<OrderStatus> st = statuses == null || statuses.isEmpty()
                 ? Set.of()
-                : statuses.stream().map(OrderAdminController::status).collect(Collectors.toCollection(() -> EnumSet.noneOf(OrderStatus.class)));
+                : statuses.stream()
+                        .map(OrderAdminController::status)
+                        .collect(Collectors.toCollection(() -> EnumSet.noneOf(OrderStatus.class)));
         PageResult<SellerOrderRowView> r = ops.search(new OpsOrderApi.OpsOrderQuery(
-                blank(orderNo), blank(parentOrderNo), userId == null || userId.isBlank() ? null : id(userId), null, st, createdFrom, createdTo,
+                blank(orderNo),
+                blank(parentOrderNo),
+                userId == null || userId.isBlank() ? null : id(userId),
+                null,
+                st,
+                createdFrom,
+                createdTo,
                 new PageQuery(page, Math.min(size, 100))));
-        return new OrderPage(r.items().stream()
-                .map(o -> new OrderRow(o.orderNo(), o.parentOrderNo(), o.status().name(), o.buyerMasked(), o.itemCount(),
-                        OrderMoney.of(o.payAmount()), o.createdAt(), o.paidAt()))
-                .toList(), r.total(), r.page(), r.size());
+        return new OrderPage(
+                r.items().stream()
+                        .map(o -> new OrderRow(
+                                o.orderNo(),
+                                o.parentOrderNo(),
+                                o.status().name(),
+                                o.buyerMasked(),
+                                o.itemCount(),
+                                OrderMoney.of(o.payAmount()),
+                                o.createdAt(),
+                                o.paidAt()))
+                        .toList(),
+                r.total(),
+                r.page(),
+                r.size());
     }
 
     @Operation(summary = "订单详情（收货人默认脱敏，持有 user:read 显示明文）")
@@ -127,27 +199,61 @@ class OrderAdminController {
         OrderDetailView d = ops.detail(orderNo);
         boolean plain = p.hasPermission(Permissions.USER_READ);
         return new OrderDetail(
-                d.orderNo(), d.parentOrderNo(), String.valueOf(d.sellerId()), d.status().name(), d.statusText(), receiver(d.receiver(), plain),
-                d.lines().stream().map(l -> new OrderLine(String.valueOf(l.itemId()), l.itemType().name(), String.valueOf(l.offerId()), l.title(),
-                        l.saleAttrs().stream().map(SaleAttr::value).toList(), OrderMoney.of(l.unitPrice()), l.quantity().toString(),
-                        OrderMoney.of(l.discount()), OrderMoney.of(l.payAmount()))).toList(),
-                d.price() == null ? null : new OrderPrice(OrderMoney.of(d.price().itemAmount()), OrderMoney.of(d.price().orderPromo()),
-                        OrderMoney.of(d.price().coupon()), OrderMoney.of(d.price().freight()), OrderMoney.of(d.price().shippingDiscount()),
-                        OrderMoney.of(d.price().tax()), OrderMoney.of(d.price().regulatoryFee()), OrderMoney.of(d.price().payAmount())),
-                d.paymentMethodBrief(), d.payDeadline(), d.createdAt(), d.paidAt(), d.closeReason() == null ? null : d.closeReason().name(),
-                d.actions().stream().map(a -> new OrderAction(a.code(), a.enabled(), a.reason())).toList());
+                d.orderNo(),
+                d.parentOrderNo(),
+                String.valueOf(d.sellerId()),
+                d.status().name(),
+                d.statusText(),
+                receiver(d.receiver(), plain),
+                d.lines().stream()
+                        .map(l -> new OrderLine(
+                                String.valueOf(l.itemId()),
+                                l.itemType().name(),
+                                String.valueOf(l.offerId()),
+                                l.title(),
+                                l.saleAttrs().stream().map(SaleAttr::value).toList(),
+                                OrderMoney.of(l.unitPrice()),
+                                l.quantity().toString(),
+                                OrderMoney.of(l.discount()),
+                                OrderMoney.of(l.payAmount())))
+                        .toList(),
+                d.price() == null
+                        ? null
+                        : new OrderPrice(
+                                OrderMoney.of(d.price().itemAmount()),
+                                OrderMoney.of(d.price().orderPromo()),
+                                OrderMoney.of(d.price().coupon()),
+                                OrderMoney.of(d.price().freight()),
+                                OrderMoney.of(d.price().shippingDiscount()),
+                                OrderMoney.of(d.price().tax()),
+                                OrderMoney.of(d.price().regulatoryFee()),
+                                OrderMoney.of(d.price().payAmount())),
+                d.paymentMethodBrief(),
+                d.payDeadline(),
+                d.createdAt(),
+                d.paidAt(),
+                d.closeReason() == null ? null : d.closeReason().name(),
+                d.actions().stream()
+                        .map(a -> new OrderAction(a.code(), a.enabled(), a.reason()))
+                        .toList());
     }
 
     static OrderReceiver receiver(ReceiverSnapshot r, boolean plain) {
         if (r == null) {
             return null;
         }
-        String address = (r.line1() == null ? "" : r.line1()) + (r.line2() == null || r.line2().isBlank() ? "" : ", " + r.line2())
+        String address = (r.line1() == null ? "" : r.line1())
+                + (r.line2() == null || r.line2().isBlank() ? "" : ", " + r.line2())
                 + (r.city() == null ? "" : ", " + r.city());
         if (plain) {
             return new OrderReceiver(r.name(), r.phone(), r.email(), address, r.state(), r.zip());
         }
-        return new OrderReceiver(PiiMasker.maskName(r.name()), PiiMasker.maskPhone(r.phone()), PiiMasker.maskEmail(r.email()), "***", r.state(),
+        return new OrderReceiver(
+                PiiMasker.maskName(r.name()),
+                PiiMasker.maskPhone(r.phone()),
+                PiiMasker.maskEmail(r.email()),
+                "***",
+                r.state(),
                 r.zip() == null || r.zip().length() < 3 ? "***" : r.zip().substring(0, 3) + "**");
     }
 
@@ -156,19 +262,33 @@ class OrderAdminController {
     @RequirePermission(Permissions.TRADE_ORDER_READ)
     List<OrderLogItem> logs(@PathVariable String orderNo) {
         return ops.logs(orderNo).stream()
-                .map(l -> new OrderLogItem(l.event(), l.from() == null ? null : l.from().name(), l.to() == null ? null : l.to().name(),
-                        l.operatorType().name(), l.operatorId() == null ? null : String.valueOf(l.operatorId()), l.remark(), l.at()))
+                .map(l -> new OrderLogItem(
+                        l.event(),
+                        l.from() == null ? null : l.from().name(),
+                        l.to() == null ? null : l.to().name(),
+                        l.operatorType().name(),
+                        l.operatorId() == null ? null : String.valueOf(l.operatorId()),
+                        l.remark(),
+                        l.at()))
                 .toList();
     }
 
     @Operation(summary = "限购规则列表（商品编辑页按 OFFER 查询）")
     @GetMapping("/purchase-limits")
     @RequirePermission(Permissions.PRODUCT_OFFER)
-    List<LimitItem> limits(@RequestParam(required = false) String scope, @RequestParam(required = false) String scopeId) {
+    List<LimitItem> limits(
+            @RequestParam(required = false) String scope, @RequestParam(required = false) String scopeId) {
         LimitScope s = scope == null || scope.isBlank() ? null : limitScope(scope);
         return limits.list(SELLER, s, scopeId == null || scopeId.isBlank() ? null : id(scopeId)).stream()
-                .map(v -> new LimitItem(String.valueOf(v.id()), v.scope().name(), String.valueOf(v.scopeId()), qty(v.perOrderMax()),
-                        qty(v.perBuyerMax()), v.window() == null ? null : v.window().name(), v.hot(), v.status()))
+                .map(v -> new LimitItem(
+                        String.valueOf(v.id()),
+                        v.scope().name(),
+                        String.valueOf(v.scopeId()),
+                        qty(v.perOrderMax()),
+                        qty(v.perBuyerMax()),
+                        v.window() == null ? null : v.window().name(),
+                        v.hot(),
+                        v.status()))
                 .toList();
     }
 
@@ -186,13 +306,15 @@ class OrderAdminController {
         }
         Set<com.yuanyuan.trade.api.CountDimension> dims = req.dimensions() == null
                 ? Set.of()
-                : req.dimensions().stream().map(d -> {
-                    try {
-                        return com.yuanyuan.trade.api.CountDimension.valueOf(d);
-                    } catch (IllegalArgumentException e) {
-                        throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Dimension is invalid.");
-                    }
-                }).collect(Collectors.toSet());
+                : req.dimensions().stream()
+                        .map(d -> {
+                            try {
+                                return com.yuanyuan.trade.api.CountDimension.valueOf(d);
+                            } catch (IllegalArgumentException e) {
+                                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Dimension is invalid.");
+                            }
+                        })
+                        .collect(Collectors.toSet());
         long id = limits.save(new PurchaseLimitApi.PurchaseLimitCommand(
                 req.id() == null || req.id().isBlank() ? null : id(req.id()),
                 SELLER,

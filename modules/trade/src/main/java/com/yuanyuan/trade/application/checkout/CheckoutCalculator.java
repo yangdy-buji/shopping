@@ -9,6 +9,7 @@ import com.yuanyuan.pricing.core.AmountDetail;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.pricing.core.PriceResult;
+import com.yuanyuan.pricing.core.PriceSnapshot;
 import com.yuanyuan.pricing.core.PriceWarning;
 import com.yuanyuan.pricing.core.PricingMode;
 import com.yuanyuan.pricing.core.SplitGroup;
@@ -27,7 +28,6 @@ import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.SaleAttr;
 import com.yuanyuan.trade.application.pricing.PricingService;
 import com.yuanyuan.trade.domain.CheckoutSession;
-import com.yuanyuan.pricing.core.PriceSnapshot;
 import com.yuanyuan.trade.domain.CheckoutSnapshot;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradePriceContext;
@@ -99,23 +99,31 @@ public class CheckoutCalculator {
             long resultVersion) {
         ReceiverSnapshot receiver = receiver(s.userId(), input.addressId());
         PricingService.Priced priced = price(s, input, mode, clientIp, reuse, receiver);
-        Map<String, String> inherited = inheritShipping(input.shippingByGroup(), priced.result().groups(), priced.context().groups(), previous);
+        Map<String, String> inherited = inheritShipping(
+                input.shippingByGroup(),
+                priced.result().groups(),
+                priced.context().groups(),
+                previous);
         List<PriceChange> changes = new ArrayList<>(notices == null ? List.of() : notices);
         if (!inherited.equals(input.shippingByGroup())) {
             input = input.withShippingMap(inherited);
             priced = price(s, input, mode, clientIp, reuse, receiver);
         }
-        RiskApi.RiskAssessment verdict = assess(s, input, clientIp, priced.context().facts().lowStock, receiver);
+        RiskApi.RiskAssessment verdict =
+                assess(s, input, clientIp, priced.context().facts().lowStock, receiver);
         String token = Hashes.randomToken();
         Instant now = clock.instant();
-        CheckoutResult result = assemble(s, input, priced, receiver, verdict, token, previous, changes, requestSeq, resultVersion, now);
+        CheckoutResult result =
+                assemble(s, input, priced, receiver, verdict, token, previous, changes, requestSeq, resultVersion, now);
         CheckoutSnapshot snapshot = new CheckoutSnapshot(
                 s.sid(),
                 s.userId(),
                 resultVersion,
                 PriceSnapshot.from(priced.result(), priced.context().facts().taxInputDigest),
                 priced.context().facts().taxResultForReuse,
-                verdict == null ? RiskApi.RiskVerdict.ALLOW.name() : verdict.verdict().name(),
+                verdict == null
+                        ? RiskApi.RiskVerdict.ALLOW.name()
+                        : verdict.verdict().name(),
                 now);
         return new Calculation(input, result, priced, snapshot, token, receiver);
     }
@@ -191,7 +199,10 @@ public class CheckoutCalculator {
                     Map.of(RiskApi.ATTR_LOW_STOCK, String.valueOf(lowStock))));
         } catch (RuntimeException e) {
             // 风控超时或不可用按 ALLOW 降级并告警（RiskApi 契约）
-            log.warn("risk assess degraded to ALLOW: sid={}, error={}", s.sid(), e.getClass().getSimpleName());
+            log.warn(
+                    "risk assess degraded to ALLOW: sid={}, error={}",
+                    s.sid(),
+                    e.getClass().getSimpleName());
             return null;
         }
     }
@@ -213,12 +224,17 @@ public class CheckoutCalculator {
             if (previous == null) {
                 continue;
             }
-            SplitGroupView old = previous.groups().stream().filter(g -> g.groupKey().equals(e.getKey())).findFirst().orElse(null);
+            SplitGroupView old = previous.groups().stream()
+                    .filter(g -> g.groupKey().equals(e.getKey()))
+                    .findFirst()
+                    .orElse(null);
             if (old == null) {
                 continue;
             }
             for (SplitGroup g : groups) {
-                if (g.sellerId() == old.sellerId() && Objects.equals(g.fulfillmentType(), old.fulfillmentType()) && !chosen.containsKey(g.groupKey())) {
+                if (g.sellerId() == old.sellerId()
+                        && Objects.equals(g.fulfillmentType(), old.fulfillmentType())
+                        && !chosen.containsKey(g.groupKey())) {
                     next.putIfAbsent(g.groupKey(), e.getValue());
                 }
             }
@@ -255,19 +271,31 @@ public class CheckoutCalculator {
             warnings.add(PriceWarnings.of(PriceWarnings.ADDRESS_REQUIRED, null, "Please add a shipping address."));
         }
         if (verdict != null && verdict.verdict() == RiskApi.RiskVerdict.BLOCK) {
-            warnings.add(new PriceWarning("RISK_BLOCKED", null, "We can't complete this request. Please contact support.", true));
-        } else if (verdict != null && verdict.verdict() == RiskApi.RiskVerdict.CHALLENGE && verdict.challengeProvider() == null) {
+            warnings.add(new PriceWarning(
+                    "RISK_BLOCKED", null, "We can't complete this request. Please contact support.", true));
+        } else if (verdict != null
+                && verdict.verdict() == RiskApi.RiskVerdict.CHALLENGE
+                && verdict.challengeProvider() == null) {
             // 迭代 2 没有人机验证：按“稍后再试”提示，提交时拒绝（RISK_CHALLENGE_REQUIRED，变更 iteration-2 #72）
             warnings.add(new PriceWarning("RISK_CHALLENGE", null, "Too many attempts. Please try again later.", true));
         }
 
         List<SplitGroupView> groups = new ArrayList<>();
         List<ActionPermission> actions = new ArrayList<>();
-        long goodsLines = ctx.lines().stream().filter(l -> l.itemType() == ItemType.GOODS).count();
+        long goodsLines =
+                ctx.lines().stream().filter(l -> l.itemType() == ItemType.GOODS).count();
         Map<String, PriceResult.GroupResult> groupResults = new HashMap<>();
         r.groups().forEach(g -> groupResults.put(g.groupKey(), g));
         List<SplitGroup> splitGroups = ctx.groups().isEmpty()
-                ? List.of(new SplitGroup("G-ALL", ctx.lines().isEmpty() ? 0 : ctx.lines().getFirst().sellerId(), "PHYSICAL", null, null, null, null, null,
+                ? List.of(new SplitGroup(
+                        "G-ALL",
+                        ctx.lines().isEmpty() ? 0 : ctx.lines().getFirst().sellerId(),
+                        "PHYSICAL",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
                         ctx.lines().stream().map(PriceLine::lineKey).toList()))
                 : ctx.groups();
         for (SplitGroup g : splitGroups) {
@@ -307,9 +335,11 @@ public class CheckoutCalculator {
                     }
                     actions.add(new ActionPermission("CHANGE_QTY", key, true, null, c));
                     actions.add(new ActionPermission("CHANGE_SKU", key, true, null, Map.of()));
-                    actions.add(goodsLines > 1
-                            ? new ActionPermission("REMOVE_LINE", key, true, null, Map.of())
-                            : new ActionPermission("REMOVE_LINE", key, false, "At least one item is required.", Map.of()));
+                    actions.add(
+                            goodsLines > 1
+                                    ? new ActionPermission("REMOVE_LINE", key, true, null, Map.of())
+                                    : new ActionPermission(
+                                            "REMOVE_LINE", key, false, "At least one item is required.", Map.of()));
                 }
             }
             PriceResult.GroupResult gr = groupResults.get(g.groupKey());
@@ -333,15 +363,22 @@ public class CheckoutCalculator {
             if (needsShipping && !options.isEmpty()) {
                 actions.add(new ActionPermission("SET_SHIPPING", g.groupKey(), true, null, Map.of("options", options)));
             }
-            actions.add(new ActionPermission("SET_FIELD", "groupAttrs." + g.groupKey() + ".plat.delivery_note", true, null, Map.of("maxLength", 240)));
+            actions.add(new ActionPermission(
+                    "SET_FIELD",
+                    "groupAttrs." + g.groupKey() + ".plat.delivery_note",
+                    true,
+                    null,
+                    Map.of("maxLength", 240)));
         }
         actions.add(new ActionPermission("SET_ADDRESS", "address", true, null, Map.of()));
         actions.add(new ActionPermission("APPLY_PROMO_CODE", "promoCode", true, null, Map.of()));
         for (String code : input.promoCodes()) {
             actions.add(new ActionPermission("REMOVE_PROMO_CODE", code, true, null, Map.of()));
         }
-        actions.add(new ActionPermission("SET_FIELD", "orderAttrs.plat.gift_order", true, null, Map.of("valueType", "BOOL")));
-        actions.add(new ActionPermission("SET_FIELD", "orderAttrs.plat.gift_message", true, null, Map.of("maxLength", 240)));
+        actions.add(new ActionPermission(
+                "SET_FIELD", "orderAttrs.plat.gift_order", true, null, Map.of("valueType", "BOOL")));
+        actions.add(new ActionPermission(
+                "SET_FIELD", "orderAttrs.plat.gift_message", true, null, Map.of("maxLength", 240)));
         for (String coupon : List.of("APPLY_COUPON", "SELECT_GIFT", "TOGGLE_SERVICE", "HOLD_SLOT")) {
             actions.add(new ActionPermission(coupon, "*", false, "Not available yet.", Map.of()));
         }
@@ -350,10 +387,13 @@ public class CheckoutCalculator {
         List<PromoCodeView> promoCodes = new ArrayList<>();
         for (String code : input.promoCodes()) {
             TradePricingFacts.PromoOutcome o = facts.promoOutcomes.get(code);
-            promoCodes.add(new PromoCodeView(code, o != null && o.valid(), o == null ? "This code isn't valid." : o.message()));
+            promoCodes.add(new PromoCodeView(
+                    code, o != null && o.valid(), o == null ? "This code isn't valid." : o.message()));
         }
         changes.addAll(diff(previous, groups, price));
-        RiskChallenge challenge = verdict != null && verdict.verdict() == RiskApi.RiskVerdict.CHALLENGE && verdict.challengeProvider() != null
+        RiskChallenge challenge = verdict != null
+                        && verdict.verdict() == RiskApi.RiskVerdict.CHALLENGE
+                        && verdict.challengeProvider() != null
                 ? new RiskChallenge(verdict.challengeProvider(), null)
                 : null;
         return new CheckoutResult(
@@ -379,7 +419,9 @@ public class CheckoutCalculator {
         Money orderPromo = Money.zero();
         Money coupon = Money.zero();
         for (AmountDetail d : r.details()) {
-            if (d.component() == AmountComponent.ORDER_PROMO || d.component() == AmountComponent.GIFT_PROMO || d.component() == AmountComponent.ITEM_PROMO) {
+            if (d.component() == AmountComponent.ORDER_PROMO
+                    || d.component() == AmountComponent.GIFT_PROMO
+                    || d.component() == AmountComponent.ITEM_PROMO) {
                 orderPromo = orderPromo.minus(d.amount());
             } else if (d.component() == AmountComponent.COUPON) {
                 coupon = coupon.minus(d.amount());
@@ -387,12 +429,25 @@ public class CheckoutCalculator {
         }
         Money saved = r.totals().discount().plus(r.totals().shippingDiscount());
         for (PriceLine l : ctx.lines()) {
-            if (l.regularPrice() != null && l.unitPrice() != null && l.regularPrice().greaterThan(l.unitPrice()) && l.itemType() == ItemType.GOODS) {
-                saved = saved.plus(l.regularPrice().minus(l.unitPrice()).times(l.quantity().value()));
+            if (l.regularPrice() != null
+                    && l.unitPrice() != null
+                    && l.regularPrice().greaterThan(l.unitPrice())
+                    && l.itemType() == ItemType.GOODS) {
+                saved = saved.plus(
+                        l.regularPrice().minus(l.unitPrice()).times(l.quantity().value()));
             }
         }
         PriceResult.Totals t = r.totals();
-        return new PriceBreakdownView(t.item(), orderPromo, coupon, t.freight(), t.shippingDiscount(), t.tax(), t.regulatoryFee(), t.pay(), saved);
+        return new PriceBreakdownView(
+                t.item(),
+                orderPromo,
+                coupon,
+                t.freight(),
+                t.shippingDiscount(),
+                t.tax(),
+                t.regulatoryFee(),
+                t.pay(),
+                saved);
     }
 
     /** 与上次计算相比的变化：运费、税、分组、单价。 */
@@ -403,30 +458,53 @@ public class CheckoutCalculator {
         }
         Map<String, SplitGroupView> old = new HashMap<>();
         previous.groups().forEach(g -> old.put(g.groupKey(), g));
-        boolean groupChanged = groups.size() != old.size() || groups.stream().anyMatch(g -> !old.containsKey(g.groupKey()));
+        boolean groupChanged =
+                groups.size() != old.size() || groups.stream().anyMatch(g -> !old.containsKey(g.groupKey()));
         if (groupChanged) {
             out.add(new PriceChange("GROUP_CHANGED", null, "Your items have been regrouped for shipping.", null));
         }
         for (SplitGroupView g : groups) {
             SplitGroupView o = old.get(g.groupKey());
-            if (o != null && o.freight() != null && g.freight() != null && !o.freight().equals(g.freight())) {
+            if (o != null
+                    && o.freight() != null
+                    && g.freight() != null
+                    && !o.freight().equals(g.freight())) {
                 Money delta = g.freight().minus(o.freight());
-                out.add(new PriceChange("FREIGHT_CHANGED", null,
-                        "Shipping " + (delta.isPositive() ? "+$" + delta.toPlainString() : "-$" + delta.negate().toPlainString()), delta));
+                out.add(new PriceChange(
+                        "FREIGHT_CHANGED",
+                        null,
+                        "Shipping "
+                                + (delta.isPositive()
+                                        ? "+$" + delta.toPlainString()
+                                        : "-$" + delta.negate().toPlainString()),
+                        delta));
             }
             if (o != null) {
                 Map<String, CheckoutLineView> oldLines = new HashMap<>();
                 o.lines().forEach(l -> oldLines.put(l.lineKey(), l));
                 for (CheckoutLineView l : g.lines()) {
                     CheckoutLineView ol = oldLines.get(l.lineKey());
-                    if (ol != null && ol.offerId() == l.offerId() && ol.unitPrice() != null && !ol.unitPrice().equals(l.unitPrice())) {
-                        out.add(new PriceChange("PRICE_CHANGED", l.lineKey(), "The price of this item has changed.", l.unitPrice().minus(ol.unitPrice())));
+                    if (ol != null
+                            && ol.offerId() == l.offerId()
+                            && ol.unitPrice() != null
+                            && !ol.unitPrice().equals(l.unitPrice())) {
+                        out.add(new PriceChange(
+                                "PRICE_CHANGED",
+                                l.lineKey(),
+                                "The price of this item has changed.",
+                                l.unitPrice().minus(ol.unitPrice())));
                     }
                 }
             }
         }
-        if (previous.price() != null && previous.price().tax() != null && !previous.price().tax().equals(price.tax())) {
-            out.add(new PriceChange("TAX_CHANGED", null, "Sales tax updated.", price.tax().minus(previous.price().tax())));
+        if (previous.price() != null
+                && previous.price().tax() != null
+                && !previous.price().tax().equals(price.tax())) {
+            out.add(new PriceChange(
+                    "TAX_CHANGED",
+                    null,
+                    "Sales tax updated.",
+                    price.tax().minus(previous.price().tax())));
         }
         return out;
     }

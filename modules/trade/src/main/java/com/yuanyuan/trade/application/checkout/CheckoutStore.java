@@ -60,7 +60,11 @@ public class CheckoutStore {
     /** expectedVersion = -1 新建；否则比较 version 后写回。返回是否成功。 */
     public boolean save(CheckoutSession s, long expectedVersion) {
         Long ok = redis.execute(
-                CAS, List.of(sessionKey(s.sid())), String.valueOf(expectedVersion), TradeJson.write(s), String.valueOf(SESSION_TTL.toSeconds()));
+                CAS,
+                List.of(sessionKey(s.sid())),
+                String.valueOf(expectedVersion),
+                TradeJson.write(s),
+                String.valueOf(SESSION_TTL.toSeconds()));
         return ok != null && ok == 1L;
     }
 
@@ -93,7 +97,8 @@ public class CheckoutStore {
 
     /** 原子置为“处理中”；已在处理返回 false。 */
     public boolean markProcessing(String token) {
-        return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(tokenKey(token) + ":processing", "1", PROCESSING_TTL));
+        return Boolean.TRUE.equals(
+                redis.opsForValue().setIfAbsent(tokenKey(token) + ":processing", "1", PROCESSING_TTL));
     }
 
     public boolean processing(String token) {

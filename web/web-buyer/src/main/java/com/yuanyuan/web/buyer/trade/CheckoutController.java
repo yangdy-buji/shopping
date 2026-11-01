@@ -48,7 +48,8 @@ class CheckoutController {
 
     @Operation(summary = "创建结算会话（FROM_CART 带勾选的购物车行，BUY_NOW 带商品与数量）并首算")
     @PostMapping("/sessions")
-    PageView create(@RequestBody TradeRequests.CreateSessionRequest req, HttpServletRequest http, HttpServletResponse res) {
+    PageView create(
+            @RequestBody TradeRequests.CreateSessionRequest req, HttpServletRequest http, HttpServletResponse res) {
         long userId = Auth.buyer(http).accountId();
         web.owner(http, res, false);
         CheckoutSource source;
@@ -59,16 +60,30 @@ class CheckoutController {
         }
         List<Long> cartItemIds = req.cartItemIds() == null
                 ? List.of()
-                : req.cartItemIds().stream().map(s -> TradeRequests.id(s, "cartItemIds")).toList();
+                : req.cartItemIds().stream()
+                        .map(s -> TradeRequests.id(s, "cartItemIds"))
+                        .toList();
         List<CheckoutApi.BuyNowLine> buyNow = req.buyNowLines() == null
                 ? List.of()
                 : req.buyNowLines().stream()
-                        .map(b -> new CheckoutApi.BuyNowLine(TradeRequests.id(b.offerId(), "offerId"), null, List.of(),
-                                TradeRequests.quantity(b.quantity() == null ? "1" : b.quantity()), Map.of()))
+                        .map(b -> new CheckoutApi.BuyNowLine(
+                                TradeRequests.id(b.offerId(), "offerId"),
+                                null,
+                                List.of(),
+                                TradeRequests.quantity(b.quantity() == null ? "1" : b.quantity()),
+                                Map.of()))
                         .toList();
-        return page(userId, () -> checkout.createSession(new CheckoutApi.CreateSessionCommand(
-                userId, source, cartItemIds, buyNow, null, TradeRequests.optionalId(req.addressId(), "addressId"),
-                TradeWeb.deviceId(http), http.getRemoteAddr())));
+        return page(
+                userId,
+                () -> checkout.createSession(new CheckoutApi.CreateSessionCommand(
+                        userId,
+                        source,
+                        cartItemIds,
+                        buyNow,
+                        null,
+                        TradeRequests.optionalId(req.addressId(), "addressId"),
+                        TradeWeb.deviceId(http),
+                        http.getRemoteAddr())));
     }
 
     @Operation(summary = "刷新结算页：按会话输入与最新价格、库存重算（过期 CHECKOUT_SESSION_EXPIRED，details.source）")
@@ -83,17 +98,26 @@ class CheckoutController {
     PageView actions(@PathVariable String sid, @RequestBody TradeRequests.ActionsRequest req, HttpServletRequest http) {
         long userId = Auth.buyer(http).accountId();
         List<CheckoutAction> actions = new ArrayList<>();
-        for (TradeRequests.ActionRequest a : req.actions() == null ? List.<TradeRequests.ActionRequest>of() : req.actions()) {
+        for (TradeRequests.ActionRequest a :
+                req.actions() == null ? List.<TradeRequests.ActionRequest>of() : req.actions()) {
             actions.add(TradeRequests.checkout(a));
         }
-        return page(userId, () -> checkout.applyActions(new CheckoutApi.ApplyActionsCommand(
-                userId, sid, req.expectVersion() == null ? -1 : req.expectVersion(), actions, req.requestSeq() == null ? 0 : req.requestSeq(),
-                TradeWeb.deviceId(http), http.getRemoteAddr())));
+        return page(
+                userId,
+                () -> checkout.applyActions(new CheckoutApi.ApplyActionsCommand(
+                        userId,
+                        sid,
+                        req.expectVersion() == null ? -1 : req.expectVersion(),
+                        actions,
+                        req.requestSeq() == null ? 0 : req.requestSeq(),
+                        TradeWeb.deviceId(http),
+                        http.getRemoteAddr())));
     }
 
     @Operation(summary = "提交订单并付款（幂等键 submitToken；价格变化 TRADE_PRICE_CHANGED，details.latest 为最新组件树）")
     @PostMapping("/sessions/{sid}/submit")
-    OrderResponses.SubmitResponse submit(@PathVariable String sid, @RequestBody TradeRequests.SubmitRequest req, HttpServletRequest http) {
+    OrderResponses.SubmitResponse submit(
+            @PathVariable String sid, @RequestBody TradeRequests.SubmitRequest req, HttpServletRequest http) {
         long userId = Auth.buyer(http).accountId();
         try {
             return OrderResponses.SubmitResponse.of(checkout.submit(new CheckoutApi.SubmitOrderCommand(
@@ -105,11 +129,16 @@ class CheckoutController {
                     req.acceptedTermsVersions() == null ? List.of() : req.acceptedTermsVersions(),
                     req.captchaToken(),
                     Boolean.TRUE.equals(req.marketingSmsOptIn()),
-                    req.paymentMethod() == null ? null : new CheckoutApi.PaymentMethodConfirmation(
-                            req.paymentMethod().methodType(), req.paymentMethod().confirmationRef()),
+                    req.paymentMethod() == null
+                            ? null
+                            : new CheckoutApi.PaymentMethodConfirmation(
+                                    req.paymentMethod().methodType(),
+                                    req.paymentMethod().confirmationRef()),
                     TradeWeb.deviceId(http),
                     http.getRemoteAddr(),
-                    http.getSession(false) == null ? null : http.getSession(false).getId())));
+                    http.getSession(false) == null
+                            ? null
+                            : http.getSession(false).getId())));
         } catch (BizException e) {
             throw web.withPage(e, userId);
         }
@@ -120,7 +149,8 @@ class CheckoutController {
     OrderResponses.SubmitResultResponse submitResult(@PathVariable String submitToken, HttpServletRequest http) {
         long userId = Auth.buyer(http).accountId();
         CheckoutApi.SubmitResultView v = checkout.getSubmitResult(userId, submitToken);
-        return new OrderResponses.SubmitResultResponse(v.status(), v.parentOrderNo(), OrderResponses.SubmitResponse.of(v.order()), v.abortReason());
+        return new OrderResponses.SubmitResultResponse(
+                v.status(), v.parentOrderNo(), OrderResponses.SubmitResponse.of(v.order()), v.abortReason());
     }
 
     private PageView page(long userId, Supplier<CheckoutApi.CheckoutResult> call) {
