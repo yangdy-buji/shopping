@@ -13,7 +13,7 @@ cd "$(git rev-parse --show-toplevel)"
 TAG=$(git rev-parse --short HEAD)
 if [ -n "$(git status --porcelain)" ]; then
   TAG="$TAG-dirty"
-  echo "警告：工作区有未提交的改动，镜像标签为 $TAG" >&2
+  echo "警告：工作区有未提交的改动，镜像标签为 ${TAG}" >&2
 fi
 
 export SHOP_IMAGE=shop-app:$TAG
@@ -26,7 +26,7 @@ if [ "${OBS:-0}" = "1" ]; then
   export OTEL_SDK_DISABLED=false
 fi
 
-echo "==> 构建镜像（标签 $TAG）"
+echo "==> 构建镜像（标签 ${TAG}）"
 docker compose "${PROFILES[@]}" build migrate buyer-web admin-web
 
 echo "==> 启动依赖并执行迁移"
@@ -43,7 +43,7 @@ echo "==> 冒烟"
 for _ in $(seq 1 30); do
   if curl -fs http://localhost:8000/healthz >/dev/null && curl -fs http://localhost:8000/ >/dev/null \
     && curl -fs http://localhost:8001/ >/dev/null; then
-    echo "部署完成：$TAG  买家站 http://localhost:8000  管理后台 http://localhost:8001"
+    echo "部署完成：${TAG}  买家站 http://localhost:8000  管理后台 http://localhost:8001"
     exit 0
   fi
   sleep 5
