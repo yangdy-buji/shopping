@@ -492,12 +492,9 @@ public class ProductLibraryService {
                         .orElse(null);
     }
 
-    /** 图文只保留安全的标签：去掉 script / style / iframe 与事件属性、javascript: 链接（一期最小净化）。 */
+    /** 图文按白名单净化（jsoup Safelist.relaxed：常见排版、图片与表格；链接与图片只允许 http / https）。 */
     static String sanitize(String html) {
-        return html.replaceAll("(?is)<(script|style|iframe|object|embed)[^>]*>.*?</\\1\\s*>", "")
-                .replaceAll("(?is)<(script|style|iframe|object|embed)[^>]*/?>", "")
-                .replaceAll("(?i)\\s+on[a-z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)", "")
-                .replaceAll("(?i)javascript:", "");
+        return org.jsoup.Jsoup.clean(html, org.jsoup.safety.Safelist.relaxed());
     }
 
     private void snapshot(ProductRow p, long operatorId, LocalDateTime now) {

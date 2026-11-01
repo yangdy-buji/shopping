@@ -35,6 +35,11 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jackson</artifactId>
     </dependency>
+    <!-- 产品图文 detailHtml 白名单净化（设计：存“已净化的 HTML”） -->
+    <dependency>
+      <groupId>org.jsoup</groupId>
+      <artifactId>jsoup</artifactId>
+    </dependency>
     <!-- @ApplicationModuleListener（publish_intent 监听价格与库存事件） -->
     <dependency>
       <groupId>org.springframework.modulith</groupId>

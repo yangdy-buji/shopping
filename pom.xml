@@ -68,10 +68,17 @@
     <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
     <!-- 对象存储（S3；本地与 dev 为 MinIO）：只用 s3 与轻量的 url-connection-client -->
     <aws-sdk.version>2.55.10</aws-sdk.version>
+    <!-- 商品图文 HTML 白名单净化 -->
+    <jsoup.version>1.23.2</jsoup.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>org.jsoup</groupId>
+        <artifactId>jsoup</artifactId>
+        <version>${jsoup.version}</version>
+      </dependency>
       <dependency>
         <groupId>software.amazon.awssdk</groupId>
         <artifactId>bom</artifactId>

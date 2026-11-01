@@ -12,10 +12,13 @@ import com.yuanyuan.events.product.PriceChanged;
 import com.yuanyuan.events.product.ProductChangeType;
 import com.yuanyuan.events.product.ProductChanged;
 import com.yuanyuan.events.product.ProductSubmissionReviewed;
+import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.product.api.OfferInternalApi;
+import com.yuanyuan.product.api.PriceQueryApi;
 import com.yuanyuan.product.api.ProductBuyerApi;
 import com.yuanyuan.product.api.ProductStatus;
 import com.yuanyuan.product.application.price.PricedOfferLookup;
+import java.math.BigDecimal;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.URI;
@@ -28,7 +31,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +44,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -75,6 +83,57 @@ class CatalogFlowIntegrationTest {
         EventRecorder eventRecorder() {
             return new EventRecorder();
         }
+
+        /** 本测试自己控制“有价 / 有货”：@Primary 覆盖临时替身，合并真实的价格与库存实现后照样确定。 */
+        @Bean
+        @Primary
+        ControlledPrices controlledPrices() {
+            return new ControlledPrices();
+        }
+
+        @Bean
+        @Primary
+        ControlledStock controlledStock() {
+            return new ControlledStock();
+        }
+    }
+
+    /** priced 中的 offer 视为有有效价格。 */
+    static class ControlledPrices implements PriceQueryApi {
+        final Set<Long> priced = ConcurrentHashMap.newKeySet();
+
+        @Override
+        public List<EffectivePriceView> getEffectivePrices(EffectivePriceQuery query) {
+            return List.of();
+        }
+
+        @Override
+        public Map<Long, ProductPriceSummaryView> getProductPriceSummaries(List<Long> productIds) {
+            return Map.of();
+        }
+
+        @Override
+        public Map<Long, Boolean> hasEffectivePrice(List<Long> offerIds, Instant at) {
+            return offerIds.stream().distinct().collect(Collectors.toMap(Function.identity(), priced::contains));
+        }
+    }
+
+    /** inStock 中的 offer 视为有货。 */
+    static class ControlledStock implements StockQueryApi {
+        final Set<Long> inStock = ConcurrentHashMap.newKeySet();
+
+        @Override
+        public List<OfferStockView> batchGetStock(List<Long> offerIds) {
+            return offerIds.stream()
+                    .map(id -> new OfferStockView(
+                            id,
+                            0,
+                            inStock.contains(id) ? BigDecimal.TEN : BigDecimal.ZERO,
+                            BigDecimal.ZERO,
+                            inStock.contains(id),
+                            List.of()))
+                    .toList();
+        }
     }
 
     /** 记录提交后的商品事件（事务回滚的不会出现）。 */
@@ -111,10 +170,10 @@ class CatalogFlowIntegrationTest {
     EventRecorder recorder;
 
     @Autowired
-    PendingSliceStubsCatalog.StubPrices prices;
+    ControlledPrices prices;
 
     @Autowired
-    PendingSliceStubsCatalog.StubStock stock;
+    ControlledStock stock;
 
     @Autowired
     ApplicationEventPublisher publisher;
