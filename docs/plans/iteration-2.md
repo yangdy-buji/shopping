@@ -12,12 +12,12 @@
 
 | # | 切片 | 后端 | 前端 | 依赖 |
 | --- | --- | --- | --- | --- |
-| 0 | 契约 | trade、payment、settlement（账本）、fulfillment（运费）、channel-tax、channel-payment、promotion（SPI 桩）的 api 包与事件；inventory 多仓接口补齐 | — | — |
-| 1 | 多仓与运费 | 库存：选仓规则链、仓库维护、服务区域、拆单选仓与预演、改派；履约：运费模板与 calculateFreight | 管理后台：仓库、选仓规则、运费模板 | 0 |
-| 2 | 计价与税 | pricing-core 计价流水线（商品价、运费、税、REGULATORY_FEE、分摊与尾差、计价快照）；channel-tax（Stripe Tax + 州基础税率降级与打标）；营销空实现与优惠码 SPI 桩 | — | 0 |
-| 3 | 支付 | channel-payment（Stripe：卡、Apple Pay、Google Pay，先收集支付方式再提交订单；stripe-mock）；web-hook 验签、收件箱与幂等；payment 模块；账本最小版（付款记合同负债） | — | 0 |
-| 4 | 购物车、结算与下单 | 购物车（游客与登录合并）、结算会话与组件化协议、下单（库存与限购同事务预占、拆单）、付款超时关单（扫表 + 读时判定）、订单列表与详情、交易通知邮件（RecipientResolver 实现） | 买家端：购物车、结算页（组件化渲染、地址与配送、Payment Element、价格变化提示）、支付结果、订单列表与详情；管理后台：订单查询 | 1、2、3 |
-| 5 | 退出演示 | 多商品多仓拆单支付、15 分钟关单释放库存、金额 / 税 / 合同负债逐笔一致（Stripe 测试环境，需用户提供测试 key） | — | 全部 |
+| 0 | 契约（已完成，PR #25） | trade、payment、settlement（账本）、fulfillment（运费）、channel-tax、channel-payment、promotion（SPI 桩）的 api 包与事件；inventory 多仓接口补齐 | — | — |
+| 1 | 多仓与运费（已完成，PR #30） | 库存：选仓规则链、仓库维护、服务区域、拆单选仓与预演、改派；履约：运费模板与 calculateFreight | 管理后台：仓库、选仓规则、运费模板 | 0 |
+| 2 | 计价与税（已完成，PR #28） | pricing-core 计价流水线（商品价、运费、税、REGULATORY_FEE、分摊与尾差、计价快照）；channel-tax（Stripe Tax + 州基础税率降级与打标）；营销空实现与优惠码 SPI 桩 | — | 0 |
+| 3 | 支付（已完成，PR #29） | channel-payment（Stripe：卡、Apple Pay、Google Pay，先收集支付方式再提交订单；stripe-mock）；web-hook 验签、收件箱与幂等；payment 模块；账本最小版（付款记合同负债） | — | 0 |
+| 4 | 购物车、结算与下单（已完成，PR #31；最小风控 PR #27） | 购物车（游客与登录合并）、结算会话与组件化协议、下单（库存与限购同事务预占、拆单）、付款超时关单（扫表 + 读时判定）、订单列表与详情、交易通知邮件（RecipientResolver 实现） | 买家端：购物车、结算页（组件化渲染、地址与配送、Payment Element、价格变化提示）、支付结果、订单列表与详情；管理后台：订单查询 | 1、2、3 |
+| 5 | 退出演示（已完成，PR #33，记录见 docs/demos/iteration-2/；真实 Stripe 测试环境待测试 key） | 多商品多仓拆单支付、15 分钟关单释放库存、金额 / 税 / 合同负债逐笔一致（Stripe 测试环境，需用户提供测试 key） | — | 全部 |
 
 ## 外部依赖与本地替代
 
