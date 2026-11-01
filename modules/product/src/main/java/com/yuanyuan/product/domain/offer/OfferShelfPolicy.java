@@ -24,9 +24,6 @@ public final class OfferShelfPolicy {
 
     public static final Set<String> DELIVERY_MODES = Set.of("PLATFORM", "SELLER");
 
-    /** cap_flags 位 2：不可售（模型扩展与打标；一期恒为 0）。 */
-    static final long CAP_NOT_SELLABLE = 1L << 2;
-
     private OfferShelfPolicy() {}
 
     /**
@@ -86,7 +83,7 @@ public final class OfferShelfPolicy {
             out.add(new ShelfBlocker("OUT_OF_STOCK", "stock", "No sellable stock."));
         }
         incompleteConfig(f, physical, out);
-        if ((f.capFlags() & CAP_NOT_SELLABLE) != 0) {
+        if (CapFlags.has(f.capFlags(), CapFlags.NOT_SELLABLE)) {
             out.add(new ShelfBlocker("CAPABILITY_DENIED", "capFlags", "The offer is marked as not sellable."));
         }
         return out;

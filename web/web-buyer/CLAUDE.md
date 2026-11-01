@@ -16,10 +16,18 @@
 - `/api/buyer/v1/catalog`（公开，`catalog/CatalogController`）：`home`（首页楼层，Cache-Control public 60 秒）、`categories`（前台类目树，public 60 秒）、`search`（搜索与类目列表，`attr=attrId:valueId` 可重复，`fulfillmentType` 取商品模块的 PHYSICAL / VOUCHER / CREDENTIAL，`page × size ≤ 1000`，no-store；索引数据来自商品、价格、库存的真实实现，见 search 模块）；这些 GET 不下发 XSRF Cookie，可缓存响应不带 Set-Cookie
 - 会话：滑动 30 天 / 绝对 90 天，Cookie `SHOP_SID`；登录时轮换会话 id；设备 Cookie `SHOP_DID`
 - OIDC（`auth/OidcClient`）：授权码 + PKCE，在这里换码并校验 id_token（签名、iss、aud、exp、nonce），只把校验后的身份交给 user；客户端 id 为空的提供方不启用
+- `/api/buyer/v1/product-families/{familyId}?v=`（`product/ProductPageController`，`@PublicEndpoint`，游客可用）：商品详情 = 产品 + 在售 offers（商品）+ 有效价（PriceQueryApi，按请求时刻；含划线价与类型、限时价截止）+ 可售（StockQueryApi，只有实物看库存）+ 店铺名（MerchantApi）+ 同款变体与维度。v 为空或不属于该款时取默认变体。状态码：ACTIVE / RETIRED / 全部下架 200（availability = IN_STOCK / DISCONTINUED / OUT_OF_STOCK），BLOCKED 410（PRODUCT_GONE），不存在 404。隐藏价格（OfferBrief.priceHidden）不输出 price
+- `/api/buyer/v1/product-families/{familyId}/route?v=`：路由判定（slug、变体参数是否有效、状态），不取价格与库存；buyer-web 的 proxy 据此 301 / 410 / 404
+- 详情与路由判定都是 `Cache-Control: no-cache`，不做任何结果缓存：运营改价、上下架下一次请求即生效（设计变更 #90）
+- 组装在 `product/ProductPageAssembler`；能力位（隐藏价格、不可加购）由商品模块判定后给出，这里不读 cap_flags 位图
 - id 一律以字符串返回（雪花 id 超出 JavaScript 安全整数）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+
+## 测试
+- 单测：`OidcClientTest`、`CspReportControllerTest`、`ProductPageAssemblerTest`（价格、划线、限时价、隐藏价格、可售口径、410、no-cache）
+- 集成：app 的 `ProductChainIntegrationTest#buyerDetailReflectsPriceStockAndStatusImmediately`（真实 HTTP，不用替身）
 
 ## 归属的表
 登记在 `db/table-owners.yml`（module: web-buyer）。

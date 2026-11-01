@@ -32,6 +32,14 @@
     </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
+      <artifactId>product</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>inventory</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
       <artifactId>search</artifactId>
     </dependency>
     <dependency>

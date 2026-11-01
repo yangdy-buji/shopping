@@ -15,6 +15,14 @@ public interface ProductBuyerApi {
      */
     ProductDetailView getProductDetail(long productId);
 
+    /**
+     * 按款取详情（详情页 URL /p/{familySlug}-{familyId}?v={productId}）。productId 属于该款时取该变体，否则取默认变体：
+     * 第一个有在售 offer 的 ACTIVE 变体 → 第一个 ACTIVE → 第一个 RETIRED → 第一个 BLOCKED（买家端据此返回 410）。
+     * 款不存在或没有对买家可见的变体（DRAFT 不可见）抛 PRODUCT_FAMILY_NOT_FOUND；requested 为空或不属于该款时
+     * {@link FamilyDetailView#requestedMatched()} 为 false（买家端据此 301 到规范地址）。
+     */
+    FamilyDetailView getFamilyDetail(long familyId, Long productId);
+
     /** 启用的前台类目树（含绑定的后台叶子类目 id）。 */
     List<FrontendCategoryNode> getFrontendCategoryTree();
 
@@ -39,6 +47,7 @@ public interface ProductBuyerApi {
             ProductType productType,
             List<AttrDisplay> attrs,
             List<VariantAttr> variantAttrs,
+            List<VariantDimension> variantDimensions,
             List<VariantOption> siblings,
             Compliance compliance,
             String detailHtml,
@@ -52,7 +61,17 @@ public interface ProductBuyerApi {
             ProductStatus status,
             List<OfferBrief> offers) {}
 
-    /** @param fulfillmentDisplay 履约配置中可公开展示的部分（一期为空 Map） */
+    /** @param requestedMatched 请求的 productId 属于该款且对买家可见 */
+    record FamilyDetailView(ProductDetailView detail, boolean requestedMatched) {}
+
+    /** 变体维度（款的 variant_attr_ids，按款定义顺序），供详情页按维度展示选择器。 */
+    record VariantDimension(long attrId, String name) {}
+
+    /**
+     * @param fulfillmentDisplay 履约配置中可公开展示的部分（一期为空 Map）
+     * @param priceHidden cap_flags 位 3（隐藏价格）：买家端不输出价格（含 JSON-LD）
+     * @param addToCartDenied cap_flags 位 1（不可加购）
+     */
     record OfferBrief(
             long offerId,
             long sellerId,
@@ -66,7 +85,9 @@ public interface ProductBuyerApi {
             ReturnPolicy returnPolicy,
             WarrantyView warranty,
             List<OfferServiceView> services,
-            List<ExtAttrOption> extAttrOptions) {}
+            List<ExtAttrOption> extAttrOptions,
+            boolean priceHidden,
+            boolean addToCartDenied) {}
 
     /**
      * @param categoryIds 绑定的后台叶子类目
