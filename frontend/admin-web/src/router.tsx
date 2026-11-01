@@ -4,6 +4,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { ForbiddenPage, NotFoundPage } from "./pages/ResultPages";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage";
 import { LoginPage } from "./pages/LoginPage";
+import { PricesPage } from "./pages/price/PricesPage";
 import { AccountsPage } from "./pages/system/AccountsPage";
 import { AuditPage } from "./pages/system/AuditPage";
 import { RolesPage } from "./pages/system/RolesPage";
@@ -16,6 +17,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <DashboardPage /> },
       { path: "account/password", element: <ChangePasswordPage /> },
+      { path: "prices", element: <PricesPage /> },
       { path: "system/accounts", element: <AccountsPage /> },
       { path: "system/roles", element: <RolesPage /> },
       { path: "system/audit", element: <AuditPage /> },

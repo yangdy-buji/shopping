@@ -34,3 +34,10 @@ notification:
   - notification_template
   - notification_send_log
   - suppression_list
+product:
+  - offer_price
+  - price_guardrail
+  - price_change_request
+  - price_change_log
+  - price_daily
+  - offer_reference_price

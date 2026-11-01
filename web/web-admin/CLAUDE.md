@@ -13,6 +13,7 @@
 ## 对外 api
 - `/api/admin/v1/auth`：`login`（密码 + TOTP；未绑定时返回 MFA_ENROLL_REQUIRED）、`mfa/enroll`、`password`、`logout`；`/api/admin/v1/session`
 - `/api/admin/v1/system`：员工账号、角色、权限点、审计日志
+- `/api/admin/v1/prices`（`PriceAdminController`，权限点 product:price；审批同一权限点，后端禁止审批自己的改价）：`offers/{offerId}`（有效价、划线价、价格行、参考价）、`offers/{offerId}/logs`、`offers/{offerId}/strike-evidence`、`changes`（改价，body 带 requestId 幂等键）、`changes/preview`、`changes/{requestId}/confirm`、`sales`、`sales/{priceId}/cancel`、`msrp`、`msrp/{priceId}/verify`、`approvals`、`approvals/{id}`、`guardrails`（GET / PUT）。商家视角 seller_id = `MerchantApi.SELF_SELLER_ID`；写操作与 `AuditApi.record` 在同一事务（TransactionTemplate），`sales` 例外（护栏触发时改价单须提交保留，审计在其后单独事务）。金额 DTO `PriceMoney`（amount 字符串，最多 2 位小数，只收 USD）；响应 record 以 Price 前缀命名，避免 OpenAPI schema 重名
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 依赖的模块
