@@ -13,18 +13,41 @@ import java.util.stream.Stream;
  */
 public interface RiskApi {
 
-    /** 只判定不处置；幂等键 requestId；耗时目标 &lt; 30ms，超时按 ALLOW 降级并告警。 */
+    /** attributes 键：支付方式身份类型（CARD / WALLET / PAYPAL），CONFIRM_PAYMENT 时与 {@link #ATTR_PAYMENT_HASH} 一起传入。 */
+    String ATTR_PAYMENT_TYPE = "paymentIdentityType";
+
+    /** attributes 键：支付方式指纹的哈希（与 {@link PaymentIdentity#hash()} 相同），查 CARD 黑名单并按 CARD 维度计频。 */
+    String ATTR_PAYMENT_HASH = "paymentIdentityHash";
+
+    /** attributes 键：库存紧张（"true" / "false"），SUBMIT_ORDER 时由交易传入；迭代 2 只记录不参与判定。 */
+    String ATTR_LOW_STOCK = "lowStock";
+
+    /**
+     * 只判定不处置；幂等键 requestId（同一 requestId 重复调用返回首次结论、不重复计频）；耗时目标 &lt; 30ms，
+     * 超时或 Redis / 库故障按 ALLOW 降级（原因码 RISK_DEGRADED）并告警。
+     *
+     * <p>迭代 2 未启用人机验证：CHALLENGE 时 {@code challengeProvider} 为 null，调用方须把 CHALLENGE 当作“稍后再试”拒绝
+     * （抛 {@code RISK_CHALLENGE_REQUIRED}，429），不得放行；BLOCK 抛 {@code RISK_BLOCKED}（403，不透露命中原因）。
+     * 见 docs/design-changes/iteration-2.md #72。
+     *
+     * <p>不要在持有数据库事务时调用：求值与判定记录（独立事务）各需一个连接，连接池紧张时求值超时会按 ALLOW 放行。
+     * 每次业务尝试用新的 requestId（同一 requestId 原样返回首次结论，含 BLOCK 与降级的 ALLOW）。
+     */
     RiskAssessment assess(RiskAssessRequest request);
 
-    /** 校验人机验证令牌（Turnstile / hCaptcha），通过后回写 risk_decision.challenge_passed。 */
+    /**
+     * 校验人机验证令牌（Turnstile / hCaptcha），通过后回写 risk_decision.challenge_passed。
+     * 迭代 2 未接入人机验证，恒返回 false（不回写），调用方按 {@link #assess} 的口径降级。
+     */
     boolean verifyChallenge(String requestId, String challengeToken, String ip);
 
     /** 取合并身份键；paymentIdentity 由交易在 checkPaymentRisk 时传入。 */
     IdentityKeys identityKeys(Long buyerId, Long addressId, String deviceId, PaymentIdentity paymentIdentity);
 
-    /** 退款风险分与滥用名单状态（调用方：售后）。 */
+    /** 退款风险分与滥用名单状态（调用方：售后）。迭代 2 恒返回 LOW、不在名单（售后与退款计数在迭代 3）。 */
     RefundRiskView refundRisk(long buyerId);
 
+    /** rawValue 的格式见 {@link BlockType}；生效中（ACTIVE 且未到期）的黑名单命中返回 true。 */
     boolean isBlocked(BlockType type, String rawValue);
 
     enum RiskScene {
@@ -43,6 +66,11 @@ public interface RiskApi {
         BLOCK
     }
 
+    /**
+     * 黑名单类型与 rawValue 格式（规范化后取 HMAC 比对，见设计变更 #70）：
+     * ACCOUNT = 买家 id；EMAIL_DOMAIN = 域名（或完整邮箱，取 @ 之后）；ADDRESS = {@code line1|line2|city|region|postalCode[|country]}；
+     * DEVICE = 设备标识；IP = IPv4 / IPv6 字面量；CARD = {@code 类型:指纹哈希}（类型 CARD / WALLET / PAYPAL，同 PaymentIdentity）。
+     */
     enum BlockType {
         ACCOUNT,
         EMAIL_DOMAIN,

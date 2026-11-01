@@ -28,6 +28,9 @@ user:
   - admin_account_role
   - operation_log
   - open_api_key
+  - risk_decision
+  - risk_blocklist
+  - risk_config
 merchant:
   - seller
   - shop
