@@ -1,0 +1,50 @@
+# dev 自托管 runner（开发机本机 Docker）
+
+一期 AWS 就绪前，dev 环境运行在开发机的 Docker（Colima）上。合并到 main 后，GitHub Actions 的 `deploy-dev` 工作流
+在这台机器的自托管 runner 上执行 `scripts/deploy-dev-local.sh`，自动完成构建、迁移、重启与冒烟。
+
+| 项 | 值 |
+| --- | --- |
+| 仓库 | github.com/yangdy-buji/shopping（私有） |
+| runner 名称 / 标签 | `shopping-dev-mac` / `self-hosted, macOS, ARM64, dev-local` |
+| 安装目录 | `~/actions-runner-shopping`（不在仓库内） |
+| 运行方式 | launchd 用户服务 `actions.runner.yangdy-buji-shopping.shopping-dev-mac`，登录后自动启动 |
+| 工作目录 | `~/actions-runner-shopping/_work/shopping/shopping`；compose 项目名固定为 `shopping`，与手动 `docker compose` 共用容器和数据卷 |
+
+## 日常操作
+
+```bash
+cd ~/actions-runner-shopping
+./svc.sh status          # 查看服务状态
+./svc.sh stop            # 暂停自动部署（例如本机要长时间做别的事）
+./svc.sh start
+tail -f ~/Library/Logs/actions.runner.yangdy-buji-shopping.shopping-dev-mac/stdout.log
+```
+
+GitHub 上查看：仓库 Settings → Actions → Runners；或 `gh api repos/yangdy-buji/shopping/actions/runners`。
+
+## 前提
+
+- Colima 在运行（`colima status`）；runner 服务继承安装时的 PATH（`~/actions-runner-shopping/.path`），需包含 docker 所在目录。
+- 本机 8000、8001 端口留给 dev 网关。
+- 机器休眠或关机期间的合并不会部署，开机后可在 Actions 页面对 `deploy-dev` 点 “Re-run”，或手动执行 `scripts/deploy-dev-local.sh`。
+
+## 安全约束
+
+- 只给私有仓库使用；只有 `deploy-dev` 工作流使用 `dev-local` 标签，触发条件只有 push 到 main 与手动触发，不在 pull_request 上运行（避免未评审的代码在本机执行）。
+- 工作流不使用任何密钥；外部服务仍只用沙箱或测试模式。
+
+## 升级与重装
+
+```bash
+cd ~/actions-runner-shopping
+./svc.sh stop && ./svc.sh uninstall
+./config.sh remove --token "$(gh api -X POST repos/yangdy-buji/shopping/actions/runners/remove-token --jq .token)"
+# 下载新版本 actions-runner-osx-arm64-<版本>.tar.gz 并校验 sha256 后解压覆盖，再重新注册：
+./config.sh --unattended --url https://github.com/yangdy-buji/shopping \
+  --token "$(gh api -X POST repos/yangdy-buji/shopping/actions/runners/registration-token --jq .token)" \
+  --name shopping-dev-mac --labels dev-local --work _work --replace
+./svc.sh install && ./svc.sh start
+```
+
+AWS 就绪后改为 ECS 部署，届时注销本 runner（上面的 remove 步骤）。
