@@ -18,6 +18,7 @@ public interface PricedOfferLookup {
     /**
      * @param productId 待审核产品的 offer 为空：不能设价
      * @param status DRAFT / ON_SHELF / OFF_SHELF / BANNED
+     * @param categoryId 所绑定产品的后台类目（类目护栏就近匹配用）；未绑定产品时为空
      */
-    record PricedOffer(long offerId, Long productId, long sellerId, String status, boolean giftOnly) {}
+    record PricedOffer(long offerId, Long productId, long sellerId, String status, boolean giftOnly, Long categoryId) {}
 }

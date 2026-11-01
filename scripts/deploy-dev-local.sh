@@ -34,6 +34,15 @@ if [ ! -f "$SECRETS_FILE" ]; then
   } > "$SECRETS_FILE"
   echo "已生成 ${DEPLOY_ENV} 的密钥与初始管理员密码：${SECRETS_FILE}（管理后台首次登录用其中的邮箱与密码，并绑定 TOTP）"
 fi
+# 后加入的密钥：已有的 secrets 文件缺哪项补哪项（只追加，不改已有值）
+if ! grep -q '^MINIO_ROOT_USER=' "$SECRETS_FILE"; then
+  umask 077
+  {
+    echo "MINIO_ROOT_USER=shop-${DEPLOY_ENV}"
+    echo "MINIO_ROOT_PASSWORD=$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-32)"
+  } >> "$SECRETS_FILE"
+  echo "已为 ${DEPLOY_ENV} 生成对象存储（MinIO）凭证：${SECRETS_FILE}"
+fi
 set -a
 # shellcheck source=/dev/null
 . "$SECRETS_FILE"

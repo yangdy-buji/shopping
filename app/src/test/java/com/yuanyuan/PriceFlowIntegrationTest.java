@@ -304,10 +304,10 @@ class PriceFlowIntegrationTest {
     void priceLifecycle() throws Exception {
         // 毫秒精度（DATETIME(3)），从真实时间开始（员工 TOTP 按时钟校验）
         clock.set(Instant.now().truncatedTo(ChronoUnit.MILLIS));
-        offers.put(new PricedOffer(OFFER, PRODUCT, 1, "ON_SHELF", false));
-        offers.put(new PricedOffer(DRAFT_OFFER, null, 1, "DRAFT", false));
-        offers.put(new PricedOffer(BANNED_OFFER, PRODUCT, 1, "BANNED", false));
-        offers.put(new PricedOffer(OTHER_SELLER_OFFER, PRODUCT, 2, "ON_SHELF", false));
+        offers.put(new PricedOffer(OFFER, PRODUCT, 1, "ON_SHELF", false, null));
+        offers.put(new PricedOffer(DRAFT_OFFER, null, 1, "DRAFT", false, null));
+        offers.put(new PricedOffer(BANNED_OFFER, PRODUCT, 1, "BANNED", false, null));
+        offers.put(new PricedOffer(OTHER_SELLER_OFFER, PRODUCT, 2, "ON_SHELF", false, null));
         stock.put(OFFER, true);
         Browser adminUi = loginAdmin();
 

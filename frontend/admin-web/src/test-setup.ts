@@ -7,7 +7,7 @@ class ResizeObserverStub {
   disconnect() {}
 }
 if (!("ResizeObserver" in globalThis)) {
-  Object.defineProperty(globalThis, "ResizeObserver", { writable: true, value: ResizeObserverStub });
+  Object.defineProperty(globalThis, "ResizeObserver", { writable: true, configurable: true, value: ResizeObserverStub });
 }
 
 // antd 的响应式组件依赖 matchMedia，jsdom 未实现

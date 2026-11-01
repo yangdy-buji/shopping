@@ -29,15 +29,6 @@ const adjustments = {
 describe("库存调整", () => {
   beforeEach(() => {
     calls.length = 0;
-    // antd Tabs 依赖 ResizeObserver，jsdom 未提供
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    );
   });
   afterEach(() => {
     cleanup();

@@ -56,7 +56,8 @@
 - 只能给 PricedOfferLookup 返回的、属于该商家、productId 非空且非 BANNED 的 offer 设价；不属于该商家按不存在处理
 - 不做本地缓存：PriceChanged 只在发布实例内投递，多实例下缓存会读到旧价（运营改价须即时生效）；`bypassCache` 不影响结果
 - 定时任务（worker，ShedLock）：`product.price-schedule` 每分钟（SCHEDULED → ACTIVE、ACTIVE 到 end_at → EXPIRED，游标翻页、单行事务）；`product.price-daily` 洛杉矶 00:10 生成刚结束业务日的 price_daily 与 offer_reference_price（可重跑覆盖）。逻辑在 `PriceScheduleService`、`PriceSnapshotService`
-- 已知缺口：CATEGORY 护栏要等 `PricedOffer` 提供 categoryId 才能匹配；`unitPricePerMeasure` 要等产品净含量；`price_daily.units_sold` 待交易模块合并销量；成本取 COST 行（库存移动加权成本就绪后改读库存）
+- 类目护栏按 offer 所绑定产品的后台类目（`PricedOffer.categoryId`）就近匹配，只匹配该叶子类目本身；
+- 已知缺口：`unitPricePerMeasure` 要等产品净含量；`price_daily.units_sold` 待交易模块合并销量；成本取 COST 行（库存移动加权成本就绪后改读库存）
 
 ### 表
 offer_price、price_guardrail、price_change_request、price_change_log、price_daily、offer_reference_price（迁移 `V202611101000__product__price.sql`；price_list / volume_tier 为二期）。

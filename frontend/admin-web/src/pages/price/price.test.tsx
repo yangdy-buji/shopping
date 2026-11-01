@@ -7,13 +7,6 @@ import { OfferPricePanel } from "./OfferPricePanel";
 import { PricesPage } from "./PricesPage";
 import { money, time, toIso } from "./priceApi";
 
-// jsdom 没有 ResizeObserver（antd Tabs、Popconfirm 用到）
-globalThis.ResizeObserver ??= class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-};
-
 const usd = (amount: string) => ({ amount, currency: "USD" });
 const P = "/api/admin/v1/prices";
 

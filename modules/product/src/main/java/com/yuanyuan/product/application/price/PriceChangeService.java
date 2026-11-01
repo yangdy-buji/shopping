@@ -347,7 +347,7 @@ class PriceChangeService implements PriceSellerApi {
                 Money cost = EffectivePriceResolver.pick(current, PriceType.COST, now)
                         .map(PriceLine::amount)
                         .orElse(null);
-                Guardrail g = Guardrail.nearest(rails, item.offerId(), null);
+                Guardrail g = Guardrail.nearest(rails, item.offerId(), offer.categoryId());
                 hits = g.evaluate(regular, item.amount(), cost);
                 if (Guardrail.blocks(hits)) {
                     status = ChangeRequestStatus.REJECTED;

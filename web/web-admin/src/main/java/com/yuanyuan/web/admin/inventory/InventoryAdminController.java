@@ -9,6 +9,9 @@ import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.inventory.api.StockManageApi;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
 import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.product.api.CatalogAdminApi;
+import com.yuanyuan.product.api.OfferInternalApi;
+import com.yuanyuan.product.api.OfferSellerApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
 import io.swagger.v3.oas.annotations.Operation;
@@ -20,6 +23,7 @@ import jakarta.validation.constraints.NotEmpty;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +45,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 库存调整（管理后台“库存管理”）：库存列表、调整单（入库 / 调整 / 盘点 / 报损 / 残次处置）提交与确认、安全库存、流水、仓库列表。
  * 员工的商家视角固定 seller_id = 1；id 与数量以字符串返回（API 规范 §2）。写操作与审计在同一事务内。
- * 商品名称与 sellerSku、到货通知订阅人数分别来自商品与用户模块，暂未补充（字段为空）。
+ * 商品名称与 sellerSku 由本接口从商品模块（OfferInternalApi / OfferSellerApi）补充，库存模块不调用商品；
+ * 到货通知订阅人数来自用户模块的到货提醒（随到货通知功能交付，当前为空）。
  */
 @Tag(name = "admin-inventory")
 @RestController
@@ -54,13 +59,22 @@ class InventoryAdminController {
     private final WarehouseAdminApi warehouses;
     private final AuditApi audit;
     private final TransactionTemplate tx;
+    private final OfferInternalApi offers;
+    private final OfferSellerApi sellerOffers;
 
     InventoryAdminController(
-            StockManageApi stock, WarehouseAdminApi warehouses, AuditApi audit, TransactionTemplate tx) {
+            StockManageApi stock,
+            WarehouseAdminApi warehouses,
+            AuditApi audit,
+            TransactionTemplate tx,
+            OfferInternalApi offers,
+            OfferSellerApi sellerOffers) {
         this.stock = stock;
         this.warehouses = warehouses;
         this.audit = audit;
         this.tx = tx;
+        this.offers = offers;
+        this.sellerOffers = sellerOffers;
     }
 
     record StockItem(
@@ -173,7 +187,7 @@ class InventoryAdminController {
                 .toList();
     }
 
-    @Operation(summary = "库存列表（keyword 一期只匹配 offerId / productId）")
+    @Operation(summary = "库存列表（keyword：数字匹配 offerId / productId，否则按商品标题或 sellerSku 匹配）")
     @RequirePermission(Permissions.INVENTORY_ADJUST)
     @GetMapping("/stocks")
     PageResult<StockItem> stocks(
@@ -182,25 +196,65 @@ class InventoryAdminController {
             @RequestParam(required = false) Boolean lowStockOnly,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
+        String k = keyword == null ? "" : keyword.trim();
+        List<Long> offerIds = null;
+        String idKeyword = null;
+        if (!k.isEmpty()) {
+            if (k.chars().allMatch(Character::isDigit)) {
+                idKeyword = k;
+            } else {
+                // 标题 / sellerSku 由商品模块解析成 offerId，再交给库存按 id 过滤（库存不读商品表）
+                offerIds = sellerOffers
+                        .listOffers(
+                                SELLER,
+                                new CatalogAdminApi.OfferQuery(null, null, null, null, k, null),
+                                new PageQuery(1, MAX_KEYWORD_OFFERS))
+                        .items()
+                        .stream()
+                        .map(CatalogAdminApi.OfferListItemView::offerId)
+                        .toList();
+            }
+        }
         PageResult<StockManageApi.StockRowView> r = stock.listStock(new StockManageApi.StockListQuery(
-                SELLER, optionalId(warehouseId), keyword, lowStockOnly, null, new PageQuery(page, size)));
-        return r.map(v -> new StockItem(
-                String.valueOf(v.offerId()),
-                String.valueOf(v.productId()),
-                null,
-                null,
-                String.valueOf(v.warehouseId()),
-                v.warehouseCode(),
-                qty(v.available()),
-                qty(v.locked()),
-                qty(v.committed()),
-                qty(v.defective()),
-                qty(v.safetyStock()),
-                qty(v.lowStockThreshold()),
-                v.lowStock(),
-                v.inStock(),
-                null,
-                v.updatedAt()));
+                SELLER, optionalId(warehouseId), idKeyword, lowStockOnly, offerIds, new PageQuery(page, size)));
+        Map<Long, OfferInternalApi.OfferSnapshotView> snapshots = snapshots(r.items().stream()
+                .map(StockManageApi.StockRowView::offerId)
+                .distinct()
+                .toList());
+        return r.map(v -> {
+            OfferInternalApi.OfferSnapshotView o = snapshots.get(v.offerId());
+            return new StockItem(
+                    String.valueOf(v.offerId()),
+                    String.valueOf(v.productId()),
+                    o == null ? null : o.sellerSku(),
+                    o == null ? null : o.title(),
+                    String.valueOf(v.warehouseId()),
+                    v.warehouseCode(),
+                    qty(v.available()),
+                    qty(v.locked()),
+                    qty(v.committed()),
+                    qty(v.defective()),
+                    qty(v.safetyStock()),
+                    qty(v.lowStockThreshold()),
+                    v.lowStock(),
+                    v.inStock(),
+                    null,
+                    v.updatedAt());
+        });
+    }
+
+    private static final int MAX_KEYWORD_OFFERS = 200;
+    private static final int SNAPSHOT_BATCH = 200;
+
+    private Map<Long, OfferInternalApi.OfferSnapshotView> snapshots(List<Long> offerIds) {
+        Map<Long, OfferInternalApi.OfferSnapshotView> out = new HashMap<>();
+        for (int i = 0; i < offerIds.size(); i += SNAPSHOT_BATCH) {
+            for (OfferInternalApi.OfferSnapshotView o :
+                    offers.batchGetOfferSnapshot(offerIds.subList(i, Math.min(offerIds.size(), i + SNAPSHOT_BATCH)))) {
+                out.put(o.offerId(), o);
+            }
+        }
+        return out;
     }
 
     @Operation(summary = "提交调整单（DRAFT）；幂等键 requestId 或请求头 Idempotency-Key")

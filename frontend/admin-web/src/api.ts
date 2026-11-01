@@ -14,7 +14,8 @@ export type AdjustmentRecord = S["AdjustmentRecord"];
 export type StockLogItem = S["StockLogItem"];
 export type SubmitAdjustmentRequest = S["SubmitAdjustmentRequest"];
 
-function qs(params: Record<string, string | number | boolean | undefined>): string {
+/** 查询串：跳过空值。 */
+export function qs(params: Record<string, string | number | boolean | undefined>): string {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
   return q.toString();
@@ -91,15 +92,6 @@ const C = "/api/admin/v1/catalog";
 const L = "/api/admin/v1/product-library";
 const O = "/api/admin/v1/offers";
 const R = "/api/admin/v1/product-reviews";
-
-/** 查询串：跳过空值。 */
-export function qs(params: Record<string, string | number | undefined>) {
-  const p = new URLSearchParams();
-  Object.entries(params).forEach(([k, v]) => {
-    if (v !== undefined && v !== "") p.set(k, String(v));
-  });
-  return p.toString();
-}
 
 export const catalogApi = {
   categories: () => request<CategoryItem[]>(`${C}/categories`),
