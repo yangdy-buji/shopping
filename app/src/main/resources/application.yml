@@ -133,6 +133,13 @@ shop:
       address-verifier: ${ADDRESS_VERIFIER:stub}
     easypost:
       api-key: ${EASYPOST_API_KEY:}
+    tax:
+      # Stripe Tax（REST）：密钥为空时只有备用税率估算；是否调用另受功能开关 tax.stripe 控制。超时 3 秒、重试 1 次（非功能与安全基线 §4）
+      stripe:
+        api-key: ${STRIPE_TAX_API_KEY:${STRIPE_SECRET_KEY:}}
+        base-url: ${STRIPE_API_BASE:https://api.stripe.com}
+        timeout: PT3S
+        retries: 1
   oidc:
     google:
       client-id: ${GOOGLE_CLIENT_ID:}

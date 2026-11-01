@@ -1,6 +1,6 @@
 # promotion — 营销
 
-> 迭代 0 骨架，随功能开发补全。规格以设计文档为准：`docs/design/01-总纲/`。
+> 迭代 2 切片 2：空实现与优惠码 SPI 桩；真实规则随迭代 3。规格以设计文档为准：`docs/design/01-总纲/`。
 
 ## 职责
 营销。详见设计分页：10-营销与优惠；专题 13-赠品。
@@ -16,14 +16,19 @@
   - 迭代 2 由空实现提供：quote 不命中活动、券候选为空；优惠码桩返回 valid = false；lock 只登记占用（幂等、可释放）
 - 枚举：`QuoteMode`、`LineType`、`PromoKind`、`Bearer`、`CouponPurpose`、`CouponType`、`UnusableReason`、`GiftUnavailableReason`（设计在 domain，api DTO 引用故放 api）
 - `PromotionError`（PROMO_）
-- 订阅（迭代 2 空实现可只记日志）：交易 `OrderPaid`（锁定 → 已使用）、`OrderClosed`（释放）
+- 订阅：交易 `OrderPaid`（锁定 → 已使用）、`OrderClosed`（仅未付关单释放），`application.PromotionOrderListener`，按 eventId 去重
+
+## 实现（迭代 2 切片 2；`docs/design-changes/iteration-2.md` #56、#57）
+- `application.NoopPromotionCalcService`：quote 无优惠（promotionVersionDigest 固定 noop-v1）；lock 按父单号 INSERT IGNORE 登记 LOCKED，expectedDiscount ≠ 0 抛 PROMO_QUOTE_CHANGED，墓碑未过期抛 PROMO_ORDER_ABORTED；markUsed 条件更新 LOCKED → USED；release 未锁定也写 RELEASED + 墓碑（7 天，读时判定）；getUsage NONE / LOCKED / USED / RELEASED
+- 优惠码扩展点 `domain.PromoCodeValidator`（模块内部），桩 `application.UnsupportedPromoCodeValidator` 一律无效
+- 测试：`NoopPromotionCalcServiceTest`；集成见 app `TaxPromotionIntegrationTest`
 - 后续（迭代 3）：真实满减 / 券 / 包邮 / 优惠码规则，checkGiftReturn、onRefund，PromotionQueryApi、BuyerCouponApi、PromotionAdminApi，事件 PromotionChanged 等
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、product、user。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
-登记在 `db/table-owners.yml`（module: promotion）。
+登记在 `db/table-owners.yml`（module: promotion）：promotion_order_lock（迭代 2）。
 
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join

@@ -85,3 +85,8 @@ product:
   - listing_submission_offer
 search:
   - home_config
+promotion:
+  - promotion_order_lock
+channel-tax:
+  - tax_transaction
+  - tax_reversal
