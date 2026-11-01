@@ -11,7 +11,17 @@
 - `com.yuanyuan.cs.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+迭代 3 切片 0 契约（实现随切片 5）。设计：13-客服 §2–§5；用户决定 #3（通用适配）；`docs/design-changes/iteration-3.md` #19、#20、#30、#32。
+- `BuyerCaseApi`（web-buyer）：`createComplaint`、`createInquiry`、`listMyCases`、`caseDetail`、`addReply`、`withdraw`、`rate`、`switchCompensationToManual`、`myCompensations`
+- `OpsCaseApi`（web-admin）：工单 `queue` / `detail` / `assign` / `transfer` / `addNote` / `changeStatus` / `resolve` / `reopen`；投诉与举报 `ruleComplaint` / `reviewNotice` / `takedown` / `recordCounterNotice` / `restoreOrUphold`；赔付 `createCompensation` / `approveCompensation`（approverMaxLevel）/ `registerPayout` / `getCompensation` / `listCompensations`；配置 `saveQueue` / `saveSlaPolicy` / `saveApprovalRules`
+- `CsSidebarApi`（web-admin）：`lookupForTool`（经 channel-open 验签）、`lookupByCase`——只返回工单上下文；订单 / 物流 / 售后摘要由 web-admin 聚合并脱敏
+- `CompensationApi`（售后，二期裁决用）：`createFromArbitration`；`CsCaseInternalApi`（售后）：`openSystemCase`
+- `CsIntegrationApi`：`onTicketEvent`（cs 监听 ChannelTicketEvent 后调用，返回工单号）
+- 共享 record：`CaseSummaryView`、`CaseDetailView`、`CaseEventView`、`ComplaintView`、`NoticeView`、`CompensationView`、`CreateCompensationCommand`、`CounterNoticeInput`（toString 掩码）
+- 枚举：`CaseType`、`CaseChannel`、`RequesterType`、`Priority`、`CaseStatus`、`ComplaintTarget`、`Ruling`、`DispositionType`、`NoticeStage`、`CompensationSource`、`CompensationType`、`CompensationBearer`、`PayoutMethod`、`CompensationStatus`
+- `CsError`（CS_）
+- 事件（shop-events `events.cs`）：`CaseCreated`、`CaseResolved`、`ComplaintRuled`（`Disposition`）、`CompensationApproved`、`CompensationPaid`
+- 订阅（设计）：ChannelTicketEvent（channel-open）、AftersaleStatusChanged（二期 DISPUTE_LINK）、ShipmentDelayed（服务承诺赔付，一期关闭）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、trade、fulfillment、user、product、promotion、channel-open（外部客服工具，设计变更 C2）。监听其他模块的事件只依赖 shop-events，不算模块依赖。

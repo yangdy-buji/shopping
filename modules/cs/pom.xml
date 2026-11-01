@@ -22,5 +22,30 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <!-- 迭代 3 契约：按调用矩阵可同步调用的模块 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>trade</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>fulfillment</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>user</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>product</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>promotion</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>channel-open</artifactId>
+    </dependency>
   </dependencies>
 </project>

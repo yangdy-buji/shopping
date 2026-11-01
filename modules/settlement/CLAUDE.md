@@ -20,6 +20,12 @@
 - `SettlementError`（SETTLE_）
 - 本迭代无对外事件；发货转收入（OrderShipped）、退款拆分、拒付、面单费、CompensationPaid 随迭代 3；结算单、转账、佣金为二期
 
+迭代 3 切片 0 契约追加（实现随切片 4）。设计：09-资金与结算 §5（自营收入确认、退款与赔付分录）、§7；用户决定 #2；`docs/design-changes/iteration-3.md` #31、#32。
+- 账本仍完全事件驱动，不新增写接口：OrderShipped（默认，发货时转收入）或 OrderDelivered（sys_config 切换签收时）→ 借 DEFERRED_REVENUE 贷 SELF_REVENUE；AftersaleRefunded（按结算自身是否已记该子单转收入凭证决定冲合同负债或收入，事件的 shippedBeforeRefund 仅供参考；税、面单费、赠品扣减）；OrderAdjustmentRefunded（改地址差额）；ShippingLabelCharged（SELF_LOGISTICS_COST / LOGISTICS_PAYABLE）；CompensationPaid（COMPENSATION_EXPENSE / COMPENSATION_COUPON_LIABILITY）
+- `LedgerQueryApi` 追加只读 `revenueRecognition(orderNo)`（default）→ `RevenueRecognitionView`；枚举 `RecognitionPoint`（SHIPPED / DELIVERED）
+- `SettlementError` 追加 SETTLE_EVENT_OUT_OF_ORDER、SETTLE_REFUND_EXCEEDS_BOOKED
+- 待确认：逐包裹还是按子单转收入、自营 COGS（需库存出库成本）推后（变更 #31）
+
 ## 实现（迭代 2 切片 3）
 - `domain.PostingRules`（纯函数记账规则）、`Journal`（去 0 分录 + 借贷平衡校验）、`Posting`（负数金额反向记）
 - `application.LedgerService`：订阅 PayFlowRecorded / OrderPaid 写 ledger_journal（uk_source_event 幂等）与 ledger_posting；实现 LedgerQueryApi（业务日按 America/Los_Angeles）

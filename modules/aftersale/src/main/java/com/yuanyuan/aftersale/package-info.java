@@ -9,6 +9,7 @@
             "promotion :: api",
             "inventory :: api",
             "payment :: api",
-            "cs :: api"
+            "cs :: api",
+            "user :: api"
         })
 package com.yuanyuan.aftersale;

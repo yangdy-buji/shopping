@@ -28,7 +28,15 @@
 - 订阅（迭代 2）：`PaySucceeded`（校验金额 → WAIT_SHIP、同事务库存 deduct、税务 commit、发 OrderPaid；父单已关闭发 PaidAfterClosed）、`RefundSucceeded`（PAID_AFTER_CLOSED 记退款账本）、自身 `OrderCreated`（删除购物车行）
 - `TaxRecalcQueryApi`（web-admin，settlement:read；切片 5 追加，变更 #101）：降级估算税的补算记录 `list` 与汇总 `summary`（估算 / 重算 / 差异）
 - 定时任务（迭代 2）：超时关单 trade.pay-timeout-close（每分钟扫 parent_order.idx_unpaid_deadline + 读时判定，关单前 tryClose）；计数校正 trade.unpaid-quota-reconcile（每小时）与 trade.limit-count-reconcile（每日，变更 #100）；税务补算 trade.tax-recalc（每小时，变更 #101）
-- 后续：TradeInternalApi（售后用 getOrderForAftersale / getRefundable、自动完成 hold，迭代 3）、付款后取消与改地址、收据、SubscriptionApi（二期）
+- 后续：收据、rebuy、SubscriptionApi（二期）
+
+迭代 3 切片 0 契约追加（实现随切片 4 / 切片 3 联调；`docs/design-changes/iteration-3.md` #10、#21–#24、#32）：
+- `TradeInternalApi`（只给售后）：`pauseAutoComplete` / `resumeAutoComplete`（`AutoCompleteHoldReason`）、`getOrderForAftersale`、`getRefundable`（`RefundableView` / `LineBalance` / `FreightBalance`，组件余额为 pricing-core `ComponentBalance`）；不放 getOrderForFulfillment——交易在支付成功推进时调用履约 `fulfill` 建履约单（变更 #10，待用户确认）
+- `BuyerOrderApi` 追加 `previewAddressChange`、`changeAddress`（default）；`cancel` 签名不变、语义扩展到付款后（`CancelRequestReason`）
+- `OpsOrderApi` 追加 `forceClose`、`cancelByOps`、`completeByOps`、`postponeCompletion`、`changeAddressByOps`（default）
+- channel-tax `TaxProvider.adjust`（default，按子单）
+- `TradeError` 追加 TRADE_ADDRESS_CHANGE_LIMIT、TRADE_ADDRESS_FEE_INCREASED、TRADE_ADDRESS_UNDELIVERABLE、TRADE_ADDRESS_VERSION_CONFLICT、TRADE_CANCEL_NOT_ALLOWED、TRADE_DISPUTE_HOLD
+- 事件追加（shop-events `events.trade`）：`OrderCancelRequested`、`OrderAddressChanged`（不带地址，只带州与 zip3）、`OrderAdjustmentRefunded`（`AdjustmentSplit`）、`OrderCompleted`、`OrderRecallRefundRequired`；共用 `OrderFeeDiffBrief`
 
 ## 实现（迭代 2 切片 4）
 - 计价：`application/pricing` 的交易步骤只往上下文放输入，不写金额组件——OfferCheck 3（offer 快照、在售 / gift_only / 预售 / 不可售位 / 配送限制）、LimitCheck 5（限购只读校验 + 可售量提示）、BasePrice 10（PriceQueryApi.getEffectivePrices）、Split 20（previewSourcing + `domain/SplitPlanner`，预计送达）、OrderPromotion 30（calculateFreight 按“卖家 + 配送方 + 配送方式”一次、Allocator 按重量分摊；营销 quote）、Gift 35、Tax 60（TaxBases 取计税基数，摘要一致复用税计算）。引擎 `TradeConfiguration` 用 pricing-core `DefaultPricingEngine.withLibrarySteps`（落账 11–61 与汇总 90 在库内）；上下文 `domain/TradePriceContext`（携带 `TradePricingInput` 与 `TradePricingFacts`）

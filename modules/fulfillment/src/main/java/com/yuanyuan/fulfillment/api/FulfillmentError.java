@@ -18,7 +18,41 @@ public enum FulfillmentError implements ErrorCode {
     FUL_FREIGHT_TEMPLATE_CONFLICT(
             ErrorCategory.CONFLICT, "The shipping template was modified. Please refresh and try again."),
     /** 卖家没有可用的运费模板（offer 未指定且无默认模板）；计价记 UNDELIVERABLE 警告。 */
-    FUL_NO_FREIGHT_TEMPLATE(ErrorCategory.BUSINESS_RULE, "Shipping is not configured for this seller.");
+    FUL_NO_FREIGHT_TEMPLATE(ErrorCategory.BUSINESS_RULE, "Shipping is not configured for this seller."),
+    // ---- 迭代 3 追加（变更 iteration-3 #32） ----
+    FUL_DELIVERY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Shipment not found."),
+    FUL_PACKAGE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Package not found."),
+    /** 扫码出库时运单号不属于任何待出库包裹。 */
+    FUL_TRACKING_NOT_FOUND(ErrorCategory.NOT_FOUND, "No package matches this tracking number."),
+    /** 运单号不符合承运商格式。 */
+    FUL_TRACKING_NO_INVALID(ErrorCategory.INVALID_ARGUMENT, "The tracking number format is invalid for this carrier."),
+    /** 运单号已被其他发货单或售后单使用（全局唯一）。 */
+    FUL_TRACKING_NO_REUSED(ErrorCategory.CONFLICT, "This tracking number has already been used."),
+    /** 揽收后或发货超过 24 小时，或已改过一次。 */
+    FUL_TRACKING_UPDATE_DENIED(ErrorCategory.BUSINESS_RULE, "The tracking number can no longer be changed."),
+    /** 发货单处于售后暂停（aftersale_hold）或行已被拦截：禁止发货。 */
+    FUL_AFTERSALE_HOLD(ErrorCategory.CONFLICT, "This shipment is on hold for a refund or cancellation."),
+    /** 改地址待人工复核（risk_hold）。 */
+    FUL_RISK_HOLD(ErrorCategory.CONFLICT, "This shipment is on hold for review."),
+    /** 子单已关闭（已全额退款）。 */
+    FUL_ORDER_CLOSED(ErrorCategory.CONFLICT, "This order has been closed."),
+    /** 购买面单失败（地址无效、缺重量、无可用服务、余额不足、渠道异常）；details 带 LabelFailReason。 */
+    FUL_LABEL_FAILED(ErrorCategory.BUSINESS_RULE, "We couldn't create a shipping label."),
+    /** 退货面单生成失败（超重超尺寸等转人工）。 */
+    FUL_RETURN_LABEL_FAILED(
+            ErrorCategory.BUSINESS_RULE, "We couldn't create a return label. Our team will contact you."),
+    FUL_DELAY_NOTICE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Delay notice not found."),
+    /** 延迟通知已回复、已过截止或不是最新一次。 */
+    FUL_DELAY_RESPONSE_CLOSED(ErrorCategory.CONFLICT, "This delay notice can no longer be answered."),
+    /** 新的预计发货日早于当前期限或已过当前期限。 */
+    FUL_SHIP_BY_INVALID(ErrorCategory.INVALID_ARGUMENT, "The new ship-by date is invalid."),
+    FUL_HANDOVER_EMPTY(ErrorCategory.BUSINESS_RULE, "There are no packages to hand over."),
+    /** 发货规则缺兜底、区间重叠或服务未知。 */
+    FUL_SHIPPING_RULE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The shipping rules are invalid."),
+    /** 发货规则或发货设置的 expectedVersion 不一致。 */
+    FUL_SETTING_CONFLICT(ErrorCategory.CONFLICT, "The settings were modified. Please refresh and try again."),
+    /** 物流渠道不可用（熔断）：自动打单转人工队列。 */
+    FUL_CHANNEL_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "The shipping service is temporarily unavailable.");
 
     private final ErrorCategory category;
     private final String message;

@@ -1,0 +1,36 @@
+package com.yuanyuan.aftersale.api;
+
+/** 时间线动作（aftersale_log.action）。 */
+public enum AftersaleAction {
+    APPLY,
+    MODIFY,
+    CANCEL,
+    APPROVE,
+    REJECT,
+    NEGOTIATE,
+    SUBMIT_RETURN,
+    RETURN_SCANNED,
+    RETURN_SIGNED,
+    INSPECT,
+    APPLY_INTERVENE,
+    ARBITRATE,
+    INTERCEPT_OK,
+    INTERCEPT_FAILED,
+    REFUND_REQUESTED,
+    REFUND_SUCCEEDED,
+    REFUND_FAILED,
+    DISPUTE_HOLD,
+    TIMEOUT,
+    CLOSE,
+    GIFT_DEDUCTED,
+    SERVICE_HOLD,
+    SERVICE_RELEASED,
+    SERVICE_CANCELLED,
+    SERVICE_REDO,
+    LINKED_REFUND,
+    RESHIP_APPROVED,
+    RESHIP_SHIPPED,
+    RISK_FLAGGED,
+    TRANSFERRED_TO_CS,
+    OFFLINE_REFUND
+}

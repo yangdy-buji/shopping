@@ -28,6 +28,7 @@
 关键规则：验证码明文只出现在邮件中，库中存 HMAC；验证码校验不在外层事务内（失败计次必须落库）；登录态是服务端会话（会话在接口模块建立，本模块只记录 auth_session 并按 Spring Session 主体索引删除会话）。
 风控规则：黑名单与身份键一律经 `domain/RiskValues` 规范化后取 HMAC（写入与判定同一套，ADDRESS 复用 AddressNormalizer）；库中不存原值，展示用脱敏值。
 设计变更：iteration-1 #2（服务端会话）、#3（员工统一 admin_account）、#4（地址校验经物流渠道）、#5（OIDC 在 web-buyer）；iteration-2 #70–#74（风控）。
+- 迭代 3 切片 0 契约：权限点追加 promotion:manage、promotion:issue、aftersale:inspect、aftersale:force_refund、cs:compensation、cs:compensation:approve、cs:compensation:payout、cs:complaint、fulfillment:risk_review（`docs/design-changes/iteration-3.md` #33，待用户确认）；`CustomerLifecycleApi`（get / batchGet，`CustomerStage`）只定义契约，实现归属待定（#29）；售后经 `RiskApi.refundRisk` 调用（#18）
 
 ## 测试
 - 单测：`domain/RiskValuesTest`（各类型规范化、地址与地址簿哈希一致、掩码）、`domain/VelocityRulesTest`、`application/RiskUnitTest`（阈值缓存与校验、RiskGate 处置口径）

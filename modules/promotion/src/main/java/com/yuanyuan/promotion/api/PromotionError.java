@@ -23,7 +23,25 @@ public enum PromotionError implements ErrorCode {
     /** 优惠码不存在、已过期或已兑换完（迭代 2 SPI 桩一律返回此结果）。 */
     PROMO_CODE_INVALID(ErrorCategory.BUSINESS_RULE, "This promo code is invalid or has expired."),
     /** 父单已释放（tombstone 未过期），迟到的 lock 拒绝（防悬挂）。 */
-    PROMO_ORDER_ABORTED(ErrorCategory.CONFLICT, "This order has already been cancelled.");
+    PROMO_ORDER_ABORTED(ErrorCategory.CONFLICT, "This order has already been cancelled."),
+    // ---- 迭代 3 追加（变更 iteration-3 #32） ----
+    PROMO_PROMOTION_NOT_FOUND(ErrorCategory.NOT_FOUND, "Promotion not found."),
+    PROMO_TEMPLATE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Coupon not found."),
+    PROMO_COUPON_NOT_FOUND(ErrorCategory.NOT_FOUND, "Coupon not found."),
+    /** 券模板不可领取（未开始、已结束、非 CLAIM 发放或不满足人群）。 */
+    PROMO_NOT_CLAIMABLE(ErrorCategory.BUSINESS_RULE, "This coupon is not available to claim."),
+    /** 券已领完（totalQuantity 用尽）。 */
+    PROMO_TEMPLATE_EXHAUSTED(ErrorCategory.BUSINESS_RULE, "This coupon has been fully claimed."),
+    /** 带资（bearer = PLATFORM）的活动、券模板或通用码未设预算。 */
+    PROMO_BUDGET_REQUIRED(ErrorCategory.INVALID_ARGUMENT, "A budget is required for platform-funded offers."),
+    /** 规则非法（阶梯不升序、门槛 ≤ 优惠、赠品池为空、M 选 N 越界、有效期非法等）；details 指出字段。 */
+    PROMO_RULE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The promotion rules are invalid."),
+    /** 赠品池中的 offer 未上架且非 gift_only，或缺少生效的原价。 */
+    PROMO_GIFT_INVALID(ErrorCategory.INVALID_ARGUMENT, "A gift item is not available or has no price."),
+    /** 活动或模板状态迁移不允许（如已结束再上线）。 */
+    PROMO_STATUS_INVALID(ErrorCategory.CONFLICT, "This status change is not allowed."),
+    /** expectedVersion 不一致。 */
+    PROMO_VERSION_CONFLICT(ErrorCategory.CONFLICT, "This item was modified. Please refresh and try again.");
 
     private final ErrorCategory category;
     private final String message;
