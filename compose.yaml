@@ -41,7 +41,13 @@ x-backend: &backend
     S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minio-dev}
     S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio-dev-secret}
     S3_AUTO_CREATE_BUCKET: "true"
-    EASYPOST_API_KEY: ${EASYPOST_API_KEY:-}
+    # 物流渠道：EasyPost 测试 key 到位前指向本地模拟服务 easypost-mock（迭代 3 用户决定 #1）；到位后设
+    # EASYPOST_BASE_URL=https://api.easypost.com 与 EASYPOST_API_KEY / EASYPOST_WEBHOOK_SECRET（存在仓库外的 secrets 文件），
+    # 见 docs/runbook/easypost-test-mode.md。模拟阶段的 key 是固定占位值（deploy/env/*.env），不是密钥
+    EASYPOST_BASE_URL: ${EASYPOST_BASE_URL:-http://easypost-mock:12112}
+    EASYPOST_API_KEY: ${EASYPOST_API_KEY:-mock_easypost_key}
+    # webhook 签名密钥：模拟阶段由部署脚本首次生成，模拟服务用它给轨迹 webhook 签名；真实测试环境用创建 webhook 时设置的 webhook_secret
+    EASYPOST_WEBHOOK_SECRET: ${EASYPOST_WEBHOOK_SECRET:-}
     # 支付渠道：Stripe 测试 key 到位前指向 stripe-mock（设计变更 iteration-2 决定 #1）；到位后设 STRIPE_BASE_URL=https://api.stripe.com
     # 与 STRIPE_API_KEY / STRIPE_WEBHOOK_SECRET（存在仓库外的 secrets 文件）
     STRIPE_BASE_URL: ${STRIPE_BASE_URL:-http://stripe-mock:12111}
@@ -64,6 +70,8 @@ x-backend: &backend
     minio:
       condition: service_started
     stripe-mock:
+      condition: service_started
+    easypost-mock:
       condition: service_started
   restart: unless-stopped
   profiles: [app]
@@ -159,6 +167,27 @@ services:
     image: stripe/stripe-mock:v0.206.0
     ports: ["127.0.0.1:${STRIPE_MOCK_HOST_PORT:-12111}:12111"]
     mem_limit: ${STRIPE_MOCK_MEM_LIMIT:-128m}
+
+  # EasyPost 本地模拟服务（deploy/docker/easypost-mock，Node 标准库，状态在内存）：开发期履约的取号面单、作废、退货面单与轨迹
+  # 对接它，轨迹 webhook 按 EasyPost 签名方式（X-Hmac-Signature）自签投递到网关 /webhooks/logistics/easypost（迭代 3 用户决定 #1）。
+  # 与 stripe-mock 一样不挂 profile（本机 ./mvnw 启动后端时 EASYPOST_BASE_URL=http://localhost:12112）；只起依赖时网关不在，
+  # webhook 投递失败属预期。推进轨迹：curl -X POST "localhost:12112/_mock/trackers/{运单号}/advance?status=delivered"。
+  # 切换真实 EasyPost 测试环境见 docs/runbook/easypost-test-mode.md
+  easypost-mock:
+    restart: unless-stopped
+    image: shop-easypost-mock:local
+    build:
+      context: deploy/docker/easypost-mock
+    environment:
+      EASYPOST_MOCK_WEBHOOK_URL: http://gateway:8000/webhooks/logistics/easypost
+      EASYPOST_MOCK_WEBHOOK_SECRET: ${EASYPOST_WEBHOOK_SECRET:-}
+      # 面单链接须浏览器可达（管理后台打开面单打印）；后端容器内 localhost 指向自身，服务端下载面单（如转存 S3）时
+      # 由适配器把 host 换成 easypost-mock:12112
+      EASYPOST_MOCK_PUBLIC_BASE_URL: http://localhost:${EASYPOST_MOCK_HOST_PORT:-12112}
+      # 大于 0 时买面单后自动推进轨迹（N 秒 in_transit、2N 秒 delivered），演示用；默认关闭
+      EASYPOST_MOCK_AUTO_ADVANCE_SECONDS: ${EASYPOST_MOCK_AUTO_ADVANCE_SECONDS:-0}
+    ports: ["127.0.0.1:${EASYPOST_MOCK_HOST_PORT:-12112}:12112"]
+    mem_limit: ${EASYPOST_MOCK_MEM_LIMIT:-96m}
 
   # 部署前的一次性迁移任务（工程与交付规范 §5）
   migrate:

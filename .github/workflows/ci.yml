@@ -21,6 +21,7 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      mocks: ${{ steps.filter.outputs.mocks }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
@@ -43,6 +44,9 @@ jobs:
               - 'frontend/api-client/openapi/**'
             frontend:
               - 'frontend/**'
+            mocks:
+              - 'deploy/docker/easypost-mock/**'
+              - '.github/workflows/ci.yml'
 
   commitlint:
     if: github.event_name == 'pull_request'
@@ -148,6 +152,20 @@ jobs:
           base: .ci-base/open.json
           revision: frontend/api-client/openapi/open.json
           fail-on: ERR
+
+  # 本地模拟服务（deploy/docker/easypost-mock，Node 标准库、无依赖）的接口与签名测试；镜像基础为 node:22
+  mocks:
+    needs: changes
+    if: needs.changes.outputs.mocks == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      # Node 22 的 --test 不接受目录参数，直接给测试文件
+      - name: easypost-mock 测试
+        run: node --test deploy/docker/easypost-mock/test.mjs
 
   frontend:
     needs: changes

@@ -137,7 +137,11 @@ shop:
       # stub（默认，EasyPost 测试 key 到位前）| easypost
       address-verifier: ${ADDRESS_VERIFIER:stub}
     easypost:
+      # dev / 测试指向本地模拟服务 easypost-mock（EASYPOST_BASE_URL），生产为 api.easypost.com
+      base-url: ${EASYPOST_BASE_URL:https://api.easypost.com}
       api-key: ${EASYPOST_API_KEY:}
+      # 轨迹 webhook 验签密钥（X-Hmac-Signature）；由履约切片的 webhook 入口使用
+      webhook-secret: ${EASYPOST_WEBHOOK_SECRET:}
     stripe:
       # 支付渠道（channel-payment）。dev / 测试指向 stripe-mock（STRIPE_BASE_URL），生产为 api.stripe.com；
       # 密钥只来自环境变量 / Secrets Manager：为空时不影响启动，调用即报渠道不可用，webhook 一律拒绝
