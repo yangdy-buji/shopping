@@ -20,6 +20,14 @@ describe("filterMenu", () => {
     expect(menu[1].children?.map((c) => c.path)).toEqual(["/cms/home"]);
   });
 
+  it("shows warehouse pages with inventory:warehouse and freight templates with fulfillment:setting", () => {
+    const wh = filterMenu(MENU, new Set(["inventory:warehouse"]));
+    expect(wh.map((m) => m.key)).toEqual(["dashboard", "warehouse"]);
+    expect(wh[1].children?.map((c) => c.path)).toEqual(["/warehouses", "/sourcing-rules"]);
+    const freight = filterMenu(MENU, new Set(["fulfillment:setting"]));
+    expect(freight[1].children?.map((c) => c.path)).toEqual(["/fulfillment/freight-templates"]);
+  });
+
   it("shows 用户与风控 under 资金与风控 with risk:manage", () => {
     const menu = filterMenu(MENU, new Set(["risk:manage"]));
     expect(menu.map((m) => m.key)).toEqual(["dashboard", "finance-risk"]);

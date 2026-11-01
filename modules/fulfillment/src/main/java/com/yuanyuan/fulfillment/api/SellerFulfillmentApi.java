@@ -40,6 +40,7 @@ public interface SellerFulfillmentApi {
      * @param chargeMode FIXED / BY_WEIGHT / BY_QUANTITY
      * @param status ACTIVE / DISABLED（保存时忽略）
      * @param version 修改时为 expectedVersion
+     * @param deliveryBy PLATFORM（平台配送运费模板）/ SELLER（商家配送运费模板）；为空按 PLATFORM（切片 1 追加，变更 #15 决定）
      */
     record FreightTemplateDto(
             Long id,
@@ -50,5 +51,21 @@ public interface SellerFulfillmentApi {
             List<FreightRuleDto> rules,
             String status,
             Integer version,
-            Long operatorId) {}
+            Long operatorId,
+            String deliveryBy) {
+
+        /** 追加 deliveryBy 前的构造器（保持源码兼容），配送方按 PLATFORM。 */
+        public FreightTemplateDto(
+                Long id,
+                long sellerId,
+                String name,
+                String chargeMode,
+                boolean isDefault,
+                List<FreightRuleDto> rules,
+                String status,
+                Integer version,
+                Long operatorId) {
+            this(id, sellerId, name, chargeMode, isDefault, rules, status, version, operatorId, "PLATFORM");
+        }
+    }
 }

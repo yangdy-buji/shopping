@@ -58,9 +58,17 @@ public interface StockMapper extends BaseMapper<StockRow> {
             @Param("warehouseId") long warehouseId,
             @Param("now") LocalDateTime now);
 
-    /** 同一 offer 其他仓是否仍有货（判断 offer 级“有货 ⇄ 无货”切换）。 */
-    @Select("SELECT COUNT(*) FROM stock WHERE offer_id = #{offerId} AND id <> #{exceptId} AND in_stock = 1")
+    /** 同一 offer 其他启用仓是否仍有货（判断 offer 级“有货 ⇄ 无货”切换；与 batchGetStock 同口径，只算 ACTIVE 仓）。 */
+    @Select("SELECT COUNT(*) FROM stock s JOIN warehouse w ON w.id = s.warehouse_id WHERE s.offer_id = #{offerId}"
+            + " AND s.id <> #{exceptId} AND s.in_stock = 1 AND w.status = 'ACTIVE'")
     long countOtherInStock(@Param("offerId") long offerId, @Param("exceptId") long exceptId);
+
+    @Select("SELECT COUNT(*) FROM warehouse WHERE id = #{warehouseId} AND status = 'ACTIVE'")
+    long warehouseActive(@Param("warehouseId") long warehouseId);
+
+    /** 某仓内可分配口径有货的行（仓库启停用时重算 offer 级有货）。 */
+    @Select("SELECT * FROM stock WHERE warehouse_id = #{warehouseId} AND in_stock = 1 ORDER BY offer_id")
+    List<StockRow> inStockRowsOf(@Param("warehouseId") long warehouseId);
 
     @Select({
         "<script>SELECT offer_id, SUM(locked) AS locked, SUM(available) AS available FROM stock WHERE offer_id IN",

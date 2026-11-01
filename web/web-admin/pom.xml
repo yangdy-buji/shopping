@@ -44,6 +44,10 @@
     </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
+      <artifactId>fulfillment</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
       <artifactId>settlement</artifactId>
     </dependency>
     <dependency>

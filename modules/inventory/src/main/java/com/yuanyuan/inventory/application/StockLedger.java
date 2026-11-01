@@ -153,7 +153,10 @@ class StockLedger {
     }
 
     private void publishTransitions(StockRow row, StockLevels before, StockLevels after, boolean wasIn, boolean nowIn) {
-        if (wasIn != nowIn && stocks.countOtherInStock(row.offerId, row.id) == 0) {
+        // 非启用仓的数量变化不影响 offer 级有货（仓库启停用时由 WarehouseAdminService 重算）
+        if (wasIn != nowIn
+                && stocks.warehouseActive(row.warehouseId) > 0
+                && stocks.countOtherInStock(row.offerId, row.id) == 0) {
             events.publishEvent(new StockChanged(
                     DomainEvent.newEventId(),
                     String.valueOf(row.offerId),
