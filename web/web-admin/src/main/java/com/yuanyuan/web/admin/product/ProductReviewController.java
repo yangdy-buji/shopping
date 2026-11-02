@@ -18,7 +18,7 @@ import com.yuanyuan.user.api.Permissions;
 import com.yuanyuan.web.admin.product.OfferAdminController.OfferItem;
 import com.yuanyuan.web.admin.product.ProductAdminSupport.BatchResponse;
 import com.yuanyuan.web.admin.product.ProductAdminSupport.OfferIdsRequest;
-import com.yuanyuan.web.admin.product.ProductLibraryController.SubmissionItem;
+import com.yuanyuan.web.admin.product.ProductLibraryDtos.SubmissionItem;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
