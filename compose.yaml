@@ -203,7 +203,9 @@ services:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: migrate
       OTEL_SDK_DISABLED: "true"
-    mem_limit: ${MIGRATE_MEM_LIMIT:-768m}
+      # 堆占比低于镜像默认的 75%：模块增多后类元数据与 OTel 代理的非堆内存变大，768m × 75% 堆时迁移后启动被 OOM 杀掉（exit 137）
+      JAVA_OPTS: -XX:MaxRAMPercentage=60 -Duser.timezone=UTC -Dfile.encoding=UTF-8
+    mem_limit: ${MIGRATE_MEM_LIMIT:-1024m}
     depends_on:
       mysql:
         condition: service_healthy
@@ -215,8 +217,10 @@ services:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: web
       OTEL_SERVICE_NAME: shop-web
+      # 给非堆（类元数据、线程栈、OTel 代理）留出空间，避免逼近容器上限被 OOM 杀掉
+      JAVA_OPTS: -XX:MaxRAMPercentage=65 -Duser.timezone=UTC -Dfile.encoding=UTF-8
     # 镜像以 -XX:MaxRAMPercentage=75 启动：不设容器上限时 JVM 按整台虚拟机内存定堆，dev 与 staging 四个 JVM 会挤爆
-    # 8GB 的 Colima（staging 部署时 dev 的 web 曾被系统杀掉重启）。设上限后堆 ≈ 上限 × 75%
+    # 8GB 的 Colima（staging 部署时 dev 的 web 曾被系统杀掉重启）。设上限后堆 ≈ 上限 × JAVA_OPTS 中的 MaxRAMPercentage
     mem_limit: ${WEB_MEM_LIMIT:-1152m}
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:8081/actuator/health/readiness || exit 1"]
@@ -231,6 +235,8 @@ services:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: worker
       OTEL_SERVICE_NAME: shop-worker
+      # 给非堆（类元数据、线程栈、OTel 代理）留出空间，避免逼近容器上限被 OOM 杀掉
+      JAVA_OPTS: -XX:MaxRAMPercentage=65 -Duser.timezone=UTC -Dfile.encoding=UTF-8
     mem_limit: ${WORKER_MEM_LIMIT:-1024m}
 
   buyer-web:
