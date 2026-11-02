@@ -36,7 +36,7 @@ final class OrderSnapshotFactory {
                                 os.productType() == null
                                         ? null
                                         : os.productType().name(),
-                                CheckoutCalculator.saleAttrs(os),
+                                CheckoutViews.saleAttrs(os),
                                 os.productVersion()));
     }
 

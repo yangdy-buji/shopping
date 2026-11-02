@@ -192,9 +192,9 @@ final class OrderRows {
         it.lineKey = key;
         it.cartItemId =
                 s.input().line(key).map(CheckoutSession.LineInput::cartItemId).orElse(null);
-        it.title = os == null ? "Item %d".formatted(pl.offerId()) : CheckoutCalculator.title(os);
+        it.title = os == null ? "Item %d".formatted(pl.offerId()) : CheckoutViews.title(os);
         it.image = os == null ? null : os.image();
-        it.saleAttrs = os == null ? null : TradeJson.write(CheckoutCalculator.saleAttrs(os));
+        it.saleAttrs = os == null ? null : TradeJson.write(CheckoutViews.saleAttrs(os));
         it.productSnapshot = OrderSnapshotFactory.productSnapshot(os, pl, brands);
         it.offerSnapshot = OrderSnapshotFactory.offerSnapshot(os, pl);
         it.afterSalePolicy = OrderSnapshotFactory.afterSalePolicy(os);
