@@ -43,8 +43,8 @@ import org.springframework.stereotype.Component;
  * <ol>
  *   <li>同步调履约 interceptDelivery 拦截全部剩余行（先锁货；已买面单由履约作废）；任一行拦截失败（并发出库）→ 不关单，告警转人工
  *   <li>库存 {@link StockApi#releaseUnshipped} 把已扣减未出库的数量释放回可售（幂等键 拒付号:子单号）
- *   <li>子单条件更新 WAIT_SHIP → CLOSED（close_reason = DISPUTE_LOST）；退款账本、refunded_amount、refund_status 不变——钱是发卡行扣回的，
- *       不是售后退款，“已退”口径记在 trade_order_dispute 的拒付扣回金额（钱货巡检组合 4 按“账本已退 + 拒付扣回 ≥ 实付”判定）
+ *   <li>子单条件更新 WAIT_SHIP → CLOSED（close_reason = DISPUTE_LOST，refund_status = CHARGEBACK 拒付扣回）；退款账本与 refunded_amount 不变——
+ *       钱是发卡行扣回的，不是售后退款，扣回金额记在 trade_order_dispute（钱货巡检组合 4 按“账本已退 + 拒付扣回 ≥ 实付”判定）
  *   <li>发 OrderClosed（reason = DISPUTE_LOST，wasPaid = true）：结算据此把该子单剩余合同负债冲到 DISPUTE_LOSS；通知按关单站内信
  * </ol>
  * 部分拒付、已出库 / 部分出库、售后进行中的子单保持现状：发货单仍是拒付暂停，由运营在“拒付暂停”队列人工处理。

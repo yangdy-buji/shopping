@@ -88,5 +88,5 @@
 
 ## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #130、#135）
 - `application/order/DisputeLossCloser`：DisputeClosed LOST / ACCEPTED → 整笔扣回（DisputeSplit 份额 + 已退 ≥ 实付）、WAIT_SHIP 未出库、无进行中售后、正向发货单无出库件的子单：同步 `FulfillmentApi.interceptDelivery`（幂等键 DL + 雪花号）→ `StockApi.releaseUnshipped`（拒付号:子单号）→ `OrderProgressMapper.closeDisputeLost` → OrderClosed(DISPUTE_LOST, wasPaid = true)；其余记订单日志 DISPUTE_LOST_MANUAL 转人工
-- `CloseReason.DISPUTE_LOST`、`OrderTrigger.DISPUTE_LOST`；退款账本与 refund_status 不变（拒付扣回记在 trade_order_dispute）；买家副标题说明经发卡行退回
+- `CloseReason.DISPUTE_LOST`、`OrderTrigger.DISPUTE_LOST`；refund_status = CHARGEBACK（`OrderRefundStatus` 追加），退款账本与 refunded_amount 不变（拒付扣回金额记在 trade_order_dispute）；买家副标题说明经发卡行退回
 - 测试 `application/order/DisputeLossCloserTest`；链路 app `DisputeChainIntegrationTest` 场景 A

@@ -163,9 +163,9 @@ public interface OrderProgressMapper {
                     + " WHERE order_no = #{no} AND status = 'WAIT_SHIP' AND outbound_at IS NULL AND refunded_amount >= pay_amount")
     int closeAllRefunded(@Param("no") String orderNo, @Param("now") LocalDateTime now);
 
-    /** 拒付败诉 / 接受后取消未出库子单（WAIT_SHIP 且未出库，变更 iteration-4 #130）；退款账本与 refund_status 不变（钱由发卡行退回，不是售后退款）。 */
+    /** 拒付败诉 / 接受后取消未出库子单（WAIT_SHIP 且未出库，变更 iteration-4 #130）：refund_status = CHARGEBACK（拒付扣回）；退款账本与 refunded_amount 不变（钱由发卡行退回，不是售后退款）。 */
     @Update("UPDATE trade_order SET status = 'CLOSED', stage = 'CLOSED', stage_entered_at = #{now}, closed_at = #{now},"
-            + " close_reason = 'DISPUTE_LOST', version = version + 1, updated_at = #{now}"
+            + " close_reason = 'DISPUTE_LOST', refund_status = 'CHARGEBACK', version = version + 1, updated_at = #{now}"
             + " WHERE order_no = #{no} AND status = 'WAIT_SHIP' AND outbound_at IS NULL")
     int closeDisputeLost(@Param("no") String orderNo, @Param("now") LocalDateTime now);
 

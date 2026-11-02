@@ -554,7 +554,7 @@ class DisputeChainIntegrationTest {
                     .singleRow();
             assertThat(o.get("status")).isEqualTo("CLOSED");
             assertThat(o.get("close_reason")).isEqualTo("DISPUTE_LOST");
-            assertThat(o.get("refund_status")).isEqualTo("NONE");
+            assertThat(o.get("refund_status")).isEqualTo("CHARGEBACK");
             assertThat((BigDecimal) o.get("refunded_amount")).isEqualByComparingTo("0");
         });
         assertThat(jdbc.sql("SELECT status FROM delivery_order WHERE delivery_no = ?")

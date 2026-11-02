@@ -17,7 +17,7 @@ import java.util.Set;
  *   <li>2：包裹已出库（挂交接批次或有揽收），而同一行的未发货仅退款售后已 REFUNDED（按件：已退件数 + 已出库件数 > 行件数）
  *   <li>3：发货单全部拦截 / 取消，而正向包裹已有揽收轨迹
  *   <li>4：已付款子单关闭但退款账本合计 + 拒付扣回（trade_order_dispute 败诉 / 接受的拆分金额，变更 iteration-4 #130）小于实付；
- *       已出库却关闭；refund_status / refunded_amount 与账本合计不一致
+ *       已出库却关闭；refund_status / refunded_amount 与账本合计不一致（拒付败诉取消的子单 refund_status 应为 CHARGEBACK）
  *   <li>5：自动完成却不满足条件（签收满 T2；或无签收且已过承诺送达上限 + T1，没有承诺时发货 + 10 天）
  *   <li>6：自动完成的子单仍有暂停原因
  *   <li>7：清分为 SETTLEABLE，而子单有进行中的售后单或支付交易 refund_hold = 1
@@ -264,6 +264,13 @@ public final class ConsistencyRules {
             return true;
         }
         String expected = ledger.signum() == 0 ? "NONE" : ledger.compareTo(pay) >= 0 ? "FULL" : "PARTIAL";
+        if ("CLOSED".equals(f.status())
+                && nz(f.disputeLost()).signum() > 0
+                && ledger.compareTo(pay) < 0
+                && ledger.add(nz(f.disputeLost())).compareTo(pay) >= 0) {
+            // 拒付败诉取消的子单：refund_status = CHARGEBACK（拒付扣回，变更 iteration-4 #135）
+            expected = "CHARGEBACK";
+        }
         return !expected.equals(f.refundStatus() == null ? "NONE" : f.refundStatus());
     }
 

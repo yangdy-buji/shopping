@@ -102,6 +102,7 @@ class ConsistencyRulesTest {
         // 拒付败诉取消的未出库子单（变更 iteration-4 #130）：账本已退 0、refund_status NONE，拒付扣回 = 实付 → 不命中组合 4
         ConsistencyRules.Facts base = with(healthy(), a -> {
             a[0] = "CLOSED";
+            a[5] = "CHARGEBACK";
             a[7] = null;
             a[8] = null;
             a[19] = List.of(new ConsistencyRules.DeliveryFact("INTERCEPTED", 1, null));
@@ -158,6 +159,31 @@ class ConsistencyRulesTest {
         assertThat(ConsistencyRules.check(partial, DUR, NOW)).contains(4);
         // 旧构造无拒付扣回
         assertThat(ConsistencyRules.check(base, DUR, NOW)).contains(4);
+        // 拒付扣回足额但 refund_status 没有记 CHARGEBACK
+        ConsistencyRules.Facts wrongStatus = new ConsistencyRules.Facts(
+                base.status(),
+                base.payStatus(),
+                base.deliveryBy(),
+                base.payAmount(),
+                base.refundedAmount(),
+                "NONE",
+                base.ledgerRefunded(),
+                base.outboundAt(),
+                base.shippedAt(),
+                base.deliveredAt(),
+                base.completedAt(),
+                base.completeType(),
+                base.promisedShipBy(),
+                base.promisedDeliveryLatest(),
+                base.addressVersion(),
+                base.cancelRequested(),
+                base.holdCount(),
+                base.componentOverRefunded(),
+                base.forwardPickedUp(),
+                base.deliveries(),
+                base.cross(),
+                d("50.00"));
+        assertThat(ConsistencyRules.check(wrongStatus, DUR, NOW)).contains(4);
     }
 
     @Test
