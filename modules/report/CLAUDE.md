@@ -1,24 +1,44 @@
 # report — 统计报表
 
-> 迭代 0 骨架，随功能开发补全。规格以设计文档为准：`docs/design/01-总纲/`。
+> 规格以设计文档为准：`docs/design/01-总纲/12-通知与统计.md`（§7 报表）、`09-资金与结算.md`（账本、对账）、专题 04 §7（金额一致性巡检）、专题 10 §7（钱货互锁巡检）、专题 08（定时任务）。
+> 迭代 4 切片 1 实现财务报表、金额与钱货巡检、每日对账汇总；细化与偏差见 `docs/design-changes/iteration-4.md` #20–#27。经营汇总表（report_daily_seller_category）与首页看板尚未实现。
 
 ## 职责
-统计报表。详见设计分页：12-通知与统计。
+统计报表：财务报表与 CSV 导出（按州销售税、按日收入与退款、账本科目余额）、金额一致性巡检（设计 AmountCheckJob）、钱货互锁禁止组合巡检（迁自交易模块）、每日对账差异汇总与连续零差异天数。
+
+## 跨模块只读例外（用户决定 #4；变更 #20）
+- 只有本模块可以读其他模块的表，且只能：在 `com.yuanyuan.report.infrastructure.readonly` 包内、用 SELECT、经独立只读数据源 `ReadOnlyDb`、只读 `db/readonly-exceptions.yml` 登记的表（新增表须注明用途并登记设计变更）
+- `ReadOnlyDb`：Hikari 连接池（readOnly、懒初始化、池 `REPORT_DB_POOL_SIZE` 默认 3、空闲回收到 0、`max_execution_time` 60 秒），配置 `shop.report.readonly-datasource.url / username / password`（环境变量 `REPORT_DB_URL / REPORT_DB_USERNAME / REPORT_DB_PASSWORD`）；为空时复用主数据源连接参数（dev / test），连接一律只读。不注册为 DataSource Bean
+- 守护：`scripts/check-table-owners.py` 规则 5（只读包外禁止、只读包内无写语句、白名单校验；自测 `scripts/test_check_table_owners.py`）、ArchUnit（只有本包能创建数据源、本包只被 report 使用）、Modulith（内部包）、集成测试 `ReportReadOnlyIntegrationTest`（只读连接写失败）
+- 自有表（consistency_diff、amount_check_diff、recon_daily_summary）经主数据源 MyBatis `infrastructure/ReportMapper` 读写
 
 ## 包结构
-- `com.yuanyuan.report.api`：对外接口（interface）、DTO（record，命令以 Command 结尾，查询结果以 View 结尾）——其他模块唯一可依赖的包（`@NamedInterface("api")`）
-- 领域事件：不放在本模块，放在事件契约库 shop-events 的 `com.yuanyuan.events.report` 包（实现 `DomainEvent` 的 record；只有本模块能构造，设计变更 A）
-- `com.yuanyuan.report.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
+- `api`：`FinanceReportApi`（salesTaxByState / dailyRevenue / ledgerBalances / exportCsv）、`ReconciliationApi`（daily）、`ReportError`（REPORT_INVALID_PERIOD、REPORT_LEDGER_UNBALANCED）
+- `domain`：纯函数 `ConsistencyRules`（组合 1–12）、`AmountRules`（金额核对项）、`FinanceReports`（报表口径与交叉核对）、`FinanceRows`、`LedgerAccounts`（科目名）、`BusinessDay`、`Csv`
+- `application`：`FinanceReportService`、`ConsistencyCheckService`、`AmountCheckService`、`ReconciliationService`、`ReportJobs`（worker）
+- `infrastructure`：`ReportMapper`（自有表）；`infrastructure/readonly`：`ReadOnlyDb`、`CrossModuleQueries`（全部跨模块 SQL）
 
 ## 对外 api
-（暂无）
+- `FinanceReportApi`：期间为业务日（America/Los_Angeles）[from, to]，最长 366 天；口径见 `FinanceReports` 类注释；CSV 文件名 `{type}_{from}_{to}.csv`、SHA-256；账本借贷不平时导出抛 REPORT_LEDGER_UNBALANCED
+- `ReconciliationApi.daily(day)`：四项差异（巡检、金额、税务补算、事件未完成）、是否快照、连续零差异天数与起始日、差异明细（各最多 500 条）、最近 14 天汇总
+- 调用方：web-admin `/api/admin/v1/reports`（settlement:read）
+
+## 定时任务（worker，登记在专题 08）
+- `report.consistency-check` 洛杉矶 03:00：前一业务日子单 / 售后单 / 发货单 / 退款单有变化的已付款子单 → consistency_diff；指标 report.consistency.violations / report.consistency.open
+- `report.amount-check` 洛杉矶 03:20：前一业务日付款父单与成功退款逐笔核对 + 日终待匹配科目 → amount_check_diff；指标 report.amount-check.diffs / report.amount-check.open
+- `report.recon-summary` 洛杉矶 04:00：写 recon_daily_summary；指标 report.recon.total-diffs / report.recon.zero-diff-streak
+
+## 测试
+- 单测：`domain/ConsistencyRulesTest`（迁自交易，含 2、7、8、9、10）、`domain/AmountRulesTest`、`domain/FinanceReportsTest`（三张报表、交叉核对、借贷不平、CSV 转义）、`application/ReportApplicationTest`（巡检写差异与指标、连续零差异、快照、期间校验与 CSV、任务取前一业务日）、`infrastructure/readonly/ReadOnlyDbTest`
+- 集成（app）：`report/infrastructure/readonly/ReportReadOnlyIntegrationTest`（只读连接写失败；按各模块表结构落库的一致 / 不一致订单：组合 2、10、金额差异、报表与对账汇总）；`FulfillmentReturnChainIntegrationTest`（真实链路上巡检、金额巡检零差异，财务报表交叉核对一致、CSV 审计、对账汇总经管理后台接口）；`TradeFlowIntegrationTest#consistencyCheckRecordsForbiddenCombinations`
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、channel-messaging。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、channel-messaging。跨模块数据只经上面的只读例外取得，不调用 trade / payment / settlement 的 api。
 
 ## 归属的表
-登记在 `db/table-owners.yml`（module: report）。
+登记在 `db/table-owners.yml`（module: report）：consistency_diff、amount_check_diff、recon_daily_summary（V202612211001）。
 
 ## 禁止事项
-- 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
-- 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
+- 只读包之外不访问其他模块的表；只读包内不写任何表、不加锁（不得出现 INSERT / UPDATE / DELETE / FOR UPDATE 等）
+- 不访问其他模块的内部包；不得直接访问外部系统；不得调用接口模块（web-*）
+- 快照与日志不放个人信息（收货信息只取州）

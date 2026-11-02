@@ -86,6 +86,9 @@ jobs:
         run: ./mvnw -B -q spotless:check
       - name: 表归属校验
         run: python3 scripts/check-table-owners.py
+      # 校验脚本自测（含报表模块跨模块只读例外的正反例，用户决定 #4）
+      - name: 表归属校验脚本自测
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
       # 单元测试、Modulith 与 ArchUnit 边界校验、Testcontainers 集成测试（Flyway 从空库执行）、OpenAPI 与提交版本一致
       - name: 构建与测试
         run: ./mvnw -B verify

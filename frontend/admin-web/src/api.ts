@@ -26,6 +26,12 @@ export type ApiKeyItem = S["ApiKeyItem"];
 export type LedgerJournal = S["JournalJson"];
 export type LedgerBalance = S["BalanceJson"];
 export type CreatedApiKey = S["CreatedKeyResponse"];
+export type ReportSalesTax = S["ReportSalesTax"];
+export type ReportDailyRevenue = S["ReportDailyRevenue"];
+export type ReportLedgerBalance = S["ReportLedgerBalance"];
+export type ReportReconciliation = S["ReportReconciliation"];
+export type ReportCrossCheck = S["ReportCrossCheck"];
+export type ReportDaySummary = S["ReportDaySummary"];
 
 export type OrderRow = S["OrderRow"];
 export type OrderPage = S["OrderPage"];
@@ -166,6 +172,19 @@ export const adminApi = {
     request<LedgerJournal[]>(`/api/admin/v1/settlement/ledger/journals?${qs({ bizNo, bizType })}`),
   ledgerBalances: (accountPrefix?: string, asOf?: string) =>
     request<LedgerBalance[]>(`/api/admin/v1/settlement/ledger/balances?${qs({ accountPrefix, asOf })}`),
+
+  // 资金与结算 · 财务报表与每日对账（settlement:read，只读；迭代 4 切片 1）
+  salesTaxReport: (from: string, to: string, granularity: "MONTH" | "DAY") =>
+    request<ReportSalesTax>(`/api/admin/v1/reports/finance/sales-tax?${qs({ from, to, granularity })}`),
+  dailyRevenueReport: (from: string, to: string) =>
+    request<ReportDailyRevenue>(`/api/admin/v1/reports/finance/daily-revenue?${qs({ from, to })}`),
+  ledgerBalanceReport: (from: string, to: string) =>
+    request<ReportLedgerBalance>(`/api/admin/v1/reports/finance/ledger-balances?${qs({ from, to })}`),
+  /** CSV 下载地址（浏览器带会话 Cookie 直接 GET；后端记审计）。 */
+  financeCsvUrl: (type: "sales-tax" | "daily-revenue" | "ledger-balances", from: string, to: string, granularity?: string) =>
+    `/api/admin/v1/reports/finance/${type}.csv?${qs({ from, to, granularity })}`,
+  reconciliation: (businessDay?: string) =>
+    request<ReportReconciliation>(`/api/admin/v1/reports/reconciliation?${qs({ businessDay })}`),
 };
 
 // ---------- 商品：类目与属性、产品库、商品管理、商品审核 ----------

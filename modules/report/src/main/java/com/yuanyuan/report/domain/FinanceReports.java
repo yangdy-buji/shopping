@@ -1,0 +1,347 @@
+package com.yuanyuan.report.domain;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.report.api.FinanceReportApi.CrossCheck;
+import com.yuanyuan.report.api.FinanceReportApi.DailyRevenueReport;
+import com.yuanyuan.report.api.FinanceReportApi.DailyRevenueRow;
+import com.yuanyuan.report.api.FinanceReportApi.Granularity;
+import com.yuanyuan.report.api.FinanceReportApi.LedgerBalanceReport;
+import com.yuanyuan.report.api.FinanceReportApi.LedgerBalanceRow;
+import com.yuanyuan.report.api.FinanceReportApi.SalesTaxReport;
+import com.yuanyuan.report.api.FinanceReportApi.SalesTaxRow;
+import com.yuanyuan.report.domain.FinanceRows.AccountTotal;
+import com.yuanyuan.report.domain.FinanceRows.OrderTotals;
+import com.yuanyuan.report.domain.FinanceRows.PostingLine;
+import com.yuanyuan.report.domain.FinanceRows.RecalcLine;
+import com.yuanyuan.report.domain.FinanceRows.RefundPaid;
+import com.yuanyuan.report.domain.FinanceRows.TaxLine;
+import com.yuanyuan.report.domain.FinanceRows.TaxRefundLine;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * 财务报表的汇总口径（通知与统计 §7.1；资金与结算 §5 一期自营科目）。纯函数：输入只读查询的原始行，输出报表行与交叉核对。
+ *
+ * <ul>
+ *   <li>按州销售税：订单侧按付款业务日与收货州汇总；有税（行税或运费税大于 0）的净额计应税销售额，否则计免税；退款冲回按退款入账业务日；
+ *       核对：代收税额 + 州规定费用 = 账本 PAY 凭证贷 SALES_TAX_PAYABLE；冲回 = REFUND / ADJUSTMENT 凭证借 SALES_TAX_PAYABLE
+ *   <li>按日收入与退款：账本为准（合同负债入账、转收入、退款冲减、冲回税、现金侧退款），订单侧列付款业务日的商品、优惠、运费、税与实付；
+ *       核对：订单实付 = PAY 凭证借 BUYER_RECEIPT_SUSPENSE；订单净额（实付 − 税 − 州规定费用 − 赔付券抵扣）= PAY 凭证贷 DEFERRED_REVENUE；
+ *       线上成功退款 = 现金侧 REFUND 凭证借 REFUND_SUSPENSE
+ *   <li>账本科目余额：期初 = from 之前的累计（借 − 贷），本期借贷，期末 = 期初 + 借 − 贷；借贷合计相等才平衡
+ * </ul>
+ */
+public final class FinanceReports {
+
+    public static final String SALES_TAX_PAYABLE = "SALES_TAX_PAYABLE";
+    public static final String DEFERRED_REVENUE = "DEFERRED_REVENUE";
+    public static final String SELF_REVENUE = "SELF_REVENUE";
+    public static final String BUYER_RECEIPT_SUSPENSE = "BUYER_RECEIPT_SUSPENSE";
+    public static final String REFUND_SUSPENSE = "REFUND_SUSPENSE";
+
+    private static final Set<String> REFUND_BIZ = Set.of("REFUND", "ADJUSTMENT");
+
+    private FinanceReports() {}
+
+    // ---------------------------------------------------------------- 按州销售税
+
+    public static SalesTaxReport salesTax(
+            LocalDate from,
+            LocalDate to,
+            Granularity granularity,
+            List<TaxLine> lines,
+            List<TaxRefundLine> refunds,
+            List<RecalcLine> recalcs,
+            List<PostingLine> postings) {
+        Map<String, Acc> acc = new TreeMap<>();
+        Map<String, Set<String>> orders = new TreeMap<>();
+        Map<String, Set<String>> estimated = new TreeMap<>();
+        BigDecimal orderTax = BigDecimal.ZERO;
+        for (TaxLine l : lines) {
+            String key = key(granularity, l.paidAt(), l.state());
+            Acc a = acc.computeIfAbsent(key, k -> new Acc());
+            orders.computeIfAbsent(key, k -> new HashSet<>()).add(l.orderNo());
+            if (l.estimated()) {
+                estimated.computeIfAbsent(key, k -> new HashSet<>()).add(l.orderNo());
+            }
+            if (nz(l.tax()).signum() > 0) {
+                a.taxable = a.taxable.add(nz(l.net()));
+            } else {
+                a.exempt = a.exempt.add(nz(l.net()));
+            }
+            a.tax = a.tax.add(nz(l.tax()));
+            a.fee = a.fee.add(nz(l.fee()));
+            orderTax = orderTax.add(nz(l.tax())).add(nz(l.fee()));
+        }
+        BigDecimal refundTax = BigDecimal.ZERO;
+        for (TaxRefundLine r : refunds) {
+            Acc a = acc.computeIfAbsent(key(granularity, r.refundedAt(), r.state()), k -> new Acc());
+            a.taxRefunded = a.taxRefunded.add(nz(r.tax()));
+            a.feeRefunded = a.feeRefunded.add(nz(r.fee()));
+            refundTax = refundTax.add(nz(r.tax())).add(nz(r.fee()));
+        }
+        for (RecalcLine r : recalcs) {
+            Acc a = acc.computeIfAbsent(key(granularity, r.paidAt(), r.state()), k -> new Acc());
+            if ("PENDING".equals(r.status())) {
+                a.pending++;
+            } else {
+                a.recalcDiff = a.recalcDiff.add(nz(r.diff()));
+            }
+        }
+        List<SalesTaxRow> rows = new ArrayList<>();
+        acc.forEach((key, a) -> {
+            String[] parts = key.split("\\|", -1);
+            rows.add(new SalesTaxRow(
+                    parts[0],
+                    parts[1],
+                    orders.getOrDefault(key, Set.of()).size(),
+                    usd(a.taxable),
+                    usd(a.exempt),
+                    usd(a.tax),
+                    usd(a.fee),
+                    usd(a.taxRefunded),
+                    usd(a.feeRefunded),
+                    usd(a.tax.add(a.fee).subtract(a.taxRefunded).subtract(a.feeRefunded)),
+                    estimated.getOrDefault(key, Set.of()).size(),
+                    a.pending,
+                    usd(a.recalcDiff)));
+        });
+        BigDecimal ledgerTax = sum(postings, "PAY", SALES_TAX_PAYABLE, "C");
+        BigDecimal ledgerRefund = sumAny(postings, REFUND_BIZ, SALES_TAX_PAYABLE, "D");
+        return new SalesTaxReport(
+                from,
+                to,
+                granularity,
+                rows,
+                List.of(
+                        check("代收税额 + 州规定费用 ↔ 账本 PAY 贷 SALES_TAX_PAYABLE", orderTax, ledgerTax),
+                        check("退款冲回税额 ↔ 账本 REFUND / ADJUSTMENT 借 SALES_TAX_PAYABLE", refundTax, ledgerRefund)));
+    }
+
+    private static String key(Granularity g, Instant at, String state) {
+        LocalDate day = BusinessDay.of(at);
+        String period = g == Granularity.DAY ? day.toString() : day.toString().substring(0, 7);
+        return period + "|" + (state == null ? "" : state);
+    }
+
+    private static final class Acc {
+        BigDecimal taxable = BigDecimal.ZERO;
+        BigDecimal exempt = BigDecimal.ZERO;
+        BigDecimal tax = BigDecimal.ZERO;
+        BigDecimal fee = BigDecimal.ZERO;
+        BigDecimal taxRefunded = BigDecimal.ZERO;
+        BigDecimal feeRefunded = BigDecimal.ZERO;
+        BigDecimal recalcDiff = BigDecimal.ZERO;
+        int pending;
+    }
+
+    // ---------------------------------------------------------------- 按日收入与退款
+
+    /**
+     * @param deferredOpening from 之前的合同负债余额（贷方为正）
+     */
+    public static DailyRevenueReport dailyRevenue(
+            LocalDate from,
+            LocalDate to,
+            List<OrderTotals> orders,
+            List<PostingLine> postings,
+            List<RefundPaid> refunds,
+            BigDecimal deferredOpening) {
+        Map<LocalDate, Day> days = new TreeMap<>();
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+            days.put(d, new Day());
+        }
+        BigDecimal orderPay = BigDecimal.ZERO;
+        BigDecimal orderNet = BigDecimal.ZERO;
+        for (OrderTotals o : orders) {
+            Day d = days.get(BusinessDay.of(o.paidAt()));
+            if (d == null) {
+                continue;
+            }
+            d.orders++;
+            d.item = d.item.add(nz(o.itemAmount()));
+            d.discount = d.discount.add(nz(o.discount())).add(nz(o.shippingDiscount()));
+            d.freight = d.freight.add(nz(o.freight()));
+            d.tax = d.tax.add(nz(o.tax())).add(nz(o.fee()));
+            d.pay = d.pay.add(nz(o.payAmount()));
+            orderPay = orderPay.add(nz(o.payAmount()));
+            orderNet = orderNet.add(nz(o.payAmount())
+                    .subtract(nz(o.tax()))
+                    .subtract(nz(o.fee()))
+                    .subtract(nz(o.compensationCoupon())));
+        }
+        BigDecimal ledgerReceipt = BigDecimal.ZERO;
+        BigDecimal ledgerDeferred = BigDecimal.ZERO;
+        BigDecimal ledgerRefundCash = BigDecimal.ZERO;
+        for (PostingLine p : postings) {
+            Day d = days.get(BusinessDay.of(p.occurredAt()));
+            if (d == null) {
+                continue;
+            }
+            BigDecimal a = nz(p.amount());
+            boolean debit = "D".equals(p.direction());
+            String acct = p.accountCode();
+            if (DEFERRED_REVENUE.equals(acct)) {
+                d.deferredMove = d.deferredMove.add(debit ? a.negate() : a);
+            }
+            switch (p.bizType()) {
+                case "PAY" -> {
+                    if (DEFERRED_REVENUE.equals(acct) && !debit) {
+                        d.deferredBooked = d.deferredBooked.add(a);
+                        ledgerDeferred = ledgerDeferred.add(a);
+                    }
+                    if (BUYER_RECEIPT_SUSPENSE.equals(acct) && debit) {
+                        ledgerReceipt = ledgerReceipt.add(a);
+                    }
+                }
+                case "REVENUE" -> {
+                    if (SELF_REVENUE.equals(acct)) {
+                        d.recognized = d.recognized.add(debit ? a.negate() : a);
+                    }
+                }
+                case "REFUND", "ADJUSTMENT" -> {
+                    if (debit && DEFERRED_REVENUE.equals(acct)) {
+                        d.refundDeferred = d.refundDeferred.add(a);
+                    } else if (debit && SELF_REVENUE.equals(acct)) {
+                        d.refundRevenue = d.refundRevenue.add(a);
+                    } else if (debit && SALES_TAX_PAYABLE.equals(acct)) {
+                        d.refundTax = d.refundTax.add(a);
+                    } else if (debit && REFUND_SUSPENSE.equals(acct)) {
+                        d.refundPaid = d.refundPaid.add(a);
+                        ledgerRefundCash = ledgerRefundCash.add(a);
+                    }
+                }
+                default -> {}
+            }
+        }
+        BigDecimal refundOnline = BigDecimal.ZERO;
+        for (RefundPaid r : refunds) {
+            if ("ONLINE".equals(r.method()) && days.containsKey(BusinessDay.of(r.finishedAt()))) {
+                refundOnline = refundOnline.add(nz(r.amount()));
+            }
+        }
+        List<DailyRevenueRow> rows = new ArrayList<>();
+        BigDecimal opening = nz(deferredOpening);
+        for (Map.Entry<LocalDate, Day> e : days.entrySet()) {
+            Day d = e.getValue();
+            BigDecimal closing = opening.add(d.deferredMove);
+            rows.add(new DailyRevenueRow(
+                    e.getKey(),
+                    d.orders,
+                    usd(d.item),
+                    usd(d.discount),
+                    usd(d.freight),
+                    usd(d.tax),
+                    usd(d.pay),
+                    usd(d.deferredBooked),
+                    usd(d.recognized),
+                    usd(d.refundDeferred),
+                    usd(d.refundRevenue),
+                    usd(d.refundTax),
+                    usd(d.refundPaid),
+                    usd(d.recognized.subtract(d.refundRevenue)),
+                    usd(opening),
+                    usd(closing)));
+            opening = closing;
+        }
+        return new DailyRevenueReport(
+                from,
+                to,
+                rows,
+                List.of(
+                        check("订单实付 ↔ 账本 PAY 借 BUYER_RECEIPT_SUSPENSE", orderPay, ledgerReceipt),
+                        check("订单净额（实付 − 税 − 州规定费用，赔付券不冲减）↔ 账本 PAY 贷 DEFERRED_REVENUE", orderNet, ledgerDeferred),
+                        check("线上成功退款 ↔ 账本 REFUND 借 REFUND_SUSPENSE（现金侧）", refundOnline, ledgerRefundCash)));
+    }
+
+    private static final class Day {
+        int orders;
+        BigDecimal item = BigDecimal.ZERO;
+        BigDecimal discount = BigDecimal.ZERO;
+        BigDecimal freight = BigDecimal.ZERO;
+        BigDecimal tax = BigDecimal.ZERO;
+        BigDecimal pay = BigDecimal.ZERO;
+        BigDecimal deferredBooked = BigDecimal.ZERO;
+        BigDecimal recognized = BigDecimal.ZERO;
+        BigDecimal refundDeferred = BigDecimal.ZERO;
+        BigDecimal refundRevenue = BigDecimal.ZERO;
+        BigDecimal refundTax = BigDecimal.ZERO;
+        BigDecimal refundPaid = BigDecimal.ZERO;
+        BigDecimal deferredMove = BigDecimal.ZERO;
+    }
+
+    // ---------------------------------------------------------------- 账本科目余额
+
+    public static LedgerBalanceReport ledgerBalances(
+            LocalDate from, LocalDate to, List<AccountTotal> opening, List<PostingLine> postings) {
+        Map<String, BigDecimal[]> acc = new TreeMap<>();
+        for (AccountTotal t : opening) {
+            BigDecimal[] a = acc.computeIfAbsent(t.accountCode(), k -> zeros());
+            a[0] = a[0].add(nz(t.debit()).subtract(nz(t.credit())));
+        }
+        BigDecimal totalDebit = BigDecimal.ZERO;
+        BigDecimal totalCredit = BigDecimal.ZERO;
+        for (PostingLine p : postings) {
+            BigDecimal[] a = acc.computeIfAbsent(p.accountCode(), k -> zeros());
+            if ("D".equals(p.direction())) {
+                a[1] = a[1].add(nz(p.amount()));
+                totalDebit = totalDebit.add(nz(p.amount()));
+            } else {
+                a[2] = a[2].add(nz(p.amount()));
+                totalCredit = totalCredit.add(nz(p.amount()));
+            }
+        }
+        List<LedgerBalanceRow> rows = new ArrayList<>();
+        BigDecimal closingTotal = BigDecimal.ZERO;
+        for (Map.Entry<String, BigDecimal[]> e : acc.entrySet()) {
+            BigDecimal[] a = e.getValue();
+            BigDecimal closing = a[0].add(a[1]).subtract(a[2]);
+            closingTotal = closingTotal.add(closing);
+            rows.add(new LedgerBalanceRow(
+                    e.getKey(), LedgerAccounts.name(e.getKey()), usd(a[0]), usd(a[1]), usd(a[2]), usd(closing)));
+        }
+        boolean balanced = totalDebit.compareTo(totalCredit) == 0 && closingTotal.signum() == 0;
+        return new LedgerBalanceReport(from, to, rows, usd(totalDebit), usd(totalCredit), usd(closingTotal), balanced);
+    }
+
+    // ---------------------------------------------------------------- 工具
+
+    private static BigDecimal sum(List<PostingLine> postings, String bizType, String account, String direction) {
+        return sumAny(postings, Set.of(bizType), account, direction);
+    }
+
+    private static BigDecimal sumAny(
+            List<PostingLine> postings, Set<String> bizTypes, String account, String direction) {
+        BigDecimal s = BigDecimal.ZERO;
+        for (PostingLine p : postings) {
+            if (bizTypes.contains(p.bizType()) && account.equals(p.accountCode()) && direction.equals(p.direction())) {
+                s = s.add(nz(p.amount()));
+            }
+        }
+        return s;
+    }
+
+    private static CrossCheck check(String item, BigDecimal orderSide, BigDecimal ledgerSide) {
+        BigDecimal diff = ledgerSide.subtract(orderSide);
+        return new CrossCheck(item, usd(orderSide), usd(ledgerSide), usd(diff), diff.signum() == 0);
+    }
+
+    private static BigDecimal[] zeros() {
+        return new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO};
+    }
+
+    static Money usd(BigDecimal v) {
+        return Money.usd(nz(v));
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+}
