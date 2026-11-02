@@ -16,6 +16,7 @@ import com.yuanyuan.settlement.infrastructure.LedgerMapper.BalanceRow;
 import com.yuanyuan.settlement.infrastructure.LedgerMapper.JournalRow;
 import com.yuanyuan.settlement.infrastructure.LedgerMapper.PostingRow;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -80,15 +81,15 @@ class LedgerService implements LedgerQueryApi {
                 r.recognizedAt == null ? null : r.recognizedAt.toInstant(ZoneOffset.UTC));
     }
 
-    private static java.math.BigDecimal nzd(java.math.BigDecimal v) {
-        return v == null ? java.math.BigDecimal.ZERO : v;
+    private static BigDecimal nzd(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 
     @ApplicationModuleListener
     void on(PayFlowRecorded e) {
         Journal j = PostingRules.forPayFlow(e);
         if (j == null) {
-            log.info("pay flow {} type {} not posted in iteration 2", e.flowNo(), e.type());
+            log.info("pay flow {} type {} needs no journal", e.flowNo(), e.type());
             return;
         }
         post(j);
@@ -124,7 +125,7 @@ class LedgerService implements LedgerQueryApi {
     /** @return 新凭证号；重复事件返回 null */
     String postNo(Journal j) {
         String journalNo = "JN" + ids.nextId();
-        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        LocalDateTime now = now();
         LocalDateTime at = j.occurredAt() == null ? now : LocalDateTime.ofInstant(j.occurredAt(), ZoneOffset.UTC);
         if (ledger.insertJournalIgnore(ids.nextId(), journalNo, j.bizType(), j.bizNo(), j.sourceEventId(), at, now)
                 == 0) {
@@ -202,8 +203,7 @@ class LedgerService implements LedgerQueryApi {
         return new AccountBalanceView(r.accountCode, d, c, d.minus(c));
     }
 
-    private static Money money(java.math.BigDecimal a, String currency) {
-        return Money.of(
-                a == null ? java.math.BigDecimal.ZERO : a, Currency.getInstance(currency == null ? "USD" : currency));
+    private static Money money(BigDecimal a, String currency) {
+        return Money.of(a == null ? BigDecimal.ZERO : a, Currency.getInstance(currency == null ? "USD" : currency));
     }
 }

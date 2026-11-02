@@ -2,6 +2,7 @@ package com.yuanyuan.settlement.infrastructure;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -28,7 +29,7 @@ public interface RecognitionMapper {
 
     /** 父单下各子单的付款口径（拒付败诉按子单拆分，迭代 4）。 */
     @Select("SELECT * FROM ledger_revenue_recognition WHERE parent_order_no = #{parentOrderNo} ORDER BY order_no")
-    java.util.List<RecognitionRow> listByParent(@Param("parentOrderNo") String parentOrderNo);
+    List<RecognitionRow> listByParent(@Param("parentOrderNo") String parentOrderNo);
 
     @Select("SELECT * FROM ledger_revenue_recognition WHERE order_no = #{orderNo} FOR UPDATE")
     RecognitionRow lock(@Param("orderNo") String orderNo);

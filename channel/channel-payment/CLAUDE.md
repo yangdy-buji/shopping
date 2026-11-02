@@ -40,3 +40,6 @@
 - `StripeJson`：拒付事件解析状态原文、原因、`evidence_details.due_by`、展开的 `balance_transactions`（金额与费用带符号）；早期欺诈预警解析预警号与 fraud_type；`disputeResult`
 - `StripePaymentProvider`：`queryDispute`（GET /v1/disputes/{id}）、`submitDisputeEvidence`（POST /v1/disputes/{id}，只传文本证据字段白名单，submit 标志，Idempotency-Key = 提交记录号）、`acceptDispute`（POST /v1/disputes/{id}/close）；stripe-mock 下的调用形态由 app `DisputeChainIntegrationTest#channelDisputeCallsMatchStripeMock` 验证
 - `ChannelPaymentEvent` / `ChannelEventView` 追加拒付字段（旧构造器保留）
+
+## review-money（2026-11-02）
+- `StripePaymentProvider.translate` 改为 switch 模式匹配并在 Javadoc 写明映射与重试语义（InvalidRequest → STATE / TOKEN_INVALID，其余 → UNAVAILABLE），行为不变
