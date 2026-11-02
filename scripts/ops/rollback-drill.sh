@@ -63,7 +63,10 @@ fi
 set -a
 # shellcheck source=/dev/null
 . "$ENV_FILE"
-[ -n "$SECRETS_FILE" ] && [ -f "$SECRETS_FILE" ] && . "$SECRETS_FILE"
+if [ -n "$SECRETS_FILE" ] && [ -f "$SECRETS_FILE" ]; then
+  # shellcheck source=/dev/null
+  . "$SECRETS_FILE"
+fi
 set +a
 # 域名方式开启时网关重建须带上推导出的主机名（docs/runbook/domains.md）；演练冒烟仍走旧端口方式（staging 保留）
 derive_domains
@@ -105,8 +108,8 @@ images_for() {
 }
 
 wait_ready() {
-  local i
-  for i in $(seq 1 60); do
+  local _
+  for _ in $(seq 1 60); do
     if [ "$(docker inspect -f '{{.State.Health.Status}}' "${PROJECT}-web-1" 2>/dev/null)" = healthy ] \
       && [ "$(docker inspect -f '{{.State.Running}}' "${PROJECT}-worker-1" 2>/dev/null)" = true ]; then
       return 0
@@ -120,8 +123,8 @@ wait_ready() {
 
 worker_started() {
   # worker 无 HTTP 健康检查端口映射：以启动完成日志判断（Spring Boot “Started ShopApplication”），且容器未重启
-  local i
-  for i in $(seq 1 60); do
+  local _
+  for _ in $(seq 1 60); do
     if docker logs "${PROJECT}-worker-1" 2>&1 | grep -q 'Started ShopApplication'; then
       [ "$(docker inspect -f '{{.RestartCount}}' "${PROJECT}-worker-1")" = 0 ] && return 0
     fi
