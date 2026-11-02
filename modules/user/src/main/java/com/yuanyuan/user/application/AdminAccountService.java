@@ -1,6 +1,7 @@
 package com.yuanyuan.user.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
@@ -93,6 +94,17 @@ class AdminAccountService implements AdminAccountApi {
         return true;
     }
 
+    /** 只更新状态列：整行 updateById 会把并发登录、改密写入的列回写成旧值。 */
+    private void updateStatus(long accountId, String status) {
+        accounts.update(
+                null,
+                new UpdateWrapper<AdminAccountRow>()
+                        .eq("id", accountId)
+                        .set("status", status)
+                        .set("updated_at", now())
+                        .setSql("version = version + 1"));
+    }
+
     private AdminAccountRow newAccount(String email, String name, String password, boolean mustChange) {
         LocalDateTime now = now();
         AdminAccountRow a = new AdminAccountRow();
@@ -110,10 +122,8 @@ class AdminAccountService implements AdminAccountApi {
     @Override
     @Transactional
     public void disable(long accountId, long operatorId) {
-        AdminAccountRow a = get(accountId);
-        a.status = "DISABLED";
-        a.updatedAt = now();
-        accounts.updateById(a);
+        get(accountId);
+        updateStatus(accountId, "DISABLED");
         sessions.revokeAll("ADMIN", accountId);
         audit(operatorId, "system:account:disable", accountId, Map.of());
     }
@@ -121,10 +131,8 @@ class AdminAccountService implements AdminAccountApi {
     @Override
     @Transactional
     public void enable(long accountId, long operatorId) {
-        AdminAccountRow a = get(accountId);
-        a.status = "ACTIVE";
-        a.updatedAt = now();
-        accounts.updateById(a);
+        get(accountId);
+        updateStatus(accountId, "ACTIVE");
         audit(operatorId, "system:account:enable", accountId, Map.of());
     }
 
@@ -141,18 +149,18 @@ class AdminAccountService implements AdminAccountApi {
     @Override
     @Transactional
     public CreatedAccount resetCredentials(long accountId, long operatorId) {
-        AdminAccountRow a = get(accountId);
+        get(accountId);
         String initial = Hashes.randomToken(12);
-        a.passwordHash = passwords.hash(initial);
-        a.mustChangePassword = true;
-        a.updatedAt = now();
-        accounts.updateById(a);
-        // updateById 忽略 null 字段，清除 TOTP 绑定须显式 set null
+        // 一条语句同时换初始密码、要求改密并清除 TOTP 绑定（null 须显式 set）
         accounts.update(
                 null,
-                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<AdminAccountRow>()
+                new UpdateWrapper<AdminAccountRow>()
                         .eq("id", accountId)
-                        .set("mfa_secret_enc", null));
+                        .set("password_hash", passwords.hash(initial))
+                        .set("must_change_password", true)
+                        .set("mfa_secret_enc", null)
+                        .set("updated_at", now())
+                        .setSql("version = version + 1"));
         sessions.revokeAll("ADMIN", accountId);
         audit(operatorId, "system:account:reset", accountId, Map.of());
         return new CreatedAccount(accountId, initial);
