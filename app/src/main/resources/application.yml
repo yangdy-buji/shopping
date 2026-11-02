@@ -13,8 +13,10 @@ spring:
     banner-mode: off
   datasource:
     # useLocalSessionState：驱动在本地记录 autocommit / 只读状态，省掉每次取连接时的 SET autocommit 与
-    # SELECT @@session.transaction_read_only 往返（迭代 4 压测：这两类语句约占全部语句的三成，设计变更 iteration-4 #72）
-    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:shop}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8&useSSL=${DB_SSL:false}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:true}&useLocalSessionState=true
+    # SELECT @@session.transaction_read_only 往返；readOnlyPropagatesToServer=false：只读事务不再向服务端发
+    # SET SESSION TRANSACTION READ ONLY / READ WRITE（只读语义由 @Transactional(readOnly) 在应用侧约束）。
+    # 迭代 4 压测：这些会话状态语句约占全部语句的三分之一（设计变更 iteration-4 #72）
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:shop}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8&useSSL=${DB_SSL:false}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:true}&useLocalSessionState=true&readOnlyPropagatesToServer=false
     username: ${DB_USERNAME:shop}
     password: ${DB_PASSWORD:}
     hikari:

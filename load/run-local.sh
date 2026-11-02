@@ -51,6 +51,7 @@ cleanup() {
   [ "${KEEP:-0}" = 1 ] || down
   rmdir "$LOCK" 2>/dev/null || true
   [ -n "${CLEAR_PID:-}" ] && kill "$CLEAR_PID" 2>/dev/null || true
+  [ -n "${MEM_PID:-}" ] && kill "$MEM_PID" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -119,6 +120,20 @@ for _ in $(seq 1 60); do
   sleep 5
 done
 
+# 每 10 秒采样 web 的内存构成（堆 / 非堆 / 直接缓冲）、线程、连接池排队与容器内存，排查容器 OOM
+( while true; do
+    m=$(docker exec ${P}-web curl -s -m 5 localhost:8081/actuator/prometheus 2>/dev/null \
+      | awk '/^jvm_memory_used_bytes\{.*area="heap"/{h+=$NF} /^jvm_memory_used_bytes\{.*area="nonheap"/{n+=$NF}
+             /^jvm_buffer_memory_used_bytes\{.*id="direct"/{d+=$NF} /^jvm_threads_live_threads/{t=$NF}
+             /^hikaricp_connections_pending/{p=$NF} /^hikaricp_connections_active/{a=$NF}
+             END{printf "%d\t%d\t%d\t%d\t%d\t%d", h/1048576, n/1048576, d/1048576, t, a, p}')
+    c=$(docker stats --no-stream --format '{{.MemUsage}}' ${P}-web 2>/dev/null | cut -d/ -f1)
+    printf '%s\t%s\t%s\n' "$(date -u +%H:%M:%S)" "${m:-down}" "${c:-}" >> "$OUT/web-mem.tsv"
+    sleep 10
+  done ) &
+MEM_PID=$!
+printf 'time\theap_mb\tnonheap_mb\tdirect_mb\tthreads\tdb_active\tdb_pending\tcontainer\n' > "$OUT/web-mem.tsv"
+
 # stripe-mock 下同步确认固定失败，付款失败计数（Redis pay:*）会触发人机验证 / 暂停：临时库里每 5 秒清掉（只为压测下单链路）
 ( while true; do docker exec ${P}-redis sh -c "redis-cli --scan --pattern 'pay:*' | xargs -r redis-cli del" >/dev/null 2>&1; sleep 5; done ) &
 CLEAR_PID=$!
@@ -145,7 +160,7 @@ echo "==> 混合场景阶梯加压（到 ${RAMP_RATE} 次动作/秒）"
 ( sleep 200; stats ramp; docker exec ${P}-web curl -s localhost:8081/actuator/prometheus \
     | grep -E '^(hikaricp_connections_(active|idle|pending|max)|hikaricp_connections_acquire_seconds_(sum|count)|jvm_threads_live|process_cpu_usage|http_server_requests_seconds_(count|sum))' \
     > "$OUT/actuator-ramp.txt" 2>/dev/null ) &
-k6 mixed.js ramp -e RATE="$RAMP_RATE" -e RAMP=1
+k6 mixed.js ramp -e RATE="$RAMP_RATE" -e RAMP=1 -e MAX_VUS="${MAX_VUS:-110}"
 # 慢查询（> 50 毫秒）与语句摘要（performance_schema，按总耗时；看次数可发现 N+1）
 docker exec -e MYSQL_PWD="$DB_PWD" ${P}-mysql mysql -uroot -B -e \
   "SELECT COUNT(*) AS n, ROUND(SUM(TIME_TO_SEC(query_time) + MICROSECOND(query_time) / 1e6), 2) AS total_s,
