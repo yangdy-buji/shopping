@@ -1,0 +1,65 @@
+# 生产部署（AWS 就绪前部署在一台 Docker 主机上；docs/runbook/prod-docker.md）。只手动触发，不随合并或定时运行。
+# 前提（外部条件，见 runbook）：
+#   - 生产主机上安装 GitHub 自托管 runner，标签 shop-prod（与 dev / staging 的 dev-local runner 分开，本工作流绝不在开发机上运行）；
+#   - 仓库 Settings → Environments → production 配置 Required reviewers（人工审批后才开始执行）；
+#   - 生产主机 ~/.config/yuanyuan/prod.secrets 已填好 live 密钥（缺项时预检拒绝部署并列出缺哪些）。
+# 流程：校验输入（完整 sha、确认词、sha 必须在 main 上）→ 预检（配置、密钥、迁移相对上次生产部署的前向兼容）→ 部署（构建、迁移、
+# 重启、只读冒烟）→ 失败时输出回滚命令。
+name: deploy-prod
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 要部署的完整 git sha（40 位，必须已合并到 main）
+        required: true
+      confirm:
+        description: 确认词：输入 shop-prod
+        required: true
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, shop-prod]
+    environment: production
+    timeout-minutes: 60
+    env:
+      DEPLOY_SHA: ${{ inputs.sha }}
+      DEPLOY_CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - name: 校验输入
+        run: |
+          set -euo pipefail
+          [ "$DEPLOY_CONFIRM" = "shop-prod" ] || { echo "::error::确认词不正确（应为 shop-prod）"; exit 1; }
+          [[ $DEPLOY_SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha 须为完整的 40 位小写十六进制"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.sha }}
+          # 迁移前向兼容检查要和上次生产部署的提交比较，需要完整历史
+          fetch-depth: 0
+      - name: sha 必须已合并到 main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$DEPLOY_SHA" origin/main || { echo "::error::${DEPLOY_SHA} 不在 main 上"; exit 1; }
+      - name: 预检（配置、密钥、迁移前向兼容）
+        run: scripts/deploy-prod.sh --check
+      - name: 部署并只读冒烟
+        run: scripts/deploy-prod.sh --sha "$DEPLOY_SHA"
+      - name: 失败时输出日志与回滚命令
+        if: failure()
+        run: |
+          set -a; . deploy/env/prod.env; set +a
+          docker compose --profile app logs --tail=200 migrate web worker buyer-web gateway || true
+          prev=$(grep -vx "$(git rev-parse --short "$DEPLOY_SHA")" ~/.config/yuanyuan/prod.releases 2>/dev/null | tail -n 1 || true)
+          if [ -n "$prev" ]; then
+            echo "::error::部署失败。回滚到上一个生产版本（只换镜像，不回滚数据库）：在生产主机执行 scripts/deploy-prod.sh --rollback ${prev}"
+          else
+            echo "::error::部署失败，且没有更早的生产部署记录；按 docs/runbook/release.md 第 5 节处理"
+          fi

@@ -3,7 +3,8 @@
 # 若用 $host + $server_port 会把重定向写成容器内端口（staging 跳到 dev）。
 proxy_set_header Host $http_host;
 proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-proxy_set_header X-Forwarded-Proto $scheme;
+# 上游 TLS 代理给出的协议优先（templates/gateway.conf.template 的 map）
+proxy_set_header X-Forwarded-Proto $shop_forwarded_proto;
 proxy_set_header X-Forwarded-Host $http_host;
 proxy_http_version 1.1;
 proxy_read_timeout 30s;

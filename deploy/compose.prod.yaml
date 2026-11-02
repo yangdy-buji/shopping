@@ -1,0 +1,116 @@
+# 生产（Docker 主机，AWS 就绪前；docs/runbook/prod-docker.md）：叠加在 compose.yaml 之上，只放与 dev / staging 结构不同的部分。
+# 由 deploy/env/prod.env 的 COMPOSE_FILE=compose.yaml:deploy/compose.prod.yaml 启用（部署脚本 source env 文件，所有 docker compose 命令
+# 自动带上本文件；手动操作同样先 source，或 docker compose -p shop-prod -f compose.yaml -f deploy/compose.prod.yaml …）。
+#
+# 与 dev / staging 的差异：
+#   - 模拟服务不启动：stripe-mock、easypost-mock、mailpit 只挂在从不启用的 profile dev-mocks 上，后端不再依赖它们；
+#     外部服务指向真实 Stripe / EasyPost / SES SMTP，密钥只来自仓库外的 ~/.config/yuanyuan/prod.secrets；
+#   - 网关只绑定 GATEWAY_BIND（默认 127.0.0.1），公网经主机上的 TLS 反向代理（或云负载均衡）进入；
+#   - MySQL 显式开启 binlog 并设置保留期（RPO，scripts/ops/mysql-backup.sh）、InnoDB 缓冲池与内存上限；
+#   - 每个服务设内存上限与日志轮转（json-file 50m × 5），避免单机磁盘与内存被占满；
+#   - 报表只读例外使用只授 SELECT 的独立账号 shop_report（部署脚本创建，密码在 secrets 文件）。
+# 迁 AWS 时本文件整体被 ECS 任务定义 / RDS / ElastiCache / OpenSearch Service 取代（docs/runbook/prod-docker.md“迁 AWS 的替换点”）。
+
+x-prod-logging: &prod-logging
+  driver: json-file
+  options:
+    max-size: 50m
+    max-file: "5"
+
+x-prod-backend-deps: &prod-backend-deps
+  migrate:
+    condition: service_completed_successfully
+  redis:
+    condition: service_healthy
+  minio:
+    condition: service_started
+
+x-prod-backend-env: &prod-backend-env
+  # 报表模块跨模块只读例外（迭代 4 #20）：同库只读账号，部署脚本幂等创建（CREATE USER IF NOT EXISTS + GRANT SELECT）
+  REPORT_DB_URL: jdbc:mysql://mysql:3306/shop?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true
+  REPORT_DB_USERNAME: shop_report
+  REPORT_DB_PASSWORD: ${REPORT_DB_PASSWORD:-}
+
+services:
+  mysql:
+    # binlog：MySQL 8.4 默认开启（ROW 格式为默认值，binlog_format 参数已弃用不再设置）；这里显式写出并把保留期设为全量备份保留天数 + 1 天（默认 15 天），供时间点恢复（RPO ≤ 5 分钟需配合
+    # scripts/ops/mysql-backup.sh binlog 每 5 分钟把已关闭的 binlog 复制到备份目录 / 异地）
+    command: !override
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      - --server-id=1
+      - --log-bin=binlog
+      - --sync-binlog=1
+      - --innodb-flush-log-at-trx-commit=1
+      - --binlog-expire-logs-seconds=${MYSQL_BINLOG_EXPIRE_SECONDS:-1296000}
+      - --max-binlog-size=${MYSQL_MAX_BINLOG_SIZE:-104857600}
+      - --innodb-buffer-pool-size=${MYSQL_INNODB_BUFFER_POOL:-2G}
+      - --max-connections=${MYSQL_MAX_CONNECTIONS:-300}
+    mem_limit: ${MYSQL_MEM_LIMIT:-3g}
+    logging: *prod-logging
+
+  redis:
+    # 不持久化、不备份（非功能与安全基线 §9：丢失会话与结算会话可接受）
+    mem_limit: ${REDIS_MEM_LIMIT:-512m}
+    logging: *prod-logging
+
+  opensearch:
+    logging: *prod-logging
+
+  minio:
+    mem_limit: ${MINIO_MEM_LIMIT:-512m}
+    logging: *prod-logging
+
+  # 模拟服务在生产不启动（profile dev-mocks 从不启用）
+  mailpit:
+    profiles: [dev-mocks]
+  stripe-mock:
+    profiles: [dev-mocks]
+  easypost-mock:
+    profiles: [dev-mocks]
+
+  migrate:
+    environment:
+      <<: *prod-backend-env
+    logging: *prod-logging
+
+  web:
+    depends_on: !override
+      <<: *prod-backend-deps
+    environment:
+      <<: *prod-backend-env
+    logging: *prod-logging
+
+  worker:
+    depends_on: !override
+      <<: *prod-backend-deps
+    environment:
+      <<: *prod-backend-env
+    logging: *prod-logging
+
+  buyer-web:
+    mem_limit: ${BUYER_WEB_MEM_LIMIT:-1g}
+    logging: *prod-logging
+
+  admin-web:
+    mem_limit: ${ADMIN_WEB_MEM_LIMIT:-128m}
+    logging: *prod-logging
+
+  gateway:
+    # 只绑定 GATEWAY_BIND（默认 127.0.0.1）：TLS 由主机上的反向代理终止，并须覆盖 X-Forwarded-Proto（网关透传给后端）
+    ports: !override
+      - "${GATEWAY_BIND:-127.0.0.1}:${BUYER_PORT}:8000"
+      - "${GATEWAY_BIND:-127.0.0.1}:${ADMIN_PORT}:8001"
+    mem_limit: ${GATEWAY_MEM_LIMIT:-128m}
+    logging: *prod-logging
+
+  lgtm:
+    depends_on: !reset []
+    environment:
+      # 外部 SMTP 校验证书（未配置 SMTP 时告警邮件无法投递，部署脚本警告）
+      GF_SMTP_SKIP_VERIFY: "false"
+    logging: *prod-logging
+
+  alloy:
+    logging: *prod-logging

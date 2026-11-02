@@ -1,8 +1,10 @@
-# 告警联系点与通知策略（迭代 4 用户决定 #2：先接通用 webhook，渠道稍后）。随 otel-lgtm 启动加载，环境变量在 compose.yaml 的 lgtm 服务设置：
-#   ALERT_WEBHOOK_URL   通用 webhook 地址（从仓库外的 secrets 文件读取；Slack / 企业 IM / 值班工具的入站 webhook 均可）
-#   ALERT_RECEIVER      通知策略使用的联系点：shop-webhook（配置了 webhook）| shop-mailpit（未配置时的默认：发到本环境 Mailpit）
-#   ALERT_EMAIL_TO      shop-mailpit 的收件人（本地 Mailpit 收件箱，不外发）
-# 未配置 webhook 时告警只到本环境 Mailpit（http://localhost:${MAILPIT_UI_PORT}），“告警可达”待用户提供渠道（docs/runbook/alerting.md）。
+# 告警联系点与通知策略。随 otel-lgtm 启动加载，环境变量在 compose.yaml 的 lgtm 服务设置：
+#   ALERT_EMAIL_TO      邮件收件人（默认 alert@voyageseekllc.com，用户决定 2026-11-02；prod / staging / dev 相同，可在 env / secrets 文件覆盖）
+#   ALERT_WEBHOOK_URL   通用 webhook 地址（迭代 4 用户决定 #2，保留；从仓库外的 secrets 文件读取，Slack / 企业 IM / 值班工具的入站 webhook 均可）
+#   ALERT_RECEIVER      通知策略使用的联系点：shop-email（默认，只发邮件）| shop-email-webhook（配置了 webhook 时由部署脚本设置，邮件 + webhook）
+#                       | shop-webhook（只发 webhook，手动设置）
+# 邮件经 Grafana SMTP（GF_SMTP_HOST / USER / PASSWORD / FROM，secrets 文件）：未配置时 dev / staging 投递到本环境 Mailpit（不外发），
+# prod 部署脚本给出警告。外部可达待 SMTP（推荐 AWS SES SMTP，过渡可用 Gmail 应用专用密码），见 docs/runbook/alerting.md。
 apiVersion: 1
 
 contactPoints:
@@ -17,14 +19,35 @@ contactPoints:
           httpMethod: POST
           maxAlerts: 20
   - orgId: 1
-    name: shop-mailpit
+    name: shop-email
     receivers:
-      - uid: shop-mailpit
+      - uid: shop-email
         type: email
         disableResolveMessage: false
         settings:
           addresses: ${ALERT_EMAIL_TO}
           singleEmail: true
+  - orgId: 1
+    name: shop-email-webhook
+    receivers:
+      - uid: shop-email-webhook-email
+        type: email
+        disableResolveMessage: false
+        settings:
+          addresses: ${ALERT_EMAIL_TO}
+          singleEmail: true
+      - uid: shop-email-webhook-webhook
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: ${ALERT_WEBHOOK_URL}
+          httpMethod: POST
+          maxAlerts: 20
+
+# 旧联系点 shop-mailpit（迭代 4 切片 3）由 shop-email 取代：已启动过 lgtm 的环境数据卷里还留着它，provisioning 删除
+deleteContactPoints:
+  - orgId: 1
+    uid: shop-mailpit
 
 policies:
   - orgId: 1

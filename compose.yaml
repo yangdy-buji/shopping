@@ -6,6 +6,9 @@
 #
 # 买家站 http://localhost:8000 ，管理后台 http://localhost:8001 ，Grafana http://localhost:3001
 #
+# 生产（Docker 主机，迁 AWS 前）：compose.yaml + deploy/compose.prod.yaml，项目 shop-prod，部署用 scripts/deploy-prod.sh
+# （docs/runbook/prod-docker.md）。
+#
 # staging 与 dev 在同一台机器上隔离运行：COMPOSE_PROJECT_NAME=shop-staging（独立容器、网络、数据卷），
 # 端口与环境名见 deploy/env/staging.env；部署用 DEPLOY_ENV=staging scripts/deploy-dev-local.sh。
 name: shop
@@ -20,7 +23,7 @@ x-backend: &backend
     REDIS_HOST: redis
     # 搜索索引（search 模块）；单节点无副本。OpenSearch 不可用不阻止后端启动，健康指示器 opensearch 如实反映
     OPENSEARCH_URL: http://opensearch:9200
-    OPENSEARCH_REPLICAS: "0"
+    OPENSEARCH_REPLICAS: ${OPENSEARCH_REPLICAS:-0}
     # 技能包随包附带模板与示例的类目（逗号分隔的类目 id，按环境数据配置；为空时包内不带模板，Agent 运行时取 spec）
     SHOP_LISTING_SKILL_TEMPLATECATEGORYIDS: ${LISTING_TEMPLATE_CATEGORY_IDS:-}
     # 密钥与初始管理员密码：由 scripts/deploy-dev-local.sh 首次部署时生成，存在仓库外 ~/.config/yuanyuan/{env}.secrets
@@ -30,13 +33,21 @@ x-backend: &backend
     BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
     # 本机走 http，会话 Cookie 不加 Secure；AWS 阶段为 true
     SECURE_COOKIES: ${SECURE_COOKIES:-false}
-    BUYER_BASE_URL: http://localhost:${BUYER_PORT:-8000}
-    MAIL_HOST: mailpit
-    MAIL_PORT: "1025"
+    # 浏览器可达的站点地址：本机为 localhost 端口；生产为公网 https 域名（deploy/env/prod.env）
+    BUYER_BASE_URL: ${PUBLIC_BUYER_URL:-http://localhost:${BUYER_PORT:-8000}}
+    ADMIN_BASE_URL: ${PUBLIC_ADMIN_URL:-http://localhost:${ADMIN_PORT:-8001}}
+    # 业务邮件：dev / staging 发到本环境 Mailpit；生产为 SES SMTP 端点，凭证从仓库外的 secrets 文件读取（docs/runbook/prod-docker.md）
+    MAIL_HOST: ${MAIL_HOST:-mailpit}
+    MAIL_PORT: ${MAIL_PORT:-1025}
+    MAIL_USERNAME: ${MAIL_USERNAME:-}
+    MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+    MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
+    MAIL_FROM: ${MAIL_FROM:-Yuanyuan <no-reply@yuanyuan.local>}
     ADDRESS_VERIFIER: ${ADDRESS_VERIFIER:-stub}
     # 对象存储：后端经内部地址访问 MinIO；预签名用浏览器可达的本机端口（签名包含 host）
     S3_ENDPOINT: http://minio:9000
-    S3_PUBLIC_ENDPOINT: http://localhost:${MINIO_HOST_PORT:-9100}
+    S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:${MINIO_HOST_PORT:-9100}}
     S3_BUCKET: shop-media
     S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minio-dev}
     S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio-dev-secret}
@@ -255,7 +266,7 @@ services:
     environment:
       API_INTERNAL_URL: http://web:8080
       # canonical 与结构化数据的站点地址（ISR 再生成与动态页在运行时读取）
-      SITE_URL: http://localhost:${BUYER_PORT:-8000}
+      SITE_URL: ${PUBLIC_BUYER_URL:-http://localhost:${BUYER_PORT:-8000}}
     depends_on:
       web:
         condition: service_healthy
@@ -273,8 +284,14 @@ services:
   # 网关：模拟 CloudFront / ALB 的同域路径转发（买家端前端架构 §1）
   gateway:
     image: nginx:1.30.6-alpine
+    # 网关配置是模板：启动时 envsubst 生成 conf.d/default.conf，前端上游端口按本项目将运行的镜像取值（部署 / 回滚脚本按镜像
+    # ExposedPorts 设置并强制重建网关；admin-web 迭代 4 切片 2 起监听 8080，之前的镜像监听 80）
+    environment:
+      ADMIN_WEB_PORT: ${ADMIN_WEB_PORT:-8080}
+      BUYER_WEB_PORT: ${BUYER_WEB_PORT:-3000}
+      NGINX_ENVSUBST_FILTER: ^(ADMIN_WEB_PORT|BUYER_WEB_PORT)$$
     volumes:
-      - ./deploy/docker/nginx/gateway.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/docker/nginx/templates/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./deploy/docker/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro
     ports:
       - "${BUYER_PORT:-8000}:8000"
@@ -284,22 +301,29 @@ services:
     profiles: [app]
 
   # 可观测性：OTLP 接收 + Tempo（链路）+ Prometheus（指标）+ Loki（日志）+ Grafana
-  # 告警规则、联系点与仪表盘随启动加载（deploy/docker/grafana；docs/runbook/alerting.md）。联系点：配置了 ALERT_WEBHOOK_URL
-  # （仓库外的 secrets 文件）时由部署脚本设 ALERT_RECEIVER=shop-webhook，否则发到本环境 Mailpit
+  # 告警规则、联系点与仪表盘随启动加载（deploy/docker/grafana；docs/runbook/alerting.md）。联系点：默认邮件 shop-email 发到
+  # ALERT_EMAIL_TO（默认 alert@voyageseekllc.com，用户决定 2026-11-02）；配置了 ALERT_WEBHOOK_URL（仓库外的 secrets 文件）时由部署脚本
+  # 设 ALERT_RECEIVER=shop-email-webhook（邮件 + webhook）。邮件经 Grafana SMTP：secrets 文件配置了 GF_SMTP_HOST 等时外发，
+  # 否则投递到本环境 Mailpit（不外发；外部可达待 SMTP，推荐 AWS SES SMTP）
   lgtm:
     image: grafana/otel-lgtm:0.39.0
     ports: ["127.0.0.1:${GRAFANA_PORT:-3001}:3000"]
     environment:
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-http://alert-webhook.invalid/unconfigured}
-      ALERT_RECEIVER: ${ALERT_RECEIVER:-shop-mailpit}
-      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-oncall@example.test}
+      ALERT_RECEIVER: ${ALERT_RECEIVER:-shop-email}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-alert@voyageseekllc.com}
       GF_SMTP_ENABLED: "true"
-      GF_SMTP_HOST: mailpit:1025
-      GF_SMTP_FROM_ADDRESS: grafana-alerts@example.test
+      GF_SMTP_HOST: ${GF_SMTP_HOST:-mailpit:1025}
+      GF_SMTP_USER: ${GF_SMTP_USER:-}
+      GF_SMTP_PASSWORD: ${GF_SMTP_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${GF_SMTP_FROM:-grafana-alerts@example.test}
       GF_SMTP_FROM_NAME: shop-${SHOP_ENV:-dev} alerts
-      GF_SMTP_SKIP_VERIFY: "true"
-      # 告警通知里的链接指向本机 Grafana
-      GF_SERVER_ROOT_URL: http://localhost:${GRAFANA_PORT:-3001}
+      # STARTTLS 策略（secrets 文件 GF_SMTP_STARTTLS：MandatoryStartTLS | OpportunisticStartTLS | NoStartTLS）；Mailpit 无 TLS，缺省按需
+      GF_SMTP_STARTTLS_POLICY: ${GF_SMTP_STARTTLS:-OpportunisticStartTLS}
+      # Mailpit 无 TLS；配置外部 SMTP 时部署脚本设为 false（校验证书）
+      GF_SMTP_SKIP_VERIFY: ${GF_SMTP_SKIP_VERIFY:-true}
+      # 告警通知里的链接指向本机 Grafana（生产可设 GRAFANA_ROOT_URL 为经 TLS 代理的地址）
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:${GRAFANA_PORT:-3001}}
     volumes:
       - lgtm-data:/data
       - ./deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/shop-alert-rules.yaml:ro
