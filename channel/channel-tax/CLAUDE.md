@@ -27,6 +27,9 @@
 - commit：INSERT IGNORE PENDING → Stripe → 条件更新 COMMITTED（保存各行 original_line_item）；reverse：按 refund_no 幂等，整笔 / 部分冲回；commit / reverse 失败抛异常（交易的事件发布登记重试），外部调用不包在数据库事务内
 - 配置：`shop.channel.tax.stripe.api-key`（STRIPE_TAX_API_KEY，缺省 STRIPE_SECRET_KEY）、`base-url`、`timeout`、`retries`
 
+## 运维指标（迭代 4 切片 3）
+- 按备用税率估算时计数 `shop_tax_fallback_total{stripe_enabled}`（MeterRegistry 以 setter 可选注入；`stripe_enabled=true` 才是“税务降级启用”告警，开关关闭的预期降级不告警）
+
 ## 测试
 - 单测：`StripeTaxClientTest`（样本响应：逐行映射、对账、重试、错误分类、分页、冲回请求体）、`FallbackAndFeesTest`、`TaxProviderServiceTest`（选择逻辑、费用合并、提交与冲回幂等分支、运行参数解析）
 - 集成：app `TaxPromotionIntegrationTest`（stripe-mock v0.206.0 + MySQL）
