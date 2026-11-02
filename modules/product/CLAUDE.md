@@ -73,7 +73,7 @@ offer_price、price_guardrail、price_change_request、price_change_log、price_
 - 错误码 `ListingError`（LISTING_）；事件（shop-events `events.product`）：`ListingSubmissionApproved`、`ListingSubmissionRejected`
 
 ### 结构
-- `domain.listing`（纯 Java）：`ListingMarkdownParser`（YAML 头部 + 固定章节，记录字段路径与章节行号）、`ListingValidator`（唯一校验器，逐个实现同步 Issue 代码，输出规范化文档）、`ListingSpecGenerator`（模板 / 字段说明 / JSON Schema / 示例 / ETag；模板不预填任何事实，示例为虚构且必须通过校验）、`SpecificationMatching`（Specifications 行与属性的名称规范化匹配、数值 + 单位比较）、`IssueCode`、`ContentRules`（每处命中一条 Issue）、`Gtin`
+- `domain.listing`（纯 Java）：`ListingMarkdownParser`（YAML 头部 + 固定章节，记录字段路径与章节行号）、`ListingValidator`（唯一校验器，逐个实现同步 Issue 代码，输出规范化文档；2026-11-02 review 按段拆为 `ListingCheck` 共享上下文 + `VariantChecks` / `AttributeChecks` / `ImageChecks` / `ComplianceChecks` / `OfferChecks` / `BodyChecks`，入口只保留头部、类目与执行顺序）、`ListingSpecGenerator`（模板 / 字段说明 / JSON Schema / 示例 / ETag；模板不预填任何事实，示例为虚构且必须通过校验）、`SpecificationMatching`（Specifications 行与属性的名称规范化匹配、数值 + 单位比较）、`IssueCode`、`ContentRules`（每处命中一条 Issue）、`Gtin`
 - `application.listing`：`ListingProtocolService`、`ListingAdminService`、`ListingReviewListener`、`ListingSkillPackService`、`ListingSubmissions`（提交记录存取）
 - 模块内端口与实现（协议子域不直接读写商品表）：
   - `ListingCatalogSource` → `CatalogListingSource`：类目与模板（含停用；叶子带模板，按 category_attribute.sort）、叶子类目搜索、品牌（大小写不敏感精确匹配）、GTIN 映射（variantAttrs 键为属性 code）、sellerSku 归属、保修条款（ACTIVE 且属于商家）、offer 状态。合规必填取 category.compliance_flags；`NET_CONTENT` 标记表示要求 netContent（#61）

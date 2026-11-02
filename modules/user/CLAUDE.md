@@ -36,7 +36,7 @@
 - 迭代 4 切片 4 隐私（变更 iteration-4 #81、#84、#85）：`ConsentApi`（`record` 追加 consent_record 并 upsert consent_state，状态与文案版本不变时不追加；`current`；`mergeVisitor` 逐用途取更严格）与 `PrivacyRequestApi`（`submit`：游客只能 OPT_OUT_SALE（按访客 id，立即写 SALE_SHARING / ADVERTISING = DENIED 并完成，带 Sec-GPC 时来源 GPC），访问 / 导出 / 更正 / 删除须登录（登录态自动验证 VERIFIED → IN_PROGRESS，due_at = 收到 + 45 天），requestId 幂等（INSERT IGNORE），登录买家发 PRIVACY_REQUEST_RECEIVED 回执；`listMine`）。实现 `application/ConsentService`、`PrivacyRequestService`，规则 `domain/PrivacyRules`；表 privacy_request（迁移 V202612214002）。派发、回执、管理后台处理待排期
 
 ## 测试
-- 单测：`domain/PrivacyRulesTest`（合并取严、访客 id / 文案版本 / 州码校验、45 天与洛杉矶日期）、`domain/RiskValuesTest`（各类型规范化、地址与地址簿哈希一致、掩码）、`domain/VelocityRulesTest`、`application/RiskUnitTest`（阈值缓存与校验、RiskGate 处置口径）
+- 单测：`application/AdminCredentialsTest`（员工登录 / 改密只做按列条件更新，比对期间停用或重置凭证时失败，2026-11-02）、`application/OtpServiceTest`（验证码先原子占用一次尝试再比对）、`domain/PrivacyRulesTest`（合并取严、访客 id / 文案版本 / 州码校验、45 天与洛杉矶日期）、`domain/RiskValuesTest`（各类型规范化、地址与地址簿哈希一致、掩码）、`domain/VelocityRulesTest`、`application/RiskUnitTest`（阈值缓存与校验、RiskGate 处置口径）
 - 集成：app 的 `AccountFlowIntegrationTest#privacyChoicesConsentGpcAndRightsRequests`（同意留证、GPC、隐私请求）；`RiskIntegrationTest`；生命周期见 `PromotionIntegrationTest#newBuyerCouponFollowsLifecycle`
 
 ## 依赖的模块
@@ -58,3 +58,9 @@
 ## 迭代 4 上线前收尾 B（拒付风控打标，变更 iteration-4 #133）
 - `application/ChargebackRiskService` 订阅 DisputeOpened / EarlyFraudWarningReceived（带 userId 时）写 chargeback_risk_event（V202612217402）；`RiskService.evaluate` 在 CONFIRM_PAYMENT 且有买家 id 时按 `domain/ChargebackRiskRules` 读时计分（每父单取最重：拒付 60、预警 35，封顶 100；≥ 75 BLOCK、≥ 65 CHALLENGE），原因码 CHARGEBACK_HISTORY；参数 sys_config risk.chargeback.*（dispute-weight、efw-weight、window-days、challenge-score、block-score）
 - 测试 `domain/ChargebackRiskRulesTest`；app `RiskIntegrationTest#chargebackHistoryRaisesPaymentRisk`
+
+## 2026-11-02 core 组 review
+- 员工账号写库不再整行 `updateById`：登录（last_login_at，以 ACTIVE 为条件）、绑定 TOTP（mfa_secret_enc IS NULL 且 ACTIVE）、改密（以读到的旧哈希为条件）、停用 / 启用 / 重置凭证都用 UpdateWrapper 只写相关列并 version + 1
+- 验证码校验：`UPDATE … attempts = attempts + 1 WHERE attempts < max_attempts` 占用一次后再比对，成功消费时退回该次计次（attempts 仍为失败次数）
+- 状态枚举 `domain/AdminStatus`、`BuyerStatus`、`ApiKeyStatus`（库里存枚举名）
+- 远程登出 / 全部登出改为单条条件 UPDATE
