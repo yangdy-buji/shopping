@@ -30,7 +30,7 @@
 设计变更：iteration-1 #2（服务端会话）、#3（员工统一 admin_account）、#4（地址校验经物流渠道）、#5（OIDC 在 web-buyer）；iteration-2 #70–#74（风控）。
 - 迭代 3 切片 0 契约：权限点追加 promotion:manage、promotion:issue、aftersale:inspect、aftersale:force_refund、cs:compensation、cs:compensation:approve、cs:compensation:payout、cs:complaint、fulfillment:risk_review（`docs/design-changes/iteration-3.md` #33，待用户确认）；`CustomerLifecycleApi`（get / batchGet，`CustomerStage`）只定义契约，实现归属待定（#29）；售后经 `RiskApi.refundRisk` 调用（#18）
 
-- 迭代 3 切片 3：退款风险与滥用名单 `application/RefundRiskService`（表 refund_risk、refund_risk_event；监听 OrderPaid、AftersaleCreated(NOT_RECEIVED)、AftersaleRefunded、AftersaleStatusChanged(inspectResult = MISMATCH)；阈值 sys_config risk.refund.*）；RiskApi.refundRisk 读时判定；RiskAdminApi 追加 refundRisk / setRefundAbuse（审计 risk:refund-abuse:update）；授权迁移 V202612083002（aftersale:handle / aftersale:inspect 给自营运营、仓库、客服），变更 iteration-3 #85
+- 迭代 3 切片 3：退款风险与滥用名单 `application/RefundRiskService`（表 refund_risk、refund_risk_event；监听 OrderPaid、AftersaleCreated(NOT_RECEIVED)、AftersaleRefunded、AftersaleStatusChanged(inspectResult = MISMATCH)；阈值 sys_config risk.refund.*）；RiskApi.refundRisk 读时判定；RiskAdminApi 追加 refundRisk / setRefundAbuse（审计 risk:refund-abuse:update）；授权迁移 V202612084302（aftersale:handle / aftersale:inspect 给自营运营、仓库、客服），变更 iteration-3 #85
 
 ## 测试
 - 单测：`domain/RiskValuesTest`（各类型规范化、地址与地址簿哈希一致、掩码）、`domain/VelocityRulesTest`、`application/RiskUnitTest`（阈值缓存与校验、RiskGate 处置口径）

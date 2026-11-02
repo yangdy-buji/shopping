@@ -29,11 +29,11 @@
 - 服务：`BuyerAftersaleService`（AftersaleBuyerApi）、`SellerAftersaleService`（AftersaleSellerApi）、`AdminAftersaleService`（AftersaleAdminApi + AftersaleQueryApi）
 - 订阅：RefundSucceeded / RefundFailed（只处理 AFTERSALE）、OrderCancelRequested、OrderRecallRefundRequired、ShipmentCancelRequired、InterceptResult、ReturnShipmentScanned / Signed、ReshipDeliveryShipped、ReturnToSenderReceived、PackageLost / PackageRecovered、PackageReturnedToSender（只记录）、ShipmentDelayed / TrackingNotActivated（写免审资格）、OrderShipped / ShipmentPickedUp（撤销）；系统建单在独立事务内执行，业务上不成立只记错误不重试
 - sys_config：aftersale.return-window-days（30）、quality-window-days（90）、holiday-extension（true）、returnless-threshold（10.00）、fast-refund-max（100.00）、inr-wait（PT48H）、inr-auto-max（100.00）、inr-max-count-90d（2）、return-label-fee-estimate（7.99）；节点超时在 aftersale_timeout_config（管理后台可改）
-- 表：aftersale_order、aftersale_item、aftersale_item_lock、aftersale_freight_lock、aftersale_fast_track、aftersale_gift、aftersale_refund_split、aftersale_log、aftersale_evidence、return_shipment、aftersale_reason、aftersale_timeout_config、aftersale_request（迁移 V202612083001）
+- 表：aftersale_order、aftersale_item、aftersale_item_lock、aftersale_freight_lock、aftersale_fast_track、aftersale_gift、aftersale_refund_split、aftersale_log、aftersale_evidence、return_shipment、aftersale_reason、aftersale_timeout_config、aftersale_request（迁移 V202612084301）
 
 ## 测试
 - 单测：`domain/RefundMathTest`（四层上限用例库与拆分）、`domain/ReturnPolicyEngineTest`、`domain/AftersaleStateMachineTest`（迁移表全量对照设计、可执行动作、超时规则）
-- 集成：app 的 `AftersaleFlowIntegrationTest`（替身，覆盖各流程分支）、`AftersaleChainIntegrationTest`（stripe-mock 真实退款：冷静期一键取消、到仓退款）
+- 集成：app 的 `AftersaleFlowIntegrationTest`（履约 / 营销 / 库存 / 支付用替身、交易为真实实现，覆盖各流程分支）、`AftersaleChainIntegrationTest`（stripe-mock 真实退款：冷静期一键取消、到仓退款）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、trade（TradeInternalApi）、fulfillment（拦截、暂停、退货面单、补发）、promotion（checkGiftReturn）、inventory（restore / deductForReship）、payment（refund）、cs（openSystemCase）、user（RiskApi.refundRisk，迭代 3 追加，变更 iteration-3 #18 待用户确认）。监听其他模块的事件只依赖 shop-events，不算模块依赖。

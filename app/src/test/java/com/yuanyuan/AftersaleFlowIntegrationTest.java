@@ -93,7 +93,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
 
 /**
- * 售后切片端到端（MySQL + Redis）：订单按交易表结构直接落库，可退余额经 {@link PendingI3StubsAftersale.JdbcTradeInternalApi}
+ * 售后切片端到端（MySQL + Redis）：订单按交易表结构直接落库，可退余额经交易真实的 TradeInternalApi
  * 读交易表；履约、营销、库存、支付用 {@link AftersaleTestDoubles}（@Primary），支付结果与履约轨迹由测试按事件目录发布。
  * 覆盖：未发货仅退款（拦截成功 / 部分失败 / 全部失败 / 待回执）、冷静期取消与运费全退、交易退款账本与关单、退货退款（预付面单、首扫即退、
  * 补验收回补）、自寄与签收风控、验收调低、退款失败与重试、政策外审核（试算四层上限、拒绝、修改重提、追加运费）、INR（自动 / 转客服 / 过早）、

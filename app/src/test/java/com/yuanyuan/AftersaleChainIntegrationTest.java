@@ -64,8 +64,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 售后退出标准链路（MySQL + Redis + stripe-mock v0.206.0 + Mailpit，真实 HTTP）：交易、库存、支付、商品、价格为真实实现；
- * 履约的迭代 3 方法（拦截、暂停、退货面单）尚未实现，用 {@link AftersaleTestDoubles.Fulfillment} 包装真实实现（运费与预计送达仍走真实实现），
- * TradeInternalApi 与客服工单用 {@link PendingI3StubsAftersale}。
+ * 履约的拦截、暂停与退货面单用 {@link AftersaleTestDoubles.Fulfillment} 包装真实实现以控制结果（建履约单、运费与预计送达仍走真实实现），
+ * 交易 TradeInternalApi（切片 4）与履约为真实实现，客服工单用 {@link PendingI3StubsAftersale}。
  *
  * <ol>
  *   <li>后台建仓、商品、设价、入库、固定运费；买家 OTP 登录、下单，经 stripe-mock + 自签 payment_intent.succeeded 支付

@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.trade.api.ActionView;
@@ -42,11 +43,13 @@ public class OrderViews {
     private final OrderLines orders;
     private final OrderActionCalculator actions;
     private final Clock clock;
+    private final SysConfig config;
 
-    OrderViews(OrderLines orders, OrderActionCalculator actions, Clock clock) {
+    OrderViews(OrderLines orders, OrderActionCalculator actions, Clock clock, SysConfig config) {
         this.orders = orders;
         this.actions = actions;
         this.clock = clock;
+        this.config = config;
     }
 
     public List<ActionView> actions(TradeOrderRow o, ParentOrderRow p, Viewer viewer) {
@@ -60,6 +63,18 @@ public class OrderViews {
                                 .filter(a -> OrderActionCodes.MODIFY_ADDRESS.equals(a.code()))
                                 .findFirst()
                                 .orElse(out.get(i)));
+            } else if (OrderActionCodes.CANCEL_AFTER_PAY.equals(out.get(i).code())
+                    && out.get(i).enabled()
+                    && o.paidAt != null) {
+                // 付款后取消：截止 = 冷静期末（之前为一键取消、之后为申请取消，原因由 OrderCancelService 按同一冷静期判定）
+                ActionView a = out.get(i);
+                out.set(
+                        i,
+                        new ActionView(
+                                a.code(),
+                                true,
+                                a.reason(),
+                                instant(o.paidAt).plus(OrderCancelService.coolingPeriod(config))));
             }
         }
         return out;

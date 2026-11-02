@@ -38,9 +38,9 @@
 - `FulfillmentFlowIntegrationTest`：迭代 3 切片 1 履约（MySQL + Redis + 从 deploy/docker/easypost-mock 构建的模拟服务容器，不连真实 EasyPost；Mailpit 不用，邮件用捕获替身）：fulfill 幂等与冷静期 → 自动打单（worker 任务经 createBean 创建后直接调用）→ 发货中心列表、合并打印 PDF → 扫码出库（库存 SHIP、PackageShipped、OrderShipped、发货邮件）→ 交接单 → 轨迹 webhook（自签 X-Hmac-Signature；揽收、签收、OrderDelivered、重放、错签 400）→ 买家物流接口；打单失败分类（余额不足退避、地址无效 / 缺重量转人工）、改地址重打、人工批量打单覆盖称重、作废与退费回传、费用调整；售后暂停 / 恢复、按行拦截、补发；退货面单首扫与签收（邮编不一致风控）、自寄与运单号冒用、作废退货面单、理赔回填；改地址风控暂停与解除；FTC 延迟（同意、取消、视为同意、须明确同意到期自动取消）；异常 / 恢复、退回发件人与仓库收回、丢件与轮询找回、48 小时告警、作废重试；已付关单取消；商家配送手工发货 / 改运单号 / CSV 导入 / 无揽收检查；发货设置接口
 - `TaxPromotionIntegrationTest`：迭代 2 切片 2（MySQL + Redis + stripe-mock v0.206.0）：开关关闭时按种子州基础税率降级估算、打标与 CO 零售配送费、免税州；运行参数热调税率立即生效、降级关闭即拒绝；开关打开后请求被 stripe-mock 接受、固定响应不一致则降级；commit 落库与幂等；reverse 部分 / 整笔 / 幂等 / 行不符 / 未提交；营销空实现 lock 幂等、release 墓碑后拒绝、getUsage
 
-- `AftersaleFlowIntegrationTest`（迭代 3 切片 3，MySQL + Redis）：订单按交易表结构落库，可退余额经 `PendingI3StubsAftersale` 的 JDBC 版 TradeInternalApi 读交易表；履约 / 营销 / 库存 / 支付用 `AftersaleTestDoubles`（@Primary 包装真实实现）；覆盖未发货仅退款（拦截成功 / 部分失败 / 全部失败 / 待回执与超时）、冷静期取消与运费全退、交易退款账本与关单、退货（预付面单、首扫即退、补验收回补、自寄、签收风控、验收调低、退款失败 / 线下 / 重试）、免退货、撤销作废面单、验收非原物与滥用名单解除、政策外审核（试算四层上限、拒绝、修改重提、追加运费）、INR（自动 / 转客服 / 过早）、丢件选择补发与无货转退款、找回、退回发件人、系统事件与免审资格、赠品扣减与自动验收、代客与强制退款、拒付暂停、超时配置
+- `AftersaleFlowIntegrationTest`（迭代 3 切片 3，MySQL + Redis）：订单按交易表结构落库，可退余额经交易真实的 TradeInternalApi；履约 / 营销 / 库存 / 支付用 `AftersaleTestDoubles`（@Primary 包装真实实现）；覆盖未发货仅退款（拦截成功 / 部分失败 / 全部失败 / 待回执与超时）、冷静期取消与运费全退、交易退款账本与关单、退货（预付面单、首扫即退、补验收回补、自寄、签收风控、验收调低、退款失败 / 线下 / 重试）、免退货、撤销作废面单、验收非原物与滥用名单解除、政策外审核（试算四层上限、拒绝、修改重提、追加运费）、INR（自动 / 转客服 / 过早）、丢件选择补发与无货转退款、找回、退回发件人、系统事件与免审资格、赠品扣减与自动验收、代客与强制退款、拒付暂停、超时配置
 - `AftersaleChainIntegrationTest`（MySQL + Redis + stripe-mock + Mailpit，真实 HTTP）：冷静期内一键取消 → 售后系统单拦截 → stripe-mock 原路退款 → 子单关闭、库存释放、支付单已退 = 实付，自签 refund.updated 重放不重复；美式退货：政策内自动批准、预付面单、退货签收、后台队列 / 试算 / 验收 → 退款 → 退货入库回补可售；代客创建、拒绝、联系客服、撤销
-- `PendingI3StubsAftersale`：TradeInternalApi（切片 4）与 CsCaseInternalApi（切片 5）的 @ConditionalOnMissingBean 替身，合并时删除
+- `PendingI3StubsAftersale`：CsCaseInternalApi（切片 5）的 @ConditionalOnMissingBean 替身，合并时删除
 
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。

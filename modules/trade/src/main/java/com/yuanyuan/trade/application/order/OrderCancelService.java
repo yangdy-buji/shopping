@@ -145,6 +145,11 @@ class OrderCancelService {
     }
 
     Duration coolingPeriod() {
+        return coolingPeriod(config);
+    }
+
+    /** 付款后冷静期（sys_config trade.cancel.cooling-period，默认 30 分钟）；订单详情的 CANCEL_AFTER_PAY 截止时间用同一口径。 */
+    static Duration coolingPeriod(SysConfig config) {
         return config.getDuration("trade.cancel.cooling-period", Duration.ofMinutes(30));
     }
 
