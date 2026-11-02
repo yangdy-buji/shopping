@@ -386,7 +386,13 @@ class TrackingService {
 
     // ---------------- 兜底轮询与丢件判定 ----------------
 
-    /** 每 6 小时：未终结且 24 小时无更新的包裹主动查询（EasyPost 重试 6 次后放弃，必须保留兜底）。 */
+    /**
+     * 每 6 小时：未终结且 24 小时无新轨迹的包裹主动查询（EasyPost 重试 6 次后放弃，必须保留兜底）。
+     *
+     * <p>“无新轨迹”看 last_track_at（只随轨迹事件时间推进）；轮询本身只推进 last_polled_at 游标（V202612218301）。
+     * 不能把轮询时间写进 last_track_at：否则安静包裹每天被刷新一次，丢件判定“最近 N 天无新轨迹”永远不成立。
+     * 按游标升序取批次，查询失败的包裹也推进游标，避免一批坏运单长期占满 LIMIT。外部查询不在事务内，结果用短事务写回。
+     */
     int poll(int limit) {
         LocalDateTime staleBefore = s.ldt(s.now().minus(Duration.ofHours(24)));
         List<PackageRow> stale = s.packages.selectList(new QueryWrapper<PackageRow>()
@@ -397,42 +403,49 @@ class TrackingService {
                         .or()
                         .lt("last_track_at", staleBefore))
                 .and(w -> w.eq("direction", "RETURN").or().ne("status", "LABELED"))
-                .orderByAsc("last_track_at")
-                .last("LIMIT " + limit));
+                .orderByAsc("last_polled_at")
+                .orderByAsc("id")
+                .last("LIMIT %d".formatted(limit)));
         int n = 0;
         for (PackageRow p : stale) {
             try {
-                List<ChannelLogisticsApi.TrackingEvent> evs = channel.queryTracking(
-                        p.provider == null ? FulfillmentStore.PROVIDER : p.provider, p.carrierCode, p.trackingNo);
-                List<Point> pts = evs.stream()
-                        .map(e -> new Point(
-                                e.eventTime(),
-                                e.stdStatus().name(),
-                                e.rawCode(),
-                                e.description(),
-                                e.location(),
-                                e.zip(),
-                                e.signatureObtained(),
-                                e.deliveryPhotoAvailable()))
+                List<Point> pts = channel
+                        .queryTracking(
+                                p.provider == null ? FulfillmentStore.PROVIDER : p.provider,
+                                p.carrierCode,
+                                p.trackingNo)
+                        .stream()
+                        .map(TrackingService::point)
                         .toList();
                 tx.executeWithoutResult(t -> {
                     apply(p.provider, p.carrierCode, p.trackingNo, pts);
-                    s.packages.update(
-                            null,
-                            new UpdateWrapper<PackageRow>()
-                                    .set("last_track_at", s.nowLdt())
-                                    .eq("package_no", p.packageNo)
-                                    .and(w -> w.isNull("last_track_at").or().lt("last_track_at", staleBefore)));
+                    markPolled(p.packageNo);
                 });
                 n++;
             } catch (RuntimeException e) {
-                log.warn(
-                        "tracking poll failed: package={} error={}",
-                        p.packageNo,
-                        e.getClass().getSimpleName());
+                log.warn("tracking poll failed: package={} error={}", p.packageNo, e.getClass().getSimpleName());
+                tx.executeWithoutResult(t -> markPolled(p.packageNo));
             }
         }
         return n;
+    }
+
+    private static Point point(ChannelLogisticsApi.TrackingEvent e) {
+        return new Point(
+                e.eventTime(),
+                e.stdStatus().name(),
+                e.rawCode(),
+                e.description(),
+                e.location(),
+                e.zip(),
+                e.signatureObtained(),
+                e.deliveryPhotoAvailable());
+    }
+
+    private void markPolled(String packageNo) {
+        s.packages.update(
+                null,
+                new UpdateWrapper<PackageRow>().set("last_polled_at", s.nowLdt()).eq("package_no", packageNo));
     }
 
     /**

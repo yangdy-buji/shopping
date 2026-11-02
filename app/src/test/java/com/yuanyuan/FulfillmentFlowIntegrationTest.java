@@ -878,6 +878,31 @@ class FulfillmentFlowIntegrationTest {
         jobs.pickupCheck();
     }
 
+    /**
+     * 回归（全面 review 缺陷）：兜底轮询查不到新轨迹时不能刷新 last_track_at，否则“最近 N 天无新轨迹”的丢件判定永远不成立。
+     * 第一次轮询让模拟服务已有的轨迹点入库（去重），再把出库与最后轨迹时间回拨，第二次轮询只有重复点，丢件判定随后命中。
+     */
+    @Test
+    @Order(9)
+    void pollingWithoutNewEventsKeepsTheQuietClockForLostDetection() throws Exception {
+        Paid quiet = shippedOrder("L1");
+        String pkgNo = packages(quiet.orderNo()).get(0).get("packageNo").asString();
+        java.sql.Timestamp longAgo = java.sql.Timestamp.from(Instant.now().minus(Duration.ofDays(20)));
+        java.sql.Timestamp quietSince = java.sql.Timestamp.from(Instant.now().minus(Duration.ofDays(10)));
+        String backdate = "UPDATE package SET outbound_at = ?, created_at = ?, last_track_at = ? WHERE package_no = ?";
+        jdbc.sql(backdate).params(longAgo, longAgo, quietSince, pkgNo).update();
+        jobs.trackingPoll();
+        jdbc.sql(backdate).params(longAgo, longAgo, quietSince, pkgNo).update();
+        jobs.trackingPoll();
+        Map<String, Object> polled = pkg(pkgNo);
+        assertThat(polled.get("last_polled_at")).isNotNull();
+        assertThat(((java.time.LocalDateTime) polled.get("last_track_at")))
+                .isBefore(java.time.LocalDateTime.now().minusDays(5));
+        jobs.packageLost();
+        assertThat(pkg(pkgNo).get("status")).isEqualTo("LOST");
+        assertThat(events.of(PackageLost.class)).anySatisfy(e -> assertThat(e.packageNo()).isEqualTo(pkgNo));
+    }
+
     // ---------------------------------------------------------------- 已付关单、商家配送、设置
 
     @Test
