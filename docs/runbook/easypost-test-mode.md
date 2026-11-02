@@ -61,7 +61,9 @@ ADDRESS_VERIFIER=easypost              # 可选：买家地址校验也改走 Ea
 4. 隧道终端和后端日志中应能看到 `POST /webhooks/logistics/easypost` 返回 2xx。验签失败多半是 `EASYPOST_WEBHOOK_SECRET` 与创建 webhook 时设置的值不一致。
 5. 作废：出库前拦截或改地址时调用 `POST /v2/shipments/{id}/refund`，结果先是 `submitted`，之后异步变为 `refunded` / `rejected`（生产环境 USPS 退费至少 15 天）。
 
-事件中 `mode` 为 `test`。按设计，生产环境丢弃 test 事件，dev / staging 正常处理。
+事件中 `mode` 为 `test`。按设计，生产环境丢弃 test 事件，dev / staging 正常处理：开关为 `EASYPOST_ACCEPT_TEST_EVENTS`（`shop.channel.easypost.accept-test-events`，代码默认 false；compose 默认 true），生产部署必须为 false。
+
+合并打印面单时后端要下载面单文件：模拟服务的面单地址是浏览器地址（localhost），compose 用 `EASYPOST_LABEL_FETCH_BASE_URL=http://easypost-mock:12112` 改走容器内地址；切到真实 EasyPost 时在 secrets 中把它设为空（`EASYPOST_LABEL_FETCH_BASE_URL=`），面单地址按原样下载。
 
 ## 4. 切回 easypost-mock
 

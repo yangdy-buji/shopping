@@ -21,6 +21,15 @@
   - 枚举：`StandardTrackStatus`、`ShipmentDirection`、`VoidStatus`、`LogisticsCapability`、`NotificationKind`；`LogisticsError` 追加 CHANNEL_LOGISTICS_*
   - 事件（shop-events `events.channel.logistics`）：`ChannelTrackingEvent`（`TrackingPoint`）、`ChannelCostAdjustedEvent`、`ChannelVoidResultEvent`；不带原始负载与签收人姓名
 
+## 实现（迭代 3 切片 1）
+- `infrastructure.EasyPostLogisticsProvider`（LogisticsProvider + `domain.PurchaseLookup`）：/v2/shipments（报价，rateId = shp|rate）、/buy（可带 insurance）、/refund、/v2/trackers（订阅与查询共用）、/v2/scan_forms（失败返回空引用）、面单下载（label-fetch-base-url 改写 host）；错误翻译 402 → LABEL_REJECTED(INSUFFICIENT_BALANCE)、422 地址 → ADDRESS_INVALID、其他 422 → CARRIER_REJECTED、超时 / 5xx → UNAVAILABLE；连接 3 秒、读取 10 秒
+- `infrastructure.EasyPostCodec`（JSON ↔ 标准模型，标准服务码、危险品 options、轨迹映射、webhook Event）、`EasyPostSignature`（X-Hmac-Signature v1，NFKD 密钥，常量时间比较）
+- `application.ChannelLogisticsService`（ChannelLogisticsApi，按 provider 路由；create_shipment 先登记后购买、重试查已购，logistics_outbound_call）、`application.LogisticsWebhookService`（验签 → logistics_webhook_inbox 密文去重 → 同事务发布事件；mode = test 受 accept-test-events 控制）
+- 配置 `shop.channel.easypost.{base-url, api-key, webhook-secret, accept-test-events, label-fetch-base-url}`
+- 契约追加（default）：`ChannelLogisticsApi.fetchLabel`（合并打印下载面单，#45）
+- 表：logistics_webhook_inbox、logistics_outbound_call、carrier_mapping（迁移 V202612081001）
+- 测试：`EasyPostCodecTest`（映射、验签）、`EasyPostMockAdapterTest`（对 deploy/docker/easypost-mock 构建的容器：比价、购买、可预测失败、作废、轨迹、交接降级、面单下载）
+
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 

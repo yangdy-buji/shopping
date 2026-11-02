@@ -51,7 +51,7 @@ x-backend: &backend
     # 模拟服务只发 mode = test 的事件；切到生产 key 时改为 false
     EASYPOST_ACCEPT_TEST_EVENTS: ${EASYPOST_ACCEPT_TEST_EVENTS:-true}
     # 模拟服务的面单地址指向浏览器可达的 localhost，后端合并打印时改走容器内地址
-    EASYPOST_LABEL_FETCH_BASE_URL: ${EASYPOST_LABEL_FETCH_BASE_URL:-http://easypost-mock:12112}
+    EASYPOST_LABEL_FETCH_BASE_URL: ${EASYPOST_LABEL_FETCH_BASE_URL-http://easypost-mock:12112}
     # 支付渠道：Stripe 测试 key 到位前指向 stripe-mock（设计变更 iteration-2 决定 #1）；到位后设 STRIPE_BASE_URL=https://api.stripe.com
     # 与 STRIPE_API_KEY / STRIPE_WEBHOOK_SECRET（存在仓库外的 secrets 文件）
     STRIPE_BASE_URL: ${STRIPE_BASE_URL:-http://stripe-mock:12111}
