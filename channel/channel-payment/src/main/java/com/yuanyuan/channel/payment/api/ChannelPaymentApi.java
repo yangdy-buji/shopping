@@ -39,6 +39,25 @@ public interface ChannelPaymentApi {
     /** 按渠道事件 API 补拉遗漏事件（每小时）。只返回标准化结果，不发布事件、不写收件箱；由 payment 按 eventId 去重处理。 */
     List<ChannelEventView> listEvents(String provider, Instant since);
 
+    /** 拒付补查（设计 PaymentProvider.queryDispute；迭代 4 追加，变更 iteration-4 #40）。 */
+    default DisputeQueryResult queryDispute(String provider, String channelDisputeId) {
+        throw new UnsupportedOperationException("queryDispute");
+    }
+
+    /**
+     * 提交拒付证据（Stripe POST /v1/disputes/{id}，submit = true）；只传运营复核后的文本证据，不含卡信息。迭代 4 追加。
+     *
+     * @return 提交后的渠道状态
+     */
+    default DisputeQueryResult submitDisputeEvidence(DisputeEvidenceCommand cmd) {
+        throw new UnsupportedOperationException("submitDisputeEvidence");
+    }
+
+    /** 接受拒付（Stripe POST /v1/disputes/{id}/close），之后渠道发 charge.dispute.closed（lost）。迭代 4 追加。 */
+    default DisputeQueryResult acceptDispute(String provider, String channelDisputeId) {
+        throw new UnsupportedOperationException("acceptDispute");
+    }
+
     /**
      * @param txnNo 支付尝试流水号，作 Idempotency-Key
      * @param allowedMethods 一期 CARD / APPLE_PAY / GOOGLE_PAY
@@ -118,7 +137,38 @@ public interface ChannelPaymentApi {
             Integer expYear,
             String country) {}
 
-    /** 标准化渠道事件（与 ChannelPaymentEvent 同口径），供补拉使用。 */
+    /**
+     * 拒付查询结果。
+     *
+     * @param status 渠道状态原文
+     */
+    record DisputeQueryResult(
+            String channelDisputeId,
+            String channelChargeId,
+            String channelPaymentId,
+            String status,
+            Money amount,
+            String reason,
+            Instant evidenceDueBy,
+            List<DisputeFundsView> funds) {}
+
+    /**
+     * 提交拒付证据。字段对应 Stripe dispute evidence 的文本字段；为空的不提交。
+     *
+     * @param idempotencyKey 幂等键（提交记录号）
+     * @param fields 证据字段名 → 文本，如 product_description、shipping_tracking_number、uncategorized_text
+     */
+    record DisputeEvidenceCommand(
+            String provider,
+            String channelDisputeId,
+            String idempotencyKey,
+            Map<String, String> fields,
+            boolean submit) {}
+
+    /** 拒付的一笔渠道余额交易：amount 负 = 扣款、正 = 返还；fee 正 = 平台付出、负 = 退回。 */
+    record DisputeFundsView(String balanceTxnId, Money amount, Money fee) {}
+
+    /** 标准化渠道事件（与 ChannelPaymentEvent 同口径），供补拉使用。迭代 4 追加拒付与欺诈预警字段。 */
     record ChannelEventView(
             String provider,
             String eventId,
@@ -133,5 +183,51 @@ public interface ChannelPaymentApi {
             Money fee,
             String channelFailCode,
             FailReason failReason,
-            Instant occurredAt) {}
+            Instant occurredAt,
+            String disputeStatus,
+            String disputeReason,
+            Instant evidenceDueBy,
+            String warningId,
+            String fraudType,
+            List<DisputeFundsView> disputeFunds) {
+
+        /** 迭代 2 的构造器（无拒付字段），保持源码兼容。 */
+        public ChannelEventView(
+                String provider,
+                String eventId,
+                StandardEventType type,
+                String rawType,
+                String channelPaymentId,
+                String channelChargeId,
+                String channelRefundId,
+                String channelDisputeId,
+                String balanceTxnId,
+                Money amount,
+                Money fee,
+                String channelFailCode,
+                FailReason failReason,
+                Instant occurredAt) {
+            this(
+                    provider,
+                    eventId,
+                    type,
+                    rawType,
+                    channelPaymentId,
+                    channelChargeId,
+                    channelRefundId,
+                    channelDisputeId,
+                    balanceTxnId,
+                    amount,
+                    fee,
+                    channelFailCode,
+                    failReason,
+                    occurredAt,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    List.of());
+        }
+    }
 }

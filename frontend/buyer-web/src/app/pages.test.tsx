@@ -38,6 +38,7 @@ describe("路由页面", () => {
     render(await CheckoutPage({ searchParams: Promise.resolve({}) }));
     expect(dynamic).toBe("force-dynamic");
     expect(metadata.robots).toEqual({ index: false });
+    expect(screen.getByRole("heading", { level: 1, name: "Checkout" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to cart" }).getAttribute("href")).toBe("/cart");
   });
 });

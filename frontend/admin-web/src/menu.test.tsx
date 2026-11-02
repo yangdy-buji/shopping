@@ -36,7 +36,12 @@ describe("filterMenu", () => {
 
   it("shows 账本查询 under 资金与风控 with settlement:read", () => {
     const menu = filterMenu(MENU, new Set(["settlement:read", "risk:manage"]));
-    expect(menu[1].children?.map((c) => c.path)).toEqual(["/settlement/ledger", "/risk"]);
+    expect(menu[1].children?.map((c) => c.path)).toEqual(["/settlement/ledger", "/settlement/reports", "/settlement/reconciliation", "/risk"]);
+  });
+
+  it("shows 拒付 under 资金与风控 with payment:dispute", () => {
+    const menu = filterMenu(MENU, new Set(["settlement:read", "payment:dispute"]));
+    expect(menu[1].children?.map((c) => c.path)).toEqual(["/settlement/ledger", "/settlement/reports", "/settlement/reconciliation", "/payment/disputes"]);
   });
 
   it("hides parents whose children are all hidden", () => {

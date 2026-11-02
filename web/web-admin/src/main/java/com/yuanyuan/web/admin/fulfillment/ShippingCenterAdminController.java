@@ -125,7 +125,7 @@ class ShippingCenterAdminController {
 
     @Operation(
             summary =
-                    "发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / RESHIP / ALL）")
+                    "发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / DISPUTE_HOLD / RESHIP / ALL）")
     @RequirePermission(Permissions.FULFILLMENT_SHIP)
     @GetMapping("/deliveries")
     ShipDeliveryPage deliveries(

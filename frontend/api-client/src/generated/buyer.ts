@@ -40,6 +40,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/privacy/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的隐私请求（最近 50 条） */
+        get: operations["mine"];
+        put?: never;
+        /** 提交隐私权利请求：游客只能退出出售 / 共享（OPT_OUT_SALE），访问 / 删除 / 更正 / 导出须登录；幂等键 requestId */
+        post: operations["submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/privacy/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 保存 Cookie 同意（分析 / 广告）；带 Sec-GPC: 1 时广告与出售共享记为拒绝（来源 GPC） */
+        post: operations["saveConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
         parameters: {
             query?: never;
@@ -288,7 +323,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 提交订单并付款（幂等键 submitToken；价格变化 TRADE_PRICE_CHANGED，details.latest 为最新组件树） */
-        post: operations["submit"];
+        post: operations["submit_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -603,6 +638,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/site/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 买家站运行时设置：法律页面开关与 GA4 衡量 ID（公开，CDN 60 秒） */
+        get: operations["settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/purchase-limits": {
         parameters: {
             query?: never;
@@ -815,7 +867,7 @@ export interface paths {
             cookie?: never;
         };
         /** 我的券：AVAILABLE / USED / EXPIRED */
-        get: operations["mine"];
+        get: operations["mine_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1146,6 +1198,30 @@ export interface components {
             military?: boolean;
             /** Format: int32 */
             version?: number;
+        };
+        PrivacyRequestBody: {
+            requestId?: string;
+            type?: string;
+            visitorId?: string;
+            jurisdiction?: string;
+        };
+        PrivacyRequestResponse: {
+            requestNo?: string;
+            status?: string;
+            /** Format: date-time */
+            dueAt?: string;
+        };
+        ConsentRequest: {
+            visitorId?: string;
+            analytics?: boolean;
+            advertising?: boolean;
+            textVersion?: string;
+            source?: string;
+        };
+        ConsentResponse: {
+            analytics?: boolean;
+            advertising?: boolean;
+            gpc?: boolean;
         };
         DelayRespondRequest: {
             deliveryNo?: string;
@@ -1503,6 +1579,10 @@ export interface components {
             residential?: boolean;
             messages?: string[];
         };
+        SiteSettingsResponse: {
+            legalPages?: boolean;
+            ga4MeasurementId?: string;
+        };
         LimitResponse: {
             offerId?: string;
             perOrderMax?: string;
@@ -1636,6 +1716,18 @@ export interface components {
             requestedMatched?: boolean;
             canonicalUrl?: string;
             url?: string;
+        };
+        PrivacyRequestItem: {
+            requestNo?: string;
+            type?: string;
+            verificationStatus?: string;
+            status?: string;
+            /** Format: date-time */
+            receivedAt?: string;
+            /** Format: date-time */
+            dueAt?: string;
+            /** Format: date-time */
+            completedAt?: string;
         };
         ActionResponse: {
             code?: string;
@@ -2174,6 +2266,78 @@ export interface operations {
             };
         };
     };
+    mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyRequestItem"][];
+                };
+            };
+        };
+    };
+    submit: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Sec-GPC"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyRequestResponse"];
+                };
+            };
+        };
+    };
+    saveConsent: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Sec-GPC"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConsentResponse"];
+                };
+            };
+        };
+    };
     respond: {
         parameters: {
             query?: never;
@@ -2554,7 +2718,7 @@ export interface operations {
             };
         };
     };
-    submit: {
+    submit_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -3063,6 +3227,26 @@ export interface operations {
             };
         };
     };
+    settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SiteSettingsResponse"];
+                };
+            };
+        };
+    };
     purchaseLimits: {
         parameters: {
             query: {
@@ -3335,7 +3519,7 @@ export interface operations {
             };
         };
     };
-    mine: {
+    mine_1: {
         parameters: {
             query?: {
                 tab?: string;

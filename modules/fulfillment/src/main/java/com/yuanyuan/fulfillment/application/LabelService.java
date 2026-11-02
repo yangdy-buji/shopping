@@ -101,6 +101,7 @@ class LabelService {
                 .eq("ship_mode", "CARRIER")
                 .isNull("aftersale_hold")
                 .eq("risk_hold", 0)
+                .isNull("dispute_hold")
                 .lt("label_attempts", LabelFailures.MAX_ATTEMPTS)
                 .orderByAsc("auto_label_at")
                 .last("LIMIT " + limit));
@@ -132,6 +133,9 @@ class LabelService {
         if (Boolean.TRUE.equals(d.riskHold)) {
             return new LabelOutcome(deliveryNo, false, null, null, LabelFailReason.RISK_HOLD);
         }
+        if (d.disputeHold != null) {
+            return new LabelOutcome(deliveryNo, false, null, null, LabelFailReason.DISPUTE_HOLD);
+        }
         int claimed = s.deliveries.update(
                 null,
                 new UpdateWrapper<DeliveryOrderRow>()
@@ -142,7 +146,8 @@ class LabelService {
                         .eq("version", d.version)
                         .eq("status", "PENDING_LABEL")
                         .isNull("aftersale_hold")
-                        .eq("risk_hold", 0));
+                        .eq("risk_hold", 0)
+                        .isNull("dispute_hold"));
         if (claimed == 0) {
             return new LabelOutcome(deliveryNo, false, null, null, null);
         }

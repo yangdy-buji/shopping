@@ -30,7 +30,10 @@ export function ProductGallery({ images, title }: { images: GalleryImage[]; titl
           src={current.url}
           alt={current.alt || title}
           fill
-          priority
+          // 首屏主图是详情页的 LCP 元素：预加载、提高抓取优先级、不懒加载（Next 16 起 priority 已弃用，改用 preload + fetchPriority）
+          preload
+          fetchPriority="high"
+          loading="eager"
           unoptimized
           sizes="(min-width: 768px) 50vw, 100vw"
           className="object-contain"

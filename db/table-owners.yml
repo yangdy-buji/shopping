@@ -22,6 +22,7 @@ user:
   - user_address
   - consent_record
   - consent_state
+  - privacy_request
   - admin_account
   - permission
   - admin_role
@@ -93,6 +94,7 @@ search:
   - home_config
 trade:
   - cart_item
+  - trade_order_dispute
   - cart_meta
   - parent_order
   - trade_order
@@ -138,6 +140,9 @@ payment:
   - refund_attempt
   - channel_event
   - pay_flow
+  - pay_dispute
+  - pay_dispute_evidence
+  - pay_fraud_warning
 channel-payment:
   - payment_webhook_inbox
 settlement:
@@ -189,3 +194,7 @@ channel-logistics:
   - logistics_webhook_inbox
   - logistics_outbound_call
   - carrier_mapping
+report:
+  - consistency_diff
+  - amount_check_diff
+  - recon_daily_summary

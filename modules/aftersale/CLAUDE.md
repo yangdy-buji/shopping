@@ -44,3 +44,6 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
+
+## 迭代 4 切片 2（拒付暂停，变更 iteration-4 #50）
+- `AftersaleEventListener` 订阅 DisputeOpened / DisputeClosed → `RefundFlow.holdForDispute`（同一支付单下未终结售后单 dispute_hold = 1）/ `releaseDispute`（解除；退款中且未发出的重新发起退款）；回归见 app `AftersaleFlowIntegrationTest`（拒付暂停段）

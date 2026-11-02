@@ -70,12 +70,12 @@ export function Messages({ messages }: { messages: PageMessage[] }) {
   return (
     <ul className="space-y-1">
       {messages.map((m, i) => (
+        // 列表项保留 listitem 语义，播报角色放在内层（li 上加 role 会让 ul 失去合法子元素，axe list）
         <li
           key={`${m.code}-${i}`}
-          role={m.level === "BLOCK" ? "alert" : "status"}
           className={m.level === "BLOCK" ? "text-sm text-danger-600" : m.level === "WARN" ? "text-sm text-warning-700" : "text-sm text-ink-muted"}
         >
-          {m.text}
+          <span role={m.level === "BLOCK" ? "alert" : "status"}>{m.text}</span>
         </li>
       ))}
     </ul>

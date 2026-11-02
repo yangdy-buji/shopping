@@ -131,6 +131,9 @@ class SellerShipService {
         if (Boolean.TRUE.equals(d.riskHold)) {
             throw new BizException(FulfillmentError.FUL_RISK_HOLD);
         }
+        if (d.disputeHold != null) {
+            throw new BizException(FulfillmentError.FUL_DISPUTE_HOLD);
+        }
         if (d.addressVersion != cmd.addressVersion()) {
             throw new BizException(FulfillmentError.FUL_ADDRESS_CHANGED);
         }

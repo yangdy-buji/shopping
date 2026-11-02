@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
+import { amount, track } from "@/lib/analytics";
 import { useSession } from "@/lib/session";
 import { children, data, findAction, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
@@ -58,14 +59,20 @@ export function CartView() {
       router.push(`/login?next=${encodeURIComponent("/cart")}`);
       return;
     }
-    const ids = shops
+    const lines = shops
       .flatMap((g) => children(page, g.id ?? ""))
       .map((l) => data<LineData>(l))
-      .filter((l) => l.selected)
-      .map((l) => l.cartItemId);
+      .filter((l) => l.selected);
+    const ids = lines.map((l) => l.cartItemId);
     setBusy(true);
     try {
       const created = await tradeApi.createFromCart(ids);
+      // 漏斗：结算页属于支付路由、不加载分析脚本，所以 begin_checkout 在购物车点“去结算”成功时记录（设计变更 iteration-4 #82）
+      track("begin_checkout", {
+        currency: s.estimatedSubtotal?.currency ?? "USD",
+        value: amount(s.estimatedSubtotal?.amount),
+        items: lines.map((l) => ({ item_id: l.offerId, price: amount(l.currentPrice?.amount), quantity: amount(l.quantity) })),
+      });
       router.push(`/checkout?sid=${encodeURIComponent(created.sid ?? "")}`);
     } catch (e) {
       setError(e);

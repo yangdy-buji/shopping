@@ -12,14 +12,23 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface RecognitionMapper {
 
-    @Insert("INSERT IGNORE INTO ledger_revenue_recognition (order_no, seller_id, currency, deferred_booked, version,"
-            + " created_at, updated_at) VALUES (#{orderNo}, #{sellerId}, #{currency}, #{deferred}, 0, #{now}, #{now})")
+    @Insert(
+            "INSERT IGNORE INTO ledger_revenue_recognition (order_no, seller_id, parent_order_no, currency, deferred_booked,"
+                    + " paid_booked, tax_booked, version, created_at, updated_at) VALUES (#{orderNo}, #{sellerId}, #{parentOrderNo},"
+                    + " #{currency}, #{deferred}, #{paid}, #{tax}, 0, #{now}, #{now})")
     int insert(
             @Param("orderNo") String orderNo,
             @Param("sellerId") long sellerId,
+            @Param("parentOrderNo") String parentOrderNo,
             @Param("currency") String currency,
             @Param("deferred") BigDecimal deferredBooked,
+            @Param("paid") BigDecimal paidBooked,
+            @Param("tax") BigDecimal taxBooked,
             @Param("now") LocalDateTime now);
+
+    /** 父单下各子单的付款口径（拒付败诉按子单拆分，迭代 4）。 */
+    @Select("SELECT * FROM ledger_revenue_recognition WHERE parent_order_no = #{parentOrderNo} ORDER BY order_no")
+    java.util.List<RecognitionRow> listByParent(@Param("parentOrderNo") String parentOrderNo);
 
     @Select("SELECT * FROM ledger_revenue_recognition WHERE order_no = #{orderNo} FOR UPDATE")
     RecognitionRow lock(@Param("orderNo") String orderNo);
@@ -38,7 +47,10 @@ public interface RecognitionMapper {
         public String orderNo;
         public Long sellerId;
         public String currency;
+        public String parentOrderNo;
         public BigDecimal deferredBooked;
+        public BigDecimal paidBooked;
+        public BigDecimal taxBooked;
         public BigDecimal recognized;
         public BigDecimal refundedBefore;
         public BigDecimal refundedAfter;

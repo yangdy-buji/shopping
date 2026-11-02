@@ -2,9 +2,11 @@
 
 import { ApiError } from "@yuanyuan/api-client";
 import { useEffect, useState } from "react";
+import { TrackEvent } from "@/components/consent/track-event";
 import { MoneyText } from "@/components/trade/parts";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
+import { refundParams } from "@/lib/analytics";
 import {
   AFS_STATUS,
   AFS_TYPE,
@@ -103,6 +105,9 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
 
   return (
     <div className="max-w-2xl space-y-6">
+      {s?.status === "REFUNDED" && s.aftersaleNo && (
+        <TrackEvent event="refund" params={refundParams(d)} dedupeId={s.aftersaleNo} />
+      )}
       <div>
         <h1 className="text-2xl font-semibold">{AFS_STATUS[s?.status ?? ""] ?? s?.status}</h1>
         <p className="text-sm text-ink-muted">

@@ -84,6 +84,9 @@ class ShipmentProgress {
         if (Boolean.TRUE.equals(d.riskHold)) {
             throw new BizException(FulfillmentError.FUL_RISK_HOLD);
         }
+        if (d.disputeHold != null) {
+            throw new BizException(FulfillmentError.FUL_DISPUTE_HOLD);
+        }
         if ("FIRST_PICKUP".equals(s.setting(d.sellerId).shipTrigger)) {
             s.packages.update(
                     null,

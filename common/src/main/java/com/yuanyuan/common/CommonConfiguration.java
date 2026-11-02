@@ -4,6 +4,7 @@ import com.yuanyuan.common.crypto.AesGcmSecretCipher;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.event.TransientLockRetryInterceptor;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
 import com.yuanyuan.common.idempotency.RedisIdempotencyStore;
 import com.yuanyuan.common.job.JobHeartbeat;
@@ -11,11 +12,15 @@ import com.yuanyuan.common.paytoken.PayTokenSigner;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.storage.S3ObjectStorage;
 import com.yuanyuan.common.storage.StorageProperties;
+import com.yuanyuan.common.web.SecurityHeadersFilter;
 import com.yuanyuan.common.web.auth.AccessInterceptor;
 import com.yuanyuan.common.web.auth.CsrfFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
+import org.springframework.aop.support.DefaultPointcutAdvisor;
+import org.springframework.aop.support.annotation.AnnotationMatchingPointcut;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -28,9 +33,11 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.context.annotation.Role;
 import org.springframework.core.Ordered;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -56,6 +63,21 @@ public class CommonConfiguration {
     @ConditionalOnMissingBean
     IdempotencyStore idempotencyStore(StringRedisTemplate redis) {
         return new RedisIdempotencyStore(redis);
+    }
+
+    /**
+     * 模块事件监听的死锁 / 锁超时重试（排在事务拦截器之前，每次重试一个新事务；见 TransientLockRetryInterceptor）。
+     * 基础设施角色：由 InfrastructureAdvisorAutoProxyCreator 织入（项目未引入 AspectJ）。
+     */
+    @Bean
+    @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+    @ConditionalOnProperty(prefix = "shop.events.listener-retry", name = "enabled", matchIfMissing = true)
+    static DefaultPointcutAdvisor moduleListenerLockRetryAdvisor() {
+        DefaultPointcutAdvisor advisor = new DefaultPointcutAdvisor(
+                AnnotationMatchingPointcut.forMethodAnnotation(ApplicationModuleListener.class),
+                new TransientLockRetryInterceptor(4, 50));
+        advisor.setOrder(Ordered.HIGHEST_PRECEDENCE + 100);
+        return advisor;
     }
 
     @Bean
@@ -153,6 +175,16 @@ public class CommonConfiguration {
             bean.addUrlPatterns("/api/*");
             // 在会话过滤器之后、业务之前；不依赖会话
             bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 100);
+            return bean;
+        }
+
+        /** 接口响应安全头（迭代 4 安全自查 S-04），最先执行，错误响应同样带上。 */
+        @Bean
+        FilterRegistrationBean<SecurityHeadersFilter> securityHeadersFilter() {
+            FilterRegistrationBean<SecurityHeadersFilter> bean =
+                    new FilterRegistrationBean<>(new SecurityHeadersFilter());
+            bean.addUrlPatterns("/api/*", "/open/*", "/webhooks/*", "/skills/*", "/v3/api-docs/*", "/v3/api-docs");
+            bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
             return bean;
         }
     }

@@ -31,7 +31,12 @@ public enum UserError implements ErrorCode {
     RISK_BLOCKED(ErrorCategory.FORBIDDEN, "We can't complete this request. Please contact support."),
     RISK_BLOCK_NOT_FOUND(ErrorCategory.NOT_FOUND, "Blocklist entry not found."),
     RISK_BLOCK_INVALID(ErrorCategory.INVALID_ARGUMENT, "Enter a valid value and a reason for this blocklist type."),
-    RISK_CONFIG_INVALID(ErrorCategory.INVALID_ARGUMENT, "Unknown setting or invalid value.");
+    RISK_CONFIG_INVALID(ErrorCategory.INVALID_ARGUMENT, "Unknown setting or invalid value."),
+    /** 访问、删除、更正、导出须先登录（登录即邮箱验证码验证身份）；游客只能提交退出出售 / 共享。 */
+    USER_PRIVACY_SIGN_IN_REQUIRED(
+            ErrorCategory.UNAUTHENTICATED,
+            "Please sign in so we can verify your identity before submitting this request."),
+    USER_PRIVACY_REQUEST_INVALID(ErrorCategory.INVALID_ARGUMENT, "Please choose a valid request type.");
 
     private final ErrorCategory category;
     private final String message;

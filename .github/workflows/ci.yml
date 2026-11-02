@@ -92,6 +92,9 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: python3 scripts/ops/check-migrations.py "origin/${BASE_REF}"
+      # 校验脚本自测（含报表模块跨模块只读例外的正反例，用户决定 #4）
+      - name: 表归属校验脚本自测
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
       # 单元测试、Modulith 与 ArchUnit 边界校验、Testcontainers 集成测试（Flyway 从空库执行）、OpenAPI 与提交版本一致
       - name: 构建与测试
         run: ./mvnw -B verify
@@ -113,14 +116,60 @@ jobs:
             **/target/site/jacoco/
             target/bom.json
             app/target/spring-modulith-docs/
+
+  # 依赖与配置漏洞扫描（非功能与安全基线 §10：依赖漏洞扫描、镜像扫描，高危阻断发布；迭代 4 切片 2）。
+  # 每次都跑：Maven 与 npm 锁文件、Dockerfile 配置（如以 root 运行）；HIGH / CRITICAL 且已有修复版本时失败。
+  # 已知误报或暂不可修的条目写在 .trivyignore（每条写理由与复核日期）。本地同口径：scripts/security/trivy-scan.sh fs
+  dependency-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: 依赖与文件系统漏洞扫描（高危阻断）
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: '1'
+        # 用固定版本的 trivy 官方镜像（与本地同一脚本），不经 setup-trivy 下载二进制：发布包下载失败曾让门禁误红
+        run: |
+          set +e
+          scripts/security/trivy-scan.sh fs
+          status=$?
+          cat target/security/trivy-fs.txt 2>/dev/null
+          exit $status
+
+  # 镜像漏洞扫描：按改动构建对应镜像（不推送）后扫描系统包与应用依赖；push 到 main 时三个镜像都扫。
+  # 本地同口径：docker build … && scripts/security/trivy-scan.sh image <镜像>
+  image-scan:
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: shop-app
+            dockerfile: app/Dockerfile
+            context: .
+            paths: backend
+          - name: shop-buyer-web
+            dockerfile: frontend/buyer-web/Dockerfile
+            context: frontend
+            paths: frontend
+          - name: shop-admin-web
+            dockerfile: frontend/admin-web/Dockerfile
+            context: frontend
+            paths: frontend
+    steps:
+      # job 级 if 不能引用 matrix：每个步骤按本镜像对应的改动路径判断是否执行
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: github.event_name == 'push' || needs.changes.outputs[matrix.paths] == 'true'
+      - name: 构建镜像（不推送）
+        if: github.event_name == 'push' || needs.changes.outputs[matrix.paths] == 'true'
+        run: docker build -f ${{ matrix.dockerfile }} -t ${{ matrix.name }}:ci ${{ matrix.context }}
+      - name: 镜像漏洞扫描（高危阻断）
+        if: github.event_name == 'push' || needs.changes.outputs[matrix.paths] == 'true'
+        run: |
+          set +e
+          scripts/security/trivy-scan.sh image "${{ matrix.name }}:ci"
+          status=$?
+          cat target/security/trivy-image-*.txt 2>/dev/null
+          exit $status
 
   contract:
     needs: changes
@@ -205,7 +254,9 @@ jobs:
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
-      - name: E2E 冒烟与无障碍（Playwright + axe）
+      # 冒烟模式：playwright.config 同时起后端桩（e2e/support/mock-api.mjs）与 next start；同意层、GPC、GA4 门控、法律页面、
+      # axe（首页、类目、搜索、详情、购物车、结算、订单、法律页面；serious / critical 阻断）在这里真跑，需要真实后端的用例跳过（见 e2e-nightly）
+      - name: E2E 冒烟、合规与无障碍（Playwright + axe）
         working-directory: frontend/buyer-web
         run: |
           npx playwright install --with-deps chromium
@@ -215,3 +266,14 @@ jobs:
         with:
           name: playwright-report
           path: frontend/buyer-web/playwright-report/
+      # Lighthouse CI（lighthouserc.json）：无障碍分 ≥ 0.95 与关键无障碍审计为 error（阻断）；性能分、LCP、CLS、TBT 先为 warn，
+      # 基线稳定后改为 error（策略见 docs/design-changes/iteration-4.md #89）。报告存为制品，不上传第三方存储
+      - name: Lighthouse CI（Core Web Vitals 与无障碍）
+        working-directory: frontend/buyer-web
+        run: npx lhci autorun
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: lighthouse-reports
+          path: frontend/buyer-web/.lighthouseci/reports/
+          if-no-files-found: ignore

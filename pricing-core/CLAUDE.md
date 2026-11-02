@@ -8,6 +8,7 @@
 ## 内容（迭代 2 切片 0 契约、切片 2 实现；`docs/design-changes/iteration-2.md` #10、#11、#13、#50–#52）
 - 金额与行类型：`AmountComponent`、`ItemType`（设计在 trade.api.model，因本库不能依赖交易而放这里，交易 api 复用）
 - 退款：`ComponentBalance`（sourceId 为字符串）、`ComponentAmount`、`RefundCalculator`（maxRefundable / split，按设计 §6.1 实现，售后迭代 3 接入；差额先计入 ITEM_PRICE，不足计入 TAX）
+- 拒付拆分（迭代 4）：`DisputeSplit.split(金额, 子单实付与税)`——按子单实付最大余数分摊再拆出税额，交易税务冲回与结算冲正共用（`DisputeSplitTest`）
 - 分摊：`Allocator.allocate(total, weights)`（最大余数法；权重不能为负、不能全 0 或为空）；`FreightSplitter.byWeight`（运费按重量分摊到分组，全 0 平均）
 - 流水线：`PricingMode`、`StepOrder`（3 / 5 / 10 / 20 / 30 / 35 / 40 / 50 / 55 / 60 / 90）、`PriceStep`、`PriceContext`（接口，切片 2 实现）、`PricingEngine`（接口）、
   输入 `PriceLine`、`ShipToAddress`（toString 掩码）、`SplitGroup`，外部结果视图 `PromotionQuote`（营销 quote 映射）、`TaxResult`（税务按子单，含运费税与 REGULATORY_FEE、estimated），

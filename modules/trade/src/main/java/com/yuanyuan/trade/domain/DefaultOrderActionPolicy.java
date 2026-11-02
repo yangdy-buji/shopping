@@ -155,6 +155,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
      *
      * @param packageOutbound 本子单（或改地址时父单下任一实物子单）已有包裹出库
      * @param hasOpenAftersale 已有付款后取消请求或进行中的售后
+     * @param disputeHold 子单处于拒付中（trade_order_dispute 有 OPEN 记录，迭代 4）
      */
     public record OrderFacts(
             String fulfillmentType,
@@ -165,7 +166,33 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
             boolean packageOutbound,
             Instant autoCompleteAt,
             boolean autoCompleteHeld,
-            boolean hasOpenAftersale) {}
+            boolean hasOpenAftersale,
+            boolean disputeHold) {
+
+        /** 迭代 3 口径（无拒付事实）。 */
+        public OrderFacts(
+                String fulfillmentType,
+                OrderStatus status,
+                Instant payDeadline,
+                int addressChangeCount,
+                int addressVersion,
+                boolean packageOutbound,
+                Instant autoCompleteAt,
+                boolean autoCompleteHeld,
+                boolean hasOpenAftersale) {
+            this(
+                    fulfillmentType,
+                    status,
+                    payDeadline,
+                    addressChangeCount,
+                    addressVersion,
+                    packageOutbound,
+                    autoCompleteAt,
+                    autoCompleteHeld,
+                    hasOpenAftersale,
+                    false);
+        }
+    }
 
     public static OrderActionContext context(OrderFacts f) {
         return new OrderActionContext(
@@ -176,7 +203,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
                 f.fulfillmentType(),
                 f.addressChangeCount(),
                 f.addressVersion(),
-                false,
+                f.disputeHold(),
                 f.packageOutbound(),
                 f.payDeadline(),
                 f.autoCompleteAt(),

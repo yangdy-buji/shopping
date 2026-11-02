@@ -214,4 +214,36 @@ class StripeJsonTest {
         assertThatThrownBy(() -> StripeJson.event(StripeJson.parse("{\"type\":\"x\"}")))
                 .isInstanceOf(BizException.class);
     }
+
+    @Test
+    void disputeFieldsFundsAndEarlyFraudWarning() {
+        String dispute = "{\"id\":\"dp_2\",\"charge\":{\"id\":\"ch_2\"},\"payment_intent\":\"pi_2\",\"amount\":10959,"
+                + "\"currency\":\"usd\",\"reason\":\"product_not_received\",\"status\":\"needs_response\","
+                + "\"evidence_details\":{\"due_by\":1767225600},\"balance_transactions\":["
+                + "{\"id\":\"txn_a\",\"amount\":-10959,\"fee\":1500,\"currency\":\"usd\"},"
+                + "{\"id\":\"txn_b\",\"amount\":10959,\"fee\":-1500},\"txn_unexpanded\"]}";
+        ChannelEventView v = event("charge.dispute.created", dispute).event();
+        assertThat(v.type()).isEqualTo(StandardEventType.DISPUTE_OPENED);
+        assertThat(v.channelChargeId()).isEqualTo("ch_2");
+        assertThat(v.disputeStatus()).isEqualTo("needs_response");
+        assertThat(v.disputeReason()).isEqualTo("product_not_received");
+        assertThat(v.evidenceDueBy().getEpochSecond()).isEqualTo(1767225600L);
+        assertThat(v.disputeFunds()).hasSize(2);
+        assertThat(v.disputeFunds().get(0).amount()).isEqualTo(Money.usd("-109.59"));
+        assertThat(v.disputeFunds().get(0).fee()).isEqualTo(Money.usd("15.00"));
+        assertThat(v.disputeFunds().get(1).fee()).isEqualTo(Money.usd("-15.00"));
+        var q = StripeJson.disputeResult(StripeJson.parse(dispute));
+        assertThat(q.status()).isEqualTo("needs_response");
+        assertThat(q.channelPaymentId()).isEqualTo("pi_2");
+        assertThat(q.funds()).hasSize(2);
+
+        ChannelEventView efw = event(
+                        "radar.early_fraud_warning.created",
+                        "{\"id\":\"issfr_1\",\"charge\":\"ch_2\",\"fraud_type\":\"made_with_stolen_card\"}")
+                .event();
+        assertThat(efw.type()).isEqualTo(StandardEventType.EARLY_FRAUD_WARNING);
+        assertThat(efw.warningId()).isEqualTo("issfr_1");
+        assertThat(efw.fraudType()).isEqualTo("made_with_stolen_card");
+        assertThat(efw.channelChargeId()).isEqualTo("ch_2");
+    }
 }

@@ -190,7 +190,8 @@ class DeliveryQueries {
                         .eq("status", "PENDING_LABEL")
                         .isNull("label_fail_reason")
                         .isNull("aftersale_hold")
-                        .eq("risk_hold", 0);
+                        .eq("risk_hold", 0)
+                        .isNull("dispute_hold");
             case "LABEL_FAILED" ->
                 w.eq("delivery_by", "PLATFORM")
                         .eq("status", "PENDING_LABEL")
@@ -205,6 +206,7 @@ class DeliveryQueries {
                 w.eq("delivery_by", "SELLER").eq("status", "SHIPPED").isNull("first_pickup_at");
             case "SELLER_SHIPPED" -> w.eq("delivery_by", "SELLER").in("status", List.of("SHIPPED", "DELIVERED"));
             case "RISK_HOLD" -> w.eq("risk_hold", 1).in("status", FulfillmentStore.UNSHIPPED);
+            case "DISPUTE_HOLD" -> w.isNotNull("dispute_hold").in("status", FulfillmentStore.UNSHIPPED);
             case "RESHIP" -> w.eq("delivery_type", "RESHIP");
             case "ALL" -> {}
             default -> throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown tab.");
@@ -238,7 +240,9 @@ class DeliveryQueries {
                     ? LabelFailReason.valueOf(d.labelFailReason)
                     : d.aftersaleHold != null
                             ? LabelFailReason.AFTERSALE_HOLD
-                            : Boolean.TRUE.equals(d.riskHold) ? LabelFailReason.RISK_HOLD : null;
+                            : Boolean.TRUE.equals(d.riskHold)
+                                    ? LabelFailReason.RISK_HOLD
+                                    : d.disputeHold != null ? LabelFailReason.DISPUTE_HOLD : null;
             items.add(new DeliveryOrderRowView(
                     d.deliveryNo,
                     d.orderNo,

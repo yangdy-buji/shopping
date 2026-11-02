@@ -31,6 +31,8 @@ import com.yuanyuan.events.fulfillment.ShipmentCancelRequired;
 import com.yuanyuan.events.fulfillment.ShipmentDelayed;
 import com.yuanyuan.events.fulfillment.ShipmentPickedUp;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
+import com.yuanyuan.events.payment.DisputeClosed;
+import com.yuanyuan.events.payment.DisputeOpened;
 import com.yuanyuan.events.payment.RefundFailed;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderCancelRequested;
@@ -99,6 +101,21 @@ class AftersaleEventListener {
         }
         if (guard.firstTime(e.eventId(), "aftersale.refundFailed")) {
             flow.refund.onFailed(e.bizNo(), e.refundNo(), e.permanent(), e.failCode());
+        }
+    }
+
+    @ApplicationModuleListener
+    void on(DisputeOpened e) {
+        if (guard.firstTime(e.eventId(), "aftersale.disputeOpened")) {
+            int n = flow.refund.holdForDispute(e.payNo(), e.disputeNo());
+            log.warn("dispute {} on pay {}: {} aftersale orders put on hold", e.disputeNo(), e.payNo(), n);
+        }
+    }
+
+    @ApplicationModuleListener
+    void on(DisputeClosed e) {
+        if (guard.firstTime(e.eventId(), "aftersale.disputeClosed")) {
+            flow.refund.releaseDispute(e.payNo(), e.disputeNo(), e.outcome());
         }
     }
 

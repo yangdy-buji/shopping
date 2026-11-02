@@ -1,0 +1,136 @@
+import { useQuery } from "@tanstack/react-query";
+import { Card, Col, Input, Row, Space, Statistic, Table, Tag, Typography } from "antd";
+import { useState } from "react";
+import { adminApi, type ReportDaySummary } from "../../api";
+import { laToday, shiftDay } from "./FinanceReportsPage";
+
+type Money = { amount?: string; currency?: string } | undefined;
+const fmt = (m: Money) => (m?.amount ? m.amount : "");
+
+/** 钱货互锁禁止组合（专题“交易状态机与钱货一致性”§3）的简称。 */
+export const CHECK_NAMES: Record<number, string> = {
+  1: "已打单但未支付",
+  2: "已出库仍未发货退款",
+  3: "已拦截却有揽收",
+  4: "关单与退款账本不符",
+  5: "自动完成条件不满足",
+  6: "完成时仍有暂停",
+  7: "可结算但有售后 / 拒付",
+  8: "商家配送无签收可结算",
+  9: "超额退款",
+  10: "售后已退款但退款单未成功",
+  11: "超期未发货",
+  12: "按旧地址发货",
+};
+
+/**
+ * 资金与结算 · 每日对账（settlement:read，只读）：前一业务日的钱货互锁巡检差异、金额一致性差异、税务补算差异与事件发布登记未完成数，
+ * 以及连续零差异天数（每日 04:00 洛杉矶汇总；当天未汇总时按当前数据现算）。差异处置（双人复核）不在本页。
+ */
+export function ReconciliationPage() {
+  const [day, setDay] = useState(shiftDay(laToday(), -1));
+  const q = useQuery({ queryKey: ["reconciliation", day], queryFn: () => adminApi.reconciliation(day) });
+  const v = q.data;
+  const s = v?.summary;
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Card
+        title="每日对账"
+        extra={<Input type="date" aria-label="业务日" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ width: 170 }} />}
+        loading={q.isPending}
+      >
+        {v && s && (
+          <>
+            <Row gutter={16}>
+              <Col xs={12} md={4}>
+                <Statistic title="连续零差异天数" value={v.zeroDiffStreak} suffix="天" />
+              </Col>
+              <Col xs={12} md={4}>
+                <Statistic title="钱货巡检差异" value={s.consistencyDiffs} />
+              </Col>
+              <Col xs={12} md={4}>
+                <Statistic title="金额差异" value={s.amountDiffs} />
+              </Col>
+              <Col xs={12} md={4}>
+                <Statistic title="税务补算差异" value={s.taxRecalcDiffs} />
+              </Col>
+              <Col xs={12} md={4}>
+                <Statistic title="事件未完成" value={s.eventsIncomplete} />
+              </Col>
+              <Col xs={12} md={4}>
+                <Statistic title="结果" valueRender={() => (s.zeroDiff ? <Tag color="green">零差异</Tag> : <Tag color="red">有差异</Tag>)} />
+              </Col>
+            </Row>
+            <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
+              {v.snapshot ? "来自每日汇总" : "当天尚未汇总，按当前数据现算"}
+              {v.streakSince ? `；连续零差异自 ${v.streakSince} 起` : ""}
+            </Typography.Paragraph>
+          </>
+        )}
+      </Card>
+      <Card title="钱货互锁巡检差异">
+        <Table
+          rowKey={(r) => `${r.checkNo}-${r.orderNo}`}
+          size="small"
+          dataSource={v?.consistencyDiffs}
+          pagination={false}
+          columns={[
+            { title: "组合", dataIndex: "checkNo", render: (n: number) => `#${n} ${CHECK_NAMES[n] ?? ""}` },
+            { title: "子单号", dataIndex: "orderNo" },
+            { title: "状态", dataIndex: "status" },
+            { title: "快照", dataIndex: "snapshot", render: (t: string) => <Typography.Text code style={{ fontSize: 12 }}>{t}</Typography.Text> },
+          ]}
+        />
+      </Card>
+      <Card title="金额一致性差异">
+        <Table
+          rowKey={(r) => `${r.checkCode}-${r.parentOrderNo}-${r.refNo}`}
+          size="small"
+          dataSource={v?.amountDiffs}
+          pagination={false}
+          columns={[
+            { title: "核对项", dataIndex: "checkCode" },
+            { title: "父单号", dataIndex: "parentOrderNo" },
+            { title: "单据", dataIndex: "refNo" },
+            { title: "基准", render: (_, r) => fmt(r.expected) },
+            { title: "实际", render: (_, r) => fmt(r.actual) },
+            { title: "差额", render: (_, r) => fmt(r.difference) },
+            { title: "状态", dataIndex: "status" },
+          ]}
+        />
+      </Card>
+      <Card title="税务补算差异">
+        <Table
+          rowKey="orderNo"
+          size="small"
+          dataSource={v?.taxRecalcDiffs}
+          pagination={false}
+          columns={[
+            { title: "子单号", dataIndex: "orderNo" },
+            { title: "州", dataIndex: "shipToState" },
+            { title: "状态", dataIndex: "status" },
+            { title: "估算", render: (_, r) => fmt(r.estimated) },
+            { title: "重算", render: (_, r) => fmt(r.recalculated) },
+            { title: "差异", render: (_, r) => fmt(r.difference) },
+          ]}
+        />
+      </Card>
+      <Card title="最近汇总">
+        <Table<ReportDaySummary>
+          rowKey="businessDay"
+          size="small"
+          dataSource={v?.recent}
+          pagination={false}
+          columns={[
+            { title: "业务日", dataIndex: "businessDay" },
+            { title: "巡检", dataIndex: "consistencyDiffs" },
+            { title: "金额", dataIndex: "amountDiffs" },
+            { title: "税务补算", dataIndex: "taxRecalcDiffs" },
+            { title: "事件未完成", dataIndex: "eventsIncomplete" },
+            { title: "结果", render: (_, r) => (r.zeroDiff ? <Tag color="green">零差异</Tag> : <Tag color="red">{r.totalDiffs} 项差异</Tag>) },
+          ]}
+        />
+      </Card>
+    </Space>
+  );
+}

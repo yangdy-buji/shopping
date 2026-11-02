@@ -442,6 +442,117 @@
         }
       }
     },
+    "/api/admin/v1/payment/disputes/{disputeNo}": {
+      "get": {
+        "tags": [
+          "admin-payment-dispute"
+        ],
+        "summary": "拒付详情（证据草稿、支付侧事实、证据提交记录）",
+        "operationId": "disputeDetail",
+        "parameters": [
+          {
+            "name": "disputeNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-payment-dispute"
+        ],
+        "summary": "指派与备注（状态只随渠道推进）",
+        "operationId": "updateDispute",
+        "parameters": [
+          {
+            "name": "disputeNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/disputes/{disputeNo}/evidence": {
+      "put": {
+        "tags": [
+          "admin-payment-dispute"
+        ],
+        "summary": "保存证据草稿（只存本地；字段名见 evidence-fields）",
+        "operationId": "saveEvidence",
+        "parameters": [
+          {
+            "name": "disputeNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeEvidenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/offers/{offerId}": {
       "get": {
         "tags": [
@@ -3254,6 +3365,118 @@
         "responses": {
           "204": {
             "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/disputes/{disputeNo}/evidence/submit": {
+      "post": {
+        "tags": [
+          "admin-payment-dispute"
+        ],
+        "summary": "把证据草稿提交给渠道（提交后不可再改）",
+        "operationId": "submitEvidence",
+        "parameters": [
+          {
+            "name": "disputeNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/disputes/{disputeNo}/accept": {
+      "post": {
+        "tags": [
+          "admin-payment-dispute"
+        ],
+        "summary": "发起接受拒付（不抗辩），等待另一人复核",
+        "operationId": "requestAccept",
+        "parameters": [
+          {
+            "name": "disputeNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeAcceptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/disputes/{disputeNo}/accept/review": {
+      "post": {
+        "tags": [
+          "admin-payment-dispute"
+        ],
+        "summary": "复核接受拒付（复核人须不同于发起人；approved = true 调渠道接受，false 撤回）",
+        "operationId": "reviewAccept",
+        "parameters": [
+          {
+            "name": "disputeNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeRow"
+                }
+              }
+            }
           }
         }
       }
@@ -6474,6 +6697,218 @@
         }
       }
     },
+    "/api/admin/v1/reports/reconciliation": {
+      "get": {
+        "tags": [
+          "admin-report"
+        ],
+        "summary": "每日对账差异汇总（businessDay 缺省为前一业务日）：巡检差异、金额差异、税务补算差异、事件未完成数与连续零差异天数",
+        "operationId": "reconciliation",
+        "parameters": [
+          {
+            "name": "businessDay",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportReconciliation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/reports/finance/{type}.csv": {
+      "get": {
+        "tags": [
+          "admin-report"
+        ],
+        "summary": "导出 CSV（type：sales-tax / daily-revenue / ledger-balances；记审计 report:finance:export；响应头 X-Content-SHA256 为文件摘要）",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/reports/finance/sales-tax": {
+      "get": {
+        "tags": [
+          "admin-report"
+        ],
+        "summary": "按州销售税（州 × 月或日；granularity = MONTH / DAY，默认 MONTH）",
+        "operationId": "salesTax",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportSalesTax"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/reports/finance/ledger-balances": {
+      "get": {
+        "tags": [
+          "admin-report"
+        ],
+        "summary": "账本科目余额（期初、本期借贷、期末；balanced = false 表示借贷不平，CSV 导出会失败）",
+        "operationId": "ledgerBalances",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportLedgerBalance"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/reports/finance/daily-revenue": {
+      "get": {
+        "tags": [
+          "admin-report"
+        ],
+        "summary": "按日收入与退款（每个业务日一行；账本为准，订单侧交叉核对）",
+        "operationId": "dailyRevenue",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDailyRevenue"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/promotion/stats": {
       "get": {
         "tags": [
@@ -7054,6 +7489,89 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/PageResultPriceApprovalItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/disputes": {
+      "get": {
+        "tags": [
+          "admin-payment-dispute"
+        ],
+        "summary": "拒付列表（status：OPEN / UNDER_REVIEW / WON / LOST / ACCEPTED / INQUIRY_CLOSED；keyword：拒付号 / 支付单号 / 父单号 / 渠道拒付号）",
+        "operationId": "listDisputes",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultDisputeRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/disputes/evidence-fields": {
+      "get": {
+        "tags": [
+          "admin-payment-dispute"
+        ],
+        "summary": "可提交的证据字段（渠道文本字段）",
+        "operationId": "disputeEvidenceFields",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -7696,7 +8214,7 @@
         "tags": [
           "admin-shipping"
         ],
-        "summary": "发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / RESHIP / ALL）",
+        "summary": "发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / DISPUTE_HOLD / RESHIP / ALL）",
         "operationId": "deliveries",
         "parameters": [
           {
@@ -8804,6 +9322,161 @@
           },
           "currency": {
             "type": "string"
+          }
+        }
+      },
+      "DisputeUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "assigneeId": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          }
+        }
+      },
+      "DisputeMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "DisputeRow": {
+        "type": "object",
+        "properties": {
+          "disputeNo": {
+            "type": "string"
+          },
+          "payNo": {
+            "type": "string"
+          },
+          "txnNo": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/DisputeMoney"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "channelStatus": {
+            "type": "string"
+          },
+          "evidenceDueBy": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceDraftReady": {
+            "type": "boolean"
+          },
+          "evidenceSubmittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "acceptPending": {
+            "type": "boolean"
+          },
+          "assigneeId": {
+            "type": "string"
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DisputeEvidenceRequest": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DisputeDetail": {
+        "type": "object",
+        "properties": {
+          "dispute": {
+            "$ref": "#/components/schemas/DisputeRow"
+          },
+          "evidenceDraft": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "paymentFacts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "acceptedBy": {
+            "type": "string"
+          },
+          "acceptApprovedBy": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "submissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DisputeSubmission"
+            }
+          }
+        }
+      },
+      "DisputeSubmission": {
+        "type": "object",
+        "properties": {
+          "submissionNo": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "channelStatus": {
+            "type": "string"
+          },
+          "failCode": {
+            "type": "string"
+          },
+          "fieldNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "operatorId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -10527,6 +11200,22 @@
             "items": {
               "$ref": "#/components/schemas/PriceItemResultItem"
             }
+          }
+        }
+      },
+      "DisputeAcceptRequest": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "string"
+          }
+        }
+      },
+      "DisputeReviewRequest": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean"
           }
         }
       },
@@ -12892,6 +13581,404 @@
           }
         }
       },
+      "ReportAmountDiff": {
+        "type": "object",
+        "properties": {
+          "checkCode": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "refNo": {
+            "type": "string"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "actual": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReportConsistencyDiff": {
+        "type": "object",
+        "properties": {
+          "checkNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "snapshot": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReportDaySummary": {
+        "type": "object",
+        "properties": {
+          "businessDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "consistencyDiffs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amountDiffs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "taxRecalcDiffs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "eventsIncomplete": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalDiffs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "zeroDiff": {
+            "type": "boolean"
+          },
+          "computedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReportMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportReconciliation": {
+        "type": "object",
+        "properties": {
+          "businessDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "snapshot": {
+            "type": "boolean"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ReportDaySummary"
+          },
+          "zeroDiffStreak": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "streakSince": {
+            "type": "string",
+            "format": "date"
+          },
+          "consistencyDiffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportConsistencyDiff"
+            }
+          },
+          "amountDiffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportAmountDiff"
+            }
+          },
+          "taxRecalcDiffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportTaxRecalcDiff"
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportDaySummary"
+            }
+          }
+        }
+      },
+      "ReportTaxRecalcDiff": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "shipToState": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "estimated": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "recalculated": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/ReportMoney"
+          }
+        }
+      },
+      "ReportCrossCheck": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "orderSide": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "ledgerSide": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "matched": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReportSalesTax": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "granularity": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportSalesTaxRow"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportCrossCheck"
+            }
+          }
+        }
+      },
+      "ReportSalesTaxRow": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "taxableSales": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "exemptSales": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "taxCollected": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "regulatoryFee": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "taxRefunded": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "regulatoryFeeRefunded": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "netTax": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "estimatedOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "recalcPending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "recalcDifference": {
+            "$ref": "#/components/schemas/ReportMoney"
+          }
+        }
+      },
+      "ReportLedgerBalance": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportLedgerRow"
+            }
+          },
+          "totalDebit": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "totalCredit": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "closingTotal": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "balanced": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReportLedgerRow": {
+        "type": "object",
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "opening": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "debit": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "credit": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "closing": {
+            "$ref": "#/components/schemas/ReportMoney"
+          }
+        }
+      },
+      "ReportDailyRevenue": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportDailyRevenueRow"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportCrossCheck"
+            }
+          }
+        }
+      },
+      "ReportDailyRevenueRow": {
+        "type": "object",
+        "properties": {
+          "businessDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "paidOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "itemSales": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "discounts": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "freight": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "taxCollected": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "orderPayAmount": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "deferredBooked": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "revenueRecognized": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "refundDeferred": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "refundRevenue": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "refundTax": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "refundPaid": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "netRevenue": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "deferredOpening": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "deferredClosing": {
+            "$ref": "#/components/schemas/ReportMoney"
+          }
+        }
+      },
       "LimitItem": {
         "type": "object",
         "properties": {
@@ -14211,6 +15298,29 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "PageResultDisputeRow": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DisputeRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -88,7 +89,9 @@ class PaymentWebhookService implements PaymentWebhookApi {
     static ChannelPaymentEvent toEvent(ChannelEventView e, long inboxId, Clock clock) {
         String bizNo = e.channelRefundId() != null
                 ? e.channelRefundId()
-                : e.channelDisputeId() != null ? e.channelDisputeId() : e.channelPaymentId();
+                : e.channelDisputeId() != null
+                        ? e.channelDisputeId()
+                        : e.warningId() != null ? e.warningId() : e.channelPaymentId();
         return new ChannelPaymentEvent(
                 DomainEvent.newEventId(),
                 bizNo == null ? e.eventId() : bizNo,
@@ -106,6 +109,16 @@ class PaymentWebhookService implements PaymentWebhookApi {
                 e.fee(),
                 e.channelFailCode(),
                 e.failReason() == null ? null : e.failReason().name(),
-                inboxId);
+                inboxId,
+                e.disputeStatus(),
+                e.disputeReason(),
+                e.evidenceDueBy(),
+                e.warningId(),
+                e.fraudType(),
+                e.disputeFunds() == null
+                        ? List.of()
+                        : e.disputeFunds().stream()
+                                .map(f -> new ChannelPaymentEvent.DisputeFunds(f.balanceTxnId(), f.amount(), f.fee()))
+                                .toList());
     }
 }

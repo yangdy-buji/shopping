@@ -66,10 +66,19 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>cs</artifactId>
     </dependency>
+    <!-- 迭代 4 切片 1：财务报表与对账 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>report</artifactId>
+    </dependency>
     <!-- 迭代 3 切片 3：售后接口 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>aftersale</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>payment</artifactId>
     </dependency>
   </dependencies>
 </project>

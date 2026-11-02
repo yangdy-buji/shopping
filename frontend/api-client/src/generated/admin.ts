@@ -145,6 +145,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/payment/disputes/{disputeNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 拒付详情（证据草稿、支付侧事实、证据提交记录） */
+        get: operations["disputeDetail"];
+        /** 指派与备注（状态只随渠道推进） */
+        put: operations["updateDispute"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/disputes/{disputeNo}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 保存证据草稿（只存本地；字段名见 evidence-fields） */
+        put: operations["saveEvidence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/offers/{offerId}": {
         parameters: {
             query?: never;
@@ -1246,6 +1281,57 @@ export interface paths {
         put?: never;
         /** 审批改价：通过即生效；驳回须填原因；不能审批自己发起的改价 */
         post: operations["approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/disputes/{disputeNo}/evidence/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 把证据草稿提交给渠道（提交后不可再改） */
+        post: operations["submitEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/disputes/{disputeNo}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发起接受拒付（不抗辩），等待另一人复核 */
+        post: operations["requestAccept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/disputes/{disputeNo}/accept/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复核接受拒付（复核人须不同于发起人；approved = true 调渠道接受，false 撤回） */
+        post: operations["reviewAccept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2573,6 +2659,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/reports/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 每日对账差异汇总（businessDay 缺省为前一业务日）：巡检差异、金额差异、税务补算差异、事件未完成数与连续零差异天数 */
+        get: operations["reconciliation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/reports/finance/{type}.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 导出 CSV（type：sales-tax / daily-revenue / ledger-balances；记审计 report:finance:export；响应头 X-Content-SHA256 为文件摘要） */
+        get: operations["export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/reports/finance/sales-tax": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按州销售税（州 × 月或日；granularity = MONTH / DAY，默认 MONTH） */
+        get: operations["salesTax"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/reports/finance/ledger-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 账本科目余额（期初、本期借贷、期末；balanced = false 表示借贷不平，CSV 导出会失败） */
+        get: operations["ledgerBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/reports/finance/daily-revenue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按日收入与退款（每个业务日一行；账本为准，订单侧交叉核对） */
+        get: operations["dailyRevenue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/promotion/stats": {
         parameters: {
             query?: never;
@@ -2777,6 +2948,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/payment/disputes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 拒付列表（status：OPEN / UNDER_REVIEW / WON / LOST / ACCEPTED / INQUIRY_CLOSED；keyword：拒付号 / 支付单号 / 父单号 / 渠道拒付号） */
+        get: operations["listDisputes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/disputes/evidence-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可提交的证据字段（渠道文本字段） */
+        get: operations["disputeEvidenceFields"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/orders": {
         parameters: {
             query?: never;
@@ -2971,7 +3176,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / RESHIP / ALL） */
+        /** 发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / DISPUTE_HOLD / RESHIP / ALL） */
         get: operations["deliveries"];
         put?: never;
         post?: never;
@@ -3336,6 +3541,64 @@ export interface components {
         PriceMoney: {
             amount?: string;
             currency?: string;
+        };
+        DisputeUpdateRequest: {
+            assigneeId?: string;
+            remark?: string;
+        };
+        DisputeMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        DisputeRow: {
+            disputeNo?: string;
+            payNo?: string;
+            txnNo?: string;
+            parentOrderNo?: string;
+            amount?: components["schemas"]["DisputeMoney"];
+            reason?: string;
+            status?: string;
+            channelStatus?: string;
+            /** Format: date-time */
+            evidenceDueBy?: string;
+            evidenceDraftReady?: boolean;
+            /** Format: date-time */
+            evidenceSubmittedAt?: string;
+            acceptPending?: boolean;
+            assigneeId?: string;
+            /** Format: date-time */
+            openedAt?: string;
+            /** Format: date-time */
+            closedAt?: string;
+        };
+        DisputeEvidenceRequest: {
+            fields?: {
+                [key: string]: string;
+            };
+        };
+        DisputeDetail: {
+            dispute?: components["schemas"]["DisputeRow"];
+            evidenceDraft?: {
+                [key: string]: string;
+            };
+            paymentFacts?: {
+                [key: string]: string;
+            };
+            acceptedBy?: string;
+            acceptApprovedBy?: string;
+            remark?: string;
+            submissions?: components["schemas"]["DisputeSubmission"][];
+        };
+        DisputeSubmission: {
+            submissionNo?: string;
+            action?: string;
+            status?: string;
+            channelStatus?: string;
+            failCode?: string;
+            fieldNames?: string[];
+            operatorId?: string;
+            /** Format: date-time */
+            createdAt?: string;
         };
         ReturnPolicy: {
             returnable?: boolean;
@@ -3874,6 +4137,12 @@ export interface components {
             affectedOffers?: number;
             avgChangePct?: string;
             flagged?: components["schemas"]["PriceItemResultItem"][];
+        };
+        DisputeAcceptRequest: {
+            remark?: string;
+        };
+        DisputeReviewRequest: {
+            approved?: boolean;
         };
         PostponeRequest: {
             /** Format: int32 */
@@ -4665,6 +4934,150 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
+        ReportAmountDiff: {
+            checkCode?: string;
+            parentOrderNo?: string;
+            refNo?: string;
+            expected?: components["schemas"]["ReportMoney"];
+            actual?: components["schemas"]["ReportMoney"];
+            difference?: components["schemas"]["ReportMoney"];
+            status?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ReportConsistencyDiff: {
+            /** Format: int32 */
+            checkNo?: number;
+            orderNo?: string;
+            status?: string;
+            snapshot?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ReportDaySummary: {
+            /** Format: date */
+            businessDay?: string;
+            /** Format: int32 */
+            consistencyDiffs?: number;
+            /** Format: int32 */
+            amountDiffs?: number;
+            /** Format: int32 */
+            taxRecalcDiffs?: number;
+            /** Format: int32 */
+            eventsIncomplete?: number;
+            /** Format: int32 */
+            totalDiffs?: number;
+            zeroDiff?: boolean;
+            /** Format: date-time */
+            computedAt?: string;
+        };
+        ReportMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        ReportReconciliation: {
+            /** Format: date */
+            businessDay?: string;
+            snapshot?: boolean;
+            summary?: components["schemas"]["ReportDaySummary"];
+            /** Format: int32 */
+            zeroDiffStreak?: number;
+            /** Format: date */
+            streakSince?: string;
+            consistencyDiffs?: components["schemas"]["ReportConsistencyDiff"][];
+            amountDiffs?: components["schemas"]["ReportAmountDiff"][];
+            taxRecalcDiffs?: components["schemas"]["ReportTaxRecalcDiff"][];
+            recent?: components["schemas"]["ReportDaySummary"][];
+        };
+        ReportTaxRecalcDiff: {
+            orderNo?: string;
+            shipToState?: string;
+            status?: string;
+            estimated?: components["schemas"]["ReportMoney"];
+            recalculated?: components["schemas"]["ReportMoney"];
+            difference?: components["schemas"]["ReportMoney"];
+        };
+        ReportCrossCheck: {
+            item?: string;
+            orderSide?: components["schemas"]["ReportMoney"];
+            ledgerSide?: components["schemas"]["ReportMoney"];
+            difference?: components["schemas"]["ReportMoney"];
+            matched?: boolean;
+        };
+        ReportSalesTax: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            granularity?: string;
+            rows?: components["schemas"]["ReportSalesTaxRow"][];
+            checks?: components["schemas"]["ReportCrossCheck"][];
+        };
+        ReportSalesTaxRow: {
+            period?: string;
+            state?: string;
+            /** Format: int32 */
+            orders?: number;
+            taxableSales?: components["schemas"]["ReportMoney"];
+            exemptSales?: components["schemas"]["ReportMoney"];
+            taxCollected?: components["schemas"]["ReportMoney"];
+            regulatoryFee?: components["schemas"]["ReportMoney"];
+            taxRefunded?: components["schemas"]["ReportMoney"];
+            regulatoryFeeRefunded?: components["schemas"]["ReportMoney"];
+            netTax?: components["schemas"]["ReportMoney"];
+            /** Format: int32 */
+            estimatedOrders?: number;
+            /** Format: int32 */
+            recalcPending?: number;
+            recalcDifference?: components["schemas"]["ReportMoney"];
+        };
+        ReportLedgerBalance: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            rows?: components["schemas"]["ReportLedgerRow"][];
+            totalDebit?: components["schemas"]["ReportMoney"];
+            totalCredit?: components["schemas"]["ReportMoney"];
+            closingTotal?: components["schemas"]["ReportMoney"];
+            balanced?: boolean;
+        };
+        ReportLedgerRow: {
+            accountCode?: string;
+            accountName?: string;
+            opening?: components["schemas"]["ReportMoney"];
+            debit?: components["schemas"]["ReportMoney"];
+            credit?: components["schemas"]["ReportMoney"];
+            closing?: components["schemas"]["ReportMoney"];
+        };
+        ReportDailyRevenue: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            rows?: components["schemas"]["ReportDailyRevenueRow"][];
+            checks?: components["schemas"]["ReportCrossCheck"][];
+        };
+        ReportDailyRevenueRow: {
+            /** Format: date */
+            businessDay?: string;
+            /** Format: int32 */
+            paidOrders?: number;
+            itemSales?: components["schemas"]["ReportMoney"];
+            discounts?: components["schemas"]["ReportMoney"];
+            freight?: components["schemas"]["ReportMoney"];
+            taxCollected?: components["schemas"]["ReportMoney"];
+            orderPayAmount?: components["schemas"]["ReportMoney"];
+            deferredBooked?: components["schemas"]["ReportMoney"];
+            revenueRecognized?: components["schemas"]["ReportMoney"];
+            refundDeferred?: components["schemas"]["ReportMoney"];
+            refundRevenue?: components["schemas"]["ReportMoney"];
+            refundTax?: components["schemas"]["ReportMoney"];
+            refundPaid?: components["schemas"]["ReportMoney"];
+            netRevenue?: components["schemas"]["ReportMoney"];
+            deferredOpening?: components["schemas"]["ReportMoney"];
+            deferredClosing?: components["schemas"]["ReportMoney"];
+        };
         LimitItem: {
             id?: string;
             scope?: string;
@@ -5126,6 +5539,15 @@ export interface components {
             reason?: string;
             /** Format: date-time */
             createdAt?: string;
+        };
+        PageResultDisputeRow: {
+            items?: components["schemas"]["DisputeRow"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
         };
         OrderPage: {
             items?: components["schemas"]["OrderRow"][];
@@ -6094,6 +6516,80 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    disputeDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                disputeNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeDetail"];
+                };
+            };
+        };
+    };
+    updateDispute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                disputeNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisputeUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeRow"];
+                };
+            };
+        };
+    };
+    saveEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                disputeNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisputeEvidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeDetail"];
+                };
             };
         };
     };
@@ -8033,6 +8529,80 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    submitEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                disputeNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeDetail"];
+                };
+            };
+        };
+    };
+    requestAccept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                disputeNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DisputeAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeRow"];
+                };
+            };
+        };
+    };
+    reviewAccept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                disputeNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisputeReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeRow"];
+                };
             };
         };
     };
@@ -10145,6 +10715,124 @@ export interface operations {
             };
         };
     };
+    reconciliation: {
+        parameters: {
+            query?: {
+                businessDay?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportReconciliation"];
+                };
+            };
+        };
+    };
+    export: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                granularity?: string;
+            };
+            header?: never;
+            path: {
+                type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    salesTax: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                granularity?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportSalesTax"];
+                };
+            };
+        };
+    };
+    ledgerBalances: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportLedgerBalance"];
+                };
+            };
+        };
+    };
+    dailyRevenue: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportDailyRevenue"];
+                };
+            };
+        };
+    };
     stats: {
         parameters: {
             query: {
@@ -10427,6 +11115,51 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResultPriceApprovalItem"];
+                };
+            };
+        };
+    };
+    listDisputes: {
+        parameters: {
+            query?: {
+                status?: string;
+                keyword?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultDisputeRow"];
+                };
+            };
+        };
+    };
+    disputeEvidenceFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string[];
                 };
             };
         };

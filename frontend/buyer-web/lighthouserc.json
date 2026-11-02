@@ -1,0 +1,44 @@
+{
+  "ci": {
+    "collect": {
+      "startServerCommand": "node e2e/support/mock-api.mjs & API_INTERNAL_URL=http://localhost:3999 npx next start -p 3000",
+      "startServerReadyPattern": "Ready",
+      "startServerReadyTimeout": 120000,
+      "numberOfRuns": 3,
+      "url": [
+        "http://localhost:3000/",
+        "http://localhost:3000/c/kitchen-1",
+        "http://localhost:3000/search?q=fan",
+        "http://localhost:3000/p/coolio-breeze-9007199254740993",
+        "http://localhost:3000/cart",
+        "http://localhost:3000/checkout",
+        "http://localhost:3000/orders"
+      ],
+      "settings": {
+        "chromeFlags": "--no-sandbox --headless=new",
+        "skipAudits": ["is-crawlable"]
+      }
+    },
+    "assert": {
+      "assertions": {
+        "categories:accessibility": ["error", { "minScore": 0.95, "aggregationMethod": "median-run" }],
+        "color-contrast": ["error", { "minScore": 1 }],
+        "image-alt": ["error", { "minScore": 1 }],
+        "label": ["error", { "minScore": 1 }],
+        "button-name": ["error", { "minScore": 1 }],
+        "link-name": ["error", { "minScore": 1 }],
+        "document-title": ["error", { "minScore": 1 }],
+        "html-has-lang": ["error", { "minScore": 1 }],
+        "categories:performance": ["warn", { "minScore": 0.85, "aggregationMethod": "median-run" }],
+        "largest-contentful-paint": ["warn", { "maxNumericValue": 2500, "aggregationMethod": "median-run" }],
+        "cumulative-layout-shift": ["warn", { "maxNumericValue": 0.1, "aggregationMethod": "median-run" }],
+        "total-blocking-time": ["warn", { "maxNumericValue": 200, "aggregationMethod": "median-run" }],
+        "categories:best-practices": ["warn", { "minScore": 0.9, "aggregationMethod": "median-run" }]
+      }
+    },
+    "upload": {
+      "target": "filesystem",
+      "outputDir": ".lighthouseci/reports"
+    }
+  }
+}

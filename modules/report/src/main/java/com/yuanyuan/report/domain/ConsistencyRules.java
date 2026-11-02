@@ -1,31 +1,44 @@
-package com.yuanyuan.trade.domain;
+package com.yuanyuan.report.domain;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
- * 钱货互锁禁止组合（专题“交易状态机与钱货一致性”§3“禁止组合”）中交易能判定的部分。纯函数：输入一张子单的事实，返回命中的组合编号。
+ * 钱货互锁禁止组合（专题“交易状态机与钱货一致性”§3“禁止组合”）。纯函数：输入一张子单的五个维度事实，返回命中的组合编号。
+ * 迭代 3 在交易模块只判定交易能看到的部分（变更 iteration-3 #106）；迭代 4 随用户决定 #4（报表模块跨模块只读例外）迁到报表模块并补齐 2、7、8、10，
+ * 9 补上支付交易部分（变更 iteration-4 #23）。
  *
  * <ul>
  *   <li>1：发货单已打单或已出库，而父单不是已支付
+ *   <li>2：包裹已出库（挂交接批次或有揽收），而同一行的未发货仅退款售后已 REFUNDED（按件：已退件数 + 已出库件数 > 行件数）
  *   <li>3：发货单全部拦截 / 取消，而正向包裹已有揽收轨迹
  *   <li>4：已付款子单关闭但退款账本合计小于实付；已出库却关闭；refund_status / refunded_amount 与账本合计不一致
  *   <li>5：自动完成却不满足条件（签收满 T2；或无签收且已过承诺送达上限 + T1，没有承诺时发货 + 10 天）
  *   <li>6：自动完成的子单仍有暂停原因
- *   <li>9（交易部分）：退款账本某组件累计已退超过原值
+ *   <li>7：清分为 SETTLEABLE，而子单有进行中的售后单或支付交易 refund_hold = 1
+ *   <li>8：商家配送的清分为 SETTLEABLE，而没有签收轨迹
+ *   <li>9：退款账本某组件累计已退超过原值；或支付交易已退 + 退款中 + 拒付扣回大于实收
+ *   <li>10：售后单 REFUNDED，而对应退款单不是 SUCCEEDED / OFFLINE_DONE
  *   <li>11：待发货已超过发货期限（商家配送承诺发货 + 5 天；平台配送最近一次同意的发货期限）且没有取消请求
  *   <li>12：发货单已出库，而它使用的地址版本低于子单当前地址版本
  * </ul>
- * 组合 2、7、8、10 依赖售后单与结算清分，由报表模块巡检（跨模块只读）落地后接入，见变更 iteration-3 #106。
+ * 7、8 的清分事实来自结算清分表；一期只有自营即时到账（settle_account = INTERNAL + INSTANT），结算模块尚无清分表，取数方传空列表，
+ * 规则保留以便二期接入（变更 iteration-4 #24）。
  */
 public final class ConsistencyRules {
 
+    /** 售后单终态（不再“进行中”）。 */
+    static final Set<String> AFTERSALE_FINAL = Set.of("REFUNDED", "RESHIPPED", "CLOSED", "REJECTED");
+    /** 退款单视为已退的状态。 */
+    static final Set<String> REFUND_DONE = Set.of("SUCCEEDED", "OFFLINE_DONE");
+
     private ConsistencyRules() {}
 
-    /** 发货单事实（来自履约 listDeliveries / listPackages）。 */
+    /** 发货单事实（来自履约 delivery_order）。 */
     public record DeliveryFact(String status, int addressVersion, Instant shipBy) {
         boolean labeledOrLater() {
             return switch (status) {
@@ -43,6 +56,46 @@ public final class ConsistencyRules {
 
         boolean stopped() {
             return "INTERCEPTED".equals(status) || "CANCELLED".equals(status);
+        }
+    }
+
+    /**
+     * 订单行的件数事实（组合 2）。
+     *
+     * @param unshippedRefunded 未发货仅退款售后已 REFUNDED 的件数
+     * @param outbound 已出库（挂交接批次或有揽收、未作废）的正向包裹中的件数
+     */
+    public record LineFact(long itemId, BigDecimal quantity, BigDecimal unshippedRefunded, BigDecimal outbound) {}
+
+    /** 售后单事实（组合 7、10）；refundOrderStatus 为对应退款单状态，无退款单为空。 */
+    public record AftersaleFact(String aftersaleNo, String type, String status, String refundOrderStatus) {
+        boolean inProgress() {
+            return !AFTERSALE_FINAL.contains(status);
+        }
+    }
+
+    /** 结算清分事实（组合 7、8）：status 为 PENDING / HELD / SETTLEABLE / SETTLED。 */
+    public record ClearanceFact(String status) {}
+
+    /** 支付交易事实（组合 7、9）：认定为货款的那笔成功交易。 */
+    public record PaymentFact(
+            BigDecimal amount, BigDecimal refunded, BigDecimal refunding, BigDecimal disputeLost, boolean refundHold) {}
+
+    /** 跨模块事实（售后、支付、结算、包裹行）；迭代 4 由报表模块只读查询提供。 */
+    public record CrossFacts(
+            List<LineFact> lines, List<AftersaleFact> aftersales, List<ClearanceFact> clearances, PaymentFact payment) {
+        public static final CrossFacts NONE = new CrossFacts(List.of(), List.of(), List.of(), null);
+
+        List<LineFact> safeLines() {
+            return lines == null ? List.of() : lines;
+        }
+
+        List<AftersaleFact> safeAftersales() {
+            return aftersales == null ? List.of() : aftersales;
+        }
+
+        List<ClearanceFact> safeClearances() {
+            return clearances == null ? List.of() : clearances;
         }
     }
 
@@ -70,7 +123,13 @@ public final class ConsistencyRules {
             int holdCount,
             boolean componentOverRefunded,
             boolean forwardPickedUp,
-            List<DeliveryFact> deliveries) {}
+            List<DeliveryFact> deliveries,
+            CrossFacts cross) {
+
+        CrossFacts safeCross() {
+            return cross == null ? CrossFacts.NONE : cross;
+        }
+    }
 
     /** 时长参数（与自动完成同一组 sys_config）。 */
     public record Durations(
@@ -79,8 +138,12 @@ public final class ConsistencyRules {
     public static List<Integer> check(Facts f, Durations d, Instant now) {
         List<Integer> hits = new ArrayList<>();
         List<DeliveryFact> ds = f.deliveries() == null ? List.of() : f.deliveries();
+        CrossFacts x = f.safeCross();
         if (!"PAID".equals(f.payStatus()) && ds.stream().anyMatch(DeliveryFact::labeledOrLater)) {
             hits.add(1);
+        }
+        if (violates2(x)) {
+            hits.add(2);
         }
         if (!ds.isEmpty() && ds.stream().allMatch(DeliveryFact::stopped) && f.forwardPickedUp()) {
             hits.add(3);
@@ -95,16 +158,47 @@ public final class ConsistencyRules {
         if (auto && f.holdCount() > 0) {
             hits.add(6);
         }
-        if (f.componentOverRefunded()) {
+        boolean settleable = x.safeClearances().stream().anyMatch(c -> "SETTLEABLE".equals(c.status()));
+        if (settleable
+                && (x.safeAftersales().stream().anyMatch(AftersaleFact::inProgress)
+                        || (x.payment() != null && x.payment().refundHold()))) {
+            hits.add(7);
+        }
+        if (settleable && "SELLER".equals(f.deliveryBy()) && f.deliveredAt() == null) {
+            hits.add(8);
+        }
+        if (f.componentOverRefunded() || paymentOverRefunded(x.payment())) {
             hits.add(9);
+        }
+        if (x.safeAftersales().stream()
+                .anyMatch(a -> "REFUNDED".equals(a.status())
+                        && (a.refundOrderStatus() == null || !REFUND_DONE.contains(a.refundOrderStatus())))) {
+            hits.add(10);
         }
         if ("WAIT_SHIP".equals(f.status()) && !f.cancelRequested() && shipOverdue(f, d, now)) {
             hits.add(11);
         }
-        if (ds.stream().anyMatch(x -> x.outbound() && x.addressVersion() < f.addressVersion())) {
+        if (ds.stream().anyMatch(v -> v.outbound() && v.addressVersion() < f.addressVersion())) {
             hits.add(12);
         }
         return hits;
+    }
+
+    static boolean violates2(CrossFacts x) {
+        for (LineFact l : x.safeLines()) {
+            BigDecimal refunded = nz(l.unshippedRefunded());
+            if (refunded.signum() > 0 && refunded.add(nz(l.outbound())).compareTo(nz(l.quantity())) > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean paymentOverRefunded(PaymentFact p) {
+        if (p == null) {
+            return false;
+        }
+        return nz(p.refunded()).add(nz(p.refunding())).add(nz(p.disputeLost())).compareTo(nz(p.amount())) > 0;
     }
 
     static boolean violates4(Facts f) {

@@ -1,0 +1,359 @@
+"use client";
+
+import Link from "next/link";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { discardQueued, setAnalyticsAllowed } from "@/lib/analytics";
+import {
+  clearAnalyticsCookies,
+  decide,
+  detectGpc,
+  effectiveConsent,
+  pendingVisitorId,
+  readBrowserConsent,
+  syncConsent,
+  syncGpc,
+  writeBrowserConsent,
+  type ConsentState,
+} from "@/lib/consent";
+
+/**
+ * Cookie 同意层（厂商中立，用户决定 #5）：首次访问横幅 + 偏好中心，GPC 自动视为退出出售 / 共享并显示已识别，
+ * 同意存一方 Cookie、可随时撤回（页脚 “Cookie settings”）。横幅只在挂载后渲染（避免水合不一致），固定在底部、不推动页面布局（CLS）。
+ */
+export interface ConsentContextValue {
+  /** 挂载前为 false：此时一律按未同意处理。 */
+  ready: boolean;
+  state: ConsentState | null;
+  gpc: boolean;
+  analytics: boolean;
+  advertising: boolean;
+  save: (choice: { analytics: boolean; advertising: boolean }, source?: "BANNER" | "FORM") => void;
+  openPreferences: () => void;
+}
+
+const ConsentContext = createContext<ConsentContextValue | null>(null);
+
+/** 同意层之外（如单独渲染的组件）一律按“未就绪、未同意”处理。 */
+const NO_CONSENT: ConsentContextValue = {
+  ready: false,
+  state: null,
+  gpc: false,
+  analytics: false,
+  advertising: false,
+  save: () => undefined,
+  openPreferences: () => undefined,
+};
+
+export function useConsent(): ConsentContextValue {
+  return useContext(ConsentContext) ?? NO_CONSENT;
+}
+
+export function ConsentProvider({ children, legalPages }: { children: ReactNode; legalPages: boolean }) {
+  const [ready, setReady] = useState(false);
+  const [state, setState] = useState<ConsentState | null>(null);
+  const [gpc, setGpc] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    // 挂载后读取浏览器状态（外部系统同步），SSR 与首帧一律按未同意处理
+    const g = detectGpc(typeof navigator === "undefined" ? undefined : (navigator as { globalPrivacyControl?: unknown }));
+    const s = readBrowserConsent();
+    setGpc(g); // eslint-disable-line react-hooks/set-state-in-effect -- 挂载时同步浏览器 Cookie 与 GPC 信号
+    setState(s);
+    setReady(true);
+    if (g) void syncGpc(s);
+  }, []);
+
+  const eff = effectiveConsent(state, gpc);
+  // layout effect：先于子组件的 passive effect（页面级埋点、GA4 加载器补发队列）执行，避免同一次提交里事件被当作“未同意”丢弃
+  useLayoutEffect(() => {
+    setAnalyticsAllowed(ready && eff.analytics);
+  }, [ready, eff.analytics]);
+
+  const save = useCallback(
+    (choice: { analytics: boolean; advertising: boolean }, source: "BANNER" | "FORM" = "BANNER") => {
+      const next = decide(state, choice, gpc, Math.floor(Date.now() / 1000), pendingVisitorId());
+      if (!next.analytics) {
+        discardQueued();
+        if (state?.analytics) clearAnalyticsCookies();
+      }
+      writeBrowserConsent(next);
+      setState(next);
+      setPrefsOpen(false);
+      void syncConsent(next, source);
+      opener.current?.focus?.();
+    },
+    [state, gpc],
+  );
+
+  const openPreferences = useCallback(() => {
+    opener.current = (typeof document !== "undefined" ? document.activeElement : null) as HTMLElement | null;
+    setPrefsOpen(true);
+  }, []);
+
+  const value = useMemo<ConsentContextValue>(
+    () => ({ ready, state, gpc, analytics: eff.analytics, advertising: eff.advertising, save, openPreferences }),
+    [ready, state, gpc, eff.analytics, eff.advertising, save, openPreferences],
+  );
+
+  return (
+    <ConsentContext.Provider value={value}>
+      {children}
+      {ready && !state && !prefsOpen && (
+        <ConsentBanner gpc={gpc} legalPages={legalPages} onSave={save} onManage={openPreferences} />
+      )}
+      {prefsOpen && (
+        <PreferenceCenter
+          gpc={gpc}
+          legalPages={legalPages}
+          initial={effectiveConsent(state, gpc)}
+          onSave={(c) => save(c, "FORM")}
+          onClose={() => {
+            setPrefsOpen(false);
+            opener.current?.focus?.();
+          }}
+        />
+      )}
+    </ConsentContext.Provider>
+  );
+}
+
+function GpcNotice() {
+  return (
+    <p role="status" className="rounded border border-success-700 px-3 py-2 text-sm text-success-700" data-testid="gpc-notice">
+      Global Privacy Control signal detected. We have honored it as a request to opt out of the sale and sharing of
+      your personal information, and advertising cookies stay off.
+    </p>
+  );
+}
+
+function ConsentBanner({
+  gpc,
+  legalPages,
+  onSave,
+  onManage,
+}: {
+  gpc: boolean;
+  legalPages: boolean;
+  onSave: (c: { analytics: boolean; advertising: boolean }) => void;
+  onManage: () => void;
+}) {
+  return (
+    <section
+      aria-label="Cookie consent"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface shadow-[0_-2px_8px_rgba(0,0,0,0.08)]"
+    >
+      <div className="mx-auto max-w-6xl space-y-3 px-4 py-4">
+        <h2 className="text-base font-semibold">Your cookie choices</h2>
+        <p className="text-sm">
+          We use essential cookies to run this site. With your permission we would also use analytics cookies to
+          understand how the site is used. We do not load analytics or advertising tools unless you allow them.
+          {legalPages && (
+            <>
+              {" "}
+              See our{" "}
+              <Link className="text-brand-600 underline" href="/policies/notice-at-collection">
+                Notice at Collection
+              </Link>
+              .
+            </>
+          )}
+        </p>
+        {gpc && <GpcNotice />}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="min-h-11 rounded-[var(--radius-control)] bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"
+            onClick={() => onSave({ analytics: true, advertising: !gpc })}
+          >
+            Accept all
+          </button>
+          <button
+            type="button"
+            className="min-h-11 rounded-[var(--radius-control)] border border-line px-4 text-sm font-medium text-ink hover:bg-surface-muted"
+            onClick={() => onSave({ analytics: false, advertising: false })}
+          >
+            Reject non-essential
+          </button>
+          <button
+            type="button"
+            className="min-h-11 rounded-[var(--radius-control)] px-4 text-sm font-medium text-brand-600 underline hover:bg-surface-muted"
+            onClick={onManage}
+          >
+            Manage preferences
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PreferenceCenter({
+  gpc,
+  legalPages,
+  initial,
+  onSave,
+  onClose,
+}: {
+  gpc: boolean;
+  legalPages: boolean;
+  initial: { analytics: boolean; advertising: boolean };
+  onSave: (c: { analytics: boolean; advertising: boolean }) => void;
+  onClose: () => void;
+}) {
+  const [analytics, setAnalytics] = useState(initial.analytics);
+  const [advertising, setAdvertising] = useState(initial.advertising);
+  const dialog = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    dialog.current?.querySelector<HTMLElement>("input:not([disabled]), button")?.focus();
+  }, []);
+
+  // 模态框焦点陷阱与 Esc 关闭（WCAG 2.1.2、2.4.3）
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+    if (e.key !== "Tab" || !dialog.current) return;
+    const items = Array.from(
+      dialog.current.querySelectorAll<HTMLElement>("input:not([disabled]), button:not([disabled]), a[href]"),
+    );
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cookie-prefs-title"
+        className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-lg bg-surface p-5"
+        onKeyDown={onKeyDown}
+      >
+        <h2 id="cookie-prefs-title" className="text-lg font-semibold">
+          Cookie preferences
+        </h2>
+        {gpc && <GpcNotice />}
+        <fieldset className="space-y-3">
+          <legend className="sr-only">Cookie categories</legend>
+          <Category
+            id="cookie-necessary"
+            label="Strictly necessary"
+            description="Sign-in, cart, checkout security and remembering these choices. Always on."
+            checked
+            disabled
+          />
+          <Category
+            id="cookie-analytics"
+            label="Analytics"
+            description="Helps us understand which pages and products are used (Google Analytics 4 when enabled). No names, emails or addresses are sent."
+            checked={analytics}
+            onChange={setAnalytics}
+          />
+          <Category
+            id="cookie-advertising"
+            label="Advertising"
+            description={
+              gpc
+                ? "Off because your browser sent a Global Privacy Control signal."
+                : "Used to measure and personalize ads. Turning this off opts you out of the sale and sharing of your personal information through cookies."
+            }
+            checked={advertising && !gpc}
+            disabled={gpc}
+            onChange={setAdvertising}
+          />
+        </fieldset>
+        {legalPages && (
+          <p className="text-sm">
+            Learn more in our{" "}
+            <Link className="text-brand-600 underline" href="/policies/privacy">
+              Privacy Policy
+            </Link>{" "}
+            or visit{" "}
+            <Link className="text-brand-600 underline" href="/privacy-choices">
+              Your Privacy Choices
+            </Link>
+            .
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            className="min-h-11 rounded-[var(--radius-control)] border border-line px-4 text-sm font-medium text-ink hover:bg-surface-muted"
+            onClick={onClose}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="min-h-11 rounded-[var(--radius-control)] bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"
+            onClick={() => onSave({ analytics, advertising: advertising && !gpc })}
+          >
+            Save choices
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Category({
+  id,
+  label,
+  description,
+  checked,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  description: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange?: (v: boolean) => void;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <input
+        id={id}
+        type="checkbox"
+        className="mt-1 h-5 w-5"
+        checked={checked}
+        disabled={disabled}
+        aria-describedby={`${id}-desc`}
+        onChange={(e) => onChange?.(e.target.checked)}
+      />
+      <div>
+        <label htmlFor={id} className="font-medium">
+          {label}
+        </label>
+        <p id={`${id}-desc`} className="text-sm text-ink-muted">
+          {description}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** 页脚 “Cookie settings”：不受法律页面开关控制，撤回同意必须随时可用。 */
+export function CookieSettingsButton() {
+  const { openPreferences } = useConsent();
+  return (
+    <button type="button" className="text-ink underline hover:text-brand-700" onClick={openPreferences}>
+      Cookie settings
+    </button>
+  );
+}

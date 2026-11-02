@@ -162,6 +162,110 @@
         }
       }
     },
+    "/api/buyer/v1/privacy/requests": {
+      "get": {
+        "tags": [
+          "buyer-privacy"
+        ],
+        "summary": "我的隐私请求（最近 50 条）",
+        "operationId": "mine",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PrivacyRequestItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "buyer-privacy"
+        ],
+        "summary": "提交隐私权利请求：游客只能退出出售 / 共享（OPT_OUT_SALE），访问 / 删除 / 更正 / 导出须登录；幂等键 requestId",
+        "operationId": "submit",
+        "parameters": [
+          {
+            "name": "Sec-GPC",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/privacy/consents": {
+      "post": {
+        "tags": [
+          "buyer-privacy"
+        ],
+        "summary": "保存 Cookie 同意（分析 / 广告）；带 Sec-GPC: 1 时广告与出售共享记为拒绝（来源 GPC）",
+        "operationId": "saveConsent",
+        "parameters": [
+          {
+            "name": "Sec-GPC",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
       "post": {
         "tags": [
@@ -767,7 +871,7 @@
           "buyer-checkout"
         ],
         "summary": "提交订单并付款（幂等键 submitToken；价格变化 TRADE_PRICE_CHANGED，details.latest 为最新组件树）",
-        "operationId": "submit",
+        "operationId": "submit_1",
         "parameters": [
           {
             "name": "sid",
@@ -1498,6 +1602,27 @@
         }
       }
     },
+    "/api/buyer/v1/site/settings": {
+      "get": {
+        "tags": [
+          "buyer-site"
+        ],
+        "summary": "买家站运行时设置：法律页面开关与 GA4 衡量 ID（公开，CDN 60 秒）",
+        "operationId": "settings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteSettingsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/purchase-limits": {
       "get": {
         "tags": [
@@ -1931,7 +2056,7 @@
           "buyer-coupon"
         ],
         "summary": "我的券：AVAILABLE / USED / EXPIRED",
-        "operationId": "mine",
+        "operationId": "mine_1",
         "parameters": [
           {
             "name": "tab",
@@ -2629,6 +2754,72 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "PrivacyRequestBody": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "visitorId": {
+            "type": "string"
+          },
+          "jurisdiction": {
+            "type": "string"
+          }
+        }
+      },
+      "PrivacyRequestResponse": {
+        "type": "object",
+        "properties": {
+          "requestNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsentRequest": {
+        "type": "object",
+        "properties": {
+          "visitorId": {
+            "type": "string"
+          },
+          "analytics": {
+            "type": "boolean"
+          },
+          "advertising": {
+            "type": "boolean"
+          },
+          "textVersion": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "ConsentResponse": {
+        "type": "object",
+        "properties": {
+          "analytics": {
+            "type": "boolean"
+          },
+          "advertising": {
+            "type": "boolean"
+          },
+          "gpc": {
+            "type": "boolean"
           }
         }
       },
@@ -3657,6 +3848,17 @@
           }
         }
       },
+      "SiteSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "legalPages": {
+            "type": "boolean"
+          },
+          "ga4MeasurementId": {
+            "type": "string"
+          }
+        }
+      },
       "LimitResponse": {
         "type": "object",
         "properties": {
@@ -4068,6 +4270,35 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "PrivacyRequestItem": {
+        "type": "object",
+        "properties": {
+          "requestNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "verificationStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

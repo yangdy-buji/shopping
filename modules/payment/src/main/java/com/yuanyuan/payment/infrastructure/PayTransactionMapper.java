@@ -117,6 +117,17 @@ public interface PayTransactionMapper extends BaseMapper<PayTransactionRow> {
     int releaseRefund(
             @Param("txnNo") String txnNo, @Param("amount") BigDecimal amount, @Param("now") LocalDateTime now);
 
+    /** 拒付暂停 / 解除新退款（迭代 4）。 */
+    @Update("UPDATE pay_transaction SET refund_hold = #{hold}, updated_at = #{now}, version = version + 1"
+            + " WHERE txn_no = #{txnNo} AND refund_hold <> #{hold}")
+    int setRefundHold(@Param("txnNo") String txnNo, @Param("hold") int hold, @Param("now") LocalDateTime now);
+
+    /** 拒付败诉或接受：累加被扣回金额（之后不可再退，迭代 4）。 */
+    @Update("UPDATE pay_transaction SET dispute_lost_amount = dispute_lost_amount + #{amount}, updated_at = #{now},"
+            + " version = version + 1 WHERE txn_no = #{txnNo}")
+    int addDisputeLost(
+            @Param("txnNo") String txnNo, @Param("amount") BigDecimal amount, @Param("now") LocalDateTime now);
+
     /** 兜底查询：处理中超过阈值，或已提交确认仍为 CREATED 超过阈值。 */
     @Select("SELECT * FROM pay_transaction WHERE (status = 'PROCESSING' AND updated_at < #{before})"
             + " OR (status = 'CREATED' AND confirm_submitted_at IS NOT NULL AND confirm_submitted_at < #{before})"

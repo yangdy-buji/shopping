@@ -10,3 +10,10 @@
 禁止在支付路由加载：分析（GA4）、广告、客服聊天、A/B 测试、标签管理器等任何第三方脚本。
 
 CSP 违规上报到 `POST /api/buyer/v1/csp-reports`，计数指标 `csp_violation_total`，告警规则在可观测性配置中维护。
+
+## 同意层与 GA4（迭代 4 切片 4）
+
+- GA4 加载器（`frontend/buyer-web/src/components/consent/analytics-loader.tsx`）与 proxy 共用 `src/lib/routes.ts` 的 `PAYMENT_ROUTES`：在支付路由上永不注入 gtag；若 gtag 已在站内其他页面加载、再经客户端导航进入支付路由，整页重新加载，保证支付页文档里没有分析脚本且拿到严格 CSP。
+- 支付路由上产生的埋点（add_payment_info、purchase）只写入 sessionStorage 队列，离开支付路由、分析脚本加载后再补发（`src/lib/analytics.ts`）。
+- 同意层本身是自有代码（'self' + nonce），不引入第三方 CMP 脚本。
+- E2E `e2e/compliance.spec.ts`“结算页即使已同意分析也不加载 gtag”与单测 `consent.test.tsx` 守护以上行为。

@@ -22,6 +22,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <!-- 拒付败诉按子单拆分（DisputeSplit，与交易同口径，迭代 4） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-pricing-core</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.baomidou</groupId>
       <artifactId>mybatis-plus-spring-boot4-starter</artifactId>

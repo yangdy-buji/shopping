@@ -1,0 +1,9 @@
+# trivy 忽略清单（CI dependency-scan / image-scan 与 scripts/security/trivy-scan.sh 共用）。
+# 规则：只登记确认的误报或暂无修复版本且已评估影响的条目；每条上方写明理由、影响评估、负责人与复核日期，到期复查后删除或续期。
+# 未修复（ignore-unfixed）的条目本来就不阻断，不需要登记。
+#
+# 格式：
+#   # 理由：…；影响：…；负责人：…；复核：YYYY-MM-DD
+#   CVE-XXXX-YYYY
+#
+# 2026-11-02（迭代 4 切片 2）：fs 与三个镜像扫描均无需忽略的条目（高危项已修复，见 docs/security/iteration-4-selfcheck.md）。

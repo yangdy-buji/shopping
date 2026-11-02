@@ -32,7 +32,16 @@ public enum PaymentError implements ErrorCode {
     PAY_RISK_REJECTED(
             ErrorCategory.BUSINESS_RULE, "We couldn't process this payment. Please try a different payment method."),
     /** 渠道不支持该操作（如部分退款）。 */
-    PAY_CAPABILITY_UNSUPPORTED(ErrorCategory.BUSINESS_RULE, "This operation is not supported for this payment method.");
+    PAY_CAPABILITY_UNSUPPORTED(ErrorCategory.BUSINESS_RULE, "This operation is not supported for this payment method."),
+    // ---- 迭代 4 追加：拒付后台 ----
+    PAY_DISPUTE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Dispute not found."),
+    /** 拒付已关闭或状态不允许该操作（已提交证据、已接受、已结案）。 */
+    PAY_DISPUTE_STATE(ErrorCategory.CONFLICT, "This dispute can no longer be changed."),
+    /** 接受拒付须双人复核：复核人不能是发起人，且须先有发起。 */
+    PAY_DISPUTE_REVIEW_REQUIRED(ErrorCategory.FORBIDDEN, "A different reviewer must approve this action."),
+    /** 证据为空或含不支持的字段。 */
+    PAY_DISPUTE_EVIDENCE_INVALID(
+            ErrorCategory.INVALID_ARGUMENT, "The evidence is empty or contains unsupported fields.");
 
     private final ErrorCategory category;
     private final String message;
