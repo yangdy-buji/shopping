@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi, safeNext } from "@/lib/account";
+import { GENERIC_ERROR } from "@/lib/copy";
 
 type Step = { kind: "email" } | { kind: "code"; challengeId: string; email: string } | { kind: "bind"; challengeId: string; maskedEmail: string };
 
@@ -48,7 +49,7 @@ export function LoginForm() {
     try {
       await action();
     } catch (e) {
-      setError(errorMessage(e, "Something went wrong. Please try again."));
+      setError(errorMessage(e, GENERIC_ERROR));
       if (e instanceof ApiError && e.code === "AUTH_OTP_COOLDOWN") setCooldown(60);
     } finally {
       setBusy(false);

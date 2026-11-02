@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi, US_STATES, type AddressDto, type AddressResponse, type VerifyResponse } from "@/lib/account";
+import { GENERIC_ERROR } from "@/lib/copy";
 
 const EMPTY: AddressDto = { receiverName: "", phone: "", country: "US", region: "", city: "", line1: "", line2: "", postalCode: "" };
 
@@ -48,7 +49,7 @@ export function AddressBook() {
       setFieldErrors(fields ?? {});
       setError(fields ? "Please fix the highlighted fields." : e.message);
     } else {
-      setError("Something went wrong. Please try again.");
+      setError(GENERIC_ERROR);
     }
   }
 

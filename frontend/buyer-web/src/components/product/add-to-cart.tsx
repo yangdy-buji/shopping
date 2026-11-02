@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { itemParams, track } from "@/lib/analytics";
 import { tradeApi } from "@/lib/trade";
+import { GENERIC_ERROR } from "@/lib/copy";
 
 /**
  * 加入购物车与立即购买（买家端 #4）：未登录也可加购（游客购物车）；立即购买需要登录，未登录跳登录页并带回当前商品页。
@@ -51,7 +52,7 @@ export function AddToCart({
         router.push(`/login?next=${encodeURIComponent(returnTo)}`);
         return;
       }
-      setMessage(errorMessage(e, "Something went wrong. Please try again."));
+      setMessage(errorMessage(e, GENERIC_ERROR));
     } finally {
       setBusy(null);
     }

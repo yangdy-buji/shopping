@@ -17,6 +17,7 @@ import {
   type AfsDetail,
   type AfsPage,
 } from "@/lib/aftersale";
+import { GENERIC_ERROR } from "@/lib/copy";
 
 /** 我的退货与退款（买家端订单列表“Returns & refunds”页签的明细）。 */
 export function ReturnsView() {
@@ -91,7 +92,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
       setNotice(ok);
       await load();
     } catch (e) {
-      setNotice(errorMessage(e, "Something went wrong. Please try again."));
+      setNotice(errorMessage(e, GENERIC_ERROR));
     } finally {
       setBusy(false);
     }
