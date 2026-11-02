@@ -138,7 +138,7 @@ class ShippingCenterAdminController {
         PageResult<DeliveryOrderRowView> r = seller.listDeliveryOrders(new DeliveryOrderQuery(
                 SELLER,
                 tab,
-                warehouseId == null || warehouseId.isBlank() ? null : Long.parseLong(warehouseId),
+                optionalWarehouseId(warehouseId),
                 carrierCode,
                 keyword,
                 new PageQuery(page, Math.min(size, 100))));
@@ -387,7 +387,7 @@ class ShippingCenterAdminController {
     ShipHandover createHandover(@Valid @RequestBody ShipHandoverRequest req, HttpServletRequest http) {
         long operator = Auth.admin(http).accountId();
         HandoverView v = seller.createHandover(new CreateHandoverCommand(
-                SELLER, Long.parseLong(req.warehouseId()), req.carrierCode(), req.date(), operator));
+                SELLER, warehouseId(req.warehouseId()), req.carrierCode(), req.date(), operator));
         tx.executeWithoutResult(s -> record(
                 http,
                 operator,
@@ -403,10 +403,7 @@ class ShippingCenterAdminController {
     @GetMapping("/handovers")
     List<ShipHandover> handovers(
             @RequestParam(required = false) String warehouseId, @RequestParam(required = false) LocalDate date) {
-        return seller
-                .listHandovers(
-                        SELLER, warehouseId == null || warehouseId.isBlank() ? null : Long.parseLong(warehouseId), date)
-                .stream()
+        return seller.listHandovers(SELLER, optionalWarehouseId(warehouseId), date).stream()
                 .map(ShipHandover::of)
                 .toList();
     }
@@ -547,6 +544,23 @@ class ShippingCenterAdminController {
                     new UpdateTrackingCommand(SELLER, packageNo, req.carrierCode(), req.trackingNo(), operator));
             record(http, operator, "fulfillment:seller:tracking-update", "PACKAGE", packageNo, Map.of());
         });
+    }
+
+    /** 可选仓库 id：空为不过滤；非数字返回 400（曾直接 Long.parseLong，非法输入落到 500）。 */
+    static Long optionalWarehouseId(String s) {
+        return s == null || s.isBlank() ? null : warehouseId(s);
+    }
+
+    static long warehouseId(String s) {
+        try {
+            long v = Long.parseLong(s.trim());
+            if (v <= 0) {
+                throw new NumberFormatException();
+            }
+            return v;
+        } catch (RuntimeException e) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid warehouseId.");
+        }
     }
 
     static PackageLine line(ShipPackageItem i) {
