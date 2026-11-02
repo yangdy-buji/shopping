@@ -24,6 +24,8 @@
 - 定时任务：`RiskDecisionPurgeJob`（worker，risk.purge-decisions，每日删 90 天前的判定记录）
 - 实现 notification 的 `RecipientResolver`（`application/UserRecipientResolver`，迭代 2 切片 4）：买家未注销返回账号邮箱，员工 ACTIVE 返回登录邮箱；phone 为空、locale en-US
 - 事件（shop-events `events.user`）：`UserRegistered`
+- `CustomerLifecycleApi`（迭代 3 切片 2 最小实现，变更 iteration-3 #67）：`application/CustomerLifecycleService` 订阅 OrderPaid，customer_lifecycle 单条 upsert 转 ACTIVE、首单时间取较早者、已付单数只增不减；get / batchGet 无记录按 NEW；沉睡扫描与 CustomerLifecycleChanged 推后
+- 授权迁移 V202612082003：自营运营追加 promotion:manage、promotion:issue
 
 关键规则：验证码明文只出现在邮件中，库中存 HMAC；验证码校验不在外层事务内（失败计次必须落库）；登录态是服务端会话（会话在接口模块建立，本模块只记录 auth_session 并按 Spring Session 主体索引删除会话）。
 风控规则：黑名单与身份键一律经 `domain/RiskValues` 规范化后取 HMAC（写入与判定同一套，ADDRESS 复用 AddressNormalizer）；库中不存原值，展示用脱敏值。
@@ -32,7 +34,7 @@
 
 ## 测试
 - 单测：`domain/RiskValuesTest`（各类型规范化、地址与地址簿哈希一致、掩码）、`domain/VelocityRulesTest`、`application/RiskUnitTest`（阈值缓存与校验、RiskGate 处置口径）
-- 集成：app 的 `RiskIntegrationTest`
+- 集成：app 的 `RiskIntegrationTest`；生命周期见 `PromotionIntegrationTest#newBuyerCouponFollowsLifecycle`
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、notification（sendNow 发验证码与账户安全提醒；实现 notification 的 `RecipientResolver`）。监听其他模块的事件只依赖 shop-events，不算模块依赖。

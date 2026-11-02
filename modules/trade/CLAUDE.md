@@ -50,6 +50,10 @@
 - sys_config：trade.pay-timeout（PT15M）、trade.pay-timeout-low-stock（PT5M）、trade.pay-timeout-grace（PT1M）、trade.unpaid-quota（3）、trade.split.max-groups（10）
 - Redis 键：cart:guest:{token}、trade:cart:added:{userId}:{offerId}（加购事件 5 分钟去重）、trade:checkout:session:{sid}、trade:checkout:result:{sid}、trade:checkout:source:{sid}（过期后跳转用，1 天）、trade:submit_token:{token}（快照，10 分钟）与 `:processing`、trade:limit:{limitId}:{window}:{dim}:{value}、trade:unpaid:{dim}:{value}、trade:reconcile:{unpaid|limit}（校正任务上一轮观察到的差异）
 
+## 迭代 3 切片 2（营销接入，变更 iteration-3 #65、#74）
+- 结算会话选券：`CheckoutSession.Input` 追加商品券 / 运费券槽位，处理器 APPLY_COUPON / REMOVE_COUPON / SET_COUPON_MODE（券类型经营销 BuyerCouponApi.myCoupons 判定槽位）；`OrderPromotionStep` 把选券模式映射为营销 Selection（MANUAL 空槽位传 0），营销 quote 结果存 `TradePricingFacts.quoteResult`；`CheckoutCalculator` 输出券候选（couponOptions）与选券操作
+- `PriceCalcApi.display` 逐个 offer 单件计价并给出 CouponHint
+
 ## 测试
 - 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`、`application/limit/CounterReconcileJobsTest`、`application/tax/TaxRecalcJobTest`
 - 集成：app 的 `TradeFlowIntegrationTest`（含税务补算与计数校正，Order 13 / 14）、`TradeChainIntegrationTest`（不用替身的退出标准全链路）

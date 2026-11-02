@@ -34,6 +34,8 @@
 - `InventoryFlowIntegrationTest`：库存切片端到端：OfferChanged 建 0 库存行（幂等）、管理后台调整单与安全库存（HTTP）、预占 / 扣减 / 出库 / 回补 / 补发 / 释放与幂等、防悬挂、并发预占不超卖
 - `MultiWarehouseFreightIntegrationTest`：迭代 2 切片 1 多仓与运费端到端，不用替身：邮编所属州与分区（查表 / 距离退化）→ 管理后台建仓（幂等、编码冲突、配送区域、默认仓不可停用）→ 新仓首次入库建行 → previewSourcing 整单优先、拆仓、按州排除 → sourceAndLock 多仓预占（重放、不足、12 并发不超卖）→ 改派（LOCKED、扣减后改派回原仓、目标仓不足、事件）→ 规则链发布（版本冲突、非法规则）、单笔与历史模拟、选仓日志 → 运费模板与 calculateFreight 多分组（州规则、不配送、加急、多模板、商家配送、停用回退默认）→ estimateDelivery（截单、备货、假日、多仓取最晚）→ 仓库修改（版本冲突）、服务能力、停用 / 启用仓库切换 offer 级有货（StockChanged）→ 日均销量汇总
 - `PaymentFlowIntegrationTest`：支付切片端到端（MySQL + Redis + stripe-mock v0.206.0 容器，不连真实 Stripe）：收银台经 stripe-mock（创建 / inspect / 确认 / 查询 / 取消 / 退款）、自签 webhook 推进 PAID 与 PaySucceeded、错误签名 400、重放 DUPLICATE、乱序（succeeded 先于 processing / failed）、金额不一致、账本（COLLECT + 按子单 OrderPaid 借贷平衡、合同负债、后台账本接口）、tryClose 与到账竞态（关单后到账自动退款且不发 PaySucceeded、与 PaidAfterClosed 只退一次、墓碑、OrderClosed 兜底）、重复支付退款、令牌篡改 / 过期、风控 BLOCK / CHALLENGE、失败计数要求人机验证、退款幂等与超额、兜底查询 / 补拉 / 事件重试
+- `PromotionIntegrationTest`：迭代 3 切片 2 营销（MySQL + Redis，真实实现，按 sellerId 隔离场景）：领券幂等与每人限领 → 专题示例的满减 + 券试算分摊（7.27 / 2.73、3.64 / 1.36）→ lock 比对与重放 → 核销 → 部分退款记分摊、整单全额退款返还券与 CouponReturned、统计净优惠；关单释放（券、预算、墓碑）与作废；6 并发 lock 不超预算与 80% 告警；通用码校验 → 提交兑换 → 关单作废回减、我的券兑换幂等、一次性码批次与停用；包邮与运费券二选一；赔付券幂等与 365 天、单张补发与名单批次、付款时按支付方式身份复核；新客券与生命周期（OrderPaid → ACTIVE、新客名额转 USED）
+- `TradeChainIntegrationTest` 追加（迭代 3 切片 2）：后台建满减与券模板 → 买家商品页领券 → 结算页自动选券（coupon 组件）→ 提交与 webhook 付款 → 金额明细 ORDER_PROMO / COUPON 来源与出资方、子单折扣与应付、券 USED、预算已用
 - `TaxPromotionIntegrationTest`：迭代 2 切片 2（MySQL + Redis + stripe-mock v0.206.0）：开关关闭时按种子州基础税率降级估算、打标与 CO 零售配送费、免税州；运行参数热调税率立即生效、降级关闭即拒绝；开关打开后请求被 stripe-mock 接受、固定响应不一致则降级；commit 落库与幂等；reverse 部分 / 整笔 / 幂等 / 行不符 / 未提交；营销空实现 lock 幂等、release 墓碑后拒绝、getUsage
 
 ## 规则
