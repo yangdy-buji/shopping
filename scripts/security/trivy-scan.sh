@@ -13,6 +13,7 @@ OUT=target/security
 mkdir -p "$OUT" target/trivy-cache
 ROOT="$(pwd)"
 
+# shellcheck disable=SC2054  # HIGH,CRITICAL 是 trivy 的单个参数值（逗号分隔），不是数组分隔
 common=(--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile /repo/.trivyignore)
 
 case "$MODE" in

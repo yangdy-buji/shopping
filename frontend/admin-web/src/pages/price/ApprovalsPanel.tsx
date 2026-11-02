@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Form, Input, Modal, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import { HIT_LABEL, PRICE_TYPE_LABEL, money, priceApi, time, type PriceApprovalItem } from "./priceApi";
@@ -19,7 +19,7 @@ export function ApprovalsPanel() {
       setRejecting(undefined);
       qc.invalidateQueries({ queryKey: ["price-approvals"] });
     } catch (e) {
-      message.error(e instanceof ApiError ? e.message : "操作失败");
+      message.error(errorMessage(e, "操作失败"));
     }
   };
 

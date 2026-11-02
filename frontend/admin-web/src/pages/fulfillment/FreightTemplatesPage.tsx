@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import {
@@ -82,7 +82,7 @@ export function FreightTemplatesPage() {
           message.success("已停用");
           refresh();
         } catch (e) {
-          message.error(e instanceof ApiError ? e.message : "停用失败");
+          message.error(errorMessage(e, "停用失败"));
         }
       },
     });
@@ -176,7 +176,7 @@ function TemplateForm({ template, onClose, onSaved }: { template?: FreightTempla
             message.success("已保存");
             onSaved();
           } catch (e) {
-            message.error(e instanceof ApiError ? e.message : "保存失败");
+            message.error(errorMessage(e, "保存失败"));
           }
         }}
       >

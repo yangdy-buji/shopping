@@ -53,8 +53,10 @@ class EventPublicationMetrics {
             return s;
         }
         try {
-            s = jdbc.sql("SELECT COUNT(*) AS n, MIN(publication_date) AS oldest FROM EVENT_PUBLICATION"
-                            + " WHERE completion_date IS NULL")
+            s = jdbc.sql("""
+                            SELECT COUNT(*) AS n, MIN(publication_date) AS oldest
+                            FROM EVENT_PUBLICATION
+                            WHERE completion_date IS NULL""")
                     .query((rs, i) -> snapshot(rs.getLong("n"), rs.getObject("oldest", LocalDateTime.class), now))
                     .single();
         } catch (RuntimeException e) {

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, newIdempotencyKey } from "@yuanyuan/api-client";
+import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
 import { App, Button, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import { adminApi, type AdjustmentRecord } from "../../api";
@@ -38,7 +38,7 @@ export function AdjustmentTab() {
     qc.invalidateQueries({ queryKey: ["inv-stocks"] });
     qc.invalidateQueries({ queryKey: ["inv-logs"] });
   };
-  const fail = (e: unknown) => message.error(e instanceof ApiError ? e.message : "操作失败");
+  const fail = (e: unknown) => message.error(errorMessage(e, "操作失败"));
   const [form] = Form.useForm<FormValues>();
   const type = Form.useWatch("type", form);
 

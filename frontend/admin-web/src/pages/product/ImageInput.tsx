@@ -1,4 +1,4 @@
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Image, Input, Space } from "antd";
 import { useRef, useState } from "react";
 import { libraryApi } from "../../api";
@@ -21,7 +21,7 @@ export function ImageInput({ value, onChange, label = "上传" }: { value?: stri
       onChange?.(ticket.publicUrl);
       message.success("已上传");
     } catch (e) {
-      message.error(e instanceof ApiError ? e.message : "上传失败");
+      message.error(errorMessage(e, "上传失败"));
     } finally {
       setBusy(false);
     }

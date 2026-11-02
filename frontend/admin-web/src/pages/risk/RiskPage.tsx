@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, DatePicker, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import {
@@ -51,7 +51,7 @@ const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
 
 function useFail() {
   const { message } = App.useApp();
-  return (e: unknown) => message.error(e instanceof ApiError ? e.message : "操作失败");
+  return (e: unknown) => message.error(errorMessage(e, "操作失败"));
 }
 
 /** 用户与风控（管理后台 #13，权限 risk:manage）：六类黑名单、频率阈值、判定记录。修改即时生效（各实例最长 30 秒），均记审计。 */

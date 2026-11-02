@@ -1,13 +1,10 @@
 package com.yuanyuan.web.hook.support;
 
 import com.yuanyuan.channel.open.api.SupportWebhookApi;
+import com.yuanyuan.web.hook.WebhookRequests;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Locale;
-import java.util.Map;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -35,15 +32,7 @@ class SupportWebhookController {
     SupportAck receive(
             @PathVariable String provider, @RequestBody(required = false) byte[] body, HttpServletRequest request) {
         SupportWebhookApi.WebhookAck ack =
-                webhooks.receive(provider, headers(request), body == null ? new byte[0] : body);
+                webhooks.receive(provider, WebhookRequests.headers(request), WebhookRequests.body(body));
         return new SupportAck(true, ack.status());
-    }
-
-    static Map<String, String> headers(HttpServletRequest request) {
-        Map<String, String> h = new LinkedHashMap<>();
-        for (String name : Collections.list(request.getHeaderNames())) {
-            h.put(name.toLowerCase(Locale.ROOT), request.getHeader(name));
-        }
-        return h;
     }
 }

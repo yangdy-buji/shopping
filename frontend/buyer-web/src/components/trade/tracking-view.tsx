@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { trackingApi, TRACK_STATUS_TEXT, type DelayNotice, type PackageTracking } from "@/lib/tracking";
@@ -35,7 +35,7 @@ export function ShipmentTracking({ orderNo }: { orderNo: string }) {
       setNotices((all) => all.map((x) => (x.deliveryNo === n.deliveryNo && x.seq === n.seq ? updated : x)));
       setMessage(response === "CONSENT" ? "Thanks — we'll ship as soon as it's ready." : "We'll cancel these items and refund you in full.");
     } catch (e) {
-      setMessage(e instanceof ApiError ? e.message : "We couldn't save your response.");
+      setMessage(errorMessage(e, "We couldn't save your response."));
     }
   };
 

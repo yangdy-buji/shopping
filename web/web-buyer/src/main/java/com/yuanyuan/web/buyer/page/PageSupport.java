@@ -15,7 +15,38 @@ public final class PageSupport {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    /**
+     * 组件 id 前缀（专题“结算页与购物车组件化协议”§5.2）：前端按 id 定位组件、消息按 componentId 挂到组件上，
+     * 前缀是前后端约定的一部分，只在这里定义。
+     */
+    public static final String LINE = "line:";
+
+    public static final String GROUP = "group:";
+    public static final String SHOP = "shop:";
+    public static final String SHIPPING = "shipping:";
+    public static final String NOTE = "note:";
+
     private PageSupport() {}
+
+    public static String lineId(String lineKey) {
+        return LINE + lineKey;
+    }
+
+    public static String groupId(String groupKey) {
+        return GROUP + groupKey;
+    }
+
+    public static String shopId(long sellerId) {
+        return SHOP + sellerId;
+    }
+
+    public static String shippingId(String groupKey) {
+        return SHIPPING + groupKey;
+    }
+
+    public static String noteId(String groupKey) {
+        return NOTE + groupKey;
+    }
 
     public static Map<String, Object> money(Money m) {
         if (m == null) {

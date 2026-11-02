@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Col, Empty, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tabs, Tag, Tree, TreeSelect } from "antd";
 import { useState } from "react";
 import {
@@ -47,7 +47,7 @@ function find(nodes: CategoryItem[] = [], id?: string): CategoryItem | undefined
 
 function useFail() {
   const { message } = App.useApp();
-  return (e: unknown) => message.error(e instanceof ApiError ? e.message : "操作失败");
+  return (e: unknown) => message.error(errorMessage(e, "操作失败"));
 }
 
 /** 类目与属性（管理后台 #2、#3）：后台类目树与属性模板、属性、品牌、前台类目映射。 */

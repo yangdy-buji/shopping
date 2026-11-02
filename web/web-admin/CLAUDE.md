@@ -40,7 +40,7 @@
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 测试
-- 单测：`promotion/PromotionAdminControllerTest`、`cs/CsSidebarAssemblerTest`（脱敏与分区降级）
+- 单测：`promotion/PromotionAdminControllerTest`、`cs/CsSidebarAssemblerTest`（脱敏与分区降级）、`aftersale/AftersaleAdminDtosTest`（入参转换，非法数量 400）、`fulfillment/ShippingCenterAdminControllerTest`（warehouseId 非法 400）
 - 集成：财务报表、CSV 审计与对账接口见 app 的 `FulfillmentReturnChainIntegrationTest`；订单查询与限购设置见 app 的 `TradeFlowIntegrationTest#purchaseLimitBlocksSubmitAndAdminSeesOrders`；税务补算差异见 `TradeFlowIntegrationTest#estimatedTaxIsRecalculatedWhenEngineIsBackAndDifferenceIsReported`；账本与建仓、商品、运费模板的真实链路见 `TradeChainIntegrationTest`
 
 ## 依赖的模块
@@ -63,3 +63,9 @@
 ## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #134）
 - `POST /api/admin/v1/payment/disputes/{no}/evidence/assemble`（payment:dispute）：`payment/DisputeEvidenceAssembler` 聚合交易（父单下子单与行、收货快照）、履约（正向包裹、签收证明）、客服（工单摘要）、退款政策链接（法律页面开关开启时）→ Stripe 证据字段；默认只补空字段，overwrite = true 覆盖；返回 filledFields 与 unavailable；审计 payment:dispute:evidence_assemble 只记字段名。草稿含收件人姓名、邮箱、完整收货地址（Stripe 物流证据需要），不含电话
 - 测试 `payment/DisputeEvidenceAssemblerTest`
+
+## 2026-11-02 全面 review（分支 refactor/review-edge）
+- 缺陷修复：发货中心 `deliveries` / `handovers` 的 warehouseId、售后代客创建 / 卖家主动退款的 quantity 非法时由 500 改为 400（COMMON_INVALID_ARGUMENT）
+- 拆分（行为、路径与 OpenAPI schema 不变）：`aftersale/AftersaleAdminDtos`、`price/PriceAdminDtos`、`product/ProductLibraryDtos`（请求 / 响应 record 与入参转换移出控制器）；
+  `payment/DisputeEvidenceAssembler.build` 按证据分段拆为私有方法
+- 分页：PageQuery 统一上限 200（超出 400）；部分接口另按 100 截断（`Math.min(size, 100)`），两种口径并存，未统一（改变对外行为）

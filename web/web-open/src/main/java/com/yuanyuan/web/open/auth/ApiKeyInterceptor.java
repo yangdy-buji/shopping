@@ -5,6 +5,8 @@ import com.yuanyuan.user.api.OpenApiKeyApi;
 import com.yuanyuan.user.api.OpenApiKeyApi.ApiKeyPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,17 +66,13 @@ public class ApiKeyInterceptor implements HandlerInterceptor {
         }
         ApiKeyPrincipal p = principal.get();
         request.setAttribute(PRINCIPAL_ATTR, p);
-        if (access.scopes().length > 0) {
-            boolean allowed = false;
-            for (String s : access.scopes()) {
-                allowed |= p.scopes().contains(s);
-            }
-            if (!allowed) {
-                throw new BizException(
-                        OpenError.OPEN_SCOPE_MISSING,
-                        OpenError.OPEN_SCOPE_MISSING.defaultMessage(),
-                        java.util.Map.of("requiredScopes", java.util.List.of(access.scopes())));
-            }
+        // 声明多个 scope 时满足其一即可
+        List<String> required = List.of(access.scopes());
+        if (!required.isEmpty() && required.stream().noneMatch(p.scopes()::contains)) {
+            throw new BizException(
+                    OpenError.OPEN_SCOPE_MISSING,
+                    OpenError.OPEN_SCOPE_MISSING.defaultMessage(),
+                    Map.of("requiredScopes", required));
         }
         limiter.perKey(p.prefix());
         return true;

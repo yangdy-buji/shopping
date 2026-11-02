@@ -34,15 +34,16 @@ class OpenIdempotency {
         }
         IdempotencyKey key = new IdempotencyKey(caller, endpoint, clientKey);
         String fingerprint = Hashes.sha256Hex(body == null ? "" : body);
-        IdempotencyStore.Begin begin = store.begin(key, fingerprint);
-        if (begin instanceof IdempotencyStore.Begin.Completed c) {
-            return json.readValue(c.response(), type);
-        }
-        if (begin instanceof IdempotencyStore.Begin.InProgress) {
-            throw new BizException(CommonError.COMMON_IDEMPOTENCY_IN_PROGRESS);
-        }
-        if (begin instanceof IdempotencyStore.Begin.Mismatch) {
-            throw new BizException(CommonError.COMMON_IDEMPOTENCY_KEY_REUSED);
+        switch (store.begin(key, fingerprint)) {
+            case IdempotencyStore.Begin.Completed(String response) -> {
+                return json.readValue(response, type);
+            }
+            case IdempotencyStore.Begin.InProgress() ->
+                throw new BizException(CommonError.COMMON_IDEMPOTENCY_IN_PROGRESS);
+            case IdempotencyStore.Begin.Mismatch() -> throw new BizException(CommonError.COMMON_IDEMPOTENCY_KEY_REUSED);
+            case IdempotencyStore.Begin.Started() -> {
+                // 首次请求：执行业务并记录结果
+            }
         }
         try {
             T result = action.get();

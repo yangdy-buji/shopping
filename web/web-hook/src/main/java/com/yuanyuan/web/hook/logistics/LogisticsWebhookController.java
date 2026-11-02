@@ -1,13 +1,11 @@
 package com.yuanyuan.web.hook.logistics;
 
 import com.yuanyuan.channel.logistics.api.LogisticsWebhookApi;
+import com.yuanyuan.web.hook.WebhookRequests;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Locale;
-import java.util.Map;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -34,15 +32,7 @@ class LogisticsWebhookController {
     @PostMapping(path = "/webhooks/logistics/{provider}")
     Ack receive(@PathVariable String provider, @RequestBody(required = false) byte[] body, HttpServletRequest request) {
         LogisticsWebhookApi.WebhookAck ack = webhooks.receive(
-                provider.toLowerCase(Locale.ROOT), headers(request), body == null ? new byte[0] : body);
+                provider.toLowerCase(Locale.ROOT), WebhookRequests.headers(request), WebhookRequests.body(body));
         return new Ack(true, ack.status());
-    }
-
-    static Map<String, String> headers(HttpServletRequest request) {
-        Map<String, String> h = new LinkedHashMap<>();
-        for (String name : Collections.list(request.getHeaderNames())) {
-            h.put(name.toLowerCase(Locale.ROOT), request.getHeader(name));
-        }
-        return h;
     }
 }

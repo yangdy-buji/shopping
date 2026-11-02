@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Descriptions, Form, Input, Modal, Popconfirm, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import {
@@ -19,9 +19,7 @@ import {
 const STATUS_LABEL: Record<string, string> = { SCHEDULED: "已排期", ACTIVE: "生效中", EXPIRED: "已结束" };
 const MSRP_LABEL: Record<string, string> = { PENDING: "待核验", VERIFIED: "已核验", REJECTED: "已驳回" };
 
-function errorText(e: unknown, fallback: string) {
-  return e instanceof ApiError ? e.message : fallback;
-}
+const errorText = errorMessage;
 
 /** 按 offer 查看当前价、有效价、划线价与价格行；改价、限时价、MSRP 提交与核验、改价日志、划线价证据。 */
 export function OfferPricePanel() {

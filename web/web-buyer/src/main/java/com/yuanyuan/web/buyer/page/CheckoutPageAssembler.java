@@ -1,9 +1,14 @@
 package com.yuanyuan.web.buyer.page;
 
+import static com.yuanyuan.web.buyer.page.PageSupport.GROUP;
 import static com.yuanyuan.web.buyer.page.PageSupport.actions;
 import static com.yuanyuan.web.buyer.page.PageSupport.component;
+import static com.yuanyuan.web.buyer.page.PageSupport.groupId;
+import static com.yuanyuan.web.buyer.page.PageSupport.lineId;
 import static com.yuanyuan.web.buyer.page.PageSupport.money;
+import static com.yuanyuan.web.buyer.page.PageSupport.noteId;
 import static com.yuanyuan.web.buyer.page.PageSupport.qty;
+import static com.yuanyuan.web.buyer.page.PageSupport.shippingId;
 
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.pricing.core.PriceWarning;
@@ -40,9 +45,9 @@ public class CheckoutPageAssembler {
         List<String> root = new ArrayList<>();
         Map<String, String> parentOf = new HashMap<>();
         for (CheckoutApi.SplitGroupView g : r.groups()) {
-            g.lines().forEach(l -> parentOf.put("line:" + l.lineKey(), "group:" + g.groupKey()));
-            parentOf.put("shipping:" + g.groupKey(), "group:" + g.groupKey());
-            parentOf.put("note:" + g.groupKey(), "group:" + g.groupKey());
+            g.lines().forEach(l -> parentOf.put(lineId(l.lineKey()), groupId(g.groupKey())));
+            parentOf.put(shippingId(g.groupKey()), groupId(g.groupKey()));
+            parentOf.put(noteId(g.groupKey()), groupId(g.groupKey()));
         }
         for (ComponentProvider<CheckoutApi.CheckoutResult> p : providers) {
             if (!p.applies(r, ctx)) {
@@ -66,7 +71,7 @@ public class CheckoutPageAssembler {
         }
         for (CheckoutApi.PriceChange c : r.changes()) {
             messages.add(new PageView.PageMessage(
-                    "INFO", c.code(), c.message(), c.lineKey() == null ? null : "line:" + c.lineKey()));
+                    "INFO", c.code(), c.message(), c.lineKey() == null ? null : lineId(c.lineKey())));
         }
         return new PageView(
                 "CHECKOUT",
@@ -82,13 +87,13 @@ public class CheckoutPageAssembler {
         if (lineKey == null) {
             return null;
         }
-        if (lineKey.startsWith("group:")) {
+        if (lineKey.startsWith(GROUP)) {
             return lineKey;
         }
         if (lineKey.startsWith("seller:")) {
             return null;
         }
-        return "line:" + lineKey;
+        return lineId(lineKey);
     }
 
     static Map<String, Object> receiver(ReceiverSnapshot s) {
@@ -172,7 +177,7 @@ public class CheckoutPageAssembler {
                 d.put("deliveryBy", g.deliveryBy());
                 d.put("warehouseDisplayName", g.warehouseDisplayName());
                 d.put("needsShipping", g.needsShipping());
-                out.add(component("group:" + g.groupKey(), "shopGroup", d, List.of()));
+                out.add(component(groupId(g.groupKey()), "shopGroup", d, List.of()));
                 for (CheckoutApi.CheckoutLineView l : g.lines()) {
                     Map<String, Object> ld = new LinkedHashMap<>();
                     ld.put("lineKey", l.lineKey());
@@ -191,7 +196,7 @@ public class CheckoutPageAssembler {
                     ld.put("payAmount", money(l.payAmount()));
                     ld.put("maxPurchasable", qty(l.maxPurchasable()));
                     out.add(component(
-                            "line:" + l.lineKey(),
+                            lineId(l.lineKey()),
                             "line",
                             ld,
                             actions(
@@ -214,14 +219,14 @@ public class CheckoutPageAssembler {
                         sd.put("estimate", est);
                     }
                     out.add(component(
-                            "shipping:" + g.groupKey(),
+                            shippingId(g.groupKey()),
                             "shipping",
                             sd,
                             actions(r.allowedActions(), g.groupKey(), "groupKey", "SET_SHIPPING")));
                 }
                 String notePath = "groupAttrs." + g.groupKey() + ".plat.delivery_note";
                 out.add(component(
-                        "note:" + g.groupKey(),
+                        noteId(g.groupKey()),
                         "fieldInput",
                         Map.of("label", "Delivery note"),
                         actions(r.allowedActions(), notePath, null, "SET_FIELD")));

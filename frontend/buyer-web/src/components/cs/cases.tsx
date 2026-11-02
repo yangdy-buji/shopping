@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -18,10 +18,7 @@ import {
   type CaseItem,
   type CasePage,
 } from "@/lib/cs";
-
-function errorMessage(e: unknown, fallback: string): string {
-  return e instanceof ApiError ? e.message : fallback;
-}
+import { GENERIC_ERROR } from "@/lib/copy";
 
 /**
  * 联系客服（站内表单）：从订单详情进入时带上订单号。在线对话由外部客服工具提供（工具选定后接入，届时带签名买家令牌打开）。
@@ -161,7 +158,7 @@ export function CaseDetailView({ caseNo }: { caseNo: string }) {
       setNotice(ok);
       await load();
     } catch (e) {
-      setNotice(errorMessage(e, "Something went wrong. Please try again."));
+      setNotice(errorMessage(e, GENERIC_ERROR));
     } finally {
       setBusy(false);
     }

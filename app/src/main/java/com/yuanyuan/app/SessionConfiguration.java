@@ -1,5 +1,6 @@
 package com.yuanyuan.app;
 
+import com.yuanyuan.common.web.RequestPaths;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -29,7 +30,7 @@ public class SessionConfiguration {
         CookieHttpSessionIdResolver admin = resolver(ADMIN_COOKIE, secure);
         return new HttpSessionIdResolver() {
             private HttpSessionIdResolver pick(HttpServletRequest request) {
-                return request.getRequestURI().startsWith("/api/admin/") ? admin : buyer;
+                return cookieFor(request).equals(ADMIN_COOKIE) ? admin : buyer;
             }
 
             @Override
@@ -47,6 +48,14 @@ public class SessionConfiguration {
                 pick(request).expireSession(request, response);
             }
         };
+    }
+
+    /**
+     * 按规范化后的路径选会话 Cookie。不能用 getRequestURI()：原始串未解码、含分号参数，
+     * {@code /api;x/admin/…}、{@code /api/%61dmin/…} 会被 Spring MVC 路由到管理后台控制器，却读写买家 Cookie（与 AccessInterceptor 区域判断不一致）。
+     */
+    static String cookieFor(HttpServletRequest request) {
+        return RequestPaths.of(request).startsWith("/api/admin/") ? ADMIN_COOKIE : BUYER_COOKIE;
     }
 
     private static CookieHttpSessionIdResolver resolver(String name, boolean secure) {

@@ -104,8 +104,12 @@ export function messagesFor(page: PageView, componentId: string | null): PageMes
   return (page.messages ?? []).filter((m) => (m.componentId ?? null) === componentId);
 }
 
+/** 子单状态（交易 OrderStatus 的买家可见部分），按进度排序：分组时取进度最靠前的子单。 */
+export const ORDER_STATUSES = ["WAIT_PAY", "WAIT_SHIP", "SHIPPED", "COMPLETED", "CLOSED"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
 /** 买家可见的状态标签（买家端全局规范）。 */
-export const STATUS_TEXT: Record<string, string> = {
+export const STATUS_TEXT: Record<OrderStatus, string> = {
   WAIT_PAY: "Payment pending",
   WAIT_SHIP: "Ordered",
   SHIPPED: "Shipped",
@@ -113,9 +117,17 @@ export const STATUS_TEXT: Record<string, string> = {
   CLOSED: "Canceled",
 };
 
+/** 状态标签；后端新增的未知状态原样显示。 */
+export function statusText(status: string): string {
+  return (STATUS_TEXT as Record<string, string>)[status] ?? status;
+}
+
+/** 买家订单详情用到的可执行操作码（判定在后端 OrderActionPolicy，前端只按 enabled 展示）。 */
+export type BuyerActionCode = "PAY" | "CANCEL" | "CANCEL_AFTER_PAY" | "MODIFY_ADDRESS";
+
 /** 一次付款对买家是一张订单：子单卡片按父单分组，状态取进度最靠前的子单。 */
 export function groupByParent(cards: OrderCard[]): { parentOrderNo: string; cards: OrderCard[]; status: string }[] {
-  const order = ["WAIT_PAY", "WAIT_SHIP", "SHIPPED", "COMPLETED", "CLOSED"];
+  const order: readonly string[] = ORDER_STATUSES;
   const groups = new Map<string, OrderCard[]>();
   for (const c of cards) {
     const key = c.parentOrderNo ?? c.orderNo ?? "";

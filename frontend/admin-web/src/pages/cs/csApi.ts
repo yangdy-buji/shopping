@@ -1,4 +1,4 @@
-import { ApiError, request, type AdminComponents } from "@yuanyuan/api-client";
+import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
 import { qs } from "../../api";
 
 type S = AdminComponents["schemas"];
@@ -103,9 +103,8 @@ export function time(v?: string) {
   return v ? new Date(v).toLocaleString("zh-CN") : "—";
 }
 
-export function errorText(e: unknown, fallback: string): string {
-  return e instanceof ApiError ? e.message : fallback;
-}
+/** 兼容既有调用：同 api-client 的 errorMessage。 */
+export const errorText = errorMessage;
 
 /** 处理时限剩余：已超时 / 即将超时（2 小时内）/ 正常。 */
 export function slaState(item: Pick<CaseItem, "slaFirstResponseAt" | "slaResolveAt">, now = Date.now()) {

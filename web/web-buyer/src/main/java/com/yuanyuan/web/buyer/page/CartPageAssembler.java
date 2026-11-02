@@ -1,9 +1,12 @@
 package com.yuanyuan.web.buyer.page;
 
+import static com.yuanyuan.web.buyer.page.PageSupport.LINE;
 import static com.yuanyuan.web.buyer.page.PageSupport.actions;
 import static com.yuanyuan.web.buyer.page.PageSupport.component;
+import static com.yuanyuan.web.buyer.page.PageSupport.lineId;
 import static com.yuanyuan.web.buyer.page.PageSupport.money;
 import static com.yuanyuan.web.buyer.page.PageSupport.qty;
+import static com.yuanyuan.web.buyer.page.PageSupport.shopId;
 
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.trade.api.ActionPermission;
@@ -43,8 +46,8 @@ public class CartPageAssembler {
             }
             for (PageView.Component c : p.provide(r, ctx)) {
                 components.put(c.id(), c);
-                if (c.id().startsWith("line:")) {
-                    String parent = parentOf(r, c.id().substring(5));
+                if (c.id().startsWith(LINE)) {
+                    String parent = parentOf(r, c.id().substring(LINE.length()));
                     children.computeIfAbsent(parent, k -> new ArrayList<>()).add(c.id());
                 } else {
                     root.add(c.id());
@@ -55,7 +58,7 @@ public class CartPageAssembler {
         List<PageView.PageMessage> messages = new ArrayList<>();
         for (CartApi.CartAdjustment a : r.adjustments()) {
             messages.add(new PageView.PageMessage(
-                    "INFO", a.code(), a.message(), a.lineKey() == null ? null : "line:" + a.lineKey()));
+                    "INFO", a.code(), a.message(), a.lineKey() == null ? null : lineId(a.lineKey())));
         }
         return new PageView(
                 "CART",
@@ -70,7 +73,7 @@ public class CartPageAssembler {
     private static String parentOf(CartApi.CartResult r, String lineKey) {
         for (CartApi.CartShopGroup g : r.groups()) {
             if (g.lines().stream().anyMatch(l -> l.lineKey().equals(lineKey))) {
-                return "shop:" + g.sellerId();
+                return shopId(g.sellerId());
             }
         }
         return "invalid";
@@ -142,10 +145,10 @@ public class CartPageAssembler {
                         Map.of("value", new PageView.ParamSpec("STRING", null, 240, null, false)),
                         true,
                         null));
-                out.add(component("shop:" + g.sellerId(), "shopGroup", data, acts));
+                out.add(component(shopId(g.sellerId()), "shopGroup", data, acts));
                 for (CartApi.CartLineView l : g.lines()) {
                     out.add(component(
-                            "line:" + l.lineKey(),
+                            lineId(l.lineKey()),
                             "line",
                             line(l),
                             actions(
@@ -187,7 +190,7 @@ public class CartPageAssembler {
                     actions(r.allowedActions(), "cart", null, "CLEAR_INVALID")));
             for (CartApi.CartLineView l : r.invalidLines()) {
                 out.add(component(
-                        "line:" + l.lineKey(),
+                        lineId(l.lineKey()),
                         "line",
                         line(l),
                         actions(r.allowedActions(), l.lineKey(), "lineKey", "REMOVE")));

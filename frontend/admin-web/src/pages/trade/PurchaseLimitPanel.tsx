@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Form, InputNumber, Select, Space, Table, Tag } from "antd";
 import { tradeAdminApi, type LimitItem } from "../../api";
 
@@ -66,7 +66,7 @@ export function PurchaseLimitPanel({ offerId }: { offerId: string }) {
             message.success("限购已保存");
             void limits.refetch();
           } catch (e) {
-            message.error(e instanceof ApiError ? e.message : "保存失败");
+            message.error(errorMessage(e, "保存失败"));
           }
         }}
       >

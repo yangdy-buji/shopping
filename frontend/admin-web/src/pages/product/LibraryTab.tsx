@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Form, Input, Modal, Select, Space, Table, Tag, TreeSelect } from "antd";
 import { useState } from "react";
 import { catalogApi, libraryApi, type FamilyItem, type ProductItem } from "../../api";
@@ -30,7 +30,7 @@ export function LibraryTab() {
   const categories = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories });
   const brands = useQuery({ queryKey: ["catalog-brands"], queryFn: catalogApi.brands });
   const attributes = useQuery({ queryKey: ["catalog-attributes"], queryFn: catalogApi.attributes });
-  const fail = (e: unknown) => message.error(e instanceof ApiError ? e.message : "操作失败");
+  const fail = (e: unknown) => message.error(errorMessage(e, "操作失败"));
   const refreshProducts = () => qc.invalidateQueries({ queryKey: ["library-products"] });
 
   const statusAction = (p: ProductItem, kind: "retire" | "block") =>

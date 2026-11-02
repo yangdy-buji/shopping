@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError } from "@yuanyuan/api-client";
+import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { CouponSection } from "./coupon-section";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
 import { publishableKey } from "@/lib/stripe";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
+import { GENERIC_ERROR } from "@/lib/copy";
 
 interface Summary {
   itemAmount?: MoneyData;
@@ -60,7 +61,7 @@ export function CheckoutView({ sid }: { sid: string }) {
       if (e.code === "TRADE_PRICE_CHANGED") setPriceChanged(true);
       return;
     }
-    setNotice(e instanceof ApiError ? e.message : "Something went wrong. Please try again.");
+    setNotice(errorMessage(e, GENERIC_ERROR));
   };
 
   const apply = (actions: Action[]) => {
@@ -247,7 +248,7 @@ function NewAddress({ onSaved, onCancel }: { onSaved: (a: AddressResponse) => vo
     try {
       onSaved(await accountApi.createAddress({ ...form, country: "US" }, false, false));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "We couldn't save this address.");
+      setError(errorMessage(e, "We couldn't save this address."));
     }
   };
   return (

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import { formatAreas, parseAreas, warehouseApi, type WarehouseItem, type WarehouseSaveRequest } from "./warehouseApi";
@@ -18,7 +18,7 @@ export function WarehousesPage() {
   const [areasOf, setAreasOf] = useState<WarehouseItem>();
   const list = useQuery({ queryKey: ["wh-list"], queryFn: warehouseApi.list });
   const refresh = () => qc.invalidateQueries({ queryKey: ["wh-list"] });
-  const fail = (e: unknown) => message.error(e instanceof ApiError ? e.message : "操作失败");
+  const fail = (e: unknown) => message.error(errorMessage(e, "操作失败"));
 
   const toggle = (w: WarehouseItem) => {
     const next = w.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
@@ -136,7 +136,7 @@ function WarehouseForm({ editing, onClose, onSaved }: { editing: Editing; onClos
             message.success("已保存");
             onSaved();
           } catch (e) {
-            message.error(e instanceof ApiError ? e.message : "保存失败");
+            message.error(errorMessage(e, "保存失败"));
           }
         }}
       >
@@ -226,7 +226,7 @@ function AreasForm({ warehouse, onClose }: { warehouse: WarehouseItem; onClose: 
             message.success("已保存");
             onClose();
           } catch (e) {
-            message.error(e instanceof ApiError ? e.message : "保存失败");
+            message.error(errorMessage(e, "保存失败"));
           }
         }}
       >

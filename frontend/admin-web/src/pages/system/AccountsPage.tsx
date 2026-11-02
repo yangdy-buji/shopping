@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type AccountItem, type CreatedAccount } from "../../api";
@@ -16,7 +16,7 @@ export function AccountsPage() {
   const roles = useQuery({ queryKey: ["admin-roles"], queryFn: adminApi.roles });
   const roleOptions = (roles.data ?? []).map((r) => ({ value: r.roleId!, label: r.name }));
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin-accounts"] });
-  const fail = (e: unknown) => message.error(e instanceof ApiError ? e.message : "操作失败");
+  const fail = (e: unknown) => message.error(errorMessage(e, "操作失败"));
 
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSuccess: refresh, onError: fail });
 

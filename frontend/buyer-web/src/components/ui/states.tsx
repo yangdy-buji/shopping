@@ -2,6 +2,7 @@
 
 import { ApiError } from "@yuanyuan/api-client";
 import { Button } from "./button";
+import { GENERIC_ERROR } from "@/lib/copy";
 
 /**
  * 错误与加载状态规范（frontend/README.md）：
@@ -43,7 +44,7 @@ export function EmptyState({
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const apiError = error instanceof ApiError ? error : undefined;
-  const message = apiError?.message ?? "Something went wrong. Please try again.";
+  const message = apiError?.message ?? GENERIC_ERROR;
   return (
     <div role="alert" className="rounded-lg border border-danger-600 p-6">
       <h2 className="text-lg font-semibold text-danger-600">We couldn&apos;t load this page</h2>

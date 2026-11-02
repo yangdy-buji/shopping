@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, Button, Card, Form, Input, QRCode, Typography } from "antd";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -35,7 +35,7 @@ export function LoginPage() {
     try {
       await action();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "登录失败，请稍后重试");
+      setError(errorMessage(e, "登录失败，请稍后重试"));
     } finally {
       setBusy(false);
     }

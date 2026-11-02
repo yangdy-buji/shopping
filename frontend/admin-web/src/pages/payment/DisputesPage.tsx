@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Descriptions, Drawer, Form, Input, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
@@ -15,7 +15,7 @@ import {
 type Money = { amount?: string; currency?: string } | undefined;
 const money = (m: Money) => (m?.amount ? `$${m.amount}` : "—");
 const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
-const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+const errorText = errorMessage;
 
 /**
  * 支付与退款 · 拒付（管理后台 #12；payment:dispute）：按举证截止跟进拒付；详情查看支付侧事实与证据提交记录，编辑证据草稿并提交给渠道

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Checkbox, Form, Input, Modal, Select, Table, Tag } from "antd";
 import { useState } from "react";
 import { money, priceApi, time, type PriceGuardrailItem } from "./priceApi";
@@ -50,7 +50,7 @@ export function GuardrailsPanel() {
           setEditing(undefined);
           qc.invalidateQueries({ queryKey: ["price-guardrails"] });
         } catch (e) {
-          message.error(e instanceof ApiError ? e.message : "保存失败");
+          message.error(errorMessage(e, "保存失败"));
         }
       },
     });

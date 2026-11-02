@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ApiError, newIdempotencyKey } from "@yuanyuan/api-client";
+import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
 import { Alert, App, Button, Descriptions, Form, Input, InputNumber, Modal, Space, Tooltip } from "antd";
 import { useRef, useState } from "react";
 import { tradeAdminApi, type AddressChangePreview, type OrderDetail, type ReceiverInput } from "../../api";
@@ -17,7 +17,7 @@ export const OPS_ACTIONS: Record<string, string> = {
 /** 改地址不可改原因（后台文案）。 */
 export const ADDRESS_REASONS: Record<string, string> = {
   OUTBOUND: "已有包裹出库，平台不可改，引导承运商改派",
-  LIMIT_REACHED: "每单最多改 2 次",
+  LIMIT_REACHED: "已达本单改地址次数上限（上限见系统配置 trade.address-change.max）",
   FEE_INCREASED: "改地址会使费用增加，一期不补款，可免费取消后重新下单",
   UNDELIVERABLE: "新地址不可达（配送限制、PO Box、APO/FPO 等）",
   AFTERSALE_IN_PROGRESS: "已有取消请求或进行中的售后",
@@ -67,7 +67,7 @@ export function OrderOpsPanel({ detail }: { detail: OrderDetail }) {
               if (pending.code === "POSTPONE_COMPLETION") await tradeAdminApi.postpone(orderNo, days ?? 3, reason);
               await done(`${OPS_ACTIONS[pending.code]}成功`);
             } catch (e) {
-              message.error(e instanceof ApiError ? e.message : "操作失败");
+              message.error(errorMessage(e, "操作失败"));
             }
           }}
         />
@@ -158,7 +158,7 @@ function AddressModal({
     try {
       setPreview(await tradeAdminApi.previewAddressChange(parentOrderNo, receiver()));
     } catch (e) {
-      message.error(e instanceof ApiError ? e.message : "试算失败");
+      message.error(errorMessage(e, "试算失败"));
     }
   };
   const submit = async () => {
@@ -175,7 +175,7 @@ function AddressModal({
       await onDone(r.refundAmount?.amount);
     } catch (e) {
       key.current = newIdempotencyKey();
-      message.error(e instanceof ApiError ? e.message : "修改失败");
+      message.error(errorMessage(e, "修改失败"));
     } finally {
       setBusy(false);
     }
