@@ -14,6 +14,7 @@ export type AddressReasonCode =
   | "FEE_INCREASED"
   | "UNDELIVERABLE"
   | "AFTERSALE_IN_PROGRESS"
+  | "DISPUTE_HOLD"
   | "NOT_MODIFIABLE";
 
 /**
@@ -28,6 +29,7 @@ export const ADDRESS_REASON_TEXT: Record<AddressReasonCode, string> = {
   FEE_INCREASED: "This change would increase your order total. You can cancel for free and place a new order.",
   UNDELIVERABLE: "We can't ship this order to that address.",
   AFTERSALE_IN_PROGRESS: "A cancellation or return is already in progress for this order.",
+  DISPUTE_HOLD: "This order is under a payment dispute.",
   NOT_MODIFIABLE: "The shipping address can't be changed for this order.",
 };
 
@@ -66,20 +68,25 @@ export function AddressChangePanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const key = useRef(newIdempotencyKey());
+  /** 试算请求序号：连续点选地址时只采用最后一次的结果，避免先发后到的试算覆盖当前选择（退款额与按钮可用性） */
+  const previewSeq = useRef(0);
 
   useEffect(() => {
     accountApi.addresses().then(setAddresses, () => setError("We couldn't load your addresses."));
   }, []);
 
   const choose = async (id: string) => {
+    const seq = ++previewSeq.current;
     setSelected(id);
     setPreview(null);
     setError(null);
     try {
       const p = await tradeApi.previewAddressChange(parentOrderNo, id);
+      if (seq !== previewSeq.current) return;
       setPreview(p);
       if (p.reasonCode === "LIMIT_REACHED") onLimitReached?.();
     } catch (e) {
+      if (seq !== previewSeq.current) return;
       setError(errorMessage(e, "We couldn't check this address."));
     }
   };
@@ -115,21 +122,25 @@ export function AddressChangePanel({
           You have no saved addresses. <a className="text-brand-600 underline" href="/account/addresses">Add an address</a>
         </p>
       )}
-      <ul className="space-y-2">
-        {(addresses ?? []).map((a) => (
-          <li key={a.id}>
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="radio"
-                name="new-address"
-                checked={selected === a.id}
-                onChange={() => choose(a.id ?? "")}
-              />
-              <span>{line(a)}</span>
-            </label>
-          </li>
-        ))}
-      </ul>
+      {/* 单选组用 fieldset + legend 给读屏一个组名（WCAG 1.3.1） */}
+      <fieldset>
+        <legend className="sr-only">New shipping address</legend>
+        <ul className="space-y-2">
+          {(addresses ?? []).map((a) => (
+            <li key={a.id}>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="new-address"
+                  checked={selected === a.id}
+                  onChange={() => choose(a.id ?? "")}
+                />
+                <span>{line(a)}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </fieldset>
       {preview && !preview.modifiable && (
         <p role="alert" className="text-sm text-danger-600">
           {reasonText(preview.reasonCode)}

@@ -329,6 +329,43 @@ describe("Orders", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("tab=SHIPPED"))).toBe(true));
   });
 
+  it("页签加载失败后切换页签能恢复；页签内容是 tabpanel", async () => {
+    // review 修复：error 从不清空，任一页签失败后切到其他页签仍停在错误页
+    serve(
+      { path: "/api/buyer/v1/orders?tab=ALL", status: 500, body: { code: "COMMON_INTERNAL", message: "Boom" } },
+      { path: "/api/buyer/v1/orders?tab=SHIPPED", body: cards },
+    );
+    render(<OrdersView />);
+    expect(await screen.findByText("Boom")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Shipped" }));
+    expect(await screen.findByTestId("order-P1")).toBeTruthy();
+    expect(screen.queryByText("Boom")).toBeNull();
+    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe("orders-tab-SHIPPED");
+  });
+
+  it("快速切换页签：旧页签晚到的响应不覆盖当前页签", async () => {
+    let releaseAll: (r: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        String(url).includes("tab=ALL")
+          ? new Promise<Response>((resolve) => {
+              releaseAll = resolve;
+            })
+          : Promise.resolve(new Response(JSON.stringify(cards), { status: 200, headers: { "content-type": "application/json" } })),
+      ),
+    );
+    render(<OrdersView />);
+    fireEvent.click(screen.getByRole("tab", { name: "Shipped" }));
+    expect(await screen.findByTestId("order-P1")).toBeTruthy();
+    releaseAll(
+      new Response(JSON.stringify({ items: [], total: 0, page: 1, size: 20 }), { status: 200, headers: { "content-type": "application/json" } }),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByTestId("order-P1")).toBeTruthy();
+    expect(screen.queryByText("No orders yet")).toBeNull();
+  });
+
   it("没有订单", async () => {
     serve({ path: "/api/buyer/v1/orders", body: { items: [], total: 0, page: 1, size: 20 } });
     render(<OrdersView />);
@@ -470,6 +507,35 @@ describe("Orders", () => {
     expect(await screen.findByText("You've reached the maximum number of address changes for this order.")).toBeTruthy();
     expect(screen.queryByText(/twice/)).toBeNull();
     await waitFor(() => expect(calls.filter((c) => c.path === "/api/buyer/v1/orders/S1").length).toBe(2));
+  });
+
+  it("连续点选地址：先发后到的试算不覆盖后选的地址", async () => {
+    // review 修复：先点 A 再点 B，A 的试算晚到会显示 A 的退款额并决定按钮可用性
+    let releaseA: (r: Response) => void = () => {};
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        const u = String(url);
+        if (u.startsWith("/api/buyer/v1/orders/S1")) return Promise.resolve(json(paid()));
+        if (u.startsWith("/api/buyer/v1/addresses")) return Promise.resolve(json(addresses.body));
+        if (u.endsWith("addressId=11"))
+          return new Promise<Response>((resolve) => {
+            releaseA = resolve;
+          });
+        return Promise.resolve(json({ modifiable: false, reasonCode: "UNDELIVERABLE", diffs: [], addressVersion: 1, remainingChanges: 1 }));
+      }),
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change address" }));
+    expect(await screen.findByRole("group", { name: "New shipping address" })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/9 Elm St/));
+    fireEvent.click(screen.getByLabelText(/1 PO Box/));
+    expect(await screen.findByText("We can't ship this order to that address.")).toBeTruthy();
+    releaseA(json({ modifiable: true, diffs: [], refundAmount: { amount: "9.78", currency: "USD" }, addressVersion: 1, remainingChanges: 1 }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByTestId("address-preview")).toBeNull();
+    expect((screen.getByRole("button", { name: "Use this address" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("未知原因码按“不可改”兜底", async () => {

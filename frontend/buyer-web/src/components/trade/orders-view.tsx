@@ -24,6 +24,11 @@ const TABS = [
 ] as const satisfies readonly (readonly [string, string])[];
 type OrderTab = (typeof TABS)[number][0];
 
+/** 付款后取消的提示（冷静期外为“申请取消”，结果以是否已发货为准）与取消失败兜底文案，详情页两处取消共用。 */
+const CANCEL_REQUESTED_TEXT =
+  "We've received your cancellation request. If the order hasn't shipped, you'll get a full refund.";
+const CANCEL_FAILED_TEXT = "We couldn't cancel this order.";
+
 /**
  * 订单列表（买家端 #10）：一次付款（父单）展示为一张订单卡片，卡片内按子单列出商品与各自状态；卡片状态取进度最靠前的子单；
  * 可执行操作原样来自后端（OrderActionPolicy）。
@@ -34,7 +39,15 @@ export function OrdersView() {
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    tradeApi.orders(tab).then(setPage, setError);
+    // 快速切换页签时丢弃旧页签晚到的响应，避免覆盖当前页签
+    let stale = false;
+    tradeApi.orders(tab).then(
+      (p) => !stale && setPage(p),
+      (e) => !stale && setError(e),
+    );
+    return () => {
+      stale = true;
+    };
   }, [tab]);
 
   return (
@@ -45,10 +58,13 @@ export function OrdersView() {
           <button
             key={code}
             role="tab"
+            id={`orders-tab-${code}`}
+            aria-controls="orders-panel"
             aria-selected={tab === code}
             className={tab === code ? "rounded border-b-2 border-brand-600 px-3 py-1 font-medium" : "px-3 py-1"}
             onClick={() => {
               setPage(null);
+              setError(null); // 上一个页签加载失败后切换页签要能重新加载
               setTab(code);
             }}
           >
@@ -56,47 +72,49 @@ export function OrdersView() {
           </button>
         ))}
       </div>
-      {error ? (
-        <ErrorState error={error} />
-      ) : !page ? (
-        <PageSkeleton />
-      ) : (page.items ?? []).length === 0 ? (
-        <EmptyState title="No orders yet" action={{ label: "Start shopping", href: "/" }} />
-      ) : (
-        <ul className="space-y-4">
-          {groupByParent(page.items ?? []).map((g) => (
-            <li key={g.parentOrderNo} className="rounded-lg border border-line p-4" data-testid={`order-${g.parentOrderNo}`}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="font-semibold">{statusText(g.status)}</p>
-                <p className="text-sm text-ink-muted">Order {g.parentOrderNo}</p>
-              </div>
-              {g.cards.map((c) => (
-                <div key={c.orderNo} className="mt-3 border-t border-line pt-3">
-                  {g.cards.length > 1 && <p className="text-sm text-ink-muted">{c.statusText}</p>}
-                  <ul className="text-sm">
-                    {(c.lines ?? []).map((l) => (
-                      <li key={l.itemId}>
-                        {l.title} × {l.quantity}
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="mt-2 flex items-center justify-between">
-                    <MoneyText value={c.payAmount} />
-                    <a className="text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(c.orderNo ?? "")}`}>
-                      View details
-                    </a>
-                  </div>
+      <div role="tabpanel" id="orders-panel" aria-labelledby={`orders-tab-${tab}`}>
+        {error ? (
+          <ErrorState error={error} />
+        ) : !page ? (
+          <PageSkeleton />
+        ) : (page.items ?? []).length === 0 ? (
+          <EmptyState title="No orders yet" action={{ label: "Start shopping", href: "/" }} />
+        ) : (
+          <ul className="space-y-4">
+            {groupByParent(page.items ?? []).map((g) => (
+              <li key={g.parentOrderNo} className="rounded-lg border border-line p-4" data-testid={`order-${g.parentOrderNo}`}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="font-semibold">{statusText(g.status)}</p>
+                  <p className="text-sm text-ink-muted">Order {g.parentOrderNo}</p>
                 </div>
-              ))}
-              {g.status === "WAIT_PAY" && (
-                <Button asChild className="mt-3">
-                  <a href={`/pay?parent=${encodeURIComponent(g.parentOrderNo)}`}>Pay now</a>
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                {g.cards.map((c) => (
+                  <div key={c.orderNo} className="mt-3 border-t border-line pt-3">
+                    {g.cards.length > 1 && <p className="text-sm text-ink-muted">{c.statusText}</p>}
+                    <ul className="text-sm">
+                      {(c.lines ?? []).map((l) => (
+                        <li key={l.itemId}>
+                          {l.title} × {l.quantity}
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mt-2 flex items-center justify-between">
+                      <MoneyText value={c.payAmount} />
+                      <a className="text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(c.orderNo ?? "")}`}>
+                        View details
+                      </a>
+                    </div>
+                  </div>
+                ))}
+                {g.status === "WAIT_PAY" && (
+                  <Button asChild className="mt-3">
+                    <a href={`/pay?parent=${encodeURIComponent(g.parentOrderNo)}`}>Pay now</a>
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
@@ -131,11 +149,11 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
       await load();
       setNotice(
         paid
-          ? "We've received your cancellation request. If the order hasn't shipped, you'll get a full refund."
+          ? CANCEL_REQUESTED_TEXT
           : "Your order was canceled.",
       );
     } catch (e) {
-      setNotice(errorMessage(e, "We couldn't cancel this order."));
+      setNotice(errorMessage(e, CANCEL_FAILED_TEXT));
     }
   };
 
@@ -146,13 +164,13 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
       await load();
       setNotice(
         !deadline
-          ? "We've received your cancellation request. If the order hasn't shipped, you'll get a full refund."
+          ? CANCEL_REQUESTED_TEXT
           : cancelLabel(deadline) === "Cancel order"
             ? "Your order is being canceled. Your refund will go back to your original payment method."
             : "We're trying to stop your shipment. If it has already left our warehouse, you can return it after delivery.",
       );
     } catch (e) {
-      setNotice(errorMessage(e, "We couldn't cancel this order."));
+      setNotice(errorMessage(e, CANCEL_FAILED_TEXT));
     }
   };
 

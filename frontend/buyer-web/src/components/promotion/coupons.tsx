@@ -17,6 +17,7 @@ import {
   type CouponTab,
   type PromotionTag,
 } from "@/lib/promotion";
+import { GENERIC_ERROR } from "@/lib/copy";
 
 /** 券面卡片：面额、门槛、有效期与条款（领取与使用处都须可见：无现金价值、不可转让，见设计“合规注意·券的条款”）。 */
 function CouponCard({
@@ -73,7 +74,7 @@ export function ClaimableCoupons({ offerId, compact = false }: { offerId?: strin
       setItems((list) => (list ?? []).map((c) => (c.templateId === templateId ? { ...c, claimed: true } : c)));
       setMessage("Coupon added to your account.");
     } catch (e) {
-      setMessage(e instanceof ApiError ? couponErrorText(e.code, e.message) : "Something went wrong. Please try again.");
+      setMessage(e instanceof ApiError ? couponErrorText(e.code, e.message) : GENERIC_ERROR);
     } finally {
       setBusy(null);
     }
@@ -157,7 +158,15 @@ export function MyCoupons() {
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    couponApi.mine(tab).then(setPage, setError);
+    // 快速切换页签时丢弃旧页签晚到的响应
+    let stale = false;
+    couponApi.mine(tab).then(
+      (p) => !stale && setPage(p),
+      (e) => !stale && setError(e),
+    );
+    return () => {
+      stale = true;
+    };
   }, [tab, reload]);
 
   const show = (t: CouponTab) => {
@@ -176,7 +185,7 @@ export function MyCoupons() {
       setCode("");
       show("AVAILABLE");
     } catch (e) {
-      setMessage(e instanceof ApiError ? couponErrorText(e.code, e.message) : "Something went wrong. Please try again.");
+      setMessage(e instanceof ApiError ? couponErrorText(e.code, e.message) : GENERIC_ERROR);
     } finally {
       setRedeeming(false);
     }

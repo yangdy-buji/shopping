@@ -14,6 +14,7 @@ import { CouponSection } from "./coupon-section";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
 import { publishableKey } from "@/lib/stripe";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
+import { GENERIC_ERROR } from "@/lib/copy";
 
 interface Summary {
   itemAmount?: MoneyData;
@@ -60,7 +61,7 @@ export function CheckoutView({ sid }: { sid: string }) {
       if (e.code === "TRADE_PRICE_CHANGED") setPriceChanged(true);
       return;
     }
-    setNotice(errorMessage(e, "Something went wrong. Please try again."));
+    setNotice(errorMessage(e, GENERIC_ERROR));
   };
 
   const apply = (actions: Action[]) => {
