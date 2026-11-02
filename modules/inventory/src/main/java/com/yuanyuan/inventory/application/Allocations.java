@@ -6,6 +6,10 @@ import com.yuanyuan.common.Quantity;
 import com.yuanyuan.inventory.api.InventoryError;
 import com.yuanyuan.inventory.api.StockApi.AllocationView;
 import com.yuanyuan.inventory.domain.AllocationStatus;
+import com.yuanyuan.inventory.domain.RuleChainSourcing;
+import com.yuanyuan.inventory.domain.StockBizType;
+import com.yuanyuan.inventory.domain.StockDelta;
+import com.yuanyuan.inventory.infrastructure.InventoryMiscMapper;
 import com.yuanyuan.inventory.infrastructure.OrderAllocationMapper;
 import com.yuanyuan.inventory.infrastructure.OrderAllocationRow;
 import com.yuanyuan.inventory.infrastructure.StockRow;
@@ -30,11 +34,44 @@ class Allocations {
     private final OrderAllocationMapper mapper;
     private final StockLedger ledger;
     private final Warehouses warehouses;
+    private final InventoryMiscMapper misc;
 
-    Allocations(OrderAllocationMapper mapper, StockLedger ledger, Warehouses warehouses) {
+    Allocations(OrderAllocationMapper mapper, StockLedger ledger, Warehouses warehouses, InventoryMiscMapper misc) {
         this.mapper = mapper;
         this.ledger = ledger;
         this.warehouses = warehouses;
+        this.misc = misc;
+    }
+
+    /**
+     * 把选仓计划落到库存：按 (offer, 仓) 升序汇总条件更新、流水按行记（行已由选仓按同一顺序加锁）。
+     * LOCK 为预占（available → locked）；RESHIP_DEDUCT 为补发直接扣减（available → committed，流水记移动加权成本）。
+     * 返回落库后是否有行低于低库存阈值（专题 14 lowStock）。
+     */
+    boolean applyPlan(
+            SourcingEngine.Outcome out, List<RuleChainSourcing.Allocation> planned, StockBizType type, String bizNo) {
+        boolean lowStock = false;
+        for (List<RuleChainSourcing.Allocation> g : byStockRow(
+                        planned, al -> al.line().offerId(), RuleChainSourcing.Allocation::warehouseId)
+                .values()) {
+            StockRow row = out.row(g.getFirst().line().offerId(), g.getFirst().warehouseId());
+            ledger.apply(
+                    row,
+                    type,
+                    bizNo,
+                    g.stream()
+                            .map(al -> new StockLedger.Part(
+                                    al.line().itemId(),
+                                    type == StockBizType.LOCK
+                                            ? StockDelta.lock(al.line().quantity())
+                                            : StockDelta.reshipDeduct(al.line().quantity())))
+                            .toList(),
+                    StockOrderService.SYSTEM,
+                    null,
+                    type == StockBizType.RESHIP_DEDUCT ? misc.avgCost(row.offerId) : null);
+            lowStock |= row.levels().isLow(ledger.threshold(row));
+        }
+        return lowStock;
     }
 
     /** 库存行键：加锁与条件更新一律按 (offer_id, warehouse_id) 升序，所有写路径同一顺序以免死锁。 */
