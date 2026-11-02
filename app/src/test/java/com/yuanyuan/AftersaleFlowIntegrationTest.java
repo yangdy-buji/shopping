@@ -744,6 +744,69 @@ class AftersaleFlowIntegrationTest {
         }
     }
 
+    /** 钱货互锁（专题 10 §2“先锁货再退钱”）：拦截未出结果不退钱、拦截失败不退钱、部分成功只退成功的行。 */
+    @Test
+    @Order(4)
+    void noRefundIsSentBeforeGoodsAreLockedByInterception() throws Exception {
+        long user = nextUser();
+        long a = nextItem();
+        long b = nextItem();
+        Seeded o = seed(
+                user,
+                "WAIT_SHIP",
+                null,
+                null,
+                "0",
+                new Line(a, "GOODS", 1, "10.00", "0"),
+                new Line(b, "GOODS", 1, "20.00", "0"));
+        FULFILLMENT.pendingIntercept = true;
+        try {
+            AftersaleView pending = seller.initiateRefund(new AftersaleSellerApi.SellerInitiateRefundCommand(
+                    rid(), 1L, 99L, o.orderNo(), List.of(item(a, 1), item(b, 1)), "OUT_OF_STOCK", null));
+            assertThat(pending.status()).isEqualTo(AftersaleStatus.INTERCEPTING);
+            runJob("compensate"); // 补偿任务也不能在锁货前发出退款
+            assertThat(PAYMENT.refunds).doesNotContainKey(pending.aftersaleNo());
+            assertThat(row(pending.aftersaleNo()).get("refund_no")).isNull();
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_refund_split WHERE aftersale_no = ?")
+                            .param(pending.aftersaleNo())
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+            // 全部拦截失败（已出库）：关闭，不退钱
+            publish(new InterceptResult(
+                    DomainEvent.newEventId(),
+                    pending.aftersaleNo(),
+                    Instant.now(),
+                    o.orderNo(),
+                    pending.aftersaleNo(),
+                    List.of(
+                            new InterceptLineOutcome(a, Quantity.ONE, Quantity.ZERO, false, "OUTBOUND"),
+                            new InterceptLineOutcome(b, Quantity.ONE, Quantity.ZERO, false, "OUTBOUND"))));
+            awaitStatus(pending.aftersaleNo(), AftersaleStatus.CLOSED);
+            runJob("compensate");
+            assertThat(PAYMENT.refunds).doesNotContainKey(pending.aftersaleNo());
+        } finally {
+            FULFILLMENT.pendingIntercept = false;
+        }
+        // 部分成功：只对拦截成功的行退款，金额只含成功行
+        FULFILLMENT.interceptFail.add(b);
+        try {
+            AftersaleView partial = seller.initiateRefund(new AftersaleSellerApi.SellerInitiateRefundCommand(
+                    rid(), 1L, 99L, o.orderNo(), List.of(item(a, 1), item(b, 1)), "OUT_OF_STOCK", null));
+            assertThat(partial.status()).isEqualTo(AftersaleStatus.REFUNDING);
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(PAYMENT.refunds.get(partial.aftersaleNo()))
+                            .isEqualTo(Money.usd("10.00")));
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_item_lock WHERE item_id = ?")
+                            .param(b)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+        } finally {
+            FULFILLMENT.interceptFail.clear();
+        }
+    }
+
     // ================================================================ 2. 退货退款
 
     @Test

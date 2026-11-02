@@ -96,6 +96,8 @@ final class AftersaleTestDoubles {
         volatile boolean pendingIntercept;
         volatile List<PackageView> packages = List.of();
         volatile Money labelFee = Money.usd("6.50");
+        /** 拦截被调用时回调（参数为售后单号），用于断言此刻还没有退款。 */
+        volatile java.util.function.Consumer<String> onIntercept = no -> {};
 
         FulfillmentApi create(Supplier<Object> delegate) {
             Map<String, InvocationHandler> h = new ConcurrentHashMap<>();
@@ -103,6 +105,7 @@ final class AftersaleTestDoubles {
             h.put("releaseDelivery", (p, m, a) -> null);
             h.put("interceptDelivery", (p, m, a) -> {
                 InterceptCommand cmd = (InterceptCommand) a[0];
+                onIntercept.accept(cmd.aftersaleNo());
                 List<InterceptLineResult> lines = new ArrayList<>();
                 for (FulfillmentApi.InterceptLine l : cmd.lines()) {
                     boolean ok = !interceptFail.contains(l.itemId());

@@ -283,6 +283,13 @@ class AftersaleChainIntegrationTest {
         assertThat(Instant.parse(cancel.get("deadline").asString()))
                 .isAfter(Instant.now().plus(Duration.ofMinutes(25)));
 
+        // 钱货互锁：拦截发生时还没有任何退款单
+        List<Long> refundsAtIntercept = new CopyOnWriteArrayList<>();
+        FULFILLMENT.onIntercept = no -> refundsAtIntercept.add(
+                jdbc.sql("SELECT COUNT(*) FROM refund_order WHERE biz_type = 'AFTERSALE' AND biz_no = ?")
+                        .param(no)
+                        .query(Long.class)
+                        .single());
         HttpResponse<String> r =
                 buyer.post("/api/buyer/v1/orders/" + orderNo + "/cancel", "{\"reason\":\"changed mind\"}");
         assertThat(r.statusCode()).as(r.body()).isEqualTo(204);
@@ -318,6 +325,7 @@ class AftersaleChainIntegrationTest {
         assertThat((BigDecimal) as.get("refund_total")).isEqualByComparingTo(paid); // 商品 + 税 + 运费全退
         assertThat(FULFILLMENT.count("holdDelivery")).isPositive();
         assertThat(FULFILLMENT.count("interceptDelivery")).isPositive();
+        assertThat(refundsAtIntercept).containsExactly(0L);
         String refundNo = (String) as.get("refund_no");
         assertThat(jdbc.sql("SELECT status FROM refund_order WHERE refund_no = ?")
                         .param(refundNo)
