@@ -256,8 +256,12 @@ export function createMockServer(options = {}) {
     return /^1Z/i.test(code) ? 'UPS' : 'USPS';
   }
 
+  // 到达目的地附近的状态：轨迹地点取 Shipment 的实际目的地（tracker._dest），其余在始发地
+  const DEST_STATUSES = new Set(['out_for_delivery', 'available_for_pickup', 'delivered']);
+
   function trackingDetail(status, ms, tracker) {
     const [detail, message] = STATUS_TEXT[status];
+    const dest = tracker._dest && DEST_STATUSES.has(status) ? tracker._dest : null;
     return {
       object: 'TrackingDetail',
       message,
@@ -267,7 +271,9 @@ export function createMockServer(options = {}) {
       datetime: isoSeconds(ms),
       source: tracker.carrier,
       carrier_code: null,
-      tracking_location: { object: 'TrackingLocation', city: 'SAN FRANCISCO', state: 'CA', country: 'US', zip: '94107' },
+      tracking_location: dest
+        ? { object: 'TrackingLocation', city: dest.city, state: dest.state, country: 'US', zip: dest.zip }
+        : { object: 'TrackingLocation', city: 'SAN FRANCISCO', state: 'CA', country: 'US', zip: '94107' },
     };
   }
 
@@ -592,6 +598,13 @@ export function createMockServer(options = {}) {
     state.labels.set(labelId, s.id);
     const t = createTracker(code, rate.carrier, s.id, base);
     t.is_return = s.is_return;
+    // 实际目的地：退货面单收发件人对调（请求原样的 from_address 才是收件方）
+    const destAddr = s.is_return ? s.from_address : s.to_address;
+    t._dest = {
+      city: destAddr.city ? String(destAddr.city).toUpperCase() : null,
+      state: destAddr.state ? String(destAddr.state).toUpperCase() : null,
+      zip: destAddr.zip != null ? String(destAddr.zip) : null,
+    };
     t.carrier_detail.service = rate.service;
     s._trackerId = t.id;
     deliverInBackground('tracker.created', publicTracker(t), {});

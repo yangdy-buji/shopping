@@ -281,6 +281,8 @@ class DeliveryControl {
         if (cmd == null || cmd.changeNo() == null || cmd.orderNo() == null || cmd.shipTo() == null) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
+        // 地址校验是外部调用，放在加锁之前（本方法在交易改地址的事务内被调用）
+        boolean undeliverable = undeliverable(cmd.shipTo());
         List<DeliveryOrderRow> ds = s.deliveriesOf(cmd.orderNo()).stream()
                 .filter(d -> "NORMAL".equals(d.deliveryType))
                 .filter(d -> !"INTERCEPTED".equals(d.status) && !"CANCELLED".equals(d.status))
@@ -304,7 +306,7 @@ class DeliveryControl {
                 return new UpdateReceiverResult(false, "VERSION_MISMATCH", List.of());
             }
         }
-        if (undeliverable(cmd.shipTo())) {
+        if (undeliverable) {
             return new UpdateReceiverResult(false, "UNDELIVERABLE", List.of());
         }
         List<String> relabeled = new ArrayList<>();

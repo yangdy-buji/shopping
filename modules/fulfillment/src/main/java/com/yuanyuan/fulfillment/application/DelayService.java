@@ -35,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 发货时效承诺与延迟（FTC 邮购规则，履约“发货时效承诺与延迟”；任务登记：ShipOverdueJob / ShipDelayConsentJob）：
  * <ul>
  *   <li>截止前 24 小时提醒仓库或商家（告警日志，每个期限一次）</li>
- *   <li>current_ship_by 到期仍未发出：发 ShipmentDelayed；登记延迟通知（delivery_delay_notice，seq 递增）并发 DelayNoticeSent（通知模块发邮件）；
+ *   <li>current_ship_by 前 12 小时（fulfillment.ftc.notice-lead）仍未发出：发 ShipmentDelayed；登记延迟通知（delivery_delay_notice，seq 递增）并发 DelayNoticeSent（通知模块发邮件）；
  *       当前期限顺延到新预计发货日当天结束。待回复期间不再重复通知</li>
  *   <li>回复：CONSENT → EXPRESS；CANCEL → DECLINED 并发 ShipmentCancelRequired(BUYER_DECLINED)；到截止未回复：可视为同意的 → DEEMED，
  *       须明确同意的 → 发 ShipmentCancelRequired(DELAY_NOT_CONSENTED)（售后建系统未发货仅退款并拦截）</li>
@@ -76,7 +76,7 @@ class DelayService {
         int sent = 0;
         for (DeliveryOrderRow d : s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
                 .in("status", FulfillmentStore.UNSHIPPED)
-                .le("current_ship_by", s.ldt(now))
+                .le("current_ship_by", s.ldt(now.plus(noticeLead())))
                 .notIn("delay_notice_status", List.of("SENT", "CANCELLED"))
                 .orderByAsc("current_ship_by")
                 .last("LIMIT " + limit))) {
@@ -97,13 +97,21 @@ class DelayService {
         return sent;
     }
 
+    /**
+     * 延迟通知在当前期限前多久发出（sys_config fulfillment.ftc.notice-lead，默认 12 小时）：FTC 邮购规则要求在承诺期限前通知，
+     * 任务每 10 分钟扫描，提前量保证通知落在期限之内（设计“最迟在 current_ship_by 当天”，变更 #50）。
+     */
+    private Duration noticeLead() {
+        return s.config.getDuration("fulfillment.ftc.notice-lead", Duration.ofHours(12));
+    }
+
     private boolean sendNotice(String deliveryNo) {
         DeliveryOrderRow d = s.deliveryForUpdate(deliveryNo);
         Instant now = s.now();
         if (!FulfillmentStore.UNSHIPPED.contains(d.status)
                 || "SENT".equals(d.delayNoticeStatus)
                 || "CANCELLED".equals(d.delayNoticeStatus)
-                || FulfillmentStore.instant(d.currentShipBy).isAfter(now)) {
+                || FulfillmentStore.instant(d.currentShipBy).isAfter(now.plus(noticeLead()))) {
             return false;
         }
         int seq = d.delaySeq + 1;

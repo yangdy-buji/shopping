@@ -9,7 +9,6 @@ import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.channel.logistics.ChannelCostAdjustedEvent;
 import com.yuanyuan.events.channel.logistics.ChannelTrackingEvent;
 import com.yuanyuan.events.channel.logistics.ChannelVoidResultEvent;
-import com.yuanyuan.events.channel.logistics.TrackingPoint;
 import com.yuanyuan.events.fulfillment.LineQuantity;
 import com.yuanyuan.events.fulfillment.LogisticsException;
 import com.yuanyuan.events.fulfillment.PackageDelivered;
@@ -85,7 +84,21 @@ class TrackingService {
         if (!guard.firstTime(e.eventId(), "fulfillment.channelTracking")) {
             return;
         }
-        apply(e.provider(), e.carrierCode(), e.trackingNo(), e.points());
+        apply(
+                e.provider(),
+                e.carrierCode(),
+                e.trackingNo(),
+                e.points().stream()
+                        .map(pt -> new Point(
+                                pt.eventTime(),
+                                pt.stdStatus(),
+                                pt.rawCode(),
+                                pt.description(),
+                                pt.location(),
+                                pt.zip(),
+                                pt.signatureObtained(),
+                                pt.deliveryPhotoAvailable()))
+                        .toList());
     }
 
     @ApplicationModuleListener
@@ -131,7 +144,18 @@ class TrackingService {
     }
 
     /** 处理一批轨迹点（调用方事务内）；只认本平台登记过的运单。 */
-    void apply(String provider, String carrierCode, String trackingNo, List<TrackingPoint> points) {
+    /** 标准轨迹点（webhook 事件与兜底轮询共用的内部表示；事件类只能由渠道模块构造）。 */
+    record Point(
+            Instant eventTime,
+            String stdStatus,
+            String rawCode,
+            String description,
+            String location,
+            String zip,
+            boolean signatureObtained,
+            boolean deliveryPhotoAvailable) {}
+
+    void apply(String provider, String carrierCode, String trackingNo, List<Point> points) {
         PackageRow found = s.packages.selectOne(
                 new QueryWrapper<PackageRow>().eq("carrier_code", carrierCode).eq("tracking_no", trackingNo));
         if (found == null) {
@@ -139,10 +163,9 @@ class TrackingService {
             return;
         }
         PackageRow p = s.pkgForUpdate(found.packageNo);
-        List<TrackingPoint> sorted = points.stream()
-                .sorted(Comparator.comparing(TrackingPoint::eventTime))
-                .toList();
-        for (TrackingPoint pt : sorted) {
+        List<Point> sorted =
+                points.stream().sorted(Comparator.comparing(Point::eventTime)).toList();
+        for (Point pt : sorted) {
             if (!insert(provider, carrierCode, trackingNo, pt)) {
                 continue;
             }
@@ -150,7 +173,7 @@ class TrackingService {
         }
     }
 
-    private boolean insert(String provider, String carrierCode, String trackingNo, TrackingPoint pt) {
+    private boolean insert(String provider, String carrierCode, String trackingNo, Point pt) {
         TrackingEventRow r = new TrackingEventRow();
         r.id = s.ids.nextId();
         r.carrierCode = carrierCode;
@@ -173,7 +196,7 @@ class TrackingService {
         }
     }
 
-    private PackageRow step(PackageRow p, TrackingPoint pt) {
+    private PackageRow step(PackageRow p, Point pt) {
         boolean outbound = "OUTBOUND".equals(p.direction);
         Instant at = pt.eventTime();
         TrackStatus current = TrackStatus.valueOf(p.trackStatus);
@@ -209,7 +232,8 @@ class TrackingService {
             u.set("status", "RECOVERED");
         }
         String riskFlag = null;
-        if (!outbound && advances && next == TrackStatus.DELIVERED) {
+        if (advances && next == TrackStatus.DELIVERED) {
+            // 签收邮编与应到邮编（正向为收货邮编、退货为退货仓邮编）不一致：标 DEST_MISMATCH（正向转人工由交易 / 客服按包裹查询处理，#41）
             riskFlag = p.riskFlag != null
                     ? p.riskFlag
                     : (p.destZip != null && pt.zip() != null && !zip5(p.destZip).equals(zip5(pt.zip()))
@@ -217,6 +241,9 @@ class TrackingService {
                             : null);
             if (riskFlag != null) {
                 u.set("risk_flag", riskFlag);
+                if (outbound) {
+                    log.warn("RISK delivered zip differs from shipping zip: package={}", p.packageNo);
+                }
             }
         }
         s.packages.update(null, u);
@@ -377,8 +404,8 @@ class TrackingService {
             try {
                 List<ChannelLogisticsApi.TrackingEvent> evs = channel.queryTracking(
                         p.provider == null ? FulfillmentStore.PROVIDER : p.provider, p.carrierCode, p.trackingNo);
-                List<TrackingPoint> pts = evs.stream()
-                        .map(e -> new TrackingPoint(
+                List<Point> pts = evs.stream()
+                        .map(e -> new Point(
                                 e.eventTime(),
                                 e.stdStatus().name(),
                                 e.rawCode(),

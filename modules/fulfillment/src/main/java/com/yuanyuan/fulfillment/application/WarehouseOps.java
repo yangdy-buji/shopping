@@ -34,8 +34,9 @@ import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 仓库作业：每日交接单（履约“每日交接”）与合并打印面单。
@@ -56,19 +57,25 @@ class WarehouseOps {
     private final HandoverBatchMapper handovers;
     private final LabelBatchMapper labelBatches;
     private final ChannelLogisticsApi channel;
+    private final TransactionTemplate tx;
 
     WarehouseOps(
             FulfillmentStore s,
             HandoverBatchMapper handovers,
             LabelBatchMapper labelBatches,
-            ChannelLogisticsApi channel) {
+            ChannelLogisticsApi channel,
+            TransactionTemplate tx) {
         this.s = s;
         this.handovers = handovers;
         this.labelBatches = labelBatches;
         this.channel = channel;
+        this.tx = tx;
     }
 
-    @Transactional
+    /**
+     * 三段式，不把外部调用包在事务里：① 选出待交接包裹（不加锁）；② 事务外向渠道申请 ScanForm；③ 短事务建（或取）批次，
+     * 以 handover_batch_no IS NULL 为条件挂包裹，按实际挂上的数量累计（并发生成时同一包裹只进一个批次）。
+     */
     HandoverView createHandover(CreateHandoverCommand cmd) {
         if (cmd == null || cmd.carrierCode() == null) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
@@ -82,13 +89,9 @@ class WarehouseOps {
                 .eq("direction", "OUTBOUND")
                 .eq("status", "OUTBOUND")
                 .isNull("handover_batch_no")
-                .le("outbound_at", dayEnd)
-                .last("FOR UPDATE"));
-        HandoverBatchRow existing = handovers.selectOne(new QueryWrapper<HandoverBatchRow>()
-                .eq("warehouse_id", cmd.warehouseId())
-                .eq("carrier_code", cmd.carrierCode())
-                .eq("handover_date", date));
+                .le("outbound_at", dayEnd));
         if (pending.isEmpty()) {
+            HandoverBatchRow existing = existing(cmd.warehouseId(), cmd.carrierCode(), date);
             if (existing != null) {
                 return view(existing);
             }
@@ -106,41 +109,55 @@ class WarehouseOps {
                 log.warn("scan form failed, local handover only: warehouse={} error={}", cmd.warehouseId(), e.code());
             }
         }
-        HandoverBatchRow batch = existing;
-        if (batch == null) {
-            batch = new HandoverBatchRow();
-            batch.id = s.ids.nextId();
-            batch.batchNo = "HB" + batch.id;
-            batch.sellerId = cmd.sellerId();
-            batch.warehouseId = cmd.warehouseId();
-            batch.carrierCode = cmd.carrierCode();
-            batch.providerHandoverId = doc.providerHandoverId();
-            batch.documentUrl = doc.documentUrl();
-            batch.packageCount = pending.size();
-            batch.handoverDate = date;
-            batch.createdBy = cmd.operatorId();
-            batch.createdAt = s.nowLdt();
-            handovers.insert(batch);
-        } else {
+        ChannelLogisticsApi.HandoverResult form = doc;
+        HandoverBatchRow saved = tx.execute(t -> {
+            HandoverBatchRow batch = existing(cmd.warehouseId(), cmd.carrierCode(), date);
+            if (batch == null) {
+                batch = new HandoverBatchRow();
+                batch.id = s.ids.nextId();
+                batch.batchNo = "HB" + batch.id;
+                batch.sellerId = cmd.sellerId();
+                batch.warehouseId = cmd.warehouseId();
+                batch.carrierCode = cmd.carrierCode();
+                batch.providerHandoverId = form.providerHandoverId();
+                batch.documentUrl = form.documentUrl();
+                batch.packageCount = 0;
+                batch.handoverDate = date;
+                batch.createdBy = cmd.operatorId();
+                batch.createdAt = s.nowLdt();
+                try {
+                    handovers.insert(batch);
+                } catch (DuplicateKeyException e) {
+                    batch = existing(cmd.warehouseId(), cmd.carrierCode(), date);
+                }
+            }
+            int attached = 0;
+            for (PackageRow p : pending) {
+                attached += s.packages.update(
+                        null,
+                        new UpdateWrapper<PackageRow>()
+                                .set("handover_batch_no", batch.batchNo)
+                                .set("updated_at", s.nowLdt())
+                                .eq("package_no", p.packageNo)
+                                .isNull("handover_batch_no"));
+            }
             handovers.update(
                     null,
                     new UpdateWrapper<HandoverBatchRow>()
-                            .setSql("package_count = package_count + " + pending.size())
-                            .set(doc.documentUrl() != null, "document_url", doc.documentUrl())
-                            .set(doc.providerHandoverId() != null, "provider_handover_id", doc.providerHandoverId())
+                            .setSql("package_count = package_count + " + attached)
+                            .set(form.documentUrl() != null, "document_url", form.documentUrl())
+                            .set(form.providerHandoverId() != null, "provider_handover_id", form.providerHandoverId())
                             .eq("id", batch.id));
-        }
-        String batchNo = batch.batchNo;
-        for (PackageRow p : pending) {
-            s.packages.update(
-                    null,
-                    new UpdateWrapper<PackageRow>()
-                            .set("handover_batch_no", batchNo)
-                            .set("updated_at", s.nowLdt())
-                            .eq("package_no", p.packageNo)
-                            .isNull("handover_batch_no"));
-        }
-        return view(handovers.selectById(batch.id));
+            return handovers.selectById(batch.id);
+        });
+        return view(saved);
+    }
+
+    private HandoverBatchRow existing(long warehouseId, String carrierCode, LocalDate date) {
+        return handovers.selectOne(new QueryWrapper<HandoverBatchRow>()
+                .eq("warehouse_id", warehouseId)
+                .eq("carrier_code", carrierCode)
+                .eq("handover_date", date));
     }
 
     List<HandoverView> listHandovers(long sellerId, Long warehouseId, LocalDate date) {
@@ -162,8 +179,7 @@ class WarehouseOps {
 
     // ---------------- 合并打印 ----------------
 
-    /** 合并面单与拣货单，返回批次号（管理后台据此下载）。 */
-    @Transactional
+    /** 合并面单与拣货单，返回批次号（管理后台据此下载）；面单下载在事务外，只有最后的插入是一条自动提交语句。 */
     String mergeLabels(long sellerId, List<String> packageNos, long operatorId) {
         if (packageNos == null || packageNos.isEmpty() || packageNos.size() > 200) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Select 1 to 200 packages.");

@@ -397,7 +397,7 @@ class FulfillmentFlowIntegrationTest {
         var views = fulfillment.listPackages(main.orderNo());
         assertThat(views).singleElement().satisfies(p -> {
             assertThat(p.trackStatus()).isEqualTo(TrackStatus.DELIVERED);
-            assertThat(p.deliveredZip()).isEqualTo("94107");
+            assertThat(p.deliveredZip()).isEqualTo("94110"); // 模拟服务签收地 = 收货邮编
             assertThat(p.signatureObtained()).isTrue();
         });
         HttpResponse<String> tr = buyer.get("/api/buyer/v1/orders/" + main.orderNo() + "/tracking");
@@ -637,13 +637,35 @@ class FulfillmentFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             assertThat(events.of(ReturnShipmentSigned.class)).anySatisfy(e -> {
                 assertThat(e.aftersaleNo()).isEqualTo("AS-R1");
-                assertThat(e.riskFlag()).isEqualTo("DEST_MISMATCH"); // 模拟服务签收邮编 94107 ≠ 退货仓 94621
+                assertThat(e.riskFlag()).isNull(); // 签收地 = 退货仓 94621
+                assertThat(e.signedZip()).isEqualTo("94621");
             });
             assertThat(events.of(ReturnShipmentSigned.class)).anySatisfy(e -> {
                 assertThat(e.aftersaleNo()).isEqualTo("AS-R2");
                 assertThat(e.riskFlag()).isEqualTo("TRACKING_REUSED");
             });
         });
+        // 签收邮编与退货仓不一致：照常发出并标 DEST_MISMATCH（自签一条签收地在 10001 的轨迹）
+        var elsewhere = fulfillment.createReturnLabel(new FulfillmentApi.CreateReturnLabelCommand(
+                "AS-R5",
+                main.orderNo(),
+                WH,
+                List.of(new FulfillmentApi.ReturnLineDto(main.itemId(), Quantity.of(1))),
+                false));
+        String wrongZip = "{\"id\":\"evt_" + UUID.randomUUID() + "\",\"object\":\"Event\",\"mode\":\"test\","
+                + "\"description\":\"tracker.updated\",\"result\":{\"tracking_code\":\"" + elsewhere.trackingNo()
+                + "\",\"carrier\":\"USPS\",\"status\":\"delivered\",\"tracking_details\":[{\"status\":\"delivered\","
+                + "\"status_detail\":\"arrived_at_destination\",\"datetime\":\""
+                + Instant.now().toString().replaceAll("\\.\\d+Z$", "Z")
+                + "\",\"tracking_location\":{\"city\":\"NEW YORK\",\"state\":\"NY\",\"zip\":\"10001\"}}]}}";
+        assertThat(postWebhook(wrongZip, sign(wrongZip)).statusCode()).isEqualTo(200);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(events.of(ReturnShipmentSigned.class))
+                        .anySatisfy(e -> {
+                            assertThat(e.aftersaleNo()).isEqualTo("AS-R5");
+                            assertThat(e.riskFlag()).isEqualTo("DEST_MISMATCH");
+                            assertThat(e.signedZip()).isEqualTo("10001");
+                        }));
         // 买家自寄（订阅轨迹）与售后关闭作废未使用的退货面单
         fulfillment.trackReturn(new FulfillmentApi.TrackReturnCommand("AS-R3", "UPS", "1ZSELF0000000000A1"));
         assertThat(count("SELECT COUNT(*) FROM package WHERE biz_no = 'AS-R3' AND status = 'MANUAL'"))
