@@ -33,6 +33,8 @@ class ChannelEventProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(ChannelEventProcessor.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** FAILED 事件的最大重试次数，超过后留待人工处理。 */
+    static final int MAX_RETRY = 10;
 
     private final PaySupport s;
     private final ChannelEventMapper events;
@@ -268,12 +270,26 @@ class ChannelEventProcessor {
         return true;
     }
 
-    /** 重试 FAILED 与遗留的 PENDING。 */
+    /**
+     * 重试 FAILED 与遗留的 PENDING。逐条容错：负载无法解析的事件置 FAILED 并累加重试次数（达到上限后退出重试队列），
+     * 任一条出错都不中断本批（查询按 id 排序，一条“毒丸”中断整批会让后面的事件永远得不到重试）。
+     */
     int retry(int limit) {
-        List<ChannelEventRow> rows = events.findRetryable(10, s.nowUtc().minusMinutes(5), limit);
+        List<ChannelEventRow> rows = events.findRetryable(MAX_RETRY, s.nowUtc().minusMinutes(5), limit);
         for (ChannelEventRow r : rows) {
-            Data d = Data.fromMap(JSON.readValue(r.payload, new TypeReference<Map<String, String>>() {}));
-            handleAndMark(r.id, d, 1);
+            try {
+                Data d;
+                try {
+                    d = Data.fromMap(JSON.readValue(r.payload, new TypeReference<Map<String, String>>() {}));
+                } catch (RuntimeException e) {
+                    log.error("channel event {} payload unreadable, marked FAILED", r.eventId, e);
+                    s.tx(x -> events.markProcessed(r.id, "FAILED", "payload unreadable", 1, s.nowUtc()));
+                    continue;
+                }
+                handleAndMark(r.id, d, 1);
+            } catch (RuntimeException e) {
+                log.error("channel event {} retry failed unexpectedly", r.eventId, e);
+            }
         }
         return rows.size();
     }
