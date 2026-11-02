@@ -3,8 +3,10 @@ package com.yuanyuan.user.domain;
 import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -15,7 +17,7 @@ import javax.crypto.spec.SecretKeySpec;
 public final class Totp {
 
     public static final int STEP_SECONDS = 30;
-    private static final int DIGITS = 6;
+    private static final Pattern SIX_DIGITS = Pattern.compile("\\d{6}");
     private static final String BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -38,7 +40,7 @@ public final class Totp {
                     | ((h[offset + 1] & 0xff) << 16)
                     | ((h[offset + 2] & 0xff) << 8)
                     | (h[offset + 3] & 0xff);
-            return String.format("%0" + DIGITS + "d", bin % 1_000_000);
+            return "%06d".formatted(bin % 1_000_000);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
@@ -50,12 +52,14 @@ public final class Totp {
 
     /** 返回匹配的步长；不匹配返回 -1。 */
     public static long verify(String base32Secret, String code, long epochSeconds) {
-        if (code == null || !code.matches("\\d{6}")) {
+        if (code == null || !SIX_DIGITS.matcher(code).matches()) {
             return -1;
         }
         long now = stepAt(epochSeconds);
         for (long s = now - 1; s <= now + 1; s++) {
-            if (java.security.MessageDigest.isEqual(code(base32Secret, s).getBytes(), code.getBytes())) {
+            if (MessageDigest.isEqual(
+                    code(base32Secret, s).getBytes(StandardCharsets.US_ASCII),
+                    code.getBytes(StandardCharsets.US_ASCII))) {
                 return s;
             }
         }
@@ -63,9 +67,8 @@ public final class Totp {
     }
 
     public static String otpauthUri(String issuer, String account, String base32Secret) {
-        String label = enc(issuer) + ":" + enc(account);
-        return "otpauth://totp/" + label + "?secret=" + base32Secret + "&issuer=" + enc(issuer)
-                + "&algorithm=SHA1&digits=6&period=30";
+        return "otpauth://totp/%s:%s?secret=%s&issuer=%s&algorithm=SHA1&digits=6&period=%d"
+                .formatted(enc(issuer), enc(account), base32Secret, enc(issuer), STEP_SECONDS);
     }
 
     private static String enc(String s) {
