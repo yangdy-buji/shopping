@@ -101,7 +101,9 @@ class EasyPostCodecTest {
                   {"id":"rate_c","carrier":"USPS","service":"Priority","rate":"9.60","delivery_days":null}]}
                 """);
         var all = EasyPostCodec.rates(shipment, List.of(), CARRIER);
-        assertThat(all).extracting(r -> r.serviceLevel()).containsExactly("USPS_GROUND_ADVANTAGE", "USPS_PRIORITY", "UPS_GROUND");
+        assertThat(all)
+                .extracting(r -> r.serviceLevel())
+                .containsExactly("USPS_GROUND_ADVANTAGE", "USPS_PRIORITY", "UPS_GROUND");
         assertThat(all.getFirst().rateId()).isEqualTo("shp_1|rate_b");
         assertThat(all.get(1).estDays()).isNull();
         var ups = EasyPostCodec.rates(shipment, List.of("UPS_GROUND"), CARRIER);
@@ -136,22 +138,25 @@ class EasyPostCodecTest {
         String sig = EasyPostSignature.sign("ｓｅｃｒｅｔ", body); // 全角：NFKD 规范化后等同 "secret"
         assertThat(sig).isEqualTo(EasyPostSignature.sign("secret", body)).startsWith("hmac-sha256-hex=");
         assertThat(EasyPostSignature.verify("secret", sig, body)).isTrue();
-        assertThat(EasyPostSignature.verify("secret", sig.toUpperCase().replace("HMAC-SHA256-HEX=", "hmac-sha256-hex="), body))
+        assertThat(EasyPostSignature.verify(
+                        "secret", sig.toUpperCase().replace("HMAC-SHA256-HEX=", "hmac-sha256-hex="), body))
                 .isTrue();
-        assertThat(EasyPostSignature.verify("secret", sig, "x".getBytes(StandardCharsets.UTF_8))).isFalse();
+        assertThat(EasyPostSignature.verify("secret", sig, "x".getBytes(StandardCharsets.UTF_8)))
+                .isFalse();
         assertThat(EasyPostSignature.verify("", sig, body)).isFalse();
         assertThat(EasyPostSignature.verify("secret", null, body)).isFalse();
 
-        EasyPostLogisticsProvider p =
-                new EasyPostLogisticsProvider(RestClient.create("http://127.0.0.1:1"), "secret", "", provider -> List.of());
+        EasyPostLogisticsProvider p = new EasyPostLogisticsProvider(
+                RestClient.create("http://127.0.0.1:1"), "secret", "", provider -> List.of());
         TrackingNotification n = p.parseWebhook(new WebhookRequest(Map.of("x-hmac-signature", sig), body));
         assertThat(n.events()).hasSize(3);
         assertThatThrownBy(() -> p.parseWebhook(new WebhookRequest(Map.of(), body)))
-                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.code())
-                        .isEqualTo("CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID"));
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID"));
         byte[] garbage = "not json".getBytes(StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> p.parseWebhook(
-                        new WebhookRequest(Map.of("x-hmac-signature", EasyPostSignature.sign("secret", garbage)), garbage)))
+        assertThatThrownBy(() -> p.parseWebhook(new WebhookRequest(
+                        Map.of("x-hmac-signature", EasyPostSignature.sign("secret", garbage)), garbage)))
                 .isInstanceOf(BizException.class);
     }
 }

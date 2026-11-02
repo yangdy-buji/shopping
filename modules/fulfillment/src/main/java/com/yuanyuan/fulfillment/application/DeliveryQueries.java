@@ -52,8 +52,9 @@ class DeliveryQueries {
 
     static final Set<String> SERVICES = Set.of(
             "USPS_GROUND_ADVANTAGE", "USPS_PRIORITY", "USPS_EXPRESS", "UPS_GROUND", "UPS_2ND_DAY_AIR", "FEDEX_GROUND");
-    static final String OPEN_HANDOVER = "SELECT biz_no FROM package WHERE direction = 'OUTBOUND' AND status = 'OUTBOUND'"
-            + " AND handover_batch_no IS NULL";
+    static final String OPEN_HANDOVER =
+            "SELECT biz_no FROM package WHERE direction = 'OUTBOUND' AND status = 'OUTBOUND'"
+                    + " AND handover_batch_no IS NULL";
 
     private final FulfillmentStore s;
     private final TrackingEventMapper events;
@@ -87,7 +88,11 @@ class DeliveryQueries {
                     FulfillmentStore.instant(d.deliveredAt),
                     s.items(d.deliveryNo).stream()
                             .map(i -> new DeliveryItemView(
-                                    i.itemId, i.offerId, i.productId, new Quantity(i.quantity), new Quantity(i.shippedQuantity)))
+                                    i.itemId,
+                                    i.offerId,
+                                    i.productId,
+                                    new Quantity(i.quantity),
+                                    new Quantity(i.shippedQuantity)))
                             .toList()));
         }
         return out;
@@ -96,7 +101,8 @@ class DeliveryQueries {
     List<PackageView> listPackages(String orderNo) {
         List<PackageRow> ps = s.packages.selectList(
                 new QueryWrapper<PackageRow>().eq("order_no", orderNo).orderByAsc("id"));
-        Map<String, List<PackageItemRow>> items = s.packageItems(ps.stream().map(p -> p.packageNo).toList());
+        Map<String, List<PackageItemRow>> items =
+                s.packageItems(ps.stream().map(p -> p.packageNo).toList());
         return ps.stream()
                 .map(p -> new PackageView(
                         p.packageNo,
@@ -132,7 +138,8 @@ class DeliveryQueries {
             List<PackageRow> ps = s.packagesOf(d.deliveryNo).stream()
                     .filter(p -> !"VOIDED".equals(p.status))
                     .toList();
-            Map<String, List<PackageItemRow>> items = s.packageItems(ps.stream().map(p -> p.packageNo).toList());
+            Map<String, List<PackageItemRow>> items =
+                    s.packageItems(ps.stream().map(p -> p.packageNo).toList());
             for (PackageRow p : ps) {
                 boolean visible = showEarly || p.pickedUpAt != null;
                 CarrierRow c = s.carrier(p.carrierCode);
@@ -162,7 +169,9 @@ class DeliveryQueries {
                         p.estDeliveryTo,
                         FulfillmentStore.instant(p.outboundAt),
                         FulfillmentStore.instant(p.deliveredAt),
-                        items.getOrDefault(p.packageNo, List.of()).stream().map(i -> i.itemId).toList(),
+                        items.getOrDefault(p.packageNo, List.of()).stream()
+                                .map(i -> i.itemId)
+                                .toList(),
                         evs));
             }
         }
@@ -176,16 +185,24 @@ class DeliveryQueries {
         QueryWrapper<DeliveryOrderRow> w = new QueryWrapper<DeliveryOrderRow>().eq("seller_id", q.sellerId());
         String tab = q.tab() == null ? "ALL" : q.tab();
         switch (tab) {
-            case "PENDING_LABEL" -> w.eq("delivery_by", "PLATFORM").eq("status", "PENDING_LABEL")
-                    .isNull("label_fail_reason").isNull("aftersale_hold").eq("risk_hold", 0);
-            case "LABEL_FAILED" -> w.eq("delivery_by", "PLATFORM").eq("status", "PENDING_LABEL")
-                    .and(x -> x.isNotNull("label_fail_reason").or().isNotNull("aftersale_hold"));
+            case "PENDING_LABEL" ->
+                w.eq("delivery_by", "PLATFORM")
+                        .eq("status", "PENDING_LABEL")
+                        .isNull("label_fail_reason")
+                        .isNull("aftersale_hold")
+                        .eq("risk_hold", 0);
+            case "LABEL_FAILED" ->
+                w.eq("delivery_by", "PLATFORM")
+                        .eq("status", "PENDING_LABEL")
+                        .and(x -> x.isNotNull("label_fail_reason").or().isNotNull("aftersale_hold"));
             case "LABELED" -> w.eq("status", "LABELED");
             case "TO_HANDOVER" -> w.eq("delivery_by", "PLATFORM").inSql("delivery_no", OPEN_HANDOVER);
             case "SHIPPED" -> w.eq("delivery_by", "PLATFORM").in("status", List.of("SHIPPED", "DELIVERED"));
-            case "TO_SHIP" -> w.eq("delivery_by", "SELLER").in("status", List.of("PENDING_SELLER_SHIP", "PARTIALLY_SHIPPED"));
+            case "TO_SHIP" ->
+                w.eq("delivery_by", "SELLER").in("status", List.of("PENDING_SELLER_SHIP", "PARTIALLY_SHIPPED"));
             case "OVERDUE" -> w.eq("overdue_flag", 1).in("status", FulfillmentStore.UNSHIPPED);
-            case "SHIPPED_NO_PICKUP" -> w.eq("delivery_by", "SELLER").eq("status", "SHIPPED").isNull("first_pickup_at");
+            case "SHIPPED_NO_PICKUP" ->
+                w.eq("delivery_by", "SELLER").eq("status", "SHIPPED").isNull("first_pickup_at");
             case "SELLER_SHIPPED" -> w.eq("delivery_by", "SELLER").in("status", List.of("SHIPPED", "DELIVERED"));
             case "RISK_HOLD" -> w.eq("risk_hold", 1).in("status", FulfillmentStore.UNSHIPPED);
             case "RESHIP" -> w.eq("delivery_type", "RESHIP");
@@ -194,8 +211,10 @@ class DeliveryQueries {
         }
         w.eq(q.warehouseId() != null, "warehouse_id", q.warehouseId());
         if (q.carrierCode() != null && !q.carrierCode().isBlank()) {
-            w.inSql("delivery_no", "SELECT biz_no FROM package WHERE carrier_code = '"
-                    + q.carrierCode().replaceAll("[^A-Z0-9_]", "") + "'");
+            w.inSql(
+                    "delivery_no",
+                    "SELECT biz_no FROM package WHERE carrier_code = '"
+                            + q.carrierCode().replaceAll("[^A-Z0-9_]", "") + "'");
         }
         if (q.keyword() != null && !q.keyword().isBlank()) {
             String k = q.keyword().trim();
@@ -245,7 +264,8 @@ class DeliveryQueries {
     // ---------------- 发货设置 ----------------
 
     ShippingRulesView rules(long sellerId) {
-        List<ShippingRuleDto> list = s.rules
+        List<ShippingRuleDto> list = s
+                .rules
                 .selectList(new QueryWrapper<ShippingRuleRow>()
                         .eq("seller_id", sellerId)
                         .orderByAsc("direction")
@@ -290,7 +310,8 @@ class DeliveryQueries {
         for (String dir : List.of("OUTBOUND", "RETURN")) {
             boolean any = rules.stream().anyMatch(r -> dir.equals(r.direction()) && r.enabled());
             if (!any) {
-                throw new BizException(FulfillmentError.FUL_SHIPPING_RULE_INVALID, "Each direction needs an enabled rule.");
+                throw new BizException(
+                        FulfillmentError.FUL_SHIPPING_RULE_INVALID, "Each direction needs an enabled rule.");
             }
         }
         ensureSetting(sellerId);
@@ -313,8 +334,10 @@ class DeliveryQueries {
             row.direction = r.direction();
             row.weightMinOz = r.weightMinOz();
             row.weightMaxOz = r.weightMaxOz();
-            row.addressTypes = FulfillmentStore.json(r.addressTypes() == null || r.addressTypes().isEmpty() ? null : r.addressTypes());
-            row.hazmatClasses = FulfillmentStore.json(r.hazmatClasses() == null || r.hazmatClasses().isEmpty() ? null : r.hazmatClasses());
+            row.addressTypes = FulfillmentStore.json(
+                    r.addressTypes() == null || r.addressTypes().isEmpty() ? null : r.addressTypes());
+            row.hazmatClasses = FulfillmentStore.json(
+                    r.hazmatClasses() == null || r.hazmatClasses().isEmpty() ? null : r.hazmatClasses());
             row.maxLengthIn = r.maxLengthIn();
             row.maxGirthIn = r.maxGirthIn();
             row.candidateServices = FulfillmentStore.json(r.candidateServices());
@@ -328,9 +351,21 @@ class DeliveryQueries {
     }
 
     List<PackagingPresetDto> presets(long sellerId) {
-        return s.presets.selectList(new QueryWrapper<PackagingPresetRow>().eq("seller_id", sellerId).orderByAsc("id")).stream()
+        return s
+                .presets
+                .selectList(new QueryWrapper<PackagingPresetRow>()
+                        .eq("seller_id", sellerId)
+                        .orderByAsc("id"))
+                .stream()
                 .map(p -> new PackagingPresetDto(
-                        p.code, p.name, p.lengthIn, p.widthIn, p.heightIn, p.tareWeightOz, p.maxWeightOz, Boolean.TRUE.equals(p.enabled)))
+                        p.code,
+                        p.name,
+                        p.lengthIn,
+                        p.widthIn,
+                        p.heightIn,
+                        p.tareWeightOz,
+                        p.maxWeightOz,
+                        Boolean.TRUE.equals(p.enabled)))
                 .toList();
     }
 
@@ -340,7 +375,10 @@ class DeliveryQueries {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At least one box size is required.");
         }
         for (PackagingPresetDto p : presets) {
-            if (p.code() == null || p.code().isBlank() || invalidDims(p.lengthIn(), p.widthIn(), p.heightIn()) || p.tareWeightOz() == null
+            if (p.code() == null
+                    || p.code().isBlank()
+                    || invalidDims(p.lengthIn(), p.widthIn(), p.heightIn())
+                    || p.tareWeightOz() == null
                     || p.tareWeightOz().signum() < 0) {
                 throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Box size is invalid.");
             }
@@ -386,7 +424,8 @@ class DeliveryQueries {
 
     @Transactional
     void saveSetting(FulfillmentSettingDto d) {
-        if (d.coolingMinutes() < 0 || d.coolingMinutes() > 1440
+        if (d.coolingMinutes() < 0
+                || d.coolingMinutes() > 1440
                 || !Set.of("PER_ORDER", "BATCH_AT_CUTOFF").contains(d.labelMode())
                 || !Set.of("SCAN", "FIRST_PICKUP", "EITHER").contains(d.shipTrigger())) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Setting is invalid.");

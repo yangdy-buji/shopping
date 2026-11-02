@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
 import com.yuanyuan.common.DomainEvent;
-import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.channel.logistics.ChannelCostAdjustedEvent;
@@ -28,7 +27,6 @@ import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.PackageRow;
 import com.yuanyuan.fulfillment.infrastructure.TrackingEventMapper;
 import com.yuanyuan.fulfillment.infrastructure.TrackingEventRow;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -112,7 +110,8 @@ class TrackingService {
         s.packages.update(
                 null,
                 new UpdateWrapper<PackageRow>()
-                        .setSql("cost_adjustment = cost_adjustment + " + e.adjustment().amount().toPlainString())
+                        .setSql("cost_adjustment = cost_adjustment + "
+                                + e.adjustment().amount().toPlainString())
                         .set("updated_at", s.nowLdt())
                         .eq("package_no", p.packageNo));
         boolean ret = "RETURN".equals(p.direction);
@@ -133,9 +132,8 @@ class TrackingService {
 
     /** 处理一批轨迹点（调用方事务内）；只认本平台登记过的运单。 */
     void apply(String provider, String carrierCode, String trackingNo, List<TrackingPoint> points) {
-        PackageRow found = s.packages.selectOne(new QueryWrapper<PackageRow>()
-                .eq("carrier_code", carrierCode)
-                .eq("tracking_no", trackingNo));
+        PackageRow found = s.packages.selectOne(
+                new QueryWrapper<PackageRow>().eq("carrier_code", carrierCode).eq("tracking_no", trackingNo));
         if (found == null) {
             log.info("tracking for unknown package ignored: carrier={}", carrierCode);
             return;
@@ -203,7 +201,9 @@ class TrackingService {
                     .set("signature_obtained", pt.signatureObtained())
                     .set("delivery_photo", pt.deliveryPhotoAvailable());
         }
-        boolean recovered = "LOST".equals(p.status) && advances && next != TrackStatus.EXCEPTION
+        boolean recovered = "LOST".equals(p.status)
+                && advances
+                && next != TrackStatus.EXCEPTION
                 && next != TrackStatus.RETURN_TO_SENDER;
         if (recovered) {
             u.set("status", "RECOVERED");
@@ -212,7 +212,9 @@ class TrackingService {
         if (!outbound && advances && next == TrackStatus.DELIVERED) {
             riskFlag = p.riskFlag != null
                     ? p.riskFlag
-                    : (p.destZip != null && pt.zip() != null && !zip5(p.destZip).equals(zip5(pt.zip())) ? "DEST_MISMATCH" : null);
+                    : (p.destZip != null && pt.zip() != null && !zip5(p.destZip).equals(zip5(pt.zip()))
+                            ? "DEST_MISMATCH"
+                            : null);
             if (riskFlag != null) {
                 u.set("risk_flag", riskFlag);
             }
@@ -249,7 +251,14 @@ class TrackingService {
             }
             if (recovered) {
                 s.publish(new PackageRecovered(
-                        DomainEvent.newEventId(), p.packageNo, s.now(), d.orderNo, d.deliveryNo, p.packageNo, next.name(), at));
+                        DomainEvent.newEventId(),
+                        p.packageNo,
+                        s.now(),
+                        d.orderNo,
+                        d.deliveryNo,
+                        p.packageNo,
+                        next.name(),
+                        at));
             }
             if (advances) {
                 switch (next) {
@@ -262,7 +271,9 @@ class TrackingService {
                                 d.buyerId,
                                 d.deliveryNo,
                                 p.packageNo,
-                                s.packageItems(p.packageNo).stream().map(i -> i.itemId).toList(),
+                                s.packageItems(p.packageNo).stream()
+                                        .map(i -> i.itemId)
+                                        .toList(),
                                 at));
                         progress.deliveryDeliveredCheck(d.deliveryNo, at);
                     }
@@ -279,11 +290,18 @@ class TrackingService {
                                 pt.description()));
                     case RETURN_TO_SENDER ->
                         s.publish(new PackageReturnedToSender(
-                                DomainEvent.newEventId(), p.packageNo, s.now(), d.orderNo, d.buyerId, d.deliveryNo, p.packageNo));
+                                DomainEvent.newEventId(),
+                                p.packageNo,
+                                s.now(),
+                                d.orderNo,
+                                d.buyerId,
+                                d.deliveryNo,
+                                p.packageNo));
                     default -> {}
                 }
                 if (current == TrackStatus.EXCEPTION && next != TrackStatus.EXCEPTION) {
-                    s.publish(new PackageTrackingRecovered(DomainEvent.newEventId(), p.packageNo, s.now(), d.orderNo, p.packageNo));
+                    s.publish(new PackageTrackingRecovered(
+                            DomainEvent.newEventId(), p.packageNo, s.now(), d.orderNo, p.packageNo));
                 }
             }
         } else {
@@ -293,7 +311,14 @@ class TrackingService {
             }
             if (advances && next == TrackStatus.DELIVERED) {
                 s.publish(new ReturnShipmentSigned(
-                        DomainEvent.newEventId(), p.bizNo, s.now(), p.bizNo, p.packageNo, at, zip5(pt.zip()), riskFlag));
+                        DomainEvent.newEventId(),
+                        p.bizNo,
+                        s.now(),
+                        p.bizNo,
+                        p.packageNo,
+                        at,
+                        zip5(pt.zip()),
+                        riskFlag));
                 signReusedClaims(p, at, pt.zip());
             }
         }
@@ -313,7 +338,14 @@ class TrackingService {
                             .set("track_status", "DELIVERED")
                             .eq("package_no", claim.packageNo));
             s.publish(new ReturnShipmentSigned(
-                    DomainEvent.newEventId(), claim.bizNo, s.now(), claim.bizNo, claim.packageNo, at, zip5(zip), "TRACKING_REUSED"));
+                    DomainEvent.newEventId(),
+                    claim.bizNo,
+                    s.now(),
+                    claim.bizNo,
+                    claim.packageNo,
+                    at,
+                    zip5(zip),
+                    "TRACKING_REUSED"));
         }
     }
 
@@ -367,7 +399,10 @@ class TrackingService {
                 });
                 n++;
             } catch (RuntimeException e) {
-                log.warn("tracking poll failed: package={} error={}", p.packageNo, e.getClass().getSimpleName());
+                log.warn(
+                        "tracking poll failed: package={} error={}",
+                        p.packageNo,
+                        e.getClass().getSimpleName());
             }
         }
         return n;

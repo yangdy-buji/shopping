@@ -58,7 +58,10 @@ class WarehouseOps {
     private final ChannelLogisticsApi channel;
 
     WarehouseOps(
-            FulfillmentStore s, HandoverBatchMapper handovers, LabelBatchMapper labelBatches, ChannelLogisticsApi channel) {
+            FulfillmentStore s,
+            HandoverBatchMapper handovers,
+            LabelBatchMapper labelBatches,
+            ChannelLogisticsApi channel) {
         this.s = s;
         this.handovers = handovers;
         this.labelBatches = labelBatches;
@@ -171,10 +174,12 @@ class WarehouseOps {
             for (String no : packageNos) {
                 PackageRow p = s.pkg(no);
                 if (p.sellerId != sellerId || p.labelUrl == null || "VOIDED".equals(p.status)) {
-                    throw new BizException(FulfillmentError.FUL_PACKAGE_NOT_FOUND, "Package " + no + " has no printable label.");
+                    throw new BizException(
+                            FulfillmentError.FUL_PACKAGE_NOT_FOUND, "Package " + no + " has no printable label.");
                 }
                 pickSheet(out, p, items.getOrDefault(no, List.of()));
-                byte[] label = channel.fetchLabel(p.provider == null ? FulfillmentStore.PROVIDER : p.provider, p.labelUrl);
+                byte[] label =
+                        channel.fetchLabel(p.provider == null ? FulfillmentStore.PROVIDER : p.provider, p.labelUrl);
                 try (PDDocument labelDoc = Loader.loadPDF(label)) {
                     merger.appendDocument(out, labelDoc);
                 }

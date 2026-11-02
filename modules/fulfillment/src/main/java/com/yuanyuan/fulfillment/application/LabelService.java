@@ -148,9 +148,7 @@ class LabelService {
             for (Map.Entry<DeliveryItemRow, BigDecimal> e : plan.lines().entrySet()) {
                 DeliveryItemRow i = e.getKey();
                 lines.add(new ParcelEstimator.Line(i.itemId, e.getValue(), i.weightLb));
-                value = value.add(i.payAmount
-                        .multiply(e.getValue())
-                        .divide(i.quantity, 2, RoundingMode.HALF_UP));
+                value = value.add(i.payAmount.multiply(e.getValue()).divide(i.quantity, 2, RoundingMode.HALF_UP));
                 maxLine = maxLine.max(i.payAmount);
                 hazmat = hazmat == null ? i.hazmatClass : hazmat;
             }
@@ -216,12 +214,30 @@ class LabelService {
             PostalAddressDto standardized = g == null
                     ? null
                     : new PostalAddressDto(
-                            a.name(), a.company(), g.line1(), g.line2(), g.city(), g.region(), g.postalCode(), g.country(), a.phone());
+                            a.name(),
+                            a.company(),
+                            g.line1(),
+                            g.line2(),
+                            g.city(),
+                            g.region(),
+                            g.postalCode(),
+                            g.country(),
+                            a.phone());
             return new com.yuanyuan.fulfillment.api.FulfillmentApi.AddressCheckView(
-                    v.deliverable() && !v.military(), standardized, v.poBox(), v.military(), v.residential(), v.messages());
+                    v.deliverable() && !v.military(),
+                    standardized,
+                    v.poBox(),
+                    v.military(),
+                    v.residential(),
+                    v.messages());
         } catch (BizException e) {
             return new com.yuanyuan.fulfillment.api.FulfillmentApi.AddressCheckView(
-                    true, null, false, false, null, List.of("We couldn't verify this address right now. Please double-check it."));
+                    true,
+                    null,
+                    false,
+                    false,
+                    null,
+                    List.of("We couldn't verify this address right now. Please double-check it."));
         }
     }
 
@@ -255,13 +271,16 @@ class LabelService {
                 Map<DeliveryItemRow, BigDecimal> lines = new LinkedHashMap<>();
                 if (in.items() == null || in.items().isEmpty()) {
                     byId.values().stream()
-                            .filter(i -> open.getOrDefault(i.itemId, BigDecimal.ZERO).signum() > 0)
+                            .filter(i ->
+                                    open.getOrDefault(i.itemId, BigDecimal.ZERO).signum() > 0)
                             .forEach(i -> lines.put(i, open.get(i.itemId)));
                 } else {
                     for (PackageLine l : in.items()) {
                         DeliveryItemRow i = byId.get(l.itemId());
                         BigDecimal q = l.quantity().value();
-                        if (i == null || q.compareTo(open.getOrDefault(l.itemId(), BigDecimal.ZERO)) > 0 || q.signum() <= 0) {
+                        if (i == null
+                                || q.compareTo(open.getOrDefault(l.itemId(), BigDecimal.ZERO)) > 0
+                                || q.signum() <= 0) {
                             throw new BizException(
                                     com.yuanyuan.common.CommonError.COMMON_INVALID_ARGUMENT,
                                     "Package quantity exceeds what is left to ship.");
@@ -286,8 +305,7 @@ class LabelService {
         return out;
     }
 
-    private PackageRow savePackage(
-            DeliveryOrderRow d, int seq, String key, Plan plan, LabelPurchaser.Outcome o) {
+    private PackageRow savePackage(DeliveryOrderRow d, int seq, String key, Plan plan, LabelPurchaser.Outcome o) {
         PackageRow existing = s.packages.selectOne(new QueryWrapper<PackageRow>().eq("idempotency_key", key));
         if (existing != null) {
             return existing;
@@ -343,7 +361,8 @@ class LabelService {
         p.labelUrl = o.result().labelUrl();
         p.labelFormat = o.result().labelFormat();
         p.qrCodeUrl = o.result().qrCodeUrl();
-        p.postageCost = o.result().postage() == null ? null : o.result().postage().amount();
+        p.postageCost =
+                o.result().postage() == null ? null : o.result().postage().amount();
         p.costAdjustment = BigDecimal.ZERO;
         p.insuredValue = o.insuredValue();
         p.signatureRequired = o.signature();

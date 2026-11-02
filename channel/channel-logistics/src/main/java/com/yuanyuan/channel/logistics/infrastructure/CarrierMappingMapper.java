@@ -1,12 +1,9 @@
 package com.yuanyuan.channel.logistics.infrastructure;
 
-import java.time.LocalDateTime;
 import java.util.List;
-import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
 
 /** 标准承运商 ↔ 供应商承运商编码。 */
 @Mapper

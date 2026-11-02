@@ -31,8 +31,10 @@ import org.testcontainers.images.builder.ImageFromDockerfile;
 class EasyPostMockAdapterTest {
 
     @SuppressWarnings("resource")
-    static final GenericContainer<?> MOCK = new GenericContainer<>(new ImageFromDockerfile("shop-easypost-mock-test", false)
-                    .withFileFromPath(".", Path.of("../../deploy/docker/easypost-mock").toAbsolutePath()))
+    static final GenericContainer<?> MOCK = new GenericContainer<>(new ImageFromDockerfile(
+                            "shop-easypost-mock-test", false)
+                    .withFileFromPath(
+                            ".", Path.of("../../deploy/docker/easypost-mock").toAbsolutePath()))
             .withExposedPorts(12112)
             .waitingFor(Wait.forHttp("/_mock/health"));
 
@@ -60,17 +62,33 @@ class EasyPostMockAdapterTest {
     }
 
     static PostalAddress to(String zip) {
-        return new PostalAddress("Jane Doe", null, "1 Main St", null, "Austin", "TX", zip, "US", "5125550100", null, true);
+        return new PostalAddress(
+                "Jane Doe", null, "1 Main St", null, "Austin", "TX", zip, "US", "5125550100", null, true);
     }
 
     static final PostalAddress FROM = new PostalAddress(
-            "Shipping Dept", "Yuanyuan", "7901 Oakport St", null, "Oakland", "CA", "94621", "US", "5105550100", null, false);
+            "Shipping Dept",
+            "Yuanyuan",
+            "7901 Oakport St",
+            null,
+            "Oakland",
+            "CA",
+            "94621",
+            "US",
+            "5105550100",
+            null,
+            false);
 
     static ShipmentDraft draft(String zip, String weightOz, List<String> candidates) {
         return new ShipmentDraft(
                 FROM,
                 to(zip),
-                new Parcel(new BigDecimal(weightOz), new BigDecimal("9"), new BigDecimal("6"), new BigDecimal("3"), "BOX_S"),
+                new Parcel(
+                        new BigDecimal(weightOz),
+                        new BigDecimal("9"),
+                        new BigDecimal("6"),
+                        new BigDecimal("3"),
+                        "BOX_S"),
                 ShipmentDirection.OUTBOUND,
                 candidates,
                 new ShipmentOptions(true, Money.usd("150.00"), "LITHIUM_ION_CONTAINED", false, "Leave at door please"));
@@ -84,20 +102,20 @@ class EasyPostMockAdapterTest {
         assertThat(rates.getFirst().rate().toPlainString()).isEqualTo("5.70");
         assertThat(rates.getFirst().estDays()).isEqualTo(3);
 
-        var bought = provider.createShipment(
-                new CreateShipmentCommand("D1#1", draft("78701", "20", null), rates.getFirst().rateId(), "PDF", "D1"));
+        var bought = provider.createShipment(new CreateShipmentCommand(
+                "D1#1", draft("78701", "20", null), rates.getFirst().rateId(), "PDF", "D1"));
         assertThat(bought.trackingNo()).startsWith("9400").hasSize(22);
         assertThat(bought.carrierCode()).isEqualTo("USPS");
         assertThat(bought.postage().toPlainString()).isEqualTo("5.70");
         assertThat(bought.labelUrl()).contains("/labels/pl_");
-        assertThat(provider.findPurchased(bought.providerShipmentId())).hasValueSatisfying(r -> assertThat(r.trackingNo())
-                .isEqualTo(bought.trackingNo()));
+        assertThat(provider.findPurchased(bought.providerShipmentId()))
+                .hasValueSatisfying(r -> assertThat(r.trackingNo()).isEqualTo(bought.trackingNo()));
         assertThat(provider.findPurchased("shp_missing")).isEmpty();
         assertThat(provider.downloadLabel(bought.labelUrl())).startsWith("%PDF".getBytes());
 
         // 重复购买同一 rate：承运商拒绝（SHIPMENT.POSTAGE.EXISTS），由渠道服务的幂等登记避免走到这里
-        assertThatThrownBy(() -> provider.createShipment(
-                        new CreateShipmentCommand("D1#1", draft("78701", "20", null), rates.getFirst().rateId(), "PDF", "D1")))
+        assertThatThrownBy(() -> provider.createShipment(new CreateShipmentCommand(
+                        "D1#1", draft("78701", "20", null), rates.getFirst().rateId(), "PDF", "D1")))
                 .isInstanceOf(BizException.class);
 
         // 未扫描可作废；重复作废视为已提交
@@ -110,8 +128,9 @@ class EasyPostMockAdapterTest {
         assertThat(provider.queryTracking("USPS", "EZ4000000004"))
                 .extracting(e -> e.stdStatus())
                 .containsExactly(StandardTrackStatus.DELIVERED);
-        assertThat(provider.queryTracking(null, "1ZSELF00000000001")).first().satisfies(e -> assertThat(e.carrierCode())
-                .isEqualTo("UPS"));
+        assertThat(provider.queryTracking(null, "1ZSELF00000000001"))
+                .first()
+                .satisfies(e -> assertThat(e.carrierCode()).isEqualTo("UPS"));
 
         // 模拟服务没有 scan_forms：返回空引用
         var handover = provider.createHandover(List.of(bought.providerShipmentId()));
@@ -140,19 +159,21 @@ class EasyPostMockAdapterTest {
 
     @Test
     void predictableFailuresAreMapped() {
-        assertThat(reason(() -> provider.createShipment(new CreateShipmentCommand(
-                        "F1#1", draft("00402", "10", null), null, "PDF", "F1"))))
+        assertThat(reason(() -> provider.createShipment(
+                        new CreateShipmentCommand("F1#1", draft("00402", "10", null), null, "PDF", "F1"))))
                 .isEqualTo("INSUFFICIENT_BALANCE");
         assertThat(reason(() -> provider.quote(draft("00422", "10", null)))).isEqualTo("ADDRESS_INVALID");
-        assertThat(reason(() -> provider.createShipment(new CreateShipmentCommand(
-                        "F2#1", draft("00666", "10", null), null, "PDF", "F2"))))
+        assertThat(reason(() -> provider.createShipment(
+                        new CreateShipmentCommand("F2#1", draft("00666", "10", null), null, "PDF", "F2"))))
                 .isEqualTo("CARRIER_REJECTED");
-        assertThat(reason(() -> provider.createShipment(new CreateShipmentCommand(
-                        "F3#1", draft("78701", "3000", null), null, "PDF", "F3"))))
+        assertThat(reason(() -> provider.createShipment(
+                        new CreateShipmentCommand("F3#1", draft("78701", "3000", null), null, "PDF", "F3"))))
                 .isEqualTo("NO_RATE");
-        assertThatThrownBy(() -> new EasyPostLogisticsProvider(RestClient.create("http://127.0.0.1:1"), "", "", p -> List.of())
+        assertThatThrownBy(() -> new EasyPostLogisticsProvider(
+                                RestClient.create("http://127.0.0.1:1"), "", "", p -> List.of())
                         .quote(draft("78701", "10", null)))
-                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.code()).isEqualTo("CHANNEL_LOGISTICS_UNAVAILABLE"));
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("CHANNEL_LOGISTICS_UNAVAILABLE"));
     }
 
     static String reason(Runnable r) {

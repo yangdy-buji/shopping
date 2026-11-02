@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 public class DeliveryOrderRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public String deliveryNo;
     public String fulfillmentNo;
     public String orderNo;

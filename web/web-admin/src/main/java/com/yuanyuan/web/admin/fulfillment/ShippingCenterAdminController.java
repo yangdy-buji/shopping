@@ -123,7 +123,9 @@ class ShippingCenterAdminController {
 
     record ShipDeliveryPage(List<ShipDeliveryRow> items, long total, int page, int size) {}
 
-    @Operation(summary = "发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / RESHIP / ALL）")
+    @Operation(
+            summary =
+                    "发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / RESHIP / ALL）")
     @RequirePermission(Permissions.FULFILLMENT_SHIP)
     @GetMapping("/deliveries")
     ShipDeliveryPage deliveries(
@@ -140,7 +142,8 @@ class ShippingCenterAdminController {
                 carrierCode,
                 keyword,
                 new PageQuery(page, Math.min(size, 100))));
-        return new ShipDeliveryPage(r.items().stream().map(ShipDeliveryRow::of).toList(), r.total(), r.page(), r.size());
+        return new ShipDeliveryPage(
+                r.items().stream().map(ShipDeliveryRow::of).toList(), r.total(), r.page(), r.size());
     }
 
     record ShipPackageItem(String itemId, String quantity) {}
@@ -174,7 +177,8 @@ class ShippingCenterAdminController {
                     p.deliveredAt(),
                     p.signatureRequired(),
                     p.items().stream()
-                            .map(i -> new ShipPackageItem(String.valueOf(i.itemId()), i.quantity().toString()))
+                            .map(i -> new ShipPackageItem(
+                                    String.valueOf(i.itemId()), i.quantity().toString()))
                             .toList());
         }
     }
@@ -186,7 +190,9 @@ class ShippingCenterAdminController {
         if (fulfillment.listDeliveries(orderNo).stream().noneMatch(d -> d.sellerId() == SELLER)) {
             return List.of();
         }
-        return fulfillment.listPackages(orderNo).stream().map(ShipPackageRow::of).toList();
+        return fulfillment.listPackages(orderNo).stream()
+                .map(ShipPackageRow::of)
+                .toList();
     }
 
     record ShipDelayNotice(
@@ -219,7 +225,9 @@ class ShippingCenterAdminController {
     @RequirePermission(Permissions.FULFILLMENT_SHIP)
     @GetMapping("/orders/{orderNo}/delay-notices")
     List<ShipDelayNotice> delayNotices(@PathVariable String orderNo) {
-        return seller.listDelayNotices(SELLER, orderNo).stream().map(ShipDelayNotice::of).toList();
+        return seller.listDelayNotices(SELLER, orderNo).stream()
+                .map(ShipDelayNotice::of)
+                .toList();
     }
 
     /** 人工打单覆盖：按行拆包（itemId、数量字符串）、箱规、实际称重（oz，字符串）。 */
@@ -227,10 +235,15 @@ class ShippingCenterAdminController {
 
     record ShipBatchLabelRequest(@NotEmpty List<String> deliveryNos, List<ShipLabelOverride> overrides) {}
 
-    record ShipLabelOutcome(String deliveryNo, boolean success, String packageNo, String trackingNo, String failReason) {
+    record ShipLabelOutcome(
+            String deliveryNo, boolean success, String packageNo, String trackingNo, String failReason) {
         static ShipLabelOutcome of(LabelOutcome o) {
             return new ShipLabelOutcome(
-                    o.deliveryNo(), o.success(), o.packageNo(), o.trackingNo(), o.failReason() == null ? null : o.failReason().name());
+                    o.deliveryNo(),
+                    o.success(),
+                    o.packageNo(),
+                    o.trackingNo(),
+                    o.failReason() == null ? null : o.failReason().name());
         }
     }
 
@@ -245,11 +258,16 @@ class ShippingCenterAdminController {
                         .map(o -> new PackageInput(
                                 o.deliveryNo(),
                                 0,
-                                o.items() == null ? List.of() : o.items().stream().map(ShippingCenterAdminController::line).toList(),
+                                o.items() == null
+                                        ? List.of()
+                                        : o.items().stream()
+                                                .map(ShippingCenterAdminController::line)
+                                                .toList(),
                                 o.packagingCode(),
                                 o.weightOz() == null || o.weightOz().isBlank() ? null : decimal(o.weightOz())))
                         .toList();
-        List<ShipLabelOutcome> out = seller.batchCreateLabels(new BatchLabelCommand(SELLER, req.deliveryNos(), overrides, operator))
+        List<ShipLabelOutcome> out = seller
+                .batchCreateLabels(new BatchLabelCommand(SELLER, req.deliveryNos(), overrides, operator))
                 .outcomes()
                 .stream()
                 .map(ShipLabelOutcome::of)
@@ -260,7 +278,9 @@ class ShippingCenterAdminController {
                 "fulfillment:label:batch",
                 "DELIVERY",
                 String.join(",", req.deliveryNos()),
-                Map.of("succeeded", out.stream().filter(ShipLabelOutcome::success).count())));
+                Map.of(
+                        "succeeded",
+                        out.stream().filter(ShipLabelOutcome::success).count())));
         return out;
     }
 
@@ -275,7 +295,12 @@ class ShippingCenterAdminController {
         long operator = Auth.admin(http).accountId();
         String batchNo = seller.mergeLabelsPdf(SELLER, req.packageNos());
         tx.executeWithoutResult(s -> record(
-                http, operator, "fulfillment:label:print", "LABEL_BATCH", batchNo, Map.of("packages", req.packageNos().size())));
+                http,
+                operator,
+                "fulfillment:label:print",
+                "LABEL_BATCH",
+                batchNo,
+                Map.of("packages", req.packageNos().size())));
         return new ShipMergeResult(batchNo, "/api/admin/v1/fulfillment/label-batches/" + batchNo);
     }
 
@@ -304,9 +329,15 @@ class ShippingCenterAdminController {
 
     record ShipScanRequest(@NotBlank String trackingNo) {}
 
-    record ShipScanResult(String packageNo, String deliveryNo, String orderNo, String deliveryStatus, boolean allShipped) {
+    record ShipScanResult(
+            String packageNo, String deliveryNo, String orderNo, String deliveryStatus, boolean allShipped) {
         static ShipScanResult of(OutboundResult r) {
-            return new ShipScanResult(r.packageNo(), r.deliveryNo(), r.orderNo(), r.deliveryStatus().name(), r.allShipped());
+            return new ShipScanResult(
+                    r.packageNo(),
+                    r.deliveryNo(),
+                    r.orderNo(),
+                    r.deliveryStatus().name(),
+                    r.allShipped());
         }
     }
 
@@ -316,18 +347,37 @@ class ShippingCenterAdminController {
     ShipScanResult scan(@Valid @RequestBody ShipScanRequest req, HttpServletRequest http) {
         long operator = Auth.admin(http).accountId();
         return tx.execute(s -> {
-            OutboundResult r = seller.confirmOutbound(new ScanOutboundCommand(SELLER, req.trackingNo().trim(), operator));
-            record(http, operator, "fulfillment:outbound:scan", "PACKAGE", r.packageNo(), Map.of("delivery", r.deliveryNo()));
+            OutboundResult r = seller.confirmOutbound(
+                    new ScanOutboundCommand(SELLER, req.trackingNo().trim(), operator));
+            record(
+                    http,
+                    operator,
+                    "fulfillment:outbound:scan",
+                    "PACKAGE",
+                    r.packageNo(),
+                    Map.of("delivery", r.deliveryNo()));
             return ShipScanResult.of(r);
         });
     }
 
-    record ShipHandoverRequest(@NotBlank String warehouseId, @NotBlank String carrierCode, LocalDate date) {}
+    record ShipHandoverRequest(
+            @NotBlank String warehouseId, @NotBlank String carrierCode, LocalDate date) {}
 
-    record ShipHandover(String batchNo, String warehouseId, String carrierCode, LocalDate date, int packageCount, String documentUrl) {
+    record ShipHandover(
+            String batchNo,
+            String warehouseId,
+            String carrierCode,
+            LocalDate date,
+            int packageCount,
+            String documentUrl) {
         static ShipHandover of(HandoverView v) {
             return new ShipHandover(
-                    v.batchNo(), String.valueOf(v.warehouseId()), v.carrierCode(), v.date(), v.packageCount(), v.documentUrl());
+                    v.batchNo(),
+                    String.valueOf(v.warehouseId()),
+                    v.carrierCode(),
+                    v.date(),
+                    v.packageCount(),
+                    v.documentUrl());
         }
     }
 
@@ -339,7 +389,12 @@ class ShippingCenterAdminController {
         HandoverView v = seller.createHandover(new CreateHandoverCommand(
                 SELLER, Long.parseLong(req.warehouseId()), req.carrierCode(), req.date(), operator));
         tx.executeWithoutResult(s -> record(
-                http, operator, "fulfillment:handover:create", "HANDOVER", v.batchNo(), Map.of("packages", v.packageCount())));
+                http,
+                operator,
+                "fulfillment:handover:create",
+                "HANDOVER",
+                v.batchNo(),
+                Map.of("packages", v.packageCount())));
         return ShipHandover.of(v);
     }
 
@@ -348,7 +403,9 @@ class ShippingCenterAdminController {
     @GetMapping("/handovers")
     List<ShipHandover> handovers(
             @RequestParam(required = false) String warehouseId, @RequestParam(required = false) LocalDate date) {
-        return seller.listHandovers(SELLER, warehouseId == null || warehouseId.isBlank() ? null : Long.parseLong(warehouseId), date)
+        return seller
+                .listHandovers(
+                        SELLER, warehouseId == null || warehouseId.isBlank() ? null : Long.parseLong(warehouseId), date)
                 .stream()
                 .map(ShipHandover::of)
                 .toList();
@@ -362,7 +419,8 @@ class ShippingCenterAdminController {
     void registerShipBy(@PathVariable String deliveryNo, @RequestBody ShipByRequest req, HttpServletRequest http) {
         long operator = Auth.admin(http).accountId();
         tx.executeWithoutResult(s -> {
-            seller.registerNewShipBy(new RegisterShipByCommand(SELLER, deliveryNo, req.newShipBy(), req.reason(), operator));
+            seller.registerNewShipBy(
+                    new RegisterShipByCommand(SELLER, deliveryNo, req.newShipBy(), req.reason(), operator));
             Map<String, Object> detail = new LinkedHashMap<>();
             detail.put("newShipBy", String.valueOf(req.newShipBy()));
             record(http, operator, "fulfillment:ship-by:register", "DELIVERY", deliveryNo, detail);
@@ -400,7 +458,8 @@ class ShippingCenterAdminController {
             @NotBlank String trackingNo,
             List<ShipPackageItem> items) {}
 
-    record ShipManualRequest(int addressVersion, @NotEmpty List<@Valid ShipManualPackage> packages, LocalDate newShipBy) {}
+    record ShipManualRequest(
+            int addressVersion, @NotEmpty List<@Valid ShipManualPackage> packages, LocalDate newShipBy) {}
 
     record ShipManualResult(String deliveryNo, String status, List<String> packageNos, boolean allShipped) {
         static ShipManualResult of(ShipResult r) {
@@ -425,11 +484,21 @@ class ShippingCenterAdminController {
                                     p.carrierNameOther(),
                                     p.trackingUrl(),
                                     p.trackingNo(),
-                                    p.items() == null ? List.of() : p.items().stream().map(ShippingCenterAdminController::line).toList()))
+                                    p.items() == null
+                                            ? List.of()
+                                            : p.items().stream()
+                                                    .map(ShippingCenterAdminController::line)
+                                                    .toList()))
                             .toList(),
                     req.newShipBy(),
                     operator));
-            record(http, operator, "fulfillment:seller:ship", "DELIVERY", deliveryNo, Map.of("packages", r.packageNos().size()));
+            record(
+                    http,
+                    operator,
+                    "fulfillment:seller:ship",
+                    "DELIVERY",
+                    deliveryNo,
+                    Map.of("packages", r.packageNos().size()));
             return ShipManualResult.of(r);
         });
     }
@@ -450,14 +519,22 @@ class ShippingCenterAdminController {
         }
         var r = seller.importTracking(new ImportTrackingCommand(SELLER, req.csv(), operator));
         tx.executeWithoutResult(s -> record(
-                http, operator, "fulfillment:seller:import", "DELIVERY", "csv", Map.of("succeeded", r.succeeded(), "failed", r.failed())));
+                http,
+                operator,
+                "fulfillment:seller:import",
+                "DELIVERY",
+                "csv",
+                Map.of("succeeded", r.succeeded(), "failed", r.failed())));
         return new ShipImportResult(
                 r.succeeded(),
                 r.failed(),
-                r.errors().stream().map(e -> new ShipImportError(e.rowNo(), e.deliveryNo(), e.code())).toList());
+                r.errors().stream()
+                        .map(e -> new ShipImportError(e.rowNo(), e.deliveryNo(), e.code()))
+                        .toList());
     }
 
-    record ShipTrackingUpdate(@NotBlank String carrierCode, @NotBlank String trackingNo) {}
+    record ShipTrackingUpdate(
+            @NotBlank String carrierCode, @NotBlank String trackingNo) {}
 
     @Operation(summary = "商家配送：修改运单号（揽收前、发货后 24 小时内限一次）")
     @RequirePermission(Permissions.FULFILLMENT_SHIP)
@@ -466,7 +543,8 @@ class ShippingCenterAdminController {
             @PathVariable String packageNo, @Valid @RequestBody ShipTrackingUpdate req, HttpServletRequest http) {
         long operator = Auth.admin(http).accountId();
         tx.executeWithoutResult(s -> {
-            seller.updateTrackingNo(new UpdateTrackingCommand(SELLER, packageNo, req.carrierCode(), req.trackingNo(), operator));
+            seller.updateTrackingNo(
+                    new UpdateTrackingCommand(SELLER, packageNo, req.carrierCode(), req.trackingNo(), operator));
             record(http, operator, "fulfillment:seller:tracking-update", "PACKAGE", packageNo, Map.of());
         });
     }
@@ -492,7 +570,12 @@ class ShippingCenterAdminController {
     }
 
     private void record(
-            HttpServletRequest http, long operator, String action, String targetType, String targetId, Map<String, Object> detail) {
+            HttpServletRequest http,
+            long operator,
+            String action,
+            String targetType,
+            String targetId,
+            Map<String, Object> detail) {
         audit.record(new AuditApi.AuditRecordCommand(
                 null, "ADMIN", operator, SELLER, action, targetType, targetId, detail, null, http.getRemoteAddr()));
     }

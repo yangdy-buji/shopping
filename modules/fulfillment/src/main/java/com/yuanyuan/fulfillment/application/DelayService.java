@@ -68,7 +68,10 @@ class DelayService {
                 .last("LIMIT " + limit))) {
             log.warn("ALERT ship-by due within 24h: delivery={} deliveryBy={}", d.deliveryNo, d.deliveryBy);
             s.deliveries.update(
-                    null, new UpdateWrapper<DeliveryOrderRow>().set("ship_reminded", 1).eq("delivery_no", d.deliveryNo));
+                    null,
+                    new UpdateWrapper<DeliveryOrderRow>()
+                            .set("ship_reminded", 1)
+                            .eq("delivery_no", d.deliveryNo));
         }
         int sent = 0;
         for (DeliveryOrderRow d : s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
@@ -205,7 +208,15 @@ class DelayService {
                             .setSql("version = version + 1")
                             .eq("delivery_no", d.deliveryNo));
             s.publish(new DelayNoticeResponded(
-                    DomainEvent.newEventId(), d.deliveryNo, s.now(), d.orderNo, d.buyerId, d.deliveryNo, n.seq, "DEEMED", s.now()));
+                    DomainEvent.newEventId(),
+                    d.deliveryNo,
+                    s.now(),
+                    d.orderNo,
+                    d.buyerId,
+                    d.deliveryNo,
+                    n.seq,
+                    "DEEMED",
+                    s.now()));
         } else {
             cancel(d, "DELAY_NOT_CONSENTED");
         }
@@ -261,7 +272,15 @@ class DelayService {
             cancel(s.delivery(d.deliveryNo), "BUYER_DECLINED");
         }
         s.publish(new DelayNoticeResponded(
-                DomainEvent.newEventId(), d.deliveryNo, s.now(), d.orderNo, d.buyerId, d.deliveryNo, n.seq, wanted, s.now()));
+                DomainEvent.newEventId(),
+                d.deliveryNo,
+                s.now(),
+                d.orderNo,
+                d.buyerId,
+                d.deliveryNo,
+                n.seq,
+                wanted,
+                s.now()));
         return view(notices.selectById(n.id), s.delivery(d.deliveryNo));
     }
 

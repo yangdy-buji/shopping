@@ -133,7 +133,9 @@ class LogisticsWebhookService implements LogisticsWebhookApi {
                     null,
                     inboxId);
         }
-        if (n.kind() == NotificationKind.COST_ADJUSTMENT && n.providerShipmentId() != null && n.costAdjustment() != null) {
+        if (n.kind() == NotificationKind.COST_ADJUSTMENT
+                && n.providerShipmentId() != null
+                && n.costAdjustment() != null) {
             return new ChannelCostAdjustedEvent(
                     DomainEvent.newEventId(),
                     n.providerShipmentId(),

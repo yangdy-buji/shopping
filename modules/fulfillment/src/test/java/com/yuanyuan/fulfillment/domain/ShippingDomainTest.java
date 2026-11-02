@@ -20,17 +20,55 @@ class ShippingDomainTest {
         return new BigDecimal(v);
     }
 
-    static Rule rule(int prio, String dir, String min, String max, List<String> hazmat, List<String> addr, List<String> svc, String strategy, Integer days) {
+    static Rule rule(
+            int prio,
+            String dir,
+            String min,
+            String max,
+            List<String> hazmat,
+            List<String> addr,
+            List<String> svc,
+            String strategy,
+            Integer days) {
         return new Rule(prio, dir, d(min), d(max), addr, hazmat, null, null, svc, strategy, days, true);
     }
 
     static final List<Rule> RULES = List.of(
             rule(10, "OUTBOUND", "0", "16", null, null, List.of("USPS_GROUND_ADVANTAGE"), "FIXED", null),
-            rule(20, "OUTBOUND", "16", "160", null, null, List.of("USPS_GROUND_ADVANTAGE", "UPS_GROUND"), "CHEAPEST", 3),
-            rule(50, "OUTBOUND", "0", "1120", List.of("LITHIUM_ION_CONTAINED"), List.of("RESIDENTIAL"),
-                    List.of("UPS_GROUND", "USPS_GROUND_ADVANTAGE"), "CHEAPEST", null),
+            rule(
+                    20,
+                    "OUTBOUND",
+                    "16",
+                    "160",
+                    null,
+                    null,
+                    List.of("USPS_GROUND_ADVANTAGE", "UPS_GROUND"),
+                    "CHEAPEST",
+                    3),
+            rule(
+                    50,
+                    "OUTBOUND",
+                    "0",
+                    "1120",
+                    List.of("LITHIUM_ION_CONTAINED"),
+                    List.of("RESIDENTIAL"),
+                    List.of("UPS_GROUND", "USPS_GROUND_ADVANTAGE"),
+                    "CHEAPEST",
+                    null),
             rule(10, "RETURN", "0", "1120", null, null, List.of("USPS_GROUND_ADVANTAGE"), "FIXED", null),
-            new Rule(5, "OUTBOUND", d("0"), d("2400"), null, null, d("10"), d("30"), List.of("UPS_GROUND"), "FIXED", null, false));
+            new Rule(
+                    5,
+                    "OUTBOUND",
+                    d("0"),
+                    d("2400"),
+                    null,
+                    null,
+                    d("10"),
+                    d("30"),
+                    List.of("UPS_GROUND"),
+                    "FIXED",
+                    null,
+                    false));
 
     @Test
     void ruleMatchingByWeightDirectionHazmatAndAddress() {
@@ -38,25 +76,42 @@ class ShippingDomainTest {
                 .hasValueSatisfying(r -> assertThat(r.priority()).isEqualTo(10));
         assertThat(ShipRules.match(RULES, "OUTBOUND", d("16.1"), null, null, null, "RESIDENTIAL", null))
                 .hasValueSatisfying(r -> assertThat(r.priority()).isEqualTo(20));
-        assertThat(ShipRules.match(RULES, "OUTBOUND", d("10"), null, null, null, "RESIDENTIAL", "LITHIUM_ION_CONTAINED"))
+        assertThat(ShipRules.match(
+                        RULES, "OUTBOUND", d("10"), null, null, null, "RESIDENTIAL", "LITHIUM_ION_CONTAINED"))
                 .hasValueSatisfying(r -> assertThat(r.priority()).isEqualTo(50));
         assertThat(ShipRules.match(RULES, "OUTBOUND", d("10"), null, null, null, "COMMERCIAL", "LITHIUM_ION_CONTAINED"))
                 .isEmpty();
-        assertThat(ShipRules.match(RULES, "OUTBOUND", d("10"), null, null, null, "RESIDENTIAL", "LITHIUM_METAL_CONTAINED"))
+        assertThat(ShipRules.match(
+                        RULES, "OUTBOUND", d("10"), null, null, null, "RESIDENTIAL", "LITHIUM_METAL_CONTAINED"))
                 .isEmpty();
-        assertThat(ShipRules.match(RULES, "OUTBOUND", d("3000"), null, null, null, null, null)).isEmpty();
+        assertThat(ShipRules.match(RULES, "OUTBOUND", d("3000"), null, null, null, null, null))
+                .isEmpty();
         assertThat(ShipRules.match(RULES, "RETURN", d("40"), null, null, null, null, null))
                 .hasValueSatisfying(r -> assertThat(r.direction()).isEqualTo("RETURN"));
     }
 
     @Test
     void sizeLimitsUseLongestSideAndGirth() {
-        List<Rule> sized = List.of(new Rule(1, "OUTBOUND", d("0"), d("100"), null, null, d("20"), d("60"),
-                List.of("USPS_GROUND_ADVANTAGE"), "FIXED", null, true));
-        assertThat(ShipRules.match(sized, "OUTBOUND", d("5"), d("12"), d("10"), d("6"), null, null)).isPresent();
-        assertThat(ShipRules.match(sized, "OUTBOUND", d("5"), d("10"), d("22"), d("6"), null, null)).isEmpty();
+        List<Rule> sized = List.of(new Rule(
+                1,
+                "OUTBOUND",
+                d("0"),
+                d("100"),
+                null,
+                null,
+                d("20"),
+                d("60"),
+                List.of("USPS_GROUND_ADVANTAGE"),
+                "FIXED",
+                null,
+                true));
+        assertThat(ShipRules.match(sized, "OUTBOUND", d("5"), d("12"), d("10"), d("6"), null, null))
+                .isPresent();
+        assertThat(ShipRules.match(sized, "OUTBOUND", d("5"), d("10"), d("22"), d("6"), null, null))
+                .isEmpty();
         // 18 + 2 × (14 + 12) = 70 > 60
-        assertThat(ShipRules.match(sized, "OUTBOUND", d("5"), d("18"), d("14"), d("12"), null, null)).isEmpty();
+        assertThat(ShipRules.match(sized, "OUTBOUND", d("5"), d("18"), d("14"), d("12"), null, null))
+                .isEmpty();
         assertThat(ShipRules.girth(d("18"), d("14"), d("12"))).isEqualByComparingTo("70");
     }
 
@@ -76,11 +131,23 @@ class ShippingDomainTest {
         Rule fixed = RULES.get(0);
         assertThat(ShipRules.choose(fixed, ShipRules.candidates(fixed, false), quotes))
                 .hasValueSatisfying(q -> assertThat(q.rateId()).isEqualTo("r1"));
-        assertThat(ShipRules.choose(fixed, List.of("UPS_GROUND"), List.of(quotes.get(0)))).isEmpty();
+        assertThat(ShipRules.choose(fixed, List.of("UPS_GROUND"), List.of(quotes.get(0))))
+                .isEmpty();
         Rule fixedTwo = RULES.get(2);
         assertThat(ShipRules.choose(fixedTwo, List.of("FEDEX_GROUND"), quotes)).isEmpty();
-        Rule fixedOrder = new Rule(1, "OUTBOUND", d("0"), d("1"), null, null, null, null,
-                List.of("UPS_GROUND", "USPS_GROUND_ADVANTAGE"), "FIXED", null, true);
+        Rule fixedOrder = new Rule(
+                1,
+                "OUTBOUND",
+                d("0"),
+                d("1"),
+                null,
+                null,
+                null,
+                null,
+                List.of("UPS_GROUND", "USPS_GROUND_ADVANTAGE"),
+                "FIXED",
+                null,
+                true);
         assertThat(ShipRules.choose(fixedOrder, fixedOrder.candidateServices(), quotes))
                 .hasValueSatisfying(q -> assertThat(q.rateId()).isEqualTo("r2"));
     }
@@ -101,7 +168,8 @@ class ShippingDomainTest {
         assertThat(r.ok()).isTrue();
         assertThat(r.parcel().weightOz()).isEqualByComparingTo("23");
         assertThat(r.parcel().packagingCode()).isEqualTo("BOX_S");
-        var heavy = ParcelEstimator.estimate(List.of(new ParcelEstimator.Line(1, d("1"), d("12"))), PRESETS, null, null);
+        var heavy =
+                ParcelEstimator.estimate(List.of(new ParcelEstimator.Line(1, d("1"), d("12"))), PRESETS, null, null);
         assertThat(heavy.parcel().packagingCode()).isEqualTo("BOX_M");
         assertThat(ParcelEstimator.estimate(List.of(new ParcelEstimator.Line(1, d("1"), d("50"))), PRESETS, null, null)
                         .failure())
@@ -109,7 +177,8 @@ class ShippingDomainTest {
         assertThat(ParcelEstimator.estimate(List.of(new ParcelEstimator.Line(1, d("1"), null)), PRESETS, null, null)
                         .failure())
                 .isEqualTo(LabelFailReason.MISSING_WEIGHT);
-        var weighed = ParcelEstimator.estimate(List.of(new ParcelEstimator.Line(1, d("1"), null)), PRESETS, "BOX_M", d("30.04"));
+        var weighed = ParcelEstimator.estimate(
+                List.of(new ParcelEstimator.Line(1, d("1"), null)), PRESETS, "BOX_M", d("30.04"));
         assertThat(weighed.parcel().weightOz()).isEqualByComparingTo("30.1");
         assertThat(weighed.parcel().packagingCode()).isEqualTo("BOX_M");
         assertThat(ParcelEstimator.estimate(List.of(new ParcelEstimator.Line(1, d("1"), d("1"))), PRESETS, "NOPE", null)
@@ -124,14 +193,22 @@ class ShippingDomainTest {
     void trackStatusOnlyMovesForwardAndRecoversFromException() {
         assertThat(TrackProgress.normalize(TrackStatus.IN_TRANSIT, false)).isEqualTo(TrackStatus.PICKED_UP);
         assertThat(TrackProgress.normalize(TrackStatus.IN_TRANSIT, true)).isEqualTo(TrackStatus.IN_TRANSIT);
-        assertThat(TrackProgress.advances(TrackStatus.PRE_TRANSIT, TrackStatus.PICKED_UP)).isTrue();
-        assertThat(TrackProgress.advances(TrackStatus.OUT_FOR_DELIVERY, TrackStatus.IN_TRANSIT)).isFalse();
-        assertThat(TrackProgress.advances(TrackStatus.IN_TRANSIT, TrackStatus.IN_TRANSIT)).isFalse();
-        assertThat(TrackProgress.advances(TrackStatus.IN_TRANSIT, TrackStatus.EXCEPTION)).isTrue();
-        assertThat(TrackProgress.advances(TrackStatus.EXCEPTION, TrackStatus.IN_TRANSIT)).isTrue();
-        assertThat(TrackProgress.advances(TrackStatus.EXCEPTION, TrackStatus.PRE_TRANSIT)).isFalse();
-        assertThat(TrackProgress.advances(TrackStatus.DELIVERED, TrackStatus.EXCEPTION)).isFalse();
-        assertThat(TrackProgress.advances(TrackStatus.IN_TRANSIT, TrackStatus.RETURN_TO_SENDER)).isTrue();
+        assertThat(TrackProgress.advances(TrackStatus.PRE_TRANSIT, TrackStatus.PICKED_UP))
+                .isTrue();
+        assertThat(TrackProgress.advances(TrackStatus.OUT_FOR_DELIVERY, TrackStatus.IN_TRANSIT))
+                .isFalse();
+        assertThat(TrackProgress.advances(TrackStatus.IN_TRANSIT, TrackStatus.IN_TRANSIT))
+                .isFalse();
+        assertThat(TrackProgress.advances(TrackStatus.IN_TRANSIT, TrackStatus.EXCEPTION))
+                .isTrue();
+        assertThat(TrackProgress.advances(TrackStatus.EXCEPTION, TrackStatus.IN_TRANSIT))
+                .isTrue();
+        assertThat(TrackProgress.advances(TrackStatus.EXCEPTION, TrackStatus.PRE_TRANSIT))
+                .isFalse();
+        assertThat(TrackProgress.advances(TrackStatus.DELIVERED, TrackStatus.EXCEPTION))
+                .isFalse();
+        assertThat(TrackProgress.advances(TrackStatus.IN_TRANSIT, TrackStatus.RETURN_TO_SENDER))
+                .isTrue();
         assertThat(TrackProgress.terminal(TrackStatus.RETURN_TO_SENDER)).isTrue();
         assertThat(TrackProgress.scanned(TrackStatus.PRE_TRANSIT)).isFalse();
         assertThat(TrackProgress.scanned(TrackStatus.EXCEPTION)).isFalse();
@@ -143,25 +220,33 @@ class ShippingDomainTest {
         LocalDate today = LocalDate.of(2026, 12, 10);
         Instant promised = DelayPolicy.endOfDay(LocalDate.of(2026, 12, 9));
         assertThat(DelayPolicy.newShipBy(null, promised, 7, today)).isEqualTo(LocalDate.of(2026, 12, 17));
-        assertThat(DelayPolicy.newShipBy(LocalDate.of(2026, 12, 20), promised, 7, today)).isEqualTo(LocalDate.of(2026, 12, 20));
-        assertThat(DelayPolicy.newShipBy(LocalDate.of(2026, 12, 1), DelayPolicy.endOfDay(LocalDate.of(2026, 12, 12)), 5, today))
+        assertThat(DelayPolicy.newShipBy(LocalDate.of(2026, 12, 20), promised, 7, today))
+                .isEqualTo(LocalDate.of(2026, 12, 20));
+        assertThat(DelayPolicy.newShipBy(
+                        LocalDate.of(2026, 12, 1), DelayPolicy.endOfDay(LocalDate.of(2026, 12, 12)), 5, today))
                 .isEqualTo(LocalDate.of(2026, 12, 17));
-        assertThat(DelayPolicy.consentRequired(1, LocalDate.of(2027, 1, 8), promised)).isFalse();
-        assertThat(DelayPolicy.consentRequired(1, LocalDate.of(2027, 1, 9), promised)).isTrue();
-        assertThat(DelayPolicy.consentRequired(2, LocalDate.of(2026, 12, 12), promised)).isTrue();
+        assertThat(DelayPolicy.consentRequired(1, LocalDate.of(2027, 1, 8), promised))
+                .isFalse();
+        assertThat(DelayPolicy.consentRequired(1, LocalDate.of(2027, 1, 9), promised))
+                .isTrue();
+        assertThat(DelayPolicy.consentRequired(2, LocalDate.of(2026, 12, 12), promised))
+                .isTrue();
         assertThat(DelayPolicy.consentRequired(1, null, promised)).isTrue();
         Instant sent = Instant.parse("2026-12-10T18:00:00Z");
         assertThat(DelayPolicy.consentDeadline(sent, Duration.ofDays(3), false, LocalDate.of(2026, 12, 11)))
                 .isEqualTo(sent.plus(Duration.ofDays(3)));
         assertThat(DelayPolicy.consentDeadline(sent, Duration.ofDays(3), true, LocalDate.of(2026, 12, 11)))
                 .isEqualTo(DelayPolicy.endOfDay(LocalDate.of(2026, 12, 11)));
-        assertThat(DelayPolicy.consentDeadline(sent, Duration.ofDays(3), true, null)).isEqualTo(sent.plus(Duration.ofDays(3)));
-        assertThat(DelayPolicy.endOfDay(LocalDate.of(2026, 12, 9))).isEqualTo(Instant.parse("2026-12-10T07:59:59.999Z"));
+        assertThat(DelayPolicy.consentDeadline(sent, Duration.ofDays(3), true, null))
+                .isEqualTo(sent.plus(Duration.ofDays(3)));
+        assertThat(DelayPolicy.endOfDay(LocalDate.of(2026, 12, 9)))
+                .isEqualTo(Instant.parse("2026-12-10T07:59:59.999Z"));
     }
 
     @Test
     void labelFailureClassification() {
-        assertThat(LabelFailures.fromChannelReason("INSUFFICIENT_BALANCE")).isEqualTo(LabelFailReason.INSUFFICIENT_BALANCE);
+        assertThat(LabelFailures.fromChannelReason("INSUFFICIENT_BALANCE"))
+                .isEqualTo(LabelFailReason.INSUFFICIENT_BALANCE);
         assertThat(LabelFailures.fromChannelReason("ADDRESS_INVALID")).isEqualTo(LabelFailReason.ADDRESS_INVALID);
         assertThat(LabelFailures.fromChannelReason("NO_RATE")).isEqualTo(LabelFailReason.NO_RATE);
         assertThat(LabelFailures.fromChannelReason("WHATEVER")).isEqualTo(LabelFailReason.CARRIER_REJECTED);

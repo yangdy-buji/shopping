@@ -75,11 +75,14 @@ class FulfillCreator {
         Map<Long, List<AllocationView>> byWarehouse = new LinkedHashMap<>();
         for (AllocationView a : stock.getAllocations(cmd.orderNo())) {
             if (!INACTIVE_ALLOCATION.contains(a.status())) {
-                byWarehouse.computeIfAbsent(a.warehouse().id(), k -> new ArrayList<>()).add(a);
+                byWarehouse
+                        .computeIfAbsent(a.warehouse().id(), k -> new ArrayList<>())
+                        .add(a);
             }
         }
         if (byWarehouse.isEmpty() && !goods.isEmpty()) {
-            throw new BizException(FulfillmentError.FUL_STATE_INVALID, "No stock allocation for order " + cmd.orderNo());
+            throw new BizException(
+                    FulfillmentError.FUL_STATE_INVALID, "No stock allocation for order " + cmd.orderNo());
         }
         Instant now = s.now();
         Instant paidAt = cmd.paidAt() == null ? now : cmd.paidAt();
@@ -139,7 +142,8 @@ class FulfillCreator {
             d.status = "SELLER".equals(deliveryBy) ? "PENDING_SELLER_SHIP" : "PENDING_LABEL";
             d.receiverSnapshot = receiver;
             d.receiverZip = cmd.shipTo().zip();
-            d.receiverState = cmd.shipTo().state() == null ? "" : cmd.shipTo().state().toUpperCase(Locale.ROOT);
+            d.receiverState =
+                    cmd.shipTo().state() == null ? "" : cmd.shipTo().state().toUpperCase(Locale.ROOT);
             d.receiverCity = cmd.shipTo().city() == null ? "" : cmd.shipTo().city();
             d.addressVersion = cmd.addressVersion() <= 0 ? 1 : cmd.addressVersion();
             d.addressChanged = false;
@@ -193,7 +197,8 @@ class FulfillCreator {
         i.weightLb = l.weightLb();
         i.hazmatClass = l.hazmatClass();
         BigDecimal pay = l.payAmount() == null ? BigDecimal.ZERO : l.payAmount().amount();
-        i.payAmount = l.quantity().value().signum() == 0 || quantity.compareTo(l.quantity().value()) == 0
+        i.payAmount = l.quantity().value().signum() == 0
+                        || quantity.compareTo(l.quantity().value()) == 0
                 ? pay
                 : pay.multiply(quantity).divide(l.quantity().value(), 2, java.math.RoundingMode.HALF_UP);
         i.currency = "USD";
@@ -202,7 +207,8 @@ class FulfillCreator {
 
     /** PER_ORDER：支付 + 冷静期；BATCH_AT_CUTOFF：冷静期后的下一个仓库截单时间（仓库时区）。 */
     static Instant autoLabelAt(FulfillmentSettingRow setting, Instant paidAt, StockApi.WarehouseBrief w) {
-        Instant afterCooling = paidAt.plus(Duration.ofMinutes(setting.coolingMinutes == null ? 30 : setting.coolingMinutes));
+        Instant afterCooling =
+                paidAt.plus(Duration.ofMinutes(setting.coolingMinutes == null ? 30 : setting.coolingMinutes));
         if (!"BATCH_AT_CUTOFF".equals(setting.labelMode) || w == null || w.cutoffTime() == null) {
             return afterCooling;
         }
@@ -240,7 +246,8 @@ class FulfillCreator {
     }
 
     FulfillmentView view(FulfillmentOrderRow fo) {
-        List<String> nos = s.deliveries
+        List<String> nos = s
+                .deliveries
                 .selectList(new QueryWrapper<DeliveryOrderRow>()
                         .eq("fulfillment_no", fo.fulfillmentNo)
                         .orderByAsc("id"))

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Profile("worker")
-class FulfillmentJobs {
+public class FulfillmentJobs {
 
     static final String AUTO_LABEL = "fulfillment.auto-label";
     static final String SHIP_OVERDUE = "fulfillment.ship-overdue";

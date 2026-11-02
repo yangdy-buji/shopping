@@ -102,8 +102,8 @@ class ShipmentProgress {
     }
 
     private OutboundResult result(PackageRow p, DeliveryOrderRow d) {
-        FulfillmentOrderRow fo = s.orders.selectOne(
-                new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", d.fulfillmentNo));
+        FulfillmentOrderRow fo =
+                s.orders.selectOne(new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", d.fulfillmentNo));
         return new OutboundResult(
                 p.packageNo,
                 d.deliveryNo,
@@ -156,8 +156,8 @@ class ShipmentProgress {
                         .eq("delivery_no", d.deliveryNo)
                         .in("status", List.of("PENDING_LABEL", "PENDING_SELLER_SHIP", "LABELED", "PARTIALLY_SHIPPED")));
         Map<Long, DeliveryItemRow> byId = items.stream().collect(Collectors.toMap(i -> i.itemId, Function.identity()));
-        FulfillmentOrderRow fo = s.orders.selectOne(
-                new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", d.fulfillmentNo));
+        FulfillmentOrderRow fo =
+                s.orders.selectOne(new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", d.fulfillmentNo));
         s.publish(new PackageShipped(
                 DomainEvent.newEventId(),
                 packageNo,

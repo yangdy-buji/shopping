@@ -21,7 +21,6 @@ import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipResult;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipRowError;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.UpdateTrackingCommand;
 import com.yuanyuan.fulfillment.infrastructure.CarrierRow;
-import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.FulfillmentOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.PackageItemRow;
@@ -79,7 +78,8 @@ class SellerShipService {
     }
 
     List<CarrierOptionView> carriers() {
-        return s.carriers
+        return s
+                .carriers
                 .selectList(new QueryWrapper<CarrierRow>()
                         .eq("enabled", 1)
                         .eq("seller_selectable", 1)
@@ -108,6 +108,17 @@ class SellerShipService {
             cmd.packages().forEach(in -> packageNos.add(existing(d.deliveryNo, in).packageNo));
             return result(s.delivery(d.deliveryNo), packageNos);
         }
+        // 先校验运单号格式与全局唯一（设计校验顺序），再校验发货单状态
+        for (ShipPackageInput in : cmd.packages()) {
+            if (existing(d.deliveryNo, in) == null) {
+                String carrier =
+                        validateCarrier(in.carrierCode(), in.trackingNo(), in.carrierNameOther(), in.trackingUrl());
+                if (reused(carrier, in.trackingNo().trim().toUpperCase(Locale.ROOT), null)) {
+                    log.warn("RISK TRACKING_REUSED on seller ship: delivery={} carrier={}", d.deliveryNo, carrier);
+                    throw new BizException(FulfillmentError.FUL_TRACKING_NO_REUSED);
+                }
+            }
+        }
         if ("INTERCEPTED".equals(d.status) || "CANCELLED".equals(d.status)) {
             throw new BizException(FulfillmentError.FUL_ORDER_CLOSED);
         }
@@ -133,12 +144,9 @@ class SellerShipService {
                 packageNos.add(prior.packageNo);
                 continue;
             }
-            String carrier = validateCarrier(in.carrierCode(), in.trackingNo(), in.carrierNameOther(), in.trackingUrl());
+            String carrier =
+                    validateCarrier(in.carrierCode(), in.trackingNo(), in.carrierNameOther(), in.trackingUrl());
             String tracking = in.trackingNo().trim().toUpperCase(Locale.ROOT);
-            if (reused(carrier, tracking, null)) {
-                log.warn("RISK TRACKING_REUSED on seller ship: delivery={} carrier={}", d.deliveryNo, carrier);
-                throw new BizException(FulfillmentError.FUL_TRACKING_NO_REUSED);
-            }
             Map<Long, BigDecimal> lines = new LinkedHashMap<>();
             List<PackageLine> items = in.items() == null || in.items().isEmpty()
                     ? open.entrySet().stream()
@@ -149,7 +157,9 @@ class SellerShipService {
             for (PackageLine l : items) {
                 BigDecimal q = l.quantity().value();
                 if (q.signum() <= 0 || q.compareTo(open.getOrDefault(l.itemId(), BigDecimal.ZERO)) > 0) {
-                    throw new BizException(FulfillmentError.FUL_AFTERSALE_HOLD, "Item " + l.itemId() + " cannot be shipped in this quantity.");
+                    throw new BizException(
+                            FulfillmentError.FUL_AFTERSALE_HOLD,
+                            "Item " + l.itemId() + " cannot be shipped in this quantity.");
                 }
                 lines.merge(l.itemId(), q, BigDecimal::add);
                 open.merge(l.itemId(), q.negate(), BigDecimal::add);
@@ -171,16 +181,18 @@ class SellerShipService {
                         .eq("delivery_no", d.deliveryNo));
         DeliveryOrderRow after = s.delivery(d.deliveryNo);
         if (cmd.newShipBy() != null && FulfillmentStore.UNSHIPPED.contains(after.status)) {
-            delays.register(new RegisterShipByCommand(cmd.sellerId(), d.deliveryNo, cmd.newShipBy(), "seller ship page", cmd.operatorId()));
+            delays.register(new RegisterShipByCommand(
+                    cmd.sellerId(), d.deliveryNo, cmd.newShipBy(), "seller ship page", cmd.operatorId()));
         }
         afterCommitSubscribe(subscribe);
         return result(after, packageNos);
     }
 
     private ShipResult result(DeliveryOrderRow d, List<String> packageNos) {
-        FulfillmentOrderRow fo = s.orders.selectOne(
-                new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", d.fulfillmentNo));
-        return new ShipResult(d.deliveryNo, DeliveryStatus.valueOf(d.status), packageNos, fo != null && fo.shippedEventAt != null);
+        FulfillmentOrderRow fo =
+                s.orders.selectOne(new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", d.fulfillmentNo));
+        return new ShipResult(
+                d.deliveryNo, DeliveryStatus.valueOf(d.status), packageNos, fo != null && fo.shippedEventAt != null);
     }
 
     private PackageRow existing(String deliveryNo, ShipPackageInput in) {
@@ -197,7 +209,8 @@ class SellerShipService {
         if (c == null || !Boolean.TRUE.equals(c.enabled) || !Boolean.TRUE.equals(c.sellerSelectable)) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown carrier.");
         }
-        if ("OTHER".equals(code) && (nameOther == null || nameOther.isBlank() || url == null || !url.startsWith("http"))) {
+        if ("OTHER".equals(code)
+                && (nameOther == null || nameOther.isBlank() || url == null || !url.startsWith("http"))) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Carrier name and tracking link are required.");
         }
         String t = trackingNo == null ? "" : trackingNo.trim().toUpperCase(Locale.ROOT);
@@ -275,7 +288,10 @@ class SellerShipService {
             try {
                 channel.subscribeTracking(FulfillmentStore.PROVIDER, x[0], x[1]);
             } catch (RuntimeException e) {
-                log.warn("subscribe tracking failed (poll will cover): carrier={} error={}", x[0], e.getClass().getSimpleName());
+                log.warn(
+                        "subscribe tracking failed (poll will cover): carrier={} error={}",
+                        x[0],
+                        e.getClass().getSimpleName());
             }
         });
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -303,8 +319,15 @@ class SellerShipService {
             }
             String[] c = line.split(",", -1);
             try {
-                Row r = new Row(i + 1, c[0].trim(), c[1].trim(), c[2].trim(), Long.parseLong(c[3].trim()), new BigDecimal(c[4].trim()));
-                groups.computeIfAbsent(r.deliveryNo() + "|" + r.carrier() + "|" + r.tracking(), k -> new ArrayList<>()).add(r);
+                Row r = new Row(
+                        i + 1,
+                        c[0].trim(),
+                        c[1].trim(),
+                        c[2].trim(),
+                        Long.parseLong(c[3].trim()),
+                        new BigDecimal(c[4].trim()));
+                groups.computeIfAbsent(r.deliveryNo() + "|" + r.carrier() + "|" + r.tracking(), k -> new ArrayList<>())
+                        .add(r);
             } catch (RuntimeException e) {
                 errors.add(new ShipRowError(i + 1, c.length > 0 ? c[0].trim() : "", "FORMAT_INVALID"));
             }
@@ -323,7 +346,9 @@ class SellerShipService {
                                 null,
                                 null,
                                 first.tracking(),
-                                g.stream().map(r -> new PackageLine(r.itemId(), new Quantity(r.qty()))).toList())),
+                                g.stream()
+                                        .map(r -> new PackageLine(r.itemId(), new Quantity(r.qty())))
+                                        .toList())),
                         null,
                         cmd.operatorId()));
                 ok += g.size();
@@ -348,7 +373,9 @@ class SellerShipService {
                 throw new BizException(FulfillmentError.FUL_PACKAGE_NOT_FOUND);
             }
             boolean within24h = p.outboundAt != null
-                    && FulfillmentStore.instant(p.outboundAt).plus(Duration.ofHours(24)).isAfter(s.now());
+                    && FulfillmentStore.instant(p.outboundAt)
+                            .plus(Duration.ofHours(24))
+                            .isAfter(s.now());
             if (p.provider != null || p.pickedUpAt != null || p.trackingEditCount > 0 || !within24h) {
                 throw new BizException(FulfillmentError.FUL_TRACKING_UPDATE_DENIED);
             }

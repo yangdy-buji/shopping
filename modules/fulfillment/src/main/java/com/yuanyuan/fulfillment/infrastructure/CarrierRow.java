@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 public class CarrierRow {
     @TableId(type = IdType.INPUT)
     public String carrierCode;
+
     public String name;
     public String trackingRegex;
     public String trackingUrlTemplate;

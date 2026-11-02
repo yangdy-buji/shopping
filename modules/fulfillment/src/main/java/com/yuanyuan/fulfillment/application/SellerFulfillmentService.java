@@ -94,8 +94,12 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
     /** 人工批量打单：逐单独立处理（外部调用不包在事务里），一单失败不影响其他单。 */
     @Override
     public BatchLabelResult batchCreateLabels(BatchLabelCommand cmd) {
-        if (cmd == null || cmd.deliveryNos() == null || cmd.deliveryNos().isEmpty() || cmd.deliveryNos().size() > 100) {
-            throw new BizException(com.yuanyuan.common.CommonError.COMMON_INVALID_ARGUMENT, "Select 1 to 100 shipments.");
+        if (cmd == null
+                || cmd.deliveryNos() == null
+                || cmd.deliveryNos().isEmpty()
+                || cmd.deliveryNos().size() > 100) {
+            throw new BizException(
+                    com.yuanyuan.common.CommonError.COMMON_INVALID_ARGUMENT, "Select 1 to 100 shipments.");
         }
         List<LabelOutcome> outcomes = new ArrayList<>();
         for (String no : cmd.deliveryNos()) {
@@ -185,7 +189,8 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
 
     @Override
     @Transactional(readOnly = true)
-    public List<com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.DelayNoticeView> listDelayNotices(long sellerId, String orderNo) {
+    public List<com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.DelayNoticeView> listDelayNotices(
+            long sellerId, String orderNo) {
         return delays.list(orderNo, null).stream()
                 .filter(n -> store.delivery(n.deliveryNo()).sellerId == sellerId)
                 .toList();

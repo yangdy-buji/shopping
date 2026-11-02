@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 public class PackagingPresetRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public Long sellerId;
     public String code;
     public String name;

@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 public class HandoverBatchRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public String batchNo;
     public Long sellerId;
     public Long warehouseId;

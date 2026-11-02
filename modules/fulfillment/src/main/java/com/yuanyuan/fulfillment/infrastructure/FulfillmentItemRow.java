@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 public class FulfillmentItemRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public String fulfillmentNo;
     public Long itemId;
     public Long offerId;

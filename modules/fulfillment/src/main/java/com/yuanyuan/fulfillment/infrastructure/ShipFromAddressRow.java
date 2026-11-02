@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 public class ShipFromAddressRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public Long warehouseId;
     public String name;
     public String company;

@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 public class FulfillmentSettingRow {
     @TableId(type = IdType.INPUT)
     public Long sellerId;
+
     public Boolean autoLabelEnabled;
     public Integer coolingMinutes;
     public String labelMode;

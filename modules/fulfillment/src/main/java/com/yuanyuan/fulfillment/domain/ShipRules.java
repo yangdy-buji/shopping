@@ -52,23 +52,29 @@ public final class ShipRules {
             if (!r.enabled() || !direction.equals(r.direction())) {
                 continue;
             }
-            boolean aboveMin = r.weightMinOz().signum() == 0
-                    ? weightOz.signum() >= 0
-                    : weightOz.compareTo(r.weightMinOz()) > 0;
+            boolean aboveMin =
+                    r.weightMinOz().signum() == 0 ? weightOz.signum() >= 0 : weightOz.compareTo(r.weightMinOz()) > 0;
             if (!aboveMin || weightOz.compareTo(r.weightMaxOz()) > 0) {
                 continue;
             }
-            if (r.addressTypes() != null && !r.addressTypes().isEmpty() && addressType != null
+            if (r.addressTypes() != null
+                    && !r.addressTypes().isEmpty()
+                    && addressType != null
                     && !r.addressTypes().contains(addressType)) {
                 continue;
             }
-            if (hazmatClass != null && (r.hazmatClasses() == null || !r.hazmatClasses().contains(hazmatClass))) {
+            if (hazmatClass != null
+                    && (r.hazmatClasses() == null || !r.hazmatClasses().contains(hazmatClass))) {
                 continue;
             }
-            if (lengthIn != null && r.maxLengthIn() != null && longest(lengthIn, widthIn, heightIn).compareTo(r.maxLengthIn()) > 0) {
+            if (lengthIn != null
+                    && r.maxLengthIn() != null
+                    && longest(lengthIn, widthIn, heightIn).compareTo(r.maxLengthIn()) > 0) {
                 continue;
             }
-            if (lengthIn != null && r.maxGirthIn() != null && girth(lengthIn, widthIn, heightIn).compareTo(r.maxGirthIn()) > 0) {
+            if (lengthIn != null
+                    && r.maxGirthIn() != null
+                    && girth(lengthIn, widthIn, heightIn).compareTo(r.maxGirthIn()) > 0) {
                 continue;
             }
             return Optional.of(r);
@@ -92,9 +98,8 @@ public final class ShipRules {
         }
         if ("FIXED".equals(rule.strategy())) {
             for (String c : candidates) {
-                Optional<Quote> q = usable.stream()
-                        .filter(u -> u.serviceLevel().equals(c))
-                        .min(Comparator.comparing(Quote::rate));
+                Optional<Quote> q =
+                        usable.stream().filter(u -> u.serviceLevel().equals(c)).min(Comparator.comparing(Quote::rate));
                 if (q.isPresent()) {
                     return q;
                 }
@@ -102,7 +107,8 @@ public final class ShipRules {
             return Optional.empty();
         }
         Optional<Quote> inTime = usable.stream()
-                .filter(q -> rule.maxTransitDays() == null || q.estDays() == null || q.estDays() <= rule.maxTransitDays())
+                .filter(q ->
+                        rule.maxTransitDays() == null || q.estDays() == null || q.estDays() <= rule.maxTransitDays())
                 .min(Comparator.comparing(Quote::rate));
         return inTime.isPresent() ? inTime : usable.stream().min(Comparator.comparing(Quote::rate));
     }

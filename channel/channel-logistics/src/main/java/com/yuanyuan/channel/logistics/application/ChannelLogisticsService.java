@@ -98,7 +98,8 @@ class ChannelLogisticsService implements ChannelLogisticsApi {
             finish(p.code(), key, r, "SUCCEEDED", null);
             return r;
         } catch (BizException e) {
-            tx.executeWithoutResult(s -> calls.finish(p.code(), CREATE, key, shipmentId, "FAILED", null, e.code(), now()));
+            tx.executeWithoutResult(
+                    s -> calls.finish(p.code(), CREATE, key, shipmentId, "FAILED", null, e.code(), now()));
             throw e;
         }
     }

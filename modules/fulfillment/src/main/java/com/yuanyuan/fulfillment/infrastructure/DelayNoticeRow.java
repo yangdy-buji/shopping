@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 public class DelayNoticeRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public String deliveryNo;
     public String orderNo;
     public Long buyerId;

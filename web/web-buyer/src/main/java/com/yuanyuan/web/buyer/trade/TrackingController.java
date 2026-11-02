@@ -66,7 +66,8 @@ class TrackingController {
                     v.deliveredAt(),
                     v.itemIds().stream().map(String::valueOf).toList(),
                     v.events().stream()
-                            .map(e -> new TrackingEventResponse(e.eventTime(), e.status().name(), e.description(), e.location()))
+                            .map(e -> new TrackingEventResponse(
+                                    e.eventTime(), e.status().name(), e.description(), e.location()))
                             .toList());
         }
     }
@@ -126,7 +127,7 @@ class TrackingController {
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Response must be CONSENT or CANCEL.");
         }
-        return DelayNoticeResponse.of(fulfillment.respondDelayNotice(
-                new BuyerFulfillmentApi.RespondDelayCommand(Auth.buyer(http).accountId(), req.deliveryNo(), req.seq(), response)));
+        return DelayNoticeResponse.of(fulfillment.respondDelayNotice(new BuyerFulfillmentApi.RespondDelayCommand(
+                Auth.buyer(http).accountId(), req.deliveryNo(), req.seq(), response)));
     }
 }

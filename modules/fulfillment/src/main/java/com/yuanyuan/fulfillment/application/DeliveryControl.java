@@ -131,11 +131,16 @@ class DeliveryControl {
                                 .setSql("intercepted_quantity = intercepted_quantity + " + take.toPlainString())
                                 .eq("id", item.id));
                 got = got.add(take);
-                touched.computeIfAbsent(d.deliveryNo, k -> new LinkedHashSet<>()).add(line.itemId());
+                touched.computeIfAbsent(d.deliveryNo, k -> new LinkedHashSet<>())
+                        .add(line.itemId());
             }
             boolean ok = got.compareTo(want) == 0;
             results.add(new InterceptLineResult(
-                    line.itemId(), line.quantity(), new Quantity(got), ok, ok ? null : found ? "OUTBOUND" : "NOT_FOUND"));
+                    line.itemId(),
+                    line.quantity(),
+                    new Quantity(got),
+                    ok,
+                    ok ? null : found ? "OUTBOUND" : "NOT_FOUND"));
         }
         List<String> voided = new ArrayList<>();
         for (String deliveryNo : touched.keySet()) {
@@ -155,7 +160,8 @@ class DeliveryControl {
                 cmd.orderNo(),
                 cmd.aftersaleNo(),
                 results.stream()
-                        .map(r -> new InterceptLineOutcome(r.itemId(), r.requested(), r.intercepted(), r.success(), r.reason()))
+                        .map(r -> new InterceptLineOutcome(
+                                r.itemId(), r.requested(), r.intercepted(), r.success(), r.reason()))
                         .toList()));
         progress.recompute(cmd.orderNo());
         return view;
@@ -170,7 +176,8 @@ class DeliveryControl {
             }
         }
         List<DeliveryItemRow> items = s.items(d.deliveryNo);
-        boolean nothingLeft = items.stream().allMatch(i -> FulfillmentStore.remaining(i).signum() <= 0);
+        boolean nothingLeft =
+                items.stream().allMatch(i -> FulfillmentStore.remaining(i).signum() <= 0);
         boolean anyShipped = items.stream().anyMatch(i -> i.shippedQuantity.signum() > 0);
         UpdateWrapper<DeliveryOrderRow> u = new UpdateWrapper<DeliveryOrderRow>()
                 .set("updated_at", s.nowLdt())
@@ -182,7 +189,9 @@ class DeliveryControl {
                     .filter(Objects::nonNull)
                     .max(Comparator.naturalOrder())
                     .orElse(s.now());
-            u.set("status", "SHIPPED").set("shipped_at", FulfillmentStore.ldt(lastOut)).set("auto_label_at", null);
+            u.set("status", "SHIPPED")
+                    .set("shipped_at", FulfillmentStore.ldt(lastOut))
+                    .set("auto_label_at", null);
         } else if (nothingLeft) {
             u.set("status", terminal).set("intercepted_at", s.nowLdt()).set("auto_label_at", null);
         } else if (!voided.isEmpty() && "LABELED".equals(d.status)) {
@@ -277,10 +286,12 @@ class DeliveryControl {
                 .filter(d -> !"INTERCEPTED".equals(d.status) && !"CANCELLED".equals(d.status))
                 .map(d -> s.deliveryForUpdate(d.deliveryNo))
                 .toList();
-        boolean replay = !ds.isEmpty() && ds.stream().allMatch(d -> changes.selectCount(new QueryWrapper<ReceiverChangeRow>()
-                                .eq("change_no", cmd.changeNo())
-                                .eq("delivery_no", d.deliveryNo))
-                        > 0);
+        boolean replay = !ds.isEmpty()
+                && ds.stream()
+                        .allMatch(d -> changes.selectCount(new QueryWrapper<ReceiverChangeRow>()
+                                        .eq("change_no", cmd.changeNo())
+                                        .eq("delivery_no", d.deliveryNo))
+                                > 0);
         if (replay) {
             return new UpdateReceiverResult(true, null, List.of());
         }
@@ -311,8 +322,14 @@ class DeliveryControl {
             UpdateWrapper<DeliveryOrderRow> u = new UpdateWrapper<DeliveryOrderRow>()
                     .set("receiver_snapshot", s.encrypt(cmd.shipTo(), email))
                     .set("receiver_zip", cmd.shipTo().zip())
-                    .set("receiver_state", cmd.shipTo().state() == null ? "" : cmd.shipTo().state().toUpperCase(Locale.ROOT))
-                    .set("receiver_city", cmd.shipTo().city() == null ? "" : cmd.shipTo().city())
+                    .set(
+                            "receiver_state",
+                            cmd.shipTo().state() == null
+                                    ? ""
+                                    : cmd.shipTo().state().toUpperCase(Locale.ROOT))
+                    .set(
+                            "receiver_city",
+                            cmd.shipTo().city() == null ? "" : cmd.shipTo().city())
                     .set("address_version", cmd.newVersion())
                     .set("address_changed", 1)
                     .set("updated_at", s.nowLdt())
@@ -324,7 +341,9 @@ class DeliveryControl {
                 u.set("risk_hold", 1);
             }
             if (wasLabeled) {
-                u.set("status", "PENDING_LABEL").set("label_attempts", 0).set("label_fail_reason", null)
+                u.set("status", "PENDING_LABEL")
+                        .set("label_attempts", 0)
+                        .set("label_fail_reason", null)
                         .set("auto_label_at", relabelAt(d));
             } else if ("PENDING_LABEL".equals(d.status) && d.labelFailReason != null) {
                 // 打单异常（如地址无效）的发货单按新地址重新进入自动打单
@@ -379,14 +398,18 @@ class DeliveryControl {
     /** 补发（库存已由售后按 RESHIP_DEDUCT 扣减）：按分配每仓一张 RESHIP 发货单（seq 递增），不经冷静期立即进入自动打单。幂等键 aftersaleNo。 */
     @Transactional
     ReshipView reship(ReshipCommand cmd) {
-        if (cmd == null || cmd.aftersaleNo() == null || cmd.allocations() == null || cmd.allocations().isEmpty()) {
+        if (cmd == null
+                || cmd.aftersaleNo() == null
+                || cmd.allocations() == null
+                || cmd.allocations().isEmpty()) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
         List<DeliveryOrderRow> existing = s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
                 .eq("source_biz_no", cmd.aftersaleNo())
                 .eq("delivery_type", "RESHIP"));
         if (!existing.isEmpty()) {
-            return new ReshipView(cmd.aftersaleNo(), existing.stream().map(d -> d.deliveryNo).toList());
+            return new ReshipView(
+                    cmd.aftersaleNo(), existing.stream().map(d -> d.deliveryNo).toList());
         }
         List<DeliveryOrderRow> originals = s.deliveriesOf(cmd.orderNo()).stream()
                 .filter(d -> "NORMAL".equals(d.deliveryType))
@@ -398,7 +421,10 @@ class DeliveryControl {
         Map<Long, DeliveryItemRow> originalItems = new LinkedHashMap<>();
         originals.forEach(d -> s.items(d.deliveryNo).forEach(i -> originalItems.putIfAbsent(i.itemId, i)));
         Map<Long, List<ReshipAllocation>> byWarehouse = new LinkedHashMap<>();
-        cmd.allocations().forEach(a -> byWarehouse.computeIfAbsent(a.warehouseId(), k -> new ArrayList<>()).add(a));
+        cmd.allocations()
+                .forEach(a -> byWarehouse
+                        .computeIfAbsent(a.warehouseId(), k -> new ArrayList<>())
+                        .add(a));
         FulfillmentStore.Receiver receiver = s.decrypt(base.receiverSnapshot);
         PostalAddressDto shipTo = cmd.shipTo() == null ? receiver.address() : cmd.shipTo();
         Instant now = s.now();

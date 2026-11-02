@@ -166,7 +166,8 @@ final class EasyPostCodec {
             JsonNode loc = d.path("tracking_location");
             String city = text(loc, "city");
             String state = text(loc, "state");
-            String location = city == null && state == null ? null : (nz(city) + (state == null ? "" : ", " + state)).trim();
+            String location =
+                    city == null && state == null ? null : (nz(city) + (state == null ? "" : ", " + state)).trim();
             String message = text(d, "message");
             out.add(new TrackingEvent(
                     carrier,
@@ -221,7 +222,9 @@ final class EasyPostCodec {
                         type,
                         text(result, "shipment_id"),
                         List.of(),
-                        amount == null ? null : Money.of(new BigDecimal(amount).setScale(2, RoundingMode.HALF_UP), Money.USD),
+                        amount == null
+                                ? null
+                                : Money.of(new BigDecimal(amount).setScale(2, RoundingMode.HALF_UP), Money.USD),
                         null,
                         test);
             }

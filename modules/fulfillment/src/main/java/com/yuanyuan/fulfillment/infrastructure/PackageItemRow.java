@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 public class PackageItemRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public String packageNo;
     public Long itemId;
     public BigDecimal quantity;

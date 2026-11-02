@@ -203,7 +203,13 @@ class ShippingSettingAdminController {
                     http,
                     operator,
                     "fulfillment:setting:save",
-                    Map.of("autoLabel", req.autoLabelEnabled(), "cooling", req.coolingMinutes(), "trigger", req.shipTrigger()));
+                    Map.of(
+                            "autoLabel",
+                            req.autoLabelEnabled(),
+                            "cooling",
+                            req.coolingMinutes(),
+                            "trigger",
+                            req.shipTrigger()));
         });
     }
 
@@ -224,6 +230,15 @@ class ShippingSettingAdminController {
 
     private void record(HttpServletRequest http, long operator, String action, Map<String, Object> detail) {
         audit.record(new AuditApi.AuditRecordCommand(
-                null, "ADMIN", operator, SELLER, action, "FULFILLMENT_SETTING", String.valueOf(SELLER), detail, null, http.getRemoteAddr()));
+                null,
+                "ADMIN",
+                operator,
+                SELLER,
+                action,
+                "FULFILLMENT_SETTING",
+                String.valueOf(SELLER),
+                detail,
+                null,
+                http.getRemoteAddr()));
     }
 }

@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 public class ShippingRuleRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public Long sellerId;
     public Integer priority;
     public String direction;

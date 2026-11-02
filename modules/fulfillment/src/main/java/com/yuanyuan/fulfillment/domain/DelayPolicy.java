@@ -20,7 +20,8 @@ public final class DelayPolicy {
 
     private DelayPolicy() {}
 
-    public static LocalDate newShipBy(LocalDate registered, Instant currentShipBy, int defaultDelayDays, LocalDate today) {
+    public static LocalDate newShipBy(
+            LocalDate registered, Instant currentShipBy, int defaultDelayDays, LocalDate today) {
         if (registered != null && registered.isAfter(today)) {
             return registered;
         }
@@ -39,7 +40,8 @@ public final class DelayPolicy {
         return newShipBy.isAfter(limit);
     }
 
-    public static Instant consentDeadline(Instant sentAt, Duration replyWindow, boolean consentRequired, LocalDate newShipBy) {
+    public static Instant consentDeadline(
+            Instant sentAt, Duration replyWindow, boolean consentRequired, LocalDate newShipBy) {
         Instant byWindow = sentAt.plus(replyWindow);
         if (consentRequired && newShipBy != null) {
             Instant end = endOfDay(newShipBy);

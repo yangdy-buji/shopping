@@ -215,7 +215,8 @@ final class EasyPostLogisticsProvider implements LogisticsProvider, PurchaseLook
         try {
             event = JSON.readTree(request.body());
         } catch (RuntimeException e) {
-            throw new BizException(LogisticsError.CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID, "Malformed webhook body.");
+            throw new BizException(
+                    LogisticsError.CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID, "Malformed webhook body.");
         }
         return EasyPostCodec.notification(event, this::standardCarrier);
     }
@@ -236,7 +237,10 @@ final class EasyPostLogisticsProvider implements LogisticsProvider, PurchaseLook
                     : new HandoverResult(EasyPostCodec.text(f, "id"), EasyPostCodec.text(f, "form_url"));
         } catch (RestClientResponseException e) {
             // 模拟服务未实现 scan_forms（404）；UPS 包裹不适用 ScanForm（422）：返回空引用，履约照常生成本地交接批次
-            log.info("easypost scan form not created: status={} code={}", e.getStatusCode().value(), errorCode(e));
+            log.info(
+                    "easypost scan form not created: status={} code={}",
+                    e.getStatusCode().value(),
+                    errorCode(e));
             return new HandoverResult(null, null);
         } catch (RestClientException e) {
             throw unavailable("handover", e);
@@ -264,7 +268,8 @@ final class EasyPostLogisticsProvider implements LogisticsProvider, PurchaseLook
                 options.put("delivery_confirmation", "SIGNATURE");
             }
             if (d.options().hazmatClass() != null) {
-                options.put("hazmat", EasyPostCodec.HAZMAT.getOrDefault(d.options().hazmatClass(), "LIMITED_QUANTITY"));
+                options.put(
+                        "hazmat", EasyPostCodec.HAZMAT.getOrDefault(d.options().hazmatClass(), "LIMITED_QUANTITY"));
             }
             if (d.options().labelRemark() != null && !d.options().labelRemark().isBlank()) {
                 String remark = d.options().labelRemark().trim();

@@ -154,8 +154,9 @@ class FulfillmentStore {
     }
 
     DeliveryOrderRow deliveryForUpdate(String deliveryNo) {
-        DeliveryOrderRow d = deliveries.selectOne(
-                new QueryWrapper<DeliveryOrderRow>().eq("delivery_no", deliveryNo).last("FOR UPDATE"));
+        DeliveryOrderRow d = deliveries.selectOne(new QueryWrapper<DeliveryOrderRow>()
+                .eq("delivery_no", deliveryNo)
+                .last("FOR UPDATE"));
         if (d == null) {
             throw new BizException(FulfillmentError.FUL_DELIVERY_NOT_FOUND);
         }
@@ -176,12 +177,14 @@ class FulfillmentStore {
     }
 
     List<DeliveryItemRow> items(String deliveryNo) {
-        return deliveryItems.selectList(
-                new QueryWrapper<DeliveryItemRow>().eq("delivery_no", deliveryNo).orderByAsc("item_id"));
+        return deliveryItems.selectList(new QueryWrapper<DeliveryItemRow>()
+                .eq("delivery_no", deliveryNo)
+                .orderByAsc("item_id"));
     }
 
     List<PackageRow> packagesOf(String bizNo) {
-        return packages.selectList(new QueryWrapper<PackageRow>().eq("biz_no", bizNo).orderByAsc("seq"));
+        return packages.selectList(
+                new QueryWrapper<PackageRow>().eq("biz_no", bizNo).orderByAsc("seq"));
     }
 
     PackageRow pkg(String packageNo) {
@@ -193,7 +196,8 @@ class FulfillmentStore {
     }
 
     PackageRow pkgForUpdate(String packageNo) {
-        return packages.selectOne(new QueryWrapper<PackageRow>().eq("package_no", packageNo).last("FOR UPDATE"));
+        return packages.selectOne(
+                new QueryWrapper<PackageRow>().eq("package_no", packageNo).last("FOR UPDATE"));
     }
 
     List<PackageItemRow> packageItems(String packageNo) {
@@ -316,7 +320,8 @@ class FulfillmentStore {
 
     Receiver decrypt(byte[] snapshot) {
         Map<String, String> m = JSON.readValue(
-                new String(cipher.decrypt(snapshot), StandardCharsets.UTF_8), new TypeReference<Map<String, String>>() {});
+                new String(cipher.decrypt(snapshot), StandardCharsets.UTF_8),
+                new TypeReference<Map<String, String>>() {});
         return new Receiver(
                 new PostalAddressDto(
                         m.get("name"),

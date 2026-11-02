@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 public class InterceptRow {
     @TableId(type = IdType.INPUT)
     public String aftersaleNo;
+
     public String orderNo;
     public String result;
     public LocalDateTime createdAt;

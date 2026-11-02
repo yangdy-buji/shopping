@@ -71,9 +71,7 @@ public final class ParcelEstimator {
             return new Result(null, LabelFailReason.NO_PACKAGING);
         }
         Preset p = preset.get();
-        BigDecimal weight = weightOverrideOz != null
-                ? weightOverrideOz
-                : items.add(p.tareWeightOz());
+        BigDecimal weight = weightOverrideOz != null ? weightOverrideOz : items.add(p.tareWeightOz());
         weight = weight.setScale(1, RoundingMode.CEILING);
         if (weight.signum() <= 0) {
             return new Result(null, LabelFailReason.MISSING_WEIGHT);

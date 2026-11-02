@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 public class FulfillmentOrderRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public String fulfillmentNo;
     public String orderNo;
     public String parentOrderNo;

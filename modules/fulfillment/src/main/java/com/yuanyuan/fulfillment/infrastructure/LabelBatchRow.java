@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 public class LabelBatchRow {
     @TableId(type = IdType.INPUT)
     public String batchNo;
+
     public Long sellerId;
     public String packageNos;
     public byte[] content;

@@ -65,7 +65,12 @@ class FulfillmentMailListener {
         if (!guard.firstTime(e.eventId(), "notification.packageShipped")) {
             return;
         }
-        send("PackageShipped", "ORDER_SHIPPED", "ORDER_SHIPPED:" + e.packageNo(), e.buyerId(), shippedVariables(e, buyerBaseUrl));
+        send(
+                "PackageShipped",
+                "ORDER_SHIPPED",
+                "ORDER_SHIPPED:" + e.packageNo(),
+                e.buyerId(),
+                shippedVariables(e, buyerBaseUrl));
     }
 
     @ApplicationModuleListener
@@ -93,7 +98,8 @@ class FulfillmentMailListener {
         send("ShipmentCancelRequired", "ORDER_AUTO_CANCELED", "ORDER_AUTO_CANCELED:" + e.deliveryNo(), e.buyerId(), v);
     }
 
-    private void send(String eventType, String template, String requestId, long buyerId, Map<String, String> variables) {
+    private void send(
+            String eventType, String template, String requestId, long buyerId, Map<String, String> variables) {
         if (!mappings.templates(eventType, "BUYER").contains(template)) {
             return;
         }

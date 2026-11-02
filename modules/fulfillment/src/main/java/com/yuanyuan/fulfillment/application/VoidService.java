@@ -87,9 +87,14 @@ class VoidService {
         try {
             ChannelLogisticsApi.VoidResult r = channel.voidShipment(
                     p.provider == null ? FulfillmentStore.PROVIDER : p.provider, p.providerShipmentId);
-            status = r.status() == VoidStatus.NONE ? VoidStatus.SUBMITTED.name() : r.status().name();
+            status = r.status() == VoidStatus.NONE
+                    ? VoidStatus.SUBMITTED.name()
+                    : r.status().name();
         } catch (RuntimeException e) {
-            log.warn("void submit failed, will retry: package={} error={}", packageNo, e.getClass().getSimpleName());
+            log.warn(
+                    "void submit failed, will retry: package={} error={}",
+                    packageNo,
+                    e.getClass().getSimpleName());
             tx.executeWithoutResult(t -> s.packages.update(
                     null,
                     new UpdateWrapper<PackageRow>()
@@ -119,8 +124,9 @@ class VoidService {
 
     /** 渠道异步回传的作废结果（ChannelVoidResultEvent）；在监听器事务内调用。 */
     void onResult(String providerShipmentId, String voidStatus) {
-        PackageRow p = s.packages.selectOne(
-                new QueryWrapper<PackageRow>().eq("provider_shipment_id", providerShipmentId).last("LIMIT 1"));
+        PackageRow p = s.packages.selectOne(new QueryWrapper<PackageRow>()
+                .eq("provider_shipment_id", providerShipmentId)
+                .last("LIMIT 1"));
         if (p == null || "REFUNDED".equals(p.voidStatus) || voidStatus.equals(p.voidStatus)) {
             return;
         }

@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 public class TrackingEventRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public String carrierCode;
     public String trackingNo;
     public LocalDateTime eventTime;

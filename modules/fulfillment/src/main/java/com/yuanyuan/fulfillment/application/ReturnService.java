@@ -70,7 +70,10 @@ class ReturnService {
     }
 
     ReturnLabelView createReturnLabel(CreateReturnLabelCommand cmd) {
-        if (cmd == null || cmd.aftersaleNo() == null || cmd.lines() == null || cmd.lines().isEmpty()) {
+        if (cmd == null
+                || cmd.aftersaleNo() == null
+                || cmd.lines() == null
+                || cmd.lines().isEmpty()) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
         String key = cmd.aftersaleNo() + "#1";
@@ -165,14 +168,20 @@ class ReturnService {
                 p.labelUrl,
                 p.qrCodeUrl,
                 p.postageCost == null ? Money.zero() : Money.usd(p.postageCost),
-                p.labeledAt == null ? null : FulfillmentStore.instant(p.labeledAt).plus(LABEL_VALIDITY));
+                p.labeledAt == null
+                        ? null
+                        : FulfillmentStore.instant(p.labeledAt).plus(LABEL_VALIDITY));
     }
 
     void trackReturn(TrackReturnCommand cmd) {
-        if (cmd == null || cmd.aftersaleNo() == null || cmd.trackingNo() == null || cmd.trackingNo().isBlank()) {
+        if (cmd == null
+                || cmd.aftersaleNo() == null
+                || cmd.trackingNo() == null
+                || cmd.trackingNo().isBlank()) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
-        String carrier = cmd.carrierCode() == null ? null : cmd.carrierCode().trim().toUpperCase(Locale.ROOT);
+        String carrier =
+                cmd.carrierCode() == null ? null : cmd.carrierCode().trim().toUpperCase(Locale.ROOT);
         String tracking = cmd.trackingNo().trim().toUpperCase(Locale.ROOT);
         String key = cmd.aftersaleNo() + "#SELF";
         if (s.packages.selectCount(new QueryWrapper<PackageRow>().eq("idempotency_key", key)) > 0) {
@@ -257,7 +266,11 @@ class ReturnService {
                 null,
                 new UpdateWrapper<PackageRow>()
                         .set("claim_status", cmd.claimStatus())
-                        .set("claim_amount", cmd.claimAmount() == null ? null : cmd.claimAmount().amount())
+                        .set(
+                                "claim_amount",
+                                cmd.claimAmount() == null
+                                        ? null
+                                        : cmd.claimAmount().amount())
                         .set("updated_at", s.nowLdt())
                         .eq("package_no", p.packageNo)));
     }

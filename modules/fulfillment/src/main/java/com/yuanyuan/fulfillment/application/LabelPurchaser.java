@@ -64,15 +64,14 @@ class LabelPurchaser {
     }
 
     Outcome buy(Request r) {
-        ParcelEstimator.Result est =
-                ParcelEstimator.estimate(r.lines(), s.presets(r.sellerId()), r.packagingOverride(), r.weightOverrideOz());
+        ParcelEstimator.Result est = ParcelEstimator.estimate(
+                r.lines(), s.presets(r.sellerId()), r.packagingOverride(), r.weightOverrideOz());
         if (!est.ok()) {
             return Outcome.fail(est.failure());
         }
         ParcelEstimator.Parcel parcel = est.parcel();
-        String addressType = r.poBox()
-                ? "PO_BOX"
-                : Boolean.FALSE.equals(r.to().residential()) ? "COMMERCIAL" : "RESIDENTIAL";
+        String addressType =
+                r.poBox() ? "PO_BOX" : Boolean.FALSE.equals(r.to().residential()) ? "COMMERCIAL" : "RESIDENTIAL";
         Optional<ShipRules.Rule> rule = ShipRules.match(
                 s.rules(r.sellerId()),
                 r.direction(),
@@ -99,11 +98,19 @@ class LabelPurchaser {
                 r.from(),
                 r.to(),
                 new ChannelLogisticsApi.Parcel(
-                        parcel.weightOz(), parcel.lengthIn(), parcel.widthIn(), parcel.heightIn(), parcel.packagingCode()),
+                        parcel.weightOz(),
+                        parcel.lengthIn(),
+                        parcel.widthIn(),
+                        parcel.heightIn(),
+                        parcel.packagingCode()),
                 "RETURN".equals(r.direction()) ? ShipmentDirection.RETURN : ShipmentDirection.OUTBOUND,
                 candidates,
                 new ChannelLogisticsApi.ShipmentOptions(
-                        signature, insured == null ? null : Money.usd(insured), r.hazmatClass(), r.poBox(), r.remark()));
+                        signature,
+                        insured == null ? null : Money.usd(insured),
+                        r.hazmatClass(),
+                        r.poBox(),
+                        r.remark()));
         try {
             List<RateQuote> quotes = channel.quote(FulfillmentStore.PROVIDER, draft);
             Optional<ShipRules.Quote> chosen = ShipRules.choose(
@@ -111,7 +118,11 @@ class LabelPurchaser {
                     candidates,
                     quotes.stream()
                             .map(q -> new ShipRules.Quote(
-                                    q.rateId(), q.carrierCode(), q.serviceLevel(), q.rate().amount(), q.estDays()))
+                                    q.rateId(),
+                                    q.carrierCode(),
+                                    q.serviceLevel(),
+                                    q.rate().amount(),
+                                    q.estDays()))
                             .toList());
             if (chosen.isEmpty()) {
                 return Outcome.fail(LabelFailReason.NO_RATE);
@@ -122,7 +133,8 @@ class LabelPurchaser {
                     .orElseThrow();
             CreateShipmentResult bought = channel.createShipment(
                     FulfillmentStore.PROVIDER,
-                    new ChannelLogisticsApi.CreateShipmentCommand(r.idempotencyKey(), draft, quote.rateId(), "PDF", r.bizNo()));
+                    new ChannelLogisticsApi.CreateShipmentCommand(
+                            r.idempotencyKey(), draft, quote.rateId(), "PDF", r.bizNo()));
             return new Outcome(bought, parcel, quote, signature, insured, null);
         } catch (BizException e) {
             if ("CHANNEL_LOGISTICS_LABEL_REJECTED".equals(e.code())) {

@@ -32,10 +32,7 @@ class LogisticsWebhookController {
 
     @Operation(summary = "物流供应商事件回调（EasyPost：X-Hmac-Signature 验签）")
     @PostMapping(path = "/webhooks/logistics/{provider}")
-    Ack receive(
-            @PathVariable String provider,
-            @RequestBody(required = false) byte[] body,
-            HttpServletRequest request) {
+    Ack receive(@PathVariable String provider, @RequestBody(required = false) byte[] body, HttpServletRequest request) {
         LogisticsWebhookApi.WebhookAck ack = webhooks.receive(
                 provider.toLowerCase(Locale.ROOT), headers(request), body == null ? new byte[0] : body);
         return new Ack(true, ack.status());

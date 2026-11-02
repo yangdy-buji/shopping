@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 public class PackageRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public String packageNo;
     public String direction;
     public String bizNo;
