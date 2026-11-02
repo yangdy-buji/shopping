@@ -20,6 +20,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -104,7 +105,14 @@ class CouponIssuer {
         c.version = 0;
         c.createdAt = ldt;
         c.updatedAt = ldt;
-        coupons.insert(c);
+        try {
+            coupons.insert(c);
+        } catch (DuplicateKeyException e) {
+            // 撞唯一键（同一 requestId / 赔付单并发）：调用方会捕获并回查已有券，事务不回滚，
+            // 已条件 +1 的模板发放量须在此冲回，否则每次撞键都多计一张、总量被提前耗尽
+            templates.decIssued(t.id, ldt);
+            throw e;
+        }
         if (s.countIdentity()) {
             countIdentity(t, s.buyerId(), s.deviceId(), c.id, ldt);
         }
