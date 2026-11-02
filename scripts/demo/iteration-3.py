@@ -783,6 +783,16 @@ def main():
     p.add_argument("--rehearsal-easypost", help=argparse.SUPPRESS)
     p.add_argument("--rehearsal-project", choices=["i3reh"], help=argparse.SUPPRESS)
     args = p.parse_args()
+    rehearsal = [args.rehearsal_backend, args.rehearsal_mailpit, args.rehearsal_easypost, args.rehearsal_project]
+    if any(rehearsal):
+        # 预演参数必须成组出现（否则会出现“写 A 环境、读 dev 数据库”的混搭），且不能指向 staging 的端口
+        if not all(rehearsal):
+            p.error("--rehearsal-backend / --rehearsal-mailpit / --rehearsal-easypost / --rehearsal-project 须同时给出")
+        staging_ports = {9000, 9001, 18025, 22112}
+        for url in rehearsal[:3]:
+            parsed = urllib.parse.urlparse(url)
+            if parsed.hostname not in ("localhost", "127.0.0.1") or parsed.port in staging_ports or parsed.port in (8000, 8001, 8025, 12112):
+                p.error(f"预演地址只能是本机且不能是 dev / staging 的端口：{url}")
     only = set(args.only or ["A", "B", "C"])
     demo = Demo(args)
     try:
