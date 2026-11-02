@@ -151,6 +151,14 @@ class OrderController {
                 r.changeNo(), r.addressVersion(), OrderResponses.TradeMoney.of(r.refundAmount()), r.refundNo());
     }
 
+    /** 支付结果页状态（响应字段仍为字符串）：SUCCEEDED 已支付、PROCESSING 处理中（前端轮询）、FAILED 可重试、CLOSED 已关单。 */
+    enum PaymentResultStatus {
+        SUCCEEDED,
+        PROCESSING,
+        FAILED,
+        CLOSED
+    }
+
     static final int SUB_ORDER_PAGE_SIZE = 50;
     static final int SUB_ORDER_MAX_PAGES = 20;
 
@@ -216,24 +224,25 @@ class OrderController {
     OrderResponses.PaymentResultResponse paymentResult(@PathVariable String parentOrderNo, HttpServletRequest http) {
         long userId = Auth.buyer(http).accountId();
         BuyerOrderApi.PayableView p = orders.checkPayable(userId, parentOrderNo);
-        String status;
+        PaymentResultStatus status;
         String failReason = null;
         if ("PAID".equals(p.notPayableReason())) {
-            status = "SUCCEEDED";
+            status = PaymentResultStatus.SUCCEEDED;
         } else if ("CLOSED".equals(p.notPayableReason()) || "DEADLINE_PASSED".equals(p.notPayableReason())) {
-            status = "CLOSED";
+            status = PaymentResultStatus.CLOSED;
         } else {
-            status = "FAILED";
+            status = PaymentResultStatus.FAILED;
             try {
                 PaymentApi.PayOrderView v = payment.queryByParentOrder(parentOrderNo);
                 if (v.status() == com.yuanyuan.payment.api.PayOrderStatus.PAID) {
-                    status = "PROCESSING"; // 支付已成功，订单推进中
+                    status = PaymentResultStatus.PROCESSING; // 支付已成功，订单推进中
                 } else if (v.transactions() != null && !v.transactions().isEmpty()) {
                     PaymentApi.TxnView last = v.transactions().getLast();
+                    // 最后一笔交易成功或仍在途（3DS 回跳后 webhook 未到）按处理中，前端继续轮询
                     status = last.status() == TxnStatus.SUCCEEDED
                                     || !last.status().isFinal()
-                            ? "PROCESSING"
-                            : "FAILED";
+                            ? PaymentResultStatus.PROCESSING
+                            : PaymentResultStatus.FAILED;
                     failReason =
                             last.failReason() == null ? null : last.failReason().name();
                 }
@@ -245,6 +254,11 @@ class OrderController {
                 .map(no -> OrderResponses.OrderDetailResponse.of(orders.detail(userId, no)))
                 .toList();
         return new OrderResponses.PaymentResultResponse(
-                status, parentOrderNo, OrderResponses.TradeMoney.of(p.amount()), p.payDeadline(), failReason, subs);
+                status.name(),
+                parentOrderNo,
+                OrderResponses.TradeMoney.of(p.amount()),
+                p.payDeadline(),
+                failReason,
+                subs);
     }
 }

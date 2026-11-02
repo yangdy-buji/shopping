@@ -117,9 +117,6 @@ class CsAdminController {
         Long assignee = mine
                 ? Long.valueOf(Auth.admin(http).accountId())
                 : assigneeId == null || assigneeId.isBlank() ? null : id(assigneeId, "assigneeId");
-        if (sla != null && !sla.isBlank() && !List.of("BREACHING", "BREACHED").contains(sla)) {
-            throw invalid("sla", "sla must be BREACHING or BREACHED.");
-        }
         PageResult<com.yuanyuan.cs.api.CaseSummaryView> r = cases.queue(new OpsCaseApi.CaseQueueQuery(
                 queue == null || queue.isBlank() ? null : queue,
                 types == null
@@ -133,7 +130,7 @@ class CsAdminController {
                                 .map(s -> enumOf(CaseStatus.class, s, "statuses"))
                                 .toList(),
                 assignee,
-                sla == null || sla.isBlank() ? null : sla,
+                slaFilter(sla),
                 keyword,
                 new PageQuery(page, Math.min(size, 100))));
         return new CsCasePage(r.items().stream().map(CsCaseItem::of).toList(), r.total(), r.page(), r.size());
@@ -408,5 +405,22 @@ class CsAdminController {
                 detail,
                 null,
                 http.getRemoteAddr()));
+    }
+
+    /** 工单队列的处理时限筛选：BREACHING 即将超时、BREACHED 已超时（cs 查询参数为字符串，这里先按枚举校验）。 */
+    enum SlaFilter {
+        BREACHING,
+        BREACHED
+    }
+
+    static String slaFilter(String sla) {
+        if (sla == null || sla.isBlank()) {
+            return null;
+        }
+        try {
+            return SlaFilter.valueOf(sla).name();
+        } catch (IllegalArgumentException e) {
+            throw invalid("sla", "sla must be BREACHING or BREACHED.");
+        }
     }
 }
