@@ -33,7 +33,7 @@
 ## 关键规则
 - 防超卖：涉及的行先 `SELECT … FOR UPDATE`（按 offer_id、warehouse_id 升序），再条件更新 `WHERE version = ? AND 各数量变更后 >= 0`，影响 0 行即冲突；同一 offer 多行汇总一次更新，流水按行记（唯一键 biz_type + biz_no + item_id + warehouse_id）
 - 幂等先查（分配、流水、墓碑、调整单 requestId），唯一键只做最后防线；不在本模块事务方法内吞唯一键冲突（会把调用方事务标记为只回滚）
-- biz_no：LOCK / UNLOCK 为父单号，DEDUCT 为订单号，SHIP 为发货单号，RESTORE / RESHIP_DEDUCT 为售后单号，调整类为调整单号，INIT 为 offerId
+- biz_no：LOCK / UNLOCK 为父单号，DEDUCT 为订单号，SHIP 为 ShipCommand.deliveryNo（履约实际传包裹号，一个包裹一次出库），RESTORE / RESHIP_DEDUCT 为售后单号，调整类为调整单号，INIT 为 offerId
 - stock_log.unit_cost：INBOUND 记采购单价；SHIP、RESHIP_DEDUCT 与残次处置记 offer_cost 移动加权均价
 - 调整单：INBOUND（须单价，更新 offer_cost 移动加权）与 DAMAGE（可售转残次）流水记 ADJUST；STOCKTAKE 可售 = 实盘 − 预占 − 已扣减未出库；处置类只减残次；数量只允许整数
 
@@ -50,3 +50,9 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 
 ## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #130）
 - `StockApi.releaseUnshipped(bizNo, orderNo)`（default，`StockOrderService` 实现）：子单全部 DEDUCTED 分配的剩余 committed 释放回 available（流水 RESTORE、原因 DISPUTE_LOST，幂等键 (RESTORE, bizNo, itemId, warehouseId)），分配转 RELEASED（有出库的转 SHIPPED）；调用方：交易（拒付败诉取消子单，不经售后）
+
+## 全面 review（2026-11-02，分支 refactor/review-fulfillment）
+- `StockOrderService`（StockApi 实现，事务边界仍在这里）拆出协作类（均不加事务注解，随调用方事务）：`Allocations`（分配行新建 / 按父单读取 / 状态迁移 / 视图、加锁读库存行、`StockKey` / `byStockRow` 统一按 (offer, 仓) 升序分组、`applyPlan` 选仓计划落库）、`SourcingLogWriter`（选仓日志与重放还原）、`StockReallocator`（改派）、`StockReturns`（restore / releaseUnshipped / deductForReship）
+- `releaseUnshipped` 修复：按 (offer, 仓) 升序加锁；同一 (item, 仓) 的原单与补发分配汇总成一条 RESTORE 流水（原先第二条被幂等检查跳过、committed 不释放）
+- domain 枚举 `LineItemType`（GOODS / GIFT / SERVICE）、`WarehouseStatus`（ACTIVE / SUSPENDED / CLOSED）；库与契约仍为字符串
+- Mapper 多行 SQL 改文本块

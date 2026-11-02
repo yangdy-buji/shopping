@@ -61,3 +61,12 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #130）
 - 败诉 / 接受后整笔扣回的未出库子单由交易同步调 `interceptDelivery` 取消（发货单 INTERCEPTED、面单作废）；`DisputeHoldListener` 败诉分支保持（或补上）暂停，告警降为 warn，转人工的子单由交易告警
+
+## 全面 review（2026-11-02，分支 refactor/review-fulfillment）
+- 兜底轮询游标：package 追加 `last_polled_at`（V202612218301，idx_poll_cursor）。`TrackingService.poll` 按游标升序取批次、查询成功或失败都只推进 `last_polled_at`；`last_track_at` 只随轨迹事件时间推进（丢件判定“最近 N 天无新轨迹”依赖它，原先被轮询刷新导致永不判丢件）
+- 扫表任务逐条隔离：`FulfillmentStore.eachIsolated`（FTC 延迟通知、商家配送超期取消、延迟回复截止、无揽收检查、丢件判定）；`markLost` 按 id 游标翻页扫完候选，每页批量读发货单（`deliveriesByNo`）
+- 自动打单：SQL 排除 `fulfillment_setting.auto_label_enabled = 0` 的卖家（防饿死）；`label` 在抢占前算包裹计划（人工覆盖校验失败不留租约），抢占后意外异常按 PROVIDER_ERROR 记失败再抛出；拆为 `labelClaimed` / `purchaseRequest`
+- `VoidService.onResult` 条件更新（WHERE 旧 void_status），VOID_REFUND 只发一次
+- `TrackingService.step` 拆为 `persistStep` / `onOutbound` / `publishOutboundTransition` / `onReturn`
+- 增量 setSql 与承运商筛选子查询改参数化；状态集合与包裹方向改用 api 枚举（`FulfillmentStore.names` / `outbound`）
+- 单测（application 包，Mockito + `StoreFixture`）：`LabelServiceTest`、`VoidServiceTest`、`FulfillmentJobRowsTest`
