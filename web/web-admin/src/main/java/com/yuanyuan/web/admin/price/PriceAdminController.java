@@ -1,7 +1,12 @@
 package com.yuanyuan.web.admin.price;
 
-import com.yuanyuan.common.BizException;
-import com.yuanyuan.common.CommonError;
+import static com.yuanyuan.web.admin.price.PriceAdminDtos.command;
+import static com.yuanyuan.web.admin.price.PriceAdminDtos.items;
+import static com.yuanyuan.web.admin.price.PriceAdminDtos.parse;
+import static com.yuanyuan.web.admin.price.PriceAdminDtos.reference;
+import static com.yuanyuan.web.admin.price.PriceAdminDtos.requestId;
+import static com.yuanyuan.web.admin.price.PriceAdminDtos.result;
+
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
@@ -9,19 +14,30 @@ import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
-import com.yuanyuan.product.api.ChangeSource;
-import com.yuanyuan.product.api.GuardrailScope;
 import com.yuanyuan.product.api.PriceAdminApi;
 import com.yuanyuan.product.api.PriceQueryApi;
 import com.yuanyuan.product.api.PriceSellerApi;
-import com.yuanyuan.product.api.PriceType;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceApprovalItem;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceChangeRequestBody;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceChangeResultResponse;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceDailyItem;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceDecisionRequest;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceEffectiveItem;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceGuardrailItem;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceGuardrailRequest;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceIdResponse;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceLogItem;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceMsrpEvidenceItem;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceMsrpRequest;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceOfferOverview;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PricePreviewResponse;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceSaleRequest;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceStrikeEvidenceResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,148 +82,6 @@ class PriceAdminController {
         this.tx = tx;
     }
 
-    // ---------- 请求与响应（id 以字符串返回，金额为 {amount, currency}） ----------
-
-    record PriceItemRequest(String offerId, PriceType type, PriceMoney amount, Instant startAt, Instant endAt) {}
-
-    record PriceChangeRequestBody(String requestId, String reason, List<PriceItemRequest> items) {}
-
-    record PriceItemResultItem(
-            String offerId, PriceType type, String status, List<String> hits, String message, String changeRequestId) {}
-
-    record PriceChangeResultResponse(String requestId, List<PriceItemResultItem> items) {}
-
-    record PricePreviewResponse(int affectedOffers, String avgChangePct, List<PriceItemResultItem> flagged) {}
-
-    record PriceSaleRequest(String requestId, String offerId, PriceMoney amount, Instant startAt, Instant endAt) {}
-
-    record PriceMsrpRequest(String offerId, PriceMoney amount, String evidenceRef) {}
-
-    record PriceIdResponse(String priceId) {}
-
-    record PriceDecisionRequest(Boolean approve, String reason) {}
-
-    record PriceGuardrailRequest(
-            GuardrailScope scope,
-            String scopeId,
-            PriceMoney minPrice,
-            PriceMoney maxPrice,
-            BigDecimal maxDropPct,
-            BigDecimal maxRisePct,
-            BigDecimal minMarginPct,
-            Boolean requireApproval) {}
-
-    record PriceLineItem(
-            String priceId,
-            PriceType type,
-            PriceMoney amount,
-            Instant startAt,
-            Instant endAt,
-            String status,
-            String msrpVerifyStatus,
-            String evidenceRef,
-            String createdBy,
-            String approvedBy,
-            Instant createdAt) {}
-
-    record PriceReferenceItem(
-            PriceMoney wasPrice,
-            int wasDays,
-            int saleDays90,
-            boolean wasEligible,
-            PriceMoney msrp,
-            Instant computedAt) {}
-
-    /**
-     * @param source LIST / SALE；没有有效价时 effective 为空
-     * @param strikeType WAS_PRICE / MSRP / NONE
-     */
-    record PriceEffectiveItem(
-            PriceMoney unitPrice,
-            PriceMoney regularPrice,
-            String source,
-            String priceVersion,
-            PriceMoney strikePrice,
-            String strikeType,
-            Instant saleEndsAt) {}
-
-    record PriceOfferOverview(
-            String offerId,
-            String productId,
-            String priceVersion,
-            PriceEffectiveItem effective,
-            List<PriceLineItem> lines,
-            PriceReferenceItem reference) {}
-
-    record PriceLogItem(
-            String id,
-            PriceType priceType,
-            PriceMoney oldAmount,
-            PriceMoney newAmount,
-            Instant effectiveAt,
-            ChangeSource source,
-            String requestRef,
-            String operatorId,
-            String reason,
-            String priceVersion,
-            Instant createdAt) {}
-
-    record PriceApprovalItem(
-            String id,
-            String requestId,
-            String offerId,
-            String productId,
-            PriceType priceType,
-            PriceMoney currentAmount,
-            PriceMoney newAmount,
-            Instant startAt,
-            Instant endAt,
-            ChangeSource source,
-            List<String> hits,
-            String status,
-            String operatorId,
-            String reason,
-            Instant createdAt) {}
-
-    record PriceGuardrailItem(
-            String id,
-            GuardrailScope scope,
-            String scopeId,
-            PriceMoney minPrice,
-            PriceMoney maxPrice,
-            BigDecimal maxDropPct,
-            BigDecimal maxRisePct,
-            BigDecimal minMarginPct,
-            boolean requireApproval,
-            String updatedBy,
-            Instant updatedAt) {}
-
-    record PriceDailyItem(
-            LocalDate bizDate,
-            PriceMoney effectivePrice,
-            PriceMoney regularPrice,
-            boolean onSale,
-            boolean onShelf,
-            String unitsSold) {}
-
-    record PriceMsrpEvidenceItem(
-            String priceId,
-            PriceMoney amount,
-            String evidenceRef,
-            String verifyStatus,
-            String verifiedBy,
-            Instant verifiedAt,
-            Instant validUntil,
-            Instant submittedAt) {}
-
-    record PriceStrikeEvidenceResponse(
-            String offerId,
-            PriceMoney strikePrice,
-            String strikeType,
-            PriceReferenceItem reference,
-            List<PriceMsrpEvidenceItem> msrp,
-            List<PriceDailyItem> daily) {}
-
     // ---------- 价格管理 ----------
 
     @Operation(summary = "offer 的当前有效价、划线价、全部价格行与参考价")
@@ -235,7 +109,7 @@ class PriceAdminController {
                 String.valueOf(v.productId()),
                 String.valueOf(v.priceVersion()),
                 effective,
-                v.lines().stream().map(PriceAdminController::line).toList(),
+                v.lines().stream().map(PriceAdminDtos::line).toList(),
                 reference(v.reference()));
     }
 
@@ -547,76 +421,5 @@ class PriceAdminController {
             m.put(String.valueOf(kv[i]), kv[i + 1]);
         }
         return m;
-    }
-
-    private static PriceSellerApi.ChangePriceCommand command(PriceChangeRequestBody req, long op) {
-        if (req.items() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "items must not be empty.");
-        }
-        return new PriceSellerApi.ChangePriceCommand(
-                requestId(req.requestId()),
-                ChangeSource.FORM,
-                req.reason(),
-                req.items().stream()
-                        .map(i -> new PriceSellerApi.PriceItem(
-                                parse(i.offerId()), i.type(), PriceMoney.required(i.amount()), i.startAt(), i.endAt()))
-                        .toList(),
-                op);
-    }
-
-    private static String requestId(String id) {
-        if (id == null || id.isBlank() || id.length() > 64) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "requestId is required (max 64 characters).");
-        }
-        return id;
-    }
-
-    private static List<PriceItemResultItem> items(List<PriceSellerApi.PriceItemResult> items) {
-        return items.stream()
-                .map(i -> new PriceItemResultItem(
-                        String.valueOf(i.offerId()),
-                        i.type(),
-                        i.status().name(),
-                        i.hits().stream().map(Enum::name).toList(),
-                        i.message(),
-                        i.changeRequestId() == 0 ? null : String.valueOf(i.changeRequestId())))
-                .toList();
-    }
-
-    private static PriceChangeResultResponse result(PriceSellerApi.PriceChangeResult r) {
-        return new PriceChangeResultResponse(r.requestId(), items(r.items()));
-    }
-
-    private static PriceLineItem line(PriceSellerApi.PriceLineView l) {
-        return new PriceLineItem(
-                String.valueOf(l.priceId()),
-                l.type(),
-                PriceMoney.of(l.amount()),
-                l.startAt(),
-                l.endAt(),
-                l.status(),
-                l.msrpVerifyStatus(),
-                l.evidenceRef(),
-                String.valueOf(l.createdBy()),
-                l.approvedBy() == null ? null : String.valueOf(l.approvedBy()),
-                l.createdAt());
-    }
-
-    private static PriceReferenceItem reference(PriceSellerApi.ReferencePriceView r) {
-        return new PriceReferenceItem(
-                PriceMoney.of(r.wasPrice()),
-                r.wasDays(),
-                r.saleDays90(),
-                r.wasEligible(),
-                PriceMoney.of(r.msrp()),
-                r.computedAt());
-    }
-
-    private static long parse(String id) {
-        try {
-            return Long.parseLong(id);
-        } catch (NumberFormatException | NullPointerException e) {
-            throw new BizException(CommonError.COMMON_NOT_FOUND);
-        }
     }
 }
