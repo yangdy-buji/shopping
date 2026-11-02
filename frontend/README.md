@@ -8,6 +8,7 @@ npm workspaces：`buyer-web`（Next.js App Router）、`admin-web`（React + Vit
 - 一律经 `@yuanyuan/api-client` 的 `request()`；接口类型由 `npm run api:generate` 从后端 OpenAPI 生成，不手写接口定义。
 - 同域调用，浏览器自动携带 HttpOnly 会话 Cookie；非 GET 请求自动带 `X-XSRF-TOKEN`；有副作用的 POST 传 `idempotencyKey: newIdempotencyKey()`。
 - 失败统一抛 `ApiError`：按 `code` 分支处理；`message` 是后端给出的、可直接展示的英文文案；`fieldErrors` 用于表单字段错误；`traceId` 展示给用户，便于客服排查。
+- 展示错误文案用 `errorMessage(e, 兜底)`（ApiError 取 message，其他异常用兜底，不展示内部信息）；买家端通用兜底为 `lib/copy` 的 `GENERIC_ERROR`。
 - 金额是 `{ amount: string, currency }`，只用 `formatMoney` 展示，前端不做金额运算。
 - 买家端数据边界：公开数据由 Next 服务端用 `serverFetchPublic` 经内网获取（不带会话、可缓存）；个性化与写操作在浏览器直接调用 `/api/buyer`。不在 localStorage 存令牌或个人信息。
 
@@ -24,6 +25,8 @@ npm workspaces：`buyer-web`（Next.js App Router）、`admin-web`（React + Vit
 | 不存在（404） | `not-found.tsx` | `NotFoundPage` |
 
 不使用全屏遮罩阻塞操作；不在错误中展示堆栈或技术细节。TanStack Query 对 4xx 不重试。
+
+随参数（页签、选择）变化的请求在 effect 清理时作废旧请求、丢弃晚到的响应；切换参数时同时清空上一次的错误（买家端订单列表、我的券、改地址试算）。
 
 ## 无障碍（WCAG 2.1 AA，买家端）
 

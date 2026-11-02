@@ -28,3 +28,9 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不编排资金链路（由交易模块 CheckoutApplicationService 完成）；不另写一套可执行操作判定，原样透传各领域 ActionPolicy
+
+## 2026-11-02 全面 review（分支 refactor/review-edge）
+- `ApiKeyInterceptor`：scope 判定为“满足其一即可”（Stream noneMatch）；未声明 `@OpenAccess` 默认拒绝；`/open/**` 拦截器路径匹配与处理器匹配同口径（不依赖原始 URI）
+- `OpenIdempotency`：`IdempotencyStore.Begin`（sealed）用 switch + record 模式穷举
+- 风险（未改）：公开接口（spec、categories）与未认证请求不限流，限流只按已认证 Key；如需按 IP 限流须网关或设计决定
+
