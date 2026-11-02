@@ -90,6 +90,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/cs/contact-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 联系客服令牌（打开外部客服工具时带上；只含买家与订单号，24 小时有效） */
+        post: operations["contactToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/compensations/{no}/switch-to-manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 未使用的赔付券改为人工打款（券已用、锁定或过期时 CS_COMPENSATION_SWITCH_DENIED） */
+        post: operations["switchToManual"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的服务单 */
+        get: operations["list"];
+        put?: never;
+        /** 提交咨询（站内表单；orderNo 可选，须是本人订单；幂等键 requestId 或 Idempotency-Key） */
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/cases/{caseNo}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 撤回 */
+        post: operations["withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/cases/{caseNo}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 补充说明（结案 7 天内回复即重开） */
+        post: operations["reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/cases/{caseNo}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 满意度评价（结案后 7 天内，1–5 分） */
+        post: operations["rate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/coupons/redeem": {
         parameters: {
             query?: never;
@@ -134,7 +237,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 创建结算会话（FROM_CART 带勾选的购物车行，BUY_NOW 带商品与数量）并首算 */
-        post: operations["create"];
+        post: operations["create_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -319,10 +422,10 @@ export interface paths {
             cookie?: never;
         };
         /** 地址列表（默认地址在前） */
-        get: operations["list"];
+        get: operations["list_1"];
         put?: never;
         /** 新增地址（最多 20 个；第一个自动设为默认） */
-        post: operations["create_1"];
+        post: operations["create_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -422,7 +525,7 @@ export interface paths {
             cookie?: never;
         };
         /** 订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片） */
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -457,6 +560,40 @@ export interface paths {
         };
         /** 支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情 */
         get: operations["paymentResult"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/compensations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的赔付 */
+        get: operations["compensations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/cases/{caseNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 服务单详情（只含对买家可见的记录） */
+        get: operations["detail_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -595,7 +732,7 @@ export interface paths {
             cookie?: never;
         };
         /** 购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车 */
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -779,6 +916,41 @@ export interface components {
         TradeMoney: {
             amount?: string;
             currency?: string;
+        };
+        CaseContactToken: {
+            token?: string;
+            orderNo?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        CaseRequestIdRequest: {
+            requestId?: string;
+        };
+        CaseCreateRequest: {
+            requestId?: string;
+            subType?: string;
+            orderNo?: string;
+            subject?: string;
+            content?: string;
+        };
+        CaseItem: {
+            caseNo?: string;
+            type?: string;
+            subType?: string;
+            subject?: string;
+            status?: string;
+            orderNo?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        CaseReplyRequest: {
+            requestId?: string;
+            content?: string;
+        };
+        CaseRateRequest: {
+            /** Format: int32 */
+            score?: number;
+            comment?: string;
         };
         CouponRedeemRequest: {
             code?: string;
@@ -1199,6 +1371,43 @@ export interface components {
             failReason?: string;
             orders?: components["schemas"]["OrderDetailResponse"][];
         };
+        CaseCompensation: {
+            compensationNo?: string;
+            amount?: components["schemas"]["CaseMoney"];
+            payoutMethod?: string;
+            status?: string;
+            /** Format: date-time */
+            paidAt?: string;
+            switchable?: boolean;
+        };
+        CaseMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        CasePage: {
+            items?: components["schemas"]["CaseItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        CaseDetail: {
+            summary?: components["schemas"]["CaseItem"];
+            resolutionCode?: string;
+            resolutionSummary?: string;
+            messages?: components["schemas"]["CaseMessage"][];
+            compensations?: components["schemas"]["CaseCompensation"][];
+            actions?: string[];
+        };
+        CaseMessage: {
+            eventType?: string;
+            fromSupport?: boolean;
+            content?: string;
+            /** Format: date-time */
+            at?: string;
+        };
         PageResultBuyerCouponItem: {
             items?: components["schemas"]["BuyerCouponItem"][];
             /** Format: int64 */
@@ -1515,6 +1724,180 @@ export interface operations {
             };
         };
     };
+    contactToken: {
+        parameters: {
+            query?: {
+                orderNo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CaseContactToken"];
+                };
+            };
+        };
+    };
+    switchToManual: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CaseRequestIdRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: {
+                statuses?: string[];
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CasePage"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CaseItem"];
+                };
+            };
+        };
+    };
+    withdraw: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CaseRequestIdRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reply: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseReplyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseRateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     redeem: {
         parameters: {
             query?: never;
@@ -1567,7 +1950,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -1825,7 +2208,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -1845,7 +2228,7 @@ export interface operations {
             };
         };
     };
-    create_1: {
+    create_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -1987,7 +2370,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: {
                 tab?: string;
@@ -2051,6 +2434,48 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PaymentResultResponse"];
+                };
+            };
+        };
+    };
+    compensations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CaseCompensation"][];
+                };
+            };
+        };
+    };
+    detail_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CaseDetail"];
                 };
             };
         };
@@ -2220,7 +2645,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: never;
             header?: never;
