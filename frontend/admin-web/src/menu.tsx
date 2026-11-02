@@ -83,6 +83,7 @@ export const MENU: MenuNode[] = [
     icon: <AccountBookOutlined />,
     children: [
       { key: "ledger", label: "账本查询", path: "/settlement/ledger", permission: "settlement:read" },
+      { key: "disputes", label: "拒付", path: "/payment/disputes", permission: "payment:dispute" },
       { key: "risk-control", label: "用户与风控", path: "/risk", permission: "risk:manage" },
     ],
   },

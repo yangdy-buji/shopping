@@ -55,11 +55,11 @@ class DisputeAdminController {
         this.tx = tx;
     }
 
-    record MoneyJson(String amount, String currency) {
-        static MoneyJson of(Money m) {
+    record DisputeMoney(String amount, String currency) {
+        static DisputeMoney of(Money m) {
             return m == null
                     ? null
-                    : new MoneyJson(m.toPlainString(), m.currency().getCurrencyCode());
+                    : new DisputeMoney(m.toPlainString(), m.currency().getCurrencyCode());
         }
     }
 
@@ -68,7 +68,7 @@ class DisputeAdminController {
             String payNo,
             String txnNo,
             String parentOrderNo,
-            MoneyJson amount,
+            DisputeMoney amount,
             String reason,
             String status,
             String channelStatus,
@@ -85,7 +85,7 @@ class DisputeAdminController {
                     v.payNo(),
                     v.txnNo(),
                     v.parentOrderNo(),
-                    MoneyJson.of(v.amount()),
+                    DisputeMoney.of(v.amount()),
                     v.reason(),
                     v.status(),
                     v.channelStatus(),
@@ -99,7 +99,7 @@ class DisputeAdminController {
         }
     }
 
-    record Submission(
+    record DisputeSubmission(
             String submissionNo,
             String action,
             String status,
@@ -116,7 +116,7 @@ class DisputeAdminController {
             String acceptedBy,
             String acceptApprovedBy,
             String remark,
-            List<Submission> submissions) {
+            List<DisputeSubmission> submissions) {
         static DisputeDetail of(DisputeDetailView v) {
             return new DisputeDetail(
                     DisputeRow.of(v.dispute()),
@@ -126,7 +126,7 @@ class DisputeAdminController {
                     v.acceptApprovedBy() == null ? null : String.valueOf(v.acceptApprovedBy()),
                     v.remark(),
                     v.submissions().stream()
-                            .map(s -> new Submission(
+                            .map(s -> new DisputeSubmission(
                                     s.submissionNo(),
                                     s.action(),
                                     s.status(),
@@ -139,20 +139,20 @@ class DisputeAdminController {
         }
     }
 
-    record UpdateRequest(String assigneeId, String remark) {}
+    record DisputeUpdateRequest(String assigneeId, String remark) {}
 
-    record EvidenceRequest(Map<String, String> fields) {}
+    record DisputeEvidenceRequest(Map<String, String> fields) {}
 
-    record AcceptRequest(String remark) {}
+    record DisputeAcceptRequest(String remark) {}
 
-    record ReviewRequest(Boolean approved) {}
+    record DisputeReviewRequest(Boolean approved) {}
 
     @Operation(
             summary =
                     "拒付列表（status：OPEN / UNDER_REVIEW / WON / LOST / ACCEPTED / INQUIRY_CLOSED；keyword：拒付号 / 支付单号 / 父单号 / 渠道拒付号）")
     @RequirePermission(Permissions.PAYMENT_DISPUTE)
     @GetMapping
-    PageResult<DisputeRow> list(
+    PageResult<DisputeRow> listDisputes(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
@@ -167,21 +167,22 @@ class DisputeAdminController {
     @Operation(summary = "可提交的证据字段（渠道文本字段）")
     @RequirePermission(Permissions.PAYMENT_DISPUTE)
     @GetMapping("/evidence-fields")
-    List<String> evidenceFields() {
+    List<String> disputeEvidenceFields() {
         return payments.evidenceFields();
     }
 
     @Operation(summary = "拒付详情（证据草稿、支付侧事实、证据提交记录）")
     @RequirePermission(Permissions.PAYMENT_DISPUTE)
     @GetMapping("/{disputeNo}")
-    DisputeDetail detail(@PathVariable String disputeNo) {
+    DisputeDetail disputeDetail(@PathVariable String disputeNo) {
         return DisputeDetail.of(payments.getDispute(disputeNo));
     }
 
     @Operation(summary = "指派与备注（状态只随渠道推进）")
     @RequirePermission(Permissions.PAYMENT_DISPUTE)
     @PutMapping("/{disputeNo}")
-    DisputeRow update(@PathVariable String disputeNo, @RequestBody UpdateRequest req, HttpServletRequest http) {
+    DisputeRow updateDispute(
+            @PathVariable String disputeNo, @RequestBody DisputeUpdateRequest req, HttpServletRequest http) {
         long op = Auth.admin(http).accountId();
         Long assignee = parseId(req.assigneeId());
         return tx.execute(s -> {
@@ -198,7 +199,7 @@ class DisputeAdminController {
     @RequirePermission(Permissions.PAYMENT_DISPUTE)
     @PutMapping("/{disputeNo}/evidence")
     DisputeDetail saveEvidence(
-            @PathVariable String disputeNo, @RequestBody EvidenceRequest req, HttpServletRequest http) {
+            @PathVariable String disputeNo, @RequestBody DisputeEvidenceRequest req, HttpServletRequest http) {
         long op = Auth.admin(http).accountId();
         return tx.execute(s -> {
             DisputeDetailView v = payments.saveDisputeEvidence(disputeNo, req.fields(), op);
@@ -229,7 +230,9 @@ class DisputeAdminController {
     @RequirePermission(Permissions.PAYMENT_DISPUTE_ACCEPT)
     @PostMapping("/{disputeNo}/accept")
     DisputeRow requestAccept(
-            @PathVariable String disputeNo, @RequestBody(required = false) AcceptRequest req, HttpServletRequest http) {
+            @PathVariable String disputeNo,
+            @RequestBody(required = false) DisputeAcceptRequest req,
+            HttpServletRequest http) {
         long op = Auth.admin(http).accountId();
         String remark = req == null ? null : req.remark();
         return tx.execute(s -> {
@@ -242,7 +245,8 @@ class DisputeAdminController {
     @Operation(summary = "复核接受拒付（复核人须不同于发起人；approved = true 调渠道接受，false 撤回）")
     @RequirePermission(Permissions.PAYMENT_DISPUTE_ACCEPT)
     @PostMapping("/{disputeNo}/accept/review")
-    DisputeRow reviewAccept(@PathVariable String disputeNo, @RequestBody ReviewRequest req, HttpServletRequest http) {
+    DisputeRow reviewAccept(
+            @PathVariable String disputeNo, @RequestBody DisputeReviewRequest req, HttpServletRequest http) {
         long op = Auth.admin(http).accountId();
         if (req == null || req.approved() == null) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "approved is required.");
