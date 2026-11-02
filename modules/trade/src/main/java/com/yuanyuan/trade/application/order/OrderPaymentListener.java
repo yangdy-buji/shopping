@@ -103,6 +103,8 @@ class OrderPaymentListener {
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         Instant paidAt = e.paidAt() == null ? clock.instant() : e.paidAt();
         LocalDateTime paidAtDb = LocalDateTime.ofInstant(paidAt, ZoneOffset.UTC);
+        // 父单 UNPAID → PAID 与关单 UNPAID → CLOSED 互斥（条件更新，先到者生效）。0 行：已关单 → PaidAfterClosed 由支付整笔退款；
+        // 已是 PAID（同一父单的另一笔支付先到）→ 不重复推进，重复扣款由支付模块的重复支付退款处理
         if (sql.markParentPaid(p.parentOrderNo, e.payNo(), brief(e), paidAtDb, now) == 0) {
             ParentOrderRow cur = orders.parent(p.parentOrderNo);
             if (PayStatus.CLOSED.is(cur.payStatus)) {
@@ -120,11 +122,21 @@ class OrderPaymentListener {
         List<TradeOrderRow> subs = orders.ordersOf(p.parentOrderNo);
         Map<String, String> identity = TradeJson.read(p.riskIdentity, new TypeReference<Map<String, String>>() {});
         Stats stats = stats(p, identity == null ? Map.of() : identity, paidAtDb, now);
+        advanceOrders(subs, e.payNo(), paidAtDb, now);
+        unpaid.release(
+                p.userId,
+                identity == null ? null : identity.get("addressHash"),
+                identity == null ? null : identity.get("deviceHash"));
+        publishPaid(p, subs, e, paidAt, stats);
+    }
+
+    /** 子单 WAIT_PAY → WAIT_SHIP（条件更新 + version，0 行抛异常整体回滚由事件重投）；实物子单同一事务内扣减库存（先收钱再发货）。 */
+    private void advanceOrders(List<TradeOrderRow> subs, String payNo, LocalDateTime paidAtDb, LocalDateTime now) {
         for (TradeOrderRow o : subs) {
             if (!OrderStatus.WAIT_PAY.name().equals(o.status)) {
                 continue;
             }
-            if (sql.markOrderPaid(o.orderNo, o.version, e.payNo(), paidAtDb, now) == 0) {
+            if (sql.markOrderPaid(o.orderNo, o.version, payNo, paidAtDb, now) == 0) {
                 throw new IllegalStateException("order changed concurrently: " + o.orderNo);
             }
             orders.log(
@@ -134,17 +146,17 @@ class OrderPaymentListener {
                     OrderTrigger.PAY.name(),
                     OperatorType.SYSTEM.name(),
                     null,
-                    e.payNo(),
+                    payNo,
                     now);
             if ("PHYSICAL".equals(o.fulfillmentType)) {
                 stock.deduct(new StockApi.DeductCommand(o.orderNo));
                 // 建履约单不在本事务：由 OrderFulfillmentStarter 监听 OrderPaid 在提交后调用（失败重试，不回滚支付推进；变更 iteration-3 #10、#113）
             }
         }
-        unpaid.release(
-                p.userId,
-                identity == null ? null : identity.get("addressHash"),
-                identity == null ? null : identity.get("deviceHash"));
+    }
+
+    /** 每张子单一条 OrderPaid（含金额明细与行，供结算记账、通知邮件、履约建单与营销核销）。 */
+    private void publishPaid(ParentOrderRow p, List<TradeOrderRow> subs, PaySucceeded e, Instant paidAt, Stats stats) {
         for (TradeOrderRow o : subs) {
             List<OrderItemRow> items = orders.itemsOf(o.orderNo);
             List<AmountDetailRow> details = orders.detailsOf(o.orderNo);

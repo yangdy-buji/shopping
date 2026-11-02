@@ -141,98 +141,117 @@ public class CheckoutApplicationService {
         OrderPlacementService.Attempt attempt = new OrderPlacementService.Attempt();
         OrderPlacementService.Placed placed;
         try {
-            CheckoutSnapshot snapshot = store.snapshot(cmd.submitToken());
-            CheckoutApi.CheckoutResult previous = store.lastResult(s.sid());
-            CheckoutCalculator.Calculation calc;
-            try {
-                calc = calculator.compute(
-                        s,
-                        s.input(),
-                        PricingMode.SUBMIT,
-                        cmd.clientIp(),
-                        CheckoutService.reuse(snapshot),
-                        previous,
-                        List.of(),
-                        0,
-                        s.version());
-            } catch (BizException e) {
-                // SUBMIT 遇阻断类警告（计价 SUMMARY 步骤）：废单
-                abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
-                throw e;
-            }
-            // 风控（每次提交重新判定）：迭代 2 CHALLENGE 按“稍后再试”拒绝，BLOCK 拒绝（变更 iteration-2 #72）
-            String verdict = calc.snapshot().riskVerdict();
-            if (RiskApi.RiskVerdict.BLOCK.name().equals(verdict)) {
-                abort(parentOrderNo, s, cmd.submitToken(), "RISK_BLOCKED", attempt);
-                throw new BizException(UserError.RISK_BLOCKED);
-            }
-            if (RiskApi.RiskVerdict.CHALLENGE.name().equals(verdict)) {
-                abort(parentOrderNo, s, cmd.submitToken(), "RISK_BLOCKED", attempt);
-                throw new BizException(UserError.RISK_CHALLENGE_REQUIRED);
-            }
-            Money pay = calc.snapshot().payAmount();
-            boolean changed = snapshot == null
-                    || !snapshot.amounts().samePayAmount(calc.snapshot().amounts())
-                    || (cmd.expectedPayAmount() != null
-                            && cmd.expectedPayAmount().compareTo(pay) != 0);
-            if (changed) {
-                persistLatest(s, calc);
-                abort(parentOrderNo, s, cmd.submitToken(), "PRICE_CHANGED", attempt);
-                throw priceChanged(
-                        calc.result(),
-                        snapshot == null
-                                ? List.of("SNAPSHOT_EXPIRED")
-                                : snapshot.amounts().changesTo(calc.snapshot().amounts()).stream()
-                                        .map(Enum::name)
-                                        .toList());
-            }
-            PriceWarning blocking =
-                    PriceWarnings.firstBlocking(calc.result().warnings()).orElse(null);
-            if (blocking != null) {
-                abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
-                if (PriceWarnings.ADDRESS_REQUIRED.equals(blocking.code())) {
-                    throw new BizException(TradeError.TRADE_ADDRESS_REQUIRED);
-                }
-                throw new BizException(
-                        TradeError.TRADE_SUBMIT_BLOCKED,
-                        TradeError.TRADE_SUBMIT_BLOCKED.defaultMessage(),
-                        Map.of(
-                                "code",
-                                blocking.code(),
-                                "lineKey",
-                                blocking.lineKey() == null ? "" : blocking.lineKey(),
-                                "reason",
-                                blocking.message()));
-            }
-            try {
-                placed = placement.place(s, calc, parentOrderNo, cmd.submitToken(), attempt);
-            } catch (OrderPlacementService.WarehouseChanged e) {
-                CheckoutCalculator.Calculation fresh = calculator.compute(
-                        s,
-                        s.input(),
-                        PricingMode.CONFIRM,
-                        cmd.clientIp(),
-                        null,
-                        calc.result(),
-                        List.of(new CheckoutApi.PriceChange(
-                                "GROUP_CHANGED", null, "Your items have been regrouped for shipping.", null)),
-                        0,
-                        s.version());
-                persistLatest(s, fresh);
-                abort(parentOrderNo, s, cmd.submitToken(), "STOCK_SHORT", attempt);
-                throw priceChanged(fresh.result(), List.of("GROUP_CHANGED"));
-            } catch (BizException e) {
-                abort(parentOrderNo, s, cmd.submitToken(), abortReason(e), attempt);
-                throw e;
-            } catch (RuntimeException e) {
-                abort(parentOrderNo, s, cmd.submitToken(), "TX_ROLLBACK", attempt);
-                throw e;
-            }
+            CheckoutCalculator.Calculation calc = verifySubmit(s, cmd, parentOrderNo, attempt);
+            placed = placeOrAbort(s, cmd, calc, parentOrderNo, attempt);
         } finally {
             store.clearProcessing(cmd.submitToken());
         }
         store.delete(s.sid(), cmd.submitToken());
         return pay(placed, s.userId(), cmd);
+    }
+
+    /**
+     * SUBMIT 重算并校验（不通过时记废单并抛出）：计价阻断、风控 BLOCK / CHALLENGE、应付与快照或客户端预期不一致（TRADE_PRICE_CHANGED 带最新结果并换新 token）、
+     * 阻断类警告。返回本次 SUBMIT 计算，供落单使用。
+     */
+    private CheckoutCalculator.Calculation verifySubmit(
+            CheckoutSession s, SubmitOrderCommand cmd, String parentOrderNo, OrderPlacementService.Attempt attempt) {
+        CheckoutSnapshot snapshot = store.snapshot(cmd.submitToken());
+        CheckoutApi.CheckoutResult previous = store.lastResult(s.sid());
+        CheckoutCalculator.Calculation calc;
+        try {
+            calc = calculator.compute(
+                    s,
+                    s.input(),
+                    PricingMode.SUBMIT,
+                    cmd.clientIp(),
+                    CheckoutService.reuse(snapshot),
+                    previous,
+                    List.of(),
+                    0,
+                    s.version());
+        } catch (BizException e) {
+            // SUBMIT 遇阻断类警告（计价 SUMMARY 步骤）：废单
+            abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
+            throw e;
+        }
+        // 风控（每次提交重新判定）：迭代 2 CHALLENGE 按“稍后再试”拒绝，BLOCK 拒绝（变更 iteration-2 #72）
+        String verdict = calc.snapshot().riskVerdict();
+        if (RiskApi.RiskVerdict.BLOCK.name().equals(verdict)) {
+            abort(parentOrderNo, s, cmd.submitToken(), "RISK_BLOCKED", attempt);
+            throw new BizException(UserError.RISK_BLOCKED);
+        }
+        if (RiskApi.RiskVerdict.CHALLENGE.name().equals(verdict)) {
+            abort(parentOrderNo, s, cmd.submitToken(), "RISK_BLOCKED", attempt);
+            throw new BizException(UserError.RISK_CHALLENGE_REQUIRED);
+        }
+        Money pay = calc.snapshot().payAmount();
+        boolean changed = snapshot == null
+                || !snapshot.amounts().samePayAmount(calc.snapshot().amounts())
+                || (cmd.expectedPayAmount() != null && cmd.expectedPayAmount().compareTo(pay) != 0);
+        if (changed) {
+            persistLatest(s, calc);
+            abort(parentOrderNo, s, cmd.submitToken(), "PRICE_CHANGED", attempt);
+            throw priceChanged(
+                    calc.result(),
+                    snapshot == null
+                            ? List.of("SNAPSHOT_EXPIRED")
+                            : snapshot.amounts().changesTo(calc.snapshot().amounts()).stream()
+                                    .map(Enum::name)
+                                    .toList());
+        }
+        PriceWarning blocking =
+                PriceWarnings.firstBlocking(calc.result().warnings()).orElse(null);
+        if (blocking != null) {
+            abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
+            if (PriceWarnings.ADDRESS_REQUIRED.equals(blocking.code())) {
+                throw new BizException(TradeError.TRADE_ADDRESS_REQUIRED);
+            }
+            throw new BizException(
+                    TradeError.TRADE_SUBMIT_BLOCKED,
+                    TradeError.TRADE_SUBMIT_BLOCKED.defaultMessage(),
+                    Map.of(
+                            "code",
+                            blocking.code(),
+                            "lineKey",
+                            blocking.lineKey() == null ? "" : blocking.lineKey(),
+                            "reason",
+                            blocking.message()));
+        }
+        return calc;
+    }
+
+    /** 落单（同一本地事务预占资源并写单）；预占换仓按价格变化处理，其余失败按原因记废单后原样抛出。 */
+    private OrderPlacementService.Placed placeOrAbort(
+            CheckoutSession s,
+            SubmitOrderCommand cmd,
+            CheckoutCalculator.Calculation calc,
+            String parentOrderNo,
+            OrderPlacementService.Attempt attempt) {
+        try {
+            return placement.place(s, calc, parentOrderNo, cmd.submitToken(), attempt);
+        } catch (OrderPlacementService.WarehouseChanged e) {
+            CheckoutCalculator.Calculation fresh = calculator.compute(
+                    s,
+                    s.input(),
+                    PricingMode.CONFIRM,
+                    cmd.clientIp(),
+                    null,
+                    calc.result(),
+                    List.of(new CheckoutApi.PriceChange(
+                            "GROUP_CHANGED", null, "Your items have been regrouped for shipping.", null)),
+                    0,
+                    s.version());
+            persistLatest(s, fresh);
+            abort(parentOrderNo, s, cmd.submitToken(), "STOCK_SHORT", attempt);
+            throw priceChanged(fresh.result(), List.of("GROUP_CHANGED"));
+        } catch (BizException e) {
+            abort(parentOrderNo, s, cmd.submitToken(), abortReason(e), attempt);
+            throw e;
+        } catch (RuntimeException e) {
+            abort(parentOrderNo, s, cmd.submitToken(), "TX_ROLLBACK", attempt);
+            throw e;
+        }
     }
 
     private void persistLatest(CheckoutSession s, CheckoutCalculator.Calculation calc) {
@@ -523,7 +542,7 @@ public class CheckoutApplicationService {
                             : UserError.RISK_CHALLENGE_REQUIRED.defaultMessage();
                 }
             } catch (RuntimeException e) {
-                log.warn("payment risk assess degraded to ALLOW: parent={}", cmd.parentOrderNo());
+                log.warn("payment risk assess degraded to ALLOW: parent={}", cmd.parentOrderNo(), e);
             }
         }
         if (cmd.paymentIdentity() != null) {
