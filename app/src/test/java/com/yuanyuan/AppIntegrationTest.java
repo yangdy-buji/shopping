@@ -9,14 +9,19 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.event.TransientLockRetryInterceptor;
 import com.yuanyuan.common.id.IdGenerator;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.Advisor;
+import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -28,6 +33,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.containers.GenericContainer;
@@ -127,6 +133,28 @@ class AppIntegrationTest {
 
     @LocalServerPort
     int serverPort;
+
+    /** 模块事件监听的死锁重试拦截器排在事务拦截器之前（每次重试一个新事务，迭代 4 变更 #12）。 */
+    @Test
+    void moduleListenersRetryLockFailuresOutsideTheTransaction() {
+        assertThat(listener).isInstanceOf(Advised.class);
+        List<Object> advices = Arrays.stream(((Advised) listener).getAdvisors())
+                .<Object>map(Advisor::getAdvice)
+                .toList();
+        int retry = indexOf(advices, TransientLockRetryInterceptor.class);
+        int txIdx = indexOf(advices, TransactionInterceptor.class);
+        assertThat(retry).as("retry advisor present").isNotNegative();
+        assertThat(txIdx).as("transaction advisor present").isGreaterThan(retry);
+    }
+
+    private static int indexOf(List<Object> advices, Class<?> type) {
+        for (int i = 0; i < advices.size(); i++) {
+            if (type.isInstance(advices.get(i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
 
     /**
      * 契约检查第一步：已提交的 OpenAPI 文档（frontend/api-client/openapi）必须与代码一致；
