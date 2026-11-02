@@ -1,0 +1,35 @@
+import { useQuery } from "@tanstack/react-query";
+import { Descriptions } from "antd";
+import { adminApi } from "../../api";
+import { useStaffSession } from "../../session";
+
+function money(m?: { amount?: string; currency?: string }) {
+  return m?.amount ? `$${m.amount}` : "—";
+}
+
+/** 收入确认核对（settlement:read）：合同负债入账、已转收入、确认前后退款冲减与确认时点；未入账不显示。 */
+export function RecognitionCard({ orderNo }: { orderNo: string }) {
+  const session = useStaffSession();
+  const perms = new Set(session.data?.permissions ?? []);
+  const allowed = perms.has("*") || perms.has("settlement:read");
+  const rec = useQuery({
+    queryKey: ["admin-order-recognition", orderNo],
+    queryFn: () => adminApi.revenueRecognition(orderNo),
+    enabled: allowed,
+  });
+  if (!allowed || !rec.data) return null;
+  const r = rec.data;
+  return (
+    <Descriptions column={3} size="small" title="收入确认" aria-label="收入确认">
+      <Descriptions.Item label="合同负债入账">{money(r.deferredBooked)}</Descriptions.Item>
+      <Descriptions.Item label="已转收入">{money(r.recognized)}</Descriptions.Item>
+      <Descriptions.Item label="剩余合同负债">{money(r.deferredBalance)}</Descriptions.Item>
+      <Descriptions.Item label="确认前退款">{money(r.refundedBeforeRecognition)}</Descriptions.Item>
+      <Descriptions.Item label="确认后退款">{money(r.refundedAfterRecognition)}</Descriptions.Item>
+      <Descriptions.Item label="确认时点">
+        {r.point === "DELIVERED" ? "签收" : r.point === "SHIPPED" ? "发货" : "未确认"}
+        {r.recognizedAt ? ` · ${new Date(r.recognizedAt).toLocaleString("zh-CN")}` : ""}
+      </Descriptions.Item>
+    </Descriptions>
+  );
+}

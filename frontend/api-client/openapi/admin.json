@@ -2421,6 +2421,232 @@
         }
       }
     },
+    "/api/admin/v1/orders/{orderNo}/postpone-completion": {
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "延后自动完成（1–30 天，物流异常时使用）",
+        "operationId": "postponeCompletion",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostponeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/{orderNo}/force-close": {
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "强制关单（仅待支付，先 tryClose；原因必填，写审计）",
+        "operationId": "forceClose",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/{orderNo}/complete": {
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "代为完成（已发货且无暂停原因；complete_type = OPS）",
+        "operationId": "completeByOps",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/{orderNo}/cancel": {
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "客服代取消（已付款未出库，同买家申请取消；交给售后拦截后退款）",
+        "operationId": "cancelByOps",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/parents/{parentOrderNo}/address-change": {
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "代改地址（规则同买家自助；原因必填，写审计；差额自动退款，结果异步；Idempotency-Key 幂等）",
+        "operationId": "changeAddress",
+        "parameters": [
+          {
+            "name": "parentOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressChangeResultJson"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/parents/{parentOrderNo}/address-change/preview": {
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "代改地址试算（父单维度：是否可改、按子单费用差额、应退差额、新的预计送达与当前地址版本）",
+        "operationId": "previewAddressChange",
+        "parameters": [
+          {
+            "name": "parentOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressChangePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressChangePreviewJson"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/offers": {
       "get": {
         "tags": [
@@ -3872,12 +4098,43 @@
         }
       }
     },
+    "/api/admin/v1/settlement/ledger/revenue-recognition": {
+      "get": {
+        "tags": [
+          "admin-settlement-ledger"
+        ],
+        "summary": "子单收入确认核对（合同负债入账、已转收入、确认前后退款冲减、确认时点）；无凭证 404 SETTLE_JOURNAL_NOT_FOUND",
+        "operationId": "revenueRecognition",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueRecognitionJson"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/settlement/ledger/journals": {
       "get": {
         "tags": [
           "admin-settlement-ledger"
         ],
-        "summary": "按业务单号查凭证与分录（bizNo：子单号、父单号或退款单号；bizType 可选：PAY / REFUND / FEE）",
+        "summary": "按业务单号查凭证与分录（bizNo：子单号、父单号、退款单号、包裹号或赔付单号；bizType 可选：PAY / REVENUE / REFUND / ADJUSTMENT / FEE / LOGISTICS / COMPENSATION）",
         "operationId": "journals",
         "parameters": [
           {
@@ -7030,6 +7287,152 @@
           }
         }
       },
+      "PostponeRequest": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "ReasonRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "AddressChangeRequest": {
+        "type": "object",
+        "properties": {
+          "receiver": {
+            "$ref": "#/components/schemas/ReceiverRequest"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "ReceiverRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "zip": {
+            "type": "string"
+          }
+        }
+      },
+      "AddressChangeResultJson": {
+        "type": "object",
+        "properties": {
+          "changeNo": {
+            "type": "string"
+          },
+          "addressVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refundAmount": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "refundNo": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "AddressChangePreviewRequest": {
+        "type": "object",
+        "properties": {
+          "receiver": {
+            "$ref": "#/components/schemas/ReceiverRequest"
+          }
+        }
+      },
+      "AddressChangePreviewJson": {
+        "type": "object",
+        "properties": {
+          "modifiable": {
+            "type": "boolean"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "diffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeDiffJson"
+            }
+          },
+          "refundAmount": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "newLatestDelivery": {
+            "type": "string"
+          },
+          "addressVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "remainingChanges": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FeeDiffJson": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "freightDiff": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "taxDiff": {
+            "$ref": "#/components/schemas/OrderMoney"
+          }
+        }
+      },
       "BrandAuthorizationRequest": {
         "type": "object",
         "properties": {
@@ -7858,6 +8261,39 @@
           },
           "differenceTotal": {
             "$ref": "#/components/schemas/MoneyJson"
+          }
+        }
+      },
+      "RevenueRecognitionJson": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "deferredBooked": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "recognized": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "refundedBeforeRecognition": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "refundedAfterRecognition": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "deferredBalance": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "point": {
+            "type": "string"
+          },
+          "recognizedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -9096,17 +9532,6 @@
           }
         }
       },
-      "OrderMoney": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "string"
-          },
-          "currency": {
-            "type": "string"
-          }
-        }
-      },
       "OrderPage": {
         "type": "object",
         "properties": {
@@ -9229,6 +9654,15 @@
             "items": {
               "$ref": "#/components/schemas/OrderAction"
             }
+          },
+          "subText": {
+            "type": "string"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineItem"
+            }
           }
         }
       },
@@ -9316,6 +9750,18 @@
           },
           "zip": {
             "type": "string"
+          }
+        }
+      },
+      "TimelineItem": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

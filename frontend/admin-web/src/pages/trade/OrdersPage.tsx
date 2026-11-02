@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Card, Descriptions, Drawer, Form, Input, Select, Space, Table, Tag, Timeline } from "antd";
 import { useState } from "react";
 import { tradeAdminApi, type OrderFilter, type OrderRow } from "../../api";
+import { RecognitionCard } from "../settlement/RecognitionCard";
+import { OrderOpsPanel } from "./OrderOpsPanel";
 
 /** 子单状态（后台文案）。 */
 export const ORDER_STATUS: Record<string, { label: string; color: string }> = {
@@ -17,8 +19,9 @@ function money(m?: { amount?: string; currency?: string }) {
 }
 
 /**
- * 订单查询（管理后台 #10，迭代 2 只读）：按订单号、父单号、买家 id、状态筛选；详情含收货人（默认脱敏，持有 user:read 显示明文）、
- * 商品与价格明细、支付方式与状态日志。缺货取消、拦截、客服代操作随迭代 3。
+ * 订单查询（管理后台 #10）：按订单号、父单号、买家 id、状态筛选；详情含收货人（默认脱敏，持有 user:read 显示明文）、
+ * 商品与价格明细、支付方式、时间线与状态日志。迭代 3：运营操作（强制关单、代取消、代改地址、代为完成、延后完成，按 OrderActionPolicy 展示），
+ * 持有 settlement:read 时显示该子单的收入确认核对。
  */
 export function OrdersPage() {
   const [filter, setFilter] = useState<OrderFilter>({});
@@ -84,6 +87,8 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
     <Drawer title={`订单 ${orderNo}`} open onClose={onClose} size="large" destroyOnHidden>
       {d && (
         <Space direction="vertical" style={{ width: "100%" }}>
+          <OrderOpsPanel detail={d} />
+          {d.subText && <Tag>{d.subText}</Tag>}
           <Descriptions column={2} size="small" bordered>
             <Descriptions.Item label="状态">
               <Tag color={ORDER_STATUS[d.status ?? ""]?.color}>{d.statusText}</Tag>
@@ -119,6 +124,16 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
               <Descriptions.Item label="实付">{money(d.price.payAmount)}</Descriptions.Item>
             </Descriptions>
           )}
+          {(d.timeline ?? []).length > 0 && (
+            <Descriptions column={3} size="small" title="时间线">
+              {(d.timeline ?? []).map((t) => (
+                <Descriptions.Item key={t.label} label={t.label}>
+                  {t.at ? new Date(t.at).toLocaleString("zh-CN") : ""}
+                </Descriptions.Item>
+              ))}
+            </Descriptions>
+          )}
+          <RecognitionCard orderNo={orderNo} />
           <Card size="small" title="状态日志">
             <Timeline
               items={(logs.data ?? []).map((l) => ({
