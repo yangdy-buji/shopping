@@ -2,20 +2,16 @@ package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
-import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.events.trade.PaidAfterClosed;
 import com.yuanyuan.inventory.api.StockApi;
-import com.yuanyuan.trade.api.OrderRefundStatus;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.application.limit.UnpaidQuota;
 import com.yuanyuan.trade.infrastructure.AmountDetailRow;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
-import com.yuanyuan.trade.infrastructure.RefundDetailMapper;
-import com.yuanyuan.trade.infrastructure.RefundDetailRow;
 import com.yuanyuan.trade.infrastructure.TradeJson;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeSqlMapper;
@@ -24,7 +20,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -42,21 +37,21 @@ import tools.jackson.core.type.TypeReference;
  *   <li>PaySucceeded（bizType = NORMAL）：校验金额与币种 = 父单应付（不一致不推进，告警转人工）→ 父单条件更新 UNPAID → PAID（与关单互斥）→
  *       逐个子单条件更新 WAIT_PAY → WAIT_SHIP，同一本地事务内调库存 deduct（建履约单由 OrderFulfillmentStarter 在提交后完成，迭代 3 变更 #10、#113），回减待付款配额，更新买家已付统计，发各子单 OrderPaid。
  *       父单已关闭（超时关单与到账竞态）时不推进、不扣库存，发 PaidAfterClosed 由支付按该笔交易全额退款</li>
- *   <li>RefundSucceeded（PAID_AFTER_CLOSED）：按订单金额明细整单记退款账本，子单 refund_status = FULL（主状态保持 CLOSED）</li>
+ *   <li>RefundSucceeded（PAID_AFTER_CLOSED）：按订单金额明细整单经 {@link RefundLedger} 记退款账本（幂等），子单 refund_status = FULL（主状态保持 CLOSED）</li>
  * </ul>
  */
 @Component
 class OrderPaymentListener {
 
     private static final Logger log = LoggerFactory.getLogger(OrderPaymentListener.class);
+    private static final String PAID_AFTER_CLOSED = "PAID_AFTER_CLOSED";
 
     private final ConsumedEventGuard guard;
     private final OrderLines orders;
     private final TradeSqlMapper sql;
     private final StockApi stock;
     private final UnpaidQuota unpaid;
-    private final RefundDetailMapper refunds;
-    private final IdGenerator ids;
+    private final RefundLedger ledger;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -66,8 +61,7 @@ class OrderPaymentListener {
             TradeSqlMapper sql,
             StockApi stock,
             UnpaidQuota unpaid,
-            RefundDetailMapper refunds,
-            IdGenerator ids,
+            RefundLedger ledger,
             ApplicationEventPublisher events,
             Clock clock) {
         this.guard = guard;
@@ -75,8 +69,7 @@ class OrderPaymentListener {
         this.sql = sql;
         this.stock = stock;
         this.unpaid = unpaid;
-        this.refunds = refunds;
-        this.ids = ids;
+        this.ledger = ledger;
         this.events = events;
         this.clock = clock;
     }
@@ -225,40 +218,19 @@ class OrderPaymentListener {
 
     @ApplicationModuleListener
     void on(RefundSucceeded e) {
-        if (!"PAID_AFTER_CLOSED".equals(e.refundBizType()) || !guard.firstTime(e.eventId(), "trade.refundSucceeded")) {
+        if (!PAID_AFTER_CLOSED.equals(e.refundBizType()) || !guard.firstTime(e.eventId(), "trade.refundSucceeded")) {
             return;
         }
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         String bizNo = e.txnNo() == null ? e.bizNo() : e.txnNo();
+        // 关单后到账的退款 = 该父单的整笔应付：按订单金额明细整单记账。经退款账本写入——按 (bizNo, 子单) 幂等（同一退款再投递直接跳过，
+        // 不再撞唯一键让监听永远失败）、组件累计 ≤ 原值校验、子单行锁串行化，refunded_amount 与 refund_status（FULL）以账本合计为准
         for (TradeOrderRow o : orders.ordersOf(e.parentOrderNo())) {
-            List<RefundDetailRow> rows = new ArrayList<>();
-            for (AmountDetailRow d : orders.detailsOf(o.orderNo)) {
-                RefundDetailRow r = new RefundDetailRow();
-                r.id = ids.nextId();
-                r.orderNo = o.orderNo;
-                r.itemId = d.itemId == null ? 0L : d.itemId;
-                r.bizType = "PAID_AFTER_CLOSED";
-                r.bizNo = bizNo;
-                r.refundNo = e.refundNo();
-                r.component = d.type;
-                r.sourceId = d.sourceId == null ? "" : d.sourceId;
-                r.bearer = d.bearer;
-                r.amount = d.amount;
-                r.quantity = BigDecimal.ZERO;
-                r.currency = d.currency;
-                r.createdAt = now;
-                rows.add(r);
-            }
-            // 同一明细组件可能有多条（如多张券），按唯一键合并
-            Map<String, RefundDetailRow> merged = new java.util.LinkedHashMap<>();
-            for (RefundDetailRow r : rows) {
-                merged.merge(r.itemId + "|" + r.component + "|" + r.sourceId, r, (a, b) -> {
-                    a.amount = a.amount.add(b.amount);
-                    return a;
-                });
-            }
-            merged.values().forEach(refunds::insert);
-            sql.addRefunded(o.orderNo, o.payAmount, OrderRefundStatus.FULL.name(), now);
+            List<RefundLedger.Entry> entries = orders.detailsOf(o.orderNo).stream()
+                    .map(d -> new RefundLedger.Entry(
+                            d.itemId == null ? 0L : d.itemId, d.type, d.sourceId, d.bearer, d.amount, BigDecimal.ZERO))
+                    .toList();
+            ledger.record(o.orderNo, PAID_AFTER_CLOSED, bizNo, e.refundNo(), entries, now);
         }
     }
 }

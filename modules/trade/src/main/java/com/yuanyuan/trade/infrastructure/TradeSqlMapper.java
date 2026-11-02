@@ -97,15 +97,6 @@ public interface TradeSqlMapper {
             @Param("reason") String reason,
             @Param("now") LocalDateTime now);
 
-    @Update(
-            "UPDATE trade_order SET refunded_amount = refunded_amount + #{amount}, refund_status = #{refundStatus},"
-                    + " version = version + 1, updated_at = #{now} WHERE order_no = #{no} AND refunded_amount + #{amount} <= pay_amount")
-    int addRefunded(
-            @Param("no") String orderNo,
-            @Param("amount") BigDecimal amount,
-            @Param("refundStatus") String refundStatus,
-            @Param("now") LocalDateTime now);
-
     /** 待付款配额校正：全部待付款父单的买家与合并身份（{addressHash, deviceHash}），走 idx_unpaid_deadline。 */
     @Select(
             "SELECT user_id AS userId, CAST(risk_identity AS CHAR) AS riskIdentity FROM parent_order WHERE pay_status = 'UNPAID'")

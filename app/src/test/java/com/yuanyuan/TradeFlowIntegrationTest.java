@@ -805,6 +805,45 @@ class TradeFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(20))
                 .until(() -> mail.sent.stream()
                         .anyMatch(m -> m.subject().contains("About your payment for order " + parent)));
+        // 同一笔退款以新的事件 id 再投递（如支付补发）：退款账本按 (bizNo, 子单) 幂等跳过——监听正常完成（修复前撞唯一键失败、
+        // 事件发布登记永远未完成），不重复记账、已退不超实付
+        String redelivered = UUID.randomUUID().toString();
+        tx.executeWithoutResult(s -> publisher.publishEvent(new RefundSucceeded(
+                redelivered,
+                "TXN-" + parent,
+                Instant.now(),
+                "R" + parent,
+                "PAID_AFTER_CLOSED",
+                "PAY" + parent,
+                parent,
+                "TXN-" + parent,
+                Money.usd(total(parent)),
+                "ONLINE",
+                Instant.now())));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql(
+                                        "SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                                                + " AND listener_id LIKE '%OrderPaymentListener%' AND serialized_event LIKE ?")
+                                .param("%" + redelivered + "%")
+                                .query(Long.class)
+                                .single())
+                        .isZero());
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE listener_id LIKE '%OrderPaymentListener%'"
+                                + " AND serialized_event LIKE ?")
+                        .param("%" + redelivered + "%")
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        assertThat(jdbc.sql("SELECT COALESCE(SUM(amount), 0) FROM order_refund_detail WHERE biz_no = ?")
+                        .param("TXN-" + parent)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo(total(parent));
+        assertThat(jdbc.sql("SELECT COALESCE(SUM(refunded_amount), 0) FROM trade_order WHERE parent_order_no = ?")
+                        .param(parent)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo(total(parent));
     }
 
     @Test
