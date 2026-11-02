@@ -1,0 +1,423 @@
+package com.yuanyuan.fulfillment.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.PackageTrackingView;
+import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.TrackingEventView;
+import com.yuanyuan.fulfillment.api.DelayConsent;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
+import com.yuanyuan.fulfillment.api.Direction;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.DeliveryItemView;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.DeliveryView;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.PackageItemView;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.PackageView;
+import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.LabelFailReason;
+import com.yuanyuan.fulfillment.api.PackageStatus;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.DeliveryOrderQuery;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.DeliveryOrderRowView;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FulfillmentSettingDto;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackagingPresetDto;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShippingRuleDto;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShippingRulesView;
+import com.yuanyuan.fulfillment.api.TrackStatus;
+import com.yuanyuan.fulfillment.infrastructure.CarrierRow;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
+import com.yuanyuan.fulfillment.infrastructure.FulfillmentSettingRow;
+import com.yuanyuan.fulfillment.infrastructure.PackageItemRow;
+import com.yuanyuan.fulfillment.infrastructure.PackageRow;
+import com.yuanyuan.fulfillment.infrastructure.PackagingPresetRow;
+import com.yuanyuan.fulfillment.infrastructure.ShippingRuleRow;
+import com.yuanyuan.fulfillment.infrastructure.TrackingEventMapper;
+import com.yuanyuan.fulfillment.infrastructure.TrackingEventRow;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 履约查询（发货单、包裹、物流轨迹、发货中心列表）与发货设置维护（发货规则、箱规、发货设置）。 */
+@Component
+class DeliveryQueries {
+
+    static final Set<String> SERVICES = Set.of(
+            "USPS_GROUND_ADVANTAGE", "USPS_PRIORITY", "USPS_EXPRESS", "UPS_GROUND", "UPS_2ND_DAY_AIR", "FEDEX_GROUND");
+    static final String OPEN_HANDOVER = "SELECT biz_no FROM package WHERE direction = 'OUTBOUND' AND status = 'OUTBOUND'"
+            + " AND handover_batch_no IS NULL";
+
+    private final FulfillmentStore s;
+    private final TrackingEventMapper events;
+
+    DeliveryQueries(FulfillmentStore s, TrackingEventMapper events) {
+        this.s = s;
+        this.events = events;
+    }
+
+    // ---------------- 内部查询 ----------------
+
+    List<DeliveryView> listDeliveries(String orderNo) {
+        List<DeliveryView> out = new ArrayList<>();
+        for (DeliveryOrderRow d : s.deliveriesOf(orderNo)) {
+            out.add(new DeliveryView(
+                    d.deliveryNo,
+                    d.orderNo,
+                    d.sellerId,
+                    d.warehouseId,
+                    d.deliveryBy,
+                    d.deliveryType,
+                    DeliveryStatus.valueOf(d.status),
+                    d.labelFailReason == null ? null : LabelFailReason.valueOf(d.labelFailReason),
+                    d.aftersaleHold,
+                    Boolean.TRUE.equals(d.riskHold),
+                    d.addressVersion,
+                    FulfillmentStore.instant(d.promisedShipBy),
+                    FulfillmentStore.instant(d.currentShipBy),
+                    DelayConsent.valueOf(d.delayConsent),
+                    FulfillmentStore.instant(d.shippedAt),
+                    FulfillmentStore.instant(d.deliveredAt),
+                    s.items(d.deliveryNo).stream()
+                            .map(i -> new DeliveryItemView(
+                                    i.itemId, i.offerId, i.productId, new Quantity(i.quantity), new Quantity(i.shippedQuantity)))
+                            .toList()));
+        }
+        return out;
+    }
+
+    List<PackageView> listPackages(String orderNo) {
+        List<PackageRow> ps = s.packages.selectList(
+                new QueryWrapper<PackageRow>().eq("order_no", orderNo).orderByAsc("id"));
+        Map<String, List<PackageItemRow>> items = s.packageItems(ps.stream().map(p -> p.packageNo).toList());
+        return ps.stream()
+                .map(p -> new PackageView(
+                        p.packageNo,
+                        Direction.valueOf(p.direction),
+                        p.bizNo,
+                        p.carrierCode,
+                        p.serviceLevel,
+                        p.trackingNo,
+                        PackageStatus.valueOf(p.status),
+                        TrackStatus.valueOf(p.trackStatus),
+                        p.latestEvent,
+                        FulfillmentStore.instant(p.outboundAt),
+                        FulfillmentStore.instant(p.pickedUpAt),
+                        FulfillmentStore.instant(p.deliveredAt),
+                        p.deliveredZip,
+                        Boolean.TRUE.equals(p.signatureRequired),
+                        Boolean.TRUE.equals(p.signatureObtained),
+                        Boolean.TRUE.equals(p.deliveryPhoto),
+                        items.getOrDefault(p.packageNo, List.of()).stream()
+                                .map(i -> new PackageItemView(i.itemId, new Quantity(i.quantity)))
+                                .toList()))
+                .toList();
+    }
+
+    /** 买家物流：本人子单的正向包裹（不含已作废）；揽收前是否展示运单号按 show_tracking_before_pickup。 */
+    List<PackageTrackingView> tracking(long buyerId, String orderNo) {
+        List<DeliveryOrderRow> ds = s.deliveriesOf(orderNo).stream()
+                .filter(d -> d.buyerId == buyerId)
+                .toList();
+        List<PackageTrackingView> out = new ArrayList<>();
+        for (DeliveryOrderRow d : ds) {
+            boolean showEarly = Boolean.TRUE.equals(s.setting(d.sellerId).showTrackingBeforePickup);
+            List<PackageRow> ps = s.packagesOf(d.deliveryNo).stream()
+                    .filter(p -> !"VOIDED".equals(p.status))
+                    .toList();
+            Map<String, List<PackageItemRow>> items = s.packageItems(ps.stream().map(p -> p.packageNo).toList());
+            for (PackageRow p : ps) {
+                boolean visible = showEarly || p.pickedUpAt != null;
+                CarrierRow c = s.carrier(p.carrierCode);
+                List<TrackingEventView> evs = p.trackingNo == null || !visible
+                        ? List.of()
+                        : events
+                                .selectList(new QueryWrapper<TrackingEventRow>()
+                                        .eq("carrier_code", p.carrierCode)
+                                        .eq("tracking_no", p.trackingNo)
+                                        .orderByDesc("event_time")
+                                        .last("LIMIT 100"))
+                                .stream()
+                                .map(e -> new TrackingEventView(
+                                        FulfillmentStore.instant(e.eventTime),
+                                        TrackStatus.valueOf(e.stdStatus),
+                                        e.description,
+                                        e.location))
+                                .toList();
+                out.add(new PackageTrackingView(
+                        p.packageNo,
+                        p.carrierCode,
+                        p.carrierNameOther != null ? p.carrierNameOther : c == null ? p.carrierCode : c.name,
+                        p.serviceLevel,
+                        visible ? p.trackingNo : null,
+                        visible ? s.trackingUrl(p.carrierCode, p.trackingNo, p.trackingUrl) : null,
+                        TrackStatus.valueOf(p.trackStatus),
+                        p.estDeliveryTo,
+                        FulfillmentStore.instant(p.outboundAt),
+                        FulfillmentStore.instant(p.deliveredAt),
+                        items.getOrDefault(p.packageNo, List.of()).stream().map(i -> i.itemId).toList(),
+                        evs));
+            }
+        }
+        return out;
+    }
+
+    // ---------------- 发货中心列表 ----------------
+
+    PageResult<DeliveryOrderRowView> list(DeliveryOrderQuery q) {
+        PageQuery page = q.page() == null ? new PageQuery(1, 20) : q.page();
+        QueryWrapper<DeliveryOrderRow> w = new QueryWrapper<DeliveryOrderRow>().eq("seller_id", q.sellerId());
+        String tab = q.tab() == null ? "ALL" : q.tab();
+        switch (tab) {
+            case "PENDING_LABEL" -> w.eq("delivery_by", "PLATFORM").eq("status", "PENDING_LABEL")
+                    .isNull("label_fail_reason").isNull("aftersale_hold").eq("risk_hold", 0);
+            case "LABEL_FAILED" -> w.eq("delivery_by", "PLATFORM").eq("status", "PENDING_LABEL")
+                    .and(x -> x.isNotNull("label_fail_reason").or().isNotNull("aftersale_hold"));
+            case "LABELED" -> w.eq("status", "LABELED");
+            case "TO_HANDOVER" -> w.eq("delivery_by", "PLATFORM").inSql("delivery_no", OPEN_HANDOVER);
+            case "SHIPPED" -> w.eq("delivery_by", "PLATFORM").in("status", List.of("SHIPPED", "DELIVERED"));
+            case "TO_SHIP" -> w.eq("delivery_by", "SELLER").in("status", List.of("PENDING_SELLER_SHIP", "PARTIALLY_SHIPPED"));
+            case "OVERDUE" -> w.eq("overdue_flag", 1).in("status", FulfillmentStore.UNSHIPPED);
+            case "SHIPPED_NO_PICKUP" -> w.eq("delivery_by", "SELLER").eq("status", "SHIPPED").isNull("first_pickup_at");
+            case "SELLER_SHIPPED" -> w.eq("delivery_by", "SELLER").in("status", List.of("SHIPPED", "DELIVERED"));
+            case "RISK_HOLD" -> w.eq("risk_hold", 1).in("status", FulfillmentStore.UNSHIPPED);
+            case "RESHIP" -> w.eq("delivery_type", "RESHIP");
+            case "ALL" -> {}
+            default -> throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown tab.");
+        }
+        w.eq(q.warehouseId() != null, "warehouse_id", q.warehouseId());
+        if (q.carrierCode() != null && !q.carrierCode().isBlank()) {
+            w.inSql("delivery_no", "SELECT biz_no FROM package WHERE carrier_code = '"
+                    + q.carrierCode().replaceAll("[^A-Z0-9_]", "") + "'");
+        }
+        if (q.keyword() != null && !q.keyword().isBlank()) {
+            String k = q.keyword().trim();
+            w.and(x -> x.eq("order_no", k).or().eq("delivery_no", k).or().eq("parent_order_no", k));
+        }
+        long total = s.deliveries.selectCount(w);
+        w.orderByAsc("auto_label_at").orderByDesc("id").last("LIMIT " + page.offset() + ", " + page.size());
+        List<DeliveryOrderRow> rows = s.deliveries.selectList(w);
+        List<DeliveryOrderRowView> items = new ArrayList<>();
+        for (DeliveryOrderRow d : rows) {
+            List<DeliveryItemRow> its = s.items(d.deliveryNo);
+            String summary = its.stream()
+                    .map(i -> i.title + " x" + i.quantity.stripTrailingZeros().toPlainString())
+                    .collect(Collectors.joining("; "));
+            List<PackageRow> ps = s.packagesOf(d.deliveryNo).stream()
+                    .filter(p -> !"VOIDED".equals(p.status))
+                    .sorted(Comparator.comparing((PackageRow p) -> p.seq).reversed())
+                    .toList();
+            PackageRow latest = ps.isEmpty() ? null : ps.getFirst();
+            LabelFailReason reason = d.labelFailReason != null
+                    ? LabelFailReason.valueOf(d.labelFailReason)
+                    : d.aftersaleHold != null
+                            ? LabelFailReason.AFTERSALE_HOLD
+                            : Boolean.TRUE.equals(d.riskHold) ? LabelFailReason.RISK_HOLD : null;
+            items.add(new DeliveryOrderRowView(
+                    d.deliveryNo,
+                    d.orderNo,
+                    d.deliveryBy,
+                    d.deliveryType,
+                    summary.length() > 200 ? summary.substring(0, 197) + "..." : summary,
+                    (d.receiverCity == null || d.receiverCity.isBlank() ? "" : d.receiverCity + ", ") + d.receiverState,
+                    DeliveryStatus.valueOf(d.status),
+                    reason,
+                    latest == null ? null : latest.serviceLevel,
+                    latest == null ? null : latest.trackingNo,
+                    ps.stream().anyMatch(p -> Boolean.TRUE.equals(p.signatureRequired)),
+                    ps.stream().anyMatch(p -> p.insuredValue != null),
+                    Boolean.TRUE.equals(d.addressChanged),
+                    d.addressVersion,
+                    FulfillmentStore.instant(d.autoLabelAt),
+                    FulfillmentStore.instant(d.promisedShipBy),
+                    FulfillmentStore.instant(d.currentShipBy)));
+        }
+        return PageResult.of(items, total, page);
+    }
+
+    // ---------------- 发货设置 ----------------
+
+    ShippingRulesView rules(long sellerId) {
+        List<ShippingRuleDto> list = s.rules
+                .selectList(new QueryWrapper<ShippingRuleRow>()
+                        .eq("seller_id", sellerId)
+                        .orderByAsc("direction")
+                        .orderByAsc("priority"))
+                .stream()
+                .map(r -> new ShippingRuleDto(
+                        r.direction,
+                        r.priority,
+                        r.weightMinOz,
+                        r.weightMaxOz,
+                        FulfillmentStore.strings(r.candidateServices),
+                        r.strategy,
+                        r.maxTransitDays,
+                        Boolean.TRUE.equals(r.enabled),
+                        FulfillmentStore.strings(r.addressTypes),
+                        FulfillmentStore.strings(r.hazmatClasses),
+                        r.maxLengthIn,
+                        r.maxGirthIn))
+                .toList();
+        return new ShippingRulesView(list, s.setting(sellerId).ruleVersion);
+    }
+
+    @Transactional
+    void saveRules(long sellerId, List<ShippingRuleDto> rules, int expectedVersion) {
+        if (rules == null || rules.isEmpty()) {
+            throw new BizException(FulfillmentError.FUL_SHIPPING_RULE_INVALID, "At least one rule is required.");
+        }
+        for (ShippingRuleDto r : rules) {
+            boolean ok = Set.of("OUTBOUND", "RETURN").contains(r.direction())
+                    && Set.of("FIXED", "CHEAPEST").contains(r.strategy())
+                    && r.weightMinOz() != null
+                    && r.weightMaxOz() != null
+                    && r.weightMinOz().signum() >= 0
+                    && r.weightMinOz().compareTo(r.weightMaxOz()) < 0
+                    && r.candidateServices() != null
+                    && !r.candidateServices().isEmpty()
+                    && SERVICES.containsAll(r.candidateServices());
+            if (!ok) {
+                throw new BizException(FulfillmentError.FUL_SHIPPING_RULE_INVALID);
+            }
+        }
+        for (String dir : List.of("OUTBOUND", "RETURN")) {
+            boolean any = rules.stream().anyMatch(r -> dir.equals(r.direction()) && r.enabled());
+            if (!any) {
+                throw new BizException(FulfillmentError.FUL_SHIPPING_RULE_INVALID, "Each direction needs an enabled rule.");
+            }
+        }
+        ensureSetting(sellerId);
+        int n = s.settings.update(
+                null,
+                new UpdateWrapper<FulfillmentSettingRow>()
+                        .setSql("rule_version = rule_version + 1")
+                        .set("updated_at", s.nowLdt())
+                        .eq("seller_id", sellerId)
+                        .eq("rule_version", expectedVersion));
+        if (n == 0) {
+            throw new BizException(FulfillmentError.FUL_SETTING_CONFLICT);
+        }
+        s.rules.delete(new QueryWrapper<ShippingRuleRow>().eq("seller_id", sellerId));
+        for (ShippingRuleDto r : rules) {
+            ShippingRuleRow row = new ShippingRuleRow();
+            row.id = s.ids.nextId();
+            row.sellerId = sellerId;
+            row.priority = r.priority();
+            row.direction = r.direction();
+            row.weightMinOz = r.weightMinOz();
+            row.weightMaxOz = r.weightMaxOz();
+            row.addressTypes = FulfillmentStore.json(r.addressTypes() == null || r.addressTypes().isEmpty() ? null : r.addressTypes());
+            row.hazmatClasses = FulfillmentStore.json(r.hazmatClasses() == null || r.hazmatClasses().isEmpty() ? null : r.hazmatClasses());
+            row.maxLengthIn = r.maxLengthIn();
+            row.maxGirthIn = r.maxGirthIn();
+            row.candidateServices = FulfillmentStore.json(r.candidateServices());
+            row.strategy = r.strategy();
+            row.maxTransitDays = r.maxTransitDays();
+            row.enabled = r.enabled();
+            row.version = 0;
+            row.updatedAt = s.nowLdt();
+            s.rules.insert(row);
+        }
+    }
+
+    List<PackagingPresetDto> presets(long sellerId) {
+        return s.presets.selectList(new QueryWrapper<PackagingPresetRow>().eq("seller_id", sellerId).orderByAsc("id")).stream()
+                .map(p -> new PackagingPresetDto(
+                        p.code, p.name, p.lengthIn, p.widthIn, p.heightIn, p.tareWeightOz, p.maxWeightOz, Boolean.TRUE.equals(p.enabled)))
+                .toList();
+    }
+
+    @Transactional
+    void savePresets(long sellerId, List<PackagingPresetDto> presets) {
+        if (presets == null || presets.isEmpty()) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At least one box size is required.");
+        }
+        for (PackagingPresetDto p : presets) {
+            if (p.code() == null || p.code().isBlank() || invalidDims(p.lengthIn(), p.widthIn(), p.heightIn()) || p.tareWeightOz() == null
+                    || p.tareWeightOz().signum() < 0) {
+                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Box size is invalid.");
+            }
+        }
+        s.presets.delete(new QueryWrapper<PackagingPresetRow>().eq("seller_id", sellerId));
+        for (PackagingPresetDto p : presets) {
+            PackagingPresetRow r = new PackagingPresetRow();
+            r.id = s.ids.nextId();
+            r.sellerId = sellerId;
+            r.code = p.code().trim();
+            r.name = p.name() == null ? p.code() : p.name();
+            r.lengthIn = p.lengthIn();
+            r.widthIn = p.widthIn();
+            r.heightIn = p.heightIn();
+            r.tareWeightOz = p.tareWeightOz();
+            r.maxWeightOz = p.maxWeightOz();
+            r.enabled = p.enabled();
+            s.presets.insert(r);
+        }
+    }
+
+    private static boolean invalidDims(BigDecimal... vs) {
+        for (BigDecimal v : vs) {
+            if (v == null || v.signum() <= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    FulfillmentSettingDto setting(long sellerId) {
+        FulfillmentSettingRow r = s.setting(sellerId);
+        return new FulfillmentSettingDto(
+                sellerId,
+                Boolean.TRUE.equals(r.autoLabelEnabled),
+                r.coolingMinutes,
+                r.labelMode,
+                r.shipTrigger,
+                Boolean.TRUE.equals(r.showTrackingBeforePickup),
+                r.version,
+                null);
+    }
+
+    @Transactional
+    void saveSetting(FulfillmentSettingDto d) {
+        if (d.coolingMinutes() < 0 || d.coolingMinutes() > 1440
+                || !Set.of("PER_ORDER", "BATCH_AT_CUTOFF").contains(d.labelMode())
+                || !Set.of("SCAN", "FIRST_PICKUP", "EITHER").contains(d.shipTrigger())) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Setting is invalid.");
+        }
+        ensureSetting(d.sellerId());
+        int n = s.settings.update(
+                null,
+                new UpdateWrapper<FulfillmentSettingRow>()
+                        .set("auto_label_enabled", d.autoLabelEnabled())
+                        .set("cooling_minutes", d.coolingMinutes())
+                        .set("label_mode", d.labelMode())
+                        .set("ship_trigger", d.shipTrigger())
+                        .set("show_tracking_before_pickup", d.showTrackingBeforePickup())
+                        .set("updated_at", s.nowLdt())
+                        .setSql("version = version + 1")
+                        .eq("seller_id", d.sellerId())
+                        .eq("version", d.expectedVersion()));
+        if (n == 0) {
+            throw new BizException(FulfillmentError.FUL_SETTING_CONFLICT);
+        }
+    }
+
+    private void ensureSetting(long sellerId) {
+        if (s.settings.selectById(sellerId) == null) {
+            FulfillmentSettingRow r = s.setting(sellerId);
+            r.updatedAt = s.nowLdt();
+            try {
+                s.settings.insert(r);
+            } catch (org.springframework.dao.DuplicateKeyException ignored) {
+                // 并发创建
+            }
+        }
+    }
+}

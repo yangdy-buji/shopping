@@ -1,0 +1,135 @@
+package com.yuanyuan.fulfillment.application;
+
+import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
+import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.CreateShipmentResult;
+import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.RateQuote;
+import com.yuanyuan.channel.logistics.api.ShipmentDirection;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.fulfillment.api.LabelFailReason;
+import com.yuanyuan.fulfillment.domain.LabelFailures;
+import com.yuanyuan.fulfillment.domain.ParcelEstimator;
+import com.yuanyuan.fulfillment.domain.ShipRules;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.stereotype.Component;
+
+/**
+ * 买一张面单（正向与退货共用，不含任何数据库事务）：估算包裹 → 按 shipping_rule 选候选服务 → 渠道询价 → 选定报价 → 购买（幂等键 bizNo#seq）。
+ * 签名件：任一行实付 ≥ 签名阈值（默认 $500）；保价：包裹价值 > 保价阈值（默认 $100）时按包裹价值购买（sys_config fulfillment.signature-threshold /
+ * fulfillment.insurance-threshold）。返回失败原因而不是抛异常，便于自动打单分类重试。
+ */
+@Component
+class LabelPurchaser {
+
+    private final FulfillmentStore s;
+    private final ChannelLogisticsApi channel;
+
+    LabelPurchaser(FulfillmentStore s, ChannelLogisticsApi channel) {
+        this.s = s;
+        this.channel = channel;
+    }
+
+    record Request(
+            long sellerId,
+            String direction,
+            String bizNo,
+            String idempotencyKey,
+            ChannelLogisticsApi.PostalAddress from,
+            ChannelLogisticsApi.PostalAddress to,
+            List<ParcelEstimator.Line> lines,
+            String hazmatClass,
+            BigDecimal maxLineAmount,
+            BigDecimal packageValue,
+            String packagingOverride,
+            BigDecimal weightOverrideOz,
+            String remark,
+            boolean poBox) {}
+
+    record Outcome(
+            CreateShipmentResult result,
+            ParcelEstimator.Parcel parcel,
+            RateQuote quote,
+            boolean signature,
+            BigDecimal insuredValue,
+            LabelFailReason failure) {
+        boolean ok() {
+            return failure == null;
+        }
+
+        static Outcome fail(LabelFailReason r) {
+            return new Outcome(null, null, null, false, null, r);
+        }
+    }
+
+    Outcome buy(Request r) {
+        ParcelEstimator.Result est =
+                ParcelEstimator.estimate(r.lines(), s.presets(r.sellerId()), r.packagingOverride(), r.weightOverrideOz());
+        if (!est.ok()) {
+            return Outcome.fail(est.failure());
+        }
+        ParcelEstimator.Parcel parcel = est.parcel();
+        String addressType = r.poBox()
+                ? "PO_BOX"
+                : Boolean.FALSE.equals(r.to().residential()) ? "COMMERCIAL" : "RESIDENTIAL";
+        Optional<ShipRules.Rule> rule = ShipRules.match(
+                s.rules(r.sellerId()),
+                r.direction(),
+                parcel.weightOz(),
+                parcel.lengthIn(),
+                parcel.widthIn(),
+                parcel.heightIn(),
+                addressType,
+                r.hazmatClass());
+        if (rule.isEmpty()) {
+            return Outcome.fail(r.hazmatClass() != null ? LabelFailReason.RESTRICTED : LabelFailReason.NO_RATE);
+        }
+        List<String> candidates = ShipRules.candidates(rule.get(), r.poBox());
+        if (candidates.isEmpty()) {
+            return Outcome.fail(LabelFailReason.RESTRICTED);
+        }
+        BigDecimal signatureThreshold = new BigDecimal(s.config.getString("fulfillment.signature-threshold", "500"));
+        BigDecimal insuranceThreshold = new BigDecimal(s.config.getString("fulfillment.insurance-threshold", "100"));
+        boolean signature = r.maxLineAmount() != null && r.maxLineAmount().compareTo(signatureThreshold) >= 0;
+        BigDecimal insured = r.packageValue() != null && r.packageValue().compareTo(insuranceThreshold) > 0
+                ? r.packageValue()
+                : null;
+        ChannelLogisticsApi.ShipmentDraft draft = new ChannelLogisticsApi.ShipmentDraft(
+                r.from(),
+                r.to(),
+                new ChannelLogisticsApi.Parcel(
+                        parcel.weightOz(), parcel.lengthIn(), parcel.widthIn(), parcel.heightIn(), parcel.packagingCode()),
+                "RETURN".equals(r.direction()) ? ShipmentDirection.RETURN : ShipmentDirection.OUTBOUND,
+                candidates,
+                new ChannelLogisticsApi.ShipmentOptions(
+                        signature, insured == null ? null : Money.usd(insured), r.hazmatClass(), r.poBox(), r.remark()));
+        try {
+            List<RateQuote> quotes = channel.quote(FulfillmentStore.PROVIDER, draft);
+            Optional<ShipRules.Quote> chosen = ShipRules.choose(
+                    rule.get(),
+                    candidates,
+                    quotes.stream()
+                            .map(q -> new ShipRules.Quote(
+                                    q.rateId(), q.carrierCode(), q.serviceLevel(), q.rate().amount(), q.estDays()))
+                            .toList());
+            if (chosen.isEmpty()) {
+                return Outcome.fail(LabelFailReason.NO_RATE);
+            }
+            RateQuote quote = quotes.stream()
+                    .filter(q -> q.rateId().equals(chosen.get().rateId()))
+                    .findFirst()
+                    .orElseThrow();
+            CreateShipmentResult bought = channel.createShipment(
+                    FulfillmentStore.PROVIDER,
+                    new ChannelLogisticsApi.CreateShipmentCommand(r.idempotencyKey(), draft, quote.rateId(), "PDF", r.bizNo()));
+            return new Outcome(bought, parcel, quote, signature, insured, null);
+        } catch (BizException e) {
+            if ("CHANNEL_LOGISTICS_LABEL_REJECTED".equals(e.code())) {
+                Object reason = e.details() == null ? null : e.details().get("reason");
+                return Outcome.fail(LabelFailures.fromChannelReason(reason == null ? null : reason.toString()));
+            }
+            return Outcome.fail(LabelFailReason.PROVIDER_ERROR);
+        }
+    }
+}

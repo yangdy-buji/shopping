@@ -1,0 +1,419 @@
+package com.yuanyuan.fulfillment.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.events.fulfillment.TrackingNotActivated;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
+import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.BatchShipResult;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.CarrierOptionView;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ImportTrackingCommand;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackageLine;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.RegisterShipByCommand;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipCommand;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipPackageInput;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipResult;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipRowError;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.UpdateTrackingCommand;
+import com.yuanyuan.fulfillment.infrastructure.CarrierRow;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
+import com.yuanyuan.fulfillment.infrastructure.FulfillmentOrderRow;
+import com.yuanyuan.fulfillment.infrastructure.PackageItemRow;
+import com.yuanyuan.fulfillment.infrastructure.PackageRow;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 商家配送手工发货（履约“商家配送：手工发货”“商家配送的时效与风控”；削减线 1）：
+ * <ul>
+ *   <li>shipBySeller：只允许 SELLER 发货单；校验地址版本、售后暂停 / 风控暂停 / 已关闭、承运商与运单号格式（carrier.tracking_regex，OTHER 须填名称与查询链接）、
+ *       (carrier, tracking_no) 全局唯一（重复记 TRACKING_REUSED 风险日志并拒绝）、按行数量不超过未发数量；通过后写包裹并按“包裹出库”同一套逻辑推进
+ *       （库存 ship、PackageShipped、子单重算），提交后经渠道订阅轨迹。幂等键 deliveryNo + trackingNo</li>
+ *   <li>importTracking：CSV（deliveryNo,carrierCode,trackingNo,itemId,quantity），按发货单 + 运单号合并成包裹，逐行返回错误码</li>
+ *   <li>updateTrackingNo：揽收前、发货后 24 小时内限改一次</li>
+ *   <li>PickupCheckJob：发货后 72 小时无揽收 REMINDED（TrackingNotActivated REMIND），120 小时 SUSPECTED_FAKE</li>
+ * </ul>
+ */
+@Component
+class SellerShipService {
+
+    private static final Logger log = LoggerFactory.getLogger(SellerShipService.class);
+
+    private final FulfillmentStore s;
+    private final ShipmentProgress progress;
+    private final DelayService delays;
+    private final ChannelLogisticsApi channel;
+    private final TransactionTemplate tx;
+
+    SellerShipService(
+            FulfillmentStore s,
+            ShipmentProgress progress,
+            DelayService delays,
+            ChannelLogisticsApi channel,
+            TransactionTemplate tx) {
+        this.s = s;
+        this.progress = progress;
+        this.delays = delays;
+        this.channel = channel;
+        this.tx = tx;
+    }
+
+    List<CarrierOptionView> carriers() {
+        return s.carriers
+                .selectList(new QueryWrapper<CarrierRow>()
+                        .eq("enabled", 1)
+                        .eq("seller_selectable", 1)
+                        .orderByAsc("carrier_code"))
+                .stream()
+                .map(c -> new CarrierOptionView(c.carrierCode, c.name, c.trackingRegex, "OTHER".equals(c.carrierCode)))
+                .toList();
+    }
+
+    ShipResult ship(ShipCommand cmd) {
+        return tx.execute(t -> shipInTx(cmd));
+    }
+
+    private ShipResult shipInTx(ShipCommand cmd) {
+        if (cmd == null || cmd.packages() == null || cmd.packages().isEmpty()) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At least one package is required.");
+        }
+        DeliveryOrderRow owned = s.ownedDelivery(cmd.sellerId(), cmd.deliveryNo());
+        DeliveryOrderRow d = s.deliveryForUpdate(owned.deliveryNo);
+        if (!"SELLER".equals(d.deliveryBy)) {
+            throw new BizException(FulfillmentError.FUL_SELLER_SHIP_FORBIDDEN);
+        }
+        List<String> packageNos = new ArrayList<>();
+        boolean replay = cmd.packages().stream().allMatch(in -> existing(d.deliveryNo, in) != null);
+        if (replay) {
+            cmd.packages().forEach(in -> packageNos.add(existing(d.deliveryNo, in).packageNo));
+            return result(s.delivery(d.deliveryNo), packageNos);
+        }
+        if ("INTERCEPTED".equals(d.status) || "CANCELLED".equals(d.status)) {
+            throw new BizException(FulfillmentError.FUL_ORDER_CLOSED);
+        }
+        if (!"PENDING_SELLER_SHIP".equals(d.status) && !"PARTIALLY_SHIPPED".equals(d.status)) {
+            throw new BizException(FulfillmentError.FUL_STATE_INVALID);
+        }
+        if (d.aftersaleHold != null) {
+            throw new BizException(FulfillmentError.FUL_AFTERSALE_HOLD);
+        }
+        if (Boolean.TRUE.equals(d.riskHold)) {
+            throw new BizException(FulfillmentError.FUL_RISK_HOLD);
+        }
+        if (d.addressVersion != cmd.addressVersion()) {
+            throw new BizException(FulfillmentError.FUL_ADDRESS_CHANGED);
+        }
+        Map<Long, BigDecimal> open = new HashMap<>();
+        s.items(d.deliveryNo).forEach(i -> open.put(i.itemId, FulfillmentStore.remaining(i)));
+        List<String[]> subscribe = new ArrayList<>();
+        int seq = s.nextPackageSeq(d.deliveryNo);
+        for (ShipPackageInput in : cmd.packages()) {
+            PackageRow prior = existing(d.deliveryNo, in);
+            if (prior != null) {
+                packageNos.add(prior.packageNo);
+                continue;
+            }
+            String carrier = validateCarrier(in.carrierCode(), in.trackingNo(), in.carrierNameOther(), in.trackingUrl());
+            String tracking = in.trackingNo().trim().toUpperCase(Locale.ROOT);
+            if (reused(carrier, tracking, null)) {
+                log.warn("RISK TRACKING_REUSED on seller ship: delivery={} carrier={}", d.deliveryNo, carrier);
+                throw new BizException(FulfillmentError.FUL_TRACKING_NO_REUSED);
+            }
+            Map<Long, BigDecimal> lines = new LinkedHashMap<>();
+            List<PackageLine> items = in.items() == null || in.items().isEmpty()
+                    ? open.entrySet().stream()
+                            .filter(e -> e.getValue().signum() > 0)
+                            .map(e -> new PackageLine(e.getKey(), new Quantity(e.getValue())))
+                            .toList()
+                    : in.items();
+            for (PackageLine l : items) {
+                BigDecimal q = l.quantity().value();
+                if (q.signum() <= 0 || q.compareTo(open.getOrDefault(l.itemId(), BigDecimal.ZERO)) > 0) {
+                    throw new BizException(FulfillmentError.FUL_AFTERSALE_HOLD, "Item " + l.itemId() + " cannot be shipped in this quantity.");
+                }
+                lines.merge(l.itemId(), q, BigDecimal::add);
+                open.merge(l.itemId(), q.negate(), BigDecimal::add);
+            }
+            if (lines.isEmpty()) {
+                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Nothing left to ship.");
+            }
+            PackageRow p = insertManual(d, seq++, carrier, tracking, in.carrierNameOther(), in.trackingUrl(), lines);
+            progress.shipPackage(p.packageNo, s.now());
+            packageNos.add(p.packageNo);
+            if (!"OTHER".equals(carrier)) {
+                subscribe.add(new String[] {carrier, tracking});
+            }
+        }
+        s.deliveries.update(
+                null,
+                new UpdateWrapper<DeliveryOrderRow>()
+                        .set("shipped_by", cmd.operatorId())
+                        .eq("delivery_no", d.deliveryNo));
+        DeliveryOrderRow after = s.delivery(d.deliveryNo);
+        if (cmd.newShipBy() != null && FulfillmentStore.UNSHIPPED.contains(after.status)) {
+            delays.register(new RegisterShipByCommand(cmd.sellerId(), d.deliveryNo, cmd.newShipBy(), "seller ship page", cmd.operatorId()));
+        }
+        afterCommitSubscribe(subscribe);
+        return result(after, packageNos);
+    }
+
+    private ShipResult result(DeliveryOrderRow d, List<String> packageNos) {
+        FulfillmentOrderRow fo = s.orders.selectOne(
+                new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", d.fulfillmentNo));
+        return new ShipResult(d.deliveryNo, DeliveryStatus.valueOf(d.status), packageNos, fo != null && fo.shippedEventAt != null);
+    }
+
+    private PackageRow existing(String deliveryNo, ShipPackageInput in) {
+        if (in.trackingNo() == null) {
+            return null;
+        }
+        return s.packages.selectOne(new QueryWrapper<PackageRow>()
+                .eq("idempotency_key", deliveryNo + "#" + in.trackingNo().trim().toUpperCase(Locale.ROOT)));
+    }
+
+    String validateCarrier(String carrierCode, String trackingNo, String nameOther, String url) {
+        String code = carrierCode == null ? "" : carrierCode.trim().toUpperCase(Locale.ROOT);
+        CarrierRow c = s.carrier(code);
+        if (c == null || !Boolean.TRUE.equals(c.enabled) || !Boolean.TRUE.equals(c.sellerSelectable)) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown carrier.");
+        }
+        if ("OTHER".equals(code) && (nameOther == null || nameOther.isBlank() || url == null || !url.startsWith("http"))) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Carrier name and tracking link are required.");
+        }
+        String t = trackingNo == null ? "" : trackingNo.trim().toUpperCase(Locale.ROOT);
+        if (t.isEmpty() || t.length() > 64 || (c.trackingRegex != null && !Pattern.matches(c.trackingRegex, t))) {
+            throw new BizException(FulfillmentError.FUL_TRACKING_NO_INVALID);
+        }
+        return code;
+    }
+
+    private boolean reused(String carrier, String tracking, String exceptPackage) {
+        return s.packages.selectCount(new QueryWrapper<PackageRow>()
+                        .eq("carrier_code", carrier)
+                        .eq("tracking_no", tracking)
+                        .ne(exceptPackage != null, "package_no", exceptPackage))
+                > 0;
+    }
+
+    private PackageRow insertManual(
+            DeliveryOrderRow d,
+            int seq,
+            String carrier,
+            String tracking,
+            String nameOther,
+            String url,
+            Map<Long, BigDecimal> lines) {
+        Instant now = s.now();
+        PackageRow p = new PackageRow();
+        p.id = s.ids.nextId();
+        p.packageNo = "PK" + p.id;
+        p.direction = "OUTBOUND";
+        p.bizNo = d.deliveryNo;
+        p.orderNo = d.orderNo;
+        p.seq = seq;
+        p.sellerId = d.sellerId;
+        p.warehouseId = d.warehouseId;
+        p.carrierCode = carrier;
+        p.trackingNo = tracking;
+        p.carrierNameOther = "OTHER".equals(carrier) ? nameOther : null;
+        p.trackingUrl = "OTHER".equals(carrier) ? url : null;
+        p.trackingEditCount = 0;
+        p.costAdjustment = BigDecimal.ZERO;
+        p.signatureRequired = false;
+        p.chargeBuyer = false;
+        p.claimStatus = "NONE";
+        p.currency = "USD";
+        p.status = "LABELED";
+        p.voidStatus = "NONE";
+        p.voidAttempts = 0;
+        p.trackStatus = "PRE_TRANSIT";
+        p.signatureObtained = false;
+        p.deliveryPhoto = false;
+        p.staleAlerted = true;
+        p.destZip = d.receiverZip;
+        p.idempotencyKey = d.deliveryNo + "#" + tracking;
+        p.version = 0;
+        p.createdAt = s.ldt(now);
+        p.updatedAt = p.createdAt;
+        s.packages.insert(p);
+        lines.forEach((itemId, q) -> {
+            PackageItemRow pi = new PackageItemRow();
+            pi.id = s.ids.nextId();
+            pi.packageNo = p.packageNo;
+            pi.itemId = itemId;
+            pi.quantity = q;
+            s.packageItems.insert(pi);
+        });
+        return p;
+    }
+
+    private void afterCommitSubscribe(List<String[]> list) {
+        if (list.isEmpty()) {
+            return;
+        }
+        Runnable r = () -> list.forEach(x -> {
+            try {
+                channel.subscribeTracking(FulfillmentStore.PROVIDER, x[0], x[1]);
+            } catch (RuntimeException e) {
+                log.warn("subscribe tracking failed (poll will cover): carrier={} error={}", x[0], e.getClass().getSimpleName());
+            }
+        });
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    r.run();
+                }
+            });
+        } else {
+            r.run();
+        }
+    }
+
+    BatchShipResult importTracking(ImportTrackingCommand cmd) {
+        String csv = cmd.fileRef() == null ? "" : cmd.fileRef();
+        record Row(int no, String deliveryNo, String carrier, String tracking, long itemId, BigDecimal qty) {}
+        List<ShipRowError> errors = new ArrayList<>();
+        Map<String, List<Row>> groups = new LinkedHashMap<>();
+        String[] lines = csv.split("\\r?\\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.isEmpty() || (i == 0 && line.toLowerCase(Locale.ROOT).startsWith("deliveryno"))) {
+                continue;
+            }
+            String[] c = line.split(",", -1);
+            try {
+                Row r = new Row(i + 1, c[0].trim(), c[1].trim(), c[2].trim(), Long.parseLong(c[3].trim()), new BigDecimal(c[4].trim()));
+                groups.computeIfAbsent(r.deliveryNo() + "|" + r.carrier() + "|" + r.tracking(), k -> new ArrayList<>()).add(r);
+            } catch (RuntimeException e) {
+                errors.add(new ShipRowError(i + 1, c.length > 0 ? c[0].trim() : "", "FORMAT_INVALID"));
+            }
+        }
+        int ok = 0;
+        for (List<Row> g : groups.values()) {
+            Row first = g.getFirst();
+            try {
+                DeliveryOrderRow d = s.ownedDelivery(cmd.sellerId(), first.deliveryNo());
+                ship(new ShipCommand(
+                        cmd.sellerId(),
+                        d.deliveryNo,
+                        d.addressVersion,
+                        List.of(new ShipPackageInput(
+                                first.carrier(),
+                                null,
+                                null,
+                                first.tracking(),
+                                g.stream().map(r -> new PackageLine(r.itemId(), new Quantity(r.qty()))).toList())),
+                        null,
+                        cmd.operatorId()));
+                ok += g.size();
+            } catch (BizException e) {
+                String code = switch (e.code()) {
+                    case "FUL_TRACKING_NO_INVALID", "COMMON_INVALID_ARGUMENT" -> "FORMAT_INVALID";
+                    case "FUL_TRACKING_NO_REUSED" -> "TRACKING_REUSED";
+                    case "FUL_AFTERSALE_HOLD", "FUL_RISK_HOLD" -> "HOLD";
+                    case "FUL_ADDRESS_CHANGED" -> "ADDRESS_CHANGED";
+                    default -> "CLOSED";
+                };
+                g.forEach(r -> errors.add(new ShipRowError(r.no(), r.deliveryNo(), code)));
+            }
+        }
+        return new BatchShipResult(ok, errors.size(), errors);
+    }
+
+    void updateTrackingNo(UpdateTrackingCommand cmd) {
+        tx.executeWithoutResult(t -> {
+            PackageRow p = s.pkgForUpdate(cmd.packageNo());
+            if (p == null || p.sellerId != cmd.sellerId()) {
+                throw new BizException(FulfillmentError.FUL_PACKAGE_NOT_FOUND);
+            }
+            boolean within24h = p.outboundAt != null
+                    && FulfillmentStore.instant(p.outboundAt).plus(Duration.ofHours(24)).isAfter(s.now());
+            if (p.provider != null || p.pickedUpAt != null || p.trackingEditCount > 0 || !within24h) {
+                throw new BizException(FulfillmentError.FUL_TRACKING_UPDATE_DENIED);
+            }
+            String carrier = validateCarrier(cmd.carrierCode(), cmd.trackingNo(), p.carrierNameOther, p.trackingUrl);
+            String tracking = cmd.trackingNo().trim().toUpperCase(Locale.ROOT);
+            if (reused(carrier, tracking, p.packageNo)) {
+                throw new BizException(FulfillmentError.FUL_TRACKING_NO_REUSED);
+            }
+            s.packages.update(
+                    null,
+                    new UpdateWrapper<PackageRow>()
+                            .set("carrier_code", carrier)
+                            .set("tracking_no", tracking)
+                            .setSql("tracking_edit_count = tracking_edit_count + 1")
+                            .set("updated_at", s.nowLdt())
+                            .eq("package_no", p.packageNo));
+            log.info("seller tracking number changed: package={} operator={}", p.packageNo, cmd.operatorId());
+            if (!"OTHER".equals(carrier)) {
+                afterCommitSubscribe(List.<String[]>of(new String[] {carrier, tracking}));
+            }
+        });
+    }
+
+    /** PickupCheckJob：商家配送发货后无揽收的提醒与疑似虚假发货。 */
+    int checkPickup(int limit) {
+        Instant now = s.now();
+        int n = 0;
+        n += stage(now.minus(Duration.ofHours(72)), "NONE", "REMINDED", "REMIND", limit);
+        n += stage(now.minus(Duration.ofHours(120)), "REMINDED", "SUSPECTED_FAKE", "SUSPECTED_FAKE", limit);
+        return n;
+    }
+
+    private int stage(Instant shippedBefore, String from, String to, String stage, int limit) {
+        List<DeliveryOrderRow> due = s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
+                .eq("delivery_by", "SELLER")
+                .eq("pickup_check_status", from)
+                .isNull("first_pickup_at")
+                .in("status", List.of("SHIPPED", "PARTIALLY_SHIPPED"))
+                .isNotNull("shipped_at")
+                .lt("shipped_at", s.ldt(shippedBefore))
+                .last("LIMIT " + limit));
+        for (DeliveryOrderRow d : due) {
+            tx.executeWithoutResult(t -> {
+                int u = s.deliveries.update(
+                        null,
+                        new UpdateWrapper<DeliveryOrderRow>()
+                                .set("pickup_check_status", to)
+                                .set("updated_at", s.nowLdt())
+                                .eq("delivery_no", d.deliveryNo)
+                                .eq("pickup_check_status", from)
+                                .isNull("first_pickup_at"));
+                if (u == 1) {
+                    s.publish(new TrackingNotActivated(
+                            DomainEvent.newEventId(),
+                            d.deliveryNo,
+                            s.now(),
+                            d.orderNo,
+                            d.buyerId,
+                            d.sellerId,
+                            d.deliveryNo,
+                            stage,
+                            FulfillmentStore.instant(d.shippedAt)));
+                }
+            });
+        }
+        return due.size();
+    }
+}

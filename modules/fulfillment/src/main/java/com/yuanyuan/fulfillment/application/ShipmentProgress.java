@@ -1,0 +1,339 @@
+package com.yuanyuan.fulfillment.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.events.fulfillment.LineQuantity;
+import com.yuanyuan.events.fulfillment.OrderDelivered;
+import com.yuanyuan.events.fulfillment.OrderShipped;
+import com.yuanyuan.events.fulfillment.PackageLineBrief;
+import com.yuanyuan.events.fulfillment.PackageShipped;
+import com.yuanyuan.events.fulfillment.ReshipDeliveryShipped;
+import com.yuanyuan.events.fulfillment.ReturnToSenderReceived;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
+import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.OutboundResult;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ScanOutboundCommand;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
+import com.yuanyuan.fulfillment.infrastructure.FulfillmentOrderRow;
+import com.yuanyuan.fulfillment.infrastructure.PackageItemRow;
+import com.yuanyuan.fulfillment.infrastructure.PackageRow;
+import com.yuanyuan.inventory.api.StockApi;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 出库与子单进度（履约“扫码出库”“发货确认”）：
+ * <ul>
+ *   <li>扫码出库按 ship_trigger：SCAN / EITHER 扫码即发货；FIRST_PICKUP 扫码只记 scanned_at，以首条揽收轨迹为发货时点</li>
+ *   <li>发货（{@link #shipPackage}）：包裹 LABELED → OUTBOUND（条件更新）、发货单行累加已发数量、同步调库存 ship（幂等键用包裹号，同一行拆多包裹时逐包裹扣减，变更 #46）、
+ *       发 PackageShipped；发货单全部发出转 SHIPPED（补发单另发 ReshipDeliveryShipped）；之后重算子单</li>
+ *   <li>子单重算（{@link #recompute}）：NORMAL 发货单全部终结（SHIPPED / DELIVERED / INTERCEPTED / CANCELLED）且至少一张已发出 → OrderShipped(allShipped)；
+ *       已发出的全部签收 → OrderDelivered。fulfillment_order 的 shipped_event_at / delivered_event_at 条件更新保证各只发一次</li>
+ *   <li>扫到轨迹已“退回发件人”的包裹：视为仓库收到退回件，发 ReturnToSenderReceived（售后自动退款或重发）</li>
+ * </ul>
+ */
+@Component
+class ShipmentProgress {
+
+    private final FulfillmentStore s;
+    private final StockApi stock;
+
+    ShipmentProgress(FulfillmentStore s, StockApi stock) {
+        this.s = s;
+        this.stock = stock;
+    }
+
+    @Transactional
+    OutboundResult confirmOutbound(ScanOutboundCommand cmd) {
+        String tracking = cmd.trackingNo() == null ? "" : cmd.trackingNo().trim();
+        PackageRow p = s.packages.selectOne(new QueryWrapper<PackageRow>()
+                .eq("tracking_no", tracking)
+                .eq("direction", "OUTBOUND")
+                .eq("seller_id", cmd.sellerId())
+                .orderByDesc("id")
+                .last("LIMIT 1 FOR UPDATE"));
+        if (p == null) {
+            throw new BizException(FulfillmentError.FUL_TRACKING_NOT_FOUND);
+        }
+        DeliveryOrderRow d = s.delivery(p.bizNo);
+        if ("RETURN_TO_SENDER".equals(p.trackStatus)) {
+            returnedToWarehouse(p, d);
+            return result(p, s.delivery(p.bizNo));
+        }
+        if (!"LABELED".equals(p.status)) {
+            if ("VOIDED".equals(p.status)) {
+                throw new BizException(FulfillmentError.FUL_STATE_INVALID, "This label has been voided.");
+            }
+            return result(p, d);
+        }
+        if (d.aftersaleHold != null) {
+            throw new BizException(FulfillmentError.FUL_AFTERSALE_HOLD);
+        }
+        if (Boolean.TRUE.equals(d.riskHold)) {
+            throw new BizException(FulfillmentError.FUL_RISK_HOLD);
+        }
+        if ("FIRST_PICKUP".equals(s.setting(d.sellerId).shipTrigger)) {
+            s.packages.update(
+                    null,
+                    new UpdateWrapper<PackageRow>()
+                            .set("scanned_at", s.nowLdt())
+                            .set("updated_at", s.nowLdt())
+                            .eq("package_no", p.packageNo)
+                            .isNull("scanned_at"));
+            return result(p, d);
+        }
+        s.packages.update(
+                null,
+                new UpdateWrapper<PackageRow>().set("scanned_at", s.nowLdt()).eq("package_no", p.packageNo));
+        shipPackage(p.packageNo, s.now());
+        return result(s.pkg(p.packageNo), s.delivery(p.bizNo));
+    }
+
+    private OutboundResult result(PackageRow p, DeliveryOrderRow d) {
+        FulfillmentOrderRow fo = s.orders.selectOne(
+                new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", d.fulfillmentNo));
+        return new OutboundResult(
+                p.packageNo,
+                d.deliveryNo,
+                d.orderNo,
+                DeliveryStatus.valueOf(d.status),
+                fo != null && fo.shippedEventAt != null);
+    }
+
+    /** 包裹发出（扫码或首条揽收）；在调用方事务内。返回 false 表示已发出或不可发出。 */
+    boolean shipPackage(String packageNo, Instant at) {
+        PackageRow p = s.pkg(packageNo);
+        int n = s.packages.update(
+                null,
+                new UpdateWrapper<PackageRow>()
+                        .set("status", "OUTBOUND")
+                        .set("outbound_at", s.ldt(at))
+                        .set("updated_at", s.nowLdt())
+                        .setSql("version = version + 1")
+                        .eq("package_no", packageNo)
+                        .eq("status", "LABELED"));
+        if (n == 0) {
+            return false;
+        }
+        DeliveryOrderRow d = s.delivery(p.bizNo);
+        List<PackageItemRow> pis = s.packageItems(packageNo);
+        for (PackageItemRow pi : pis) {
+            s.deliveryItems.update(
+                    null,
+                    new UpdateWrapper<DeliveryItemRow>()
+                            .setSql("shipped_quantity = shipped_quantity + " + pi.quantity.toPlainString())
+                            .eq("delivery_no", d.deliveryNo)
+                            .eq("item_id", pi.itemId));
+        }
+        stock.ship(new StockApi.ShipCommand(
+                packageNo,
+                d.orderNo,
+                pis.stream()
+                        .map(pi -> new StockApi.ShipLine(pi.itemId, d.warehouseId, new Quantity(pi.quantity)))
+                        .toList()));
+        List<DeliveryItemRow> items = s.items(d.deliveryNo);
+        boolean all = items.stream().allMatch(i -> FulfillmentStore.remaining(i).signum() <= 0);
+        LocalDateTime atLdt = s.ldt(at);
+        s.deliveries.update(
+                null,
+                new UpdateWrapper<DeliveryOrderRow>()
+                        .set("status", all ? "SHIPPED" : "PARTIALLY_SHIPPED")
+                        .set(all, "shipped_at", atLdt)
+                        .set("updated_at", s.nowLdt())
+                        .setSql("version = version + 1")
+                        .eq("delivery_no", d.deliveryNo)
+                        .in("status", List.of("PENDING_LABEL", "PENDING_SELLER_SHIP", "LABELED", "PARTIALLY_SHIPPED")));
+        Map<Long, DeliveryItemRow> byId = items.stream().collect(Collectors.toMap(i -> i.itemId, Function.identity()));
+        FulfillmentOrderRow fo = s.orders.selectOne(
+                new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", d.fulfillmentNo));
+        s.publish(new PackageShipped(
+                DomainEvent.newEventId(),
+                packageNo,
+                s.now(),
+                d.orderNo,
+                d.parentOrderNo,
+                d.buyerId,
+                d.sellerId,
+                d.deliveryNo,
+                packageNo,
+                p.carrierCode,
+                p.serviceLevel,
+                p.trackingNo,
+                s.trackingUrl(p.carrierCode, p.trackingNo, p.trackingUrl),
+                p.estDeliveryFrom,
+                p.estDeliveryTo,
+                at,
+                pis.stream()
+                        .map(pi -> {
+                            DeliveryItemRow i = byId.get(pi.itemId);
+                            return new PackageLineBrief(
+                                    pi.itemId,
+                                    i == null ? 0 : i.offerId,
+                                    i == null ? 0 : i.productId,
+                                    i == null ? "" : i.title,
+                                    new Quantity(pi.quantity));
+                        })
+                        .toList()));
+        if (all && "RESHIP".equals(d.deliveryType)) {
+            s.publish(new ReshipDeliveryShipped(
+                    DomainEvent.newEventId(),
+                    d.sourceBizNo,
+                    s.now(),
+                    d.sourceBizNo,
+                    d.orderNo,
+                    d.buyerId,
+                    d.deliveryNo,
+                    s.packagesOf(d.deliveryNo).stream()
+                            .filter(x -> "OUTBOUND".equals(x.status) || packageNo.equals(x.packageNo))
+                            .map(x -> x.trackingNo)
+                            .filter(Objects::nonNull)
+                            .toList()));
+        }
+        if (fo != null) {
+            recompute(d.orderNo);
+        }
+        return true;
+    }
+
+    /** 重算子单：满足即发 OrderShipped(allShipped) / OrderDelivered，各只发一次。在调用方事务内。 */
+    void recompute(String orderNo) {
+        List<DeliveryOrderRow> normal = s.deliveriesOf(orderNo).stream()
+                .filter(d -> "NORMAL".equals(d.deliveryType))
+                .toList();
+        if (normal.isEmpty()) {
+            return;
+        }
+        FulfillmentOrderRow fo = s.orders.selectOne(
+                new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", normal.getFirst().fulfillmentNo));
+        if (fo == null) {
+            return;
+        }
+        boolean settled = normal.stream().allMatch(d -> FulfillmentStore.SETTLED.contains(d.status));
+        List<DeliveryOrderRow> shipped = normal.stream()
+                .filter(d -> d.shippedAt != null && ("SHIPPED".equals(d.status) || "DELIVERED".equals(d.status)))
+                .toList();
+        if (settled && !shipped.isEmpty()) {
+            Instant shippedAt = shipped.stream()
+                    .map(d -> FulfillmentStore.instant(d.shippedAt))
+                    .max(Comparator.naturalOrder())
+                    .orElse(s.now());
+            int n = s.orders.update(
+                    null,
+                    new UpdateWrapper<FulfillmentOrderRow>()
+                            .set("shipped_event_at", s.nowLdt())
+                            .set("updated_at", s.nowLdt())
+                            .eq("id", fo.id)
+                            .isNull("shipped_event_at"));
+            if (n == 1) {
+                s.publish(new OrderShipped(
+                        DomainEvent.newEventId(),
+                        orderNo,
+                        s.now(),
+                        orderNo,
+                        fo.parentOrderNo,
+                        fo.buyerId,
+                        fo.sellerId,
+                        normal.stream().map(d -> d.deliveryNo).toList(),
+                        shippedAt,
+                        true,
+                        fo.deliveryBy));
+            }
+            if (shipped.stream().allMatch(d -> "DELIVERED".equals(d.status))) {
+                Instant deliveredAt = shipped.stream()
+                        .map(d -> FulfillmentStore.instant(d.deliveredAt))
+                        .filter(Objects::nonNull)
+                        .max(Comparator.naturalOrder())
+                        .orElse(s.now());
+                int m = s.orders.update(
+                        null,
+                        new UpdateWrapper<FulfillmentOrderRow>()
+                                .set("delivered_event_at", s.nowLdt())
+                                .set("status", "FULFILLED")
+                                .set("fulfilled_at", s.nowLdt())
+                                .eq("id", fo.id)
+                                .isNotNull("shipped_event_at")
+                                .isNull("delivered_event_at"));
+                if (m == 1) {
+                    s.publish(new OrderDelivered(
+                            DomainEvent.newEventId(),
+                            orderNo,
+                            s.now(),
+                            orderNo,
+                            fo.parentOrderNo,
+                            fo.buyerId,
+                            fo.sellerId,
+                            deliveredAt));
+                }
+            }
+        } else if (settled && shipped.isEmpty()) {
+            // 全部拦截或取消：履约单终结（不发 OrderShipped）
+            s.orders.update(
+                    null,
+                    new UpdateWrapper<FulfillmentOrderRow>()
+                            .set("status", "FULFILLED")
+                            .set("fulfilled_at", s.nowLdt())
+                            .eq("id", fo.id)
+                            .ne("status", "FULFILLED"));
+        }
+    }
+
+    /** 包裹签收后：发货单下已发出的包裹全部签收且无未发数量 → DELIVERED。 */
+    void deliveryDeliveredCheck(String deliveryNo, Instant at) {
+        DeliveryOrderRow d = s.delivery(deliveryNo);
+        if (!"SHIPPED".equals(d.status)) {
+            return;
+        }
+        boolean all = s.packagesOf(deliveryNo).stream()
+                .filter(p -> "OUTBOUND".equals(p.status) || "RECOVERED".equals(p.status) || "LOST".equals(p.status))
+                .allMatch(p -> "DELIVERED".equals(p.trackStatus));
+        if (all) {
+            s.deliveries.update(
+                    null,
+                    new UpdateWrapper<DeliveryOrderRow>()
+                            .set("status", "DELIVERED")
+                            .set("delivered_at", s.ldt(at))
+                            .set("updated_at", s.nowLdt())
+                            .setSql("version = version + 1")
+                            .eq("delivery_no", deliveryNo)
+                            .eq("status", "SHIPPED"));
+            recompute(d.orderNo);
+        }
+    }
+
+    private void returnedToWarehouse(PackageRow p, DeliveryOrderRow d) {
+        int n = s.packages.update(
+                null,
+                new UpdateWrapper<PackageRow>()
+                        .set("risk_flag", "RTS_RECEIVED")
+                        .set("updated_at", s.nowLdt())
+                        .eq("package_no", p.packageNo)
+                        .and(w -> w.isNull("risk_flag").or().ne("risk_flag", "RTS_RECEIVED")));
+        if (n == 0) {
+            return;
+        }
+        s.publish(new ReturnToSenderReceived(
+                DomainEvent.newEventId(),
+                p.packageNo,
+                s.now(),
+                d.orderNo,
+                d.deliveryNo,
+                p.packageNo,
+                d.warehouseId,
+                s.packageItems(p.packageNo).stream()
+                        .map(pi -> new LineQuantity(pi.itemId, new Quantity(pi.quantity)))
+                        .toList(),
+                "OTHER"));
+    }
+}

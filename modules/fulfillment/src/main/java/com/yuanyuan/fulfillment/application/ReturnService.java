@@ -1,0 +1,264 @@
+package com.yuanyuan.fulfillment.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.ClaimCommand;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.CreateReturnLabelCommand;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLabelView;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLineDto;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.TrackReturnCommand;
+import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.domain.ParcelEstimator;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
+import com.yuanyuan.fulfillment.infrastructure.PackageItemRow;
+import com.yuanyuan.fulfillment.infrastructure.PackageRow;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 退货物流（履约“退货物流”）：
+ * <ul>
+ *   <li>预付退货面单：按 shipping_rule（direction = RETURN）选服务，EasyPost is_return = true（地址按原发货单传入，由渠道对调收发件人）；
+ *       包裹 direction = RETURN、biz_no = 售后单号、应到邮编 = 退货仓邮编；发 ShippingLabelCharged（aftersaleNo）；面单 30 天有效。幂等键 aftersaleNo#1</li>
+ *   <li>买家自寄：按运单号订阅轨迹（status = MANUAL）；运单号已被其他包裹使用时不抛错，记 claimed_tracking_no + TRACKING_REUSED，
+ *       原运单签收时以风控标记发出 ReturnShipmentSigned（售后转人工）</li>
+ *   <li>售后关闭：未扫描的退货面单作废申请退费；已扫描或无面单时忽略</li>
+ * </ul>
+ */
+@Component
+class ReturnService {
+
+    static final Duration LABEL_VALIDITY = Duration.ofDays(30);
+    static final Set<String> RETURN_LABEL_ACTIVE = Set.of("LABELED", "MANUAL", "OUTBOUND");
+
+    private final FulfillmentStore s;
+    private final LabelPurchaser purchaser;
+    private final LabelService labels;
+    private final VoidService voids;
+    private final ChannelLogisticsApi channel;
+    private final TransactionTemplate tx;
+
+    ReturnService(
+            FulfillmentStore s,
+            LabelPurchaser purchaser,
+            LabelService labels,
+            VoidService voids,
+            ChannelLogisticsApi channel,
+            TransactionTemplate tx) {
+        this.s = s;
+        this.purchaser = purchaser;
+        this.labels = labels;
+        this.voids = voids;
+        this.channel = channel;
+        this.tx = tx;
+    }
+
+    ReturnLabelView createReturnLabel(CreateReturnLabelCommand cmd) {
+        if (cmd == null || cmd.aftersaleNo() == null || cmd.lines() == null || cmd.lines().isEmpty()) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        String key = cmd.aftersaleNo() + "#1";
+        PackageRow existing = s.packages.selectOne(new QueryWrapper<PackageRow>().eq("idempotency_key", key));
+        if (existing != null) {
+            return view(existing);
+        }
+        List<DeliveryOrderRow> originals = s.deliveriesOf(cmd.orderNo()).stream()
+                .filter(d -> "NORMAL".equals(d.deliveryType))
+                .toList();
+        if (originals.isEmpty()) {
+            throw new BizException(FulfillmentError.FUL_DELIVERY_NOT_FOUND);
+        }
+        DeliveryOrderRow base = originals.getFirst();
+        Map<Long, DeliveryItemRow> items = new LinkedHashMap<>();
+        originals.forEach(d -> s.items(d.deliveryNo).forEach(i -> items.putIfAbsent(i.itemId, i)));
+        List<ParcelEstimator.Line> lines = new ArrayList<>();
+        BigDecimal value = BigDecimal.ZERO;
+        String hazmat = null;
+        for (ReturnLineDto l : cmd.lines()) {
+            DeliveryItemRow i = items.get(l.itemId());
+            if (i == null) {
+                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown item " + l.itemId());
+            }
+            lines.add(new ParcelEstimator.Line(i.itemId, l.quantity().value(), i.weightLb));
+            value = value.add(i.payAmount.multiply(l.quantity().value()).divide(i.quantity, 2, RoundingMode.HALF_UP));
+            hazmat = hazmat == null ? i.hazmatClass : hazmat;
+        }
+        FulfillmentStore.Receiver buyer = s.decrypt(base.receiverSnapshot);
+        ChannelLogisticsApi.PostalAddress warehouse = s.warehouseAddress(base.sellerId, cmd.returnWarehouseId());
+        LabelPurchaser.Outcome o = purchaser.buy(new LabelPurchaser.Request(
+                base.sellerId,
+                "RETURN",
+                cmd.aftersaleNo(),
+                key,
+                warehouse,
+                FulfillmentStore.channelAddress(buyer.address(), buyer.email(), null),
+                lines,
+                hazmat,
+                BigDecimal.ZERO,
+                null,
+                null,
+                null,
+                null,
+                false));
+        if (!o.ok()) {
+            throw new BizException(
+                    FulfillmentError.FUL_RETURN_LABEL_FAILED,
+                    FulfillmentError.FUL_RETURN_LABEL_FAILED.defaultMessage(),
+                    Map.of("reason", o.failure().name()));
+        }
+        PackageRow saved = tx.execute(t -> {
+            PackageRow again = s.packages.selectOne(new QueryWrapper<PackageRow>().eq("idempotency_key", key));
+            if (again != null) {
+                return again;
+            }
+            Instant now = s.now();
+            PackageRow p = new PackageRow();
+            p.id = s.ids.nextId();
+            p.packageNo = "PK" + p.id;
+            p.direction = "RETURN";
+            p.bizNo = cmd.aftersaleNo();
+            p.orderNo = cmd.orderNo();
+            p.seq = 1;
+            p.sellerId = base.sellerId;
+            p.warehouseId = cmd.returnWarehouseId();
+            labels.fill(p, o, now);
+            p.chargeBuyer = cmd.chargeBuyer();
+            p.insuredValue = null;
+            p.destZip = warehouse.zip();
+            p.idempotencyKey = key;
+            s.packages.insert(p);
+            for (ReturnLineDto l : cmd.lines()) {
+                PackageItemRow pi = new PackageItemRow();
+                pi.id = s.ids.nextId();
+                pi.packageNo = p.packageNo;
+                pi.itemId = l.itemId();
+                pi.quantity = l.quantity().value();
+                s.packageItems.insert(pi);
+            }
+            labels.charged(p, null, cmd.aftersaleNo());
+            return p;
+        });
+        return view(saved);
+    }
+
+    ReturnLabelView view(PackageRow p) {
+        return new ReturnLabelView(
+                p.packageNo,
+                p.carrierCode,
+                p.trackingNo,
+                p.labelUrl,
+                p.qrCodeUrl,
+                p.postageCost == null ? Money.zero() : Money.usd(p.postageCost),
+                p.labeledAt == null ? null : FulfillmentStore.instant(p.labeledAt).plus(LABEL_VALIDITY));
+    }
+
+    void trackReturn(TrackReturnCommand cmd) {
+        if (cmd == null || cmd.aftersaleNo() == null || cmd.trackingNo() == null || cmd.trackingNo().isBlank()) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        String carrier = cmd.carrierCode() == null ? null : cmd.carrierCode().trim().toUpperCase(Locale.ROOT);
+        String tracking = cmd.trackingNo().trim().toUpperCase(Locale.ROOT);
+        String key = cmd.aftersaleNo() + "#SELF";
+        if (s.packages.selectCount(new QueryWrapper<PackageRow>().eq("idempotency_key", key)) > 0) {
+            return;
+        }
+        // TrackReturnCommand 不带订单号：订单与卖家取自同一售后单的退货面单；没有面单时 order_no 记售后单号、卖家按一期自营（变更 #53）
+        PackageRow label = s.packages.selectOne(new QueryWrapper<PackageRow>()
+                .eq("biz_no", cmd.aftersaleNo())
+                .eq("direction", "RETURN")
+                .last("LIMIT 1"));
+        boolean reused = s.packages.selectCount(new QueryWrapper<PackageRow>()
+                        .eq("carrier_code", carrier)
+                        .eq("tracking_no", tracking))
+                > 0;
+        Instant now = s.now();
+        PackageRow p = new PackageRow();
+        p.id = s.ids.nextId();
+        p.packageNo = "PK" + p.id;
+        p.direction = "RETURN";
+        p.bizNo = cmd.aftersaleNo();
+        p.orderNo = label == null ? cmd.aftersaleNo() : label.orderNo;
+        p.seq = label == null ? 1 : label.seq + 1;
+        p.sellerId = label == null ? 1L : label.sellerId;
+        p.warehouseId = label == null ? 0L : label.warehouseId;
+        p.carrierCode = carrier;
+        p.trackingNo = reused ? null : tracking;
+        p.claimedTrackingNo = reused ? tracking : null;
+        p.riskFlag = reused ? "TRACKING_REUSED" : null;
+        p.costAdjustment = BigDecimal.ZERO;
+        p.signatureRequired = false;
+        p.chargeBuyer = false;
+        p.claimStatus = "NONE";
+        p.currency = "USD";
+        p.status = "MANUAL";
+        p.voidStatus = "NONE";
+        p.voidAttempts = 0;
+        p.trackStatus = "PRE_TRANSIT";
+        p.signatureObtained = false;
+        p.deliveryPhoto = false;
+        p.trackingEditCount = 0;
+        p.staleAlerted = false;
+        p.destZip = label == null ? null : label.destZip;
+        p.idempotencyKey = key;
+        p.version = 0;
+        p.createdAt = FulfillmentStore.ldt(now);
+        p.updatedAt = p.createdAt;
+        try {
+            tx.executeWithoutResult(t -> {
+                s.packages.insert(p);
+                if (label != null && "LABELED".equals(label.status)) {
+                    // 改为自寄：预付面单不再使用，作废退费
+                    voids.request(label);
+                }
+            });
+        } catch (DuplicateKeyException e) {
+            return;
+        }
+        if (!reused) {
+            channel.subscribeTracking(FulfillmentStore.PROVIDER, carrier, tracking);
+        }
+    }
+
+    void voidReturnLabel(String aftersaleNo) {
+        tx.executeWithoutResult(t -> {
+            for (PackageRow p : s.packages.selectList(new QueryWrapper<PackageRow>()
+                    .eq("biz_no", aftersaleNo)
+                    .eq("direction", "RETURN")
+                    .eq("status", "LABELED"))) {
+                if ("PRE_TRANSIT".equals(p.trackStatus) && p.pickedUpAt == null) {
+                    voids.request(p);
+                }
+            }
+        });
+    }
+
+    void recordClaim(ClaimCommand cmd) {
+        if (cmd == null || !Set.of("FILED", "PAID", "DENIED").contains(cmd.claimStatus())) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "claimStatus must be FILED, PAID or DENIED.");
+        }
+        PackageRow p = s.pkg(cmd.packageNo());
+        tx.executeWithoutResult(t -> s.packages.update(
+                null,
+                new UpdateWrapper<PackageRow>()
+                        .set("claim_status", cmd.claimStatus())
+                        .set("claim_amount", cmd.claimAmount() == null ? null : cmd.claimAmount().amount())
+                        .set("updated_at", s.nowLdt())
+                        .eq("package_no", p.packageNo)));
+    }
+}

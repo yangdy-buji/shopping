@@ -1,0 +1,386 @@
+package com.yuanyuan.fulfillment.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.crypto.SecretCipher;
+import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto;
+import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.domain.ParcelEstimator;
+import com.yuanyuan.fulfillment.domain.ShipRules;
+import com.yuanyuan.fulfillment.infrastructure.CarrierMapper;
+import com.yuanyuan.fulfillment.infrastructure.CarrierRow;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryItemMapper;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderMapper;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
+import com.yuanyuan.fulfillment.infrastructure.FulfillmentOrderMapper;
+import com.yuanyuan.fulfillment.infrastructure.FulfillmentSettingMapper;
+import com.yuanyuan.fulfillment.infrastructure.FulfillmentSettingRow;
+import com.yuanyuan.fulfillment.infrastructure.PackageItemMapper;
+import com.yuanyuan.fulfillment.infrastructure.PackageItemRow;
+import com.yuanyuan.fulfillment.infrastructure.PackageMapper;
+import com.yuanyuan.fulfillment.infrastructure.PackageRow;
+import com.yuanyuan.fulfillment.infrastructure.PackagingPresetMapper;
+import com.yuanyuan.fulfillment.infrastructure.PackagingPresetRow;
+import com.yuanyuan.fulfillment.infrastructure.ShipFromAddressMapper;
+import com.yuanyuan.fulfillment.infrastructure.ShipFromAddressRow;
+import com.yuanyuan.fulfillment.infrastructure.ShippingRuleMapper;
+import com.yuanyuan.fulfillment.infrastructure.ShippingRuleRow;
+import com.yuanyuan.inventory.api.WarehouseAdminApi;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 履约应用层共用：表访问、时间换算、收件人加解密、发货地址、设置与规则读取、事件发布。只在本模块内部使用。
+ */
+@Component
+class FulfillmentStore {
+
+    static final String PROVIDER = "easypost";
+    static final Set<String> UNSHIPPED = Set.of("PENDING_LABEL", "PENDING_SELLER_SHIP", "LABELED", "PARTIALLY_SHIPPED");
+    static final Set<String> SETTLED = Set.of("SHIPPED", "DELIVERED", "INTERCEPTED", "CANCELLED");
+    static final JsonMapper JSON = JsonMapper.builder().build();
+
+    final FulfillmentOrderMapper orders;
+    final DeliveryOrderMapper deliveries;
+    final DeliveryItemMapper deliveryItems;
+    final PackageMapper packages;
+    final PackageItemMapper packageItems;
+    final FulfillmentSettingMapper settings;
+    final ShippingRuleMapper rules;
+    final PackagingPresetMapper presets;
+    final CarrierMapper carriers;
+    final ShipFromAddressMapper shipFrom;
+    final WarehouseAdminApi warehouses;
+    final ApplicationEventPublisher publisher;
+    final IdGenerator ids;
+    final Clock clock;
+    final SysConfig config;
+    private final SecretCipher cipher;
+
+    FulfillmentStore(
+            FulfillmentOrderMapper orders,
+            DeliveryOrderMapper deliveries,
+            DeliveryItemMapper deliveryItems,
+            PackageMapper packages,
+            PackageItemMapper packageItems,
+            FulfillmentSettingMapper settings,
+            ShippingRuleMapper rules,
+            PackagingPresetMapper presets,
+            CarrierMapper carriers,
+            ShipFromAddressMapper shipFrom,
+            WarehouseAdminApi warehouses,
+            ApplicationEventPublisher publisher,
+            IdGenerator ids,
+            Clock clock,
+            SysConfig config,
+            @Lazy SecretCipher cipher) {
+        this.orders = orders;
+        this.deliveries = deliveries;
+        this.deliveryItems = deliveryItems;
+        this.packages = packages;
+        this.packageItems = packageItems;
+        this.settings = settings;
+        this.rules = rules;
+        this.presets = presets;
+        this.carriers = carriers;
+        this.shipFrom = shipFrom;
+        this.warehouses = warehouses;
+        this.publisher = publisher;
+        this.ids = ids;
+        this.clock = clock;
+        this.config = config;
+        this.cipher = cipher;
+    }
+
+    // ---------------- 时间 ----------------
+
+    Instant now() {
+        return clock.instant();
+    }
+
+    LocalDateTime nowLdt() {
+        return ldt(clock.instant());
+    }
+
+    static LocalDateTime ldt(Instant i) {
+        return i == null ? null : LocalDateTime.ofInstant(i, ZoneOffset.UTC);
+    }
+
+    static Instant instant(LocalDateTime t) {
+        return t == null ? null : t.toInstant(ZoneOffset.UTC);
+    }
+
+    LocalDate today() {
+        return LocalDate.ofInstant(clock.instant(), com.yuanyuan.fulfillment.domain.DelayPolicy.BUSINESS_ZONE);
+    }
+
+    String no(String prefix) {
+        return prefix + ids.nextId();
+    }
+
+    void publish(DomainEvent e) {
+        publisher.publishEvent(e);
+    }
+
+    // ---------------- 读取 ----------------
+
+    DeliveryOrderRow delivery(String deliveryNo) {
+        DeliveryOrderRow d = deliveries.selectOne(new QueryWrapper<DeliveryOrderRow>().eq("delivery_no", deliveryNo));
+        if (d == null) {
+            throw new BizException(FulfillmentError.FUL_DELIVERY_NOT_FOUND);
+        }
+        return d;
+    }
+
+    DeliveryOrderRow deliveryForUpdate(String deliveryNo) {
+        DeliveryOrderRow d = deliveries.selectOne(
+                new QueryWrapper<DeliveryOrderRow>().eq("delivery_no", deliveryNo).last("FOR UPDATE"));
+        if (d == null) {
+            throw new BizException(FulfillmentError.FUL_DELIVERY_NOT_FOUND);
+        }
+        return d;
+    }
+
+    DeliveryOrderRow ownedDelivery(long sellerId, String deliveryNo) {
+        DeliveryOrderRow d = delivery(deliveryNo);
+        if (d.sellerId != sellerId) {
+            throw new BizException(FulfillmentError.FUL_DELIVERY_NOT_FOUND);
+        }
+        return d;
+    }
+
+    List<DeliveryOrderRow> deliveriesOf(String orderNo) {
+        return deliveries.selectList(
+                new QueryWrapper<DeliveryOrderRow>().eq("order_no", orderNo).orderByAsc("id"));
+    }
+
+    List<DeliveryItemRow> items(String deliveryNo) {
+        return deliveryItems.selectList(
+                new QueryWrapper<DeliveryItemRow>().eq("delivery_no", deliveryNo).orderByAsc("item_id"));
+    }
+
+    List<PackageRow> packagesOf(String bizNo) {
+        return packages.selectList(new QueryWrapper<PackageRow>().eq("biz_no", bizNo).orderByAsc("seq"));
+    }
+
+    PackageRow pkg(String packageNo) {
+        PackageRow p = packages.selectOne(new QueryWrapper<PackageRow>().eq("package_no", packageNo));
+        if (p == null) {
+            throw new BizException(FulfillmentError.FUL_PACKAGE_NOT_FOUND);
+        }
+        return p;
+    }
+
+    PackageRow pkgForUpdate(String packageNo) {
+        return packages.selectOne(new QueryWrapper<PackageRow>().eq("package_no", packageNo).last("FOR UPDATE"));
+    }
+
+    List<PackageItemRow> packageItems(String packageNo) {
+        return packageItems.selectList(
+                new QueryWrapper<PackageItemRow>().eq("package_no", packageNo).orderByAsc("item_id"));
+    }
+
+    Map<String, List<PackageItemRow>> packageItems(Collection<String> packageNos) {
+        Map<String, List<PackageItemRow>> out = new LinkedHashMap<>();
+        if (packageNos.isEmpty()) {
+            return out;
+        }
+        for (PackageItemRow r : packageItems.selectList(
+                new QueryWrapper<PackageItemRow>().in("package_no", packageNos).orderByAsc("item_id"))) {
+            out.computeIfAbsent(r.packageNo, k -> new ArrayList<>()).add(r);
+        }
+        return out;
+    }
+
+    int nextPackageSeq(String bizNo) {
+        return packagesOf(bizNo).stream().mapToInt(p -> p.seq).max().orElse(0) + 1;
+    }
+
+    FulfillmentSettingRow setting(long sellerId) {
+        FulfillmentSettingRow s = settings.selectById(sellerId);
+        if (s == null) {
+            s = new FulfillmentSettingRow();
+            s.sellerId = sellerId;
+            s.autoLabelEnabled = true;
+            s.coolingMinutes = 30;
+            s.labelMode = "PER_ORDER";
+            s.shipTrigger = "SCAN";
+            s.showTrackingBeforePickup = true;
+            s.ruleVersion = 0;
+            s.version = 0;
+        }
+        return s;
+    }
+
+    List<ShipRules.Rule> rules(long sellerId) {
+        List<ShipRules.Rule> out = new ArrayList<>();
+        for (ShippingRuleRow r : rules.selectList(new QueryWrapper<ShippingRuleRow>()
+                .eq("seller_id", sellerId)
+                .orderByAsc("priority")
+                .orderByAsc("id"))) {
+            out.add(new ShipRules.Rule(
+                    r.priority,
+                    r.direction,
+                    r.weightMinOz,
+                    r.weightMaxOz,
+                    strings(r.addressTypes),
+                    strings(r.hazmatClasses),
+                    r.maxLengthIn,
+                    r.maxGirthIn,
+                    strings(r.candidateServices),
+                    r.strategy,
+                    r.maxTransitDays,
+                    Boolean.TRUE.equals(r.enabled)));
+        }
+        return out;
+    }
+
+    List<ParcelEstimator.Preset> presets(long sellerId) {
+        return presets.selectList(new QueryWrapper<PackagingPresetRow>().eq("seller_id", sellerId)).stream()
+                .map(p -> new ParcelEstimator.Preset(
+                        p.code,
+                        p.lengthIn,
+                        p.widthIn,
+                        p.heightIn,
+                        p.tareWeightOz,
+                        p.maxWeightOz,
+                        Boolean.TRUE.equals(p.enabled)))
+                .toList();
+    }
+
+    CarrierRow carrier(String code) {
+        return code == null ? null : carriers.selectById(code);
+    }
+
+    String trackingUrl(String carrierCode, String trackingNo, String explicitUrl) {
+        if (explicitUrl != null && !explicitUrl.isBlank()) {
+            return explicitUrl;
+        }
+        CarrierRow c = carrier(carrierCode);
+        return c == null || c.trackingUrlTemplate == null || trackingNo == null
+                ? null
+                : c.trackingUrlTemplate.replace("{trackingNo}", trackingNo);
+    }
+
+    static List<String> strings(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        return JSON.readValue(json, new TypeReference<List<String>>() {});
+    }
+
+    static String json(Object o) {
+        return o == null ? null : JSON.writeValueAsString(o);
+    }
+
+    // ---------------- 地址 ----------------
+
+    /** 收件人（含明文个人信息，只在内存中使用）。 */
+    record Receiver(PostalAddressDto address, String email) {}
+
+    byte[] encrypt(PostalAddressDto a, String email) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("name", a.name());
+        m.put("company", a.company());
+        m.put("street1", a.street1());
+        m.put("street2", a.street2());
+        m.put("city", a.city());
+        m.put("state", a.state());
+        m.put("zip", a.zip());
+        m.put("country", a.country());
+        m.put("phone", a.phone());
+        m.put("email", email);
+        return cipher.encrypt(JSON.writeValueAsString(m).getBytes(StandardCharsets.UTF_8));
+    }
+
+    Receiver decrypt(byte[] snapshot) {
+        Map<String, String> m = JSON.readValue(
+                new String(cipher.decrypt(snapshot), StandardCharsets.UTF_8), new TypeReference<Map<String, String>>() {});
+        return new Receiver(
+                new PostalAddressDto(
+                        m.get("name"),
+                        m.get("company"),
+                        m.get("street1"),
+                        m.get("street2"),
+                        m.get("city"),
+                        m.get("state"),
+                        m.get("zip"),
+                        m.get("country"),
+                        m.get("phone")),
+                m.get("email"));
+    }
+
+    static ChannelLogisticsApi.PostalAddress channelAddress(PostalAddressDto a, String email, Boolean residential) {
+        return new ChannelLogisticsApi.PostalAddress(
+                a.name(),
+                a.company(),
+                a.street1(),
+                a.street2(),
+                a.city(),
+                a.state(),
+                a.zip(),
+                a.country() == null ? "US" : a.country(),
+                a.phone(),
+                email,
+                residential);
+    }
+
+    /** 发货（或退货收件）地址：ship_from_address 优先，未登记时用库存仓库地址。 */
+    ChannelLogisticsApi.PostalAddress warehouseAddress(long sellerId, long warehouseId) {
+        ShipFromAddressRow s =
+                shipFrom.selectOne(new QueryWrapper<ShipFromAddressRow>().eq("warehouse_id", warehouseId));
+        if (s != null) {
+            return new ChannelLogisticsApi.PostalAddress(
+                    s.name, s.company, s.street1, s.street2, s.city, s.state, s.zip, "US", s.phone, null, false);
+        }
+        for (WarehouseAdminApi.WarehouseView w : warehouses.listWarehouses(sellerId)) {
+            if (w.id() == warehouseId && w.address() != null) {
+                WarehouseAdminApi.AddressDto a = w.address();
+                return new ChannelLogisticsApi.PostalAddress(
+                        "Shipping Dept",
+                        w.name(),
+                        a.line1(),
+                        a.line2(),
+                        a.city(),
+                        a.state(),
+                        a.postalCode(),
+                        a.country() == null ? "US" : a.country(),
+                        null,
+                        null,
+                        false);
+            }
+        }
+        throw new BizException(FulfillmentError.FUL_STATE_INVALID, "No ship-from address for warehouse " + warehouseId);
+    }
+
+    long shipFromId(long warehouseId) {
+        ShipFromAddressRow s =
+                shipFrom.selectOne(new QueryWrapper<ShipFromAddressRow>().eq("warehouse_id", warehouseId));
+        return s == null ? 0L : s.id;
+    }
+
+    static BigDecimal remaining(DeliveryItemRow i) {
+        return i.quantity.subtract(i.shippedQuantity).subtract(i.interceptedQuantity);
+    }
+}
