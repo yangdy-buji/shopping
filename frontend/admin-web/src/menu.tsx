@@ -60,6 +60,7 @@ export const MENU: MenuNode[] = [
     icon: <ShoppingCartOutlined />,
     children: [
       { key: "orders", label: "订单查询", path: "/orders", permission: "trade:order:read" },
+      { key: "shipping-center", label: "发货中心", path: "/fulfillment/shipping", permission: "fulfillment:ship" },
       { key: "freight-templates", label: "运费模板", path: "/fulfillment/freight-templates", permission: "fulfillment:setting" },
     ],
   },

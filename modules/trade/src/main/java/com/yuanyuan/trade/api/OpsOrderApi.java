@@ -71,6 +71,14 @@ public interface OpsOrderApi {
         throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
     }
 
+    /**
+     * 客服代改地址试算（切片 4 追加，变更 iteration-3 #109）：规则与买家 previewAddressChange 相同，地址由运营录入（经履约地址校验补全分类）。
+     */
+    default BuyerOrderApi.AddressChangePreview previewAddressChangeByOps(
+            String parentOrderNo, ReceiverSnapshot receiver) {
+        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
+    }
+
     /** @param receiver 新收件信息（含明文个人信息，toString 已掩码） */
     record ChangeAddressByOpsCommand(
             String requestId,

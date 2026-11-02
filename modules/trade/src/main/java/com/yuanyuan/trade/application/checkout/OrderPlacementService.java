@@ -381,6 +381,16 @@ public class OrderPlacementService {
             if (est != null) {
                 o.promisedDeliveryFrom = est.earliest();
                 o.promisedDeliveryTo = est.latest();
+                if (est.shipBy() != null) {
+                    // 承诺发货日的业务日末（America/Los_Angeles）；FulfillCommand.promisedShipBy 与 FTC 迟发判定用
+                    o.promisedShipBy = LocalDateTime.ofInstant(
+                            est.shipBy()
+                                    .plusDays(1)
+                                    .atStartOfDay(java.time.ZoneId.of("America/Los_Angeles"))
+                                    .toInstant()
+                                    .minusMillis(1),
+                            ZoneOffset.UTC);
+                }
             }
             Map<String, String> groupAttrs = s.input().groupAttrs().get(g.groupKey());
             o.extAttrs = groupAttrs == null || groupAttrs.isEmpty() ? null : TradeJson.write(groupAttrs);
@@ -447,7 +457,9 @@ public class OrderPlacementService {
                                         null,
                                         null,
                                         false,
-                                        0)
+                                        0,
+                                        null,
+                                        null)
                                 : new OrderSnapshots.OfferSnapshot(
                                         os.offerId(),
                                         os.sellerSku(),
@@ -466,7 +478,9 @@ public class OrderPlacementService {
                                                 ? null
                                                 : os.returnPolicy().policyVersion(),
                                         os.giftOnly(),
-                                        os.offerVersion()));
+                                        os.offerVersion(),
+                                        os.weightLb(),
+                                        hazmatClass(os)));
                 it.afterSalePolicy = TradeJson.write(
                         os == null || os.returnPolicy() == null
                                 ? new OrderSnapshots.AfterSalePolicy(0, false, false, null)
@@ -569,5 +583,18 @@ public class OrderPlacementService {
             products.batchGetCards(productIds).forEach(c -> out.put(c.productId(), c.brandName()));
         }
         return out;
+    }
+
+    /** 危险品等级：配送限制优先，其次合规信息（履约按它过滤承运服务）。 */
+    static String hazmatClass(OfferSnapshotView os) {
+        if (os.shipRestriction() != null && os.shipRestriction().hazmatClass() != null) {
+            return os.shipRestriction().hazmatClass();
+        }
+        if (os.compliance() != null
+                && os.compliance().hazmat() != null
+                && os.compliance().hazmat().hazmat()) {
+            return os.compliance().hazmat().hazmatClass();
+        }
+        return null;
     }
 }

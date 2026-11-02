@@ -355,6 +355,95 @@ describe("Orders", () => {
     expect(await screen.findByText("Order not found.")).toBeTruthy();
   });
 
+  const paid = () =>
+    orderDetail({
+      status: "WAIT_SHIP",
+      statusText: "Ordered",
+      actions: [
+        { code: "CANCEL_AFTER_PAY", enabled: true },
+        { code: "MODIFY_ADDRESS", enabled: true },
+      ],
+    });
+  const addresses = {
+    path: "/api/buyer/v1/addresses",
+    body: [
+      { id: "11", address: { receiverName: "Ann Buyer", line1: "9 Elm St", city: "Portland", region: "OR", postalCode: "97201" } },
+      { id: "12", address: { receiverName: "Ann Buyer", line1: "1 PO Box", city: "Austin", region: "TX", postalCode: "73301" } },
+    ],
+  };
+
+  it("付款后取消：发起取消请求并提示退款", async () => {
+    serve({ path: "/api/buyer/v1/orders/S1", body: paid() }, { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", status: 204 });
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
+    expect(await screen.findByText(/received your cancellation request/)).toBeTruthy();
+  });
+
+  it("改地址：选择已保存地址 → 试算显示退款与预计送达 → 确认后刷新并提示", async () => {
+    serve(
+      { path: "/api/buyer/v1/orders/S1", body: paid() },
+      addresses,
+      {
+        path: "/api/buyer/v1/orders/parents/P1/address-change/preview?addressId=11",
+        body: { modifiable: true, diffs: [], refundAmount: { amount: "9.78", currency: "USD" }, newLatestDelivery: "2026-12-09", addressVersion: 1, remainingChanges: 2 },
+      },
+      {
+        path: "/api/buyer/v1/orders/parents/P1/address-change/preview?addressId=12",
+        body: { modifiable: false, reasonCode: "UNDELIVERABLE", diffs: [], addressVersion: 1, remainingChanges: 2 },
+      },
+      { method: "POST", path: "/api/buyer/v1/orders/parents/P1/address-change", body: { changeNo: "AC1", addressVersion: 2, refundAmount: { amount: "9.78", currency: "USD" }, refundNo: "RF1" } },
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change address" }));
+    fireEvent.click(await screen.findByLabelText(/1 PO Box/));
+    expect(await screen.findByText("We can't ship this order to that address.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Use this address" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(/9 Elm St/));
+    expect(await screen.findByTestId("address-preview")).toBeTruthy();
+    expect(screen.getByText("Arrives by 2026-12-09")).toBeTruthy();
+    expect(screen.getByText("You can change the address 2 times for this order.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use this address" }));
+    expect(await screen.findByText(/refunding \$9.78/)).toBeTruthy();
+    const post = calls.find((c) => c.method === "POST" && c.path.endsWith("/address-change"));
+    expect(post?.body).toEqual({ addressId: "11", expectedVersion: 1 });
+  });
+
+  it("改地址失败显示原因；可取消面板；没有地址时引导新增", async () => {
+    serve(
+      { path: "/api/buyer/v1/orders/S1", body: paid() },
+      addresses,
+      {
+        path: "/api/buyer/v1/orders/parents/P1/address-change/preview?addressId=11",
+        body: { modifiable: true, diffs: [], refundAmount: { amount: "0.00", currency: "USD" }, addressVersion: 1, remainingChanges: 1 },
+      },
+      { method: "POST", path: "/api/buyer/v1/orders/parents/P1/address-change", status: 409, body: { code: "TRADE_ADDRESS_VERSION_CONFLICT", message: "The shipping address has changed. Please refresh." } },
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change address" }));
+    fireEvent.click(await screen.findByLabelText(/9 Elm St/));
+    expect(await screen.findByText("Your order total won't change.")).toBeTruthy();
+    expect(screen.getByText("You can change the address 1 time for this order.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use this address" }));
+    expect(await screen.findByText("The shipping address has changed. Please refresh.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep current address" }));
+    expect(screen.queryByRole("region", { name: "Change shipping address" })).toBeNull();
+    cleanup();
+    serve({ path: "/api/buyer/v1/orders/S1", body: paid() }, { path: "/api/buyer/v1/addresses", body: [] });
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change address" }));
+    expect(await screen.findByText(/no saved addresses/)).toBeTruthy();
+  });
+
+  it("改地址不可用时显示原因", async () => {
+    serve({
+      path: "/api/buyer/v1/orders/S1",
+      body: orderDetail({ status: "WAIT_SHIP", actions: [{ code: "MODIFY_ADDRESS", enabled: false, reason: "The shipping address can only be changed twice per order." }] }),
+    });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByText("The shipping address can only be changed twice per order.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change address" })).toBeNull();
+  });
+
   it("重新支付：成功后进入结果页；已支付直接跳结果页", async () => {
     serve(
       { path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", payAmount: { amount: "12.00", currency: "USD" }, orders: [] } },

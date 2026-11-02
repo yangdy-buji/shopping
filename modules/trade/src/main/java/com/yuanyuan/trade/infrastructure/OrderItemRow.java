@@ -29,6 +29,7 @@ public class OrderItemRow {
     public String productSnapshot;
     public String offerSnapshot;
     public String taxCode;
+    public LocalDateTime signedAt;
     public BigDecimal unitPrice;
     public BigDecimal regularPrice;
     public String priceSource;

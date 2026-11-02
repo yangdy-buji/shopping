@@ -31,6 +31,13 @@
 - `application.LedgerService`：订阅 PayFlowRecorded / OrderPaid 写 ledger_journal（uk_source_event 幂等）与 ledger_posting；实现 LedgerQueryApi（业务日按 America/Los_Angeles）
 - 凭证口径：收款 PAY / 父单号，OrderPaid PAY / 子单号，退款 REFUND / 退款单号；赔付券不冲减合同负债（变更 #69）
 
+## 实现（迭代 3 切片 4，变更 iteration-3 #102、#110、#111）
+- `domain.PostingRules` 追加：`forRecognition`（借 DEFERRED_REVENUE 贷 SELF_REVENUE，0 不出凭证）、`breakdown` / `forAftersaleRefunded`（R = 拆分 − 税 − 赠品扣减 − 上架费；借收入或合同负债与应交税，贷 REFUND_SUSPENSE 与 SELF_LOGISTICS_COST）、`forAdjustmentRefunded`（改地址差额）、`forShippingLabel`、`forCompensation`、`deferredOf`
+- `application.RevenueLedgerListener`：OrderShipped / OrderDelivered（首个事件到达时按 sys_config settlement.revenue-recognition-point 锁定确认时点，满足即转收入）、AftersaleRefunded / OrderAdjustmentRefunded（按台账判定冲收入或合同负债，超额 SETTLE_REFUND_EXCEEDS_BOOKED）、ShippingLabelCharged、CompensationPaid；付款凭证未到 SETTLE_EVENT_OUT_OF_ORDER 重试
+- 台账表 ledger_revenue_recognition（V202612084002，回填迭代 2 子单），`LedgerService.revenueRecognition` 读它
+- 凭证 bizType：PAY / REVENUE / REFUND / ADJUSTMENT（bizNo = 子单号）、LOGISTICS（包裹号）、COMPENSATION（赔付单号）；自营 COGS 不记
+- 测试：`domain/RevenuePostingRulesTest`（资金页 §5.5 示例的自营口径黄金用例）、app `TradeFlowIntegrationTest` Order 20–22（转收入、退款、改地址差额借贷平衡）
+
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、payment。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 

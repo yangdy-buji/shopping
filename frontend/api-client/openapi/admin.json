@@ -598,6 +598,175 @@
         }
       }
     },
+    "/api/admin/v1/fulfillment/settings": {
+      "get": {
+        "tags": [
+          "admin-shipping-setting"
+        ],
+        "summary": "发货设置",
+        "operationId": "setting",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipSetting"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-shipping-setting"
+        ],
+        "summary": "保存发货设置（version 乐观锁）",
+        "operationId": "saveSetting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipSetting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/settings/rules": {
+      "get": {
+        "tags": [
+          "admin-shipping-setting"
+        ],
+        "summary": "发货规则（出库与退货方向）",
+        "operationId": "rules",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipRules"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-shipping-setting"
+        ],
+        "summary": "保存发货规则（整组替换；version 不一致 FUL_SETTING_CONFLICT）",
+        "operationId": "saveRules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/settings/packaging-presets": {
+      "get": {
+        "tags": [
+          "admin-shipping-setting"
+        ],
+        "summary": "常用箱规",
+        "operationId": "presets",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShipPreset"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-shipping-setting"
+        ],
+        "summary": "保存箱规（整组替换）",
+        "operationId": "savePresets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ShipPreset"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/packages/{packageNo}/tracking": {
+      "put": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "商家配送：修改运单号（揽收前、发货后 24 小时内限一次）",
+        "operationId": "updateTracking",
+        "parameters": [
+          {
+            "name": "packageNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipTrackingUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/admin/v1/fulfillment/freight-templates/{templateId}": {
       "put": {
         "tags": [
@@ -2477,6 +2646,232 @@
         }
       }
     },
+    "/api/admin/v1/orders/{orderNo}/postpone-completion": {
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "延后自动完成（1–30 天，物流异常时使用）",
+        "operationId": "postponeCompletion",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostponeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/{orderNo}/force-close": {
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "强制关单（仅待支付，先 tryClose；原因必填，写审计）",
+        "operationId": "forceClose",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/{orderNo}/complete": {
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "代为完成（已发货且无暂停原因；complete_type = OPS）",
+        "operationId": "completeByOps",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/{orderNo}/cancel": {
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "客服代取消（已付款未出库，同买家申请取消；交给售后拦截后退款）",
+        "operationId": "cancelByOps",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/parents/{parentOrderNo}/address-change": {
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "代改地址（规则同买家自助；原因必填，写审计；差额自动退款，结果异步；Idempotency-Key 幂等）",
+        "operationId": "changeAddress",
+        "parameters": [
+          {
+            "name": "parentOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressChangeResultJson"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/parents/{parentOrderNo}/address-change/preview": {
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "代改地址试算（父单维度：是否可改、按子单费用差额、应退差额、新的预计送达与当前地址版本）",
+        "operationId": "previewAddressChange",
+        "parameters": [
+          {
+            "name": "parentOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressChangePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressChangePreviewJson"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/offers": {
       "get": {
         "tags": [
@@ -3146,6 +3541,229 @@
         }
       }
     },
+    "/api/admin/v1/fulfillment/tracking-imports": {
+      "post": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "商家配送：CSV 批量导入运单号（列 deliveryNo,carrierCode,trackingNo,itemId,quantity；逐行返回错误）",
+        "operationId": "importTracking",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipImportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/packages/{packageNo}/void": {
+      "post": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "作废面单（出库前、未挂交接批次；发货单回到打单队列）",
+        "operationId": "voidLabel",
+        "parameters": [
+          {
+            "name": "packageNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/outbound/scan": {
+      "post": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "扫码出库（运单号；重复扫描返回同一结果）",
+        "operationId": "scan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipScanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipScanResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/labels/merge": {
+      "post": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "合并打印面单与拣货单（返回下载地址，24 小时有效；重打同样走这里）",
+        "operationId": "merge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipMergeResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/labels/batch": {
+      "post": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "批量打单（逐单返回结果；失败的留在打单异常队列并显示原因）",
+        "operationId": "batchLabels",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipBatchLabelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShipLabelOutcome"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/handovers": {
+      "get": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "交接单列表",
+        "operationId": "handovers",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShipHandover"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "生成当日交接单（同一仓、承运商、业务日幂等，新出库的包裹并入同一批次）",
+        "operationId": "createHandover",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipHandoverRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipHandover"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/fulfillment/freight-templates": {
       "get": {
         "tags": [
@@ -3209,6 +3827,105 @@
         "parameters": [
           {
             "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/deliveries/{deliveryNo}/ship": {
+      "post": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "商家配送：录入运单号发货（可拆多包裹按行分配；地址版本已变返回 FUL_ADDRESS_CHANGED）",
+        "operationId": "shipBySeller",
+        "parameters": [
+          {
+            "name": "deliveryNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipManualRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipManualResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/deliveries/{deliveryNo}/ship-by": {
+      "post": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "登记新的预计发货日（FTC 延迟通知使用；为空表示无法给出日期）",
+        "operationId": "registerShipBy",
+        "parameters": [
+          {
+            "name": "deliveryNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipByRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/deliveries/{deliveryNo}/risk-release": {
+      "post": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "改地址风控复核通过，解除暂停",
+        "operationId": "releaseRisk",
+        "parameters": [
+          {
+            "name": "deliveryNo",
             "in": "path",
             "required": true,
             "schema": {
@@ -4356,12 +5073,43 @@
         }
       }
     },
+    "/api/admin/v1/settlement/ledger/revenue-recognition": {
+      "get": {
+        "tags": [
+          "admin-settlement-ledger"
+        ],
+        "summary": "子单收入确认核对（合同负债入账、已转收入、确认前后退款冲减、确认时点）；无凭证 404 SETTLE_JOURNAL_NOT_FOUND",
+        "operationId": "revenueRecognition",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueRecognitionJson"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/settlement/ledger/journals": {
       "get": {
         "tags": [
           "admin-settlement-ledger"
         ],
-        "summary": "按业务单号查凭证与分录（bizNo：子单号、父单号或退款单号；bizType 可选：PAY / REFUND / FEE）",
+        "summary": "按业务单号查凭证与分录（bizNo：子单号、父单号、退款单号、包裹号或赔付单号；bizType 可选：PAY / REVENUE / REFUND / ADJUSTMENT / FEE / LOGISTICS / COMPENSATION）",
         "operationId": "journals",
         "parameters": [
           {
@@ -5578,6 +6326,206 @@
         }
       }
     },
+    "/api/admin/v1/fulfillment/orders/{orderNo}/packages": {
+      "get": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "子单的包裹（作废、重打用）",
+        "operationId": "packages",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShipPackageRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/orders/{orderNo}/delay-notices": {
+      "get": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "FTC 延迟通知记录与买家回复（订单详情）",
+        "operationId": "delayNotices",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShipDelayNotice"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/label-batches/{batchNo}": {
+      "get": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "下载合并面单 PDF",
+        "operationId": "labelBatch",
+        "parameters": [
+          {
+            "name": "batchNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/deliveries": {
+      "get": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / RESHIP / ALL）",
+        "operationId": "deliveries",
+        "parameters": [
+          {
+            "name": "tab",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "PENDING_LABEL"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "carrierCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipDeliveryPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/fulfillment/carriers": {
+      "get": {
+        "tags": [
+          "admin-shipping"
+        ],
+        "summary": "发货弹窗的承运商字典",
+        "operationId": "carriers",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShipCarrier"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/cms/home/preview": {
       "get": {
         "tags": [
@@ -6560,6 +7508,144 @@
         },
         "required": [
           "ruleCode"
+        ]
+      },
+      "ShipSetting": {
+        "type": "object",
+        "properties": {
+          "autoLabelEnabled": {
+            "type": "boolean"
+          },
+          "coolingMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "labelMode": {
+            "type": "string"
+          },
+          "shipTrigger": {
+            "type": "string"
+          },
+          "showTrackingBeforePickup": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ShipRuleItem": {
+        "type": "object",
+        "properties": {
+          "direction": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "weightMinOz": {
+            "type": "string"
+          },
+          "weightMaxOz": {
+            "type": "string"
+          },
+          "candidateServices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "strategy": {
+            "type": "string"
+          },
+          "maxTransitDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "addressTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hazmatClasses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxLengthIn": {
+            "type": "string"
+          },
+          "maxGirthIn": {
+            "type": "string"
+          }
+        }
+      },
+      "ShipRules": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipRuleItem"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ShipPreset": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "lengthIn": {
+            "type": "string"
+          },
+          "widthIn": {
+            "type": "string"
+          },
+          "heightIn": {
+            "type": "string"
+          },
+          "tareWeightOz": {
+            "type": "string"
+          },
+          "maxWeightOz": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ShipTrackingUpdate": {
+        "type": "object",
+        "properties": {
+          "carrierCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "trackingNo": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "carrierCode",
+          "trackingNo"
         ]
       },
       "FreightMoney": {
@@ -7677,6 +8763,152 @@
           }
         }
       },
+      "PostponeRequest": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "ReasonRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "AddressChangeRequest": {
+        "type": "object",
+        "properties": {
+          "receiver": {
+            "$ref": "#/components/schemas/ReceiverRequest"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "ReceiverRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "zip": {
+            "type": "string"
+          }
+        }
+      },
+      "AddressChangeResultJson": {
+        "type": "object",
+        "properties": {
+          "changeNo": {
+            "type": "string"
+          },
+          "addressVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refundAmount": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "refundNo": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "AddressChangePreviewRequest": {
+        "type": "object",
+        "properties": {
+          "receiver": {
+            "$ref": "#/components/schemas/ReceiverRequest"
+          }
+        }
+      },
+      "AddressChangePreviewJson": {
+        "type": "object",
+        "properties": {
+          "modifiable": {
+            "type": "boolean"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "diffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeDiffJson"
+            }
+          },
+          "refundAmount": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "newLatestDelivery": {
+            "type": "string"
+          },
+          "addressVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "remainingChanges": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FeeDiffJson": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "freightDiff": {
+            "$ref": "#/components/schemas/OrderMoney"
+          },
+          "taxDiff": {
+            "$ref": "#/components/schemas/OrderMoney"
+          }
+        }
+      },
       "BrandAuthorizationRequest": {
         "type": "object",
         "properties": {
@@ -8123,6 +9355,312 @@
         "type": "object",
         "properties": {
           "adjustmentNo": {
+            "type": "string"
+          }
+        }
+      },
+      "ShipImportRequest": {
+        "type": "object",
+        "properties": {
+          "csv": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csv"
+        ]
+      },
+      "ShipImportError": {
+        "type": "object",
+        "properties": {
+          "rowNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deliveryNo": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "ShipImportResult": {
+        "type": "object",
+        "properties": {
+          "succeeded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipImportError"
+            }
+          }
+        }
+      },
+      "ShipScanRequest": {
+        "type": "object",
+        "properties": {
+          "trackingNo": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "trackingNo"
+        ]
+      },
+      "ShipScanResult": {
+        "type": "object",
+        "properties": {
+          "packageNo": {
+            "type": "string"
+          },
+          "deliveryNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "deliveryStatus": {
+            "type": "string"
+          },
+          "allShipped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ShipMergeRequest": {
+        "type": "object",
+        "properties": {
+          "packageNos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "packageNos"
+        ]
+      },
+      "ShipMergeResult": {
+        "type": "object",
+        "properties": {
+          "batchNo": {
+            "type": "string"
+          },
+          "downloadUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "ShipBatchLabelRequest": {
+        "type": "object",
+        "properties": {
+          "deliveryNos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "overrides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipLabelOverride"
+            }
+          }
+        },
+        "required": [
+          "deliveryNos"
+        ]
+      },
+      "ShipLabelOverride": {
+        "type": "object",
+        "properties": {
+          "deliveryNo": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipPackageItem"
+            }
+          },
+          "packagingCode": {
+            "type": "string"
+          },
+          "weightOz": {
+            "type": "string"
+          }
+        }
+      },
+      "ShipPackageItem": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
+      "ShipLabelOutcome": {
+        "type": "object",
+        "properties": {
+          "deliveryNo": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "packageNo": {
+            "type": "string"
+          },
+          "trackingNo": {
+            "type": "string"
+          },
+          "failReason": {
+            "type": "string"
+          }
+        }
+      },
+      "ShipHandoverRequest": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "carrierCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "carrierCode",
+          "warehouseId"
+        ]
+      },
+      "ShipHandover": {
+        "type": "object",
+        "properties": {
+          "batchNo": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "carrierCode": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "packageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "documentUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "ShipManualPackage": {
+        "type": "object",
+        "properties": {
+          "carrierCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "carrierNameOther": {
+            "type": "string"
+          },
+          "trackingUrl": {
+            "type": "string"
+          },
+          "trackingNo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipPackageItem"
+            }
+          }
+        },
+        "required": [
+          "carrierCode",
+          "trackingNo"
+        ]
+      },
+      "ShipManualRequest": {
+        "type": "object",
+        "properties": {
+          "addressVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipManualPackage"
+            },
+            "minItems": 1
+          },
+          "newShipBy": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "packages"
+        ]
+      },
+      "ShipManualResult": {
+        "type": "object",
+        "properties": {
+          "deliveryNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "packageNos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allShipped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ShipByRequest": {
+        "type": "object",
+        "properties": {
+          "newShipBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
             "type": "string"
           }
         }
@@ -8830,6 +10368,39 @@
           },
           "differenceTotal": {
             "$ref": "#/components/schemas/MoneyJson"
+          }
+        }
+      },
+      "RevenueRecognitionJson": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "deferredBooked": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "recognized": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "refundedBeforeRecognition": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "refundedAfterRecognition": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "deferredBalance": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "point": {
+            "type": "string"
+          },
+          "recognizedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -10068,17 +11639,6 @@
           }
         }
       },
-      "OrderMoney": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "string"
-          },
-          "currency": {
-            "type": "string"
-          }
-        }
-      },
       "OrderPage": {
         "type": "object",
         "properties": {
@@ -10201,6 +11761,15 @@
             "items": {
               "$ref": "#/components/schemas/OrderAction"
             }
+          },
+          "subText": {
+            "type": "string"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineItem"
+            }
           }
         }
       },
@@ -10288,6 +11857,18 @@
           },
           "zip": {
             "type": "string"
+          }
+        }
+      },
+      "TimelineItem": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -11008,6 +12589,96 @@
           }
         }
       },
+      "ShipPackageRow": {
+        "type": "object",
+        "properties": {
+          "packageNo": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "bizNo": {
+            "type": "string"
+          },
+          "carrierCode": {
+            "type": "string"
+          },
+          "serviceLevel": {
+            "type": "string"
+          },
+          "trackingNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trackStatus": {
+            "type": "string"
+          },
+          "latestEvent": {
+            "type": "string"
+          },
+          "outboundAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "signatureRequired": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipPackageItem"
+            }
+          }
+        }
+      },
+      "ShipDelayNotice": {
+        "type": "object",
+        "properties": {
+          "deliveryNo": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "originalShipBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "newShipBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "consentRequired": {
+            "type": "boolean"
+          },
+          "consentDeadlineAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "response": {
+            "type": "string"
+          },
+          "respondedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "consent": {
+            "type": "string"
+          }
+        }
+      },
       "FreightTemplateItem": {
         "type": "object",
         "properties": {
@@ -11038,6 +12709,106 @@
             "items": {
               "$ref": "#/components/schemas/FreightRuleItem"
             }
+          }
+        }
+      },
+      "ShipDeliveryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipDeliveryRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ShipDeliveryRow": {
+        "type": "object",
+        "properties": {
+          "deliveryNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "deliveryBy": {
+            "type": "string"
+          },
+          "deliveryType": {
+            "type": "string"
+          },
+          "itemsSummary": {
+            "type": "string"
+          },
+          "shipToCityState": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "labelFailReason": {
+            "type": "string"
+          },
+          "serviceLevel": {
+            "type": "string"
+          },
+          "trackingNo": {
+            "type": "string"
+          },
+          "signatureRequired": {
+            "type": "boolean"
+          },
+          "insured": {
+            "type": "boolean"
+          },
+          "addressChanged": {
+            "type": "boolean"
+          },
+          "addressVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "autoLabelAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "promisedShipBy": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currentShipBy": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ShipCarrier": {
+        "type": "object",
+        "properties": {
+          "carrierCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "trackingRegex": {
+            "type": "string"
+          },
+          "requireNameAndUrl": {
+            "type": "boolean"
           }
         }
       },

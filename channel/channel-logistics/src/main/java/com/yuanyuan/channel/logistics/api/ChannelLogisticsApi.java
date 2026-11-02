@@ -37,6 +37,15 @@ public interface ChannelLogisticsApi {
     HandoverResult createHandover(String provider, List<String> providerShipmentIds);
 
     /**
+     * 服务端下载面单文件（合并打印面单，切片 1 追加，变更 iteration-3 #45）：面单含收件地址，只返回字节，不落公开存储。
+     *
+     * @throws com.yuanyuan.common.BizException CHANNEL_LOGISTICS_UNAVAILABLE
+     */
+    default byte[] fetchLabel(String provider, String labelUrl) {
+        throw new UnsupportedOperationException("iteration 3 slice 1");
+    }
+
+    /**
      * 地址（含明文个人信息：只用于渠道请求，不得写日志、事件；toString 已掩码）。
      *
      * @param residential 住宅地址（UPS 住宅附加费、USPS 轻件优先），未知为空

@@ -40,6 +40,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 回复延迟通知（只能回复最新一次且未过截止；重复同一回复幂等） */
+        post: operations["respond"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/{orderNo}/cancel": {
         parameters: {
             query?: never;
@@ -49,7 +66,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 取消待支付订单（按父单关闭全部子单；支付处理中 TRADE_PAYMENT_IN_PROGRESS） */
+        /** 取消订单：待支付按父单关闭全部子单（支付处理中 TRADE_PAYMENT_IN_PROGRESS）；已付款未出库的子单发起取消请求（冷静期内一键取消，之后申请取消，售后拦截后退款；已出库 TRADE_CANCEL_NOT_ALLOWED） */
         post: operations["cancel"];
         delete?: never;
         options?: never;
@@ -68,6 +85,23 @@ export interface paths {
         put?: never;
         /** 重新支付待支付父单（不延长付款时限）；Idempotency-Key 复用支付尝试 */
         post: operations["pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/address-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 付款后改收货地址（Idempotency-Key 幂等；版本冲突 TRADE_ADDRESS_VERSION_CONFLICT；差额退款结果异步） */
+        post: operations["changeAddress"];
         delete?: never;
         options?: never;
         head?: never;
@@ -517,6 +551,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单的包裹与物流轨迹（逐包裹） */
+        get: operations["tracking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}/delay-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发货延迟通知（FTC），含是否可回复 */
+        get: operations["delayNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/parents/{parentOrderNo}/payment-result": {
         parameters: {
             query?: never;
@@ -526,6 +594,23 @@ export interface paths {
         };
         /** 支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情 */
         get: operations["paymentResult"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/address-change/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 付款后改收货地址试算（父单维度：是否可改、按子单运费与税差额、应退差额、新的预计送达） */
+        get: operations["previewAddressChange"];
         put?: never;
         post?: never;
         delete?: never;
@@ -840,6 +925,30 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        DelayRespondRequest: {
+            deliveryNo?: string;
+            /** Format: int32 */
+            seq?: number;
+            response?: string;
+        };
+        DelayNoticeResponse: {
+            deliveryNo?: string;
+            /** Format: int32 */
+            seq?: number;
+            /** Format: date */
+            originalShipBy?: string;
+            /** Format: date */
+            newShipBy?: string;
+            consentRequired?: boolean;
+            /** Format: date-time */
+            consentDeadlineAt?: string;
+            /** Format: date-time */
+            sentAt?: string;
+            response?: string;
+            /** Format: date-time */
+            respondedAt?: string;
+            respondable?: boolean;
+        };
         CancelRequest: {
             reason?: string;
         };
@@ -865,6 +974,19 @@ export interface components {
         TradeMoney: {
             amount?: string;
             currency?: string;
+        };
+        AddressChangeRequest: {
+            addressId?: string;
+            /** Format: int32 */
+            expectedVersion?: number;
+            challengeToken?: string;
+        };
+        AddressChangeResponse: {
+            changeNo?: string;
+            /** Format: int32 */
+            addressVersion?: number;
+            refundAmount?: components["schemas"]["TradeMoney"];
+            refundNo?: string;
         };
         BuyNowLineRequest: {
             offerId?: string;
@@ -1306,6 +1428,30 @@ export interface components {
             /** Format: date-time */
             at?: string;
         };
+        PackageTrackingResponse: {
+            packageNo?: string;
+            carrierCode?: string;
+            carrierName?: string;
+            serviceLevel?: string;
+            trackingNo?: string;
+            trackingUrl?: string;
+            trackStatus?: string;
+            /** Format: date */
+            estimatedDelivery?: string;
+            /** Format: date-time */
+            shippedAt?: string;
+            /** Format: date-time */
+            deliveredAt?: string;
+            itemIds?: string[];
+            events?: components["schemas"]["TrackingEventResponse"][];
+        };
+        TrackingEventResponse: {
+            /** Format: date-time */
+            eventTime?: string;
+            status?: string;
+            description?: string;
+            location?: string;
+        };
         PaymentResultResponse: {
             status?: string;
             parentOrderNo?: string;
@@ -1314,6 +1460,22 @@ export interface components {
             payDeadline?: string;
             failReason?: string;
             orders?: components["schemas"]["OrderDetailResponse"][];
+        };
+        AddressChangePreviewResponse: {
+            modifiable?: boolean;
+            reasonCode?: string;
+            diffs?: components["schemas"]["FeeDiffResponse"][];
+            refundAmount?: components["schemas"]["TradeMoney"];
+            newLatestDelivery?: string;
+            /** Format: int32 */
+            addressVersion?: number;
+            /** Format: int32 */
+            remainingChanges?: number;
+        };
+        FeeDiffResponse: {
+            orderNo?: string;
+            freightDiff?: components["schemas"]["TradeMoney"];
+            taxDiff?: components["schemas"]["TradeMoney"];
         };
         SubmitResultResponse: {
             status?: string;
@@ -1657,6 +1819,32 @@ export interface operations {
             };
         };
     };
+    respond: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelayRespondRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DelayNoticeResponse"];
+                };
+            };
+        };
+    };
     cancel: {
         parameters: {
             query?: never;
@@ -1705,6 +1893,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SubmitResponse"];
+                };
+            };
+        };
+    };
+    changeAddress: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AddressChangeResponse"];
                 };
             };
         };
@@ -2382,6 +2598,50 @@ export interface operations {
             };
         };
     };
+    tracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PackageTrackingResponse"][];
+                };
+            };
+        };
+    };
+    delayNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DelayNoticeResponse"][];
+                };
+            };
+        };
+    };
     paymentResult: {
         parameters: {
             query?: never;
@@ -2400,6 +2660,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PaymentResultResponse"];
+                };
+            };
+        };
+    };
+    previewAddressChange: {
+        parameters: {
+            query: {
+                addressId: string;
+            };
+            header?: never;
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AddressChangePreviewResponse"];
                 };
             };
         };

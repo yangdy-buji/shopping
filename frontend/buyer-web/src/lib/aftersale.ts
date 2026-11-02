@@ -103,7 +103,7 @@ export function estimateRefund(maxRefundable: string | undefined, maxQuantity: s
   return (cents / 100).toFixed(2);
 }
 
-/** 付款后取消：冷静期内一键取消（deadline 在未来），之后为申请取消。 */
+/** 付款后取消：冷静期内一键取消（deadline 在未来，或后端未给截止时间），之后为申请取消。 */
 export function cancelLabel(deadline: string | undefined | null, now = Date.now()): string {
-  return deadline && new Date(deadline).getTime() > now ? "Cancel order" : "Request cancellation";
+  return !deadline || new Date(deadline).getTime() > now ? "Cancel order" : "Request cancellation";
 }

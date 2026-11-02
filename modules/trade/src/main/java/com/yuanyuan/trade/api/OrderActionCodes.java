@@ -34,4 +34,6 @@ public final class OrderActionCodes {
     public static final String FORCE_CLOSE = "FORCE_CLOSE";
     public static final String COMPLETE_BY_OPS = "COMPLETE_BY_OPS";
     public static final String POSTPONE_COMPLETION = "POSTPONE_COMPLETION";
+    /** 客服代取消（已付款未出库，规则同买家申请取消；迭代 3 切片 4 追加）。 */
+    public static final String CANCEL_BY_OPS = "CANCEL_BY_OPS";
 }

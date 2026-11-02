@@ -72,7 +72,9 @@ class OrderController {
                 orders.detail(Auth.buyer(http).accountId(), orderNo));
     }
 
-    @Operation(summary = "取消待支付订单（按父单关闭全部子单；支付处理中 TRADE_PAYMENT_IN_PROGRESS）")
+    @Operation(
+            summary = "取消订单：待支付按父单关闭全部子单（支付处理中 TRADE_PAYMENT_IN_PROGRESS）；已付款未出库的子单发起取消请求"
+                    + "（冷静期内一键取消，之后申请取消，售后拦截后退款；已出库 TRADE_CANCEL_NOT_ALLOWED）")
     @PostMapping("/{orderNo}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void cancel(
@@ -80,6 +82,82 @@ class OrderController {
             @RequestBody(required = false) TradeRequests.CancelRequest req,
             HttpServletRequest http) {
         orders.cancel(Auth.buyer(http).accountId(), orderNo, req == null ? null : req.reason());
+    }
+
+    record FeeDiffResponse(String orderNo, OrderResponses.TradeMoney freightDiff, OrderResponses.TradeMoney taxDiff) {}
+
+    /**
+     * @param reasonCode 不可改原因：OUTBOUND / LIMIT_REACHED / FEE_INCREASED / UNDELIVERABLE / AFTERSALE_IN_PROGRESS / NOT_MODIFIABLE
+     * @param addressVersion 当前地址版本，确认修改时原样带回
+     */
+    record AddressChangePreviewResponse(
+            boolean modifiable,
+            String reasonCode,
+            List<FeeDiffResponse> diffs,
+            OrderResponses.TradeMoney refundAmount,
+            String newLatestDelivery,
+            int addressVersion,
+            int remainingChanges) {}
+
+    record AddressChangeRequest(String addressId, Integer expectedVersion, String challengeToken) {}
+
+    record AddressChangeResponse(
+            String changeNo, int addressVersion, OrderResponses.TradeMoney refundAmount, String refundNo) {}
+
+    @Operation(summary = "付款后改收货地址试算（父单维度：是否可改、按子单运费与税差额、应退差额、新的预计送达）")
+    @GetMapping("/parents/{parentOrderNo}/address-change/preview")
+    AddressChangePreviewResponse previewAddressChange(
+            @PathVariable String parentOrderNo, @RequestParam String addressId, HttpServletRequest http) {
+        BuyerOrderApi.AddressChangePreview v =
+                orders.previewAddressChange(Auth.buyer(http).accountId(), parentOrderNo, id(addressId));
+        return new AddressChangePreviewResponse(
+                v.modifiable(),
+                v.reasonCode(),
+                v.diffs().stream()
+                        .map(d -> new FeeDiffResponse(
+                                d.orderNo(),
+                                OrderResponses.TradeMoney.of(d.freightDiff()),
+                                OrderResponses.TradeMoney.of(d.taxDiff())))
+                        .toList(),
+                OrderResponses.TradeMoney.of(v.refundAmount()),
+                v.newLatestDelivery() == null ? null : v.newLatestDelivery().toString(),
+                v.addressVersion(),
+                v.remainingChanges());
+    }
+
+    @Operation(summary = "付款后改收货地址（Idempotency-Key 幂等；版本冲突 TRADE_ADDRESS_VERSION_CONFLICT；差额退款结果异步）")
+    @PostMapping("/parents/{parentOrderNo}/address-change")
+    AddressChangeResponse changeAddress(
+            @PathVariable String parentOrderNo,
+            @RequestBody AddressChangeRequest req,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest http) {
+        if (req == null || req.expectedVersion() == null || req.addressId() == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "addressId and expectedVersion are required.");
+        }
+        long userId = Auth.buyer(http).accountId();
+        String requestId = idempotencyKey == null || idempotencyKey.isBlank()
+                ? java.util.UUID.randomUUID().toString()
+                : idempotencyKey.trim();
+        BuyerOrderApi.AddressChangeResult r = orders.changeAddress(new BuyerOrderApi.ChangeAddressCommand(
+                userId + ":" + requestId,
+                userId,
+                parentOrderNo,
+                id(req.addressId()),
+                req.expectedVersion(),
+                req.challengeToken(),
+                http.getRemoteAddr(),
+                TradeWeb.deviceId(http)));
+        return new AddressChangeResponse(
+                r.changeNo(), r.addressVersion(), OrderResponses.TradeMoney.of(r.refundAmount()), r.refundNo());
+    }
+
+    private static long id(String s) {
+        try {
+            return Long.parseLong(s.trim());
+        } catch (RuntimeException e) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Id is invalid.");
+        }
     }
 
     @Operation(summary = "重新支付待支付父单（不延长付款时限）；Idempotency-Key 复用支付尝试")

@@ -2,13 +2,25 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, Empty, Input, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type LedgerBalance, type LedgerJournal } from "../../api";
+import { RecognitionCard } from "./RecognitionCard";
 
 type Money = { amount?: string; currency?: string } | undefined;
+/** 凭证类型（后台文案）。 */
+export const BIZ_TYPE: Record<string, { label: string; color?: string }> = {
+  PAY: { label: "收款 / 合同负债", color: "blue" },
+  REVENUE: { label: "转收入", color: "green" },
+  REFUND: { label: "退款", color: "orange" },
+  ADJUSTMENT: { label: "改地址差额", color: "gold" },
+  FEE: { label: "手续费" },
+  LOGISTICS: { label: "面单费", color: "cyan" },
+  COMPENSATION: { label: "赔付", color: "purple" },
+};
 const fmt = (m: Money) => (m?.amount ? `${m.amount} ${m.currency ?? ""}`.trim() : "");
 
 /**
- * 资金与结算 · 账本查询（settlement:read，只读）：按业务单号（子单号、父单号或退款单号）查凭证与分录，查看科目余额。
- * 用于退出演示核对“订单金额、税额与账本合同负债逐笔一致”。
+ * 资金与结算 · 账本查询（settlement:read，只读）：按业务单号（子单号、父单号、退款单号、包裹号、赔付单号）查凭证与分录，查看科目余额。
+ * 用于退出演示核对“订单金额、税额与账本合同负债逐笔一致”；迭代 3：按子单号查询时显示收入确认核对（发货 / 签收转收入、确认前后退款冲减），
+ * 凭证类型含 REVENUE（转收入）、REFUND（退款冲减）、ADJUSTMENT（改地址差额）、LOGISTICS（面单费）、COMPENSATION（赔付）。
  */
 export function LedgerPage() {
   const [bizNo, setBizNo] = useState<string>();
@@ -44,7 +56,7 @@ export function LedgerPage() {
             pagination={false}
             columns={[
               { title: "凭证号", dataIndex: "journalNo" },
-              { title: "类型", dataIndex: "bizType", render: (v: string) => <Tag>{v}</Tag> },
+              { title: "类型", dataIndex: "bizType", render: (v: string) => <Tag color={BIZ_TYPE[v]?.color}>{BIZ_TYPE[v]?.label ?? v}</Tag> },
               { title: "业务单号", dataIndex: "bizNo" },
               { title: "发生时间", dataIndex: "occurredAt", render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "") },
             ]}
@@ -68,6 +80,7 @@ export function LedgerPage() {
             }}
           />
         )}
+        {bizNo && <RecognitionCard orderNo={bizNo} />}
       </Card>
       <Card
         title="科目余额"

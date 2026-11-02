@@ -208,8 +208,26 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
 
     /** 按父单重建计税请求：全部子单（含已提交的），分组键 = 子单号，顺序与下单时一致（子单按 id 升序）。 */
     TaxProvider.TaxRequest request(String parentOrderNo) {
-        List<TradeOrderRow> subs = orders.ordersOf(parentOrderNo);
-        TaxProvider.TaxAddress to = null;
+        return request(parentOrderNo, null, Map.of(), "SUBMIT", null);
+    }
+
+    /**
+     * 按父单重建计税请求（改地址试算也用：迭代 3 切片 4）。
+     *
+     * @param shipTo 收货地址；为空取子单收货快照
+     * @param freightOverride 子单号 → 计税运费（运费扣运费优惠）；未给的按金额明细
+     * @param onlyOrders 只包含这些子单（为空 = 全部子单）
+     */
+    public TaxProvider.TaxRequest request(
+            String parentOrderNo,
+            TaxProvider.TaxAddress shipTo,
+            Map<String, Money> freightOverride,
+            String mode,
+            Set<String> onlyOrders) {
+        List<TradeOrderRow> subs = orders.ordersOf(parentOrderNo).stream()
+                .filter(o -> onlyOrders == null || onlyOrders.contains(o.orderNo))
+                .toList();
+        TaxProvider.TaxAddress to = shipTo;
         String currency = "USD";
         List<TaxProvider.TaxGroup> groups = new ArrayList<>();
         for (TradeOrderRow o : subs) {
@@ -255,10 +273,12 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
                     freight = freight.add(d.amount);
                 }
             }
-            groups.add(new TaxProvider.TaxGroup(
-                    o.orderNo, shipFrom(o), lines, Money.of(freight.max(BigDecimal.ZERO), cur)));
+            Money freightBase = freightOverride.containsKey(o.orderNo)
+                    ? freightOverride.get(o.orderNo)
+                    : Money.of(freight.max(BigDecimal.ZERO), cur);
+            groups.add(new TaxProvider.TaxGroup(o.orderNo, shipFrom(o), lines, freightBase));
         }
-        return new TaxProvider.TaxRequest("SUBMIT", currency, to, groups);
+        return new TaxProvider.TaxRequest(mode, currency, to, groups);
     }
 
     private TaxProvider.TaxAddress shipFrom(TradeOrderRow o) {

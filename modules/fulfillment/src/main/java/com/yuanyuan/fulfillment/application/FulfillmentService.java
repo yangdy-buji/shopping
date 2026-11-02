@@ -48,13 +48,111 @@ class FulfillmentService implements FulfillmentApi {
     private final TransitMapper transit;
     private final ShippingZoneQueryApi zones;
     private final Clock clock;
+    private final FulfillCreator creator;
+    private final DeliveryControl control;
+    private final DeliveryQueries queries;
+    private final ReturnService returns;
+    private final LabelService labels;
 
-    FulfillmentService(FreightTemplates templates, TransitMapper transit, ShippingZoneQueryApi zones, Clock clock) {
+    FulfillmentService(
+            FreightTemplates templates,
+            TransitMapper transit,
+            ShippingZoneQueryApi zones,
+            Clock clock,
+            FulfillCreator creator,
+            DeliveryControl control,
+            DeliveryQueries queries,
+            ReturnService returns,
+            LabelService labels) {
         this.templates = templates;
         this.transit = transit;
         this.zones = zones;
         this.clock = clock;
+        this.creator = creator;
+        this.control = control;
+        this.queries = queries;
+        this.returns = returns;
+        this.labels = labels;
     }
+
+    // ---------------- 迭代 3：实物履约（切片 1） ----------------
+
+    @Override
+    public AddressCheckView verifyAddress(PostalAddressDto address) {
+        if (address == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        return labels.verifyView(address);
+    }
+
+    @Override
+    public FulfillmentView fulfill(FulfillCommand cmd) {
+        return creator.fulfill(cmd);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DeliveryView> listDeliveries(String orderNo) {
+        return queries.listDeliveries(orderNo);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PackageView> listPackages(String orderNo) {
+        return queries.listPackages(orderNo);
+    }
+
+    @Override
+    public boolean checkAddressModifiable(String orderNo) {
+        return control.modifiable(orderNo);
+    }
+
+    @Override
+    public UpdateReceiverResult updateReceiver(UpdateReceiverCommand cmd) {
+        return control.updateReceiver(cmd);
+    }
+
+    @Override
+    public InterceptResultView interceptDelivery(InterceptCommand cmd) {
+        return control.intercept(cmd);
+    }
+
+    @Override
+    public void holdDelivery(String aftersaleNo, String orderNo, List<Long> itemIds) {
+        control.hold(aftersaleNo, orderNo, itemIds);
+    }
+
+    @Override
+    public void releaseDelivery(String aftersaleNo, String orderNo) {
+        control.release(aftersaleNo, orderNo);
+    }
+
+    @Override
+    public ReshipView createReshipDelivery(ReshipCommand cmd) {
+        return control.reship(cmd);
+    }
+
+    @Override
+    public ReturnLabelView createReturnLabel(CreateReturnLabelCommand cmd) {
+        return returns.createReturnLabel(cmd);
+    }
+
+    @Override
+    public void trackReturn(TrackReturnCommand cmd) {
+        returns.trackReturn(cmd);
+    }
+
+    @Override
+    public void voidReturnLabel(String aftersaleNo) {
+        returns.voidReturnLabel(aftersaleNo);
+    }
+
+    @Override
+    public void recordClaim(ClaimCommand cmd) {
+        returns.recordClaim(cmd);
+    }
+
+    // ---------------- 迭代 2：运费与预计送达 ----------------
 
     @Override
     @Transactional(readOnly = true)
