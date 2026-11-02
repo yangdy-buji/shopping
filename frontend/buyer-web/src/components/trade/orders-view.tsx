@@ -7,27 +7,29 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { cancelLabel } from "@/lib/aftersale";
-import { groupByParent, STATUS_TEXT, tradeApi, type OrderDetail, type OrderPage } from "@/lib/trade";
+import { groupByParent, statusText, tradeApi, type BuyerActionCode, type OrderDetail, type OrderPage } from "@/lib/trade";
 import { ShipmentTracking } from "./tracking-view";
 import { AddressChangePanel } from "./address-change";
 import { MoneyText } from "./parts";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
 
-const TABS: [string, string][] = [
+/** 订单列表页签（交易 BuyerOrderTab）。 */
+const TABS = [
   ["ALL", "All"],
   ["WAIT_PAY", "Payment pending"],
   ["WAIT_SHIP", "Ordered"],
   ["SHIPPED", "Shipped"],
   ["COMPLETED", "Delivered"],
   ["AFTERSALE", "Returns & refunds"],
-];
+] as const satisfies readonly (readonly [string, string])[];
+type OrderTab = (typeof TABS)[number][0];
 
 /**
  * 订单列表（买家端 #10）：一次付款（父单）展示为一张订单卡片，卡片内按子单列出商品与各自状态；卡片状态取进度最靠前的子单；
  * 可执行操作原样来自后端（OrderActionPolicy）。
  */
 export function OrdersView() {
-  const [tab, setTab] = useState("ALL");
+  const [tab, setTab] = useState<OrderTab>("ALL");
   const [page, setPage] = useState<OrderPage | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -65,7 +67,7 @@ export function OrdersView() {
           {groupByParent(page.items ?? []).map((g) => (
             <li key={g.parentOrderNo} className="rounded-lg border border-line p-4" data-testid={`order-${g.parentOrderNo}`}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="font-semibold">{STATUS_TEXT[g.status] ?? g.status}</p>
+                <p className="font-semibold">{statusText(g.status)}</p>
                 <p className="text-sm text-ink-muted">Order {g.parentOrderNo}</p>
               </div>
               {g.cards.map((c) => (
@@ -115,7 +117,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   if (error) return <ErrorState error={error} />;
   if (!order) return <PageSkeleton />;
 
-  const action = (code: string) => order.actions?.find((a) => a.code === code);
+  const action = (code: BuyerActionCode) => order.actions?.find((a) => a.code === code);
   const pay = action("PAY");
   const cancel = action("CANCEL");
   const cancelAfterPay = action("CANCEL_AFTER_PAY");
