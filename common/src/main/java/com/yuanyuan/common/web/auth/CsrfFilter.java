@@ -1,6 +1,7 @@
 package com.yuanyuan.common.web.auth;
 
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.web.RequestPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -8,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.http.ResponseCookie;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -27,17 +29,20 @@ public class CsrfFilter extends OncePerRequestFilter {
     public static final String HEADER = "X-XSRF-TOKEN";
     private static final Set<String> SAFE = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
 
-    private static final java.util.regex.Pattern OIDC_CALLBACK =
-            java.util.regex.Pattern.compile("^/api/buyer/v1/auth/[a-z]+/callback$");
+    private static final Pattern OIDC_CALLBACK = Pattern.compile("^/api/buyer/v1/auth/[a-z]+/callback$");
 
-    private static final java.util.regex.Pattern SUPPORT_TOOL_SIDEBAR =
-            java.util.regex.Pattern.compile("^/api/admin/v1/cs/tool-sidebar/[A-Za-z0-9_-]+$");
+    private static final Pattern SUPPORT_TOOL_SIDEBAR =
+            Pattern.compile("^/api/admin/v1/cs/tool-sidebar/[A-Za-z0-9_-]+$");
 
     /** 公开、可缓存的导购接口前缀（首页楼层、类目树、搜索）。 */
     public static final String PUBLIC_CACHEABLE_PREFIX = "/api/buyer/v1/catalog/";
 
     /** 公开、可缓存的买家站运行时设置（法律页面开关、GA4 衡量 ID）。 */
     public static final String PUBLIC_SITE_PREFIX = "/api/buyer/v1/site/";
+
+    private static final String REJECTED_BODY = """
+            {"code":"COMMON_FORBIDDEN","message":"Your session has expired. Please refresh the page and try again."}\
+            """;
 
     private final boolean secureCookie;
 
@@ -47,7 +52,8 @@ public class CsrfFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String p = request.getRequestURI();
+        // 规范化路径：原始 URI 可用分号参数或百分号编码绕过前缀比较（见 RequestPaths）
+        String p = RequestPaths.of(request);
         return !(p.startsWith("/api/buyer/") || p.startsWith("/api/admin/"))
                 || OIDC_CALLBACK.matcher(p).matches()
                 || SUPPORT_TOOL_SIDEBAR.matcher(p).matches();
@@ -65,13 +71,11 @@ public class CsrfFilter extends OncePerRequestFilter {
                 }
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.setContentType("application/json");
-                response.getWriter()
-                        .write(
-                                "{\"code\":\"COMMON_FORBIDDEN\",\"message\":\"Your session has expired. Please refresh the page and try again.\"}");
+                response.getWriter().write(REJECTED_BODY);
                 return;
             }
         }
-        String uri = request.getRequestURI();
+        String uri = RequestPaths.of(request);
         if (cookieToken == null && !uri.startsWith(PUBLIC_CACHEABLE_PREFIX) && !uri.startsWith(PUBLIC_SITE_PREFIX)) {
             issue(response);
         }

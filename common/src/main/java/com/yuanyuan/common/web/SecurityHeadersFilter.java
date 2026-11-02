@@ -22,7 +22,7 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String p = request.getRequestURI();
+        String p = RequestPaths.of(request);
         return !(p.startsWith("/api/")
                 || p.startsWith("/open/")
                 || p.startsWith("/webhooks/")
