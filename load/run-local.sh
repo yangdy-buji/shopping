@@ -32,7 +32,7 @@ LOCK=/tmp/shop-full-verify.lock
 P=i4load
 
 down() {
-  docker rm -f ${P}-web ${P}-worker ${P}-mysql ${P}-redis ${P}-opensearch ${P}-mailpit ${P}-stripe-mock >/dev/null 2>&1 || true
+  docker rm -f ${P}-k6 ${P}-web ${P}-worker ${P}-mysql ${P}-redis ${P}-opensearch ${P}-mailpit ${P}-stripe-mock >/dev/null 2>&1 || true
   docker network rm $NET >/dev/null 2>&1 || true
 }
 
@@ -45,6 +45,9 @@ mkdir -p "$OUT"
 echo "==> 获取互斥锁 ${LOCK}（等待其他人的全量 verify / 压测结束）"
 until mkdir "$LOCK" 2>/dev/null; do sleep 30; done
 cleanup() {
+  # 应用日志留给排查（JSON 日志，已掩码个人信息）
+  docker logs ${P}-web > "$OUT/web.log" 2>&1 || true
+  docker logs ${P}-worker > "$OUT/worker.log" 2>&1 || true
   [ "${KEEP:-0}" = 1 ] || down
   rmdir "$LOCK" 2>/dev/null || true
   [ -n "${CLEAR_PID:-}" ] && kill "$CLEAR_PID" 2>/dev/null || true
@@ -122,26 +125,38 @@ CLEAR_PID=$!
 
 k6() {
   local script=$1 name=$2; shift 2
-  docker run --rm --network $NET -v "$PWD/load:/scripts:ro" -v "$PWD/$OUT:/work" -e API=http://${P}-web:8080 -e DATA=/work/data.json \
+  docker run --rm --name ${P}-k6 --network $NET -v "$PWD/load:/scripts:ro" -v "$PWD/$OUT:/work" -e API=http://${P}-web:8080 -e DATA=/work/data.json \
     "$@" "$K6_IMAGE" run --quiet --summary-export "/work/${name}-summary.json" "/scripts/${script}" > "$OUT/${name}.txt" 2>&1 || true
   tail -n 45 "$OUT/${name}.txt"
 }
 
 stats() { docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}" ${P}-web ${P}-worker ${P}-mysql ${P}-opensearch ${P}-redis > "$OUT/stats-$1.txt"; }
 
-sql "TRUNCATE mysql.slow_log" 2>/dev/null || docker exec -e MYSQL_PWD="$DB_PWD" ${P}-mysql mysql -uroot -e "TRUNCATE mysql.slow_log"
+docker exec -e MYSQL_PWD="$DB_PWD" ${P}-mysql mysql -uroot -e \
+  "TRUNCATE mysql.slow_log; TRUNCATE performance_schema.events_statements_summary_by_digest"
 echo "==> 混合场景稳态（${RATE} 次动作/秒，${DURATION}）"
 ( sleep 60; stats steady ) &
 k6 mixed.js steady -e RATE="$RATE" -e DURATION="$DURATION"
+# 稳态结束时的连接获取次数与请求数：两者之比 = 平均每个请求获取连接的次数
+docker exec ${P}-web curl -s localhost:8081/actuator/prometheus \
+  | grep -E '^(hikaricp_connections_acquire_seconds_(sum|count)|http_server_requests_seconds_count)' > "$OUT/actuator-steady.txt" 2>/dev/null || true
 echo "==> 混合场景阶梯加压（到 ${RAMP_RATE} 次动作/秒）"
 # 阶梯最高档时取容器资源与 web 的连接池 / 接口计数快照（临时环境没有 Prometheus）
 ( sleep 200; stats ramp; docker exec ${P}-web curl -s localhost:8081/actuator/prometheus \
     | grep -E '^(hikaricp_connections_(active|idle|pending|max)|hikaricp_connections_acquire_seconds_(sum|count)|jvm_threads_live|process_cpu_usage|http_server_requests_seconds_(count|sum))' \
     > "$OUT/actuator-ramp.txt" 2>/dev/null ) &
 k6 mixed.js ramp -e RATE="$RAMP_RATE" -e RAMP=1
+# 慢查询（> 50 毫秒）与语句摘要（performance_schema，按总耗时；看次数可发现 N+1）
 docker exec -e MYSQL_PWD="$DB_PWD" ${P}-mysql mysql -uroot -B -e \
-  "SELECT COUNT(*) AS n, ROUND(SUM(TIME_TO_SEC(query_time)),2) AS total_s, ROUND(MAX(TIME_TO_SEC(query_time)),3) AS max_s, LEFT(REGEXP_REPLACE(CONVERT(sql_text USING utf8mb4), '[0-9]+', 'N'), 160) AS q
+  "SELECT COUNT(*) AS n, ROUND(SUM(TIME_TO_SEC(query_time) + MICROSECOND(query_time) / 1e6), 2) AS total_s,
+     ROUND(MAX(TIME_TO_SEC(query_time) + MICROSECOND(query_time) / 1e6), 3) AS max_s,
+     LEFT(REGEXP_REPLACE(CONVERT(sql_text USING utf8mb4), '[0-9]+', 'N'), 160) AS q
    FROM mysql.slow_log GROUP BY q ORDER BY total_s DESC LIMIT 25" > "$OUT/slow-queries.tsv" || true
+docker exec -e MYSQL_PWD="$DB_PWD" ${P}-mysql mysql -uroot -B -e \
+  "SELECT COUNT_STAR AS n, ROUND(SUM_TIMER_WAIT / 1e12, 2) AS total_s, ROUND(AVG_TIMER_WAIT / 1e9, 2) AS avg_ms,
+     ROUND(MAX_TIMER_WAIT / 1e9, 1) AS max_ms, LEFT(DIGEST_TEXT, 170) AS q
+   FROM performance_schema.events_statements_summary_by_digest WHERE SCHEMA_NAME = 'shop'
+   ORDER BY SUM_TIMER_WAIT DESC LIMIT 30" > "$OUT/digests.tsv" || true
 
 echo "==> 热门单品抢购（${HOT_VUS} 个买家同时下单，库存 ${HOT_STOCK}）"
 HOT=$(jq -r '.hot.offerId' "$OUT/data.json")

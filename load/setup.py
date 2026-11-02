@@ -146,7 +146,14 @@ def otp_code(mailpit: str, email: str):
 def create_buyer(api: str, mailpit: str, tag: str, i: int) -> dict:
     b = Client(api, "/api/buyer/v1/auth/providers")
     email = f"load.{tag}.{i}@example.test"
-    sent = b.post("/api/buyer/v1/auth/otp/send", {"email": email})
+    sent = None
+    for attempt in range(3):  # 偶发 5xx（实例预热期）重试；4xx 直接失败
+        status, sent = b.request("POST", "/api/buyer/v1/auth/otp/send", {"email": email}, check=False)
+        if 200 <= status < 300:
+            break
+        if status < 500 or attempt == 2:
+            raise SetupError(f"发送验证码失败 {email}: {status} {sent}")
+        time.sleep(2)
     code = wait(lambda: otp_code(mailpit, email), 60, f"验证码 {email}", 0.5)
     b.post("/api/buyer/v1/auth/otp/verify", {"challengeId": sent["challengeId"], "email": email, "code": code})
     b.post("/api/buyer/v1/addresses", {"address": {

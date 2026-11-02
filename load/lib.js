@@ -18,7 +18,8 @@ export function bindBuyer(offset = 0) {
   const d = dataset();
   const buyer = d.buyers[(exec.vu.idInTest - 1 + offset) % d.buyers.length];
   const jar = http.cookieJar();
-  for (const [k, v] of Object.entries(buyer.cookies)) jar.set(API, k, v);
+  // path 与服务端 Set-Cookie 一致（/），否则服务端轮换 XSRF-TOKEN 后会有两个同名 Cookie，双提交校验失败
+  for (const [k, v] of Object.entries(buyer.cookies)) jar.set(API, k, v, { path: '/' });
   bound = true;
 }
 

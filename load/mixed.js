@@ -49,11 +49,17 @@ export const options = {
     http_req_failed: ['rate<0.001'],
   },
   summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
+  // 买家会话在 VU 首次迭代时放进 Cookie 存储，迭代之间不清空（k6 默认每次迭代清空）
+  noCookiesReset: true,
 };
 
 function ok(res, name) {
   const passed = check(res, { [`${name} 2xx`]: (r) => r.status >= 200 && r.status < 300 });
-  if (!passed) bizErrors.add(1, { name, status: String(res.status) });
+  if (!passed) {
+    bizErrors.add(1, { name, status: String(res.status) });
+    // DEBUG=1 时打印失败请求（状态码与错误码），排查脚本或环境问题
+    if (__ENV.DEBUG) console.warn(`${name} ${res.status} ${String(res.body).slice(0, 160)}`);
+  }
   return passed;
 }
 
