@@ -19,7 +19,7 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
- * 结算页组件树（专题“结算页与购物车组件化协议”§5）：address / shopGroup（行、配送方式、配送备注）/ promoCode / giftOptions / summary /
+ * 结算页组件树（专题“结算页与购物车组件化协议”§5）：address / shopGroup（行、配送方式、配送备注）/ coupon / promoCode / giftOptions / summary /
  * riskChallenge / submitBar；警告与变化作为 messages。交易不感知页面结构，这里不计算金额，可执行操作原样来自交易 allowedActions。
  */
 @Component
@@ -227,6 +227,51 @@ public class CheckoutPageAssembler {
                         actions(r.allowedActions(), notePath, null, "SET_FIELD")));
             }
             return out;
+        }
+    }
+
+    /** 券候选（商品券与运费券两个槽位合在一个列表，交易按券类型放槽位）、选券模式（SET_COUPON_MODE 的 constraints.mode）、不可用原因。 */
+    @Component
+    static class Coupon implements ComponentProvider<CheckoutApi.CheckoutResult> {
+        public String pageCode() {
+            return "CHECKOUT";
+        }
+
+        public int order() {
+            return 45;
+        }
+
+        public boolean applies(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            return true;
+        }
+
+        public List<PageView.Component> provide(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            List<Map<String, Object>> options = new ArrayList<>();
+            List<PageView.ComponentAction> acts =
+                    new ArrayList<>(actions(r.allowedActions(), "coupon", null, "SET_COUPON_MODE"));
+            for (CheckoutApi.CouponOptionView o :
+                    r.couponOptions() == null ? List.<CheckoutApi.CouponOptionView>of() : r.couponOptions()) {
+                String id = String.valueOf(o.couponId());
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("couponId", id);
+                m.put("name", o.name());
+                m.put("discount", money(o.discount()));
+                m.put("selected", o.selected());
+                m.put("usable", o.usable());
+                m.put("unusableReason", o.unusableReason());
+                options.add(m);
+                acts.addAll(actions(r.allowedActions(), id, "couponId", "APPLY_COUPON", "REMOVE_COUPON"));
+            }
+            String mode = r.allowedActions().stream()
+                    .filter(a -> "SET_COUPON_MODE".equals(a.actionType()) && a.constraints() != null)
+                    .map(a -> String.valueOf(a.constraints().getOrDefault("mode", "AUTO")))
+                    .findFirst()
+                    .orElse("AUTO");
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("mode", mode);
+            data.put("options", options);
+            data.put("discount", r.price() == null ? null : money(r.price().coupon()));
+            return List.of(component("coupon", "coupon", data, acts));
         }
     }
 

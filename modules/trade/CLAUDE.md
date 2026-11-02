@@ -63,8 +63,12 @@
 - 巡检 `ConsistencyCheckService` + `ConsistencyCheckJob`（worker，trade.consistency-check，洛杉矶 03:00）：纯规则 `domain/ConsistencyRules`（组合 1、3、4、5、6、9、11、12），结果表 trade_consistency_diff，指标 trade.consistency.violations / trade.consistency.open
 - sys_config（迭代 3）：trade.auto-complete.promise-buffer（P7D）/ no-promise（P10D）/ after-delivered（P7D）/ after-resume（P3D）、trade.cancel.cooling-period（PT30M）、trade.address-change.max（2）
 
+## 迭代 3 切片 2（营销接入，变更 iteration-3 #65、#74）
+- 结算会话选券：`CheckoutSession.Input` 追加商品券 / 运费券槽位，处理器 APPLY_COUPON / REMOVE_COUPON / SET_COUPON_MODE（券类型经营销 BuyerCouponApi.myCoupons 判定槽位）；`OrderPromotionStep` 把选券模式映射为营销 Selection（MANUAL 空槽位传 0），营销 quote 结果存 `TradePricingFacts.quoteResult`；`CheckoutCalculator` 输出券候选（couponOptions）与选券操作
+- `PriceCalcApi.display` 逐个 offer 单件计价并给出 CouponHint
+
 ## 测试
-- 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`domain/Iteration3DomainTest`（改地址差额、迭代 3 可执行操作、禁止组合）、`application/order/OrderProgressRulesTest`（完成截止时间、取消原因、售后汇总、组件校验、税务冲回行）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`、`application/limit/CounterReconcileJobsTest`、`application/tax/TaxRecalcJobTest`
+- 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`domain/Iteration3DomainTest`（改地址差额、迭代 3 可执行操作、禁止组合）、`application/order/OrderProgressRulesTest`（完成截止时间、取消原因、售后汇总、组件校验、税务冲回行）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`、`application/limit/CounterReconcileJobsTest`、`application/tax/TaxRecalcJobTest`、`application/checkout/CouponSelectionTest`（选券槽位、模式切换、券候选文案、Selection 映射、详情页券提示）
 - 集成：app 的 `TradeFlowIntegrationTest`（含税务补算与计数校正，Order 13 / 14；迭代 3 切片 4 Order 20–24）、`TradeChainIntegrationTest`（不用替身的退出标准全链路）
 
 ## 依赖的模块

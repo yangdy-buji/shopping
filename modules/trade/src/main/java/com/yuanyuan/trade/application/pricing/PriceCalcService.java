@@ -8,6 +8,7 @@ import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.pricing.core.PriceResult;
 import com.yuanyuan.pricing.core.PricingMode;
 import com.yuanyuan.trade.api.PriceCalcApi;
+import com.yuanyuan.trade.api.PriceCalcApi.CouponHint;
 import com.yuanyuan.trade.domain.TradePricingInput;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,34 +28,69 @@ class PriceCalcService implements PriceCalcApi {
         this.pricing = pricing;
     }
 
+    /**
+     * 详情页预估到手价：每个 offer 单独按单件计价（DISPLAY），满减门槛与券都按单件判断，不把多个商品合在一起凑单；
+     * 用到的券映射为 CouponHint（已领券 claimed = true；可领未领的模板 claimed = false，前端展示“领券后约”与领取入口）。
+     */
     @Override
     public List<DisplayPriceView> display(DisplayPriceQuery query) {
-        List<PriceLine> lines = new ArrayList<>();
-        for (Long offerId : query.offerIds()) {
-            lines.add(PricingService.line("d-" + offerId, offerId, null, Quantity.ONE));
-        }
-        if (lines.isEmpty()) {
-            return List.of();
-        }
-        PriceResult r = pricing.price(PricingMode.DISPLAY, query.userId(), lines, TradePricingInput.empty())
-                .result();
         List<DisplayPriceView> out = new ArrayList<>();
-        for (PriceResult.LineResult lr : r.lines()) {
-            if (lr.priceVersion() == 0 && lr.unitPrice().isZero()) {
-                continue; // 无有效价格
+        for (Long offerId : query.offerIds()) {
+            List<PriceLine> lines = List.of(PricingService.line("d-" + offerId, offerId, null, Quantity.ONE));
+            PricingService.Priced priced =
+                    pricing.price(PricingMode.DISPLAY, query.userId(), lines, TradePricingInput.empty());
+            CouponHint hint = hint(priced.context().facts().quoteResult);
+            List<String> tags = new ArrayList<>();
+            var q = priced.context().facts().quoteResult;
+            if (q != null && q.applied() != null) {
+                for (var a : q.applied()) {
+                    if (a.kind() == com.yuanyuan.promotion.api.PromoKind.ORDER_PROMO && a.name() != null) {
+                        tags.add(a.name());
+                    }
+                }
             }
-            Money finalPrice = lr.unitPrice().minus(lr.discountAmount());
-            out.add(new DisplayPriceView(
-                    lr.offerId(),
-                    lr.regularPrice(),
-                    lr.unitPrice(),
-                    finalPrice,
-                    List.of(),
-                    null,
-                    lr.priceVersion(),
-                    false));
+            for (PriceResult.LineResult lr : priced.result().lines()) {
+                if (lr.priceVersion() == 0 && lr.unitPrice().isZero()) {
+                    continue; // 无有效价格
+                }
+                Money finalPrice = lr.unitPrice().minus(lr.discountAmount());
+                out.add(new DisplayPriceView(
+                        lr.offerId(),
+                        lr.regularPrice(),
+                        lr.unitPrice(),
+                        finalPrice,
+                        tags,
+                        hint,
+                        lr.priceVersion(),
+                        hint != null && !hint.claimed()));
+            }
         }
         return out;
+    }
+
+    static CouponHint hint(com.yuanyuan.promotion.api.PromotionCalcApi.QuoteResult q) {
+        if (q == null || q.applied() == null) {
+            return null;
+        }
+        for (var a : q.applied()) {
+            if (a.kind() != com.yuanyuan.promotion.api.PromoKind.COUPON) {
+                continue;
+            }
+            if ("COUPON".equals(a.refType())) {
+                Long templateId = q.couponOptions() == null
+                        ? null
+                        : q.couponOptions().stream()
+                                .filter(o -> a.refId().equals(o.couponId()))
+                                .map(com.yuanyuan.promotion.api.PromotionCalcApi.CouponOption::templateId)
+                                .findFirst()
+                                .orElse(null);
+                return new CouponHint(a.refId(), templateId, true, a.amount());
+            }
+            if ("COUPON_TEMPLATE".equals(a.refType())) {
+                return new CouponHint(null, a.refId(), false, a.amount());
+            }
+        }
+        return null;
     }
 
     @Override

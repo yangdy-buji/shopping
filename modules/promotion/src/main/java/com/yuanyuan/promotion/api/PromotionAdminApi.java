@@ -54,6 +54,37 @@ public interface PromotionAdminApi {
 
     PromotionStatsView stats(StatsQuery query);
 
+    // ---- 迭代 3 切片 2 追加（default，变更 iteration-3 #70）：营销中心的优惠码列表、批次下载与券查询 ----
+
+    /** 模板下的优惠码（运营查看与一键停用）。 */
+    default PageResult<PromoCodeView> listCodes(Long sellerId, Long templateId, PageQuery page) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /** 一次性码批次的全部码面（CodeBatchView.downloadUrl 指向的 CSV 下载由 web-admin 用它生成）。 */
+    default List<String> listBatchCodes(Long sellerId, String batchNo) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /** 按买家或模板查券（客服补发核对、作废入口）。 */
+    default PageResult<BuyerCouponApi.CouponView> listCoupons(
+            Long sellerId, Long buyerId, Long templateId, PageQuery page) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /** @param status ACTIVE / DISABLED / EXHAUSTED */
+    record PromoCodeView(
+            Long id,
+            Long templateId,
+            String code,
+            CodeKind kind,
+            String batchNo,
+            Integer maxRedemptions,
+            int redeemedCount,
+            Money budget,
+            Money usedAmount,
+            String status) {}
+
     record PromotionUpsertCommand(
             String requestId,
             Long id,

@@ -544,6 +544,156 @@ class TradeChainIntegrationTest {
         }
     }
 
+    // ---------------------------------------------------------------- 5. 营销：满减 + 券下单（迭代 3 切片 2）
+
+    @Test
+    @Order(5)
+    void thresholdPromotionAndCouponOrderAmountsMatchDetailsAndCouponIsUsed() throws Exception {
+        String promotionId = adminOk(
+                        "POST",
+                        "/api/admin/v1/promotion/promotions",
+                        Map.of(
+                                "type", "ORDER_THRESHOLD",
+                                "name", "Spend 100 save 10 " + tag,
+                                "tiers",
+                                        List.of(Map.of(
+                                                "threshold", Map.of("amount", "100.00", "currency", "USD"),
+                                                "discount", Map.of("amount", "10.00", "currency", "USD"))),
+                                "startAt",
+                                        java.time.Instant.now().minusSeconds(60).toString(),
+                                "budget", Map.of("amount", "1000.00", "currency", "USD")))
+                .get("id")
+                .asString();
+        adminOk("POST", "/api/admin/v1/promotion/promotions/" + promotionId + "/status", Map.of("status", "ACTIVE"));
+        String templateId = adminOk(
+                        "POST",
+                        "/api/admin/v1/promotion/templates",
+                        Map.of(
+                                "name",
+                                "$5 off " + tag,
+                                "type",
+                                "AMOUNT_OFF",
+                                "faceValue",
+                                Map.of("amount", "5.00", "currency", "USD"),
+                                "validityType",
+                                "RELATIVE",
+                                "validDays",
+                                30,
+                                "distribution",
+                                "CLAIM",
+                                "perUserLimit",
+                                1,
+                                "budget",
+                                Map.of("amount", "500.00", "currency", "USD")))
+                .get("id")
+                .asString();
+        adminOk("POST", "/api/admin/v1/promotion/templates/" + templateId + "/status", Map.of("status", "ACTIVE"));
+        try {
+            // 商品页可领券 → 领取（幂等）
+            JsonNode claimable = body(buyer.get("/api/buyer/v1/coupons/claimable?offerId=" + offerA));
+            assertThat(claimable.toString()).contains(templateId);
+            String claim = "{\"templateId\":\"" + templateId + "\",\"requestId\":\"claim-" + tag + "\"}";
+            JsonNode coupon = body(buyer.post("/api/buyer/v1/coupons/claim", claim));
+            String couponId = coupon.get("couponId").asString();
+            assertThat(body(buyer.post("/api/buyer/v1/coupons/claim", claim))
+                            .get("couponId")
+                            .asString())
+                    .isEqualTo(couponId);
+            assertThat(body(buyer.get("/api/buyer/v1/coupons?tab=AVAILABLE")).toString())
+                    .contains(couponId);
+
+            add(offerA, 1);
+            add(offerB, 2);
+            JsonNode page = checkoutFromCart();
+            JsonNode summary = component(page, "summary").get("data");
+            assertThat(money(summary, "itemAmount")).isEqualByComparingTo("168.98");
+            assertThat(money(summary, "orderPromo")).isEqualByComparingTo("10.00");
+            assertThat(money(summary, "coupon")).isEqualByComparingTo("5.00");
+            JsonNode couponComponent = component(page, "coupon").get("data");
+            assertThat(couponComponent.get("options").get(0).get("couponId").asString())
+                    .isEqualTo(couponId);
+            assertThat(couponComponent.get("options").get(0).get("selected").asBoolean())
+                    .isTrue();
+
+            JsonNode r = submit(page, "ctoken_chain_promo");
+            String parent = r.get("parentOrderNo").asString();
+            assertThat(column("SELECT status FROM coupon WHERE id = ?", couponId))
+                    .isEqualTo("LOCKED");
+
+            String pi = paymentIntentOf(parent);
+            long cents = total(parent).movePointRight(2).longValueExact();
+            HttpResponse<String> hook = webhook(succeeded("evt_" + UUID.randomUUID(), pi, cents, "ch_p" + tag));
+            assertThat(hook.statusCode()).as(hook.body()).isEqualTo(200);
+            await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+                assertThat(column("SELECT pay_status FROM parent_order WHERE parent_order_no = ?", parent))
+                        .isEqualTo("PAID");
+                assertThat(column("SELECT status FROM coupon WHERE id = ?", couponId))
+                        .isEqualTo("USED");
+            });
+
+            // 金额明细：满减 10 与券 5 按行分摊（含尾差）落到两张子单，来源为活动 id 与券 id，出资方 PLATFORM
+            List<Map<String, Object>> details = jdbc.sql(
+                            "SELECT d.type AS component, d.source_id, d.bearer, d.amount FROM order_amount_detail d"
+                                    + " JOIN trade_order o ON o.order_no = d.order_no WHERE o.parent_order_no = ?"
+                                    + " AND d.type IN ('ORDER_PROMO', 'COUPON')")
+                    .param(parent)
+                    .query()
+                    .listOfRows();
+            BigDecimal promo = BigDecimal.ZERO;
+            BigDecimal couponTotal = BigDecimal.ZERO;
+            for (Map<String, Object> d : details) {
+                assertThat(d.get("bearer")).isEqualTo("PLATFORM");
+                if ("ORDER_PROMO".equals(d.get("component"))) {
+                    assertThat(d.get("source_id")).isEqualTo(promotionId);
+                    promo = promo.add((BigDecimal) d.get("amount"));
+                } else {
+                    assertThat(d.get("source_id")).isEqualTo(couponId);
+                    couponTotal = couponTotal.add((BigDecimal) d.get("amount"));
+                }
+            }
+            assertThat(promo).isEqualByComparingTo("-10.00");
+            assertThat(couponTotal).isEqualByComparingTo("-5.00");
+            // 子单折扣 = 明细；子单应付 = 明细之和；父单应付 = 子单之和
+            BigDecimal paySum = BigDecimal.ZERO;
+            BigDecimal discountSum = BigDecimal.ZERO;
+            for (String o : jdbc.sql("SELECT order_no FROM trade_order WHERE parent_order_no = ?")
+                    .param(parent)
+                    .query(String.class)
+                    .list()) {
+                Map<String, Object> order = jdbc.sql(
+                                "SELECT discount_amount, pay_amount FROM trade_order WHERE order_no = ?")
+                        .param(o)
+                        .query()
+                        .singleRow();
+                assertThat(jdbc.sql("SELECT SUM(amount) FROM order_amount_detail WHERE order_no = ?")
+                                .param(o)
+                                .query(BigDecimal.class)
+                                .single())
+                        .isEqualByComparingTo(dec(order, "pay_amount"));
+                paySum = paySum.add(dec(order, "pay_amount"));
+                discountSum = discountSum.add(dec(order, "discount_amount"));
+            }
+            assertThat(discountSum).isEqualByComparingTo("15.00");
+            assertThat(paySum).isEqualByComparingTo(total(parent));
+            // 营销占用：活动预算与券模板预算已用 = 实际优惠，占用 USED
+            assertThat(jdbc.sql("SELECT used_amount FROM promotion WHERE id = ?")
+                            .param(Long.parseLong(promotionId))
+                            .query(BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo("10.00");
+            assertThat(jdbc.sql("SELECT status FROM promotion_usage WHERE parent_order_no = ?")
+                            .param(parent)
+                            .query(String.class)
+                            .list())
+                    .containsOnly("USED")
+                    .hasSize(2);
+            assertNoStuckEventListeners();
+        } finally {
+            adminOk("POST", "/api/admin/v1/promotion/promotions/" + promotionId + "/status", Map.of("status", "ENDED"));
+            adminOk("POST", "/api/admin/v1/promotion/templates/" + templateId + "/status", Map.of("status", "ENDED"));
+        }
+    }
+
     /**
      * 各模块之间的事件监听全部完成（事件发布登记没有未完成项）；搜索索引监听除外（本测试不启动 OpenSearch，测试配置指向不可达地址）。
      */

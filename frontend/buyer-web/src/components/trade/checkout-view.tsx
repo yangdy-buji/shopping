@@ -9,6 +9,7 @@ import { accountApi, US_STATES, type AddressResponse } from "@/lib/account";
 import { children, data, findAction, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
 import { NoteField } from "./cart-view";
+import { CouponSection } from "./coupon-section";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
 import { publishableKey } from "@/lib/stripe";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
@@ -25,7 +26,7 @@ interface Summary {
 }
 
 /**
- * 结算页（买家端 #7；专题“结算页与购物车组件化协议”）：sid 在地址栏，刷新恢复全部选择；地址、配送方式、数量、删行、优惠码、礼物留言都是一次
+ * 结算页（买家端 #7；专题“结算页与购物车组件化协议”）：sid 在地址栏，刷新恢复全部选择；地址、配送方式、数量、删行、选券、优惠码、礼物留言都是一次
  * 操作请求（版本冲突时用返回的最新组件树重渲染并提示）；点“Pay”先由 Payment Element 生成 ConfirmationToken 再提交订单，
  * 价格变化时弹出新明细，确认后再付款；需要 3DS 时完成验证后进入支付结果页。
  */
@@ -112,6 +113,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         {groups.map((g, i) => (
           <GroupSection key={g.id} page={page} group={g} index={i + 1} total={groups.length} apply={apply} />
         ))}
+        <CouponSection component={page.components?.["coupon"]} apply={apply} />
         <PromoSection component={page.components?.["promoCode"]} apply={apply} />
         <GiftSection component={page.components?.["giftOptions"]} apply={apply} />
         <section aria-labelledby="payment-heading" className="space-y-3 rounded-lg border border-line p-4">
@@ -124,6 +126,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         <dl className="space-y-1 text-sm">
           <Row label="Items" value={summary.itemAmount} />
           {summary.orderPromo && summary.orderPromo.amount !== "0.00" && <Row label="Promotions" value={summary.orderPromo} negative />}
+          {summary.coupon && summary.coupon.amount !== "0.00" && <Row label="Coupons" value={summary.coupon} negative />}
           <Row label="Shipping" value={summary.freight} />
           {summary.shippingDiscount && summary.shippingDiscount.amount !== "0.00" && <Row label="Shipping discount" value={summary.shippingDiscount} negative />}
           <Row label="Sales tax" value={summary.tax} />

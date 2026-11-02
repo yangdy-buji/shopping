@@ -25,11 +25,13 @@
 - 迭代 2 切片 0 契约：`page/PageView`（组件树：Component、ComponentAction、ParamSpec、Hierarchy、PageMessage）与 `page/ComponentProvider`（专题“结算页与购物车组件化协议”§5.2）；切片 4 实现 CheckoutPageAssembler / CartPageAssembler 与 /checkout/sessions、/cart 路由，CartAction / CheckoutAction 的 JSON 多态（判别字段 type = 各子类型 `type()`）在这里映射
 - 物流（迭代 3 切片 1，`trade/TrackingController`）：`/orders/{orderNo}/tracking`（子单逐包裹轨迹，揽收前是否展示运单号按发货设置）、`/orders/{orderNo}/delay-notices`、`/orders/{orderNo}/delay-notices/respond`（FTC 延迟通知同意等待 / 取消，CONSENT / CANCEL）
 
+- 营销（迭代 3 切片 2，`promotion/CouponController`）：`/coupons/claimable?offerId=`（游客可看）、`/coupons/claim`、`/coupons/redeem`（requestId 或 Idempotency-Key）、`/coupons?tab=`、`/promotions/tags?offerIds=`；结算页组件树增加 `coupon` 组件（`CheckoutPageAssembler.Coupon`：候选、选券模式、APPLY_COUPON / REMOVE_COUPON / SET_COUPON_MODE）
+
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 测试
-- 单测：`OidcClientTest`、`CspReportControllerTest`、`ProductPageAssemblerTest`（价格、划线、限时价、隐藏价格、可售口径、410、no-cache）
+- 单测：`OidcClientTest`、`CspReportControllerTest`、`promotion/CouponControllerTest`、`ProductPageAssemblerTest`（价格、划线、限时价、隐藏价格、可售口径、410、no-cache）
 - 集成：app 的 `ProductChainIntegrationTest#buyerDetailReflectsPriceStockAndStatusImmediately`（真实 HTTP，不用替身）；交易接口见 app 的 `TradeFlowIntegrationTest`（游客购物车与合并、结算组件树、提交与幂等、订单只能看自己的）
 
 ## 归属的表

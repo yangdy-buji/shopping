@@ -52,7 +52,10 @@ export const MENU: MenuNode[] = [
     key: "merch",
     label: "营销与导购",
     icon: <LayoutOutlined />,
-    children: [{ key: "cms-home", label: "首页配置", path: "/cms/home", permission: "cms:home" }],
+    children: [
+      { key: "cms-home", label: "首页配置", path: "/cms/home", permission: "cms:home" },
+      { key: "promotions", label: "营销活动与券", path: "/promotion", permission: "promotion:manage" },
+    ],
   },
   {
     key: "trade",

@@ -1,3 +1,4 @@
+import { ClaimableCoupons, PromotionTags } from "@/components/promotion/coupons";
 import { BuyBox } from "./buy-box";
 import { PriceBlock } from "./price-block";
 import { ProductGallery, type GalleryImage } from "./product-gallery";
@@ -38,8 +39,10 @@ export function ProductDetail({ page }: { page: ProductPage }) {
             </p>
           )}
           <PriceBlock offer={offer} />
+          {offer?.offerId && <PromotionTags offerId={offer.offerId} />}
           <VariantSelector groups={variantGroups(page)} />
           <BuyBox page={page} offer={offer} />
+          {offer?.offerId && <ClaimableCoupons offerId={offer.offerId} compact />}
           {(page.bulletPoints ?? []).length > 0 && (
             <section aria-labelledby="about-h" className="space-y-2">
               <h2 id="about-h" className="text-lg font-semibold">

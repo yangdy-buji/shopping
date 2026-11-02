@@ -29,6 +29,8 @@ public final class TradePricingFacts {
     public final Map<String, PromoOutcome> promoOutcomes = new LinkedHashMap<>();
     /** 最后一次营销试算的请求（提交时以同一请求调 lock）。 */
     public com.yuanyuan.promotion.api.PromotionCalcApi.QuoteRequest quoteRequest;
+    /** 最后一次营销试算结果（结算页券候选、选中的券）。 */
+    public com.yuanyuan.promotion.api.PromotionCalcApi.QuoteResult quoteResult;
 
     public String taxInputDigest;
     public TaxResult taxResultForReuse;

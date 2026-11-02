@@ -55,6 +55,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/promotion/templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 券模板详情 */
+        get: operations["getTemplate"];
+        /** 修改券模板（草稿或已暂停） */
+        put: operations["updateTemplate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/promotion/promotions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 活动详情 */
+        get: operations["getPromotion"];
+        /** 修改活动（草稿或已暂停） */
+        put: operations["updatePromotion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/product-library/products/{productId}": {
         parameters: {
             query?: never;
@@ -676,6 +712,145 @@ export interface paths {
         put?: never;
         /** 新建或修改限购规则（写审计；Idempotency-Key 防重试重复建规则） */
         post: operations["saveLimit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/promotion/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 券模板列表（含运费券 SHIPPING_OFF 与赔付券模板） */
+        get: operations["listTemplates"];
+        put?: never;
+        /** 新建券模板（草稿） */
+        post: operations["createTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/promotion/templates/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 券模板上线 / 暂停 / 结束 */
+        post: operations["changeTemplateStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/promotion/promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 活动列表（满减 ORDER_THRESHOLD / 包邮 FREE_SHIPPING；status 按起止时间展示 SCHEDULED / ENDED） */
+        get: operations["listPromotions"];
+        put?: never;
+        /** 新建活动（草稿；带资 PLATFORM 必须设预算；幂等键 requestId 或 Idempotency-Key） */
+        post: operations["createPromotion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/promotion/promotions/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 上线（ACTIVE；开始时间在未来时展示为 SCHEDULED）/ 暂停（PAUSED）/ 结束（ENDED） */
+        post: operations["changePromotionStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/promotion/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发券：名单批量（异步，返回批次状态）或客服单张补发（同步）；幂等键 batchNo */
+        post: operations["issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/promotion/coupons/{couponId}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 作废券（已使用或锁定中 PROMO_COUPON_STATE） */
+        post: operations["voidCoupon"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/promotion/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 模板下的优惠码 */
+        get: operations["listCodes"];
+        put?: never;
+        /** 生成一次性码（ONE_TIME，批量）或创建通用码（PUBLIC）；幂等键 batchNo */
+        post: operations["generateCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/promotion/codes/{codeId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 停用优惠码 */
+        post: operations["disableCode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2022,6 +2197,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/promotion/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 营销数据：refType = PROMOTION / COUPON_TEMPLATE / PROMO_CODE，日期按业务日（洛杉矶） */
+        get: operations["stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/promotion/issues/{batchNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发券批次状态 */
+        get: operations["getIssue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/promotion/coupons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按买家或模板查券 */
+        get: operations["coupons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/promotion/code-batches/{batchNo}/codes.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 一次性码批次下载（CSV） */
+        get: operations["downloadCodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/product-reviews/submissions": {
         parameters: {
             query?: never;
@@ -2411,6 +2654,72 @@ export interface components {
             value: {
                 [key: string]: unknown;
             };
+        };
+        PromoMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        PromoScope: {
+            categoryIds?: string[];
+            brandIds?: string[];
+            productIds?: string[];
+            offerIds?: string[];
+            excludeProductIds?: string[];
+            excludeOfferIds?: string[];
+            includeServices?: boolean;
+        };
+        PromoTemplateRequest: {
+            requestId?: string;
+            name?: string;
+            type?: string;
+            purpose?: string;
+            faceValue?: components["schemas"]["PromoMoney"];
+            percentOff?: string;
+            maxDiscount?: components["schemas"]["PromoMoney"];
+            threshold?: components["schemas"]["PromoMoney"];
+            scope?: components["schemas"]["PromoScope"];
+            validityType?: string;
+            /** Format: date-time */
+            validFrom?: string;
+            /** Format: date-time */
+            validTo?: string;
+            /** Format: int32 */
+            validDays?: number;
+            /** Format: int32 */
+            totalQuantity?: number;
+            /** Format: int32 */
+            perUserLimit?: number;
+            distribution?: string;
+            newBuyerOnly?: boolean;
+            stackWithThreshold?: boolean;
+            returnOnRefund?: boolean;
+            budget?: components["schemas"]["PromoMoney"];
+            bearer?: string;
+            termsVersion?: string;
+        };
+        PromoIdResponse: {
+            id?: string;
+        };
+        PromoTier: {
+            threshold?: components["schemas"]["PromoMoney"];
+            discount?: components["schemas"]["PromoMoney"];
+        };
+        PromotionRequest: {
+            requestId?: string;
+            type?: string;
+            name?: string;
+            scope?: components["schemas"]["PromoScope"];
+            tiers?: components["schemas"]["PromoTier"][];
+            freeShippingThreshold?: components["schemas"]["PromoMoney"];
+            shippingMethods?: string[];
+            includeSalePrice?: boolean;
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+            budget?: components["schemas"]["PromoMoney"];
+            bearer?: string;
+            termsVersion?: string;
         };
         AgeRestriction: {
             /** Format: int32 */
@@ -2871,6 +3180,47 @@ export interface components {
         };
         LimitIdResponse: {
             id?: string;
+        };
+        PromoStatusRequest: {
+            status?: string;
+        };
+        PromoIssueRequest: {
+            batchNo?: string;
+            templateId?: string;
+            buyerIds?: string[];
+            buyerId?: string;
+            caseNo?: string;
+            notifyByEmail?: boolean;
+        };
+        PromoIssueBatchItem: {
+            batchNo?: string;
+            /** Format: int32 */
+            planned?: number;
+            /** Format: int32 */
+            issued?: number;
+            /** Format: int32 */
+            skipped?: number;
+            status?: string;
+        };
+        PromoVoidRequest: {
+            reason?: string;
+        };
+        PromoGenerateCodesRequest: {
+            batchNo?: string;
+            templateId?: string;
+            kind?: string;
+            publicCode?: string;
+            /** Format: int32 */
+            count?: number;
+            /** Format: int32 */
+            maxRedemptions?: number;
+            budget?: components["schemas"]["PromoMoney"];
+        };
+        PromoCodeBatchItem: {
+            batchNo?: string;
+            /** Format: int32 */
+            count?: number;
+            downloadUrl?: string;
         };
         ReviewRequest: {
             approve?: boolean;
@@ -3553,6 +3903,137 @@ export interface components {
             perBuyerMax?: string;
             window?: string;
             hot?: boolean;
+            status?: string;
+        };
+        PageResultPromoTemplateItem: {
+            items?: components["schemas"]["PromoTemplateItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        PromoTemplateItem: {
+            id?: string;
+            name?: string;
+            type?: string;
+            purpose?: string;
+            faceValue?: components["schemas"]["PromoMoney"];
+            percentOff?: string;
+            maxDiscount?: components["schemas"]["PromoMoney"];
+            threshold?: components["schemas"]["PromoMoney"];
+            scope?: components["schemas"]["PromoScope"];
+            validityType?: string;
+            /** Format: date-time */
+            validFrom?: string;
+            /** Format: date-time */
+            validTo?: string;
+            /** Format: int32 */
+            validDays?: number;
+            /** Format: int32 */
+            totalQuantity?: number;
+            /** Format: int32 */
+            issuedCount?: number;
+            /** Format: int32 */
+            perUserLimit?: number;
+            distribution?: string;
+            newBuyerOnly?: boolean;
+            stackWithThreshold?: boolean;
+            returnOnRefund?: boolean;
+            budget?: components["schemas"]["PromoMoney"];
+            usedAmount?: components["schemas"]["PromoMoney"];
+            bearer?: string;
+            termsVersion?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        PromoStatsItem: {
+            /** Format: int64 */
+            ordersUsed?: number;
+            discountTotal?: components["schemas"]["PromoMoney"];
+            netDiscount?: components["schemas"]["PromoMoney"];
+            refundRate?: string;
+            /** Format: int32 */
+            issued?: number;
+            /** Format: int32 */
+            used?: number;
+            budgetUsed?: components["schemas"]["PromoMoney"];
+        };
+        PageResultPromotionItem: {
+            items?: components["schemas"]["PromotionItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        PromotionItem: {
+            id?: string;
+            type?: string;
+            name?: string;
+            scope?: components["schemas"]["PromoScope"];
+            tiers?: components["schemas"]["PromoTier"][];
+            freeShippingThreshold?: components["schemas"]["PromoMoney"];
+            shippingMethods?: string[];
+            includeSalePrice?: boolean;
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+            budget?: components["schemas"]["PromoMoney"];
+            budgetUsed?: components["schemas"]["PromoMoney"];
+            bearer?: string;
+            termsVersion?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        PageResultPromoCouponItem: {
+            items?: components["schemas"]["PromoCouponItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        PromoCouponItem: {
+            couponId?: string;
+            templateId?: string;
+            name?: string;
+            type?: string;
+            purpose?: string;
+            source?: string;
+            faceValue?: components["schemas"]["PromoMoney"];
+            /** Format: date-time */
+            validTo?: string;
+            status?: string;
+            usedOrderNo?: string;
+        };
+        PageResultPromoCodeItem: {
+            items?: components["schemas"]["PromoCodeItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        PromoCodeItem: {
+            id?: string;
+            templateId?: string;
+            code?: string;
+            kind?: string;
+            batchNo?: string;
+            /** Format: int32 */
+            maxRedemptions?: number;
+            /** Format: int32 */
+            redeemedCount?: number;
+            budget?: components["schemas"]["PromoMoney"];
+            usedAmount?: components["schemas"]["PromoMoney"];
             status?: string;
         };
         PageResultSubmissionItem: {
@@ -4480,6 +4961,106 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PromoTemplateItem"];
+                };
+            };
+        };
+    };
+    updateTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PromoIdResponse"];
+                };
+            };
+        };
+    };
+    getPromotion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PromotionItem"];
+                };
+            };
+        };
+    };
+    updatePromotion: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PromoIdResponse"];
+                };
             };
         };
     };
@@ -5644,6 +6225,275 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["LimitIdResponse"];
                 };
+            };
+        };
+    };
+    listTemplates: {
+        parameters: {
+            query?: {
+                type?: string;
+                distribution?: string;
+                status?: string;
+                keyword?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultPromoTemplateItem"];
+                };
+            };
+        };
+    };
+    createTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PromoIdResponse"];
+                };
+            };
+        };
+    };
+    changeTemplateStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listPromotions: {
+        parameters: {
+            query?: {
+                type?: string;
+                status?: string;
+                keyword?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultPromotionItem"];
+                };
+            };
+        };
+    };
+    createPromotion: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PromoIdResponse"];
+                };
+            };
+        };
+    };
+    changePromotionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PromoIssueBatchItem"];
+                };
+            };
+        };
+    };
+    voidCoupon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                couponId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PromoVoidRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listCodes: {
+        parameters: {
+            query?: {
+                templateId?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultPromoCodeItem"];
+                };
+            };
+        };
+    };
+    generateCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoGenerateCodesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PromoCodeBatchItem"];
+                };
+            };
+        };
+    };
+    disableCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                codeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -7792,6 +8642,100 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RiskConfigItem"][];
+                };
+            };
+        };
+    };
+    stats: {
+        parameters: {
+            query: {
+                refType: string;
+                refId?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PromoStatsItem"];
+                };
+            };
+        };
+    };
+    getIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PromoIssueBatchItem"];
+                };
+            };
+        };
+    };
+    coupons: {
+        parameters: {
+            query?: {
+                buyerId?: string;
+                templateId?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultPromoCouponItem"];
+                };
+            };
+        };
+    };
+    downloadCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
                 };
             };
         };

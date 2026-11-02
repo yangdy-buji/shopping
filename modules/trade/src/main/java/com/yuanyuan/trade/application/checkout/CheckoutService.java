@@ -38,13 +38,8 @@ class CheckoutService implements CheckoutApi {
     /** 会话过期后仍保留来源 1 天，供 CHECKOUT_SESSION_EXPIRED 的 details.source（前端按来源跳转）。 */
     private static final Duration SOURCE_TTL = Duration.ofDays(1);
 
-    private static final Set<Class<?>> UNSUPPORTED = Set.of(
-            CheckoutAction.ApplyCoupon.class,
-            CheckoutAction.RemoveCoupon.class,
-            CheckoutAction.SetCouponMode.class,
-            CheckoutAction.SelectGift.class,
-            CheckoutAction.ToggleService.class,
-            CheckoutAction.HoldSlot.class);
+    private static final Set<Class<?>> UNSUPPORTED =
+            Set.of(CheckoutAction.SelectGift.class, CheckoutAction.ToggleService.class, CheckoutAction.HoldSlot.class);
 
     private final CheckoutStore store;
     private final CheckoutCalculator calculator;

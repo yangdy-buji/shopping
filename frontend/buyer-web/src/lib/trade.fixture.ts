@@ -131,6 +131,15 @@ export function checkoutPage(overrides: Partial<PageView> = {}, submittable = tr
         data: { lineKey: "L2", title: "HEPA Filter", quantity: "1", unitPrice: usd("19.99"), payAmount: usd("21.44") },
         actions: [{ type: "REMOVE_LINE", fixedParams: { lineKey: "L2" }, inputParams: {}, enabled: false, disabledReason: "At least one item is required." }],
       },
+      coupon: {
+        id: "coupon",
+        type: "coupon",
+        data: { mode: "AUTO", options: [{ couponId: "3", name: "$5 off", discount: usd("5.00"), selected: true, usable: true }] },
+        actions: [
+          { type: "SET_COUPON_MODE", fixedParams: {}, inputParams: {}, enabled: true },
+          { type: "REMOVE_COUPON", fixedParams: { couponId: "3" }, inputParams: {}, enabled: true },
+        ],
+      },
       promoCode: {
         id: "promoCode",
         type: "promoCode",
@@ -155,6 +164,7 @@ export function checkoutPage(overrides: Partial<PageView> = {}, submittable = tr
         data: {
           itemAmount: usd("148.99"),
           orderPromo: usd("0.00"),
+          coupon: usd("5.00"),
           freight: usd("5.99"),
           shippingDiscount: usd("0.00"),
           tax: usd("11.23"),
