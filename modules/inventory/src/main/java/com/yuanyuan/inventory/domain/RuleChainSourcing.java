@@ -158,7 +158,7 @@ public final class RuleChainSourcing {
         List<Line> pending =
                 new ArrayList<>(req.lines().stream().filter(l -> !l.gift()).toList());
         if (req.sites().size() == 1) {
-            Site only = req.sites().get(0);
+            Site only = req.sites().getFirst();
             trace.add(new Decision("SINGLE_CANDIDATE", List.of(only.warehouseId()), "only one candidate warehouse"));
             for (Line l : cover(only, pending, remaining.get(only.warehouseId()))) {
                 take(remaining.get(only.warehouseId()), l);
@@ -215,7 +215,7 @@ public final class RuleChainSourcing {
                 continue;
             }
             Site chosen = candidates.size() == 1
-                    ? candidates.get(0)
+                    ? candidates.getFirst()
                     : choose(req.rules(), candidates, List.of(g), remaining, trace, "gift " + g.itemId() + ": ");
             take(remaining.get(chosen.warehouseId()), g);
             allocations.add(new Allocation(g, chosen.warehouseId()));
@@ -245,7 +245,7 @@ public final class RuleChainSourcing {
         }
         List<Site> sorted = new ArrayList<>(kept);
         sorted.sort(Comparator.comparing((Site s) -> !s.platform()).thenComparing(Site::code));
-        Site chosen = sorted.get(0);
+        Site chosen = sorted.getFirst();
         if (kept.size() > 1) {
             trace.add(new Decision(
                     "TIEBREAK", List.of(chosen.warehouseId()), prefix + "platform warehouse first, then code"));

@@ -388,7 +388,7 @@ class StockManageService implements StockManageApi {
         return rows.stream()
                 .filter(r -> r.warehouseId == warehouseId)
                 .findFirst()
-                .orElse(rows.isEmpty() ? null : rows.get(0));
+                .orElse(rows.isEmpty() ? null : rows.getFirst());
     }
 
     /**

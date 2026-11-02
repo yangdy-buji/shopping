@@ -63,7 +63,7 @@ class StockQueryService implements StockQueryApi {
                         r.defective,
                         r.safetyStock));
             }
-            result.add(new OfferStockView(offerId, rows.get(0).productId, available, locked, inStock, per));
+            result.add(new OfferStockView(offerId, rows.getFirst().productId, available, locked, inStock, per));
         }
         return result;
     }
