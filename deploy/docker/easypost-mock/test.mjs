@@ -271,6 +271,26 @@ test('return label: is_return flag kept, label swaps sender and recipient', asyn
   assert.ok(pdf.indexOf('SHIP TO:') < pdf.indexOf('Yuanyuan Warehouse'));
 });
 
+test('delivered location is the shipment destination (return labels: original from_address); transit stays at origin', async () => {
+  const fwd = (await buy(await newShipment())).data;
+  await api('POST', `/_mock/trackers/${fwd.tracking_code}/advance?status=in_transit`);
+  const done = (await api('POST', `/_mock/trackers/${fwd.tracking_code}/advance?status=delivered`)).data.tracker;
+  const [pre, transit, delivered] = done.tracking_details;
+  assert.equal(pre.tracking_location.zip, '94107');
+  assert.equal(transit.tracking_location.zip, '94107');
+  assert.equal(delivered.tracking_location.zip, TO.zip);
+  assert.equal(delivered.tracking_location.city, 'REDONDO BEACH');
+  assert.equal('_dest' in done, false);
+
+  const ret = (await buy(await newShipment({ is_return: true }))).data;
+  const back = (await api('POST', `/_mock/trackers/${ret.tracking_code}/advance?status=delivered`)).data.tracker;
+  assert.equal(back.tracking_details.at(-1).tracking_location.zip, FROM.zip);
+
+  const own = (await api('POST', '/v2/trackers', { tracker: { tracking_code: '9400000000000000999999' } })).data;
+  const ownDone = (await api('POST', `/_mock/trackers/${own.tracking_code}/advance?status=delivered`)).data.tracker;
+  assert.equal(ownDone.tracking_details.at(-1).tracking_location.zip, '94107');
+});
+
 test('refund (void): submitted before scan, then duplicate refused; scanned labels are rejected', async () => {
   const s = await newShipment();
   await api('POST', `/v2/shipments/${s.id}/refund`, {}).then(({ status, data }) => {

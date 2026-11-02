@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { groupByParent, STATUS_TEXT, tradeApi, type OrderDetail, type OrderPage } from "@/lib/trade";
+import { ShipmentTracking } from "./tracking-view";
 import { AddressChangePanel } from "./address-change";
 import { MoneyText } from "./parts";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
@@ -157,6 +158,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           </p>
         </section>
       )}
+      <ShipmentTracking orderNo={orderNo} />
       <section aria-label="Items" className="space-y-2">
         {(order.lines ?? []).map((l) => (
           <div key={l.itemId} className="flex justify-between border-t border-line pt-2 text-sm">

@@ -40,6 +40,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 回复延迟通知（只能回复最新一次且未过截止；重复同一回复幂等） */
+        post: operations["respond"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/{orderNo}/cancel": {
         parameters: {
             query?: never;
@@ -414,6 +431,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单的包裹与物流轨迹（逐包裹） */
+        get: operations["tracking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}/delay-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发货延迟通知（FTC），含是否可回复 */
+        get: operations["delayNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/parents/{parentOrderNo}/payment-result": {
         parameters: {
             query?: never;
@@ -702,6 +753,30 @@ export interface components {
             military?: boolean;
             /** Format: int32 */
             version?: number;
+        };
+        DelayRespondRequest: {
+            deliveryNo?: string;
+            /** Format: int32 */
+            seq?: number;
+            response?: string;
+        };
+        DelayNoticeResponse: {
+            deliveryNo?: string;
+            /** Format: int32 */
+            seq?: number;
+            /** Format: date */
+            originalShipBy?: string;
+            /** Format: date */
+            newShipBy?: string;
+            consentRequired?: boolean;
+            /** Format: date-time */
+            consentDeadlineAt?: string;
+            /** Format: date-time */
+            sentAt?: string;
+            response?: string;
+            /** Format: date-time */
+            respondedAt?: string;
+            respondable?: boolean;
         };
         CancelRequest: {
             reason?: string;
@@ -1112,6 +1187,30 @@ export interface components {
             /** Format: date-time */
             at?: string;
         };
+        PackageTrackingResponse: {
+            packageNo?: string;
+            carrierCode?: string;
+            carrierName?: string;
+            serviceLevel?: string;
+            trackingNo?: string;
+            trackingUrl?: string;
+            trackStatus?: string;
+            /** Format: date */
+            estimatedDelivery?: string;
+            /** Format: date-time */
+            shippedAt?: string;
+            /** Format: date-time */
+            deliveredAt?: string;
+            itemIds?: string[];
+            events?: components["schemas"]["TrackingEventResponse"][];
+        };
+        TrackingEventResponse: {
+            /** Format: date-time */
+            eventTime?: string;
+            status?: string;
+            description?: string;
+            location?: string;
+        };
         PaymentResultResponse: {
             status?: string;
             parentOrderNo?: string;
@@ -1353,6 +1452,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    respond: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelayRespondRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DelayNoticeResponse"];
+                };
             };
         };
     };
@@ -1898,6 +2023,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["OrderDetailResponse"];
+                };
+            };
+        };
+    };
+    tracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PackageTrackingResponse"][];
+                };
+            };
+        };
+    };
+    delayNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DelayNoticeResponse"][];
                 };
             };
         };

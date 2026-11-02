@@ -231,6 +231,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发货设置 */
+        get: operations["setting"];
+        /** 保存发货设置（version 乐观锁） */
+        put: operations["saveSetting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/settings/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发货规则（出库与退货方向） */
+        get: operations["rules"];
+        /** 保存发货规则（整组替换；version 不一致 FUL_SETTING_CONFLICT） */
+        put: operations["saveRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/settings/packaging-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 常用箱规 */
+        get: operations["presets"];
+        /** 保存箱规（整组替换） */
+        put: operations["savePresets"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/packages/{packageNo}/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 商家配送：修改运单号（揽收前、发货后 24 小时内限一次） */
+        put: operations["updateTracking"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/fulfillment/freight-templates/{templateId}": {
         parameters: {
             query?: never;
@@ -1349,6 +1420,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/tracking-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 商家配送：CSV 批量导入运单号（列 deliveryNo,carrierCode,trackingNo,itemId,quantity；逐行返回错误） */
+        post: operations["importTracking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/packages/{packageNo}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 作废面单（出库前、未挂交接批次；发货单回到打单队列） */
+        post: operations["voidLabel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/outbound/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 扫码出库（运单号；重复扫描返回同一结果） */
+        post: operations["scan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/labels/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 合并打印面单与拣货单（返回下载地址，24 小时有效；重打同样走这里） */
+        post: operations["merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/labels/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量打单（逐单返回结果；失败的留在打单异常队列并显示原因） */
+        post: operations["batchLabels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/handovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 交接单列表 */
+        get: operations["handovers"];
+        put?: never;
+        /** 生成当日交接单（同一仓、承运商、业务日幂等，新出库的包裹并入同一批次） */
+        post: operations["createHandover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/fulfillment/freight-templates": {
         parameters: {
             query?: never;
@@ -1378,6 +1552,57 @@ export interface paths {
         put?: never;
         /** 停用运费模板（默认模板须先另设默认） */
         post: operations["disable_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/deliveries/{deliveryNo}/ship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 商家配送：录入运单号发货（可拆多包裹按行分配；地址版本已变返回 FUL_ADDRESS_CHANGED） */
+        post: operations["shipBySeller"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/deliveries/{deliveryNo}/ship-by": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记新的预计发货日（FTC 延迟通知使用；为空表示无法给出日期） */
+        post: operations["registerShipBy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/deliveries/{deliveryNo}/risk-release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 改地址风控复核通过，解除暂停 */
+        post: operations["releaseRisk"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2069,6 +2294,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/orders/{orderNo}/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单的包裹（作废、重打用） */
+        get: operations["packages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/orders/{orderNo}/delay-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** FTC 延迟通知记录与买家回复（订单详情） */
+        get: operations["delayNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/label-batches/{batchNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载合并面单 PDF */
+        get: operations["labelBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / RESHIP / ALL） */
+        get: operations["deliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/carriers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发货弹窗的承运商字典 */
+        get: operations["carriers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cms/home/preview": {
         parameters: {
             query?: never;
@@ -2329,6 +2639,51 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
+        };
+        ShipSetting: {
+            autoLabelEnabled?: boolean;
+            /** Format: int32 */
+            coolingMinutes?: number;
+            labelMode?: string;
+            shipTrigger?: string;
+            showTrackingBeforePickup?: boolean;
+            /** Format: int32 */
+            version?: number;
+        };
+        ShipRuleItem: {
+            direction?: string;
+            /** Format: int32 */
+            priority?: number;
+            weightMinOz?: string;
+            weightMaxOz?: string;
+            candidateServices?: string[];
+            strategy?: string;
+            /** Format: int32 */
+            maxTransitDays?: number;
+            enabled?: boolean;
+            addressTypes?: string[];
+            hazmatClasses?: string[];
+            maxLengthIn?: string;
+            maxGirthIn?: string;
+        };
+        ShipRules: {
+            rules?: components["schemas"]["ShipRuleItem"][];
+            /** Format: int32 */
+            version?: number;
+        };
+        ShipPreset: {
+            code?: string;
+            name?: string;
+            lengthIn?: string;
+            widthIn?: string;
+            heightIn?: string;
+            tareWeightOz?: string;
+            maxWeightOz?: string;
+            enabled?: boolean;
+        };
+        ShipTrackingUpdate: {
+            carrierCode: string;
+            trackingNo: string;
         };
         FreightMoney: {
             amount?: string;
@@ -2855,6 +3210,101 @@ export interface components {
         };
         SubmitAdjustmentResponse: {
             adjustmentNo?: string;
+        };
+        ShipImportRequest: {
+            csv: string;
+        };
+        ShipImportError: {
+            /** Format: int32 */
+            rowNo?: number;
+            deliveryNo?: string;
+            code?: string;
+        };
+        ShipImportResult: {
+            /** Format: int32 */
+            succeeded?: number;
+            /** Format: int32 */
+            failed?: number;
+            errors?: components["schemas"]["ShipImportError"][];
+        };
+        ShipScanRequest: {
+            trackingNo: string;
+        };
+        ShipScanResult: {
+            packageNo?: string;
+            deliveryNo?: string;
+            orderNo?: string;
+            deliveryStatus?: string;
+            allShipped?: boolean;
+        };
+        ShipMergeRequest: {
+            packageNos: string[];
+        };
+        ShipMergeResult: {
+            batchNo?: string;
+            downloadUrl?: string;
+        };
+        ShipBatchLabelRequest: {
+            deliveryNos: string[];
+            overrides?: components["schemas"]["ShipLabelOverride"][];
+        };
+        ShipLabelOverride: {
+            deliveryNo?: string;
+            items?: components["schemas"]["ShipPackageItem"][];
+            packagingCode?: string;
+            weightOz?: string;
+        };
+        ShipPackageItem: {
+            itemId?: string;
+            quantity?: string;
+        };
+        ShipLabelOutcome: {
+            deliveryNo?: string;
+            success?: boolean;
+            packageNo?: string;
+            trackingNo?: string;
+            failReason?: string;
+        };
+        ShipHandoverRequest: {
+            warehouseId: string;
+            carrierCode: string;
+            /** Format: date */
+            date?: string;
+        };
+        ShipHandover: {
+            batchNo?: string;
+            warehouseId?: string;
+            carrierCode?: string;
+            /** Format: date */
+            date?: string;
+            /** Format: int32 */
+            packageCount?: number;
+            documentUrl?: string;
+        };
+        ShipManualPackage: {
+            carrierCode: string;
+            carrierNameOther?: string;
+            trackingUrl?: string;
+            trackingNo: string;
+            items?: components["schemas"]["ShipPackageItem"][];
+        };
+        ShipManualRequest: {
+            /** Format: int32 */
+            addressVersion?: number;
+            packages: components["schemas"]["ShipManualPackage"][];
+            /** Format: date */
+            newShipBy?: string;
+        };
+        ShipManualResult: {
+            deliveryNo?: string;
+            status?: string;
+            packageNos?: string[];
+            allShipped?: boolean;
+        };
+        ShipByRequest: {
+            /** Format: date */
+            newShipBy?: string;
+            reason?: string;
         };
         VersionRequest: {
             /** Format: int32 */
@@ -3764,6 +4214,41 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
+        ShipPackageRow: {
+            packageNo?: string;
+            direction?: string;
+            bizNo?: string;
+            carrierCode?: string;
+            serviceLevel?: string;
+            trackingNo?: string;
+            status?: string;
+            trackStatus?: string;
+            latestEvent?: string;
+            /** Format: date-time */
+            outboundAt?: string;
+            /** Format: date-time */
+            deliveredAt?: string;
+            signatureRequired?: boolean;
+            items?: components["schemas"]["ShipPackageItem"][];
+        };
+        ShipDelayNotice: {
+            deliveryNo?: string;
+            /** Format: int32 */
+            seq?: number;
+            /** Format: date */
+            originalShipBy?: string;
+            /** Format: date */
+            newShipBy?: string;
+            consentRequired?: boolean;
+            /** Format: date-time */
+            consentDeadlineAt?: string;
+            /** Format: date-time */
+            sentAt?: string;
+            response?: string;
+            /** Format: date-time */
+            respondedAt?: string;
+            consent?: string;
+        };
         FreightTemplateItem: {
             templateId?: string;
             name?: string;
@@ -3774,6 +4259,44 @@ export interface components {
             /** Format: int32 */
             version?: number;
             rules?: components["schemas"]["FreightRuleItem"][];
+        };
+        ShipDeliveryPage: {
+            items?: components["schemas"]["ShipDeliveryRow"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        ShipDeliveryRow: {
+            deliveryNo?: string;
+            orderNo?: string;
+            deliveryBy?: string;
+            deliveryType?: string;
+            itemsSummary?: string;
+            shipToCityState?: string;
+            status?: string;
+            labelFailReason?: string;
+            serviceLevel?: string;
+            trackingNo?: string;
+            signatureRequired?: boolean;
+            insured?: boolean;
+            addressChanged?: boolean;
+            /** Format: int32 */
+            addressVersion?: number;
+            /** Format: date-time */
+            autoLabelAt?: string;
+            /** Format: date-time */
+            promisedShipBy?: string;
+            /** Format: date-time */
+            currentShipBy?: string;
+        };
+        ShipCarrier: {
+            carrierCode?: string;
+            name?: string;
+            trackingRegex?: string;
+            requireNameAndUrl?: boolean;
         };
         BannerView: {
             image?: string;
@@ -4316,6 +4839,156 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SourcingRuleChainRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipSetting"];
+                };
+            };
+        };
+    };
+    saveSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipSetting"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipRules"];
+                };
+            };
+        };
+    };
+    saveRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipRules"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    presets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipPreset"][];
+                };
+            };
+        };
+    };
+    savePresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipPreset"][];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateTracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                packageNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipTrackingUpdate"];
             };
         };
         responses: {
@@ -6170,6 +6843,169 @@ export interface operations {
             };
         };
     };
+    importTracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipImportResult"];
+                };
+            };
+        };
+    };
+    voidLabel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                packageNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipScanRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipScanResult"];
+                };
+            };
+        };
+    };
+    merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipMergeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipMergeResult"];
+                };
+            };
+        };
+    };
+    batchLabels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipBatchLabelRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipLabelOutcome"][];
+                };
+            };
+        };
+    };
+    handovers: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipHandover"][];
+                };
+            };
+        };
+    };
+    createHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipHandoverRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipHandover"];
+                };
+            };
+        };
+    };
     list_2: {
         parameters: {
             query?: never;
@@ -6220,6 +7056,76 @@ export interface operations {
             header?: never;
             path: {
                 templateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    shipBySeller: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipManualRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipManualResult"];
+                };
+            };
+        };
+    };
+    registerShipBy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipByRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    releaseRisk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
             };
             cookie?: never;
         };
@@ -7283,6 +8189,119 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResultStockLogItem"];
+                };
+            };
+        };
+    };
+    packages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipPackageRow"][];
+                };
+            };
+        };
+    };
+    delayNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipDelayNotice"][];
+                };
+            };
+        };
+    };
+    labelBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    deliveries: {
+        parameters: {
+            query?: {
+                tab?: string;
+                keyword?: string;
+                warehouseId?: string;
+                carrierCode?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipDeliveryPage"];
+                };
+            };
+        };
+    };
+    carriers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipCarrier"][];
                 };
             };
         };

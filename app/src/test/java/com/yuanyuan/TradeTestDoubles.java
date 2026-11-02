@@ -66,6 +66,62 @@ public final class TradeTestDoubles {
             int fast = "EXPEDITED".equals(q.serviceLevel()) ? 1 : 3;
             return new DeliveryEstimate(today.plusDays(1), today.plusDays(fast + 1), today.plusDays(fast + 3), true);
         }
+
+        // 迭代 3：建履约单与改地址（原 PendingI3StubsSettleTrade.Fake，履约真实实现合并后并入，集成测试行为保持确定）
+        public final List<FulfillCommand> fulfilled = new CopyOnWriteArrayList<>();
+        public final List<UpdateReceiverCommand> receiverUpdates = new CopyOnWriteArrayList<>();
+        public final Set<String> notModifiable = ConcurrentHashMap.newKeySet();
+        public final java.util.Map<String, String> updateFailures = new ConcurrentHashMap<>();
+        public final java.util.Map<String, List<DeliveryView>> deliveries = new ConcurrentHashMap<>();
+
+        @Override
+        public AddressCheckView verifyAddress(PostalAddressDto address) {
+            return new AddressCheckView(true, address, false, false, null, List.of());
+        }
+
+        @Override
+        public FulfillmentView fulfill(FulfillCommand cmd) {
+            fulfilled.add(cmd);
+            return new FulfillmentView(
+                    "FF" + cmd.orderNo(),
+                    cmd.orderNo(),
+                    cmd.periodNo(),
+                    cmd.fulfillmentType(),
+                    "PENDING",
+                    List.of("DO" + cmd.orderNo()));
+        }
+
+        @Override
+        public List<DeliveryView> listDeliveries(String orderNo) {
+            return deliveries.getOrDefault(orderNo, List.of());
+        }
+
+        @Override
+        public List<PackageView> listPackages(String orderNo) {
+            return List.of();
+        }
+
+        @Override
+        public boolean checkAddressModifiable(String orderNo) {
+            return !notModifiable.contains(orderNo);
+        }
+
+        @Override
+        public UpdateReceiverResult updateReceiver(UpdateReceiverCommand cmd) {
+            receiverUpdates.add(cmd);
+            String fail = updateFailures.get(cmd.orderNo());
+            return fail == null
+                    ? new UpdateReceiverResult(true, null, List.of())
+                    : new UpdateReceiverResult(false, fail, List.of());
+        }
+
+        public void reset() {
+            fulfilled.clear();
+            receiverUpdates.clear();
+            notModifiable.clear();
+            updateFailures.clear();
+            deliveries.clear();
+        }
     }
 
     // ---------------------------------------------------------------- 营销（空实现 + 优惠码桩）

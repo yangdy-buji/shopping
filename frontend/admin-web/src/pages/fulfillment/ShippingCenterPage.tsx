@@ -1,0 +1,354 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@yuanyuan/api-client";
+import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
+import { useRef, useState } from "react";
+import {
+  FAIL_REASON_LABELS,
+  STATUS_LABELS,
+  TAB_LABELS,
+  csvRowCount,
+  shippingApi,
+  type ShipDeliveryRow,
+  type ShipScanResult,
+} from "./shippingApi";
+
+function errorText(e: unknown): string {
+  return e instanceof ApiError ? e.message : "操作失败";
+}
+
+/**
+ * 发货中心（管理后台 #32）：平台配送只处理异常（打单队列含失败原因、批量打单、合并打印面单与拣货单、作废重打、扫码出库、交接单）；
+ * 商家配送（供应商直发）录入运单号发货与 CSV 导入；改地址风控复核。扫码输入框兼容键盘楔式扫码枪（扫码枪输入后自动回车提交，提交后清空并保持焦点）。
+ */
+export function ShippingCenterPage() {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const [tab, setTab] = useState("PENDING_LABEL");
+  const [keyword, setKeyword] = useState<string>();
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [outcomes, setOutcomes] = useState<{ deliveryNo: string; text: string; ok: boolean }[]>([]);
+  const [scanLog, setScanLog] = useState<{ tracking: string; result?: ShipScanResult; error?: string }[]>([]);
+  const [shipping, setShipping] = useState<ShipDeliveryRow>();
+  const [importOpen, setImportOpen] = useState(false);
+  const [csv, setCsv] = useState("");
+  const [carrier, setCarrier] = useState("USPS");
+  const [scanValue, setScanValue] = useState("");
+  const scanRef = useRef<HTMLInputElement>(null);
+
+  const list = useQuery({
+    queryKey: ["ship-deliveries", tab, keyword, page],
+    queryFn: () => shippingApi.deliveries(tab, keyword, page),
+  });
+  const handovers = useQuery({ queryKey: ["ship-handovers"], queryFn: shippingApi.handovers });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["ship-deliveries"] });
+  const rows = list.data?.items ?? [];
+  const selectedRows = rows.filter((r) => selected.includes(r.deliveryNo!));
+
+  async function batchLabel() {
+    try {
+      const res = await shippingApi.batchLabels(selected);
+      setOutcomes(
+        res.map((o) => ({
+          deliveryNo: o.deliveryNo!,
+          ok: !!o.success,
+          text: o.success ? `已打单 ${o.trackingNo ?? ""}` : FAIL_REASON_LABELS[o.failReason ?? ""] ?? "未打单（状态已变化）",
+        })),
+      );
+      setSelected([]);
+      refresh();
+    } catch (e) {
+      message.error(errorText(e));
+    }
+  }
+
+  async function printLabels() {
+    try {
+      const orders = [...new Set(selectedRows.map((r) => r.orderNo!))];
+      const pkgs = (await Promise.all(orders.map((o) => shippingApi.packages(o))))
+        .flat()
+        .filter((p) => p.status === "LABELED" && p.direction === "OUTBOUND" && selected.includes(p.bizNo!));
+      if (!pkgs.length) {
+        message.warning("所选发货单没有待打印的面单");
+        return;
+      }
+      const r = await shippingApi.merge(pkgs.map((p) => p.packageNo!));
+      window.open(r.downloadUrl, "_blank", "noopener");
+    } catch (e) {
+      message.error(errorText(e));
+    }
+  }
+
+  async function voidSelected() {
+    try {
+      const orders = [...new Set(selectedRows.map((r) => r.orderNo!))];
+      const pkgs = (await Promise.all(orders.map((o) => shippingApi.packages(o))))
+        .flat()
+        .filter((p) => p.status === "LABELED" && selected.includes(p.bizNo!));
+      for (const p of pkgs) await shippingApi.voidLabel(p.packageNo!);
+      message.success(`已作废 ${pkgs.length} 张面单`);
+      refresh();
+    } catch (e) {
+      message.error(errorText(e));
+    }
+  }
+
+  async function scan(value: string) {
+    const tracking = value.trim();
+    if (!tracking) return;
+    try {
+      const result = await shippingApi.scan(tracking);
+      setScanLog((l) => [{ tracking, result }, ...l].slice(0, 20));
+      refresh();
+    } catch (e) {
+      setScanLog((l) => [{ tracking, error: errorText(e) }, ...l].slice(0, 20));
+    } finally {
+      setScanValue("");
+      scanRef.current?.focus();
+    }
+  }
+
+  async function handover() {
+    try {
+      const h = await shippingApi.createHandover("1", carrier);
+      message.success(`交接单 ${h.batchNo}：${h.packageCount} 件`);
+      qc.invalidateQueries({ queryKey: ["ship-handovers"] });
+      refresh();
+    } catch (e) {
+      message.error(errorText(e));
+    }
+  }
+
+  async function releaseRisk(deliveryNo: string) {
+    try {
+      await shippingApi.releaseRisk(deliveryNo);
+      message.success("已解除暂停");
+      refresh();
+    } catch (e) {
+      message.error(errorText(e));
+    }
+  }
+
+  async function submitImport() {
+    try {
+      const r = await shippingApi.importTracking(csv);
+      message.info(`导入成功 ${r.succeeded} 行，失败 ${r.failed} 行`);
+      setOutcomes((r.errors ?? []).map((e) => ({ deliveryNo: e.deliveryNo || `第 ${e.rowNo} 行`, ok: false, text: e.code! })));
+      setImportOpen(false);
+      setCsv("");
+      refresh();
+    } catch (e) {
+      message.error(errorText(e));
+    }
+  }
+
+  const platformTab = ["PENDING_LABEL", "LABEL_FAILED", "LABELED", "RESHIP"].includes(tab);
+  const sellerTab = ["TO_SHIP", "OVERDUE"].includes(tab);
+
+  return (
+    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+      <Card title="扫码出库" size="small">
+        <Input.Search
+          aria-label="扫描运单号"
+          placeholder="扫描或输入运单号后回车"
+          enterButton="出库"
+          autoFocus
+          value={scanValue}
+          onChange={(e) => setScanValue(e.target.value)}
+          ref={(el) => {
+            scanRef.current = el?.input ?? null;
+          }}
+          onSearch={scan}
+        />
+        {scanLog.map((s, i) => (
+          <div key={i} style={{ marginTop: 4 }}>
+            {s.error ? (
+              <Tag color="red">
+                {s.tracking}：{s.error}
+              </Tag>
+            ) : (
+              <Tag color="green">
+                {s.tracking} → {s.result?.deliveryNo} {STATUS_LABELS[s.result?.deliveryStatus ?? ""]}
+                {s.result?.allShipped ? "（子单已全部发出）" : ""}
+              </Tag>
+            )}
+          </div>
+        ))}
+      </Card>
+
+      <Card
+        title="发货单"
+        size="small"
+        extra={
+          <Space>
+            <Select
+              aria-label="交接承运商"
+              value={carrier}
+              onChange={setCarrier}
+              options={[
+                { value: "USPS", label: "USPS" },
+                { value: "UPS", label: "UPS" },
+              ]}
+            />
+            <Button onClick={handover}>生成交接单</Button>
+            <Button onClick={() => setImportOpen(true)}>导入运单号</Button>
+          </Space>
+        }
+      >
+        <Tabs
+          activeKey={tab}
+          onChange={(k) => {
+            setTab(k);
+            setPage(1);
+            setSelected([]);
+          }}
+          items={Object.entries(TAB_LABELS).map(([key, label]) => ({ key, label }))}
+        />
+        <Space style={{ marginBottom: 12 }}>
+          <Input.Search aria-label="订单号" placeholder="订单号 / 发货单号" allowClear onSearch={(v) => setKeyword(v || undefined)} />
+          {platformTab && (
+            <>
+              <Button type="primary" disabled={!selected.length} onClick={batchLabel}>
+                批量打单
+              </Button>
+              <Button disabled={!selected.length} onClick={printLabels}>
+                打印面单
+              </Button>
+              <Button danger disabled={!selected.length} onClick={voidSelected}>
+                作废面单
+              </Button>
+            </>
+          )}
+        </Space>
+        {outcomes.length > 0 && (
+          <Alert
+            type={outcomes.every((o) => o.ok) ? "success" : "warning"}
+            closable
+            onClose={() => setOutcomes([])}
+            message={outcomes.map((o) => `${o.deliveryNo}：${o.text}`).join("；")}
+            style={{ marginBottom: 12 }}
+          />
+        )}
+        <Table<ShipDeliveryRow>
+          rowKey="deliveryNo"
+          size="small"
+          loading={list.isLoading}
+          dataSource={rows}
+          rowSelection={platformTab ? { selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) } : undefined}
+          pagination={{ current: page, total: list.data?.total ?? 0, pageSize: 20, onChange: setPage }}
+          columns={[
+            { title: "发货单", dataIndex: "deliveryNo" },
+            { title: "订单", dataIndex: "orderNo" },
+            { title: "商品", dataIndex: "itemsSummary" },
+            { title: "收货地", dataIndex: "shipToCityState" },
+            {
+              title: "状态",
+              render: (_, r) => (
+                <Space size={4} wrap>
+                  <Tag>{STATUS_LABELS[r.status ?? ""] ?? r.status}</Tag>
+                  {r.labelFailReason && <Tag color="red">{FAIL_REASON_LABELS[r.labelFailReason] ?? r.labelFailReason}</Tag>}
+                  {r.signatureRequired && <Tag color="purple">签名件</Tag>}
+                  {r.insured && <Tag color="gold">保价</Tag>}
+                  {r.addressChanged && <Tag color="orange">地址已变更</Tag>}
+                  {r.deliveryType === "RESHIP" && <Tag color="blue">补发</Tag>}
+                </Space>
+              ),
+            },
+            { title: "运单号", render: (_, r) => (r.trackingNo ? `${r.serviceLevel ?? ""} ${r.trackingNo}` : "—") },
+            { title: "发货期限", render: (_, r) => (r.currentShipBy ? new Date(r.currentShipBy).toLocaleString() : "—") },
+            {
+              title: "操作",
+              render: (_, r) => (
+                <Space>
+                  {sellerTab && (
+                    <Button size="small" onClick={() => setShipping(r)}>
+                      发货
+                    </Button>
+                  )}
+                  {tab === "RISK_HOLD" && (
+                    <Button size="small" onClick={() => releaseRisk(r.deliveryNo!)}>
+                      复核通过
+                    </Button>
+                  )}
+                </Space>
+              ),
+            },
+          ]}
+        />
+      </Card>
+
+      <Card title="今日交接单" size="small">
+        <Table
+          rowKey="batchNo"
+          size="small"
+          pagination={false}
+          dataSource={handovers.data ?? []}
+          columns={[
+            { title: "批次", dataIndex: "batchNo" },
+            { title: "承运商", dataIndex: "carrierCode" },
+            { title: "业务日", dataIndex: "date" },
+            { title: "包裹数", dataIndex: "packageCount" },
+            { title: "交接单", render: (_, h) => (h.documentUrl ? <a href={h.documentUrl}>下载</a> : "本地批次") },
+          ]}
+        />
+      </Card>
+
+      {shipping && <SellerShipModal row={shipping} onClose={() => setShipping(undefined)} onDone={refresh} />}
+
+      <Modal title="导入运单号（CSV）" open={importOpen} onCancel={() => setImportOpen(false)} onOk={submitImport} okText="导入">
+        <p>列：deliveryNo,carrierCode,trackingNo,itemId,quantity（共 {csvRowCount(csv)} 行）</p>
+        <Input.TextArea aria-label="CSV 内容" rows={8} value={csv} onChange={(e) => setCsv(e.target.value)} />
+      </Modal>
+    </Space>
+  );
+}
+
+type ShipForm = { carrierCode: string; trackingNo: string; carrierNameOther?: string; trackingUrl?: string };
+
+/** 商家配送发货弹窗：选承运商（OTHER 须填名称与查询链接）、录入运单号；提交时带当前地址版本，买家已改地址则拒绝。 */
+function SellerShipModal({ row, onClose, onDone }: { row: ShipDeliveryRow; onClose: () => void; onDone: () => void }) {
+  const { message } = App.useApp();
+  const [form] = Form.useForm<ShipForm>();
+  const carriers = useQuery({ queryKey: ["ship-carriers"], queryFn: shippingApi.carriers });
+  const code = Form.useWatch("carrierCode", form);
+  const needsName = carriers.data?.find((c) => c.carrierCode === code)?.requireNameAndUrl;
+
+  async function submit() {
+    const v = await form.validateFields();
+    try {
+      const r = await shippingApi.shipBySeller(row.deliveryNo!, {
+        addressVersion: row.addressVersion ?? 1,
+        packages: [{ carrierCode: v.carrierCode, trackingNo: v.trackingNo, carrierNameOther: v.carrierNameOther, trackingUrl: v.trackingUrl, items: [] }],
+      });
+      message.success(`已发货：${STATUS_LABELS[r.status ?? ""] ?? r.status}`);
+      onDone();
+      onClose();
+    } catch (e) {
+      message.error(errorText(e));
+    }
+  }
+
+  return (
+    <Modal title={`发货 ${row.deliveryNo}`} open onCancel={onClose} onOk={submit} okText="确认发货">
+      {row.addressChanged && <Alert type="warning" message="买家改过收货地址，请按最新地址发货" style={{ marginBottom: 12 }} />}
+      <Form form={form} layout="vertical" initialValues={{ carrierCode: "USPS" }}>
+        <Form.Item name="carrierCode" label="承运商" rules={[{ required: true }]}>
+          <Select aria-label="承运商" options={(carriers.data ?? []).map((c) => ({ value: c.carrierCode, label: c.name }))} />
+        </Form.Item>
+        <Form.Item name="trackingNo" label="运单号" rules={[{ required: true, message: "请输入运单号" }]}>
+          <Input aria-label="运单号" />
+        </Form.Item>
+        {needsName && (
+          <>
+            <Form.Item name="carrierNameOther" label="承运商名称" rules={[{ required: true }]}>
+              <Input aria-label="承运商名称" />
+            </Form.Item>
+            <Form.Item name="trackingUrl" label="查询链接" rules={[{ required: true }]}>
+              <Input aria-label="查询链接" />
+            </Form.Item>
+          </>
+        )}
+      </Form>
+    </Modal>
+  );
+}

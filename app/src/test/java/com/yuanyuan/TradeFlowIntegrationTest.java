@@ -1291,12 +1291,16 @@ class TradeFlowIntegrationTest {
     @Order(20)
     void paidOrderIsFulfilledShippedRecognizedAndCompleted() throws Exception {
         tax.estimated = false;
-        PendingI3StubsSettleTrade.Fake.INSTANCE.reset();
+        fulfillment.reset();
         String orderNo = paidOrder(addressId, OFFER_B);
-        // 支付成功同事务建履约单：收件信息、行、重量与危险品等级来自下单快照
-        var cmd = PendingI3StubsSettleTrade.Fake.INSTANCE.fulfilled.stream()
-                .filter(c -> c.orderNo().equals(orderNo))
-                .findFirst()
+        // 支付成功后（OrderPaid 监听）建履约单：收件信息、行、重量与危险品等级来自下单快照
+        var cmd = org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(15))
+                .until(
+                        () -> fulfillment.fulfilled.stream()
+                                .filter(c -> c.orderNo().equals(orderNo))
+                                .findFirst(),
+                        java.util.Optional::isPresent)
                 .orElseThrow();
         assertThat(cmd.shipTo().state()).isEqualTo("TX");
         assertThat(cmd.addressVersion()).isEqualTo(1);
@@ -1548,7 +1552,7 @@ class TradeFlowIntegrationTest {
         String changeNo = r.get("changeNo").asString();
         assertThat(r.get("addressVersion").asInt()).isEqualTo(2);
         assertThat(r.get("refundNo").asString()).isEqualTo("RF" + changeNo);
-        assertThat(PendingI3StubsSettleTrade.Fake.INSTANCE.receiverUpdates)
+        assertThat(fulfillment.receiverUpdates)
                 .anyMatch(c -> c.orderNo().equals(orderNo)
                         && c.newVersion() == 2
                         && "OR".equals(c.shipTo().state()));

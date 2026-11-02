@@ -51,7 +51,7 @@
 - Redis 键：cart:guest:{token}、trade:cart:added:{userId}:{offerId}（加购事件 5 分钟去重）、trade:checkout:session:{sid}、trade:checkout:result:{sid}、trade:checkout:source:{sid}（过期后跳转用，1 天）、trade:submit_token:{token}（快照，10 分钟）与 `:processing`、trade:limit:{limitId}:{window}:{dim}:{value}、trade:unpaid:{dim}:{value}、trade:reconcile:{unpaid|limit}（校正任务上一轮观察到的差异）
 
 ## 实现（迭代 3 切片 4，`docs/design-changes/iteration-3.md` #100–#112）
-- 建履约单：`OrderPaymentListener` 在 PaySucceeded 推进 WAIT_SHIP 的同一事务内对实物子单调 `FulfillmentApi.fulfill`（`FulfillCommands` 从下单快照组装：收件信息、行、重量与危险品等级（offer_snapshot 迭代 3 起写入）、承诺发货与送达）
+- 建履约单：`OrderFulfillmentStarter` 监听本模块 OrderPaid（支付推进提交后，失败由事件发布登记重投，不回滚支付推进；变更 #113）对实物子单调 `FulfillmentApi.fulfill`（`FulfillCommands` 从下单快照组装：收件信息、行、重量与危险品等级（offer_snapshot 迭代 3 起写入）、承诺发货与送达）
 - 履约事件 `OrderFulfillmentListener`：PackageShipped → outbound_at；OrderShipped（allShipped）→ SHIPPED、auto_complete_at（平台配送）；ShipmentPickedUp（商家配送）设截止；OrderDelivered → delivered_at、截止 min(当前, 签收 + T2)；PackageDelivered → 行 signed_at；LogisticsException / PackageReturnedToSender / PackageLost 写暂停，PackageTrackingRecovered / PackageRecovered 解除；状态不允许时记 illegal_transition
 - 完成 `OrderCompletionService`（暂停 / 恢复、自动完成、运营代完成与延后）+ `AutoCompleteJob`（worker，trade.auto-complete，每 10 分钟）；表 auto_complete_hold
 - 售后联动 `OrderAftersaleListener`（行 / 子单售后汇总；AftersaleRefunded 写退款账本 `RefundLedger`（组件累计 ≤ 原值，子单已退与 refund_status 以账本为准）、行已退、交付前退完关单（ALL_REFUNDED，OrderClosed wasPaid = true）、解除丢件 / 退回暂停）；税务冲回 `OrderTaxReverseListener`（独立监听）

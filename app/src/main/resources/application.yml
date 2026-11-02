@@ -142,6 +142,10 @@ shop:
       api-key: ${EASYPOST_API_KEY:}
       # 轨迹 webhook 验签密钥（X-Hmac-Signature）；由履约切片的 webhook 入口使用
       webhook-secret: ${EASYPOST_WEBHOOK_SECRET:}
+      # 测试模式事件（mode = test）是否发布：生产必须为 false（履约“测试事件进入生产环境一律丢弃”），dev / staging 对接模拟服务时为 true
+      accept-test-events: ${EASYPOST_ACCEPT_TEST_EVENTS:false}
+      # 服务端下载面单（合并打印）时替换面单地址的 scheme + host（模拟服务的面单地址是浏览器地址）；为空不替换
+      label-fetch-base-url: ${EASYPOST_LABEL_FETCH_BASE_URL:}
     stripe:
       # 支付渠道（channel-payment）。dev / 测试指向 stripe-mock（STRIPE_BASE_URL），生产为 api.stripe.com；
       # 密钥只来自环境变量 / Secrets Manager：为空时不影响启动，调用即报渠道不可用，webhook 一律拒绝

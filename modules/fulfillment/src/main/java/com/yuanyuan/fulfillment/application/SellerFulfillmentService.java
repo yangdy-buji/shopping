@@ -47,13 +47,194 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
             FreightTemplateRuleMapper rules,
             FreightTemplates reader,
             IdGenerator ids,
-            Clock clock) {
+            Clock clock,
+            FulfillmentStore store,
+            DeliveryQueries queries,
+            LabelService labels,
+            VoidService voids,
+            ShipmentProgress progress,
+            WarehouseOps warehouseOps,
+            DelayService delays,
+            DeliveryControl control,
+            SellerShipService sellerShip) {
         this.templates = templates;
         this.rules = rules;
         this.reader = reader;
         this.ids = ids;
         this.clock = clock;
+        this.store = store;
+        this.queries = queries;
+        this.labels = labels;
+        this.voids = voids;
+        this.progress = progress;
+        this.warehouseOps = warehouseOps;
+        this.delays = delays;
+        this.control = control;
+        this.sellerShip = sellerShip;
     }
+
+    private final FulfillmentStore store;
+    private final DeliveryQueries queries;
+    private final LabelService labels;
+    private final VoidService voids;
+    private final ShipmentProgress progress;
+    private final WarehouseOps warehouseOps;
+    private final DelayService delays;
+    private final DeliveryControl control;
+    private final SellerShipService sellerShip;
+
+    // ---------------- 迭代 3：发货中心与发货设置（切片 1） ----------------
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.yuanyuan.common.PageResult<DeliveryOrderRowView> listDeliveryOrders(DeliveryOrderQuery query) {
+        return queries.list(query);
+    }
+
+    /** 人工批量打单：逐单独立处理（外部调用不包在事务里），一单失败不影响其他单。 */
+    @Override
+    public BatchLabelResult batchCreateLabels(BatchLabelCommand cmd) {
+        if (cmd == null
+                || cmd.deliveryNos() == null
+                || cmd.deliveryNos().isEmpty()
+                || cmd.deliveryNos().size() > 100) {
+            throw new BizException(
+                    com.yuanyuan.common.CommonError.COMMON_INVALID_ARGUMENT, "Select 1 to 100 shipments.");
+        }
+        List<LabelOutcome> outcomes = new ArrayList<>();
+        for (String no : cmd.deliveryNos()) {
+            store.ownedDelivery(cmd.sellerId(), no);
+            outcomes.add(labels.label(no, cmd.overrides() == null ? List.of() : cmd.overrides(), true));
+        }
+        return new BatchLabelResult(outcomes);
+    }
+
+    @Override
+    public String mergeLabelsPdf(long sellerId, List<String> packageNos) {
+        return warehouseOps.mergeLabels(sellerId, packageNos, 0L);
+    }
+
+    @Override
+    public byte[] downloadLabelBatch(long sellerId, String batchNo) {
+        return warehouseOps.labelBatch(sellerId, batchNo);
+    }
+
+    /** 人工作废面单（出库前、未挂交接批次）：发货单回到待打单并进入人工队列（不自动重打）。 */
+    @Override
+    @Transactional
+    public void voidLabel(long sellerId, String packageNo, long operatorId) {
+        com.yuanyuan.fulfillment.infrastructure.PackageRow p = store.pkgForUpdate(packageNo);
+        if (p == null || p.sellerId != sellerId) {
+            throw new BizException(FulfillmentError.FUL_PACKAGE_NOT_FOUND);
+        }
+        if (!"LABELED".equals(p.status)) {
+            throw new BizException(FulfillmentError.FUL_STATE_INVALID);
+        }
+        voids.request(p);
+        if ("OUTBOUND".equals(p.direction)) {
+            store.deliveries.update(
+                    null,
+                    new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<
+                                    com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow>()
+                            .set("status", "PENDING_LABEL")
+                            .set("auto_label_at", null)
+                            .set("updated_at", store.nowLdt())
+                            .setSql("version = version + 1")
+                            .eq("delivery_no", p.bizNo)
+                            .eq("status", "LABELED"));
+        }
+    }
+
+    @Override
+    public OutboundResult confirmOutbound(ScanOutboundCommand cmd) {
+        return progress.confirmOutbound(cmd);
+    }
+
+    @Override
+    public ShipResult shipBySeller(ShipCommand cmd) {
+        return sellerShip.ship(cmd);
+    }
+
+    @Override
+    public BatchShipResult importTracking(ImportTrackingCommand cmd) {
+        return sellerShip.importTracking(cmd);
+    }
+
+    @Override
+    public void updateTrackingNo(UpdateTrackingCommand cmd) {
+        sellerShip.updateTrackingNo(cmd);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CarrierOptionView> listSellerCarriers() {
+        return sellerShip.carriers();
+    }
+
+    @Override
+    public HandoverView createHandover(CreateHandoverCommand cmd) {
+        return warehouseOps.createHandover(cmd);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<HandoverView> listHandovers(long sellerId, Long warehouseId, java.time.LocalDate date) {
+        return warehouseOps.listHandovers(sellerId, warehouseId, date);
+    }
+
+    @Override
+    public void registerNewShipBy(RegisterShipByCommand cmd) {
+        delays.register(cmd);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.DelayNoticeView> listDelayNotices(
+            long sellerId, String orderNo) {
+        return delays.list(orderNo, null).stream()
+                .filter(n -> store.delivery(n.deliveryNo()).sellerId == sellerId)
+                .toList();
+    }
+
+    @Override
+    public void releaseRiskHold(long sellerId, String deliveryNo, long operatorId) {
+        control.releaseRiskHold(sellerId, deliveryNo);
+    }
+
+    @Override
+    public void saveShippingRules(long sellerId, List<ShippingRuleDto> rules, int expectedVersion, long operatorId) {
+        queries.saveRules(sellerId, rules, expectedVersion);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ShippingRulesView listShippingRules(long sellerId) {
+        return queries.rules(sellerId);
+    }
+
+    @Override
+    public void savePackagingPresets(long sellerId, List<PackagingPresetDto> presets, long operatorId) {
+        queries.savePresets(sellerId, presets);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PackagingPresetDto> listPackagingPresets(long sellerId) {
+        return queries.presets(sellerId);
+    }
+
+    @Override
+    public void saveSetting(FulfillmentSettingDto setting) {
+        queries.saveSetting(setting);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public FulfillmentSettingDto getSetting(long sellerId) {
+        return queries.setting(sellerId);
+    }
+
+    // ---------------- 迭代 2：运费模板 ----------------
 
     @Override
     @Transactional
