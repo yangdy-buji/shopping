@@ -17,9 +17,11 @@ public interface InventoryMiscMapper {
     long activeTombstone(@Param("no") String parentOrderNo, @Param("now") LocalDateTime now);
 
     /** 写墓碑；已存在时刷新原因与过期时间。 */
-    @Insert("INSERT INTO stock_lock_tombstone (parent_order_no, reason, created_at, expires_at)"
-            + " VALUES (#{no}, #{reason}, #{now}, #{expiresAt})"
-            + " ON DUPLICATE KEY UPDATE expires_at = GREATEST(expires_at, VALUES(expires_at))")
+    @Insert("""
+            INSERT INTO stock_lock_tombstone (parent_order_no, reason, created_at, expires_at)
+            VALUES (#{no}, #{reason}, #{now}, #{expiresAt})
+            ON DUPLICATE KEY UPDATE expires_at = GREATEST(expires_at, VALUES(expires_at))
+            """)
     int upsertTombstone(
             @Param("no") String parentOrderNo,
             @Param("reason") String reason,
@@ -46,9 +48,10 @@ public interface InventoryMiscMapper {
      * 首次入库建成本行；已存在时不变并返回 0。不能先对不存在的行做 SELECT … FOR UPDATE 再 INSERT：
      * 那样会拿间隙锁，两个不同 offer 的首次入库并发时互相等待插入意向锁而死锁。
      */
-    @Insert(
-            "INSERT IGNORE INTO offer_cost (offer_id, seller_id, avg_unit_cost, qty_basis, currency, version, updated_at)"
-                    + " VALUES (#{offerId}, #{sellerId}, #{avg}, #{qty}, 'USD', 0, #{now})")
+    @Insert("""
+            INSERT IGNORE INTO offer_cost (offer_id, seller_id, avg_unit_cost, qty_basis, currency, version, updated_at)
+            VALUES (#{offerId}, #{sellerId}, #{avg}, #{qty}, 'USD', 0, #{now})
+            """)
     int insertCostIfAbsent(
             @Param("offerId") long offerId,
             @Param("sellerId") long sellerId,
@@ -56,9 +59,10 @@ public interface InventoryMiscMapper {
             @Param("qty") BigDecimal qty,
             @Param("now") LocalDateTime now);
 
-    @Update(
-            "UPDATE offer_cost SET avg_unit_cost = #{avg}, qty_basis = #{qty}, version = version + 1, updated_at = #{now}"
-                    + " WHERE offer_id = #{offerId}")
+    @Update("""
+            UPDATE offer_cost SET avg_unit_cost = #{avg}, qty_basis = #{qty}, version = version + 1, updated_at = #{now}
+            WHERE offer_id = #{offerId}
+            """)
     int updateCost(
             @Param("offerId") long offerId,
             @Param("avg") BigDecimal avg,

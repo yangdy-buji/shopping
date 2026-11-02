@@ -70,11 +70,12 @@ class LogisticsWebhookService implements LogisticsWebhookApi {
     public WebhookAck receive(String provider, Map<String, String> headers, byte[] body) {
         LogisticsProvider p = channels.provider(provider);
         TrackingNotification n = p.parseWebhook(new LogisticsProvider.WebhookRequest(headers, body));
-        DomainEvent event = (n.testMode() && !acceptTestEvents) ? null : toEvent(p.code(), n, 0L);
+        // 收件箱行 id 先取好，事件只构造一次（事件带 inboxId 以便追溯原文）；测试模式事件在生产环境丢弃
+        long id = ids.nextId();
+        DomainEvent event = (n.testMode() && !acceptTestEvents) ? null : toEvent(p.code(), n, id);
         String payloadEnc = Base64.getEncoder().encodeToString(cipher.encrypt(body));
         String eventId = n.providerEventId() == null ? "missing-" + ids.nextId() : n.providerEventId();
         return tx.execute(s -> {
-            long id = ids.nextId();
             int rows = inbox.insertIgnore(
                     id,
                     p.code(),
@@ -90,7 +91,7 @@ class LogisticsWebhookService implements LogisticsWebhookApi {
             if (event == null) {
                 return new WebhookAck(p.code(), eventId, "IGNORED");
             }
-            publisher.publishEvent(toEvent(p.code(), n, id));
+            publisher.publishEvent(event);
             return new WebhookAck(p.code(), eventId, "PUBLISHED");
         });
     }

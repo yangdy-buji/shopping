@@ -158,7 +158,7 @@ public final class RuleChainSourcing {
         List<Line> pending =
                 new ArrayList<>(req.lines().stream().filter(l -> !l.gift()).toList());
         if (req.sites().size() == 1) {
-            Site only = req.sites().get(0);
+            Site only = req.sites().getFirst();
             trace.add(new Decision("SINGLE_CANDIDATE", List.of(only.warehouseId()), "only one candidate warehouse"));
             for (Line l : cover(only, pending, remaining.get(only.warehouseId()))) {
                 take(remaining.get(only.warehouseId()), l);
@@ -196,7 +196,25 @@ public final class RuleChainSourcing {
             goodsShort.add(new Shortage(l, maxRemaining(req.sites(), remaining, l)));
         }
 
-        // 赠品：主商品所在仓优先，不足再按同一规则链另选
+        allocateGifts(req, byId, remaining, allocations, used, maxPackages, trace, giftShort);
+        boolean split =
+                allocations.stream().map(Allocation::warehouseId).distinct().count() > 1;
+        return new Plan(allocations, goodsShort, giftShort, split, false, trace);
+    }
+
+    /**
+     * 赠品选仓：主商品所在仓优先（同包裹发出），不足再按同一规则链另选，仍受最多 maxPackages 个仓的限制；
+     * 选不到的记为赠品缺货（不阻断下单，只返回 giftShortages）。直接修改 remaining / allocations / used / trace / giftShort。
+     */
+    private static void allocateGifts(
+            Request req,
+            Map<Long, Site> byId,
+            Map<Long, Map<Long, BigDecimal>> remaining,
+            List<Allocation> allocations,
+            LinkedHashSet<Long> used,
+            int maxPackages,
+            List<Decision> trace,
+            List<Shortage> giftShort) {
         Map<Long, Long> whByItem = new HashMap<>();
         allocations.forEach(a -> whByItem.put(a.line().itemId(), a.warehouseId()));
         for (Line g : req.lines().stream().filter(Line::gift).toList()) {
@@ -215,15 +233,12 @@ public final class RuleChainSourcing {
                 continue;
             }
             Site chosen = candidates.size() == 1
-                    ? candidates.get(0)
+                    ? candidates.getFirst()
                     : choose(req.rules(), candidates, List.of(g), remaining, trace, "gift " + g.itemId() + ": ");
             take(remaining.get(chosen.warehouseId()), g);
             allocations.add(new Allocation(g, chosen.warehouseId()));
             used.add(chosen.warehouseId());
         }
-        boolean split =
-                allocations.stream().map(Allocation::warehouseId).distinct().count() > 1;
-        return new Plan(allocations, goodsShort, giftShort, split, false, trace);
     }
 
     /** 按规则链筛选候选仓，平手时优先平台仓、再按仓库编号；每条规则记一条决策。 */
@@ -245,7 +260,7 @@ public final class RuleChainSourcing {
         }
         List<Site> sorted = new ArrayList<>(kept);
         sorted.sort(Comparator.comparing((Site s) -> !s.platform()).thenComparing(Site::code));
-        Site chosen = sorted.get(0);
+        Site chosen = sorted.getFirst();
         if (kept.size() > 1) {
             trace.add(new Decision(
                     "TIEBREAK", List.of(chosen.warehouseId()), prefix + "platform warehouse first, then code"));

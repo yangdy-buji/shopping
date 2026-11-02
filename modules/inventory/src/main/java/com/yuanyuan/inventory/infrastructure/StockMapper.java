@@ -20,11 +20,12 @@ public interface StockMapper extends BaseMapper<StockRow> {
     @Select("SELECT * FROM stock WHERE offer_id = #{offerId} AND warehouse_id = #{warehouseId} FOR UPDATE")
     StockRow lockRow(@Param("offerId") long offerId, @Param("warehouseId") long warehouseId);
 
-    @Update(
-            "UPDATE stock SET available = available + #{dA}, locked = locked + #{dL}, committed = committed + #{dC},"
-                    + " defective = defective + #{dD}, in_stock = #{inStock}, version = version + 1, updated_at = #{now}"
-                    + " WHERE id = #{id} AND version = #{version}"
-                    + " AND available + #{dA} >= 0 AND locked + #{dL} >= 0 AND committed + #{dC} >= 0 AND defective + #{dD} >= 0")
+    @Update("""
+            UPDATE stock SET available = available + #{dA}, locked = locked + #{dL}, committed = committed + #{dC},
+            defective = defective + #{dD}, in_stock = #{inStock}, version = version + 1, updated_at = #{now}
+            WHERE id = #{id} AND version = #{version}
+            AND available + #{dA} >= 0 AND locked + #{dL} >= 0 AND committed + #{dC} >= 0 AND defective + #{dD} >= 0
+            """)
     int applyDelta(
             @Param("id") long id,
             @Param("version") int version,
@@ -35,8 +36,10 @@ public interface StockMapper extends BaseMapper<StockRow> {
             @Param("inStock") boolean inStock,
             @Param("now") LocalDateTime now);
 
-    @Update("UPDATE stock SET safety_stock = #{safety}, low_stock_threshold = #{threshold}, in_stock = #{inStock},"
-            + " version = version + 1, updated_at = #{now} WHERE id = #{id} AND version = #{version}")
+    @Update("""
+            UPDATE stock SET safety_stock = #{safety}, low_stock_threshold = #{threshold}, in_stock = #{inStock},
+            version = version + 1, updated_at = #{now} WHERE id = #{id} AND version = #{version}
+            """)
     int updateSafety(
             @Param("id") long id,
             @Param("version") int version,
@@ -46,10 +49,11 @@ public interface StockMapper extends BaseMapper<StockRow> {
             @Param("now") LocalDateTime now);
 
     /** 建 0 库存行，按 (offer_id, warehouse_id) 幂等。 */
-    @Insert(
-            "INSERT INTO stock (id, seller_id, offer_id, product_id, warehouse_id, available, locked, committed, defective,"
-                    + " safety_stock, in_stock, version, created_at, updated_at) VALUES (#{id}, #{sellerId}, #{offerId}, #{productId},"
-                    + " #{warehouseId}, 0, 0, 0, 0, 0, 0, 0, #{now}, #{now}) ON DUPLICATE KEY UPDATE id = id")
+    @Insert("""
+            INSERT INTO stock (id, seller_id, offer_id, product_id, warehouse_id, available, locked, committed, defective,
+            safety_stock, in_stock, version, created_at, updated_at) VALUES (#{id}, #{sellerId}, #{offerId}, #{productId},
+            #{warehouseId}, 0, 0, 0, 0, 0, 0, 0, #{now}, #{now}) ON DUPLICATE KEY UPDATE id = id
+            """)
     int insertZeroIfAbsent(
             @Param("id") long id,
             @Param("sellerId") long sellerId,
@@ -59,8 +63,10 @@ public interface StockMapper extends BaseMapper<StockRow> {
             @Param("now") LocalDateTime now);
 
     /** 同一 offer 其他启用仓是否仍有货（判断 offer 级“有货 ⇄ 无货”切换；与 batchGetStock 同口径，只算 ACTIVE 仓）。 */
-    @Select("SELECT COUNT(*) FROM stock s JOIN warehouse w ON w.id = s.warehouse_id WHERE s.offer_id = #{offerId}"
-            + " AND s.id <> #{exceptId} AND s.in_stock = 1 AND w.status = 'ACTIVE'")
+    @Select("""
+            SELECT COUNT(*) FROM stock s JOIN warehouse w ON w.id = s.warehouse_id WHERE s.offer_id = #{offerId}
+            AND s.id <> #{exceptId} AND s.in_stock = 1 AND w.status = 'ACTIVE'
+            """)
     long countOtherInStock(@Param("offerId") long offerId, @Param("exceptId") long exceptId);
 
     @Select("SELECT COUNT(*) FROM warehouse WHERE id = #{warehouseId} AND status = 'ACTIVE'")

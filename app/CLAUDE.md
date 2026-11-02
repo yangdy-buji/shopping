@@ -57,6 +57,8 @@
 - 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #130–#136）：`DisputeChainIntegrationTest` 场景 A 追加用户风控打标（chargeback_risk_event）、举证截止前 3 天提醒（worker 任务经 createBean 调用两次只发一封运营邮件）、生成证据草稿（只补空字段 / 覆盖模式、审计）、败诉后未出库子单取消（发货单 INTERCEPTED、库存回可售与分配 RELEASED、子单 CLOSED / DISPUTE_LOST / refund_status CHARGEBACK、退款账本不动、合同负债冲到 DISPUTE_LOSS 余额为 0、买家详情、该子单巡检零差异）；`RiskIntegrationTest#chargebackHistoryRaisesPaymentRisk`（拒付 + 预警 BLOCK、单次拒付放行加分、同父单只计一次、只影响付款确认、无 userId 不记、重放不重复）；`app/ops/OpsMetricsTest` 追加拒付计数指标
 - 迭代 4 上线前收尾 E（域名配置化，变更 iteration-4 #170–#179）：`AccountFlowIntegrationTest` 买家登录与员工登录的 `Set-Cookie` 均不含 `Domain`（host-only）。网关域名虚拟主机的回归在 `scripts/ops/gateway-domain-check.sh`（Docker，回显上游），推导逻辑单测 `scripts/test_deploy_domains.py`
 
+- 全面 review（2026-11-02，fulfillment 组）：`FulfillmentFlowIntegrationTest#pollingWithoutNewEventsKeepsTheQuietClockForLostDetection`（兜底轮询无新轨迹不刷新 last_track_at，随后判丢件）；`InventoryFlowIntegrationTest#releaseUnshippedFreesOriginalAndReshipAllocationsOfTheSameItem`（拒付败诉释放原单 + 补发同一 item / 仓的未出库数量、一条流水、幂等）
+
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。

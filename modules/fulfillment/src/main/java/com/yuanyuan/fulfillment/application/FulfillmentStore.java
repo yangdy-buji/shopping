@@ -7,6 +7,8 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
+import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.domain.ParcelEstimator;
@@ -44,6 +46,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
@@ -56,9 +62,19 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class FulfillmentStore {
 
+    private static final Logger log = LoggerFactory.getLogger(FulfillmentStore.class);
+
     static final String PROVIDER = "easypost";
-    static final Set<String> UNSHIPPED = Set.of("PENDING_LABEL", "PENDING_SELLER_SHIP", "LABELED", "PARTIALLY_SHIPPED");
-    static final Set<String> SETTLED = Set.of("SHIPPED", "DELIVERED", "INTERCEPTED", "CANCELLED");
+    /** 未出库完的发货单状态（可拦截、可改地址、计入超期与 FTC 延迟）；库里存字符串，按枚举名比较。 */
+    static final Set<String> UNSHIPPED = names(
+            DeliveryStatus.PENDING_LABEL,
+            DeliveryStatus.PENDING_SELLER_SHIP,
+            DeliveryStatus.LABELED,
+            DeliveryStatus.PARTIALLY_SHIPPED);
+    /** 已结束出库流程的发货单状态。 */
+    static final Set<String> SETTLED = names(
+            DeliveryStatus.SHIPPED, DeliveryStatus.DELIVERED, DeliveryStatus.INTERCEPTED, DeliveryStatus.CANCELLED);
+
     static final JsonMapper JSON = JsonMapper.builder().build();
 
     final FulfillmentOrderMapper orders;
@@ -113,6 +129,15 @@ class FulfillmentStore {
         this.cipher = cipher;
     }
 
+    static Set<String> names(Enum<?>... values) {
+        return java.util.Arrays.stream(values).map(Enum::name).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    /** 正向包裹（package.direction = OUTBOUND）；退货包裹为 RETURN。 */
+    static boolean outbound(PackageRow p) {
+        return Direction.OUTBOUND.name().equals(p.direction);
+    }
+
     // ---------------- 时间 ----------------
 
     Instant now() {
@@ -143,6 +168,23 @@ class FulfillmentStore {
         publisher.publishEvent(e);
     }
 
+    /**
+     * 定时任务逐条处理：单条失败只记告警日志（只含单号，不含个人信息）并继续下一条，返回成功条数。
+     * 扫表任务若整批中断，同一条坏数据每次都排在批次前面，后面的行永远处理不到、心跳也不记。
+     */
+    static <T> int eachIsolated(String job, List<T> rows, Function<T, String> key, Consumer<T> action) {
+        int ok = 0;
+        for (T row : rows) {
+            try {
+                action.accept(row);
+                ok++;
+            } catch (RuntimeException e) {
+                log.warn("{} skipped a row after error: key={} error={}", job, key.apply(row), e.toString());
+            }
+        }
+        return ok;
+    }
+
     // ---------------- 读取 ----------------
 
     DeliveryOrderRow delivery(String deliveryNo) {
@@ -169,6 +211,18 @@ class FulfillmentStore {
             throw new BizException(FulfillmentError.FUL_DELIVERY_NOT_FOUND);
         }
         return d;
+    }
+
+    /** 按发货单号批量读取（定时任务每页一次，避免逐行查询）。 */
+    Map<String, DeliveryOrderRow> deliveriesByNo(Collection<String> deliveryNos) {
+        Map<String, DeliveryOrderRow> out = new LinkedHashMap<>();
+        if (deliveryNos.isEmpty()) {
+            return out;
+        }
+        deliveries
+                .selectList(new QueryWrapper<DeliveryOrderRow>().in("delivery_no", deliveryNos))
+                .forEach(d -> out.put(d.deliveryNo, d));
+        return out;
     }
 
     List<DeliveryOrderRow> deliveriesOf(String orderNo) {
