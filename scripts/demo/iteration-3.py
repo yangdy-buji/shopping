@@ -34,7 +34,7 @@
 
 数据库只读：stripe-mock 的 PaymentIntent id、订单金额明细 / 退款账本 / 券状态等不经业务接口暴露的核对项经
 `docker exec shop-mysql-1 mysql` 只读查询（SELECT）。唯一的写操作是上面的 Redis 计数键清理与管理后台接口。
-钱货互锁巡检（worker 任务 trade.consistency-check）每日洛杉矶 03:00 运行，脚本只读 trade_consistency_diff；链路末尾调用巡检服务
+钱货互锁巡检（worker 任务 report.consistency-check，迭代 4 迁自 trade）每日洛杉矶 03:00 运行，脚本只读 consistency_diff；链路末尾调用巡检服务
 断言零差异由 app 的 FulfillmentReturnChainIntegrationTest 覆盖。
 
 只操作 dev（compose 项目 shop）；不碰 staging。
@@ -734,7 +734,7 @@ class Demo:
         if not self.orders:
             return
         nos = ", ".join(f"'{self.q(o)}'" for o in self.orders)
-        n = self.scalar(f"SELECT COUNT(*) FROM trade_consistency_diff WHERE order_no IN ({nos})")
+        n = self.scalar(f"SELECT COUNT(*) FROM consistency_diff WHERE order_no IN ({nos})")
         self.check("钱货互锁禁止组合：演示订单无差异记录（任务每日 03:00 洛杉矶运行）", 0, n, n == "0")
 
     def wait(self, fn, seconds, what, interval=1.0):
