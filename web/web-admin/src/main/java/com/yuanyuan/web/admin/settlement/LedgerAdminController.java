@@ -55,7 +55,9 @@ class LedgerAdminController {
 
     record BalanceJson(String accountCode, MoneyJson debit, MoneyJson credit, MoneyJson balance) {}
 
-    @Operation(summary = "按业务单号查凭证与分录（bizNo：子单号、父单号或退款单号；bizType 可选：PAY / REFUND / FEE）")
+    @Operation(
+            summary = "按业务单号查凭证与分录（bizNo：子单号、父单号、退款单号、包裹号或赔付单号；"
+                    + "bizType 可选：PAY / REVENUE / REFUND / ADJUSTMENT / FEE / LOGISTICS / COMPENSATION）")
     @GetMapping("/journals")
     List<JournalJson> journals(@RequestParam String bizNo, @RequestParam(required = false) String bizType) {
         return ledger.journalsByBiz(bizType, bizNo).stream()
@@ -99,6 +101,40 @@ class LedgerAdminController {
         return ledger.dailySummary(day).stream()
                 .map(LedgerAdminController::balance)
                 .toList();
+    }
+
+    /**
+     * @param deferredBalance 剩余合同负债
+     * @param point SHIPPED / DELIVERED，尚未发货或签收（未锁定）为空
+     */
+    record RevenueRecognitionJson(
+            String orderNo,
+            String sellerId,
+            MoneyJson deferredBooked,
+            MoneyJson recognized,
+            MoneyJson refundedBeforeRecognition,
+            MoneyJson refundedAfterRecognition,
+            MoneyJson deferredBalance,
+            String point,
+            Instant recognizedAt) {}
+
+    @Operation(summary = "子单收入确认核对（合同负债入账、已转收入、确认前后退款冲减、确认时点）；无凭证 404 SETTLE_JOURNAL_NOT_FOUND")
+    @GetMapping("/revenue-recognition")
+    RevenueRecognitionJson revenueRecognition(@RequestParam String orderNo) {
+        LedgerQueryApi.RevenueRecognitionView v = ledger.revenueRecognition(orderNo);
+        if (v == null) {
+            throw new BizException(com.yuanyuan.settlement.api.SettlementError.SETTLE_JOURNAL_NOT_FOUND);
+        }
+        return new RevenueRecognitionJson(
+                v.orderNo(),
+                String.valueOf(v.sellerId()),
+                MoneyJson.of(v.deferredBooked()),
+                MoneyJson.of(v.recognized()),
+                MoneyJson.of(v.refundedBeforeRecognition()),
+                MoneyJson.of(v.refundedAfterRecognition()),
+                MoneyJson.of(v.deferredBalance()),
+                v.point() == null ? null : v.point().name(),
+                v.recognizedAt());
     }
 
     private static BalanceJson balance(LedgerQueryApi.AccountBalanceView b) {
