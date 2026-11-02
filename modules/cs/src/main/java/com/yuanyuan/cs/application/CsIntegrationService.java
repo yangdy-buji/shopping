@@ -13,6 +13,7 @@ import com.yuanyuan.cs.api.CsSidebarApi;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.cs.api.RequesterType;
 import com.yuanyuan.cs.domain.BuyerToken;
+import com.yuanyuan.cs.domain.CaseVisibility;
 import com.yuanyuan.cs.infrastructure.BindingMapper;
 import com.yuanyuan.cs.infrastructure.CaseRow;
 import com.yuanyuan.trade.api.BuyerOrderApi;
@@ -45,17 +46,20 @@ class CsIntegrationService implements CsIntegrationApi, CsSidebarApi {
 
     private final CaseService cases;
     private final BuyerCaseService buyers;
+    private final RequesterCaseService requester;
     private final BindingMapper bindings;
     private final SupportToolApi tools;
     private final BuyerOrderApi orders;
 
     CsIntegrationService(
             CaseService cases,
+            RequesterCaseService requester,
             BuyerCaseService buyers,
             BindingMapper bindings,
             SupportToolApi tools,
             BuyerOrderApi orders) {
         this.cases = cases;
+        this.requester = requester;
         this.buyers = buyers;
         this.bindings = bindings;
         this.tools = tools;
@@ -88,13 +92,13 @@ class CsIntegrationService implements CsIntegrationApi, CsSidebarApi {
         switch (e.eventType() == null ? "" : e.eventType()) {
             case "MESSAGE_CREATED" -> {
                 if (e.fromAgent()) {
-                    cases.agentRepliedExternally(r, ref);
+                    requester.agentRepliedExternally(r, ref);
                 } else if (!created) {
-                    cases.requesterReply(
+                    requester.requesterReply(
                             r, null, "Customer message in support tool", actorOf(r), r.requesterId, ref, false);
                 }
             }
-            case "TICKET_CLOSED" -> cases.resolveExternally(r, ref);
+            case "TICKET_CLOSED" -> requester.resolveExternally(r, ref);
             default -> {
                 // TICKET_CREATED：建单或已绑定即可
             }
@@ -161,7 +165,7 @@ class CsIntegrationService implements CsIntegrationApi, CsSidebarApi {
                     0,
                     buyerId > 0 ? "Buyer identified by contact token" : "Requester not identified",
                     provider + ":" + ticketId,
-                    "INTERNAL",
+                    CaseVisibility.INTERNAL,
                     cases.now());
         }
         return o.row();

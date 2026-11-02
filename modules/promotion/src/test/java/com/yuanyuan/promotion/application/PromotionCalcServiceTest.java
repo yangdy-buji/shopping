@@ -32,6 +32,7 @@ import com.yuanyuan.promotion.api.QuoteMode;
 import com.yuanyuan.promotion.api.ScopeRule;
 import com.yuanyuan.promotion.api.ThresholdRules;
 import com.yuanyuan.promotion.api.Tier;
+import com.yuanyuan.promotion.domain.BudgetRef;
 import com.yuanyuan.promotion.domain.CouponCandidate;
 import com.yuanyuan.promotion.domain.PromoCodeValidator;
 import com.yuanyuan.promotion.domain.PromotionRule;
@@ -187,7 +188,7 @@ class PromotionCalcServiceTest {
         when(catalog.buyerCoupons(any(), any())).thenReturn(held);
         when(catalog.templatesById(any())).thenReturn(t == null ? Map.of() : Map.of(9L, t));
         when(catalog.facts(any(), any())).thenReturn(Map.of());
-        when(budgets.consume(anyString(), anyLong(), any())).thenReturn(true);
+        when(budgets.consume(any(), anyLong(), any())).thenReturn(true);
         when(coupons.lock(anyLong(), anyLong(), anyString(), any())).thenReturn(1);
         when(locks.insertLocked(anyString(), any(), any(), anyString(), any())).thenReturn(1);
     }
@@ -308,7 +309,7 @@ class PromotionCalcServiceTest {
         verify(usages, org.mockito.Mockito.times(1)).insert(any(PromotionUsageRow.class));
 
         // 预算不足
-        when(budgets.consume(eq(BudgetLedger.PROMOTION), anyLong(), any())).thenReturn(false);
+        when(budgets.consume(eq(BudgetRef.PROMOTION), anyLong(), any())).thenReturn(false);
         assertThatThrownBy(() -> service.lock(new LockCommand("P7", req(null, null), Money.usd("10"))))
                 .isInstanceOfSatisfying(
                         BizException.class,
@@ -341,7 +342,7 @@ class PromotionCalcServiceTest {
         assertThatThrownBy(() -> service.lock(new LockCommand("C4", req(42L, null), Money.usd("5"))))
                 .isInstanceOf(BizException.class);
         // 模板预算不足
-        when(budgets.consume(eq(BudgetLedger.TEMPLATE), anyLong(), any())).thenReturn(false);
+        when(budgets.consume(eq(BudgetRef.COUPON_TEMPLATE), anyLong(), any())).thenReturn(false);
         assertThatThrownBy(() -> service.lock(new LockCommand("C5", req(42L, null), Money.usd("5"))))
                 .isInstanceOf(BizException.class);
 
@@ -350,7 +351,7 @@ class PromotionCalcServiceTest {
                 List.of(),
                 List.of(coupon(4L, null, CouponPurpose.COMPENSATION, null)),
                 template(null, "COMPENSATION", true));
-        when(budgets.consume(eq(BudgetLedger.TEMPLATE), anyLong(), any())).thenReturn(false);
+        when(budgets.consume(eq(BudgetRef.COUPON_TEMPLATE), anyLong(), any())).thenReturn(false);
         service.lock(new LockCommand("C6", req(42L, null), Money.usd("5")));
     }
 
@@ -376,7 +377,7 @@ class PromotionCalcServiceTest {
                 .isInstanceOf(BizException.class);
         // 码预算不足
         when(codes.redeem(eq(77L), any())).thenReturn(1);
-        when(budgets.consume(eq(BudgetLedger.CODE), anyLong(), any())).thenReturn(false);
+        when(budgets.consume(eq(BudgetRef.PROMO_CODE), anyLong(), any())).thenReturn(false);
         assertThatThrownBy(() -> service.lock(new LockCommand("K4", req(42L, "C"), Money.usd("5"))))
                 .isInstanceOf(BizException.class);
         service.dropGift("K1", "g");
@@ -473,12 +474,12 @@ class PromotionCalcServiceTest {
         when(coupons.voidLocked(eq(7L), anyString(), anyString(), any())).thenReturn(0);
         service.release("M1");
         verify(coupons).release(eq(3L), eq("M1"), any());
-        verify(budgets).giveBack(eq(BudgetLedger.PROMOTION), eq(5L), any());
+        verify(budgets).giveBack(eq(BudgetRef.PROMOTION), eq(5L), any());
         verify(identities).undoClaim(9L, 6L, NOW_LDT);
         verify(templates).decIssued(9L, NOW_LDT);
         verify(codes).unredeem(77L, NOW_LDT);
         verify(codes).unredeem(78L, NOW_LDT);
-        verify(budgets, never()).giveBack(eq(BudgetLedger.TEMPLATE), eq(1L), any());
+        verify(budgets, never()).giveBack(eq(BudgetRef.COUPON_TEMPLATE), eq(1L), any());
         verify(identities).releaseQuota("M1");
 
         assertThat(service.getUsage("N").status()).isEqualTo("NONE");

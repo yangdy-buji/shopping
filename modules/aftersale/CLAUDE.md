@@ -51,3 +51,9 @@
 ## 迭代 4 上线前收尾 A（变更 iteration-4 #121、#123）
 - 凭证展示（`AftersaleViews.evidenceUrl`）：只为 `aftersale/` 前缀签发 10 分钟签名 GET，其他键不展示（测试 `application/EvidenceUrlTest`）
 - 强制退款双人复核：`AftersaleAdminApi` 追加 `requestForceRefund` / `reviewForceRefund` / `listForceRefundReviews`（View `ForceRefundReviewView`、`ForceRefundResult`，错误码追加 `AFTERSALE_SELF_REVIEW`）。同一订单强制退款累计（已执行 + 待复核 + 本次，服务端估算 `AftersaleApplications.requestedAmount`）严格大于 sys_config `aftersale.force-refund-review-threshold`（默认 500.00）时只登记 PENDING，否则直接执行记 AUTO_APPROVED；复核人 ≠ 发起人，条件更新；通过后以发起人的申请执行。`createOnBehalf(force = true)` 超过阈值拒绝（AFTERSALE_REVIEW_REQUIRED）。规则 `domain/ForceRefundReviewRule`（测试 `ForceRefundReviewRuleTest`），读写 `application/ForceRefundReviews`；表 aftersale_force_refund_review（迁移 V202612217501）。集成见 app `AftersaleFlowIntegrationTest#forceRefundAboveThresholdNeedsASecondReviewer`、`#forceRefundReviewOverHttpIsAuditedAndRejectsSelfReview`
+
+## 全面 review（2026-11-02，分支 refactor/review-reverse）
+- 拆分：`AftersaleFlow` 只保留建单、须退赠品与同意路由；`InterceptFlow`（拦截、先锁货再退钱）、`ReturnFlow`（退货仓、面单、自寄、首扫、签收、验收，`InspectInput`）、`ReshipFlow`（补发、无货转退款）、`AftersaleCloser`（关闭、转客服）经 `AftersaleFlow` 同名字段访问（`flow.returns.inspect(...)` 等），协作类不反向依赖 `AftersaleFlow`；`keepAllGifts` / `addEvidence` 在 `AftersaleStore`
+- 枚举：`domain.TimeoutAction`（超时动作，未识别按 ALERT）、`domain.ForceRefundReviewStatus`、`domain.RestockCondition`
+- 强制退款按订单串行：`requestForceRefund` 以 `INSERT … ON DUPLICATE KEY UPDATE` 在 aftersale_request 建锚点行或对已有行加排他锁（`FORCE_ORDER_LOCK:{orderNo}`，`AftersaleMiscMapper.lockAnchor`；不用 INSERT IGNORE + FOR UPDATE，撞键时共享锁升级会死锁），再读累计与登记；回归 app `AftersaleFlowIntegrationTest#concurrentForceRefundsOnOneOrderCannotBypassTheReviewThreshold`、`#simultaneousForceRefundsOnAnOrderWithAnExistingAnchorDoNotDeadlock`、`#forceRefundAcceptsEmptyDescriptionAndReviewRemark`（说明 / 备注可空）
+- 超时扫描 `dueForTimeout` 直接带回截止时间作游标（去掉逐单查询）

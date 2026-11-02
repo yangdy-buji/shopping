@@ -135,20 +135,18 @@ public interface AftersaleOrderMapper {
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
 
-    /** 超时扫描（idx_status_deadline）：非终态、已到期、未拒付暂停；按截止时间升序、游标翻页。 */
-    @Select("SELECT aftersale_no FROM aftersale_order WHERE status IN ('INTERCEPTING', 'WAIT_SELLER_AUDIT',"
-            + " 'WAIT_BUYER_RETURN', 'WAIT_SELLER_RECEIVE', 'REJECTED') AND node_deadline_at IS NOT NULL"
-            + " AND node_deadline_at <= #{now} AND dispute_hold = 0"
-            + " AND (node_deadline_at > #{afterDeadline} OR (node_deadline_at = #{afterDeadline} AND aftersale_no > #{afterNo}))"
-            + " ORDER BY node_deadline_at, aftersale_no LIMIT #{limit}")
-    List<String> dueForTimeout(
+    /** 超时扫描（idx_status_deadline）：非终态、已到期、未拒付暂停；按截止时间升序、游标翻页。只带单号与截止时间（游标用）。 */
+    @Select(
+            "SELECT aftersale_no, node_deadline_at FROM aftersale_order WHERE status IN ('INTERCEPTING', 'WAIT_SELLER_AUDIT',"
+                    + " 'WAIT_BUYER_RETURN', 'WAIT_SELLER_RECEIVE', 'REJECTED') AND node_deadline_at IS NOT NULL"
+                    + " AND node_deadline_at <= #{now} AND dispute_hold = 0"
+                    + " AND (node_deadline_at > #{afterDeadline} OR (node_deadline_at = #{afterDeadline} AND aftersale_no > #{afterNo}))"
+                    + " ORDER BY node_deadline_at, aftersale_no LIMIT #{limit}")
+    List<OrderRow> dueForTimeout(
             @Param("now") LocalDateTime now,
             @Param("afterDeadline") LocalDateTime afterDeadline,
             @Param("afterNo") String afterNo,
             @Param("limit") int limit);
-
-    @Select("SELECT node_deadline_at FROM aftersale_order WHERE aftersale_no = #{no}")
-    LocalDateTime deadlineOf(@Param("no") String aftersaleNo);
 
     /** 退款未成功发出（提交后回调中断或支付暂不可用）：退款中但没有退款单号且不是失败状态。 */
     @Select("SELECT aftersale_no FROM aftersale_order WHERE status = 'REFUNDING' AND refund_no IS NULL"

@@ -8,7 +8,6 @@ import com.yuanyuan.aftersale.api.GiftChoice;
 import com.yuanyuan.aftersale.api.GiftHandling;
 import com.yuanyuan.aftersale.api.GiftResult;
 import com.yuanyuan.aftersale.api.Initiator;
-import com.yuanyuan.aftersale.api.InspectResult;
 import com.yuanyuan.aftersale.api.ReturnMethod;
 import com.yuanyuan.aftersale.api.SystemTrigger;
 import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
@@ -17,38 +16,17 @@ import com.yuanyuan.aftersale.application.OrderFactsService.OrderContext;
 import com.yuanyuan.aftersale.domain.AftersaleTransitions;
 import com.yuanyuan.aftersale.domain.RefundMath;
 import com.yuanyuan.aftersale.domain.RefundMath.LineFacts;
+import com.yuanyuan.aftersale.domain.RestockCondition;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.ReasonDef;
 import com.yuanyuan.aftersale.domain.TimeoutRules;
-import com.yuanyuan.aftersale.infrastructure.AftersaleRows.EvidenceRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
-import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ReturnShipmentRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
-import com.yuanyuan.cs.api.CsCaseInternalApi;
-import com.yuanyuan.cs.api.CsCaseInternalApi.OpenSystemCaseCommand;
-import com.yuanyuan.cs.api.Priority;
-import com.yuanyuan.events.aftersale.AftersaleClosed;
 import com.yuanyuan.events.aftersale.AftersaleCreated;
-import com.yuanyuan.events.aftersale.AftersaleReshipped;
-import com.yuanyuan.events.aftersale.ReshipLineBrief;
-import com.yuanyuan.fulfillment.api.FulfillmentApi;
-import com.yuanyuan.fulfillment.api.FulfillmentApi.CreateReturnLabelCommand;
-import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptCommand;
-import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptLine;
-import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptResultView;
-import com.yuanyuan.fulfillment.api.FulfillmentApi.ReshipAllocation;
-import com.yuanyuan.fulfillment.api.FulfillmentApi.ReshipCommand;
-import com.yuanyuan.fulfillment.api.FulfillmentApi.ReshipView;
-import com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLabelView;
-import com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLineDto;
-import com.yuanyuan.fulfillment.api.FulfillmentApi.TrackReturnCommand;
-import com.yuanyuan.inventory.api.StockApi;
-import com.yuanyuan.inventory.api.StockApi.AllocationView;
-import com.yuanyuan.inventory.api.StockShortageException;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.promotion.api.PromotionCalcApi;
 import com.yuanyuan.promotion.api.PromotionCalcApi.GiftReturnItem;
@@ -61,23 +39,19 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * 售后单编排（设计“关键流程”“系统发起的售后”）：建单（行锁、自动完成暂停、赠品）、同意与路由、拦截（先锁货再退钱）、
- * 退货（预付面单、自寄、首扫、签收、验收）、补发、关闭（作废未用面单）与转客服。写方法须在事务内调用。
+ * 售后单编排（设计“关键流程”“系统发起的售后”）：建单（行锁、自动完成暂停、须退赠品）、同意与路由。写方法须在事务内调用。
+ * 拦截、退货、补发、关闭与转客服分别在 {@link InterceptFlow}、{@link ReturnFlow}、{@link ReshipFlow}、{@link AftersaleCloser}，
+ * 经本类的同名字段访问（与 {@link #refund} 一致），协作类之间不反向依赖本类。
  */
 @Component
 class AftersaleFlow {
-
-    private static final Logger log = LoggerFactory.getLogger(AftersaleFlow.class);
 
     /** 不涉及赠品退回的原因：未收到货、丢件、退回发件人（赠品视为同样未收到，不扣）。 */
     static final Set<String> NO_GIFT_REASONS = Set.of("NOT_RECEIVED", "PACKAGE_LOST", "RETURN_TO_SENDER");
@@ -87,10 +61,11 @@ class AftersaleFlow {
     final OrderFactsService facts;
     final RefundFlow refund;
     final TimeoutConfigs timeouts;
-    private final FulfillmentApi fulfillment;
-    private final StockApi stock;
+    final InterceptFlow intercepts;
+    final ReturnFlow returns;
+    final ReshipFlow reships;
+    final AftersaleCloser closer;
     private final PromotionCalcApi promotion;
-    private final CsCaseInternalApi cs;
     private final TradeInternalApi trade;
 
     AftersaleFlow(
@@ -99,20 +74,22 @@ class AftersaleFlow {
             OrderFactsService facts,
             RefundFlow refund,
             TimeoutConfigs timeouts,
-            FulfillmentApi fulfillment,
-            StockApi stock,
+            InterceptFlow intercepts,
+            ReturnFlow returns,
+            ReshipFlow reships,
+            AftersaleCloser closer,
             PromotionCalcApi promotion,
-            CsCaseInternalApi cs,
             TradeInternalApi trade) {
         this.s = s;
         this.store = store;
         this.facts = facts;
         this.refund = refund;
         this.timeouts = timeouts;
-        this.fulfillment = fulfillment;
-        this.stock = stock;
+        this.intercepts = intercepts;
+        this.returns = returns;
+        this.reships = reships;
+        this.closer = closer;
         this.promotion = promotion;
-        this.cs = cs;
         this.trade = trade;
     }
 
@@ -183,7 +160,7 @@ class AftersaleFlow {
         for (ItemRow it : items.values()) {
             if (unshipped || spec.restockAtWarehouse() != null) {
                 it.restock = true;
-                it.restockCondition = "RESELLABLE";
+                it.restockCondition = RestockCondition.RESELLABLE.name();
             }
         }
         return new Built(items, gifts);
@@ -217,7 +194,7 @@ class AftersaleFlow {
         long logId = store.logId(o.aftersaleNo, spec.actor(), AftersaleAction.MODIFY, spec.description(), null, true);
         if (spec.evidenceKeys() != null) {
             for (String key : spec.evidenceKeys()) {
-                addEvidence(o.aftersaleNo, logId, spec.actor(), key);
+                store.addEvidence(o.aftersaleNo, logId, spec.actor(), key);
             }
         }
         a.items = store.lines.items(o.aftersaleNo);
@@ -295,7 +272,7 @@ class AftersaleFlow {
         long logId = store.logId(no, spec.actor(), AftersaleAction.APPLY, spec.description(), null, true);
         if (spec.evidenceKeys() != null) {
             for (String key : spec.evidenceKeys()) {
-                addEvidence(no, logId, spec.actor(), key);
+                store.addEvidence(no, logId, spec.actor(), key);
             }
         }
         Agg a = store.get(no);
@@ -317,21 +294,6 @@ class AftersaleFlow {
                 null));
         s.publisher.publishEvent(store.statusChanged(a, null, null));
         return a;
-    }
-
-    void addEvidence(String no, Long logId, Actor actor, String key) {
-        if (key == null || key.isBlank()) {
-            return;
-        }
-        EvidenceRow e = new EvidenceRow();
-        e.id = s.id();
-        e.aftersaleNo = no;
-        e.logId = logId;
-        e.uploaderType = actor.type().name();
-        e.fileKey = AftersaleStore.truncate(key, 255);
-        e.mimeType = key.endsWith(".mp4") ? "video/mp4" : key.endsWith(".png") ? "image/png" : "image/jpeg";
-        e.createdAt = s.nowUtc();
-        store.misc.insertEvidence(e);
     }
 
     private ItemRow itemRow(String no, OrderContext ctx, LineSpec l, AftersaleType type) {
@@ -537,704 +499,31 @@ class AftersaleFlow {
             case RETURN_REFUND -> {
                 if (method == ReturnMethod.RETURNLESS) {
                     o.returnMethod = ReturnMethod.RETURNLESS.name();
-                    keepAllGifts(a);
+                    store.keepAllGifts(a);
                     refund.start(a, actor, AftersaleAction.APPROVE, content);
                 } else {
-                    setupReturn(a, method == null ? ReturnMethod.PREPAID_LABEL : method, warehouseId, chargeLabel, ctx);
-                    moveToWaitReturn(a, actor, content);
+                    returns.setupReturn(
+                            a, method == null ? ReturnMethod.PREPAID_LABEL : method, warehouseId, chargeLabel, ctx);
+                    returns.moveToWaitReturn(a, actor, content);
                 }
             }
             case REFUND_ONLY_SHIPPED -> {
-                keepAllGifts(a);
+                store.keepAllGifts(a);
                 refund.start(a, actor, AftersaleAction.APPROVE, content);
             }
             case RESHIP -> {
                 if (reshipWithReturn) {
                     o.reshipWithReturn = true;
-                    setupReturn(a, ReturnMethod.PREPAID_LABEL, warehouseId, false, ctx);
-                    moveToWaitReturn(a, actor, content);
+                    returns.setupReturn(a, ReturnMethod.PREPAID_LABEL, warehouseId, false, ctx);
+                    returns.moveToWaitReturn(a, actor, content);
                 } else {
-                    keepAllGifts(a);
+                    store.keepAllGifts(a);
                     store.move(
                             a, AftersaleStatus.RESHIPPING, null, null, actor, AftersaleAction.RESHIP_APPROVED, content);
-                    scheduleReship(o.aftersaleNo);
+                    reships.scheduleReship(o.aftersaleNo);
                 }
             }
             case REFUND_ONLY_UNSHIPPED -> throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID);
         }
-    }
-
-    private void moveToWaitReturn(Agg a, Actor actor, String content) {
-        Instant deadline =
-                timeouts.deadline(a.o.type, AftersaleStatus.WAIT_BUYER_RETURN.name(), TimeoutRules.ANY, s.now());
-        store.move(a, AftersaleStatus.WAIT_BUYER_RETURN, null, deadline, actor, AftersaleAction.APPROVE, content);
-        if (a.shipment != null) {
-            a.shipment.shipBy = AftersaleSupport.utc(deadline);
-            a.shipment.updatedAt = s.nowUtc();
-            store.misc.updateShipment(a.shipment);
-            a.shipment.version++;
-        }
-        ReturnMethod m = a.o.returnMethod == null ? null : ReturnMethod.valueOf(a.o.returnMethod);
-        if (m == ReturnMethod.PREPAID_LABEL || m == ReturnMethod.QR_CODE) {
-            String no = a.no();
-            s.afterCommit("return label " + no, () -> ensureLabel(no));
-        }
-    }
-
-    /** 买家不寄回任何东西时（仅退款、免退货），须退赠品按保留并扣款处理。 */
-    private void keepAllGifts(Agg a) {
-        for (GiftRow g : a.gifts) {
-            if (GiftResult.PENDING.name().equals(g.result)
-                    && GiftHandling.RETURN.name().equals(g.handling)) {
-                g.handling = GiftHandling.KEEP_DEDUCT.name();
-                store.lines.updateGift(g.id, g.handling, g.result, s.nowUtc());
-            }
-        }
-    }
-
-    /** 退货仓：按原发货仓（一期无单独退货规则，变更 #87）；写地址快照（仓编码、邮编、州）与退货物流行。 */
-    private void setupReturn(Agg a, ReturnMethod method, Long warehouseId, boolean chargeLabel, OrderContext ctx) {
-        OrderRow o = a.o;
-        Long wid = warehouseId;
-        Map<String, Object> address = new LinkedHashMap<>();
-        for (AllocationView v : stock.getAllocations(o.orderNo)) {
-            if (wid == null || wid == v.warehouse().id()) {
-                wid = v.warehouse().id();
-                address.put("warehouseId", v.warehouse().id());
-                address.put("code", v.warehouse().code());
-                address.put("postalCode", v.warehouse().postalCode());
-                address.put("state", v.warehouse().state());
-                break;
-            }
-        }
-        if (wid == null) {
-            throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "no return warehouse");
-        }
-        o.returnMethod = method.name();
-        o.returnWarehouseId = wid;
-        o.returnAddressSnapshot = address.isEmpty() ? null : AftersaleSupport.json(address);
-        ReturnShipmentRow r = store.misc.shipment(o.aftersaleNo);
-        if (r == null) {
-            r = new ReturnShipmentRow();
-            r.id = s.id();
-            r.aftersaleNo = o.aftersaleNo;
-            r.method = method.name();
-            r.chargeBuyer = chargeLabel;
-            r.currency = "USD";
-            r.createdAt = s.nowUtc();
-            r.updatedAt = r.createdAt;
-            store.misc.insertShipment(r);
-            r.version = 0;
-            r.labelVoided = false;
-        }
-        a.shipment = r;
-    }
-
-    /** 生成预付面单（幂等：已有面单直接返回）；面单费按责任计入从退款扣除的面单费或卖家承担运费。独立事务。 */
-    ReturnShipmentRow ensureLabel(String no) {
-        return s.txNew(st -> {
-            Agg a = store.lock(no);
-            ReturnShipmentRow r = a.shipment;
-            if (r == null || r.labelUrl != null || Boolean.TRUE.equals(r.labelVoided)) {
-                return r;
-            }
-            ReturnMethod m = ReturnMethod.valueOf(r.method);
-            boolean waiting = a.status() == AftersaleStatus.WAIT_BUYER_RETURN;
-            if (!waiting || (m != ReturnMethod.PREPAID_LABEL && m != ReturnMethod.QR_CODE)) {
-                return r;
-            }
-            List<ReturnLineDto> lines = a.items.stream()
-                    .filter(i -> i.quantity.signum() > 0)
-                    .map(i -> new ReturnLineDto(i.itemId, new Quantity(i.quantity)))
-                    .toList();
-            boolean charge = Boolean.TRUE.equals(r.chargeBuyer);
-            ReturnLabelView v = fulfillment.createReturnLabel(
-                    new CreateReturnLabelCommand(no, a.o.orderNo, a.o.returnWarehouseId, lines, charge));
-            r.packageNo = v.packageNo();
-            r.carrierCode = v.carrierCode();
-            r.trackingNo = v.trackingNo();
-            r.labelUrl = v.labelUrl();
-            r.qrCodeUrl = v.qrCodeUrl();
-            r.labelFee = v.fee() == null ? BigDecimal.ZERO : v.fee().amount();
-            r.labelExpiresAt = AftersaleSupport.utc(v.expiresAt());
-            r.updatedAt = s.nowUtc();
-            store.misc.updateShipment(r);
-            r.version++;
-            if (charge) {
-                a.o.returnLabelFee = r.labelFee;
-            } else {
-                a.o.sellerBorneFreight = AftersaleSupport.moneyOrZero(a.o.sellerBorneFreight)
-                        .plus(Money.usd(r.labelFee))
-                        .amount();
-            }
-            store.save(a.o);
-            return r;
-        });
-    }
-
-    // ================================================================ 拦截（未发货仅退款）
-
-    /** 一行拦截结果（同步返回与 InterceptResult 事件共用）。 */
-    record InterceptOutcome(long itemId, Quantity intercepted, boolean success, String reason) {}
-
-    /** 暂停自动打单并按行拦截；自营仓同步出结果，3PL 等 InterceptResult 事件。 */
-    void intercept(Agg a) {
-        OrderRow o = a.o;
-        fulfillment.holdDelivery(o.aftersaleNo, o.orderNo, a.itemIds());
-        List<InterceptLine> lines = a.items.stream()
-                .map(i -> new InterceptLine(i.itemId, new Quantity(i.quantity)))
-                .toList();
-        InterceptResultView r = fulfillment.interceptDelivery(new InterceptCommand(o.aftersaleNo, o.orderNo, lines));
-        if (r != null && !r.pending()) {
-            applyIntercept(
-                    a,
-                    r.lines().stream()
-                            .map(l -> new InterceptOutcome(l.itemId(), l.intercepted(), l.success(), l.reason()))
-                            .toList());
-        }
-    }
-
-    /**
-     * 拦截结果：成功的行进入退款（只退成功的件数），失败的行移出售后单并释放行锁；全部失败则关闭（系统发起的转客服待办）。
-     * 子单全部商品在未发货时退款，运费全退。重复结果（已不在拦截中）忽略。
-     */
-    void applyIntercept(Agg a, List<InterceptOutcome> outcomes) {
-        if (a.status() != AftersaleStatus.INTERCEPTING) {
-            return;
-        }
-        OrderRow o = a.o;
-        Map<Long, InterceptOutcome> byItem = new HashMap<>();
-        for (InterceptOutcome x : outcomes) {
-            byItem.put(x.itemId(), x);
-        }
-        OrderContext ctx = facts.load(o.orderNo, o.aftersaleNo, false);
-        List<Long> failed = new ArrayList<>();
-        for (ItemRow it : a.items) {
-            InterceptOutcome x = byItem.get(it.itemId);
-            boolean ok = x != null
-                    && x.success()
-                    && x.intercepted() != null
-                    && x.intercepted().isPositive();
-            if (!ok) {
-                failed.add(it.itemId);
-                store.lines.deleteItem(o.aftersaleNo, it.itemId);
-                store.lines.unlockItem(it.itemId, o.aftersaleNo);
-                continue;
-            }
-            if (x.intercepted().compareTo(new Quantity(it.quantity)) < 0) {
-                it.quantity = x.intercepted().value();
-                LineFacts lf = ctx.line(it.itemId);
-                Money cap = ItemType.GIFT.name().equals(it.itemType)
-                        ? Money.zero()
-                        : RefundMath.quantityCap(lf, x.intercepted());
-                it.maxRefundable = cap.amount();
-                it.applyAmount = cap.amount();
-                it.updatedAt = s.nowUtc();
-                store.lines.updateItem(it);
-            }
-            it.approvedAmount = it.applyAmount;
-            store.lines.updateItem(it);
-        }
-        a.items = store.lines.items(o.aftersaleNo);
-        boolean systemCase = o.systemTrigger != null
-                && !SystemTrigger.BUYER_CANCEL_IN_COOLING.name().equals(o.systemTrigger)
-                && !SystemTrigger.BUYER_CANCEL_REQUEST.name().equals(o.systemTrigger);
-        if (a.items.isEmpty()) {
-            close(
-                    a,
-                    "INTERCEPT_FAILED",
-                    Actor.SYSTEM,
-                    AftersaleAction.INTERCEPT_FAILED,
-                    "Items already shipped: " + failed);
-            if (systemCase || "SELLER".equals(o.initiator)) {
-                openCase(a, "INTERCEPT_FAILED", "Intercept failed, items already shipped", Priority.P2);
-            }
-            return;
-        }
-        if (!failed.isEmpty()) {
-            store.log(
-                    o.aftersaleNo,
-                    Actor.SYSTEM,
-                    AftersaleAction.INTERCEPT_FAILED,
-                    null,
-                    null,
-                    "Removed shipped items " + failed,
-                    null,
-                    true);
-            if (systemCase) {
-                openCase(a, "INTERCEPT_FAILED", "Partially intercepted, some items already shipped", Priority.P2);
-            }
-        }
-        BigDecimal sum = BigDecimal.ZERO;
-        for (ItemRow it : a.items) {
-            sum = sum.add(it.applyAmount);
-        }
-        o.applyAmount = sum;
-        if (coversWholeOrder(ctx, a.items)) {
-            o.refundFreightAmount = ctx.facts().freightBalance().amount();
-        }
-        refund.start(a, Actor.SYSTEM, AftersaleAction.INTERCEPT_OK, null);
-    }
-
-    /** 本单是否退完子单全部剩余商品（且都未发出）：此时运费全退。 */
-    static boolean coversWholeOrder(OrderContext ctx, List<ItemRow> items) {
-        Map<Long, BigDecimal> q = new HashMap<>();
-        for (ItemRow it : items) {
-            q.put(it.itemId, it.quantity);
-        }
-        for (LineFacts l : ctx.lines().values()) {
-            ItemForAftersale it = ctx.items().get(l.itemId());
-            if (it != null && it.shippedAt() != null) {
-                return false;
-            }
-            BigDecimal mine = q.getOrDefault(l.itemId(), BigDecimal.ZERO);
-            if (l.remainingQty().value().compareTo(mine) > 0) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    // ================================================================ 退货
-
-    /** 买家自寄：填写运单（运费自理）→ 退货在途；作废未使用的预付面单；订阅轨迹。 */
-    void submitReturn(Agg a, String carrierCode, String trackingNo, Actor actor) {
-        AftersaleTransitions.require(a.status(), AftersaleStatus.WAIT_BUYER_RETURN);
-        if (trackingNo == null || trackingNo.isBlank() || carrierCode == null || carrierCode.isBlank()) {
-            throw new BizException(AftersaleError.AFTERSALE_TRACKING_INVALID);
-        }
-        ReturnShipmentRow used = store.misc.shipmentByTracking(carrierCode, trackingNo);
-        if (used != null && !used.aftersaleNo.equals(a.no())) {
-            throw new BizException(AftersaleError.AFTERSALE_TRACKING_INVALID);
-        }
-        ReturnShipmentRow r = a.shipment;
-        if (r == null) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID);
-        }
-        boolean hadLabel = r.labelUrl != null && !Boolean.TRUE.equals(r.labelVoided);
-        if (hadLabel) {
-            fulfillment.voidReturnLabel(a.no());
-            r.labelVoided = true;
-            if (Boolean.TRUE.equals(r.chargeBuyer)) {
-                a.o.returnLabelFee = BigDecimal.ZERO;
-            }
-        }
-        Instant now = s.now();
-        r.method = ReturnMethod.BUYER_SELF.name();
-        r.carrierCode = carrierCode.trim();
-        r.trackingNo = trackingNo.trim();
-        r.shippedAt = AftersaleSupport.utc(now);
-        Instant inTransit = timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_RECEIVE.name(), "IN_TRANSIT", now);
-        r.inTransitDeadlineAt = AftersaleSupport.utc(inTransit);
-        r.updatedAt = s.nowUtc();
-        store.misc.updateShipment(r);
-        r.version++;
-        a.o.returnMethod = ReturnMethod.BUYER_SELF.name();
-        store.move(
-                a,
-                AftersaleStatus.WAIT_SELLER_RECEIVE,
-                "IN_TRANSIT",
-                inTransit,
-                actor,
-                AftersaleAction.SUBMIT_RETURN,
-                r.carrierCode + " " + r.trackingNo);
-        String no = a.no();
-        String carrier = r.carrierCode;
-        String tracking = r.trackingNo;
-        s.afterCommit(
-                "track return " + no, () -> fulfillment.trackReturn(new TrackReturnCommand(no, carrier, tracking)));
-    }
-
-    /**
-     * 退货首扫（ReturnShipmentScanned）：待买家退货 → 退货在途；命中首扫即退（风险低、非滥用、无风控标记、金额不超过阈值）立即退款，到仓后补验收。
-     *
-     * @param fastRefund 由调用方按买家风险预判
-     */
-    void onReturnScanned(Agg a, Instant scannedAt, boolean fastRefund) {
-        ReturnShipmentRow r = a.shipment;
-        if (r == null) {
-            return;
-        }
-        if (r.shippedAt == null) {
-            r.shippedAt = AftersaleSupport.utc(scannedAt);
-        }
-        if (a.status() == AftersaleStatus.WAIT_BUYER_RETURN) {
-            Instant inTransit =
-                    timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_RECEIVE.name(), "IN_TRANSIT", scannedAt);
-            r.inTransitDeadlineAt = AftersaleSupport.utc(inTransit);
-            r.updatedAt = s.nowUtc();
-            store.misc.updateShipment(r);
-            r.version++;
-            store.move(
-                    a,
-                    AftersaleStatus.WAIT_SELLER_RECEIVE,
-                    "IN_TRANSIT",
-                    inTransit,
-                    Actor.SYSTEM,
-                    AftersaleAction.RETURN_SCANNED,
-                    r.carrierCode + " " + r.trackingNo);
-        } else if (a.status() == AftersaleStatus.WAIT_SELLER_RECEIVE) {
-            r.updatedAt = s.nowUtc();
-            store.misc.updateShipment(r);
-            r.version++;
-        } else {
-            store.warnIllegal("ReturnShipmentScanned", a);
-            return;
-        }
-        if (fastRefund && AftersaleType.RETURN_REFUND.name().equals(a.o.type) && a.o.riskFlag == null) {
-            a.o.refundOnScan = true;
-            refund.start(a, Actor.SYSTEM, AftersaleAction.RETURN_SCANNED, "Refund on first carrier scan");
-        }
-    }
-
-    /** 退货签收（ReturnShipmentSigned）：记签收与邮编，节点改为“待验收”（3 个工作日自动验收）；有风控标记时关闭自动验收。 */
-    void onReturnSigned(Agg a, Instant signedAt, String signedZip, String riskFlag) {
-        ReturnShipmentRow r = a.shipment;
-        if (r == null) {
-            return;
-        }
-        r.signedAt = AftersaleSupport.utc(signedAt);
-        r.signedZip = signedZip;
-        if (r.shippedAt == null) {
-            r.shippedAt = r.signedAt;
-        }
-        r.updatedAt = s.nowUtc();
-        store.misc.updateShipment(r);
-        r.version++;
-        if (riskFlag != null) {
-            a.o.riskFlag = riskFlag;
-        }
-        if (a.status() == AftersaleStatus.WAIT_BUYER_RETURN) {
-            Instant d = timeouts.deadline(
-                    a.o.type, AftersaleStatus.WAIT_SELLER_RECEIVE.name(), TimeoutRules.RECEIVED, signedAt);
-            store.move(
-                    a,
-                    AftersaleStatus.WAIT_SELLER_RECEIVE,
-                    TimeoutRules.RECEIVED,
-                    d,
-                    Actor.SYSTEM,
-                    AftersaleAction.RETURN_SIGNED,
-                    signedZip);
-        } else if (a.status() == AftersaleStatus.WAIT_SELLER_RECEIVE) {
-            Instant d = timeouts.deadline(
-                    a.o.type, AftersaleStatus.WAIT_SELLER_RECEIVE.name(), TimeoutRules.RECEIVED, signedAt);
-            store.touchNode(a, TimeoutRules.RECEIVED, d);
-            store.log(a.no(), Actor.SYSTEM, AftersaleAction.RETURN_SIGNED, null, null, signedZip, null, true);
-        } else {
-            store.save(a.o);
-            store.log(a.no(), Actor.SYSTEM, AftersaleAction.RETURN_SIGNED, null, null, signedZip, null, true);
-        }
-        if (riskFlag != null) {
-            store.log(a.no(), Actor.SYSTEM, AftersaleAction.RISK_FLAGGED, null, null, riskFlag, null, false);
-        }
-    }
-
-    /** 验收参数。 */
-    record InspectInput(
-            InspectResult result,
-            String remark,
-            List<String> evidenceKeys,
-            List<Long> restockItemIds,
-            Map<Long, Boolean> giftReturned,
-            Map<Long, Money> inspectedAmounts,
-            Actor actor) {}
-
-    /**
-     * 到仓验收：MISMATCH → 已拒绝并转客服（首扫已退的由客服追回）；其余按行调低金额、确认赠品是否退回、标记回补（可售 / 残次）后退款，
-     * 补发单回补原件后进入补发中。首扫即退的单在退款中或已退款时补验收，只记录结果与回补。
-     */
-    void inspect(Agg a, InspectInput in) {
-        OrderRow o = a.o;
-        ReturnShipmentRow r = a.shipment;
-        boolean waiting = a.status() == AftersaleStatus.WAIT_SELLER_RECEIVE;
-        boolean postRefund = Boolean.TRUE.equals(o.refundOnScan)
-                && (a.status() == AftersaleStatus.REFUNDING || a.status() == AftersaleStatus.REFUNDED)
-                && r != null
-                && r.inspectResult == null;
-        if (!waiting && !postRefund) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID);
-        }
-        if (in.result() == null) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "result required");
-        }
-        if (r == null) {
-            r = new ReturnShipmentRow();
-            r.id = s.id();
-            r.aftersaleNo = o.aftersaleNo;
-            r.method = o.returnMethod == null ? ReturnMethod.BUYER_SELF.name() : o.returnMethod;
-            r.currency = "USD";
-            r.chargeBuyer = false;
-            r.createdAt = s.nowUtc();
-            r.updatedAt = r.createdAt;
-            store.misc.insertShipment(r);
-            r.version = 0;
-            r.labelVoided = false;
-            a.shipment = r;
-        }
-        r.inspectResult = in.result().name();
-        r.inspectRemark = in.remark() == null ? null : AftersaleStore.truncate(in.remark(), 1000);
-        r.inspectorId = in.actor().id();
-        r.inspectedAt = s.nowUtc();
-        if (r.signedAt == null) {
-            r.signedAt = r.inspectedAt;
-        }
-        r.updatedAt = s.nowUtc();
-        store.misc.updateShipment(r);
-        r.version++;
-        long logId = store.logId(
-                o.aftersaleNo,
-                in.actor(),
-                AftersaleAction.INSPECT,
-                in.result() + (in.remark() == null ? "" : ": " + in.remark()),
-                null,
-                true);
-        if (in.evidenceKeys() != null) {
-            for (String k : in.evidenceKeys()) {
-                addEvidence(o.aftersaleNo, logId, in.actor(), k);
-            }
-        }
-
-        if (in.result() == InspectResult.MISMATCH) {
-            if (waiting) {
-                Instant d = timeouts.deadline(o.type, AftersaleStatus.REJECTED.name(), TimeoutRules.ANY, s.now());
-                store.move(
-                        a,
-                        AftersaleStatus.REJECTED,
-                        null,
-                        d,
-                        in.actor(),
-                        AftersaleAction.REJECT,
-                        "Returned item doesn't match",
-                        InspectResult.MISMATCH.name());
-            } else {
-                s.publisher.publishEvent(store.statusChanged(a, o.status, InspectResult.MISMATCH.name()));
-            }
-            openCase(
-                    a,
-                    "AFTERSALE_TRANSFER",
-                    postRefund ? "Mismatch after refund, recover funds" : "Return mismatch",
-                    postRefund ? Priority.P1 : Priority.P2);
-            return;
-        }
-
-        // 赠品
-        for (GiftRow g : a.gifts) {
-            if (!GiftResult.PENDING.name().equals(g.result)) {
-                continue;
-            }
-            boolean returned = GiftHandling.RETURN.name().equals(g.handling)
-                    && in.giftReturned() != null
-                    && Boolean.TRUE.equals(in.giftReturned().get(g.giftItemId));
-            if (postRefund) {
-                // 已退款：不能再扣，只记结果
-                g.result = returned ? GiftResult.RETURNED.name() : GiftResult.DEDUCTED.name();
-            } else if (returned) {
-                g.result = GiftResult.RETURNED.name();
-            } else {
-                g.handling = GiftHandling.KEEP_DEDUCT.name();
-            }
-            store.lines.updateGift(g.id, g.handling, g.result, s.nowUtc());
-            if (!returned) {
-                store.log(
-                        o.aftersaleNo,
-                        in.actor(),
-                        AftersaleAction.GIFT_DEDUCTED,
-                        null,
-                        null,
-                        "Gift " + g.giftItemId + " not returned",
-                        Money.usd(g.deductValue),
-                        true);
-            }
-        }
-        // 回补标记与调低金额
-        Set<Long> resellable = in.restockItemIds() == null ? null : new HashSet<>(in.restockItemIds());
-        for (ItemRow it : a.items) {
-            boolean giftKept = false;
-            for (GiftRow g : a.gifts) {
-                if (g.giftItemId.equals(it.itemId)
-                        && !GiftHandling.RETURN.name().equals(g.handling)) {
-                    giftKept = true;
-                }
-            }
-            if (giftKept) {
-                continue;
-            }
-            boolean sellable =
-                    resellable != null ? resellable.contains(it.itemId) : in.result() == InspectResult.RESELLABLE;
-            it.restock = true;
-            it.restockCondition = sellable ? "RESELLABLE" : "DEFECTIVE";
-            Money lowered =
-                    in.inspectedAmounts() == null ? null : in.inspectedAmounts().get(it.itemId);
-            if (lowered != null && !postRefund) {
-                Money approved = Money.usd(it.approvedAmount != null ? it.approvedAmount : it.applyAmount);
-                if (lowered.isNegative() || lowered.greaterThan(approved)) {
-                    throw new BizException(AftersaleError.AFTERSALE_AMOUNT_EXCEEDED, "item " + it.itemId);
-                }
-                it.inspectedAmount = lowered.amount();
-            }
-            it.updatedAt = s.nowUtc();
-            store.lines.updateItem(it);
-        }
-        if (postRefund) {
-            if (a.status() == AftersaleStatus.REFUNDED) {
-                refund.restock(a);
-            }
-            return;
-        }
-        if (AftersaleType.RESHIP.name().equals(o.type)) {
-            refund.restock(a);
-            store.move(
-                    a,
-                    AftersaleStatus.RESHIPPING,
-                    null,
-                    null,
-                    in.actor(),
-                    AftersaleAction.RESHIP_APPROVED,
-                    null,
-                    in.result().name());
-            scheduleReship(o.aftersaleNo);
-            return;
-        }
-        refund.start(a, in.actor(), AftersaleAction.INSPECT, in.result().name());
-    }
-
-    // ================================================================ 补发
-
-    void scheduleReship(String no) {
-        s.afterCommit("reship " + no, () -> reship(no));
-    }
-
-    /** 补发中：库存按售后单号扣减（独立事务，缺货不污染本事务）→ 履约建补发发货单；无货可补转按件退款。 */
-    void reship(String no) {
-        s.txNew(st -> {
-            Agg a = store.lock(no);
-            if (a.status() != AftersaleStatus.RESHIPPING || a.o.reshipDeliveryNo != null) {
-                return null;
-            }
-            List<StockApi.ReshipLine> lines = a.items.stream()
-                    .filter(i -> ItemType.GOODS.name().equals(i.itemType) && i.quantity.signum() > 0)
-                    .map(i -> new StockApi.ReshipLine(
-                            i.itemId, i.offerId, i.productId == null ? 0L : i.productId, new Quantity(i.quantity)))
-                    .toList();
-            List<AllocationView> allocations;
-            try {
-                allocations = s.txNew(x -> stock.deductForReship(
-                        new StockApi.ReshipDeductCommand(no, a.o.orderNo, a.o.sellerId, lines, null)));
-            } catch (StockShortageException e) {
-                reshipToRefund(a);
-                return null;
-            }
-            ReshipView v = fulfillment.createReshipDelivery(new ReshipCommand(
-                    no,
-                    a.o.orderNo,
-                    allocations.stream()
-                            .map(x -> new ReshipAllocation(
-                                    x.itemId(), x.warehouse().id(), x.quantity()))
-                            .toList(),
-                    null));
-            a.o.reshipDeliveryNo = v.deliveryNos() == null || v.deliveryNos().isEmpty()
-                    ? null
-                    : v.deliveryNos().get(0);
-            store.save(a.o);
-            store.log(
-                    no,
-                    Actor.SYSTEM,
-                    AftersaleAction.RESHIP_APPROVED,
-                    null,
-                    null,
-                    "Reship delivery " + a.o.reshipDeliveryNo,
-                    null,
-                    true);
-            return null;
-        });
-    }
-
-    /** 无货可补：转为按件退款（按件上限）。 */
-    void reshipToRefund(Agg a) {
-        OrderContext ctx = facts.load(a.o.orderNo, a.no(), false);
-        for (ItemRow it : a.items) {
-            Money cap = ItemType.GOODS.name().equals(it.itemType)
-                    ? RefundMath.quantityCap(ctx.line(it.itemId), new Quantity(it.quantity))
-                    : Money.zero();
-            it.applyAmount = cap.amount();
-            it.approvedAmount = cap.amount();
-            it.maxRefundable = cap.amount();
-            it.updatedAt = s.nowUtc();
-            store.lines.updateItem(it);
-        }
-        keepAllGifts(a);
-        refund.start(a, Actor.SYSTEM, AftersaleAction.RESHIP_APPROVED, "Out of stock, refunding instead");
-    }
-
-    /** 补发包裹出库（ReshipDeliveryShipped）：补发中 → 已补发。 */
-    void onReshipShipped(Agg a, String deliveryNo) {
-        if (a.status() == AftersaleStatus.RESHIPPED) {
-            return;
-        }
-        if (a.status() != AftersaleStatus.RESHIPPING) {
-            store.warnIllegal("ReshipDeliveryShipped", a);
-            return;
-        }
-        a.o.reshipDeliveryNo = deliveryNo;
-        store.move(a, AftersaleStatus.RESHIPPED, null, null, Actor.SYSTEM, AftersaleAction.RESHIP_SHIPPED, deliveryNo);
-        refund.releaseAll(a);
-        OrderRow o = a.o;
-        s.publisher.publishEvent(new AftersaleReshipped(
-                DomainEvent.newEventId(),
-                o.aftersaleNo,
-                s.now(),
-                o.aftersaleNo,
-                o.orderNo,
-                o.userId,
-                o.sellerId,
-                deliveryNo,
-                a.items.stream()
-                        .filter(i -> ItemType.GOODS.name().equals(i.itemType))
-                        .map(i -> new ReshipLineBrief(
-                                i.itemId, i.offerId, i.productId == null ? 0L : i.productId, new Quantity(i.quantity)))
-                        .toList(),
-                o.responsibility));
-    }
-
-    // ================================================================ 关闭与转客服
-
-    /** 关闭：释放行锁、运费锁、自动完成暂停与发货单暂停，作废未使用的退货面单，发 AftersaleClosed。 */
-    void close(Agg a, String reason, Actor actor, AftersaleAction action, String content) {
-        OrderRow o = a.o;
-        o.closeReason = reason;
-        store.move(a, AftersaleStatus.CLOSED, null, null, actor, action, content);
-        refund.releaseAll(a);
-        ReturnShipmentRow r = a.shipment;
-        if (r != null && r.labelUrl != null && r.shippedAt == null && !Boolean.TRUE.equals(r.labelVoided)) {
-            fulfillment.voidReturnLabel(o.aftersaleNo);
-            r.labelVoided = true;
-            r.updatedAt = s.nowUtc();
-            store.misc.updateShipment(r);
-            r.version++;
-        }
-        s.publisher.publishEvent(new AftersaleClosed(
-                DomainEvent.newEventId(), o.aftersaleNo, s.now(), o.aftersaleNo, o.orderNo, o.userId, reason));
-    }
-
-    /** 转客服（幂等：来源类型 + 售后单号）；售后单状态不变，工单号写入售后单与时间线。 */
-    String openCase(Agg a, String sourceType, String subject, Priority priority) {
-        OrderRow o = a.o;
-        String caseNo = cs.openSystemCase(new OpenSystemCaseCommand(
-                sourceType, o.aftersaleNo, o.orderNo, o.aftersaleNo, o.userId, o.sellerId, subject, priority));
-        if (caseNo != null && !caseNo.equals(o.caseNo)) {
-            o.caseNo = caseNo;
-            store.save(o);
-        }
-        store.log(
-                o.aftersaleNo,
-                Actor.SYSTEM,
-                AftersaleAction.TRANSFERRED_TO_CS,
-                null,
-                null,
-                sourceType + " " + caseNo,
-                null,
-                false);
-        log.info("aftersale {} transferred to cs: {} {}", o.aftersaleNo, sourceType, caseNo);
-        return caseNo;
     }
 }

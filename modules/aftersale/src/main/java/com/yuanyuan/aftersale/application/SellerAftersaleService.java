@@ -13,9 +13,9 @@ import com.yuanyuan.aftersale.api.ItemAmount;
 import com.yuanyuan.aftersale.api.RefundSplit;
 import com.yuanyuan.aftersale.api.Responsibility;
 import com.yuanyuan.aftersale.api.ReturnMethod;
-import com.yuanyuan.aftersale.application.AftersaleFlow.InspectInput;
 import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
 import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
+import com.yuanyuan.aftersale.application.ReturnFlow.InspectInput;
 import com.yuanyuan.aftersale.domain.AftersaleActionPolicy;
 import com.yuanyuan.aftersale.domain.RefundMath.Preview;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine;
@@ -151,7 +151,7 @@ class SellerAftersaleService implements AftersaleSellerApi {
         store.move(a, AftersaleStatus.REJECTED, null, d, actor, AftersaleAction.REJECT, cmd.reason());
         if (cmd.evidenceFileKeys() != null && !cmd.evidenceFileKeys().isEmpty()) {
             long logId = store.logId(a.no(), actor, AftersaleAction.REJECT, "Evidence", null, true);
-            cmd.evidenceFileKeys().forEach(k -> flow.addEvidence(a.no(), logId, actor, k));
+            cmd.evidenceFileKeys().forEach(k -> store.addEvidence(a.no(), logId, actor, k));
         }
         return views.sellerView(a);
     }
@@ -184,7 +184,7 @@ class SellerAftersaleService implements AftersaleSellerApi {
             return views.sellerView(a);
         }
         AftersaleActionPolicy.require(AftersaleViews.sellerActions(a), AftersaleActionPolicy.INSPECT);
-        flow.inspect(
+        flow.returns.inspect(
                 a,
                 new InspectInput(
                         cmd.result(),

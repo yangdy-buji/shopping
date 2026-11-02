@@ -2,6 +2,7 @@ package com.yuanyuan.promotion.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.product.api.OfferInternalApi;
+import com.yuanyuan.promotion.api.CouponStatus;
 import com.yuanyuan.promotion.api.PromotionCalcApi.QuoteLine;
 import com.yuanyuan.promotion.api.ScopeRule;
 import com.yuanyuan.promotion.domain.CouponCandidate;
@@ -68,7 +69,7 @@ class PromotionCatalog {
         }
         List<CouponRow> rows = coupons.selectList(new QueryWrapper<CouponRow>()
                 .eq("buyer_id", buyerId)
-                .in("status", List.of("AVAILABLE", "LOCKED"))
+                .in("status", List.of(CouponStatus.AVAILABLE.name(), CouponStatus.LOCKED.name()))
                 .gt("valid_to", PromoSupport.ldt(now))
                 .orderByAsc("valid_to")
                 .last("LIMIT 200"));

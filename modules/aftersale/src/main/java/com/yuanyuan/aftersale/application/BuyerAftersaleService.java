@@ -301,7 +301,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
         } else {
             Instant d = flow.timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_AUDIT.name(), "INR_REVIEW", now);
             store.touchNode(a, "INR_REVIEW", d);
-            flow.openCase(a, "NOT_RECEIVED_REVIEW", "Package not received, needs review", Priority.P2);
+            flow.closer.openCase(a, "NOT_RECEIVED_REVIEW", "Package not received, needs review", Priority.P2);
         }
         return a.no();
     }
@@ -353,7 +353,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             return views.buyerView(a);
         }
         AftersaleActionPolicy.require(AftersaleViews.buyerActions(a), AftersaleActionPolicy.CANCEL);
-        flow.close(a, "CANCELLED", Actor.buyer(cmd.buyerId()), AftersaleAction.CANCEL, null);
+        flow.closer.close(a, "CANCELLED", Actor.buyer(cmd.buyerId()), AftersaleAction.CANCEL, null);
         return views.buyerView(a);
     }
 
@@ -430,7 +430,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             return views.buyerView(a); // 幂等：aftersaleNo + trackingNo
         }
         AftersaleActionPolicy.require(AftersaleViews.buyerActions(a), AftersaleActionPolicy.SUBMIT_RETURN);
-        flow.submitReturn(a, cmd.carrierCode(), cmd.trackingNo(), Actor.buyer(cmd.buyerId()));
+        flow.returns.submitReturn(a, cmd.carrierCode(), cmd.trackingNo(), Actor.buyer(cmd.buyerId()));
         return views.buyerView(a);
     }
 
@@ -441,7 +441,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             return null;
         }
         if (a.shipment.labelUrl == null && a.status() == AftersaleStatus.WAIT_BUYER_RETURN) {
-            return AftersaleViews.label(flow.ensureLabel(aftersaleNo));
+            return AftersaleViews.label(flow.returns.ensureLabel(aftersaleNo));
         }
         return AftersaleViews.label(a.shipment);
     }
@@ -463,7 +463,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                 cmd.reason(),
                 null,
                 true);
-        return flow.openCase(
+        return flow.closer.openCase(
                 a, "AFTERSALE_ESCALATION", cmd.reason() == null ? "Customer escalation" : cmd.reason(), Priority.P3);
     }
 

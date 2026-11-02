@@ -4,24 +4,21 @@ import static com.yuanyuan.cs.application.CsSupport.blankToEmpty;
 import static com.yuanyuan.cs.application.CsSupport.instant;
 import static com.yuanyuan.cs.application.CsSupport.ldt;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
-import com.yuanyuan.common.PageQuery;
-import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.cs.api.CaseChannel;
 import com.yuanyuan.cs.api.CaseEventView;
 import com.yuanyuan.cs.api.CaseStatus;
-import com.yuanyuan.cs.api.CaseSummaryView;
 import com.yuanyuan.cs.api.CaseType;
 import com.yuanyuan.cs.api.CsError;
-import com.yuanyuan.cs.api.OpsCaseApi.CaseQueueQuery;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.cs.api.RequesterType;
 import com.yuanyuan.cs.domain.CaseActionPolicy;
 import com.yuanyuan.cs.domain.CaseTransitions;
+import com.yuanyuan.cs.domain.CaseVisibility;
+import com.yuanyuan.cs.domain.ResolutionCode;
 import com.yuanyuan.cs.infrastructure.CaseEventMapper;
 import com.yuanyuan.cs.infrastructure.CaseEventRow;
 import com.yuanyuan.cs.infrastructure.CaseMapper;
@@ -37,9 +34,7 @@ import com.yuanyuan.trade.api.OrderDetailView;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,17 +46,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 class CaseService {
-
-    static final Set<String> RESOLUTION_CODES = Set.of(
-            "ANSWERED",
-            "ORDER_CHANGED",
-            "VIA_AFTERSALE",
-            "COMPENSATED",
-            "REJECTED",
-            "DUPLICATE",
-            "NO_RESPONSE",
-            "WITHDRAWN");
-    static final Set<String> VISIBILITY = Set.of("INTERNAL", "REQUESTER", "SELLER", "ALL");
 
     private final CaseMapper cases;
     private final CaseEventMapper events;
@@ -109,7 +93,7 @@ class CaseService {
             String queueCode,
             String subject,
             String firstMessage,
-            String firstMessageVisibleTo) {}
+            CaseVisibility firstMessageVisibleTo) {}
 
     /** 建单结果：created = false 表示幂等命中已有工单。 */
     record Opened(CaseRow row, boolean created) {}
@@ -166,7 +150,18 @@ class CaseService {
         String actorType =
                 s.requesterType() == RequesterType.BUYER && s.channel() != CaseChannel.SYSTEM ? "BUYER" : "SYSTEM";
         long actorId = "BUYER".equals(actorType) ? s.requesterId() : 0;
-        timeline(r.caseNo, null, "CREATED", null, CaseStatus.NEW.name(), actorType, actorId, null, null, "ALL", now);
+        timeline(
+                r.caseNo,
+                null,
+                "CREATED",
+                null,
+                CaseStatus.NEW.name(),
+                actorType,
+                actorId,
+                null,
+                null,
+                CaseVisibility.ALL,
+                now);
         if (s.firstMessage() != null && !s.firstMessage().isBlank()) {
             timeline(
                     r.caseNo,
@@ -178,7 +173,7 @@ class CaseService {
                     actorId,
                     s.firstMessage(),
                     null,
-                    s.firstMessageVisibleTo() == null ? "ALL" : s.firstMessageVisibleTo(),
+                    s.firstMessageVisibleTo() == null ? CaseVisibility.ALL : s.firstMessageVisibleTo(),
                     now);
         }
         publisher.publishEvent(new CaseCreated(
@@ -241,60 +236,9 @@ class CaseService {
 
     List<CaseEventView> timeline(String caseNo, boolean requesterOnly) {
         return events.timeline(caseNo).stream()
-                .filter(e -> !requesterOnly || CsSupport.visibleToRequester(e.visibleTo))
+                .filter(e -> !requesterOnly || CaseVisibility.visibleToRequester(e.visibleTo))
                 .map(CsSupport::event)
                 .toList();
-    }
-
-    PageResult<CaseSummaryView> listByRequester(
-            long buyerId, List<CaseStatus> statuses, CaseType type, PageQuery page) {
-        QueryWrapper<CaseRow> w = new QueryWrapper<CaseRow>()
-                .eq("requester_type", RequesterType.BUYER.name())
-                .eq("requester_id", buyerId)
-                .in(statuses != null && !statuses.isEmpty(), "status", names(statuses))
-                .eq(type != null, "`type`", type == null ? null : type.name());
-        long total = cases.selectCount(w);
-        List<CaseRow> rows =
-                cases.selectList(w.orderByDesc("created_at").last("LIMIT " + page.size() + " OFFSET " + page.offset()));
-        return PageResult.of(rows.stream().map(CsSupport::summary).toList(), total, page);
-    }
-
-    /** 统一队列：按首次响应截止（未响应时）或解决截止升序（越临近越靠前），无截止的排最后。 */
-    PageResult<CaseSummaryView> queue(CaseQueueQuery q) {
-        PageQuery page = q.page() == null ? new PageQuery(1, 20) : q.page();
-        LocalDateTime now = ldt(now());
-        QueryWrapper<CaseRow> w = new QueryWrapper<CaseRow>()
-                .eq(q.queue() != null && !q.queue().isBlank(), "queue_code", q.queue())
-                .in(q.types() != null && !q.types().isEmpty(), "`type`", names(q.types()))
-                .in(q.statuses() != null && !q.statuses().isEmpty(), "status", names(q.statuses()))
-                .eq(q.assigneeId() != null, "assignee_id", q.assigneeId());
-        if (q.statuses() == null || q.statuses().isEmpty()) {
-            w.notIn("status", List.of(CaseStatus.CLOSED.name()));
-        }
-        String deadline = "COALESCE(sla_first_response_at, sla_resolve_at)";
-        if ("BREACHED".equals(q.sla())) {
-            w.apply(deadline + " < {0}", now);
-        } else if ("BREACHING".equals(q.sla())) {
-            w.apply(deadline + " >= {0} AND " + deadline + " < {1}", now, now.plusHours(2));
-        }
-        if (q.keyword() != null && !q.keyword().isBlank()) {
-            String k = q.keyword().trim();
-            w.and(x -> x.eq("case_no", k)
-                    .or()
-                    .eq("order_no", k)
-                    .or()
-                    .eq("aftersale_no", k)
-                    .or()
-                    .like("subject", k));
-        }
-        long total = cases.selectCount(w);
-        List<CaseRow> rows = cases.selectList(w.last("ORDER BY " + deadline + " IS NULL, " + deadline
-                + ", created_at LIMIT " + page.size() + " OFFSET " + page.offset()));
-        return PageResult.of(rows.stream().map(CsSupport::summary).toList(), total, page);
-    }
-
-    private static List<String> names(List<? extends Enum<?>> values) {
-        return values == null ? List.of() : values.stream().map(Enum::name).toList();
     }
 
     // ---------------------------------------------------------------- 坐席操作
@@ -318,7 +262,7 @@ class CaseService {
                 operatorId,
                 "assignee=" + assigneeId,
                 null,
-                "INTERNAL",
+                CaseVisibility.INTERNAL,
                 now);
     }
 
@@ -345,7 +289,7 @@ class CaseService {
                 operatorId,
                 from + " -> " + q + (reason == null || reason.isBlank() ? "" : ": " + trim(reason, 500)),
                 null,
-                "INTERNAL",
+                CaseVisibility.INTERNAL,
                 now);
     }
 
@@ -355,13 +299,12 @@ class CaseService {
     @Transactional
     void addNote(String caseNo, String content, String visibleTo, long operatorId) {
         CaseRow r = require(caseNo);
-        String vis = visibleTo == null || visibleTo.isBlank()
-                ? "INTERNAL"
-                : visibleTo.trim().toUpperCase();
-        if (!VISIBILITY.contains(vis)) {
-            throw CsSupport.invalid("visibleTo", "visibleTo must be INTERNAL, REQUESTER, SELLER or ALL.");
-        }
-        boolean reply = CsSupport.visibleToRequester(vis);
+        CaseVisibility vis = visibleTo == null || visibleTo.isBlank()
+                ? CaseVisibility.INTERNAL
+                : CaseVisibility.parse(visibleTo)
+                        .orElseThrow(() -> CsSupport.invalid(
+                                "visibleTo", "visibleTo must be INTERNAL, REQUESTER, SELLER or ALL."));
+        boolean reply = vis.visibleToRequester();
         CaseStatus status = CaseStatus.valueOf(r.status);
         Instant now = now();
         CaseActionPolicy.requireOps(reply ? "REPLY" : "NOTE", status, instant(r.resolvedAt), now);
@@ -399,7 +342,8 @@ class CaseService {
             r.assigneeId = operatorId;
         }
         if (target == CaseStatus.CLOSED && r.resolutionCode == null) {
-            r.resolutionCode = from == CaseStatus.WAIT_REQUESTER ? "NO_RESPONSE" : "DUPLICATE";
+            r.resolutionCode =
+                    (from == CaseStatus.WAIT_REQUESTER ? ResolutionCode.NO_RESPONSE : ResolutionCode.DUPLICATE).name();
         }
         move(r, target, now);
         save(r, now);
@@ -413,7 +357,7 @@ class CaseService {
                 operatorId,
                 null,
                 null,
-                "ALL",
+                CaseVisibility.ALL,
                 now);
     }
 
@@ -422,19 +366,17 @@ class CaseService {
         CaseRow r = require(caseNo);
         Instant now = now();
         CaseActionPolicy.requireOps("RESOLVE", CaseStatus.valueOf(r.status), instant(r.resolvedAt), now);
-        String code = resolutionCode == null ? "" : resolutionCode.trim().toUpperCase();
-        if (!RESOLUTION_CODES.contains(code)) {
-            throw CsSupport.invalid("resolutionCode", "Unknown resolution code.");
-        }
+        ResolutionCode code = ResolutionCode.parse(resolutionCode)
+                .orElseThrow(() -> CsSupport.invalid("resolutionCode", "Unknown resolution code."));
         resolveInternal(r, code, CsSupport.optional(summary, "summary", 500), "AGENT", operatorId, now);
     }
 
     /** 结案（坐席、外部工具关闭、买家撤回共用）；发 CaseResolved。 */
-    void resolveInternal(CaseRow r, String code, String summary, String actorType, long actorId, Instant now) {
+    void resolveInternal(CaseRow r, ResolutionCode code, String summary, String actorType, long actorId, Instant now) {
         String from = r.status;
         move(r, CaseStatus.RESOLVED, now);
         r.resolvedAt = ldt(now);
-        r.resolutionCode = code;
+        r.resolutionCode = code.name();
         r.resolutionSummary = summary;
         save(r, now);
         timeline(
@@ -447,12 +389,12 @@ class CaseService {
                 actorId,
                 code + (summary == null ? "" : ": " + summary),
                 null,
-                "ALL",
+                CaseVisibility.ALL,
                 now);
         publisher.publishEvent(resolvedEvent(r, now));
     }
 
-    private CaseResolved resolvedEvent(CaseRow r, Instant now) {
+    CaseResolved resolvedEvent(CaseRow r, Instant now) {
         Instant created = instant(r.createdAt);
         Instant first = instant(r.firstRespondedAt);
         Instant deadline = instant(r.slaResolveAt);
@@ -478,7 +420,7 @@ class CaseService {
         reopenInternal(r, "AGENT", operatorId, CsSupport.optional(reason, "reason", 500), now);
     }
 
-    private void reopenInternal(CaseRow r, String actorType, long actorId, String reason, Instant now) {
+    void reopenInternal(CaseRow r, String actorType, long actorId, String reason, Instant now) {
         String from = r.status;
         move(r, CaseStatus.REOPENED, now);
         r.reopenCount = (r.reopenCount == null ? 0 : r.reopenCount) + 1;
@@ -486,7 +428,7 @@ class CaseService {
         r.resolutionCode = null;
         r.resolutionSummary = null;
         save(r, now);
-        timeline(r.caseNo, null, "REOPENED", from, r.status, actorType, actorId, reason, null, "ALL", now);
+        timeline(r.caseNo, null, "REOPENED", from, r.status, actorType, actorId, reason, null, CaseVisibility.ALL, now);
     }
 
     /** 关联订单 / 售后单：订单须属于工单请求方（买家），带出 sellerId 与父单号。 */
@@ -523,200 +465,8 @@ class CaseService {
                 operatorId,
                 (o == null ? "" : "order=" + o) + (a == null ? "" : " aftersale=" + a),
                 null,
-                "INTERNAL",
+                CaseVisibility.INTERNAL,
                 now);
-    }
-
-    // ---------------------------------------------------------------- 请求方操作
-
-    /** 请求方回复（买家站内或外部工具消息）：WAIT_REQUESTER → ASSIGNED；结案 7 天内回复即重开。返回 false 表示 requestId 重复。 */
-    @Transactional
-    boolean requesterReply(
-            CaseRow r,
-            String requestId,
-            String content,
-            String actorType,
-            long actorId,
-            String conversationRef,
-            boolean strict) {
-        Instant now = now();
-        CaseStatus s = CaseStatus.valueOf(r.status);
-        if (requestId != null && events.countRequest(r.caseNo, requestId) > 0) {
-            return false;
-        }
-        boolean allowed = CaseActionPolicy.buyerActions(s, instant(r.resolvedAt), r.satisfaction != null, now)
-                .contains("REPLY");
-        if (strict) {
-            CaseActionPolicy.requireBuyer("REPLY", s, instant(r.resolvedAt), r.satisfaction != null, now);
-        } else if (!allowed) {
-            // 外部工具里的消息到达已关闭工单：只记时间线，不改状态（外部工具会话可能比工单活得久）
-            timeline(
-                    r.caseNo,
-                    requestId,
-                    "REQUESTER_REPLY",
-                    null,
-                    null,
-                    actorType,
-                    actorId,
-                    content,
-                    conversationRef,
-                    "INTERNAL",
-                    now);
-            return false;
-        }
-        long id = timeline(
-                r.caseNo,
-                requestId,
-                "REQUESTER_REPLY",
-                null,
-                null,
-                actorType,
-                actorId,
-                content,
-                conversationRef,
-                "ALL",
-                now);
-        if (id == 0) {
-            return false;
-        }
-        if (s == CaseStatus.WAIT_REQUESTER) {
-            move(r, CaseStatus.ASSIGNED, now);
-            save(r, now);
-            timeline(r.caseNo, null, "STATUS_CHANGED", s.name(), r.status, "SYSTEM", 0, null, null, "INTERNAL", now);
-        } else if (s == CaseStatus.RESOLVED) {
-            reopenInternal(r, actorType, actorId, "Requester replied after resolution", now);
-        }
-        return true;
-    }
-
-    /** 买家撤回：按合法迁移走到 CLOSED（经 RESOLVED 时结案码 WITHDRAWN，不发 CaseResolved 邮件事件，变更 #129）。 */
-    @Transactional
-    void withdraw(CaseRow r, String requestId, long buyerId) {
-        Instant now = now();
-        if (requestId != null && events.countRequest(r.caseNo, requestId) > 0) {
-            return;
-        }
-        CaseStatus from = CaseStatus.valueOf(r.status);
-        CaseActionPolicy.requireBuyer("WITHDRAW", from, instant(r.resolvedAt), r.satisfaction != null, now);
-        // 优先经 RESOLVED 关闭（撤回即结案），不能经 RESOLVED 时（NEW、WAIT_REQUESTER）直接关闭
-        List<CaseStatus> viaResolved = new java.util.ArrayList<>(CaseTransitions.pathTo(from, CaseStatus.RESOLVED));
-        List<CaseStatus> path = CaseTransitions.canMoveTo(from, CaseStatus.CLOSED) || viaResolved.isEmpty()
-                ? CaseTransitions.pathTo(from, CaseStatus.CLOSED)
-                : viaResolved;
-        if (path == viaResolved) {
-            viaResolved.add(CaseStatus.CLOSED);
-        }
-        for (CaseStatus step : path) {
-            if (step == CaseStatus.RESOLVED) {
-                r.resolvedAt = ldt(now);
-            }
-            move(r, step, now);
-        }
-        r.resolutionCode = "WITHDRAWN";
-        if (r.resolvedAt == null) {
-            r.resolvedAt = ldt(now);
-        }
-        save(r, now);
-        timeline(
-                r.caseNo,
-                requestId,
-                "STATUS_CHANGED",
-                from.name(),
-                r.status,
-                "BUYER",
-                buyerId,
-                "Withdrawn by requester",
-                null,
-                "ALL",
-                now);
-    }
-
-    @Transactional
-    void rate(CaseRow r, long buyerId, int score, String comment) {
-        Instant now = now();
-        CaseActionPolicy.requireBuyer(
-                "RATE", CaseStatus.valueOf(r.status), instant(r.resolvedAt), r.satisfaction != null, now);
-        if (score < 1 || score > 5) {
-            throw CsSupport.invalid("score", "score must be between 1 and 5.");
-        }
-        r.satisfaction = score;
-        r.satisfactionComment = CsSupport.optional(comment, "comment", 500);
-        r.satisfactionAt = ldt(now);
-        save(r, now);
-        timeline(r.caseNo, null, "RATED", null, null, "BUYER", buyerId, String.valueOf(score), null, "INTERNAL", now);
-    }
-
-    /** 外部工具关闭会话：按合法迁移走到 RESOLVED（结案码 ANSWERED）；已结案或已关闭时忽略。 */
-    @Transactional
-    boolean resolveExternally(CaseRow r, String conversationRef) {
-        CaseStatus from = CaseStatus.valueOf(r.status);
-        List<CaseStatus> path = CaseTransitions.pathTo(from, CaseStatus.RESOLVED);
-        if (!CaseTransitions.isOpen(from) || path.isEmpty()) {
-            return false;
-        }
-        Instant now = now();
-        for (CaseStatus step : path.subList(0, path.size() - 1)) {
-            move(r, step, now);
-        }
-        resolveInternal(r, "ANSWERED", null, "SYSTEM", 0, now);
-        return true;
-    }
-
-    /** 外部会话事件：首次坐席回复记首次响应（不发站内回复邮件——回复已由外部工具发出）。 */
-    @Transactional
-    void agentRepliedExternally(CaseRow r, String conversationRef) {
-        Instant now = now();
-        timeline(
-                r.caseNo,
-                null,
-                "CONVERSATION_LINKED",
-                null,
-                null,
-                "AGENT",
-                0,
-                "Agent replied in support tool",
-                conversationRef,
-                "INTERNAL",
-                now);
-        if (r.firstRespondedAt == null) {
-            r.firstRespondedAt = ldt(now);
-            r.slaFirstResponseAt = null;
-            save(r, now);
-        }
-    }
-
-    /** 自动关单（CaseAutoCloseJob）：RESOLVED 满 7 天 → CLOSED；WAIT_REQUESTER 7 天无回复 → CLOSED（NO_RESPONSE）。 */
-    @Transactional
-    boolean autoClose(CaseRow r) {
-        CaseStatus from = CaseStatus.valueOf(r.status);
-        if (!CaseTransitions.canMoveTo(from, CaseStatus.CLOSED)) {
-            return false;
-        }
-        Instant now = now();
-        if (from == CaseStatus.WAIT_REQUESTER) {
-            r.resolutionCode = "NO_RESPONSE";
-            r.resolvedAt = ldt(now);
-        }
-        move(r, CaseStatus.CLOSED, now);
-        if (cases.updateGuarded(stamp(r, now)) == 0) {
-            return false;
-        }
-        timeline(
-                r.caseNo,
-                null,
-                "STATUS_CHANGED",
-                from.name(),
-                CaseStatus.CLOSED.name(),
-                "SYSTEM",
-                0,
-                null,
-                null,
-                "ALL",
-                now);
-        if (from == CaseStatus.WAIT_REQUESTER) {
-            publisher.publishEvent(resolvedEvent(r, now));
-        }
-        return true;
     }
 
     /** 工单内发起赔付的前置校验（与详情页 COMPENSATE 动作同一判定）。 */
@@ -739,14 +489,14 @@ class CaseService {
                 operatorId,
                 content,
                 null,
-                "INTERNAL",
+                CaseVisibility.INTERNAL,
                 now());
     }
 
     // ---------------------------------------------------------------- 内部
 
     /** 状态迁移并维护 SLA 暂停 / 顺延。 */
-    private void move(CaseRow r, CaseStatus to, Instant now) {
+    void move(CaseRow r, CaseStatus to, Instant now) {
         CaseStatus from = CaseStatus.valueOf(r.status);
         CaseTransitions.require(from, to);
         if (CaseTransitions.pausesSla(from) && !CaseTransitions.pausesSla(to) && r.slaPausedAt != null) {
@@ -762,14 +512,14 @@ class CaseService {
         r.status = to.name();
     }
 
-    private void save(CaseRow r, Instant now) {
+    void save(CaseRow r, Instant now) {
         if (cases.updateGuarded(stamp(r, now)) == 0) {
             throw new BizException(CommonError.COMMON_CONFLICT);
         }
         r.version = r.version + 1;
     }
 
-    private static CaseRow stamp(CaseRow r, Instant now) {
+    static CaseRow stamp(CaseRow r, Instant now) {
         r.updatedAt = ldt(now);
         return r;
     }
@@ -785,7 +535,7 @@ class CaseService {
             long actorId,
             String content,
             String conversationRef,
-            String visibleTo,
+            CaseVisibility visibleTo,
             Instant at) {
         CaseEventRow e = new CaseEventRow();
         e.id = ids.nextId();
@@ -798,7 +548,7 @@ class CaseService {
         e.actorId = actorId;
         e.content = content == null ? null : trim(content, 2000);
         e.conversationRef = conversationRef;
-        e.visibleTo = visibleTo;
+        e.visibleTo = visibleTo.name();
         e.createdAt = ldt(at);
         return events.insertIgnore(e) == 0 ? 0 : e.id;
     }

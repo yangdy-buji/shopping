@@ -42,3 +42,7 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
+
+## 全面 review（2026-11-02，分支 refactor/review-reverse）
+- 拆分：`CaseService` 保留建单、坐席操作、结案 / 重开、迁移与时间线；`RequesterCaseService`（买家 / 外部工具回复、撤回、评价、外部关闭结案、坐席外部回复、自动关单）、`CaseQueries`（我的工单、统一队列）
+- 枚举：`domain.CaseVisibility`（时间线可见范围）、`domain.ResolutionCode`（结案码）；库里仍存枚举名

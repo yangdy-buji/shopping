@@ -13,10 +13,13 @@ import com.yuanyuan.promotion.api.PromotionCalcApi;
 import com.yuanyuan.promotion.api.PromotionError;
 import com.yuanyuan.promotion.api.QuoteMode;
 import com.yuanyuan.promotion.api.ScopeRule;
+import com.yuanyuan.promotion.domain.BudgetRef;
 import com.yuanyuan.promotion.domain.CouponCandidate;
+import com.yuanyuan.promotion.domain.OrderLockStatus;
 import com.yuanyuan.promotion.domain.PromoCodeValidator;
 import com.yuanyuan.promotion.domain.PromotionRule;
 import com.yuanyuan.promotion.domain.QuoteEngine;
+import com.yuanyuan.promotion.domain.UsageStatus;
 import com.yuanyuan.promotion.infrastructure.CouponMapper;
 import com.yuanyuan.promotion.infrastructure.CouponRow;
 import com.yuanyuan.promotion.infrastructure.CouponTemplateMapper;
@@ -61,6 +64,8 @@ public class PromotionCalcService implements PromotionCalcApi {
 
     static final Duration TOMBSTONE_TTL = Duration.ofDays(7);
     static final String REF_PROMOTION = QuoteEngine.REF_PROMOTION;
+    /** 付款时按支付方式身份复核每人限领与新客名额的计数口径（coupon_claim_identity / new_buyer_quota 的 identity_type）。 */
+    static final String PAYMENT_IDENTITY = "PAYMENT";
 
     private final PromotionCatalog catalog;
     private final PromoCodeValidator promoCodes;
@@ -148,8 +153,16 @@ public class PromotionCalcService implements PromotionCalcApi {
             Map<Long, Long> heldCount = catalog.heldByTemplate(
                     req.buyerId(), claimable.stream().map(t -> t.id).toList());
             for (CouponTemplateRow t : claimable) {
+                if (heldCount.getOrDefault(t.id, 0L) > 0) {
+                    continue;
+                }
                 boolean newOnly = NewBuyers.newBuyerOnly(PromoSupport.audience(t));
-                if (heldCount.getOrDefault(t.id, 0L) == 0 && (!newOnly || newBuyers.isNew(req.buyerId()))) {
+                if (newOnly && !newChecked) {
+                    // 新客判定跨模块查询用户生命周期：一次计算只查一次（此前每个新客模板各查一次）
+                    isNew = newBuyers.isNew(req.buyerId());
+                    newChecked = true;
+                }
+                if (!newOnly || isNew) {
                     candidates.add(PromoSupport.templateCandidate(t, null, null, now));
                 }
             }
@@ -197,7 +210,7 @@ public class PromotionCalcService implements PromotionCalcApi {
         QuoteRequest req = command.request();
         LocalDateTime now = PromoSupport.ldt(clock.instant());
         PromotionOrderLockRow existing = locks.find(no);
-        if (existing != null && !"RELEASED".equals(existing.status)) {
+        if (existing != null && !OrderLockStatus.isReleased(existing.status)) {
             return compute(req, no).result();
         }
         if (existing != null && tombstoneActive(existing, now)) {
@@ -251,7 +264,7 @@ public class PromotionCalcService implements PromotionCalcApi {
         u.currency = a.amount().currency().getCurrencyCode();
         u.bearer = a.bearer().name();
         u.allocations = PromoSupport.write(allocations(r, a));
-        u.status = "LOCKED";
+        u.status = UsageStatus.LOCKED.name();
         u.version = 0;
         u.createdAt = now;
         u.updatedAt = now;
@@ -260,7 +273,7 @@ public class PromotionCalcService implements PromotionCalcApi {
                     .filter(x -> x.id() == a.refId())
                     .findFirst()
                     .orElseThrow();
-            if (!budgets.consume(BudgetLedger.PROMOTION, p.id(), u.amount)) {
+            if (!budgets.consume(BudgetRef.PROMOTION, p.id(), u.amount)) {
                 throw lockFailed();
             }
             u.sellerId = p.sellerId();
@@ -277,7 +290,7 @@ public class PromotionCalcService implements PromotionCalcApi {
             long couponId;
             if (CouponCandidate.REF_PROMO_CODE.equals(a.refType())) {
                 long codeId = cc.codeId();
-                if (codes.redeem(codeId, now) == 0 || !budgets.consume(BudgetLedger.CODE, codeId, u.amount)) {
+                if (codes.redeem(codeId, now) == 0 || !budgets.consume(BudgetRef.PROMO_CODE, codeId, u.amount)) {
                     throw lockFailed();
                 }
                 CouponTemplateRow t =
@@ -306,7 +319,7 @@ public class PromotionCalcService implements PromotionCalcApi {
                 throw lockFailed();
             }
             if (cc.purpose() != CouponPurpose.COMPENSATION
-                    && !budgets.consume(BudgetLedger.TEMPLATE, cc.templateId(), u.amount)) {
+                    && !budgets.consume(BudgetRef.COUPON_TEMPLATE, cc.templateId(), u.amount)) {
                 throw lockFailed();
             }
             CouponTemplateRow t =
@@ -389,14 +402,14 @@ public class PromotionCalcService implements PromotionCalcApi {
                 continue;
             }
             int limit = t.perUserLimit == null || t.perUserLimit <= 0 ? 1 : t.perUserLimit;
-            Integer count = identities.claimCount(t.id, "PAYMENT", hash);
-            Long last = identities.lastCoupon(t.id, "PAYMENT", hash);
+            Integer count = identities.claimCount(t.id, PAYMENT_IDENTITY, hash);
+            Long last = identities.lastCoupon(t.id, PAYMENT_IDENTITY, hash);
             if (count != null && count >= limit && !Objects.equals(last, u.refId)) {
                 denied.add(u.refId);
             }
             if (NewBuyers.newBuyerOnly(PromoSupport.audience(t))) {
                 needsQuota = true;
-                String owner = identities.quotaOwner("PAYMENT", hash);
+                String owner = identities.quotaOwner(PAYMENT_IDENTITY, hash);
                 if (owner != null && !owner.equals(parentOrderNo)) {
                     denied.add(u.refId);
                 }
@@ -411,13 +424,13 @@ public class PromotionCalcService implements PromotionCalcApi {
             if (t == null || CouponPurpose.COMPENSATION.name().equals(t.purpose)) {
                 continue;
             }
-            if (!Objects.equals(identities.lastCoupon(t.id, "PAYMENT", hash), u.refId)) {
-                identities.ensureClaim(t.id, "PAYMENT", hash, now);
-                identities.incClaim(t.id, "PAYMENT", hash, Integer.MAX_VALUE, u.refId, now);
+            if (!Objects.equals(identities.lastCoupon(t.id, PAYMENT_IDENTITY, hash), u.refId)) {
+                identities.ensureClaim(t.id, PAYMENT_IDENTITY, hash, now);
+                identities.incClaim(t.id, PAYMENT_IDENTITY, hash, Integer.MAX_VALUE, u.refId, now);
             }
         }
         if (needsQuota) {
-            identities.insertQuota("PAYMENT", hash, parentOrderNo, now);
+            identities.insertQuota(PAYMENT_IDENTITY, hash, parentOrderNo, now);
         }
         return new IdentityCheckResult(true, null, List.of());
     }
@@ -430,7 +443,8 @@ public class PromotionCalcService implements PromotionCalcApi {
         LocalDateTime now = PromoSupport.ldt(clock.instant());
         locks.markUsed(parentOrderNo, now);
         for (PromotionUsageRow u : locked(parentOrderNo)) {
-            if (usages.transit(u.id, "LOCKED", "USED", now) == 1 && CouponCandidate.REF_COUPON.equals(u.refType)) {
+            if (usages.transit(u.id, UsageStatus.LOCKED.name(), UsageStatus.USED.name(), now) == 1
+                    && CouponCandidate.REF_COUPON.equals(u.refType)) {
                 coupons.use(u.refId, parentOrderNo, u.amount, now);
             }
         }
@@ -442,11 +456,11 @@ public class PromotionCalcService implements PromotionCalcApi {
     public void release(String parentOrderNo) {
         LocalDateTime now = PromoSupport.ldt(clock.instant());
         for (PromotionUsageRow u : locked(parentOrderNo)) {
-            if (usages.transit(u.id, "LOCKED", "RELEASED", now) == 0) {
+            if (usages.transit(u.id, UsageStatus.LOCKED.name(), UsageStatus.RELEASED.name(), now) == 0) {
                 continue;
             }
             if (REF_PROMOTION.equals(u.refType)) {
-                budgets.giveBack(BudgetLedger.PROMOTION, u.refId, u.amount);
+                budgets.giveBack(BudgetRef.PROMOTION, u.refId, u.amount);
                 continue;
             }
             if (u.codeId != null) {
@@ -455,12 +469,12 @@ public class PromotionCalcService implements PromotionCalcApi {
                     templates.decIssued(u.templateId, now);
                 }
                 codes.unredeem(u.codeId, now);
-                budgets.giveBack(BudgetLedger.CODE, u.codeId, u.amount);
+                budgets.giveBack(BudgetRef.PROMO_CODE, u.codeId, u.amount);
             } else {
                 coupons.release(u.refId, parentOrderNo, now);
             }
             if (!CouponPurpose.COMPENSATION.name().equals(u.purpose)) {
-                budgets.giveBack(BudgetLedger.TEMPLATE, u.templateId, u.amount);
+                budgets.giveBack(BudgetRef.COUPON_TEMPLATE, u.templateId, u.amount);
             }
         }
         identities.releaseQuota(parentOrderNo);
@@ -479,11 +493,11 @@ public class PromotionCalcService implements PromotionCalcApi {
     private List<PromotionUsageRow> locked(String parentOrderNo) {
         return usages.selectList(new QueryWrapper<PromotionUsageRow>()
                 .eq("parent_order_no", parentOrderNo)
-                .eq("status", "LOCKED"));
+                .eq("status", UsageStatus.LOCKED.name()));
     }
 
     private static boolean tombstoneActive(PromotionOrderLockRow row, LocalDateTime now) {
-        return "RELEASED".equals(row.status) && row.tombstoneUntil != null && row.tombstoneUntil.isAfter(now);
+        return OrderLockStatus.isReleased(row.status) && row.tombstoneUntil != null && row.tombstoneUntil.isAfter(now);
     }
 
     // ---------------------------------------------------------------- 退款
@@ -531,7 +545,8 @@ public class PromotionCalcService implements PromotionCalcApi {
                 .map(u -> u.templateId)
                 .toList());
         for (PromotionUsageRow u : rows) {
-            if (!CouponCandidate.REF_COUPON.equals(u.refType) || !"USED".equals(u.status)) {
+            if (!CouponCandidate.REF_COUPON.equals(u.refType)
+                    || !UsageStatus.USED.name().equals(u.status)) {
                 continue;
             }
             CouponTemplateRow t = templates.get(u.templateId);
@@ -539,7 +554,7 @@ public class PromotionCalcService implements PromotionCalcApi {
                 continue;
             }
             if (coupons.returnAfterRefund(u.refId, notice.parentOrderNo(), now) == 1) {
-                usages.transit(u.id, "USED", "RETURNED", now);
+                usages.transit(u.id, UsageStatus.USED.name(), UsageStatus.RETURNED.name(), now);
                 events.publishEvent(new CouponReturned(
                         DomainEvent.newEventId(),
                         String.valueOf(u.refId),

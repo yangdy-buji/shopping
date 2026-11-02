@@ -71,7 +71,7 @@ class IssueBatchRunner {
         int issued = 0;
         int skipped = 0;
         boolean exhausted = false;
-        for (Long buyer : PromotionAdminService.parseBuyers(b.buyerIds)) {
+        for (Long buyer : CouponDistributionAdmin.parseBuyers(b.buyerIds)) {
             if (exhausted) {
                 skipped++;
                 continue;

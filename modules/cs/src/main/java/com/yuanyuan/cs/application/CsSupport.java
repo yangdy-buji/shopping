@@ -29,10 +29,6 @@ import java.util.Map;
 /** cs 应用层的转换与校验工具。 */
 final class CsSupport {
 
-    static final String VISIBLE_INTERNAL = "INTERNAL";
-    static final String VISIBLE_REQUESTER = "REQUESTER";
-    static final String VISIBLE_ALL = "ALL";
-
     private CsSupport() {}
 
     static LocalDateTime ldt(Instant i) {
@@ -41,10 +37,6 @@ final class CsSupport {
 
     static Instant instant(LocalDateTime t) {
         return t == null ? null : t.toInstant(ZoneOffset.UTC);
-    }
-
-    static boolean visibleToRequester(String visibleTo) {
-        return VISIBLE_REQUESTER.equals(visibleTo) || VISIBLE_ALL.equals(visibleTo);
     }
 
     static String blankToEmpty(String s) {
