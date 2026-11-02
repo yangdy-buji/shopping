@@ -40,19 +40,27 @@ public class OrderViews {
     private final OrderLines orders;
     private final OrderActionCalculator actions;
     private final Clock clock;
+    private final PaidOrderCancelService paidCancel;
 
-    OrderViews(OrderLines orders, OrderActionCalculator actions, Clock clock) {
+    OrderViews(OrderLines orders, OrderActionCalculator actions, Clock clock, PaidOrderCancelService paidCancel) {
         this.orders = orders;
         this.actions = actions;
         this.clock = clock;
+        this.paidCancel = paidCancel;
     }
 
     public List<ActionView> actions(TradeOrderRow o, ParentOrderRow p, Viewer viewer) {
-        return actions.compute(
-                DefaultOrderActionPolicy.context(
-                        o.fulfillmentType, OrderStatus.valueOf(o.status), instant(p.payDeadline)),
-                viewer,
-                clock.instant());
+        return actions.compute(context(o, p), viewer, clock.instant());
+    }
+
+    /** 可执行操作的订单事实（展示与执行共用）。 */
+    public com.yuanyuan.trade.api.OrderActionPolicy.OrderActionContext context(TradeOrderRow o, ParentOrderRow p) {
+        return DefaultOrderActionPolicy.paidContext(
+                o.fulfillmentType,
+                OrderStatus.valueOf(o.status),
+                instant(p.payDeadline),
+                paidCancel.coolingEndsAt(o),
+                o.aftersaleStatus != null && !"NONE".equals(o.aftersaleStatus));
     }
 
     public OrderDetailView detail(TradeOrderRow o, ParentOrderRow p, Viewer viewer) {

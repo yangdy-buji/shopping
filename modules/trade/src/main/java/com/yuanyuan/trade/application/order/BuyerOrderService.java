@@ -45,6 +45,7 @@ class BuyerOrderService implements BuyerOrderApi {
     private final OrderActionPolicy policy;
     private final OrderCloseService closer;
     private final CheckoutApplicationService checkout;
+    private final PaidOrderCancelService paidCancel;
     private final Clock clock;
 
     BuyerOrderService(
@@ -54,7 +55,9 @@ class BuyerOrderService implements BuyerOrderApi {
             OrderActionPolicy policy,
             OrderCloseService closer,
             CheckoutApplicationService checkout,
+            PaidOrderCancelService paidCancel,
             Clock clock) {
+        this.paidCancel = paidCancel;
         this.orderMapper = orderMapper;
         this.orders = orders;
         this.views = views;
@@ -115,6 +118,15 @@ class BuyerOrderService implements BuyerOrderApi {
             return; // 幂等：已关闭直接返回
         }
         ParentOrderRow p = orders.parent(o.parentOrderNo);
+        if (OrderStatus.WAIT_SHIP.name().equals(o.status)) {
+            // 付款后未出库：冷静期内一键取消、之后申请取消（迭代 3 切片 3）；售后已在处理中时幂等返回
+            if (o.aftersaleStatus != null && !"NONE".equals(o.aftersaleStatus)) {
+                return;
+            }
+            policy.check(OrderActionCodes.CANCEL_AFTER_PAY, views.context(o, p), Viewer.BUYER, clock.instant());
+            paidCancel.request(o, false, OperatorType.BUYER.name(), userId, reason);
+            return;
+        }
         policy.check(
                 OrderActionCodes.CANCEL,
                 DefaultOrderActionPolicy.context(

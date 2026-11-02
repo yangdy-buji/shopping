@@ -15,7 +15,6 @@ import com.yuanyuan.user.infrastructure.RiskDecisionRow;
 import com.yuanyuan.user.infrastructure.UserAddressMapper;
 import com.yuanyuan.user.infrastructure.UserAddressRow;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -64,6 +63,7 @@ class RiskService implements RiskApi, DisposableBean {
     private static final TypeReference<List<String>> LIST = new TypeReference<>() {};
 
     private final RiskConfigStore config;
+    private final RefundRiskService refundRisks;
     private final RiskBlocklist blocklist;
     private final RiskCounters counters;
     private final RiskDecisionMapper decisions;
@@ -89,7 +89,9 @@ class RiskService implements RiskApi, DisposableBean {
             SecurityKeys keys,
             JsonMapper json,
             Clock clock,
-            ObjectProvider<MeterRegistry> meters) {
+            ObjectProvider<MeterRegistry> meters,
+            RefundRiskService refundRisks) {
+        this.refundRisks = refundRisks;
         this.config = config;
         this.blocklist = blocklist;
         this.counters = counters;
@@ -344,10 +346,10 @@ class RiskService implements RiskApi, DisposableBean {
         return new IdentityKeys(account, address, payment, device);
     }
 
-    /** 迭代 2 最小实现：恒为 LOW、不在滥用名单（refund_risk 与售后事件计数随售后在迭代 3，设计变更 #74）。 */
+    /** 退款风险分与滥用名单（迭代 3 切片 3：refund_risk 与售后事件计数，见 {@link RefundRiskService}）。 */
     @Override
     public RefundRiskView refundRisk(long buyerId) {
-        return new RefundRiskView(buyerId, "LOW", false, 0, BigDecimal.ZERO);
+        return refundRisks.view(buyerId);
     }
 
     @Override

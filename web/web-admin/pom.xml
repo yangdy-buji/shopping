@@ -62,5 +62,10 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>trade</artifactId>
     </dependency>
+    <!-- 迭代 3 切片 3：售后接口 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>aftersale</artifactId>
+    </dependency>
   </dependencies>
 </project>

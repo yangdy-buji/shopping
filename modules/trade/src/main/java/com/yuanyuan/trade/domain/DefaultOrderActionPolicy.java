@@ -32,6 +32,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
             case OrderActionCodes.PAY ->
                 payOrCancel(actionCode, ctx, now, "The payment window for this order has closed.");
             case OrderActionCodes.CANCEL -> payOrCancel(actionCode, ctx, now, null);
+            case OrderActionCodes.CANCEL_AFTER_PAY -> cancelAfterPay(ctx);
             case OrderActionCodes.VIEW_LOGISTICS ->
                 ctx.packageOutbound()
                         ? new ActionView(actionCode, true, null, null)
@@ -46,6 +47,24 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         }
         if (expiredReason != null && ctx.payDeadline() != null && !now.isBefore(ctx.payDeadline())) {
             return new ActionView(code, false, expiredReason, ctx.payDeadline());
+        }
+        return new ActionView(code, true, null, ctx.payDeadline());
+    }
+
+    /**
+     * 付款后取消（迭代 3 切片 3）：待发货、无进行中的售后、无拒付、无包裹出库时可用；deadline 为冷静期截止（之前为一键取消，之后为申请取消）。
+     * 已出库与否最终以履约拦截结果为准（拦截失败告知签收后退货）。
+     */
+    private static ActionView cancelAfterPay(OrderActionContext ctx) {
+        String code = OrderActionCodes.CANCEL_AFTER_PAY;
+        if (ctx.status() != OrderStatus.WAIT_SHIP || ctx.packageOutbound()) {
+            return new ActionView(code, false, "This order has shipped. You can return it after delivery.", null);
+        }
+        if (ctx.disputeHold()) {
+            return new ActionView(code, false, "This order is under a payment dispute.", null);
+        }
+        if (ctx.hasOpenAftersale()) {
+            return new ActionView(code, false, "A cancellation or refund request is already in progress.", null);
         }
         return new ActionView(code, true, null, ctx.payDeadline());
     }
@@ -66,6 +85,37 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
             out.add(evaluate(code, ctx, viewer, now));
         }
         return out;
+    }
+
+    /**
+     * 待发货子单的订单事实（迭代 3 切片 3）：coolingEndsAt 放在 payDeadline 位（待发货时付款时限已无意义，表示付款后冷静期截止），
+     * hasOpenAftersale 取 trade_order.aftersale_status。
+     */
+    public static OrderActionContext paidContext(
+            String fulfillmentType,
+            OrderStatus status,
+            Instant payDeadline,
+            Instant coolingEndsAt,
+            boolean hasOpenAftersale) {
+        OrderActionContext c =
+                context(fulfillmentType, status, status == OrderStatus.WAIT_PAY ? payDeadline : coolingEndsAt);
+        return new OrderActionContext(
+                c.status(),
+                c.flowCode(),
+                c.stage(),
+                c.stageActions(),
+                c.fulfillmentType(),
+                c.addressChangeCount(),
+                c.addressVersion(),
+                c.disputeHold(),
+                c.packageOutbound(),
+                c.payDeadline(),
+                c.autoCompleteAt(),
+                c.autoCompleteHeld(),
+                c.aftersaleDeadline(),
+                hasOpenAftersale,
+                c.hasReceipt(),
+                c.services());
     }
 
     /** 迭代 2 的订单事实：内置流程、无包裹、无售后。 */

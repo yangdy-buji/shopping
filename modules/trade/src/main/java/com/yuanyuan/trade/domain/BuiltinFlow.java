@@ -28,10 +28,12 @@ public final class BuiltinFlow {
         return status.name();
     }
 
-    /** 当前阶段的动作白名单（迭代 2：待支付可支付与取消；已发货可看物流；运营动作随迭代 3）。 */
+    /** 当前阶段的动作白名单（迭代 2：待支付可支付与取消；已发货可看物流；迭代 3：待发货可付款后取消；运营动作随迭代 3）。 */
     public static Map<Viewer, Set<String>> stageActions(OrderStatus status) {
         return switch (status) {
             case WAIT_PAY -> Map.of(Viewer.BUYER, Set.of(OrderActionCodes.PAY, OrderActionCodes.CANCEL));
+            // 迭代 3 切片 3：付款后未出库可取消（冷静期内一键取消、之后申请取消）
+            case WAIT_SHIP -> Map.of(Viewer.BUYER, Set.of(OrderActionCodes.CANCEL_AFTER_PAY));
             case SHIPPED -> Map.of(Viewer.BUYER, Set.of(OrderActionCodes.VIEW_LOGISTICS));
             default -> Map.of();
         };
