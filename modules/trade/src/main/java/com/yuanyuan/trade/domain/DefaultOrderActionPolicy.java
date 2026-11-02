@@ -14,40 +14,117 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.IntSupplier;
 
 /**
  * 可执行操作的唯一判定（专题“交易状态机与钱货一致性”§4、§5）：当前阶段白名单 + 订单事实。展示（{@link #compute}）与执行（{@link #check}）共用。
- * 迭代 2 判定 PAY、CANCEL（待支付）与 VIEW_LOGISTICS（无包裹时不可用）；其余动作不在白名单中，一律不可用。
+ *
+ * <ul>
+ *   <li>迭代 2：PAY、CANCEL（待支付）与 VIEW_LOGISTICS（无包裹时不可用）
+ *   <li>迭代 3：买家 CANCEL_AFTER_PAY（已付款未出库；冷静期内外的语义差别由取消服务按付款时间决定）、MODIFY_ADDRESS（实物、全部子单未出库、次数未满）；
+ *       运营 FORCE_CLOSE（仅待支付）、CANCEL_BY_OPS（同买家申请取消）、MODIFY_ADDRESS、COMPLETE_BY_OPS（已发货且无暂停）、POSTPONE_COMPLETION（已发货）。
+ *       拒付暂停（disputeHold）时取消与改地址不可用；已有进行中的取消请求或售后时不能再取消或改地址
+ * </ul>
+ *
+ * 改地址是父单维度：调用方构造 MODIFY_ADDRESS 的上下文时 packageOutbound 取“父单下任一实物子单已出库”。
  */
 public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderActionCalculator {
+
+    static final String NOT_AVAILABLE = "This action isn't available for this order.";
+
+    private final IntSupplier maxAddressChanges;
+
+    public DefaultOrderActionPolicy() {
+        this(() -> 2);
+    }
+
+    /** @param maxAddressChanges 每个父单最多改地址次数（sys_config trade.address-change.max） */
+    public DefaultOrderActionPolicy(IntSupplier maxAddressChanges) {
+        this.maxAddressChanges = maxAddressChanges;
+    }
 
     @Override
     public ActionView evaluate(String actionCode, OrderActionContext ctx, Viewer viewer, Instant now) {
         Set<String> allowed =
                 ctx.stageActions() == null ? Set.of() : ctx.stageActions().getOrDefault(viewer, Set.of());
         if (!allowed.contains(actionCode)) {
-            return new ActionView(actionCode, false, "This action isn't available for this order.", null);
+            return disabled(actionCode, NOT_AVAILABLE);
         }
         return switch (actionCode) {
             case OrderActionCodes.PAY ->
                 payOrCancel(actionCode, ctx, now, "The payment window for this order has closed.");
-            case OrderActionCodes.CANCEL -> payOrCancel(actionCode, ctx, now, null);
+            case OrderActionCodes.CANCEL, OrderActionCodes.FORCE_CLOSE -> payOrCancel(actionCode, ctx, now, null);
             case OrderActionCodes.VIEW_LOGISTICS ->
                 ctx.packageOutbound()
                         ? new ActionView(actionCode, true, null, null)
-                        : new ActionView(actionCode, false, "Tracking isn't available yet.", null);
-            default -> new ActionView(actionCode, false, "This action isn't available for this order.", null);
+                        : disabled(actionCode, "Tracking isn't available yet.");
+            case OrderActionCodes.CANCEL_AFTER_PAY, OrderActionCodes.CANCEL_BY_OPS -> cancelAfterPay(actionCode, ctx);
+            case OrderActionCodes.MODIFY_ADDRESS -> modifyAddress(ctx);
+            case OrderActionCodes.COMPLETE_BY_OPS -> {
+                if (ctx.status() != OrderStatus.SHIPPED) {
+                    yield disabled(actionCode, "Only shipped orders can be completed.");
+                }
+                yield ctx.autoCompleteHeld()
+                        ? disabled(actionCode, "Completion is on hold (after-sales, logistics exception or dispute).")
+                        : new ActionView(actionCode, true, null, null);
+            }
+            case OrderActionCodes.POSTPONE_COMPLETION ->
+                ctx.status() == OrderStatus.SHIPPED
+                        ? new ActionView(actionCode, true, null, ctx.autoCompleteAt())
+                        : disabled(actionCode, "Only shipped orders can be postponed.");
+            default -> disabled(actionCode, NOT_AVAILABLE);
         };
+    }
+
+    private static ActionView cancelAfterPay(String code, OrderActionContext ctx) {
+        if (ctx.status() != OrderStatus.WAIT_SHIP) {
+            return disabled(code, "This order can no longer be canceled.");
+        }
+        if (ctx.disputeHold()) {
+            return disabled(code, "This order is under a payment dispute.");
+        }
+        if (ctx.packageOutbound()) {
+            return disabled(code, "This order has shipped. You can request a return after delivery.");
+        }
+        if (ctx.hasOpenAftersale()) {
+            return disabled(code, "A cancellation or return is already in progress.");
+        }
+        return new ActionView(code, true, null, null);
+    }
+
+    private ActionView modifyAddress(OrderActionContext ctx) {
+        String code = OrderActionCodes.MODIFY_ADDRESS;
+        if (ctx.status() != OrderStatus.WAIT_SHIP || !"PHYSICAL".equals(ctx.fulfillmentType())) {
+            return disabled(code, "The shipping address can't be changed for this order.");
+        }
+        if (ctx.disputeHold()) {
+            return disabled(code, "This order is under a payment dispute.");
+        }
+        if (ctx.packageOutbound()) {
+            return disabled(
+                    code, "Your package has shipped. Contact the carrier to redirect it, or contact customer service.");
+        }
+        if (ctx.hasOpenAftersale()) {
+            return disabled(code, "A cancellation or return is already in progress.");
+        }
+        if (ctx.addressChangeCount() >= maxAddressChanges.getAsInt()) {
+            return disabled(code, "The shipping address can only be changed twice per order.");
+        }
+        return new ActionView(code, true, null, null);
     }
 
     private static ActionView payOrCancel(String code, OrderActionContext ctx, Instant now, String expiredReason) {
         if (ctx.status() != OrderStatus.WAIT_PAY) {
-            return new ActionView(code, false, "This order can no longer be changed.", null);
+            return disabled(code, "This order can no longer be changed.");
         }
         if (expiredReason != null && ctx.payDeadline() != null && !now.isBefore(ctx.payDeadline())) {
             return new ActionView(code, false, expiredReason, ctx.payDeadline());
         }
         return new ActionView(code, true, null, ctx.payDeadline());
+    }
+
+    private static ActionView disabled(String code, String reason) {
+        return new ActionView(code, false, reason, null);
     }
 
     @Override
@@ -68,23 +145,44 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         return out;
     }
 
-    /** 迭代 2 的订单事实：内置流程、无包裹、无售后。 */
+    /** 只有状态与付款时限的上下文（迭代 2 口径，测试与待支付场景用）。 */
     public static OrderActionContext context(String fulfillmentType, OrderStatus status, Instant payDeadline) {
+        return context(new OrderFacts(fulfillmentType, status, payDeadline, 0, 1, false, null, false, false));
+    }
+
+    /**
+     * 订单事实（迭代 3）。
+     *
+     * @param packageOutbound 本子单（或改地址时父单下任一实物子单）已有包裹出库
+     * @param hasOpenAftersale 已有付款后取消请求或进行中的售后
+     */
+    public record OrderFacts(
+            String fulfillmentType,
+            OrderStatus status,
+            Instant payDeadline,
+            int addressChangeCount,
+            int addressVersion,
+            boolean packageOutbound,
+            Instant autoCompleteAt,
+            boolean autoCompleteHeld,
+            boolean hasOpenAftersale) {}
+
+    public static OrderActionContext context(OrderFacts f) {
         return new OrderActionContext(
-                status,
+                f.status(),
                 BuiltinFlow.FLOW_CODE,
-                BuiltinFlow.stageOf(status),
-                BuiltinFlow.stageActions(status),
-                fulfillmentType,
-                0,
-                1,
+                BuiltinFlow.stageOf(f.status()),
+                BuiltinFlow.stageActions(f.status()),
+                f.fulfillmentType(),
+                f.addressChangeCount(),
+                f.addressVersion(),
                 false,
-                false,
-                payDeadline,
+                f.packageOutbound(),
+                f.payDeadline(),
+                f.autoCompleteAt(),
+                f.autoCompleteHeld(),
                 null,
-                false,
-                null,
-                false,
+                f.hasOpenAftersale(),
                 false,
                 List.of());
     }

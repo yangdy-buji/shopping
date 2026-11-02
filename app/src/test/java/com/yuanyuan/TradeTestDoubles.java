@@ -38,7 +38,7 @@ public final class TradeTestDoubles {
     // ---------------------------------------------------------------- 履约（运费 / 预计送达）
 
     /** 运费：STANDARD $5.99 / EXPEDITED $14.99（每个“卖家 + 配送方 + 配送方式”一次）；blockedStates 中的州不可配送。 */
-    public static final class StubFulfillment implements FulfillmentApi {
+    public static class StubFulfillment implements FulfillmentApi {
         public volatile Money standard = Money.usd("5.99");
         public volatile Money expedited = Money.usd("14.99");
         public final Set<String> blockedStates = ConcurrentHashMap.newKeySet();
@@ -183,10 +183,12 @@ public final class TradeTestDoubles {
                                             ? BigDecimal.ZERO
                                             : l.discount().amount())
                             .max(BigDecimal.ZERO);
-                    byLine.put(l.lineRef(), Money.usd(base.multiply(rate).setScale(2, RoundingMode.HALF_UP)));
+                    byLine.put(
+                            l.lineRef(),
+                            Money.usd(base.multiply(rateFor(request)).setScale(2, RoundingMode.HALF_UP)));
                 }
-                Money freightTax =
-                        Money.usd(g.freightAmount().amount().multiply(rate).setScale(2, RoundingMode.HALF_UP));
+                Money freightTax = Money.usd(
+                        g.freightAmount().amount().multiply(rateFor(request)).setScale(2, RoundingMode.HALF_UP));
                 groups.add(new GroupTax(
                         g.groupKey(),
                         estimated ? null : "taxcalc_" + g.groupKey() + "_" + quotes.get(),
@@ -199,13 +201,32 @@ public final class TradeTestDoubles {
             return new TaxQuote(groups, estimated, estimated ? "FALLBACK" : "STUB");
         }
 
+        BigDecimal rateFor(TaxRequest request) {
+            String state = request.shipTo() == null ? null : request.shipTo().state();
+            return state == null ? rate : stateRates.getOrDefault(state, rate);
+        }
+
         @Override
         public void commit(String calculationId, String orderNo) {
             committed.add(calculationId + "@" + orderNo);
         }
 
+        /** 按收货州覆盖税率（迭代 3 改地址试算）。 */
+        public final Map<String, BigDecimal> stateRates = new ConcurrentHashMap<>();
+
+        public final List<String> adjusted = new CopyOnWriteArrayList<>();
+        public final List<String> reversed = new CopyOnWriteArrayList<>();
+
         @Override
-        public void reverse(String orderNo, String refundNo, List<TaxReverseLine> lines) {}
+        public void reverse(String orderNo, String refundNo, List<TaxReverseLine> lines) {
+            reversed.add(refundNo + "@" + orderNo);
+        }
+
+        @Override
+        public TaxQuote adjust(String orderNo, String changeNo, TaxRequest newRequest) {
+            adjusted.add(changeNo + "@" + orderNo);
+            return quote(newRequest);
+        }
     }
 
     // ---------------------------------------------------------------- 支付
@@ -356,9 +377,22 @@ public final class TradeTestDoubles {
             return closeOutcome;
         }
 
+        /** 记录退款请求（迭代 3 改地址差额）；按 (bizType, bizNo) 幂等，退款结果由测试发布 RefundSucceeded。 */
+        public final Map<String, RefundRequestCommand> refunds = new ConcurrentHashMap<>();
+
         @Override
         public RefundView refund(RefundRequestCommand cmd) {
-            throw new UnsupportedOperationException("refund is not stubbed");
+            refunds.putIfAbsent(cmd.bizType() + ":" + cmd.bizNo(), cmd);
+            return new RefundView(
+                    "RF" + cmd.bizNo(),
+                    cmd.bizType(),
+                    cmd.bizNo(),
+                    cmd.txnNo(),
+                    cmd.amount(),
+                    com.yuanyuan.payment.api.RefundMethod.ONLINE,
+                    com.yuanyuan.payment.api.RefundStatus.PROCESSING,
+                    1,
+                    null);
         }
 
         @Override

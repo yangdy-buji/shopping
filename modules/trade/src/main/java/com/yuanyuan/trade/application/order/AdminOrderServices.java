@@ -4,18 +4,26 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.trade.api.CloseReason;
 import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OpsOrderApi;
+import com.yuanyuan.trade.api.OrderActionCodes;
+import com.yuanyuan.trade.api.OrderActionPolicy;
 import com.yuanyuan.trade.api.OrderDetailView;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.SellerOrderApi;
 import com.yuanyuan.trade.api.SellerOrderRowView;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.api.Viewer;
+import com.yuanyuan.trade.application.address.AddressChangeService;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.OrderLogRow;
+import com.yuanyuan.trade.infrastructure.ParentOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeOrderMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
+import com.yuanyuan.user.api.AuditApi;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -24,6 +32,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 管理后台的订单查询：卖家视角（SellerOrderApi，sellerId 由接口层填入）与运营视角（OpsOrderApi，含子单状态日志）。 */
 final class AdminOrderServices {
@@ -114,11 +123,134 @@ final class AdminOrderServices {
         private final TradeOrderMapper mapper;
         private final OrderLines orders;
         private final OrderViews views;
+        private final OrderActionPolicy policy;
+        private final OrderCloseService closer;
+        private final OrderCancelService cancels;
+        private final OrderCompletionService completion;
+        private final AddressChangeService addresses;
+        private final AuditApi audit;
+        private final TransactionTemplate tx;
+        private final Clock clock;
 
-        OpsOrderService(TradeOrderMapper mapper, OrderLines orders, OrderViews views) {
+        OpsOrderService(
+                TradeOrderMapper mapper,
+                OrderLines orders,
+                OrderViews views,
+                OrderActionPolicy policy,
+                OrderCloseService closer,
+                OrderCancelService cancels,
+                OrderCompletionService completion,
+                AddressChangeService addresses,
+                AuditApi audit,
+                TransactionTemplate tx,
+                Clock clock) {
             this.mapper = mapper;
             this.orders = orders;
             this.views = views;
+            this.policy = policy;
+            this.closer = closer;
+            this.cancels = cancels;
+            this.completion = completion;
+            this.addresses = addresses;
+            this.audit = audit;
+            this.tx = tx;
+            this.clock = clock;
+        }
+
+        // ------------------------------------------------ 迭代 3 运营操作（判定与按钮同一 OrderActionPolicy；审计与本地变更同一事务）
+
+        @Override
+        public void forceClose(long opsId, String orderNo, String reason) {
+            requireReason(reason);
+            TradeOrderRow o = orders.requireOrder(orderNo);
+            ParentOrderRow p = orders.parent(o.parentOrderNo);
+            policy.check(OrderActionCodes.FORCE_CLOSE, views.context(o, p, false), Viewer.OPS, clock.instant());
+            OrderCloseService.Result r = closer.close(
+                    o.parentOrderNo,
+                    CloseReason.OPS_CLOSE,
+                    OperatorType.OPS,
+                    opsId,
+                    () -> audit(opsId, o, "trade.order.force_close", reason, Map.of("parentOrderNo", o.parentOrderNo)));
+            if (r != OrderCloseService.Result.CLOSED && r != OrderCloseService.Result.ALREADY_DONE) {
+                throw new BizException(TradeError.TRADE_PAYMENT_IN_PROGRESS);
+            }
+        }
+
+        @Override
+        public void cancelByOps(long opsId, String orderNo, String reason) {
+            requireReason(reason);
+            cancels.requestCancel(orders.requireOrder(orderNo), OperatorType.OPS, opsId, reason);
+        }
+
+        @Override
+        public void completeByOps(long opsId, String orderNo, String reason) {
+            requireReason(reason);
+            tx.executeWithoutResult(s -> {
+                TradeOrderRow o = orders.requireOrder(orderNo);
+                policy.check(
+                        OrderActionCodes.COMPLETE_BY_OPS,
+                        views.context(o, orders.parent(o.parentOrderNo), false),
+                        Viewer.OPS,
+                        clock.instant());
+                if (!completion.completeByOps(o, opsId, reason)) {
+                    throw new BizException(
+                            TradeError.TRADE_ACTION_NOT_ALLOWED, "Completion is on hold or the order changed.");
+                }
+                audit(opsId, o, "trade.order.complete_by_ops", reason, Map.of());
+            });
+        }
+
+        @Override
+        public void postponeCompletion(long opsId, String orderNo, Duration d, String reason) {
+            requireReason(reason);
+            if (d == null || d.isNegative() || d.isZero() || d.compareTo(Duration.ofDays(30)) > 0) {
+                throw new BizException(TradeError.TRADE_ACTION_NOT_ALLOWED, "Postpone by 1 to 30 days.");
+            }
+            tx.executeWithoutResult(s -> {
+                TradeOrderRow o = orders.requireOrder(orderNo);
+                policy.check(
+                        OrderActionCodes.POSTPONE_COMPLETION,
+                        views.context(o, orders.parent(o.parentOrderNo), false),
+                        Viewer.OPS,
+                        clock.instant());
+                java.time.Instant at = completion.postpone(o, opsId, d, reason);
+                if (at == null) {
+                    throw new BizException(TradeError.TRADE_STATUS_INVALID);
+                }
+                audit(opsId, o, "trade.order.postpone_completion", reason, Map.of("autoCompleteAt", at.toString()));
+            });
+        }
+
+        @Override
+        public com.yuanyuan.trade.api.BuyerOrderApi.AddressChangePreview previewAddressChangeByOps(
+                String parentOrderNo, com.yuanyuan.trade.api.ReceiverSnapshot receiver) {
+            return addresses.previewForOps(parentOrderNo, receiver);
+        }
+
+        @Override
+        public com.yuanyuan.trade.api.BuyerOrderApi.AddressChangeResult changeAddressByOps(
+                ChangeAddressByOpsCommand cmd) {
+            return addresses.changeByOps(cmd);
+        }
+
+        private void audit(long opsId, TradeOrderRow o, String action, String reason, Map<String, Object> detail) {
+            audit.record(new AuditApi.AuditRecordCommand(
+                    null,
+                    "ADMIN",
+                    opsId,
+                    o.sellerId,
+                    action,
+                    "ORDER",
+                    o.orderNo,
+                    new java.util.LinkedHashMap<>(detail),
+                    reason,
+                    null));
+        }
+
+        private static void requireReason(String reason) {
+            if (reason == null || reason.isBlank()) {
+                throw new BizException(TradeError.TRADE_ACTION_NOT_ALLOWED, "A reason is required.");
+            }
         }
 
         /** email 由 web-admin 经用户模块解析为 userId 后再传，交易忽略（变更 #26）。 */

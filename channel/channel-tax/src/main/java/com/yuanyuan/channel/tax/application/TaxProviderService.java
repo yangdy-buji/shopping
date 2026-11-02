@@ -293,6 +293,82 @@ public class TaxProviderService implements TaxProvider {
         reversals.markCompleted(row.id, row.version, reversalId, now());
     }
 
+    /**
+     * 付款后改地址（变更 iteration-3 #23、#104）：按新地址重算（SUBMIT；Stripe 不可用时按州基础税率降级，返回 estimated）。
+     * 子单已有已提交的税务交易且新计算来自 Stripe：整笔冲回原交易（reference = changeNo，幂等）并提交新计算；新计算为降级估算时不能调整，
+     * 抛 CHANNEL_TAX_UNAVAILABLE 由交易的事件发布登记重试。子单尚未提交（降级估算待补算）时只返回新税额，由补算按新地址提交。
+     */
+    @Override
+    public TaxQuote adjust(String orderNo, String changeNo, TaxRequest newRequest) {
+        TaxQuote q = quote(newRequest);
+        String reference = "AC-" + changeNo;
+        TaxReversalRow done = reversals.selectOne(new QueryWrapper<TaxReversalRow>().eq("refund_no", reference));
+        TaxTransactionRow txn = latestCommitted(orderNo);
+        if (done != null && "COMPLETED".equals(done.status)) {
+            // 重放：原交易已整笔冲回；补齐“标记冲回 / 提交新计算”中未完成的步骤
+            TaxTransactionRow original = transactions.selectById(done.taxTransactionId);
+            if (original != null && "COMMITTED".equals(original.status)) {
+                transactions.markReversed(original.id, now());
+                txn = latestCommitted(orderNo);
+            }
+            if (txn == null) {
+                commit(engineCalculation(q, orderNo).calculationId(), orderNo);
+            }
+            return q;
+        }
+        if (txn == null) {
+            return q; // 尚未提交（降级估算待补算）：只返回新税额
+        }
+        GroupTax g = engineCalculation(q, orderNo);
+        if (g.calculationId().equals(txn.calculationId)) {
+            return q;
+        }
+        StripeTaxClient client = stripe.orElseThrow(TaxProviderService::unavailable);
+        // 整笔冲回：应税额与税额为原交易各行合计 + 运费（与 reverse 记录口径一致）
+        Money taxable = money(txn.shippingAmount);
+        Money taxTotal = money(txn.shippingTax);
+        for (JsonNode n : json.readTree(txn.lineItems == null ? "[]" : txn.lineItems)) {
+            taxable = taxable.plus(Money.usd(n.path("amount").asString("0")));
+            taxTotal = taxTotal.plus(Money.usd(n.path("amountTax").asString("0")));
+        }
+        reversals.insertPending(
+                ids.nextId(), reference, orderNo, txn.id, "FULL", taxable.amount(), taxTotal.amount(), "USD", now());
+        TaxReversalRow row = reversals.selectOne(new QueryWrapper<TaxReversalRow>().eq("refund_no", reference));
+        String reversalId;
+        try {
+            reversalId = client.createReversal(txn.providerTxnId, reference, true, List.of(), null, null);
+        } catch (StripeApiException e) {
+            throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "tax reversal for address change failed", e);
+        }
+        reversals.markCompleted(row.id, row.version, reversalId, now());
+        transactions.markReversed(txn.id, now());
+        commit(g.calculationId(), orderNo);
+        return q;
+    }
+
+    /** 新计算须来自税务引擎（有 calculationId）；降级估算不能提交，抛 CHANNEL_TAX_UNAVAILABLE 由调用方重试。 */
+    private static GroupTax engineCalculation(TaxQuote q, String orderNo) {
+        GroupTax g = q.groups().stream()
+                .filter(x -> orderNo.equals(x.groupKey()))
+                .findFirst()
+                .orElse(q.groups().isEmpty() ? null : q.groups().getFirst());
+        if (g == null
+                || g.estimated()
+                || g.calculationId() == null
+                || g.calculationId().isBlank()) {
+            throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "tax adjust needs the tax engine");
+        }
+        return g;
+    }
+
+    private TaxTransactionRow latestCommitted(String orderNo) {
+        return transactions.selectOne(new QueryWrapper<TaxTransactionRow>()
+                .eq("order_no", orderNo)
+                .eq("status", "COMMITTED")
+                .orderByDesc("created_at")
+                .last("LIMIT 1"));
+    }
+
     private static Money money(BigDecimal v) {
         return v == null ? Money.zero() : Money.usd(v);
     }
