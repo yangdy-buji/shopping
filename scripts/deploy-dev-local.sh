@@ -57,6 +57,12 @@ if ! grep -q '^EASYPOST_WEBHOOK_SECRET=' "$SECRETS_FILE"; then
   echo "EASYPOST_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> "$SECRETS_FILE"
   echo "已为 ${DEPLOY_ENV} 生成 EasyPost webhook 签名密钥：${SECRETS_FILE}"
 fi
+if ! grep -q '^SUPPORT_TOOL_STUB_SECRET=' "$SECRETS_FILE"; then
+  # 外部客服工具通用桩的共享密钥（webhook 与侧栏请求 HMAC 验签）；选定 Gorgias / Zendesk 后改为对应工具的密钥（迭代 3 决定 #3）
+  umask 077
+  echo "SUPPORT_TOOL_STUB_SECRET=$(openssl rand -hex 32)" >> "$SECRETS_FILE"
+  echo "已为 ${DEPLOY_ENV} 生成客服工具桩共享密钥：${SECRETS_FILE}"
+fi
 set -a
 # shellcheck source=/dev/null
 . "$SECRETS_FILE"
