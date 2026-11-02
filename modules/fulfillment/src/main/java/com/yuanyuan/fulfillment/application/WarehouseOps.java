@@ -144,7 +144,7 @@ class WarehouseOps {
             handovers.update(
                     null,
                     new UpdateWrapper<HandoverBatchRow>()
-                            .setSql("package_count = package_count + " + attached)
+                            .setSql("package_count = package_count + {0}", attached)
                             .set(form.documentUrl() != null, "document_url", form.documentUrl())
                             .set(form.providerHandoverId() != null, "provider_handover_id", form.providerHandoverId())
                             .eq("id", batch.id));

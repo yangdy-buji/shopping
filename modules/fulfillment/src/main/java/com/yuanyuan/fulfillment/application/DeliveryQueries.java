@@ -213,17 +213,17 @@ class DeliveryQueries {
         }
         w.eq(q.warehouseId() != null, "warehouse_id", q.warehouseId());
         if (q.carrierCode() != null && !q.carrierCode().isBlank()) {
-            w.inSql(
-                    "delivery_no",
-                    "SELECT biz_no FROM package WHERE carrier_code = '"
-                            + q.carrierCode().replaceAll("[^A-Z0-9_]", "") + "'");
+            // 参数化子查询（原为字符串拼接 + 白名单过滤）；仍按原规则只保留大写字母、数字与下划线，筛选语义不变
+            w.apply(
+                    "delivery_no IN (SELECT biz_no FROM package WHERE carrier_code = {0})",
+                    q.carrierCode().replaceAll("[^A-Z0-9_]", ""));
         }
         if (q.keyword() != null && !q.keyword().isBlank()) {
             String k = q.keyword().trim();
             w.and(x -> x.eq("order_no", k).or().eq("delivery_no", k).or().eq("parent_order_no", k));
         }
         long total = s.deliveries.selectCount(w);
-        w.orderByAsc("auto_label_at").orderByDesc("id").last("LIMIT " + page.offset() + ", " + page.size());
+        w.orderByAsc("auto_label_at").orderByDesc("id").last("LIMIT %d, %d".formatted(page.offset(), page.size()));
         List<DeliveryOrderRow> rows = s.deliveries.selectList(w);
         List<DeliveryOrderRowView> items = new ArrayList<>();
         for (DeliveryOrderRow d : rows) {

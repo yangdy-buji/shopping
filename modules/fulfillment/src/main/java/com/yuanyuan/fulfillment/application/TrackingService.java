@@ -125,8 +125,9 @@ class TrackingService {
         s.packages.update(
                 null,
                 new UpdateWrapper<PackageRow>()
-                        .setSql("cost_adjustment = cost_adjustment + "
-                                + e.adjustment().amount().toPlainString())
+                        .setSql(
+                                "cost_adjustment = cost_adjustment + {0}",
+                                e.adjustment().amount())
                         .set("updated_at", s.nowLdt())
                         .eq("package_no", p.packageNo));
         boolean ret = "RETURN".equals(p.direction);

@@ -128,7 +128,7 @@ class DeliveryControl {
                 s.deliveryItems.update(
                         null,
                         new UpdateWrapper<DeliveryItemRow>()
-                                .setSql("intercepted_quantity = intercepted_quantity + " + take.toPlainString())
+                                .setSql("intercepted_quantity = intercepted_quantity + {0}", take)
                                 .eq("id", item.id));
                 got = got.add(take);
                 touched.computeIfAbsent(d.deliveryNo, k -> new LinkedHashSet<>())
@@ -524,7 +524,7 @@ class DeliveryControl {
                     s.deliveryItems.update(
                             null,
                             new UpdateWrapper<DeliveryItemRow>()
-                                    .setSql("intercepted_quantity = intercepted_quantity + " + left.toPlainString())
+                                    .setSql("intercepted_quantity = intercepted_quantity + {0}", left)
                                     .eq("id", i.id));
                 }
             }

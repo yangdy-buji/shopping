@@ -136,7 +136,7 @@ class ShipmentProgress {
             s.deliveryItems.update(
                     null,
                     new UpdateWrapper<DeliveryItemRow>()
-                            .setSql("shipped_quantity = shipped_quantity + " + pi.quantity.toPlainString())
+                            .setSql("shipped_quantity = shipped_quantity + {0}", pi.quantity)
                             .eq("delivery_no", d.deliveryNo)
                             .eq("item_id", pi.itemId));
         }
