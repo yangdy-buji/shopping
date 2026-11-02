@@ -20,6 +20,7 @@ import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.FulfillmentSettingRow;
 import com.yuanyuan.fulfillment.infrastructure.PackageItemRow;
 import com.yuanyuan.fulfillment.infrastructure.PackageRow;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -57,18 +59,37 @@ class LabelService {
     private final VoidService voids;
     private final AddressVerifier verifier;
     private final TransactionTemplate tx;
+    private final ObjectProvider<MeterRegistry> meters;
 
     LabelService(
             FulfillmentStore s,
             LabelPurchaser purchaser,
             VoidService voids,
             AddressVerifier verifier,
-            TransactionTemplate tx) {
+            TransactionTemplate tx,
+            ObjectProvider<MeterRegistry> meters) {
         this.s = s;
         this.purchaser = purchaser;
         this.voids = voids;
         this.verifier = verifier;
         this.tx = tx;
+        this.meters = meters;
+    }
+
+    /** 打单结果指标 shop_label_attempts_total{outcome, reason, mode}（告警“打单失败率 &gt; 10%”，迭代 4 设计变更 #62）。 */
+    private void count(String outcome, String reason, boolean manual) {
+        MeterRegistry registry = meters.getIfAvailable();
+        if (registry != null) {
+            registry.counter(
+                            "shop_label_attempts",
+                            "outcome",
+                            outcome,
+                            "reason",
+                            reason,
+                            "mode",
+                            manual ? "manual" : "auto")
+                    .increment();
+        }
     }
 
     /** 到期的自动打单（AutoLabelJob）。 */
@@ -184,6 +205,7 @@ class LabelService {
             seq++;
         }
         LabelOutcome out = finish(d, version, lastPackage, lastTracking);
+        count(out.success() ? "success" : "superseded", "NONE", manual);
         if (!out.success()) {
             // 发货单在打单期间被拦截 / 改地址：作废刚买的面单
             tx.executeWithoutResult(t -> bought.forEach(no -> voids.request(s.pkg(no))));
@@ -439,6 +461,7 @@ class LabelService {
                         .eq("delivery_no", d.deliveryNo)
                         .eq("version", version)));
         log.info("label failed: delivery={} reason={} manual={} nextAttempt={}", d.deliveryNo, reason, manual, next);
+        count("failed", reason.name(), manual);
         return new LabelOutcome(d.deliveryNo, false, null, null, reason);
     }
 }

@@ -1,0 +1,162 @@
+# 故障预案
+
+依据：非功能与安全基线 §4（依赖降级）、§6（每条 P1 / P2 告警都要有 runbook）；交易状态机与钱货一致性专题（先锁货再退钱、先收钱再发货）。
+告警规则的 `runbook_url` 指向本页各小节（`deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml`）。值班流程、升级与复盘见 [on-call 指南](oncall.md)，发布与回滚见 [上线 runbook](release.md)。
+
+通用原则：
+
+1. **先止血、后根因**。最快的止血是关闭对应功能开关（`feature_flag`，管理后台“系统设置 / 功能开关”，各实例最迟 30 秒生效）或回滚到上一版本（[release.md](release.md#回滚)）。
+2. **钱货不变量优先**。任何手工修数都要满足“先锁货再退钱、先收钱再发货”；不直接改订单 / 支付 / 账本表，走管理后台的运营操作（强制关单、代取消、退款重试），留审计。
+3. **不在日志、工单、聊天里贴个人信息**（邮箱、电话、地址、卡信息）。引用订单用订单号，引用买家用 accountId。
+4. 命令中的 `{project}` 是 compose 项目名（dev = `shop`，staging = `shop-staging`）；AWS 阶段改用 ECS 控制台 / CloudWatch 的同名操作。
+
+常用排查入口：
+
+| 看什么 | 在哪里 |
+| --- | --- |
+| 交易健康、应用资源看板 | Grafana 文件夹 `shop`（dev `http://localhost:3001`，staging `http://localhost:13001`；只绑本机） |
+| 某个请求的链路 | 错误体里的 `traceId` → Grafana Explore → Tempo |
+| 日志 | Grafana Explore → Loki，`{service="web"} \| json \| level="ERROR"` |
+| 打单失败、退款失败、对账差异等待办队列 | 管理后台：发货中心“打单失败”页签、售后“退款失败”、财务“税务补算 / 账本” |
+| 事件发布登记 | `SELECT listener_id, COUNT(*), MIN(publication_date) FROM EVENT_PUBLICATION WHERE completion_date IS NULL GROUP BY listener_id;`（只读） |
+| 定时任务最近成功 | 看板“定时任务心跳”表；`SELECT * FROM shedlock ORDER BY locked_at DESC;`（只读） |
+
+---
+
+## 全站不可用 / web 或 worker 全部不可用
+
+告警：`shop-web-down`（P1）、`shop-worker-down`（P1）。
+
+1. 确认范围：`curl -fs {买家站}/healthz`；`docker ps --filter name={project}-` 看 web / worker 是否在跑、是否反复重启（`RestartCount`）。
+2. 容器退出或反复重启：`docker logs --tail=200 {project}-web-1`。常见原因：
+   - OOM（exit 137，`docker inspect -f '{{.State.OOMKilled}}'`）→ 见 [内存与 OOM](#内存与-oom)；
+   - 启动失败（缺配置、数据库连不上）→ 先看 [数据库故障](#数据库故障)；
+   - 刚发布的版本有问题 → **直接回滚**（[release.md](release.md#回滚)），不在生产上排查。
+3. 只有指标中断而服务正常（买家站能访问）：alloy 采集挂了，`docker restart {project}-alloy-1`；不是业务故障，降为 P3。
+4. worker 全部不可用的影响：定时任务（超时关单、自动打单、退款兜底查询、对账巡检）与事件补投停止，**交易仍可下单**。恢复后任务按截止时间字段扫表补做（读时判定），事件发布登记由 worker 重启时补投，无需人工重放。
+
+## 数据库故障
+
+告警：`shop-db-redis-down`（P1，MySQL 或 Redis）、`shop-opensearch-down`（P2）、`shop-db-pool-pending`（P3）。
+
+| 依赖 | 影响 | 处置 |
+| --- | --- | --- |
+| MySQL | 全站写操作失败，readiness 失败、实例下线 | 看 RDS / 容器状态与磁盘；主从切换（RDS Multi-AZ 自动）后应用连接池自动重连。数据问题按 PITR 恢复到**临时实例**后人工修数，不覆盖生产库（RPO ≤ 5 分钟、RTO ≤ 2 小时） |
+| Redis | 会话与结算会话失效（买家需重新登录、重新进入结算），付款失败计数与风控计数降级放行 | 生产一主一从自动切换；恢复后无需修数（缓存类读取已回源数据库） |
+| OpenSearch | 搜索接口返回 503 SEARCH_UNAVAILABLE、首页商品楼层不展示（迭代 1 设计变更 #71：未实现“降级为 MySQL 简单查询”）；下单、购物车、详情不受影响 | 恢复后由 worker 的索引引导任务或管理后台“搜索索引 / 重建”全量重建（≤ 1 小时）；索引写入失败的事件会重试 |
+| 连接池排队 | 接口变慢，可能触发延迟告警 | 看“应用资源”看板的活跃连接与慢查询；临时可调 `DB_POOL_SIZE`（重启生效），根因多为慢查询或长事务（压测记录 docs/perf/iteration-4.md） |
+
+## 下单与支付链路 5xx
+
+告警：`shop-checkout-5xx`（P1，结算 / 提交 / 支付确认 5 分钟 5xx > 5%）、`shop-api-5xx`（P2，全部接口 > 2%）。
+
+1. 看板“错误最多的接口”定位 uri；Loki 按 `level="ERROR"` 找异常，取 traceId 看链路。
+2. 刚发布 → 回滚。依赖故障 → 转对应小节（支付渠道、税务、数据库）。
+3. 提交订单失败但未扣款：买家重试即可（提交幂等，submitToken）；**不要**手工补单。
+4. 恢复后核对：`trade_order` 中 5xx 期间的待付款单由超时关单任务按 `pay_deadline` 正常关闭；钱货巡检次日会报告异常组合。
+
+## 支付渠道故障
+
+告警：`shop-payment-success-drop`（P1，技术口径支付成功率 15 分钟 < 95%）、`shop-checkout-5xx`。
+
+1. 区分买家原因与渠道原因：看板“支付结果（按原因）”，`class="technical"` 的 `CHANNEL_ERROR` / `UNKNOWN` 激增才是渠道问题；`CARD_DECLINED`、`RISK_BLOCKED` 激增是风控 / 欺诈问题（见 [拒付激增](#拒付激增)）。
+2. 确认 Stripe 状态：Stripe Status 页面；Stripe Dashboard → Developers → Logs / Webhooks（失败的 webhook 投递）。
+3. 设计降级：支付不可降级，结算页提示“支付暂不可用”；Stripe 熔断打开期间不要反复重试。
+4. 渠道恢复后：
+   - 处理中的支付尝试由 `payment.pending-txn-query`（每分钟）主动查询推进；
+   - 漏掉的 webhook 由 `payment.event-backfill`（每小时）补拉最近 2 小时事件，`payment.channel-event-retry` 重试失败事件；超过 2 小时的中断，在管理后台按父单号查询支付结果或联系后端手动触发补拉；
+   - 超时关单与到账竞态由支付侧自动处理（关单后到账自动全额退款 PAID_AFTER_CLOSED）。
+5. PayPal 加入后可切换渠道（一期只有 Stripe）。
+
+## 税务降级
+
+告警：`shop-tax-fallback`（P2，Stripe Tax 开启时出现按备用税率估算）。
+
+1. 影响：不拒单，订单打标 `tax_estimated`，按州基础税率估算；差额由平台承担，不向买家补收（非功能与安全基线 §4）。
+2. 确认 Stripe Tax 可用性（Stripe 状态页、`channel-tax` 日志 `stripe tax ... fall back`）。持续不可用且噪声大时可暂时关闭开关 `tax.stripe`（明确降级，告警停止；`stripe_enabled="false"` 不告警）。
+3. 恢复后：`trade.tax-recalc`（每小时第 23 分）对估算子单重新计算并提交税务交易；在管理后台“财务 / 税务补算”核对差异合计，月末与财务对账。
+4. 备用税率表（`tax.fallback.state-rates`）的维护责任人：财务；调整后 30 秒生效。
+
+## EasyPost 故障
+
+告警：`shop-label-failure-rate`（P2，1 小时打单失败率 > 10%）。
+
+1. 发货中心“打单失败”页签看失败原因分布：
+   - `PROVIDER_ERROR` / 余额不足：EasyPost 故障或面单钱包余额不足 → 查 EasyPost 状态页与账户余额；自动打单按 5 / 15 分钟退避最多 3 次，之后转人工队列；
+   - `ADDRESS_INVALID`、缺重量、无箱规、无可用服务：数据问题，按单处理（联系买家改地址、补商品重量 / 箱规）。
+2. 结算运费不依赖 EasyPost（运费模板计算），故障期间可正常下单；发货时效受影响时注意 FTC 发货期限（`fulfillment.ship-overdue` 会在截止前 24 小时告警并按规则发延迟通知）。
+3. 恢复后在发货中心批量重新打单；轨迹 webhook 中断期间由 `fulfillment.tracking-poll`（每 6 小时）补拉。
+
+## 事件积压
+
+告警：`shop-event-backlog`（P2，最早未完成事件等待 > 15 分钟）。
+
+1. 只读查询积压分布（见上表“事件发布登记”），定位是哪个监听器（`listener_id`）。
+2. 常见原因：监听器持续抛异常（看 Loki 中该监听器类名的 ERROR）、下游依赖不可用（OpenSearch、SES）、worker 不在（先看 [worker 不可用](#全站不可用--web-或-worker-全部不可用)）。
+3. `events.resubmit-incomplete` 每分钟补投超过 5 分钟未完成的事件，监听器按 eventId 幂等（ConsumedEventGuard）；修复根因（或回滚）后积压会自动消化，**不要手工删除** EVENT_PUBLICATION 记录。
+4. 积压超过 1 小时且涉及资金（支付、退款、结算凭证）时升级为 P1，修复后核对当日账本借贷平衡与钱货巡检。
+
+## 定时任务心跳缺失
+
+告警：`shop-job-heartbeat`（P2，任务超过 3 个周期没有成功；周期由 worker 启动时按 `@Scheduled` 登记）。
+
+1. 告警标签 `job` = 调度锁名，对照专题“超时与定时任务”的任务表看职责。
+2. 看 worker 日志中该任务的异常；`SELECT * FROM shedlock WHERE name = '{job}'`，`lock_until` 远在未来说明上次执行卡住（锁最长持有时间到期后自动释放）。
+3. 任务都按业务表的截止时间字段扫表、读时判定：恢复后下一轮会补做，不需要手工补跑。需要立即补做的（如超时关单）可重启 worker 触发。
+4. 每日任务（洛杉矶时间）刚部署后 3 天内不会误报：未成功过的任务按本进程开始跟踪的时间计。
+
+## 对账与巡检差异
+
+告警：`shop-consistency-diff`（钱货禁止组合巡检，`trade_consistency_open` / `report_consistency_open`）、`shop-reconcile-diff`（金额一致性巡检 `report_amount_check_open`、每日对账汇总 `report_recon_total_diffs`），均 P2。
+
+1. 管理后台查看差异明细（巡检结果表按组合号与订单号）；每条差异须人工确认处置并记录。
+2. 按“交易状态机与钱货一致性”专题对应组合的处置说明修复：典型如“已退款未拦截”→ 拦截或追回；“已发货未收款”→ 核对支付记录与渠道。
+3. 修数一律经管理后台运营操作（留审计），不直接改表；处置后次日巡检应清零。
+4. 上线首月每天早晚各看一次（非功能与安全基线 §6）。
+
+## 退款失败
+
+告警：`shop-refund-failed`（P2，30 分钟内有退款失败）。
+
+1. 售后“退款失败”列表与支付退款单状态：`permanent=true` 为渠道明确拒绝（如原卡已销户、超过可退期限），`false` 为可重试（网络、渠道 5xx）。
+2. 可重试的由 `payment.pending-refund-query` 与 `aftersale.compensate` 自动补偿；永久失败的在售后详情“退款失败重试”或转线下退款（记录线下凭证）。
+3. 退款失败不影响已拦截的货（先锁货再退钱）；超过 3 个工作日未退成须联系买家说明。
+
+## webhook 验签失败
+
+告警：`shop-webhook-signature`（P2，某个 `/webhooks/*` 10 分钟内 400 / 401 占比 > 10%）。
+
+1. 刚轮换过密钥：确认 secrets 中 `STRIPE_WEBHOOK_SECRET` / `EASYPOST_WEBHOOK_SECRET` / `SUPPORT_TOOL_STUB_SECRET` 与渠道侧一致，重启 web 生效。
+2. 时间戳过期（Stripe 容差 300 秒）：检查主机时钟同步。
+3. 来源不明的大量失败：可能是探测或重放攻击，验签失败的请求不会落库；必要时在 WAF / 网关按来源限流。
+4. 修复期间漏掉的真实事件由补拉任务（Stripe event-backfill、EasyPost tracking-poll）补齐。
+
+## 延迟 SLO 不达标
+
+告警：`shop-latency-pdp` / `-cart` / `-checkout` / `-submit`（P2，超过 SLO 阈值的请求占比 > 5%，即 p95 不达标）。
+
+1. 看板 p95 与“应用资源”：CPU、GC、连接池排队、依赖延迟（Tempo 链路中最慢的 span）。
+2. 常见：慢查询（缺索引）、外部依赖变慢（Stripe Tax 3 秒超时会拖慢结算）、实例数不足（AWS 阶段按 CPU 60% 自动扩容）。
+3. 当月错误预算消耗超过 50% 时，发布前须在 staging 做主链路回归；耗尽时暂停非修复类发布（非功能与安全基线 §3）。
+
+## 内存与 OOM
+
+告警：`shop-jvm-heap`（P2，堆使用率 > 90% 持续 10 分钟）、`shop-restart-loop`（P2，30 分钟内重启 ≥ 2 次）。
+
+1. `docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' {project}-web-1`；ECS 看停止原因 `OutOfMemoryError: Container killed`。
+2. 堆持续高位：可能内存泄漏或大查询（导出、报表）。先扩容止血（容器上限 `WEB_MEM_LIMIT` / `WORKER_MEM_LIMIT`，JVM 堆 ≈ 上限 × MaxRAMPercentage 65%），再取堆转储分析（`jcmd 1 GC.heap_dump`，转储含个人信息，只在受控主机分析，用后删除）。
+3. 容器 OOM 但堆不高：非堆（元空间、线程栈、直接内存）超限，调低 MaxRAMPercentage 或调高容器上限。
+4. 本机 Docker 部署时注意整台虚拟机内存（dev + staging 共用 12GB），见 docs/runbook/self-hosted-runner.md。
+
+## 拒付激增
+
+告警：拒付指标由支付加固切片（DisputeOpened / EarlyFraudWarningReceived）上报，合并后在本组规则中补充（P2）；在此之前看 Stripe Dashboard → Disputes 与 Radar。
+
+1. 确认是否集中在某些商品、地址、IP、卡 BIN：Stripe Radar 规则与平台风控黑名单（管理后台“风控 / 黑名单”）。
+2. 止血：收紧风控阈值（`velocity.*` 运行参数）、对高风险商品临时下架或限购；必要时暂停新客下单（功能开关）。
+3. 已发生的拒付：交易 DISPUTE 暂停、履约拦截未发货的订单（支付加固切片实现），按 Stripe 要求在期限内提交证据；败诉的税务冲回与结算冲正由系统处理，财务月末核对。
+4. 拒付率接近卡组织阈值（Visa 0.9%）时升级为 P1，通知负责人。
+
+## 回滚
+
+发布后出现 P1 / P2 且与本次发布相关时，**先回滚再排查**。步骤、N−1 兼容性与演练记录见 [上线 runbook](release.md#回滚)。数据问题按 PITR 恢复到临时实例后人工修数，不直接覆盖生产库。

@@ -734,11 +734,13 @@ class PaymentFlowIntegrationTest {
                 .single();
         assertThat(refundId).startsWith("re_");
         String revt = "evt_" + uuid();
-        webhook("{\"id\":\"" + revt + "\",\"type\":\"refund.updated\",\"created\":"
+        HttpResponse<String> late = webhook("{\"id\":\"" + revt + "\",\"type\":\"refund.updated\",\"created\":"
                 + Instant.now().getEpochSecond()
                 + ",\"data\":{\"object\":{\"id\":\"" + refundId + "\",\"object\":\"refund\",\"status\":\"succeeded\","
                 + "\"amount\":1000,\"currency\":\"usd\",\"payment_intent\":\"" + channelPaymentId(paidTxnNo) + "\"}}}");
-        await().atMost(Duration.ofSeconds(20))
+        assertThat(late.statusCode()).as(late.body()).isEqualTo(200);
+        // 异步监听在 CI 上可能排在大量搜索索引重试之后（未起 OpenSearch），放宽等待
+        await().atMost(Duration.ofSeconds(60))
                 .untilAsserted(() -> assertThat(jdbc.sql("SELECT process_status FROM channel_event WHERE event_id = ?")
                                 .param(revt)
                                 .query(String.class)

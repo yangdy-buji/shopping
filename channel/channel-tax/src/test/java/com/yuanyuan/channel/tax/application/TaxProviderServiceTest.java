@@ -123,6 +123,27 @@ class TaxProviderServiceTest {
     }
 
     @Test
+    void fallbackIsCountedWithStripeState() {
+        io.micrometer.core.instrument.simple.SimpleMeterRegistry registry =
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        service.setMeterRegistry(registry);
+        when(stripe.calculate(any(), any())).thenThrow(new StripeApiException(0, "network", null, "timeout", null));
+        service.quote(request(DENVER, caGroup()));
+        stripeFlag.set(false);
+        service.quote(request(DENVER, caGroup()));
+        assertThat(registry.get("shop_tax_fallback")
+                        .tag("stripe_enabled", "true")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        assertThat(registry.get("shop_tax_fallback")
+                        .tag("stripe_enabled", "false")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+    }
+
+    @Test
     void flagOffOrNoKeyUsesFallbackOnly() {
         stripeFlag.set(false);
         assertThat(service.quote(request(DENVER, caGroup())).provider()).isEqualTo("FALLBACK");
