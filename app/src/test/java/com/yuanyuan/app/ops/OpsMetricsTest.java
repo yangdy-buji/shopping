@@ -298,6 +298,38 @@ class OpsMetricsTest {
                         .counter()
                         .count())
                 .isEqualTo(1);
+        // 拒付（变更 iteration-4 #131）
+        m.on(new com.yuanyuan.events.payment.DisputeOpened(
+                "e8", "DP1", NOW, "DP1", "PAY1", "P1", "T1", Money.usd("12.50"), "fraudulent", null));
+        m.on(new com.yuanyuan.events.payment.DisputeOpened(
+                "e9", "DP2", NOW, "DP2", "PAY1", "P1", "T1", Money.usd("12.50"), "something_new", null));
+        m.on(new com.yuanyuan.events.payment.DisputeClosed(
+                "e10", "DP1", NOW, "DP1", "PAY1", "P1", "T1", "LOST", Money.usd("12.50")));
+        m.on(new com.yuanyuan.events.payment.DisputeClosed(
+                "e11", "DP2", NOW, "DP2", "PAY1", "P1", "T1", null, Money.usd("12.50")));
+        m.on(new com.yuanyuan.events.payment.EarlyFraudWarningReceived(
+                "e12", "W1", NOW, "PAY1", "P1", "T1", "W1", "made_with_stolen_card"));
+        assertThat(registry.get("shop_disputes_opened")
+                        .tag("reason", "fraudulent")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        assertThat(registry.get("shop_disputes_opened")
+                        .tag("reason", "other")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        assertThat(registry.get("shop_disputes_closed")
+                        .tag("outcome", "LOST")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        assertThat(registry.get("shop_disputes_closed")
+                        .tag("outcome", "OTHER")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        assertThat(registry.get("shop_early_fraud_warnings").counter().count()).isEqualTo(1);
     }
 
     @Test

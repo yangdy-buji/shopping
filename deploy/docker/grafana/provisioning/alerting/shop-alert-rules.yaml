@@ -416,6 +416,60 @@ groups:
         annotations:
           summary: '30 分钟内 {{ $$values.A.Value }} 笔退款失败'
           runbook_url: docs/runbook/incidents.md#退款失败
+      # 拒付激增（变更 iteration-4 #131）：24 小时正式拒付开立数 / 支付成功数。Stripe 拒付率 0.75% 起预警（监控计划阈值），
+      # Visa VDMP 0.9%、Mastercard ECM 1.5%；指标为 24 小时窗口的近似（Stripe 按自然月、以拒付 / 同期交易计），低量时以绝对数兜底。
+      - uid: shop-dispute-surge
+        title: 拒付激增
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 86400, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'clamp_max((sum(increase(shop_disputes_opened_total[24h])) or vector(0)) / clamp_min((sum(increase(shop_payments_total{outcome="succeeded"}[24h])) or vector(0)), 1) * ((sum(increase(shop_disputes_opened_total[24h])) or vector(0)) >= bool 3) + ((sum(increase(shop_disputes_opened_total[24h])) or vector(0)) >= bool 10), 1)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.0075] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '24 小时拒付率 {{ $$values.A.Value | humanizePercentage }}（开立数 / 支付成功数；超过 Stripe 0.75% 预警线且 ≥ 3 笔；24 小时开立 ≥ 10 笔时不论比率均触发并显示 100%）'
+          runbook_url: docs/runbook/incidents.md#拒付激增
+      - uid: shop-dispute-rate-critical
+        title: 拒付率超过 Visa 0.9%
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 86400, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(sum(increase(shop_disputes_opened_total[24h])) or vector(0)) / clamp_min((sum(increase(shop_payments_total{outcome="succeeded"}[24h])) or vector(0)), 1) and on() ((sum(increase(shop_disputes_opened_total[24h])) or vector(0)) >= 5)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.009] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P1
+        annotations:
+          summary: '24 小时拒付率 {{ $$values.A.Value | humanizePercentage }}，超过 Visa 0.9%（且 ≥ 5 笔）'
+          runbook_url: docs/runbook/incidents.md#拒付激增
       - uid: shop-webhook-signature
         title: webhook 验签失败率偏高
         condition: B

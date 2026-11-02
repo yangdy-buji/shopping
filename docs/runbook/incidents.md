@@ -150,12 +150,17 @@
 
 ## 拒付激增
 
-告警：拒付指标由支付加固切片（DisputeOpened / EarlyFraudWarningReceived）上报，合并后在本组规则中补充（P2）；在此之前看 Stripe Dashboard → Disputes 与 Radar。
+告警：`shop-dispute-surge`（P2，24 小时拒付率 > 0.75% 且 ≥ 3 笔，或 24 小时 ≥ 10 笔）、`shop-dispute-rate-critical`（P1，> 0.9% 且 ≥ 5 笔）。指标 `shop_disputes_opened_total{reason}`、`shop_disputes_closed_total{outcome}`、`shop_early_fraud_warnings_total`（应用领域事件计数，见 [alerting](alerting.md#指标清单应用侧)）。
 
-1. 确认是否集中在某些商品、地址、IP、卡 BIN：Stripe Radar 规则与平台风控黑名单（管理后台“风控 / 黑名单”）。
-2. 止血：收紧风控阈值（`velocity.*` 运行参数）、对高风险商品临时下架或限购；必要时暂停新客下单（功能开关）。
-3. 已发生的拒付：交易 DISPUTE 暂停、履约拦截未发货的订单（支付加固切片实现），按 Stripe 要求在期限内提交证据；败诉的税务冲回与结算冲正由系统处理，财务月末核对。
-4. 拒付率接近卡组织阈值（Visa 0.9%）时升级为 P1，通知负责人。
+1. 看规模与集中度：Grafana Explore 查 `sum by (reason) (increase(shop_disputes_opened_total[24h]))`——`fraudulent` 为主是盗卡 / 欺诈，`product_not_received` / `product_unacceptable` 为主是履约或商品问题；再看同期 `shop_early_fraud_warnings_total`。Stripe Dashboard → Disputes 与 Radar 看是否集中在某些商品、地址、IP、卡 BIN；管理后台“支付与退款 · 拒付”按举证截止排序。
+2. 止血（欺诈类）：
+   - 有拒付 / 欺诈预警历史的账号已自动提高付款风险分（用户模块，参考 Stripe Radar），必要时在“风控 / 黑名单”加 ACCOUNT / CARD / ADDRESS / IP；
+   - 收紧付款风控（运行参数 `velocity.CONFIRM_PAYMENT`、`risk.chargeback.*` 权重与阈值）；
+   - 高风险商品临时下架或限购；必要时用功能开关暂停新客下单。
+3. 止血（履约 / 商品类）：查对应商品与承运商的签收证明、物流异常与客服工单，修正详情页描述或发货流程；与客服确认是否有批量未送达。
+4. 已发生的拒付：交易 DISPUTE 暂停、履约拦截未出库的发货单（系统自动）。在举证截止前提交证据：拒付详情页“生成证据草稿”自动汇总订单与行、收货地址、物流轨迹与签收证明、客服工单摘要与退款政策链接，运营核对后提交；截止前 3 天系统再发运营提醒邮件。败诉 / 接受后：整笔扣回且未出库的子单由系统取消（拦截发货、库存回可售、关单、冲合同负债），已出库的留在“拒付暂停”队列人工处理；税务冲回与结算冲正由系统处理，财务月末核对。
+5. 拒付率超过 0.9%（P1）：通知负责人与财务，准备向 Stripe 说明整改措施；连续两个月超过卡组织阈值会进入监控计划（罚金、可能停止收单）。
+6. 恢复判断：24 小时拒付率回到 0.75% 以下且无新增集中来源；在本节记录处置过程与原因。
 
 ## 回滚
 
