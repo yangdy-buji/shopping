@@ -237,7 +237,7 @@ public final class ListingMarkdownParser {
                         "Title must be a single line of plain text.",
                         "one line");
             }
-            title = nonBlank.isEmpty() ? "" : nonBlank.get(0);
+            title = nonBlank.isEmpty() ? "" : nonBlank.getFirst();
         }
         List<String> features = list(byName.get("Key Features"), issues);
         String description = null;

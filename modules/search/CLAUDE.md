@@ -48,7 +48,7 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 `shop.search.opensearch.url`（OPENSEARCH_URL）、`query-timeout`、`write-timeout`；`shop.search.index.replicas`（OPENSEARCH_REPLICAS，单节点为 0）；`shop.search.rebuild.cron`、`min-ratio`；`shop.search.bootstrap.initial-delay`、`interval`。
 
 ## 测试
-- 单测：`ItemDocumentFactoryTest`、`CategoryTreeTest`、`FloorContentTest`、`SearchServiceTest`、`ItemSearcherTest`、`ProductCatalogSourceTest`（端口映射口径）、`IndexBootstrapJobTest`（首次重建的检测与重试）
+- 单测：`ItemDocumentFactoryTest`、`CategoryTreeTest`、`FloorContentTest`、`SearchServiceTest`、`ItemSearcherTest`（含查询体快照 `requestBodiesMatchSnapshot`，快照 `src/test/resources/item-searcher-requests.txt`；改查询结构时用 `-Dsnapshot.write=true` 重新生成并审阅差异）、`ProductCatalogSourceTest`（端口映射口径）、`IndexBootstrapJobTest`（首次重建的检测与重试）
 - 集成：`app/.../SearchCmsIntegrationTest`（MySQL + Redis + OpenSearch 容器，内存数据源替身，只测搜索语义）、`app/.../SearchChainIntegrationTest`（不用替身：后台建品上架 → 事件索引 → 买家搜索、改价、首次重建与后台重建、下架移除）；容器共用 `OpenSearchTestContainer`
 - 测试默认把 OpenSearch 指向不可达地址，绝不连本机 dev 的 9200
 

@@ -151,8 +151,9 @@ public class S3ObjectStorage implements ObjectStorage {
         String resources = PUBLIC_PREFIXES.stream()
                 .map(p -> "\"arn:aws:s3:::" + bucket + "/" + p + "*\"")
                 .collect(java.util.stream.Collectors.joining(","));
-        return "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},"
-                + "\"Action\":[\"s3:GetObject\"],\"Resource\":[" + resources + "]}]}";
+        return """
+                {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},\
+                "Action":["s3:GetObject"],"Resource":[%s]}]}""".formatted(resources);
     }
 
     private static AwsCredentialsProvider credentials(StorageProperties p) {

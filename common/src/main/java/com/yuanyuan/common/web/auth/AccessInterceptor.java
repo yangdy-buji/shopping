@@ -2,10 +2,13 @@ package com.yuanyuan.common.web.auth;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.web.RequestPaths;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.lang.annotation.Annotation;
 import java.time.Clock;
+import java.util.Arrays;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,7 +40,8 @@ public class AccessInterceptor implements HandlerInterceptor {
         if (!(handler instanceof HandlerMethod hm)) {
             return true;
         }
-        String path = request.getRequestURI();
+        // 用规范化路径判断区域：原始 URI 可用分号参数或百分号编码绕过前缀比较（见 RequestPaths）
+        String path = RequestPaths.of(request);
         Optional<SessionPrincipal> principal = currentValid(request);
 
         if (path.startsWith("/api/admin/")) {
@@ -54,11 +58,7 @@ public class AccessInterceptor implements HandlerInterceptor {
                     .filter(SessionPrincipal::isAdmin)
                     .orElseThrow(() -> new BizException(CommonError.COMMON_UNAUTHENTICATED));
             if (perm != null) {
-                boolean allowed = false;
-                for (String code : perm.value()) {
-                    allowed |= p.hasPermission(code);
-                }
-                if (!allowed) {
+                if (Arrays.stream(perm.value()).noneMatch(p::hasPermission)) {
                     throw new BizException(CommonError.COMMON_FORBIDDEN);
                 }
             }
@@ -84,11 +84,11 @@ public class AccessInterceptor implements HandlerInterceptor {
         return p;
     }
 
-    private static boolean has(HandlerMethod hm, Class<? extends java.lang.annotation.Annotation> type) {
+    private static boolean has(HandlerMethod hm, Class<? extends Annotation> type) {
         return find(hm, type) != null;
     }
 
-    private static <A extends java.lang.annotation.Annotation> A find(HandlerMethod hm, Class<A> type) {
+    private static <A extends Annotation> A find(HandlerMethod hm, Class<A> type) {
         A a = AnnotatedElementUtils.findMergedAnnotation(hm.getMethod(), type);
         return a != null ? a : AnnotatedElementUtils.findMergedAnnotation(hm.getBeanType(), type);
     }

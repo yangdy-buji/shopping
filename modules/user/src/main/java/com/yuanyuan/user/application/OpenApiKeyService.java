@@ -8,6 +8,7 @@ import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.OpenApiKeyApi;
 import com.yuanyuan.user.api.UserError;
+import com.yuanyuan.user.domain.ApiKeyStatus;
 import com.yuanyuan.user.domain.ApiKeys;
 import com.yuanyuan.user.infrastructure.OpenApiKeyMapper;
 import com.yuanyuan.user.infrastructure.OpenApiKeyRow;
@@ -79,7 +80,7 @@ class OpenApiKeyService implements OpenApiKeyApi {
         r.keyPrefix = g.prefix();
         r.keyHash = ApiKeys.hash(securityKeys.hmacKey(), g.plaintext());
         r.scopes = json.writeValueAsString(new TreeSet<>(scopes));
-        r.status = "ACTIVE";
+        r.status = ApiKeyStatus.ACTIVE.name();
         r.expiresAt = expiresAt == null ? null : LocalDateTime.ofInstant(expiresAt, ZoneOffset.UTC);
         r.createdBy = staffId;
         r.rotatedFrom = rotatedFrom;
@@ -94,13 +95,13 @@ class OpenApiKeyService implements OpenApiKeyApi {
     @Transactional
     public void revoke(long sellerId, long staffId, long keyId) {
         OpenApiKeyRow r = owned(sellerId, keyId);
-        if ("REVOKED".equals(r.status)) {
+        if (ApiKeyStatus.REVOKED.is(r.status)) {
             return;
         }
         keys.update(
                 null,
                 new UpdateWrapper<OpenApiKeyRow>()
-                        .set("status", "REVOKED")
+                        .set("status", ApiKeyStatus.REVOKED.name())
                         .set("revoked_by", staffId)
                         .set("version", r.version + 1)
                         .set("updated_at", now())
@@ -113,7 +114,7 @@ class OpenApiKeyService implements OpenApiKeyApi {
     @Transactional
     public CreatedApiKey rotate(long sellerId, long staffId, long keyId, Duration overlap) {
         OpenApiKeyRow old = owned(sellerId, keyId);
-        if (!"ACTIVE".equals(effectiveStatus(old))) {
+        if (!ApiKeyStatus.ACTIVE.is(effectiveStatus(old))) {
             throw new BizException(UserError.USER_API_KEY_NOT_ACTIVE);
         }
         Duration o = overlap == null || overlap.isNegative() ? Duration.ZERO : overlap;
@@ -130,7 +131,7 @@ class OpenApiKeyService implements OpenApiKeyApi {
                 .eq("id", old.id)
                 .eq("version", old.version);
         if (o.isZero()) {
-            u.set("status", "REVOKED").set("revoked_by", staffId);
+            u.set("status", ApiKeyStatus.REVOKED.name()).set("revoked_by", staffId);
         } else {
             LocalDateTime until = now().plus(o);
             if (old.expiresAt == null || old.expiresAt.isAfter(until)) {
@@ -177,17 +178,17 @@ class OpenApiKeyService implements OpenApiKeyApi {
             return Optional.empty();
         }
         LocalDateTime now = now();
-        if (!"ACTIVE".equals(r.status)) {
+        if (!ApiKeyStatus.ACTIVE.is(r.status)) {
             return Optional.empty();
         }
         if (r.expiresAt != null && !r.expiresAt.isAfter(now)) {
             keys.update(
                     null,
                     new UpdateWrapper<OpenApiKeyRow>()
-                            .set("status", "EXPIRED")
+                            .set("status", ApiKeyStatus.EXPIRED.name())
                             .set("updated_at", now)
                             .eq("id", r.id)
-                            .eq("status", "ACTIVE"));
+                            .eq("status", ApiKeyStatus.ACTIVE.name()));
             return Optional.empty();
         }
         if (r.lastUsedAt == null || r.lastUsedAt.plus(LAST_USED_GRANULARITY).isBefore(now)) {
@@ -207,8 +208,8 @@ class OpenApiKeyService implements OpenApiKeyApi {
     }
 
     private String effectiveStatus(OpenApiKeyRow r) {
-        if ("ACTIVE".equals(r.status) && r.expiresAt != null && !r.expiresAt.isAfter(now())) {
-            return "EXPIRED";
+        if (ApiKeyStatus.ACTIVE.is(r.status) && r.expiresAt != null && !r.expiresAt.isAfter(now())) {
+            return ApiKeyStatus.EXPIRED.name();
         }
         return r.status;
     }

@@ -1,6 +1,7 @@
 package com.yuanyuan.user.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.Hashes;
@@ -8,6 +9,7 @@ import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.user.api.AuthApi.AdminLoginCommand;
 import com.yuanyuan.user.api.AuthApi.AdminLoginResult;
 import com.yuanyuan.user.api.UserError;
+import com.yuanyuan.user.domain.AdminStatus;
 import com.yuanyuan.user.domain.EmailAddresses;
 import com.yuanyuan.user.domain.Totp;
 import com.yuanyuan.user.infrastructure.AdminAccountMapper;
@@ -28,6 +30,9 @@ import org.springframework.stereotype.Component;
  *   <li>同一 TOTP 步长的码只能用一次（防重放）</li>
  *   <li>按邮箱 15 分钟 10 次、按 IP 15 分钟 50 次限流；失败统一提示，不区分账号是否存在</li>
  * </ul>
+ *
+ * <p>写库一律只更新本操作涉及的列（UpdateWrapper），不用 updateById 整行回写：登录要做 Argon2 比对（数百毫秒），
+ * 期间管理员可能停用账号或重置凭证，整行回写会把读到的旧 status / password_hash / mfa_secret_enc 写回，使停用或重置失效。
  */
 @Component
 class AdminCredentials {
@@ -74,7 +79,7 @@ class AdminCredentials {
                 email == null ? null : accounts.selectOne(new QueryWrapper<AdminAccountRow>().eq("login_email", email));
         boolean passwordOk =
                 passwords.matches(cmd.password() == null ? "" : cmd.password(), a == null ? null : a.passwordHash);
-        if (a == null || !passwordOk || !"ACTIVE".equals(a.status)) {
+        if (a == null || !passwordOk || !AdminStatus.ACTIVE.is(a.status)) {
             throw new BizException(UserError.AUTH_LOGIN_FAILED);
         }
         if (a.mfaSecretEnc == null) {
@@ -106,13 +111,23 @@ class AdminCredentials {
         long accountId = Long.parseLong(v.substring(0, v.indexOf(':')));
         String secret = v.substring(v.indexOf(':') + 1);
         AdminAccountRow a = accounts.selectById(accountId);
-        if (a == null || !"ACTIVE".equals(a.status) || !acceptTotp(accountId, secret, totp)) {
+        if (a == null || !AdminStatus.ACTIVE.is(a.status) || !acceptTotp(accountId, secret, totp)) {
             // 令牌已作废：绑定失败须重新登录，避免对同一令牌暴力尝试
             throw new BizException(UserError.AUTH_LOGIN_FAILED);
         }
-        a.mfaSecretEnc = cipher.encrypt(secret.getBytes(StandardCharsets.UTF_8));
-        a.updatedAt = now();
-        accounts.updateById(a);
+        // 条件更新：仍未绑定且仍为 ACTIVE 才写入；并发的另一次绑定已成功或账号刚被停用时作废本次绑定
+        int bound = accounts.update(
+                null,
+                new UpdateWrapper<AdminAccountRow>()
+                        .eq("id", accountId)
+                        .eq("status", AdminStatus.ACTIVE.name())
+                        .isNull("mfa_secret_enc")
+                        .set("mfa_secret_enc", cipher.encrypt(secret.getBytes(StandardCharsets.UTF_8)))
+                        .set("updated_at", now())
+                        .setSql("version = version + 1"));
+        if (bound == 0) {
+            throw new BizException(UserError.AUTH_LOGIN_FAILED);
+        }
         return loggedIn(a);
     }
 
@@ -122,10 +137,19 @@ class AdminCredentials {
             throw new BizException(UserError.AUTH_LOGIN_FAILED);
         }
         requireStrong(next);
-        a.passwordHash = passwords.hash(next);
-        a.mustChangePassword = false;
-        a.updatedAt = now();
-        accounts.updateById(a);
+        // 以读到的旧哈希为条件：比对期间管理员重置了凭证则本次改密失败，不覆盖重置结果
+        int changed = accounts.update(
+                null,
+                new UpdateWrapper<AdminAccountRow>()
+                        .eq("id", accountId)
+                        .eq("password_hash", a.passwordHash)
+                        .set("password_hash", passwords.hash(next))
+                        .set("must_change_password", false)
+                        .set("updated_at", now())
+                        .setSql("version = version + 1"));
+        if (changed == 0) {
+            throw new BizException(UserError.AUTH_LOGIN_FAILED);
+        }
     }
 
     static void requireStrong(String password) {
@@ -145,8 +169,16 @@ class AdminCredentials {
     }
 
     private AdminLoginResult loggedIn(AdminAccountRow a) {
-        a.lastLoginAt = now();
-        accounts.updateById(a);
+        // 以 ACTIVE 为条件：比对期间账号被停用（其会话已被清除）则不再建立新会话
+        int touched = accounts.update(
+                null,
+                new UpdateWrapper<AdminAccountRow>()
+                        .eq("id", a.id)
+                        .eq("status", AdminStatus.ACTIVE.name())
+                        .set("last_login_at", now()));
+        if (touched == 0) {
+            throw new BizException(UserError.AUTH_LOGIN_FAILED);
+        }
         return new AdminLoginResult(
                 "LOGGED_IN",
                 a.id,

@@ -1,6 +1,8 @@
 package com.yuanyuan.user.application;
 
 import com.yuanyuan.notification.api.RecipientResolver;
+import com.yuanyuan.user.domain.AdminStatus;
+import com.yuanyuan.user.domain.BuyerStatus;
 import com.yuanyuan.user.infrastructure.AdminAccountMapper;
 import com.yuanyuan.user.infrastructure.AdminAccountRow;
 import com.yuanyuan.user.infrastructure.UserMapper;
@@ -30,13 +32,13 @@ class UserRecipientResolver implements RecipientResolver {
     public Optional<Recipient> resolve(long userId) {
         UserRow u = users.selectById(userId);
         if (u != null) {
-            if ("CLOSED".equals(u.status) || u.email == null || u.email.isBlank()) {
+            if (BuyerStatus.CLOSED.is(u.status) || u.email == null || u.email.isBlank()) {
                 return Optional.empty();
             }
             return Optional.of(new Recipient(u.id, u.email, null, LOCALE));
         }
         AdminAccountRow a = admins.selectById(userId);
-        if (a != null && "ACTIVE".equals(a.status) && a.loginEmail != null) {
+        if (a != null && AdminStatus.ACTIVE.is(a.status) && a.loginEmail != null) {
             return Optional.of(new Recipient(a.id, a.loginEmail, null, LOCALE));
         }
         return Optional.empty();

@@ -15,13 +15,14 @@ public final class TemplateRenderer {
         if (template == null) {
             return "";
         }
-        Matcher m = VAR.matcher(template);
+        // 模板里的字面量 \n 表示换行（迁移脚本中的模板正文）；只转换模板本身，不转换变量值（商品标题等外部输入原样输出）
+        Matcher m = VAR.matcher(template.replace("\\n", "\n"));
         StringBuilder sb = new StringBuilder();
         while (m.find()) {
             String v = variables.getOrDefault(m.group(1), "");
             m.appendReplacement(sb, Matcher.quoteReplacement(v));
         }
         m.appendTail(sb);
-        return sb.toString().replace("\\n", "\n");
+        return sb.toString();
     }
 }

@@ -87,29 +87,58 @@ public class ItemSearcher {
         ArrayNode filter = b.putArray("filter");
         String keyword = c.keyword() == null ? "" : c.keyword().trim();
         if (!keyword.isEmpty()) {
-            ObjectNode inner = b.putArray("must").addObject().putObject("bool");
-            ArrayNode should = inner.putArray("should");
-            ObjectNode mm = should.addObject().putObject("multi_match");
-            mm.put("query", keyword);
-            mm.put("type", "cross_fields");
-            mm.putArray("fields").add("title^3").add("brand_name^2").add("bullet_points^0.5");
-            if (c.relaxed()) {
-                mm.put("minimum_should_match", "50%");
-            } else {
-                mm.put("operator", "and");
-            }
-            should.addObject()
-                    .putObject("term")
-                    .putObject("gtin")
-                    .put("value", keyword)
-                    .put("boost", 10);
-            should.addObject()
-                    .putObject("term")
-                    .putObject("model_number")
-                    .put("value", keyword.toLowerCase(java.util.Locale.ROOT))
-                    .put("boost", 10);
-            inner.put("minimum_should_match", 1);
+            keywordQuery(b, keyword, c.relaxed());
         }
+        filters(filter, c);
+
+        sorts(req, bool, c.sort(), byIds);
+
+        if (byIds) {
+            return req;
+        }
+        collapseByFamily(req);
+        aggregations(req, c.categoryFacet());
+
+        if (c.withSuggest() && !keyword.isEmpty()) {
+            ObjectNode s = req.putObject("suggest").putObject("dym");
+            s.put("text", keyword);
+            s.putObject("term")
+                    .put("field", "title.plain")
+                    .put("suggest_mode", "missing")
+                    .put("size", 1);
+        }
+        return req;
+    }
+
+    /** 关键词：标题 / 品牌 / 卖点跨字段匹配（严格时全部词命中，放宽时至少一半），GTIN 与型号精确命中加权。 */
+    private void keywordQuery(ObjectNode b, String keyword, boolean relaxed) {
+        ObjectNode inner = b.putArray("must").addObject().putObject("bool");
+        ArrayNode should = inner.putArray("should");
+        ObjectNode mm = should.addObject().putObject("multi_match");
+        mm.put("query", keyword);
+        mm.put("type", "cross_fields");
+        mm.putArray("fields").add("title^3").add("brand_name^2").add("bullet_points^0.5");
+        if (relaxed) {
+            mm.put("minimum_should_match", "50%");
+        } else {
+            mm.put("operator", "and");
+        }
+        should.addObject()
+                .putObject("term")
+                .putObject("gtin")
+                .put("value", keyword)
+                .put("boost", 10);
+        should.addObject()
+                .putObject("term")
+                .putObject("model_number")
+                .put("value", keyword.toLowerCase(java.util.Locale.ROOT))
+                .put("boost", 10);
+        inner.put("minimum_should_match", 1);
+    }
+
+    /** 筛选条件（作用在产品文档上，再按款折叠）。 */
+    private static void filters(ArrayNode filter, Criteria c) {
+        boolean byIds = c.productIds() != null;
         if (byIds) {
             terms(filter, "product_id", c.productIds());
         }
@@ -149,8 +178,11 @@ public class ItemSearcher {
         if (c.deliveryBy() != null && !c.deliveryBy().isBlank()) {
             filter.addObject().putObject("term").put("delivery_modes", c.deliveryBy());
         }
+    }
 
-        SortType sort = c.sort() == null ? SortType.RELEVANCE : c.sort();
+    /** 排序：综合排序叠加 log1p(销量)；其余按字段排序后以相关度、product_id 兜底保证稳定分页。 */
+    private void sorts(ObjectNode req, ObjectNode bool, SortType requested, boolean byIds) {
+        SortType sort = requested == null ? SortType.RELEVANCE : requested;
         ArrayNode sorts = req.putArray("sort");
         if (sort == SortType.RELEVANCE && !byIds) {
             ObjectNode fs = json.createObjectNode();
@@ -183,10 +215,10 @@ public class ItemSearcher {
             sorts.addObject().put("_score", "desc");
         }
         sorts.addObject().put("product_id", "asc");
+    }
 
-        if (byIds) {
-            return req;
-        }
+    /** 同款折叠：代表变体取有货 → 有效价最低 → product_id。 */
+    private static void collapseByFamily(ObjectNode req) {
         ObjectNode collapse = req.putObject("collapse");
         collapse.put("field", "family_id");
         ObjectNode inner = collapse.putObject("inner_hits");
@@ -196,7 +228,10 @@ public class ItemSearcher {
         innerSort.addObject().put("in_stock", "desc");
         innerSort.addObject().put("min_price", "asc");
         innerSort.addObject().put("product_id", "asc");
+    }
 
+    /** 款数（cardinality）、品牌、前台类目与属性分面。 */
+    private static void aggregations(ObjectNode req, Map<Long, String> categoryFacet) {
         ObjectNode aggs = req.putObject("aggs");
         aggs.putObject("families")
                 .putObject("cardinality")
@@ -209,12 +244,11 @@ public class ItemSearcher {
                 .putObject("terms")
                 .put("field", "brand_name.keyword")
                 .put("size", 1);
-        if (c.categoryFacet() != null && !c.categoryFacet().isEmpty()) {
+        if (categoryFacet != null && !categoryFacet.isEmpty()) {
             ObjectNode t = aggs.putObject("categories").putObject("terms");
-            t.put("field", "frontend_category_ids")
-                    .put("size", c.categoryFacet().size());
+            t.put("field", "frontend_category_ids").put("size", categoryFacet.size());
             ArrayNode include = t.putArray("include");
-            c.categoryFacet().keySet().forEach(id -> include.add(String.valueOf(id)));
+            categoryFacet.keySet().forEach(id -> include.add(String.valueOf(id)));
         }
         ObjectNode attrs = aggs.putObject("attrs");
         attrs.putObject("nested").put("path", "attrs");
@@ -233,16 +267,6 @@ public class ItemSearcher {
                 .putObject("terms")
                 .put("field", "attrs.value")
                 .put("size", 1);
-
-        if (c.withSuggest() && !keyword.isEmpty()) {
-            ObjectNode s = req.putObject("suggest").putObject("dym");
-            s.put("text", keyword);
-            s.putObject("term")
-                    .put("field", "title.plain")
-                    .put("suggest_mode", "missing")
-                    .put("size", 1);
-        }
-        return req;
     }
 
     private static void terms(ArrayNode filter, String field, Collection<Long> ids) {

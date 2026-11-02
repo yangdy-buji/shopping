@@ -28,3 +28,8 @@
 ## 迭代 4 上线前收尾 A（变更 iteration-4 #120、#121）
 - `common.web.TrustedProxyFilter`（WebAuthConfiguration 注册，order HIGHEST_PRECEDENCE，REQUEST / ASYNC / ERROR）：替代 `server.forward-headers-strategy: framework`（应用配置为 none）。对端不在 `shop.security.trusted-proxies`（TRUSTED_PROXIES，默认回环与 Docker 内网 172.16/12、192.168/16）时删除全部转发头；可信时取 X-Forwarded-For 最右侧不可信地址、丢弃 Forwarded / X-Forwarded-Prefix，再交给 Spring 的 ForwardedHeaderFilter 推导 scheme / host。测试 `TrustedProxyFilterTest`
 - `common.storage`：`ObjectStorage.presignGet`（上限 `MAX_GET_TTL` 10 分钟）与 `PUBLIC_PREFIXES`（product/）；`S3ObjectStorage.ensureBucket` 每次启动幂等写入桶策略，只允许匿名读 product/*（售后凭证等私有）。测试 `S3ObjectStorageTest`；MinIO 真实行为见 app `ListingCatalogIntegrationTest#evidenceObjectsArePrivateAndReadableOnlyThroughShortLivedSignedUrls`
+
+## 2026-11-02 core 组 review
+- `common.web.RequestPaths`：安全判断（AccessInterceptor、CsrfFilter、SecurityHeadersFilter）一律按规范化路径（解码、去分号参数、合并 //）判断接口区域；原始 `getRequestURI()` 可用 `/api;x/admin/…`、`/api/%61dmin/…` 绕过前缀比较。回归 `web/auth/AccessPathBypassTest`（MockMvc）
+- `RedisIdempotencyStore.release` 只删除处理中（`P|`）记录（Lua 原子比较删除），迟到的释放不抹掉已完成结果；回归 `RedisIdempotencyStoreTest#lateReleaseDoesNotEraseCompletedResult`
+- common-core `PiiRedactor` 递归处理集合 / Map / Optional / 数组中的 record；回归 `PiiRedactorTest#masksRecordsInsideCollections`
