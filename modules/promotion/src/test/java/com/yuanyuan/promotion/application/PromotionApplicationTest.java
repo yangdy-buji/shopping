@@ -32,6 +32,7 @@ import com.yuanyuan.promotion.api.PromotionType;
 import com.yuanyuan.promotion.api.ThresholdRules;
 import com.yuanyuan.promotion.api.Tier;
 import com.yuanyuan.promotion.api.ValidityType;
+import com.yuanyuan.promotion.domain.BudgetRef;
 import com.yuanyuan.promotion.infrastructure.CouponIssueBatchMapper;
 import com.yuanyuan.promotion.infrastructure.CouponIssueBatchRow;
 import com.yuanyuan.promotion.infrastructure.CouponMapper;
@@ -351,7 +352,7 @@ class PromotionApplicationTest {
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         BudgetLedger ledger = new BudgetLedger(promotions, templates, codes, events, CLOCK);
 
-        assertThat(ledger.consume(BudgetLedger.PROMOTION, 1L, BigDecimal.ZERO)).isTrue();
+        assertThat(ledger.consume(BudgetRef.PROMOTION, 1L, BigDecimal.ZERO)).isTrue();
         when(promotions.addUsed(eq(1L), any(), any())).thenReturn(1);
         PromotionRow p = new PromotionRow();
         p.budget = new BigDecimal("100");
@@ -361,11 +362,12 @@ class PromotionApplicationTest {
         when(promotions.selectById(1L)).thenReturn(p);
         when(promotions.raiseAlert(eq(1L), anyInt(), any())).thenReturn(1);
         when(promotions.pause(eq(1L), any())).thenReturn(1);
-        assertThat(ledger.consume(BudgetLedger.PROMOTION, 1L, BigDecimal.TEN)).isTrue();
+        assertThat(ledger.consume(BudgetRef.PROMOTION, 1L, BigDecimal.TEN)).isTrue();
         verify(promotions).pause(eq(1L), any());
 
         when(templates.addUsed(eq(2L), any(), any())).thenReturn(0);
-        assertThat(ledger.consume(BudgetLedger.TEMPLATE, 2L, BigDecimal.TEN)).isFalse();
+        assertThat(ledger.consume(BudgetRef.COUPON_TEMPLATE, 2L, BigDecimal.TEN))
+                .isFalse();
         when(templates.addUsed(eq(3L), any(), any())).thenReturn(1);
         CouponTemplateRow t = new CouponTemplateRow();
         t.budget = new BigDecimal("100");
@@ -373,7 +375,8 @@ class PromotionApplicationTest {
         t.currency = "USD";
         when(templates.selectById(3L)).thenReturn(t);
         when(templates.raiseAlert(eq(3L), eq(80), any())).thenReturn(1);
-        assertThat(ledger.consume(BudgetLedger.TEMPLATE, 3L, BigDecimal.TEN)).isTrue();
+        assertThat(ledger.consume(BudgetRef.COUPON_TEMPLATE, 3L, BigDecimal.TEN))
+                .isTrue();
         verify(templates, never()).pause(anyLong(), any());
 
         when(codes.addUsed(eq(4L), any(), any())).thenReturn(1);
@@ -381,11 +384,11 @@ class PromotionApplicationTest {
         c.budget = null;
         c.usedAmount = BigDecimal.ONE;
         when(codes.selectById(4L)).thenReturn(c);
-        assertThat(ledger.consume(BudgetLedger.CODE, 4L, BigDecimal.ONE)).isTrue();
+        assertThat(ledger.consume(BudgetRef.PROMO_CODE, 4L, BigDecimal.ONE)).isTrue();
         when(codes.addUsed(eq(5L), any(), any())).thenReturn(0);
-        assertThat(ledger.consume(BudgetLedger.CODE, 5L, BigDecimal.ONE)).isFalse();
+        assertThat(ledger.consume(BudgetRef.PROMO_CODE, 5L, BigDecimal.ONE)).isFalse();
         when(promotions.addUsed(eq(6L), any(), any())).thenReturn(0);
-        assertThat(ledger.consume(BudgetLedger.PROMOTION, 6L, BigDecimal.ONE)).isFalse();
+        assertThat(ledger.consume(BudgetRef.PROMOTION, 6L, BigDecimal.ONE)).isFalse();
 
         ArgumentCaptor<Object> published = ArgumentCaptor.forClass(Object.class);
         verify(events, times(3)).publishEvent(published.capture());
@@ -394,13 +397,12 @@ class PromotionApplicationTest {
                 .extracting(e -> ((BudgetAlert) e).percent())
                 .containsExactly(100, 85);
 
-        ledger.giveBack(BudgetLedger.PROMOTION, 1L, BigDecimal.ONE);
-        ledger.giveBack(BudgetLedger.TEMPLATE, 1L, BigDecimal.ONE);
-        ledger.giveBack(BudgetLedger.CODE, 1L, BigDecimal.ONE);
-        ledger.giveBack(BudgetLedger.CODE, 1L, BigDecimal.ZERO);
+        ledger.giveBack(BudgetRef.PROMOTION, 1L, BigDecimal.ONE);
+        ledger.giveBack(BudgetRef.COUPON_TEMPLATE, 1L, BigDecimal.ONE);
+        ledger.giveBack(BudgetRef.PROMO_CODE, 1L, BigDecimal.ONE);
+        ledger.giveBack(BudgetRef.PROMO_CODE, 1L, BigDecimal.ZERO);
         verify(codes).subUsed(eq(1L), any(), any());
-        assertThatThrownBy(() -> ledger.consume("X", 1L, BigDecimal.ONE)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> ledger.giveBack("X", 1L, BigDecimal.ONE)).isInstanceOf(IllegalArgumentException.class);
+        // 归属类型已是枚举（BudgetRef），未知类型在编译期即被拒绝，不再需要运行时 IllegalArgumentException 分支
     }
 
     // ---------------------------------------------------------------- 到期任务与批次

@@ -5,6 +5,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.promotion.CouponIssued;
 import com.yuanyuan.promotion.api.CouponSource;
+import com.yuanyuan.promotion.api.CouponStatus;
 import com.yuanyuan.promotion.api.PromotionError;
 import com.yuanyuan.promotion.infrastructure.CouponMapper;
 import com.yuanyuan.promotion.infrastructure.CouponRow;
@@ -96,7 +97,7 @@ class CouponIssuer {
         c.issueBatchNo = s.batchNo();
         c.requestId = s.requestId();
         c.faceValue = s.faceValue();
-        c.status = s.lockedOrderNo() == null ? "AVAILABLE" : "LOCKED";
+        c.status = (s.lockedOrderNo() == null ? CouponStatus.AVAILABLE : CouponStatus.LOCKED).name();
         c.lockedOrderNo = s.lockedOrderNo();
         c.lockedAt = s.lockedOrderNo() == null ? null : ldt;
         c.validFrom = PromoSupport.ldt(window[0] == null ? now : window[0]);
