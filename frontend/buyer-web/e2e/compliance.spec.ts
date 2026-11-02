@@ -104,33 +104,38 @@ const LEGAL_PATHS = [
   ["/contact", "Contact Us"],
 ] as const;
 
-test.describe("法律与政策页面", () => {
-  test("开关打开（后端桩）：每页渲染、草稿标注、noindex；页脚有 Your Privacy Choices", async ({ page }) => {
-    test.skip(!MOCK, "真实环境开关默认关闭，见下一个用例");
+test.describe("法律与政策页面（已上线：开关默认打开，迁移 V202612217201）", () => {
+  test("每页 200、无草稿横幅与 [LEGAL REVIEW] 占位、可被收录；页脚有政策链接与 Your Privacy Choices", async ({ page }) => {
     for (const [path, title] of LEGAL_PATHS) {
       const res = await page.goto(path);
       expect(res?.status(), path).toBe(200);
+      const article = page.getByRole("article");
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-      await expect(page.getByRole("article").getByTestId("legal-draft-banner")).toContainText("Draft — pending legal review");
-      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+      await expect(article.getByText(/^Last updated: /)).toBeVisible();
+      await expect(article.getByTestId("legal-draft-banner")).toHaveCount(0);
+      await expect(article).not.toContainText("[LEGAL REVIEW]");
+      await expect(article).not.toContainText("pending legal review");
+      expect(await page.locator('meta[name="robots"]').count(), path).toBe(0);
+      await expect(article.locator('a[href^="mailto:"]').first()).toBeVisible();
     }
-    await expect(page.getByRole("contentinfo").getByRole("link", { name: "Your Privacy Choices" })).toBeVisible();
+    const footer = page.getByRole("contentinfo");
+    await expect(footer.getByRole("link", { name: "Your Privacy Choices" })).toBeVisible();
+    await expect(footer.getByRole("link", { name: "Terms of Use" })).toHaveAttribute("href", "/policies/terms");
+    await expect(page.getByRole("button", { name: "Cookie settings" })).toBeVisible();
   });
 
   test("隐私选择页：游客可直接退出出售 / 共享，访问 / 删除须登录", async ({ page }) => {
-    test.skip(!MOCK, "真实环境开关默认关闭");
     await page.goto("/privacy-choices");
     await expect(page.getByRole("link", { name: "Sign in with a one-time email code" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Opt out of sale and sharing" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Opt out of sale and sharing|Confirm opt-out/ })).toBeVisible();
   });
 
-  test("开关关闭（真实环境默认）：页面 404、页脚不链接", async ({ page, request }) => {
-    test.skip(MOCK, "后端桩打开了开关");
-    for (const [path] of LEGAL_PATHS) {
-      expect((await request.get(path)).status(), path).toBe(404);
-    }
-    await page.goto("/");
-    await expect(page.getByRole("contentinfo").getByRole("link", { name: "Your Privacy Choices" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Cookie settings" })).toBeVisible();
+  test("登录页的条款链接指向已上线的政策页", async ({ page }) => {
+    await page.goto("/login");
+    const main = page.getByRole("main");
+    await expect(main.getByRole("link", { name: "Terms of Use" })).toHaveAttribute("href", "/policies/terms");
+    await expect(main.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/policies/privacy");
+    await expect(main.getByRole("link", { name: "Notice at Collection" })).toHaveAttribute("href", "/policies/notice-at-collection");
   });
 });
+

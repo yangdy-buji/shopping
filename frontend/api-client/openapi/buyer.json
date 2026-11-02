@@ -1607,7 +1607,7 @@
         "tags": [
           "buyer-site"
         ],
-        "summary": "买家站运行时设置：法律页面开关与 GA4 衡量 ID（公开，CDN 60 秒）",
+        "summary": "买家站运行时设置：法律页面开关、GA4 衡量 ID 与法律页面主体信息（公开，CDN 60 秒）",
         "operationId": "settings",
         "responses": {
           "200": {
@@ -3855,6 +3855,15 @@
             "type": "boolean"
           },
           "ga4MeasurementId": {
+            "type": "string"
+          },
+          "legalEntityName": {
+            "type": "string"
+          },
+          "legalContactEmail": {
+            "type": "string"
+          },
+          "legalAddress": {
             "type": "string"
           }
         }

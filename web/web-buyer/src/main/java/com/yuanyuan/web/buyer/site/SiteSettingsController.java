@@ -24,12 +24,20 @@ import org.springframework.web.bind.annotation.RestController;
 @PublicEndpoint
 class SiteSettingsController {
 
-    /** 法律与政策页面草稿（Draft — pending legal review）开关，默认关闭（用户决定 #3）。 */
+    /** 法律与政策页面开关：迁移 V202612217201 起默认打开（2026-11-02 用户决定“先上线、正式上线前 review”，设计变更 iteration-4 #140）。 */
     static final String LEGAL_PAGES_FLAG = "site.legal-pages";
+    /** 法律页面上的运营主体、联系邮箱与邮寄地址（设计变更 iteration-4 #141）。 */
+    static final String LEGAL_ENTITY_CONFIG = "site.legal.entity-name";
+
+    static final String LEGAL_EMAIL_CONFIG = "site.legal.contact-email";
+    static final String LEGAL_ADDRESS_CONFIG = "site.legal.address";
     /** GA4 衡量 ID；空 = 关闭（用户决定 #5）。 */
     static final String GA4_ID_CONFIG = "web.ga4.measurement-id";
 
     private static final Pattern GA4_ID = Pattern.compile("^G-[A-Z0-9]{4,20}$");
+    private static final Pattern EMAIL =
+            Pattern.compile("^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\\.[A-Za-z]{2,24}$");
+    private static final int MAX_TEXT = 200;
     private static final CacheControl PUBLIC_60S =
             CacheControl.maxAge(Duration.ofSeconds(60)).cachePublic().sMaxAge(Duration.ofSeconds(60));
 
@@ -44,16 +52,38 @@ class SiteSettingsController {
     /**
      * @param legalPages 法律与政策页面、页脚链接与 “Your Privacy Choices” 入口是否开放
      * @param ga4MeasurementId 格式不合法或未配置时为 null（不加载 gtag）
+     * @param legalEntityName 运营主体名称；未配置或超长时为 null（buyer-web 用内置默认值）
+     * @param legalContactEmail 客服 / 隐私 / 法律通知邮箱；格式不合法时为 null（buyer-web 用内置默认值）
+     * @param legalAddress 邮寄地址（一行）；未配置时为 null（页面改为“请通过邮箱联系”）
      */
-    record SiteSettingsResponse(boolean legalPages, String ga4MeasurementId) {}
+    record SiteSettingsResponse(
+            boolean legalPages,
+            String ga4MeasurementId,
+            String legalEntityName,
+            String legalContactEmail,
+            String legalAddress) {}
 
-    @Operation(summary = "买家站运行时设置：法律页面开关与 GA4 衡量 ID（公开，CDN 60 秒）")
+    @Operation(summary = "买家站运行时设置：法律页面开关、GA4 衡量 ID 与法律页面主体信息（公开，CDN 60 秒）")
     @GetMapping("/settings")
     ResponseEntity<SiteSettingsResponse> settings() {
         String id = config.getString(GA4_ID_CONFIG, "").trim();
         SiteSettingsResponse body = new SiteSettingsResponse(
                 flags.isOn(LEGAL_PAGES_FLAG, FlagContext.empty()),
-                GA4_ID.matcher(id).matches() ? id : null);
+                GA4_ID.matcher(id).matches() ? id : null,
+                text(LEGAL_ENTITY_CONFIG),
+                email(),
+                text(LEGAL_ADDRESS_CONFIG));
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
+    }
+
+    /** 去首尾空白；空或超过 200 字符（配置错误）时为 null。 */
+    private String text(String key) {
+        String v = config.getString(key, "").trim();
+        return v.isEmpty() || v.length() > MAX_TEXT ? null : v;
+    }
+
+    private String email() {
+        String v = text(LEGAL_EMAIL_CONFIG);
+        return v != null && EMAIL.matcher(v).matches() ? v : null;
     }
 }

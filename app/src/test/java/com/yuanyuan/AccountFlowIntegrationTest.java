@@ -344,7 +344,7 @@ class AccountFlowIntegrationTest {
     com.yuanyuan.config.application.DbSysConfig sysConfig;
 
     /**
-     * 迭代 4 切片 4：买家站运行时设置（法律页面开关默认关闭、GA4 默认关闭、不下发 XSRF Cookie）→ 游客 Cookie 同意留证（不变不追加）
+     * 迭代 4 切片 4：买家站运行时设置（法律页面开关默认打开——上线前收尾 C #140、主体信息默认值与校验 #141、GA4 默认关闭、不下发 XSRF Cookie）→ 游客 Cookie 同意留证（不变不追加）
      * → Sec-GPC 强制退出出售 / 共享 → 游客退出请求（无需登录）与访问请求须登录 → 登录买家删除请求（登录即验证、45 天、回执邮件、幂等）
      * → 同意合并到账号取更严格的一方 → 我的请求列表。
      */
@@ -353,29 +353,40 @@ class AccountFlowIntegrationTest {
         Browser guest = new Browser();
         HttpResponse<String> settings = guest.get("/api/buyer/v1/site/settings");
         assertThat(settings.statusCode()).isEqualTo(200);
-        assertThat(body(settings).get("legalPages").asBoolean()).isFalse();
+        assertThat(body(settings).get("legalPages").asBoolean()).isTrue();
         assertThat(body(settings).get("ga4MeasurementId").isNull()).isTrue();
+        assertThat(body(settings).get("legalEntityName").asString()).isEqualTo("VoyageSeek LLC");
+        assertThat(body(settings).get("legalContactEmail").asString()).isEqualTo("support@voyageseekllc.com");
+        assertThat(body(settings).get("legalAddress").isNull()).isTrue();
         assertThat(settings.headers().firstValue("Cache-Control").orElse("")).contains("public");
         assertThat(settings.headers().allValues("Set-Cookie")).isEmpty();
 
-        // 开启开关并配置 GA4 衡量 ID 后可读；非法 ID 不下发
-        jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = 'site.legal-pages'")
+        // 关闭开关、配置 GA4 衡量 ID 与地址后可读；非法 ID / 邮箱不下发，超长文本视为未配置
+        jdbc.sql("UPDATE feature_flag SET enabled = 0 WHERE flag_key = 'site.legal-pages'")
                 .update();
         setGa4Id("G-TEST1234");
+        setConfig("site.legal.address", "  100 Example St, Suite 1, Wilmington, DE 19801  ");
         featureFlags.invalidate();
         sysConfig.invalidate();
         settings = guest.get("/api/buyer/v1/site/settings");
-        assertThat(body(settings).get("legalPages").asBoolean()).isTrue();
+        assertThat(body(settings).get("legalPages").asBoolean()).isFalse();
         assertThat(body(settings).get("ga4MeasurementId").asString()).isEqualTo("G-TEST1234");
+        assertThat(body(settings).get("legalAddress").asString())
+                .isEqualTo("100 Example St, Suite 1, Wilmington, DE 19801");
         setGa4Id("<script>");
+        setConfig("site.legal.contact-email", "not an email");
+        setConfig("site.legal.entity-name", "x".repeat(201));
         sysConfig.invalidate();
-        assertThat(body(guest.get("/api/buyer/v1/site/settings"))
-                        .get("ga4MeasurementId")
-                        .isNull())
-                .isTrue();
-        jdbc.sql("UPDATE feature_flag SET enabled = 0 WHERE flag_key = 'site.legal-pages'")
+        settings = guest.get("/api/buyer/v1/site/settings");
+        assertThat(body(settings).get("ga4MeasurementId").isNull()).isTrue();
+        assertThat(body(settings).get("legalContactEmail").isNull()).isTrue();
+        assertThat(body(settings).get("legalEntityName").isNull()).isTrue();
+        jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = 'site.legal-pages'")
                 .update();
         setGa4Id("");
+        setConfig("site.legal.address", "");
+        setConfig("site.legal.contact-email", "support@voyageseekllc.com");
+        setConfig("site.legal.entity-name", "VoyageSeek LLC");
         featureFlags.invalidate();
         sysConfig.invalidate();
 
@@ -496,8 +507,12 @@ class AccountFlowIntegrationTest {
     }
 
     void setGa4Id(String value) {
+        setConfig("web.ga4.measurement-id", value);
+    }
+
+    void setConfig(String key, String value) {
         jdbc.sql("UPDATE sys_config SET config_value = ? WHERE config_key = ?")
-                .params(value, "web.ga4.measurement-id")
+                .params(value, key)
                 .update();
     }
 

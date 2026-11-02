@@ -1,21 +1,22 @@
 import Link from "next/link";
-import { LegalPage, LegalReview, Section } from "@/components/legal/legal-page";
+import { ContactEmail, LegalPage, Section } from "@/components/legal/legal-page";
 import { legalMetadata, POLICY_FACTS as F, requireLegalPages } from "@/lib/legal";
 
 /*
- * Returns & Refunds Policy — Draft — pending legal review（用户决定 #3）。
+ * Returns & Refunds Policy（设计变更 iteration-4 #140、#145；参照主流美国电商退货政策结构，自行措辞）。
  * 必须与实现一致（docs/design-changes/iteration-3.md、aftersale ReturnPolicyEngine、sys_config aftersale.*）：
  * 签收后 30 天（无签收按自动完成起算）、质量问题 90 天、11–12 月下单延至次年 1 月 31 日、政策内自动批准、预付面单或二维码、
  * 买家原因面单费从退款扣（商品包邮退除外）、30 天内寄出、符合条件的在承运商首扫后退款否则到仓后 1–3 个工作日、
  * 低价或运费高于货值免退货、冷静期 30 分钟一键取消、之后申请取消（拦截成功即退）、签收 48 小时后可报未收到。
- * 首扫即退的金额与风控条件是内部阈值，页面不公开。
+ * 原运费：未发货整单取消全退，其他情况默认不退、我方原因可追加（售后“运费”）；拒收 / 无法投递退回：退商品与税、原运费不退；
+ * 退主商品未退赠品按赠品原价扣减；丢件由买家选择退款或补发（未选默认退款）。首扫即退的金额与风控条件是内部阈值，页面不公开。
  */
 /** 开关在运行时判定：动态渲染（运行时设置缓存 60 秒），避免构建期无后端把 404 固化（设计变更 iteration-4 #87）。 */
 export const dynamic = "force-dynamic";
 export const metadata = legalMetadata("Returns & Refunds", "How to return an item, when you get your refund, and how to cancel an order.");
 
 export default async function ReturnsPolicyPage() {
-  await requireLegalPages();
+  const legal = await requireLegalPages();
   return (
     <LegalPage
       title="Returns & Refunds"
@@ -88,8 +89,18 @@ export default async function ReturnsPolicyPage() {
             may reduce the refund and will show you the reason and photos.
           </li>
           <li>
-            Original shipping charges are refunded when the return is because of our error.{" "}
-            <LegalReview>Confirm original-shipping refund rule and state-specific refund timing requirements.</LegalReview>
+            If you cancel before your order ships, shipping charges are refunded in full. For returns, original shipping
+            charges are not refunded unless the return is because of our error (defective, damaged, not as described,
+            wrong or missing item), in which case we refund them too; if a refund for our error does not include the original
+            shipping, contact support and we will add it.
+          </li>
+          <li>
+            If a free gift came with your purchase and you return the main item, please return the gift too; otherwise
+            we deduct the price the gift was valued at in your order from your refund, as shown in the request before you submit it.
+          </li>
+          <li>
+            If you refuse a package or it cannot be delivered and is returned to us, we refund the items and their sales
+            tax once it arrives back at our warehouse; original shipping charges are not refunded.
           </li>
           <li>Your bank may take a few business days to post the refund.</li>
         </ul>
@@ -97,9 +108,11 @@ export default async function ReturnsPolicyPage() {
 
       <Section id="not-received" title="Missing, damaged or not received">
         <p>
-          If tracking shows your package was delivered but you cannot find it, wait 48 hours (packages are sometimes
+          If tracking shows your package was delivered but you cannot find it, wait {F.notReceivedWaitHours} hours (packages are sometimes
           marked delivered early), then choose &quot;Package not received&quot; on the order. Depending on the
-          situation we will refund you, send a replacement, or have our support team contact you. If an item arrives
+          situation we will refund you, send a replacement, or have our support team contact you. If the carrier
+          confirms a package is lost, we let you choose a refund or a replacement; if you do not choose, we refund you.
+          If an item arrives
           damaged or with parts missing, request a refund or replacement within {F.qualityWindowDays} days.
         </p>
       </Section>
@@ -116,7 +129,7 @@ export default async function ReturnsPolicyPage() {
       <Section id="gifts" title="Gifts">
         <p>
           Returns for gift orders are started by the person who placed the order, and refunds go to the original
-          payment method. <LegalReview>Gift-recipient returns are not yet supported.</LegalReview>
+          payment method. If you received a gift, please ask the person who sent it to start the return.
         </p>
       </Section>
 
@@ -127,7 +140,8 @@ export default async function ReturnsPolicyPage() {
           <Link className="text-brand-600 underline" href="/contact">
             Contact Us
           </Link>
-          . This policy does not limit any rights you have under applicable law. <LegalReview />
+          {" "}or email <ContactEmail legal={legal} subject="Return question" />. This policy does not limit any rights you
+          have under applicable law, including any longer return or warranty rights in your state.
         </p>
       </Section>
     </LegalPage>
