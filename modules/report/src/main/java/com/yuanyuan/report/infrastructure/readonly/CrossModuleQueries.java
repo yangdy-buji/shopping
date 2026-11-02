@@ -399,13 +399,18 @@ public class CrossModuleQueries {
 
     // ---------------------------------------------------------------- 每日对账汇总
 
-    /** [from, to) 内重算出差异（diff_amount ≠ 0）的税务补算记录。 */
+    /** 对账明细每类最多返回的条数（与巡检差异明细一致，ReconciliationApi 契约）。 */
+    public static final int DETAIL_LIMIT = 500;
+
+    /** [from, to) 内重算出差异（diff_amount ≠ 0）的税务补算记录，按子单号排序、最多 {@link #DETAIL_LIMIT} 条。 */
     public List<TaxRecalcDiff> taxRecalcDiffs(Instant from, Instant to) {
-        return jdbc.sql("SELECT order_no, ship_to_state, status, estimated_tax + estimated_fee AS estimated,"
-                        + " COALESCE(engine_tax, 0) + COALESCE(engine_fee, 0) AS recalculated, diff_amount"
-                        + " FROM order_tax_recalc WHERE quoted_at >= ? AND quoted_at < ?"
-                        + " AND diff_amount IS NOT NULL AND diff_amount <> 0 ORDER BY order_no")
-                .params(utc(from), utc(to))
+        return jdbc.sql("""
+                        SELECT order_no, ship_to_state, status, estimated_tax + estimated_fee AS estimated,
+                               COALESCE(engine_tax, 0) + COALESCE(engine_fee, 0) AS recalculated, diff_amount
+                        FROM order_tax_recalc
+                        WHERE quoted_at >= ? AND quoted_at < ? AND diff_amount IS NOT NULL AND diff_amount <> 0
+                        ORDER BY order_no LIMIT ?""")
+                .params(utc(from), utc(to), DETAIL_LIMIT)
                 .query((rs, n) -> new TaxRecalcDiff(
                         rs.getString("order_no"),
                         nullToEmpty(rs.getString("ship_to_state")),
@@ -414,6 +419,17 @@ public class CrossModuleQueries {
                         rs.getBigDecimal("recalculated"),
                         rs.getBigDecimal("diff_amount")))
                 .list();
+    }
+
+    /** [from, to) 内重算出差异的税务补算记录条数（汇总计数，不受明细条数上限影响）。 */
+    public int countTaxRecalcDiffs(Instant from, Instant to) {
+        return jdbc.sql("""
+                        SELECT COUNT(*) FROM order_tax_recalc
+                        WHERE quoted_at >= ? AND quoted_at < ? AND diff_amount IS NOT NULL AND diff_amount <> 0""")
+                .params(utc(from), utc(to))
+                .query(Long.class)
+                .single()
+                .intValue();
     }
 
     /** 事件发布登记中 olderThan 之前发布、仍未完成的条数。 */
