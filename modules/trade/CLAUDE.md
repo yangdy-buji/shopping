@@ -60,7 +60,7 @@
 - 改地址 `application/address`：`AddressChangeService`（试算与修改，买家与运营共用；风控、履约 updateReceiver 与回滚、本地事务、事务外差额退款）、`AddressRefundListener`（OrderAddressChanged 兜底退款与 TaxProvider.adjust；RefundSucceeded / RefundFailed(ADDRESS_CHANGE) → 退款账本与 OrderAdjustmentRefunded）；纯计算 `domain/AddressChangeMath`；表 order_address_change（地址 AES-GCM 密文）
 - 运营操作（`AdminOrderServices.OpsOrderService`）：forceClose、cancelByOps、completeByOps、postponeCompletion、previewAddressChangeByOps / changeAddressByOps，审计与本地变更同一事务
 - 可执行操作 `DefaultOrderActionPolicy`：迭代 3 动作与订单事实 `OrderFacts`；改地址按父单口径（`OrderViews.context(…, parentScope)`）
-- 巡检 `ConsistencyCheckService` + `ConsistencyCheckJob`（worker，trade.consistency-check，洛杉矶 03:00）：纯规则 `domain/ConsistencyRules`（组合 1、3、4、5、6、9、11、12），结果表 trade_consistency_diff，指标 trade.consistency.violations / trade.consistency.open
+- 巡检：迭代 3 的 trade.consistency-check 已在迭代 4 迁到报表模块 report.consistency-check（用户决定 #4，变更 iteration-4 #23；规则 `report.domain.ConsistencyRules`，结果表 consistency_diff）。trade_consistency_diff 保留（前向兼容，旧记录已复制到 consistency_diff），本模块不再读写，确认无回滚需要后删除
 - sys_config（迭代 3）：trade.auto-complete.promise-buffer（P7D）/ no-promise（P10D）/ after-delivered（P7D）/ after-resume（P3D）、trade.cancel.cooling-period（PT30M）、trade.address-change.max（2）
 
 ## 迭代 3 切片 2（营销接入，变更 iteration-3 #65、#74）
@@ -68,7 +68,7 @@
 - `PriceCalcApi.display` 逐个 offer 单件计价并给出 CouponHint
 
 ## 测试
-- 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`domain/Iteration3DomainTest`（改地址差额、迭代 3 可执行操作、禁止组合）、`application/order/OrderProgressRulesTest`（完成截止时间、取消原因、售后汇总、组件校验、税务冲回行）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`、`application/limit/CounterReconcileJobsTest`、`application/tax/TaxRecalcJobTest`、`application/checkout/CouponSelectionTest`（选券槽位、模式切换、券候选文案、Selection 映射、详情页券提示）
+- 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`domain/Iteration3DomainTest`（改地址差额、迭代 3 可执行操作；禁止组合测试随巡检迁到 report 的 ConsistencyRulesTest）、`application/order/OrderProgressRulesTest`（完成截止时间、取消原因、售后汇总、组件校验、税务冲回行）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`、`application/limit/CounterReconcileJobsTest`、`application/tax/TaxRecalcJobTest`、`application/checkout/CouponSelectionTest`（选券槽位、模式切换、券候选文案、Selection 映射、详情页券提示）
 - 集成：app 的 `TradeFlowIntegrationTest`（含税务补算与计数校正，Order 13 / 14；迭代 3 切片 4 Order 20–24）、`TradeChainIntegrationTest`（不用替身的退出标准全链路）
 
 ## 依赖的模块

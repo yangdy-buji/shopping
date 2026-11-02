@@ -1,0 +1,28 @@
+# 跨模块只读例外（用户决定 #4，2026-11-02；迭代 4 变更 #20）。
+# 只有报表模块 report 有例外：可在 com/yuanyuan/report/infrastructure/readonly/ 包内，经独立只读数据源（连接 readOnly）
+# 以 SELECT 读取下列其他模块的表，用于财务报表、金额一致性巡检、钱货互锁巡检与每日对账汇总。
+# scripts/check-table-owners.py 校验：
+#   - 只允许 report 一个模块出现在本文件（其他模块仍禁止任何跨模块表访问）
+#   - 只读包之外的 report 代码不得引用其他模块的表；只读包内不得出现 INSERT / UPDATE / DELETE / REPLACE 等写语句
+#   - 只读包内引用的其他模块表必须登记在下面；登记的表必须存在于 table-owners.yml 且不属于 report
+# 新增一张表须说明用途（行尾注释），并在 docs/design-changes 中登记。
+report:
+  - parent_order          # trade：父单应付、支付状态（金额巡检、钱货巡检组合 1、4）
+  - trade_order           # trade：子单状态、金额、收货州（报表、巡检）
+  - order_item          # trade：订单行件数（巡检组合 2）
+  - order_amount_detail   # trade：金额明细（按州销售税、按日收入的订单侧核对、巡检组合 9）
+  - order_refund_detail   # trade：退款账本（退款冲回、金额巡检、巡检组合 4、9）
+  - auto_complete_hold    # trade：自动完成暂停原因（巡检组合 6）
+  - order_tax_recalc      # trade：税务补算差异（每日对账汇总、按州税补算状态）
+  - pay_order             # payment：支付单（金额巡检）
+  - pay_transaction       # payment：支付交易已退 / 退款中 / 拒付扣回 / refund_hold（巡检组合 7、9，重复支付核对）
+  - refund_order          # payment：退款单（金额巡检、巡检组合 10）
+  - pay_flow              # payment：渠道资金流水（金额巡检）
+  - ledger_journal        # settlement：凭证（财务报表、金额巡检）
+  - ledger_posting        # settlement：分录（财务报表、金额巡检）
+  - aftersale_order       # aftersale：售后单状态、扣减项（巡检组合 2、7、10，金额巡检）
+  - aftersale_item        # aftersale：售后行（巡检组合 2）
+  - delivery_order        # fulfillment：发货单状态与地址版本（巡检组合 1、3、11、12）
+  - package               # fulfillment：包裹出库 / 揽收（巡检组合 2、3）
+  - package_item          # fulfillment：包裹内商品行（巡检组合 2）
+  - event_publication     # infra：事件发布登记未完成数（每日对账汇总）
