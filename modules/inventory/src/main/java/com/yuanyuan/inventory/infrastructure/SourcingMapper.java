@@ -25,8 +25,10 @@ public interface SourcingMapper {
     @Delete("DELETE FROM warehouse_service_area WHERE warehouse_id = #{warehouseId}")
     int deleteAreas(@Param("warehouseId") long warehouseId);
 
-    @Insert("INSERT INTO warehouse_service_area (id, warehouse_id, area_type, area_code, excluded, created_at)"
-            + " VALUES (#{id}, #{warehouseId}, #{type}, #{code}, #{excluded}, #{now})")
+    @Insert("""
+            INSERT INTO warehouse_service_area (id, warehouse_id, area_type, area_code, excluded, created_at)
+            VALUES (#{id}, #{warehouseId}, #{type}, #{code}, #{excluded}, #{now})
+            """)
     int insertArea(
             @Param("id") long id,
             @Param("warehouseId") long warehouseId,
@@ -45,10 +47,11 @@ public interface SourcingMapper {
     @Delete("DELETE FROM warehouse_service_capability WHERE warehouse_id = #{warehouseId}")
     int deleteCapabilities(@Param("warehouseId") long warehouseId);
 
-    @Insert(
-            "INSERT INTO warehouse_service_capability (id, warehouse_id, service_type, provider_id, zip_prefixes, enabled,"
-                    + " created_at, updated_at) VALUES (#{id}, #{warehouseId}, #{serviceType}, #{providerId}, #{zipPrefixes},"
-                    + " #{enabled}, #{now}, #{now})")
+    @Insert("""
+            INSERT INTO warehouse_service_capability (id, warehouse_id, service_type, provider_id, zip_prefixes, enabled,
+            created_at, updated_at) VALUES (#{id}, #{warehouseId}, #{serviceType}, #{providerId}, #{zipPrefixes},
+            #{enabled}, #{now}, #{now})
+            """)
     int insertCapability(
             @Param("id") long id,
             @Param("warehouseId") long warehouseId,
@@ -58,9 +61,10 @@ public interface SourcingMapper {
             @Param("enabled") boolean enabled,
             @Param("now") LocalDateTime now);
 
-    @Insert(
-            "INSERT IGNORE INTO warehouse_return_rule (warehouse_id, accepts_returns, return_to_warehouse_id, updated_at)"
-                    + " VALUES (#{warehouseId}, 1, NULL, #{now})")
+    @Insert("""
+            INSERT IGNORE INTO warehouse_return_rule (warehouse_id, accepts_returns, return_to_warehouse_id, updated_at)
+            VALUES (#{warehouseId}, 1, NULL, #{now})
+            """)
     int insertReturnRuleIfAbsent(@Param("warehouseId") long warehouseId, @Param("now") LocalDateTime now);
 
     // ------------------------------------------------------------ 分区、州、销量
@@ -78,10 +82,12 @@ public interface SourcingMapper {
     List<VelocityRow> velocities(@Param("offerIds") List<Long> offerIds);
 
     /** 近 30 天 DEDUCT 流水汇总为日均销量（committed 增量 ÷ 30），已有行覆盖。 */
-    @Insert("INSERT INTO stock_velocity (offer_id, warehouse_id, avg_daily_30d, updated_at)"
-            + " SELECT offer_id, warehouse_id, ROUND(SUM(delta_committed) / 30, 3), #{now} FROM stock_log"
-            + " WHERE biz_type = 'DEDUCT' AND created_at >= #{since} GROUP BY offer_id, warehouse_id"
-            + " ON DUPLICATE KEY UPDATE avg_daily_30d = VALUES(avg_daily_30d), updated_at = VALUES(updated_at)")
+    @Insert("""
+            INSERT INTO stock_velocity (offer_id, warehouse_id, avg_daily_30d, updated_at)
+            SELECT offer_id, warehouse_id, ROUND(SUM(delta_committed) / 30, 3), #{now} FROM stock_log
+            WHERE biz_type = 'DEDUCT' AND created_at >= #{since} GROUP BY offer_id, warehouse_id
+            ON DUPLICATE KEY UPDATE avg_daily_30d = VALUES(avg_daily_30d), updated_at = VALUES(updated_at)
+            """)
     int refreshVelocity(@Param("since") LocalDateTime since, @Param("now") LocalDateTime now);
 
     /** 本轮没有扣减的 offer × 仓归零。 */
@@ -90,17 +96,20 @@ public interface SourcingMapper {
 
     // ------------------------------------------------------------ 规则链与设置
 
-    @Select("SELECT rule_code, sort_order, enabled, params FROM sourcing_rule_config WHERE seller_id = #{sellerId}"
-            + " ORDER BY sort_order, rule_code")
+    @Select("""
+            SELECT rule_code, sort_order, enabled, params FROM sourcing_rule_config WHERE seller_id = #{sellerId}
+            ORDER BY sort_order, rule_code
+            """)
     List<RuleRow> rules(@Param("sellerId") long sellerId);
 
     @Delete("DELETE FROM sourcing_rule_config WHERE seller_id = #{sellerId}")
     int deleteRules(@Param("sellerId") long sellerId);
 
-    @Insert(
-            "INSERT INTO sourcing_rule_config (id, seller_id, rule_code, sort_order, enabled, params, version, updated_by,"
-                    + " updated_at) VALUES (#{id}, #{sellerId}, #{code}, #{sortOrder}, #{enabled}, #{params}, #{version},"
-                    + " #{operatorId}, #{now})")
+    @Insert("""
+            INSERT INTO sourcing_rule_config (id, seller_id, rule_code, sort_order, enabled, params, version, updated_by,
+            updated_at) VALUES (#{id}, #{sellerId}, #{code}, #{sortOrder}, #{enabled}, #{params}, #{version},
+            #{operatorId}, #{now})
+            """)
     int insertRule(
             @Param("id") long id,
             @Param("sellerId") long sellerId,
@@ -112,21 +121,29 @@ public interface SourcingMapper {
             @Param("operatorId") long operatorId,
             @Param("now") LocalDateTime now);
 
-    @Select("SELECT seller_id, max_packages, allow_safety_stock_fallback, default_low_stock_threshold, version"
-            + " FROM sourcing_setting WHERE seller_id = #{sellerId}")
+    @Select("""
+            SELECT seller_id, max_packages, allow_safety_stock_fallback, default_low_stock_threshold, version
+            FROM sourcing_setting WHERE seller_id = #{sellerId}
+            """)
     SettingRow setting(@Param("sellerId") long sellerId);
 
-    @Select("SELECT seller_id, max_packages, allow_safety_stock_fallback, default_low_stock_threshold, version"
-            + " FROM sourcing_setting WHERE seller_id = #{sellerId} FOR UPDATE")
+    @Select("""
+            SELECT seller_id, max_packages, allow_safety_stock_fallback, default_low_stock_threshold, version
+            FROM sourcing_setting WHERE seller_id = #{sellerId} FOR UPDATE
+            """)
     SettingRow lockSetting(@Param("sellerId") long sellerId);
 
     /** 首次保存时建设置行（不能先对不存在的行加锁再插入：间隙锁）。 */
-    @Insert("INSERT IGNORE INTO sourcing_setting (seller_id, max_packages, allow_safety_stock_fallback,"
-            + " default_low_stock_threshold, version, updated_at) VALUES (#{sellerId}, 3, 0, 10, 0, #{now})")
+    @Insert("""
+            INSERT IGNORE INTO sourcing_setting (seller_id, max_packages, allow_safety_stock_fallback,
+            default_low_stock_threshold, version, updated_at) VALUES (#{sellerId}, 3, 0, 10, 0, #{now})
+            """)
     int insertSettingIfAbsent(@Param("sellerId") long sellerId, @Param("now") LocalDateTime now);
 
-    @Update("UPDATE sourcing_setting SET max_packages = #{maxPackages}, allow_safety_stock_fallback = #{fallback},"
-            + " version = version + 1, updated_at = #{now} WHERE seller_id = #{sellerId} AND version = #{version}")
+    @Update("""
+            UPDATE sourcing_setting SET max_packages = #{maxPackages}, allow_safety_stock_fallback = #{fallback},
+            version = version + 1, updated_at = #{now} WHERE seller_id = #{sellerId} AND version = #{version}
+            """)
     int updateSetting(
             @Param("sellerId") long sellerId,
             @Param("maxPackages") int maxPackages,
@@ -136,10 +153,11 @@ public interface SourcingMapper {
 
     // ------------------------------------------------------------ 选仓日志
 
-    @Insert(
-            "INSERT INTO sourcing_log (id, biz_no, seller_id, ship_to_zip, ship_to_state, candidates, excluded, rule_trace,"
-                    + " result, split, fallback_used, created_at) VALUES (#{id}, #{bizNo}, #{sellerId}, #{zip}, #{state},"
-                    + " #{candidates}, #{excluded}, #{trace}, #{result}, #{split}, #{fallback}, #{now})")
+    @Insert("""
+            INSERT INTO sourcing_log (id, biz_no, seller_id, ship_to_zip, ship_to_state, candidates, excluded, rule_trace,
+            result, split, fallback_used, created_at) VALUES (#{id}, #{bizNo}, #{sellerId}, #{zip}, #{state},
+            #{candidates}, #{excluded}, #{trace}, #{result}, #{split}, #{fallback}, #{now})
+            """)
     int insertLog(
             @Param("id") long id,
             @Param("bizNo") String bizNo,
