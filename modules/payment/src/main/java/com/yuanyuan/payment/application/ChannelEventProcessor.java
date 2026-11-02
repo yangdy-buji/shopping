@@ -2,6 +2,7 @@ package com.yuanyuan.payment.application;
 
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelEventView;
 import com.yuanyuan.channel.payment.api.RefundChannelStatus;
+import com.yuanyuan.channel.payment.api.StandardEventType;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.events.channel.payment.ChannelPaymentEvent;
 import com.yuanyuan.payment.domain.PaymentMappings;
@@ -12,6 +13,7 @@ import com.yuanyuan.payment.infrastructure.RefundMapper;
 import com.yuanyuan.payment.infrastructure.RefundRows.ChannelEventRow;
 import com.yuanyuan.payment.infrastructure.RefundRows.RefundAttemptRow;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +35,8 @@ class ChannelEventProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(ChannelEventProcessor.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** FAILED 事件的最大重试次数，超过后留待人工处理。 */
+    static final int MAX_RETRY = 10;
 
     private final PaySupport s;
     private final ChannelEventMapper events;
@@ -75,7 +79,7 @@ class ChannelEventProcessor {
             String channelDisputeId,
             String disputeStatus,
             String disputeReason,
-            java.time.Instant evidenceDueBy,
+            Instant evidenceDueBy,
             String warningId,
             String fraudType,
             List<Funds> funds) {
@@ -224,7 +228,7 @@ class ChannelEventProcessor {
                     m.get("channelDisputeId"),
                     m.get("disputeStatus"),
                     m.get("disputeReason"),
-                    m.get("evidenceDueBy") == null ? null : java.time.Instant.parse(m.get("evidenceDueBy")),
+                    m.get("evidenceDueBy") == null ? null : Instant.parse(m.get("evidenceDueBy")),
                     m.get("warningId"),
                     m.get("fraudType"),
                     m.get("disputeFunds") == null
@@ -268,94 +272,130 @@ class ChannelEventProcessor {
         return true;
     }
 
-    /** 重试 FAILED 与遗留的 PENDING。 */
+    /**
+     * 重试 FAILED 与遗留的 PENDING。逐条容错：负载无法解析的事件置 FAILED 并累加重试次数（达到上限后退出重试队列），
+     * 任一条出错都不中断本批（查询按 id 排序，一条“毒丸”中断整批会让后面的事件永远得不到重试）。
+     */
     int retry(int limit) {
-        List<ChannelEventRow> rows = events.findRetryable(10, s.nowUtc().minusMinutes(5), limit);
+        List<ChannelEventRow> rows = events.findRetryable(MAX_RETRY, s.nowUtc().minusMinutes(5), limit);
         for (ChannelEventRow r : rows) {
-            Data d = Data.fromMap(JSON.readValue(r.payload, new TypeReference<Map<String, String>>() {}));
-            handleAndMark(r.id, d, 1);
+            try {
+                Data d;
+                try {
+                    d = Data.fromMap(JSON.readValue(r.payload, new TypeReference<Map<String, String>>() {}));
+                } catch (RuntimeException e) {
+                    log.error("channel event {} payload unreadable, marked FAILED", r.eventId, e);
+                    s.tx(x -> events.markProcessed(
+                            r.id, ProcessStatus.FAILED.name(), "payload unreadable", 1, s.nowUtc()));
+                    continue;
+                }
+                handleAndMark(r.id, d, 1);
+            } catch (RuntimeException e) {
+                log.error("channel event {} retry failed unexpectedly", r.eventId, e);
+            }
         }
         return rows.size();
     }
 
     private void handleAndMark(long id, Data d, int retryInc) {
-        String status;
-        String note = null;
+        Result r;
         try {
-            Result r = handle(d);
-            status = r.status();
-            note = r.note();
+            r = handle(d);
         } catch (RuntimeException e) {
             log.warn("channel event {} processing failed: {}", d.eventId(), e.toString());
-            status = "FAILED";
-            note = e.getClass().getSimpleName();
+            r = new Result(ProcessStatus.FAILED, e.getClass().getSimpleName());
         }
-        String st = status;
-        String nt = note;
-        int inc = "FAILED".equals(status) ? Math.max(retryInc, 1) : retryInc;
-        s.tx(x -> events.markProcessed(id, st, nt, inc, s.nowUtc()));
+        Result result = r;
+        // 首次处理失败也计一次重试，保证 FAILED 的事件最多重试 MAX_RETRY 次
+        int inc = result.status() == ProcessStatus.FAILED ? Math.max(retryInc, 1) : retryInc;
+        s.tx(x -> events.markProcessed(id, result.status().name(), result.note(), inc, s.nowUtc()));
     }
 
-    record Result(String status, String note) {}
+    /** channel_event.process_status（库中存名称；PENDING 为入库初始值，由 SQL 写入）。 */
+    enum ProcessStatus {
+        /** 已推进状态机（含拒付记录、预警）。 */
+        DONE,
+        /** 处理失败（如事件先于本地记录渠道单号到达），由重试任务再处理。 */
+        FAILED,
+        /** 不需要处理：未知类型、乱序或重复导致的状态迁移不允许。 */
+        IGNORED,
+        /** 渠道实收与尝试金额不一致：不推进、不重试，告警人工核对。 */
+        AMOUNT_MISMATCH
+    }
+
+    record Result(ProcessStatus status, String note) {
+
+        static Result txnNotFound() {
+            return new Result(ProcessStatus.FAILED, "txn not found");
+        }
+    }
+
+    /** 事件类型按标准类型名解析；未知名称（如旧版本写入的类型）返回空，按 IGNORED 记录而不是抛异常。 */
+    static StandardEventType typeOf(String type) {
+        if (type == null) {
+            return null;
+        }
+        try {
+            return StandardEventType.valueOf(type);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
 
     private Result handle(Data d) {
-        switch (d.type()) {
-            case "PAYMENT_SUCCEEDED", "PAYMENT_FAILED", "PAYMENT_PROCESSING", "PAYMENT_CANCELED" -> {
-                PayTransactionRow t = d.channelPaymentId() == null
-                        ? null
-                        : txns.findByChannelPayment(d.provider(), d.channelPaymentId());
-                if (t == null) {
-                    return new Result("FAILED", "txn not found");
-                }
-                PaymentResultProcessor.Outcome o = switch (d.type()) {
-                    case "PAYMENT_SUCCEEDED" ->
-                        results.succeed(t.txnNo, d.amount(), d.channelChargeId(), d.balanceTxnId());
-                    case "PAYMENT_FAILED" ->
-                        results.fail(t.txnNo, PaymentMappings.failReason(d.failReason()), d.failCode());
-                    case "PAYMENT_PROCESSING" -> results.processing(t.txnNo);
-                    default -> results.cancel(t.txnNo);
-                };
-                return switch (o) {
-                    case AMOUNT_MISMATCH -> new Result("AMOUNT_MISMATCH", "channel amount != txn amount");
-                    case NOT_FOUND -> new Result("FAILED", "txn not found");
-                    case IGNORED, ALREADY -> new Result("IGNORED", "transition not allowed: " + t.status);
-                    default -> new Result("DONE", o.name());
-                };
-            }
-            case "REFUND_SUCCEEDED", "REFUND_FAILED" -> {
-                RefundAttemptRow a =
-                        d.channelRefundId() == null ? null : refunds.findAttemptByChannelRefund(d.channelRefundId());
-                if (a == null) {
-                    return new Result("FAILED", "refund attempt not found");
-                }
-                refundEngine.apply(
-                        a.attemptNo,
-                        d.channelRefundId(),
-                        "REFUND_SUCCEEDED".equals(d.type())
-                                ? RefundChannelStatus.SUCCEEDED
-                                : RefundChannelStatus.FAILED,
-                        d.failCode());
-                return new Result("DONE", null);
-            }
-            case "DISPUTE_OPENED",
-                    "DISPUTE_UPDATED",
-                    "DISPUTE_FUNDS_WITHDRAWN",
-                    "DISPUTE_FUNDS_REINSTATED",
-                    "DISPUTE_CLOSED" -> {
-                DisputeProcessor.Outcome o = disputes.onDispute(d);
-                return o == DisputeProcessor.Outcome.TXN_NOT_FOUND
-                        ? new Result("FAILED", "txn not found")
-                        : new Result("DONE", o.name());
-            }
-            case "EARLY_FRAUD_WARNING" -> {
-                DisputeProcessor.Outcome o = disputes.onEarlyFraudWarning(d);
-                return o == DisputeProcessor.Outcome.TXN_NOT_FOUND
-                        ? new Result("FAILED", "txn not found")
-                        : new Result("DONE", o.name());
-            }
-            default -> {
-                return new Result("IGNORED", "not handled");
-            }
+        StandardEventType type = typeOf(d.type());
+        if (type == null) {
+            return new Result(ProcessStatus.IGNORED, "not handled");
         }
+        return switch (type) {
+            case PAYMENT_SUCCEEDED, PAYMENT_FAILED, PAYMENT_PROCESSING, PAYMENT_CANCELED -> payment(d, type);
+            case REFUND_SUCCEEDED, REFUND_FAILED -> refund(d, type);
+            case DISPUTE_OPENED, DISPUTE_UPDATED, DISPUTE_FUNDS_WITHDRAWN, DISPUTE_FUNDS_REINSTATED, DISPUTE_CLOSED ->
+                dispute(disputes.onDispute(d));
+            case EARLY_FRAUD_WARNING -> dispute(disputes.onEarlyFraudWarning(d));
+            case REFUND_UPDATED, PAYMENT_METHOD_UPDATED -> new Result(ProcessStatus.IGNORED, "not handled");
+        };
+    }
+
+    /** 支付尝试事件：按渠道支付单号找本地尝试，交给唯一的状态推进入口 {@link PaymentResultProcessor}。 */
+    private Result payment(Data d, StandardEventType type) {
+        PayTransactionRow t =
+                d.channelPaymentId() == null ? null : txns.findByChannelPayment(d.provider(), d.channelPaymentId());
+        if (t == null) {
+            return Result.txnNotFound();
+        }
+        PaymentResultProcessor.Outcome o = switch (type) {
+            case PAYMENT_SUCCEEDED -> results.succeed(t.txnNo, d.amount(), d.channelChargeId(), d.balanceTxnId());
+            case PAYMENT_FAILED -> results.fail(t.txnNo, PaymentMappings.failReason(d.failReason()), d.failCode());
+            case PAYMENT_PROCESSING -> results.processing(t.txnNo);
+            default -> results.cancel(t.txnNo);
+        };
+        return switch (o) {
+            case AMOUNT_MISMATCH -> new Result(ProcessStatus.AMOUNT_MISMATCH, "channel amount != txn amount");
+            case NOT_FOUND -> Result.txnNotFound();
+            case IGNORED, ALREADY -> new Result(ProcessStatus.IGNORED, "transition not allowed: " + t.status);
+            default -> new Result(ProcessStatus.DONE, o.name());
+        };
+    }
+
+    /** 退款事件：按渠道退款号找退款尝试（渠道同步返回前 webhook 先到时找不到，置 FAILED 待重试）。 */
+    private Result refund(Data d, StandardEventType type) {
+        RefundAttemptRow a =
+                d.channelRefundId() == null ? null : refunds.findAttemptByChannelRefund(d.channelRefundId());
+        if (a == null) {
+            return new Result(ProcessStatus.FAILED, "refund attempt not found");
+        }
+        refundEngine.apply(
+                a.attemptNo,
+                d.channelRefundId(),
+                type == StandardEventType.REFUND_SUCCEEDED ? RefundChannelStatus.SUCCEEDED : RefundChannelStatus.FAILED,
+                d.failCode());
+        return new Result(ProcessStatus.DONE, null);
+    }
+
+    private static Result dispute(DisputeProcessor.Outcome o) {
+        return o == DisputeProcessor.Outcome.TXN_NOT_FOUND
+                ? Result.txnNotFound()
+                : new Result(ProcessStatus.DONE, o.name());
     }
 }

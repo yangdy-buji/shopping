@@ -57,3 +57,6 @@
 ## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #136）
 - `DisputeLedgerListener` 追加 OrderClosed（reason = DISPUTE_LOST）：剩余合同负债借 DEFERRED_REVENUE 贷 DISPUTE_LOSS（`PostingRules.forDisputeCancelReversal`，凭证 DISPUTE / 子单号），台账 `dispute_reversed`（V202612217401）；合同负债余额、转收入金额与退款可冲余额都扣除它
 - 测试 `application/DisputeLedgerTest`（冲销、幂等、已转收入不记、付款凭证未到重试）
+
+## review-money（2026-11-02）
+- `PostingRules` 金额组件分类统一走 `isTax` / `isCompensationCoupon`；`Posting.DEBIT` / `CREDIT` 常量（库中仍存 D / C）

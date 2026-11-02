@@ -7,12 +7,11 @@ import com.yuanyuan.pricing.core.PriceResult;
 import com.yuanyuan.pricing.core.PricingMode;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.product.api.PriceQueryApi;
-import com.yuanyuan.product.api.VariantAttr;
 import com.yuanyuan.trade.api.ActionPermission;
 import com.yuanyuan.trade.api.CartApi;
-import com.yuanyuan.trade.api.SaleAttr;
 import com.yuanyuan.trade.application.limit.PurchaseLimitService;
 import com.yuanyuan.trade.application.pricing.PricingService;
+import com.yuanyuan.trade.domain.OfferDisplay;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradePricingInput;
 import java.util.ArrayList;
@@ -37,6 +36,45 @@ public class CartViews {
         this.pricing = pricing;
     }
 
+    /** 购物车行视图：当前有效价低于加购价时标记降价；失效原因不为空的行不可勾选。 */
+    private static CartApi.CartLineView lineView(
+            CartModel.Line l, OfferSnapshotView o, Money current, String reason, Quantity max) {
+        return new CartApi.CartLineView(
+                l.lineKey,
+                l.cartItemId,
+                l.offerId,
+                l.productId,
+                l.sellerId,
+                o == null ? null : o.sellerSku(),
+                o == null || o.condition() == null ? "NEW" : o.condition().name(),
+                o == null ? null : OfferDisplay.title(o),
+                o == null ? null : o.image(),
+                o == null ? List.of() : OfferDisplay.saleAttrs(o),
+                l.quantity,
+                current,
+                l.addPrice,
+                current != null && current.lessThan(l.addPrice),
+                l.selected && reason == null,
+                reason,
+                max,
+                l.extAttrs,
+                List.of(),
+                List.of());
+    }
+
+    /** 有效行的操作：改数量（1 ~ 可购上限）、换规格、勾选 / 取消勾选、删除。 */
+    private static void lineActions(CartModel.Line l, Quantity max, List<ActionPermission> actions) {
+        Map<String, Object> qtyConstraints = new LinkedHashMap<>();
+        qtyConstraints.put("min", 1);
+        if (max != null) {
+            qtyConstraints.put("maxQuantity", max.value().intValue());
+        }
+        actions.add(new ActionPermission("CHANGE_QTY", l.lineKey, true, null, qtyConstraints));
+        actions.add(new ActionPermission("CHANGE_SKU", l.lineKey, true, null, Map.of()));
+        actions.add(new ActionPermission(l.selected ? "UNSELECT" : "SELECT", l.lineKey, true, null, Map.of()));
+        actions.add(new ActionPermission("REMOVE", l.lineKey, true, null, Map.of()));
+    }
+
     public CartApi.CartResult build(
             Long userId, CartModel m, long requestSeq, List<CartApi.CartAdjustment> adjustments) {
         CartCatalog.Facts facts =
@@ -56,42 +94,14 @@ public class CartViews {
                 reason = PriceWarnings.LIMIT_EXCEEDED;
             }
             Money current = p == null ? null : p.unitPrice();
-            CartApi.CartLineView view = new CartApi.CartLineView(
-                    l.lineKey,
-                    l.cartItemId,
-                    l.offerId,
-                    l.productId,
-                    l.sellerId,
-                    o == null ? null : o.sellerSku(),
-                    o == null || o.condition() == null ? "NEW" : o.condition().name(),
-                    o == null ? null : title(o),
-                    o == null ? null : o.image(),
-                    o == null ? List.of() : saleAttrs(o),
-                    l.quantity,
-                    current,
-                    l.addPrice,
-                    current != null && current.lessThan(l.addPrice),
-                    l.selected && reason == null,
-                    reason,
-                    max,
-                    l.extAttrs,
-                    List.of(),
-                    List.of());
+            CartApi.CartLineView view = lineView(l, o, current, reason, max);
             if (reason != null) {
                 invalid.add(view);
                 actions.add(new ActionPermission("REMOVE", l.lineKey, true, null, Map.of()));
                 continue;
             }
             bySeller.computeIfAbsent(l.sellerId, k -> new ArrayList<>()).add(view);
-            Map<String, Object> qtyConstraints = new LinkedHashMap<>();
-            qtyConstraints.put("min", 1);
-            if (max != null) {
-                qtyConstraints.put("maxQuantity", max.value().intValue());
-            }
-            actions.add(new ActionPermission("CHANGE_QTY", l.lineKey, true, null, qtyConstraints));
-            actions.add(new ActionPermission("CHANGE_SKU", l.lineKey, true, null, Map.of()));
-            actions.add(new ActionPermission(l.selected ? "UNSELECT" : "SELECT", l.lineKey, true, null, Map.of()));
-            actions.add(new ActionPermission("REMOVE", l.lineKey, true, null, Map.of()));
+            lineActions(l, max, actions);
             if (l.selected) {
                 selected.add(PricingService.line(l.lineKey, l.offerId, l.planId == 0 ? null : l.planId, l.quantity));
                 if (p.regularPrice() != null && p.regularPrice().greaterThan(p.unitPrice())) {
@@ -159,21 +169,6 @@ public class CartViews {
             return lim;
         }
         return lim == null || stockCap.compareTo(lim) < 0 ? stockCap : lim;
-    }
-
-    static String title(OfferSnapshotView o) {
-        return o.titleSuffix() == null || o.titleSuffix().isBlank() ? o.title() : o.title() + " " + o.titleSuffix();
-    }
-
-    /** 规格值（快照只有维度取值，没有维度名，name 为空串，前端只展示取值；变更 #84）。 */
-    static List<SaleAttr> saleAttrs(OfferSnapshotView o) {
-        List<SaleAttr> out = new ArrayList<>();
-        if (o.variantAttrs() != null) {
-            for (VariantAttr a : o.variantAttrs()) {
-                out.add(new SaleAttr("", a.value()));
-            }
-        }
-        return out;
     }
 
     static String reasonText(String code) {

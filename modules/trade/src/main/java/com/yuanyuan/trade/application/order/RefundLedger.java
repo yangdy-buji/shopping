@@ -42,6 +42,11 @@ public class RefundLedger {
      */
     public boolean record(
             String orderNo, String bizType, String bizNo, String refundNo, List<Entry> entries, LocalDateTime now) {
+        // 先锁子单行再做幂等判断与余额校验：并发的两笔退款（不同 bizNo）否则都按旧账本通过校验，
+        // 后提交的 syncRefunded 再以旧合计覆盖 refunded_amount（丢失更新）
+        if (progress.lockOrder(orderNo) == null) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
         if (progress.countRefundRows(bizNo, orderNo) > 0) {
             return false;
         }
@@ -81,15 +86,15 @@ public class RefundLedger {
             if (exceeds(original, refunded.add(r.amount))) {
                 throw new BizException(
                         TradeError.TRADE_STATUS_INVALID,
-                        "refund exceeds component balance: order=" + orderNo + ", item=" + r.itemId + ", component="
-                                + r.component);
+                        "refund exceeds component balance: order=%s, item=%d, component=%s"
+                                .formatted(orderNo, r.itemId, r.component));
             }
         }
         merged.values().forEach(rows::insert);
         BigDecimal total = progress.refundedTotal(orderNo);
         if (progress.syncRefunded(orderNo, total, now) == 0) {
             throw new BizException(
-                    TradeError.TRADE_STATUS_INVALID, "refund exceeds order pay amount: order=" + orderNo);
+                    TradeError.TRADE_STATUS_INVALID, "refund exceeds order pay amount: order=%s".formatted(orderNo));
         }
         return true;
     }

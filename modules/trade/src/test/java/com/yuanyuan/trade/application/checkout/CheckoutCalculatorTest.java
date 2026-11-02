@@ -81,17 +81,16 @@ class CheckoutCalculatorTest {
     @Test
     void diffReportsFreightTaxGroupAndPriceChanges() {
         CheckoutResult prev = result(List.of(group("G1", 1, "5.99", "10.00")), "1.00");
-        List<PriceChange> changes =
-                CheckoutCalculator.diff(prev, List.of(group("G1", 1, "14.99", "12.00")), price("1.20"));
+        List<PriceChange> changes = CheckoutViews.diff(prev, List.of(group("G1", 1, "14.99", "12.00")), price("1.20"));
         assertThat(changes)
                 .extracting(PriceChange::code)
                 .containsExactly("FREIGHT_CHANGED", "PRICE_CHANGED", "TAX_CHANGED");
         assertThat(changes.getFirst().message()).isEqualTo("Shipping +$9.00");
-        assertThat(CheckoutCalculator.diff(prev, List.of(group("G2", 1, "1.00", "10.00")), price("1.00")))
+        assertThat(CheckoutViews.diff(prev, List.of(group("G2", 1, "1.00", "10.00")), price("1.00")))
                 .extracting(PriceChange::code)
                 .containsExactly("GROUP_CHANGED");
-        assertThat(CheckoutCalculator.diff(null, List.of(), price("0"))).isEmpty();
-        assertThat(CheckoutCalculator.diff(prev, List.of(group("G1", 1, "1.00", "10.00")), price("1.00"))
+        assertThat(CheckoutViews.diff(null, List.of(), price("0"))).isEmpty();
+        assertThat(CheckoutViews.diff(prev, List.of(group("G1", 1, "1.00", "10.00")), price("1.00"))
                         .getFirst()
                         .message())
                 .isEqualTo("Shipping -$4.99");

@@ -198,17 +198,17 @@ class CouponSelectionTest {
                 Money.usd("11"),
                 "q",
                 "d");
-        List<CheckoutApi.CouponOptionView> options = CheckoutCalculator.couponOptions(q);
+        List<CheckoutApi.CouponOptionView> options = CheckoutViews.couponOptions(q);
         assertThat(options).extracting(CheckoutApi.CouponOptionView::couponId).containsExactly(3L, 6L, 4L);
         assertThat(options).filteredOn(CheckoutApi.CouponOptionView::selected).hasSize(2);
         assertThat(options.get(1).discount()).isEqualTo(Money.zero());
-        assertThat(CheckoutCalculator.couponOptions(null)).isEmpty();
+        assertThat(CheckoutViews.couponOptions(null)).isEmpty();
         for (UnusableReason r : UnusableReason.values()) {
-            assertThat(CheckoutCalculator.unusableText(new PromotionCalcApi.CouponOption(
+            assertThat(CheckoutViews.unusableText(new PromotionCalcApi.CouponOption(
                             1L, 1L, "x", CouponType.AMOUNT_OFF, false, null, r, null, NOW)))
                     .isNotBlank();
         }
-        assertThat(CheckoutCalculator.unusableText(new PromotionCalcApi.CouponOption(
+        assertThat(CheckoutViews.unusableText(new PromotionCalcApi.CouponOption(
                         1L,
                         1L,
                         "x",
@@ -219,7 +219,7 @@ class CouponSelectionTest {
                         Money.usd("4.00"),
                         NOW)))
                 .isEqualTo("Spend $4.00 more to use this coupon.");
-        assertThat(CheckoutCalculator.unusableText(new PromotionCalcApi.CouponOption(
+        assertThat(CheckoutViews.unusableText(new PromotionCalcApi.CouponOption(
                         1L, 1L, "x", CouponType.AMOUNT_OFF, true, null, null, null, NOW)))
                 .isNull();
     }

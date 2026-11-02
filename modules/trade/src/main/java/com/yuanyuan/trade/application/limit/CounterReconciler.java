@@ -44,14 +44,13 @@ public class CounterReconciler {
     private static final Duration LIMIT_TTL = Duration.ofDays(400);
 
     /** KEYS[1] = 计数键；ARGV[1] = 观察到的值（不存在为空串），ARGV[2] = 目标值（空串 = 删除），ARGV[3] = 键不存在时的过期秒数。 */
-    private static final DefaultRedisScript<Long> COMPARE_AND_SET = new DefaultRedisScript<>(
-            "local cur = redis.call('GET', KEYS[1]) or ''\n"
-                    + "if cur ~= ARGV[1] then return 0 end\n"
-                    + "if ARGV[2] == '' then redis.call('DEL', KEYS[1]) return 1 end\n"
-                    + "if cur == '' then redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))\n"
-                    + "else redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL') end\n"
-                    + "return 1",
-            Long.class);
+    private static final DefaultRedisScript<Long> COMPARE_AND_SET = new DefaultRedisScript<>("""
+            local cur = redis.call('GET', KEYS[1]) or ''
+            if cur ~= ARGV[1] then return 0 end
+            if ARGV[2] == '' then redis.call('DEL', KEYS[1]) return 1 end
+            if cur == '' then redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))
+            else redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL') end
+            return 1""", Long.class);
 
     private final StringRedisTemplate redis;
     private final TradeSqlMapper sql;
@@ -99,19 +98,16 @@ public class CounterReconciler {
             if (p.length != 6) {
                 continue;
             }
-            String column;
+            // 键 trade:limit:{limitId}:{window}:{dim}:{value}；格式不对（维度未知、limitId 非数字）的键跳过
+            CountDimension dim;
+            long limitId;
             try {
-                column = switch (CountDimension.valueOf(p[4])) {
-                    case ACCOUNT -> "user_id";
-                    case ADDRESS -> "address_hash";
-                    case DEVICE -> "device_hash";
-                    case CARD -> "card_fingerprint";
-                };
-                Long.parseLong(p[2]);
+                dim = CountDimension.valueOf(p[4]);
+                limitId = Long.parseLong(p[2]);
             } catch (IllegalArgumentException e) {
                 continue;
             }
-            BigDecimal counted = sql.countedQuantity(Long.parseLong(p[2]), p[3], column, p[5], null);
+            BigDecimal counted = sql.countedQuantity(limitId, p[3], dim, p[5], null);
             BigDecimal want = counted == null ? BigDecimal.ZERO : counted.stripTrailingZeros();
             targets.put(key, new Target(want, want.toPlainString()));
         }
