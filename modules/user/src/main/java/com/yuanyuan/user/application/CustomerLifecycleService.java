@@ -70,7 +70,6 @@ public class CustomerLifecycleService implements CustomerLifecycleApi {
         }
         LocalDateTime now = ldt(clock.instant());
         Instant paid = event.paidAt() == null ? event.occurredAt() : event.paidAt();
-        lifecycle.ensure(event.userId(), now);
         lifecycle.paid(
                 event.userId(),
                 event.parentOrderNo(),

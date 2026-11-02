@@ -616,9 +616,9 @@ class TradeChainIntegrationTest {
 
             // 金额明细：满减 10 与券 5 按行分摊（含尾差）落到两张子单，来源为活动 id 与券 id，出资方 PLATFORM
             List<Map<String, Object>> details = jdbc.sql(
-                            "SELECT d.component, d.source_id, d.bearer, d.amount FROM order_amount_detail d"
+                            "SELECT d.type AS component, d.source_id, d.bearer, d.amount FROM order_amount_detail d"
                                     + " JOIN trade_order o ON o.order_no = d.order_no WHERE o.parent_order_no = ?"
-                                    + " AND d.component IN ('ORDER_PROMO', 'COUPON')")
+                                    + " AND d.type IN ('ORDER_PROMO', 'COUPON')")
                     .param(parent)
                     .query()
                     .listOfRows();

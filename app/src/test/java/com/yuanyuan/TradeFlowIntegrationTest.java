@@ -428,7 +428,7 @@ class TradeFlowIntegrationTest {
         HttpResponse<String> unsupported = buyer.post(
                 "/api/buyer/v1/checkout/sessions/" + sid + "/actions",
                 "{\"expectVersion\":" + (version + 1)
-                        + ",\"actions\":[{\"type\":\"APPLY_COUPON\",\"couponId\":\"1\"}]}");
+                        + ",\"actions\":[{\"type\":\"SELECT_GIFT\",\"promotionId\":\"1\",\"giftOfferIds\":[\"2\"]}]}");
         assertThat(body(unsupported).get("code").asString()).isEqualTo("CHECKOUT_ACTION_UNSUPPORTED");
         HttpResponse<String> invalid = buyer.post(
                 "/api/buyer/v1/checkout/sessions/" + sid + "/actions",
