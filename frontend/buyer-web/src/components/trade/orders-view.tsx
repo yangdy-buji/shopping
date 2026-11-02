@@ -257,6 +257,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         <AddressChangePanel
           parentOrderNo={order.parentOrderNo ?? ""}
           onClose={() => setChangingAddress(false)}
+          onLimitReached={() => void load()}
           onDone={async (message) => {
             setChangingAddress(false);
             setNotice(message);

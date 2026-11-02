@@ -444,14 +444,47 @@ describe("Orders", () => {
     expect(await screen.findByText(/no saved addresses/)).toBeTruthy();
   });
 
-  it("改地址不可用时显示原因", async () => {
+  it("改地址不可用时原样显示后端原因（次数上限随配置）", async () => {
     serve({
       path: "/api/buyer/v1/orders/S1",
-      body: orderDetail({ status: "WAIT_SHIP", actions: [{ code: "MODIFY_ADDRESS", enabled: false, reason: "The shipping address can only be changed twice per order." }] }),
+      body: orderDetail({ status: "WAIT_SHIP", actions: [{ code: "MODIFY_ADDRESS", enabled: false, reason: "The shipping address can only be changed 3 times per order." }] }),
     });
     render(<OrderDetailView orderNo="S1" />);
-    expect(await screen.findByText("The shipping address can only be changed twice per order.")).toBeTruthy();
+    expect(await screen.findByText("The shipping address can only be changed 3 times per order.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Change address" })).toBeNull();
+  });
+
+  it("试算命中次数上限：不写死次数，并刷新订单展示后端原因", async () => {
+    // review 修复：LIMIT_REACHED 曾写死 "twice"，与 trade.address-change.max 配置不一致
+    serve(
+      { path: "/api/buyer/v1/orders/S1", body: paid() },
+      addresses,
+      {
+        path: "/api/buyer/v1/orders/parents/P1/address-change/preview?addressId=11",
+        body: { modifiable: false, reasonCode: "LIMIT_REACHED", diffs: [], addressVersion: 3, remainingChanges: 0 },
+      },
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change address" }));
+    fireEvent.click(await screen.findByLabelText(/9 Elm St/));
+    expect(await screen.findByText("You've reached the maximum number of address changes for this order.")).toBeTruthy();
+    expect(screen.queryByText(/twice/)).toBeNull();
+    await waitFor(() => expect(calls.filter((c) => c.path === "/api/buyer/v1/orders/S1").length).toBe(2));
+  });
+
+  it("未知原因码按“不可改”兜底", async () => {
+    serve(
+      { path: "/api/buyer/v1/orders/S1", body: paid() },
+      addresses,
+      {
+        path: "/api/buyer/v1/orders/parents/P1/address-change/preview?addressId=11",
+        body: { modifiable: false, reasonCode: "SOMETHING_NEW", diffs: [], addressVersion: 1, remainingChanges: 1 },
+      },
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change address" }));
+    fireEvent.click(await screen.findByLabelText(/9 Elm St/));
+    expect(await screen.findByText("The shipping address can't be changed for this order.")).toBeTruthy();
   });
 
   it("重新支付：成功后进入结果页；已支付直接跳结果页", async () => {

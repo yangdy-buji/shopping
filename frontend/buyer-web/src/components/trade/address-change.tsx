@@ -7,15 +7,35 @@ import { accountApi, type AddressResponse } from "@/lib/account";
 import { tradeApi, type AddressChangePreview } from "@/lib/trade";
 import { MoneyText } from "./parts";
 
-/** 不可改原因 → 买家文案（专题“交易状态机与钱货一致性”§8）。 */
-export const ADDRESS_REASON_TEXT: Record<string, string> = {
+/** 试算不可改原因码（交易 AddressChangePlanner）。 */
+export type AddressReasonCode =
+  | "OUTBOUND"
+  | "LIMIT_REACHED"
+  | "FEE_INCREASED"
+  | "UNDELIVERABLE"
+  | "AFTERSALE_IN_PROGRESS"
+  | "NOT_MODIFIABLE";
+
+/**
+ * 不可改原因 → 买家文案（专题“交易状态机与钱货一致性”§8）。
+ * LIMIT_REACHED 不写具体次数：上限随 sys_config trade.address-change.max 热调，试算响应不带上限值；
+ * 精确文案由后端给出（订单详情 MODIFY_ADDRESS 的不可用原因、确认时 TRADE_ADDRESS_CHANGE_LIMIT 的 message），
+ * 试算命中上限时通知父组件刷新订单以展示后端文案。
+ */
+export const ADDRESS_REASON_TEXT: Record<AddressReasonCode, string> = {
   OUTBOUND: "Your package has already shipped. Contact the carrier to redirect it, or contact customer service.",
-  LIMIT_REACHED: "The shipping address can only be changed twice per order.",
+  LIMIT_REACHED: "You've reached the maximum number of address changes for this order.",
   FEE_INCREASED: "This change would increase your order total. You can cancel for free and place a new order.",
   UNDELIVERABLE: "We can't ship this order to that address.",
   AFTERSALE_IN_PROGRESS: "A cancellation or return is already in progress for this order.",
   NOT_MODIFIABLE: "The shipping address can't be changed for this order.",
 };
+
+function reasonText(code: string | undefined): string {
+  return code && code in ADDRESS_REASON_TEXT
+    ? ADDRESS_REASON_TEXT[code as AddressReasonCode]
+    : ADDRESS_REASON_TEXT.NOT_MODIFIABLE;
+}
 
 function line(a: AddressResponse): string {
   const d = a.address;
@@ -32,10 +52,13 @@ export function AddressChangePanel({
   parentOrderNo,
   onDone,
   onClose,
+  onLimitReached,
 }: {
   parentOrderNo: string;
   onDone: (message: string) => void;
   onClose: () => void;
+  /** 试算返回 LIMIT_REACHED（页面加载后次数已用完）：父组件刷新订单，展示后端按配置生成的不可用原因 */
+  onLimitReached?: () => void;
 }) {
   const [addresses, setAddresses] = useState<AddressResponse[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -53,7 +76,9 @@ export function AddressChangePanel({
     setPreview(null);
     setError(null);
     try {
-      setPreview(await tradeApi.previewAddressChange(parentOrderNo, id));
+      const p = await tradeApi.previewAddressChange(parentOrderNo, id);
+      setPreview(p);
+      if (p.reasonCode === "LIMIT_REACHED") onLimitReached?.();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "We couldn't check this address.");
     }
@@ -107,7 +132,7 @@ export function AddressChangePanel({
       </ul>
       {preview && !preview.modifiable && (
         <p role="alert" className="text-sm text-danger-600">
-          {ADDRESS_REASON_TEXT[preview.reasonCode ?? ""] ?? ADDRESS_REASON_TEXT.NOT_MODIFIABLE}
+          {reasonText(preview.reasonCode)}
         </p>
       )}
       {preview?.modifiable && (
