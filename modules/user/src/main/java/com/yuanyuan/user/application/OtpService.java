@@ -107,23 +107,25 @@ class OtpService {
         if (row.consumedAt != null || row.expiresAt.isBefore(now())) {
             throw new BizException(UserError.AUTH_OTP_EXPIRED);
         }
-        if (row.attempts >= row.maxAttempts) {
+        // 先原子占用一次尝试再比对：先比对后计次时，并发请求都读到同一个 attempts，能在计次生效前并行猜很多次（绕过 5 次上限）
+        int reserved = jdbc.sql("""
+                        UPDATE otp_challenge SET attempts = attempts + 1
+                        WHERE id = :id AND consumed_at IS NULL AND attempts < max_attempts""").param("id", challengeId).update();
+        if (reserved == 0) {
             throw new BizException(UserError.AUTH_OTP_TOO_MANY_ATTEMPTS);
         }
         boolean ok = code != null && Hashes.constantTimeEquals(row.codeHash, codeHash(challengeId, code.trim()));
         if (!ok) {
-            jdbc.sql("UPDATE otp_challenge SET attempts = attempts + 1 WHERE id = :id AND consumed_at IS NULL")
-                    .param("id", challengeId)
-                    .update();
             if (row.attempts + 1 >= row.maxAttempts) {
                 throw new BizException(UserError.AUTH_OTP_TOO_MANY_ATTEMPTS);
             }
             throw new BizException(UserError.AUTH_OTP_INVALID);
         }
-        int consumed = jdbc.sql("UPDATE otp_challenge SET consumed_at = :now WHERE id = :id AND consumed_at IS NULL")
-                .param("now", now())
-                .param("id", challengeId)
-                .update();
+        // 成功的这次不算失败：消费时退回占用的计次，attempts 仍表示失败次数
+        int consumed =
+                jdbc.sql("""
+                        UPDATE otp_challenge SET consumed_at = :now, attempts = attempts - 1
+                        WHERE id = :id AND consumed_at IS NULL""").param("now", now()).param("id", challengeId).update();
         if (consumed == 0) {
             throw new BizException(UserError.AUTH_OTP_EXPIRED);
         }
