@@ -23,6 +23,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 10 | MigrateProfileTest 排除并行替身 | `@TypeExcludeFilters` 排除类名 PendingI*Stubs* 的测试替身 | 迭代 3 PR #43 合并后 main 起不来而 CI 通过：替身被所有 @SpringBootTest 扫描，补上了生产缺失的 Bean | 工程与交付规范 | 待回写 |
 | 11 | worker 内存上限 | WORKER_MEM_LIMIT 1024m → 1152m（dev / staging） | 迭代 3 后 worker 常驻约 825 MiB / 1 GiB，压测与新任务会逼近上限 | — | 已决定 |
+| 12 | 模块事件监听的死锁重试 | common 新增 `TransientLockRetryInterceptor`，以基础设施角色的 Advisor 织入所有 `@ApplicationModuleListener` 方法，排在异步之后、事务之前：遇死锁或锁等待超时（PessimisticLockingFailureException / SQLTransactionRollbackException）在新事务里最多重试 3 次（50 ms 递增退避加抖动），用尽后照常抛出由 EventPublicationMaintenanceJob 5 分钟后重投；开关 shop.events.listener-retry.enabled | CI 复现：并发处理同一订单的交易监听（售后状态变化与退款 / 履约事件）按不同顺序更新 trade_order 与 order_item 互相死锁，被回滚的一方要等 5 分钟重投；全链路测试偶发失败。去重登记随事务回滚，重试不会重复处理 | 工程与交付规范（事件发布登记） | 待回写 |
 
 ### 切片 1 报表与对账
 
