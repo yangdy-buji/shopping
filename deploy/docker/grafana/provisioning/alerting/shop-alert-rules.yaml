@@ -1,0 +1,605 @@
+# 告警规则（非功能与安全基线 §3 SLO、§5 心跳、§6 分级；迭代 4 切片 3）。随 otel-lgtm 启动加载（compose.yaml 的 lgtm 服务）。
+# 指标来源：alloy 抓取 web / worker 的 /actuator/prometheus（job = web | worker），见 deploy/docker/alloy/config.alloy。
+# 每条规则的处置见 docs/runbook/incidents.md 对应小节（annotations.runbook_url）；修改阈值后同步 docs/runbook/alerting.md 的规则表。
+# 由 PromQL 写成，与运行环境无关：AWS 阶段可原样迁到 Amazon Managed Grafana / Prometheus，或改写为 CloudWatch 告警。
+# 注意：Grafana 会对 provisioning 文件做环境变量替换，模板里的 $ 须写成 $$（如 $$labels.job）。
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: shop-availability
+    folder: shop
+    interval: 1m
+    rules:
+      - uid: shop-web-down
+        title: web 实例全部不可用
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(max(up{job="web"}) or vector(0))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [1] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels:
+          severity: P1
+        annotations:
+          summary: 'web 角色没有任何实例可被抓取：全站不可用或指标采集中断'
+          runbook_url: docs/runbook/incidents.md#全站不可用--web-或-worker-全部不可用
+      - uid: shop-worker-down
+        title: worker 实例全部不可用
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(max(up{job="worker"}) or vector(0))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [1] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels:
+          severity: P1
+        annotations:
+          summary: 'worker 角色没有存活实例：定时任务与事件补投全部停止（非功能与安全基线 §5“worker 任务数为 0 持续 2 分钟”）'
+          runbook_url: docs/runbook/incidents.md#全站不可用--web-或-worker-全部不可用
+      - uid: shop-db-redis-down
+        title: MySQL / Redis 不可用
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'min by (component) (shop_dependency_up{component=~"db|redis"} >= 0)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [1] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: P1
+        annotations:
+          summary: '{{ $$labels.component }} 健康检查失败（db = MySQL，redis = 会话与结算会话）'
+          runbook_url: docs/runbook/incidents.md#数据库故障
+      - uid: shop-checkout-5xx
+        title: 结算 / 提交 / 支付确认 5xx 比例过高
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(sum(rate(http_server_requests_seconds_count{job="web",uri=~"/api/buyer/v1/checkout/.*|/api/buyer/v1/orders/parents/[^/]+/(pay|payment-result)",status=~"5.."}[5m])) / sum(rate(http_server_requests_seconds_count{job="web",uri=~"/api/buyer/v1/checkout/.*|/api/buyer/v1/orders/parents/[^/]+/(pay|payment-result)"}[5m]))) and on() (sum(increase(http_server_requests_seconds_count{job="web",uri=~"/api/buyer/v1/checkout/.*|/api/buyer/v1/orders/parents/[^/]+/(pay|payment-result)"}[5m])) >= 20)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.05] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: P1
+        annotations:
+          summary: '下单与支付链路 5 分钟 5xx 比例 {{ $$values.A.Value | humanizePercentage }}（SLO 99.9%，P1 阈值 5%）'
+          runbook_url: docs/runbook/incidents.md#下单与支付链路-5xx
+      - uid: shop-payment-success-drop
+        title: 支付成功率（技术口径）骤降
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(sum(increase(shop_payments_total{outcome="succeeded"}[15m])) or vector(0)) / ((sum(increase(shop_payments_total{outcome="succeeded"}[15m])) or vector(0)) + (sum(increase(shop_payments_total{class="technical"}[15m])) or vector(0))) and on() ((sum(increase(shop_payments_total{class!="business"}[15m])) or vector(0)) >= 10)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [0.95] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P1
+        annotations:
+          summary: '15 分钟技术口径支付成功率 {{ $$values.A.Value | humanizePercentage }}（排除卡拒绝与风控拦截）'
+          runbook_url: docs/runbook/incidents.md#支付渠道故障
+  - orgId: 1
+    name: shop-latency
+    folder: shop
+    interval: 1m
+    rules:
+      - uid: shop-latency-pdp
+        title: 商品详情 p95 超过 300 毫秒
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(1 - sum(rate(http_server_requests_seconds_bucket{job="web",uri="/api/buyer/v1/product-families/{familyId}",le="0.3"}[10m])) / sum(rate(http_server_requests_seconds_count{job="web",uri="/api/buyer/v1/product-families/{familyId}"}[10m]))) and on() (sum(increase(http_server_requests_seconds_count{job="web",uri="/api/buyer/v1/product-families/{familyId}"}[10m])) >= 50)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.05] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: '超过 300 毫秒 的请求占比 {{ $$values.A.Value | humanizePercentage }}（> 5% 即 p95 不达标）'
+          runbook_url: docs/runbook/incidents.md#延迟-slo-不达标
+      - uid: shop-latency-cart
+        title: 购物车 p95 超过 300 毫秒
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(1 - sum(rate(http_server_requests_seconds_bucket{job="web",uri=~"/api/buyer/v1/cart.*",le="0.3"}[10m])) / sum(rate(http_server_requests_seconds_count{job="web",uri=~"/api/buyer/v1/cart.*"}[10m]))) and on() (sum(increase(http_server_requests_seconds_count{job="web",uri=~"/api/buyer/v1/cart.*"}[10m])) >= 50)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.05] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: '超过 300 毫秒 的请求占比 {{ $$values.A.Value | humanizePercentage }}（> 5% 即 p95 不达标）'
+          runbook_url: docs/runbook/incidents.md#延迟-slo-不达标
+      - uid: shop-latency-checkout
+        title: 结算页操作 p95 超过 800 毫秒
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(1 - sum(rate(http_server_requests_seconds_bucket{job="web",uri=~"/api/buyer/v1/checkout/sessions(/\\{sid\\}(/actions)?)?",le="0.8"}[10m])) / sum(rate(http_server_requests_seconds_count{job="web",uri=~"/api/buyer/v1/checkout/sessions(/\\{sid\\}(/actions)?)?"}[10m]))) and on() (sum(increase(http_server_requests_seconds_count{job="web",uri=~"/api/buyer/v1/checkout/sessions(/\\{sid\\}(/actions)?)?"}[10m])) >= 50)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.05] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: '超过 800 毫秒 的请求占比 {{ $$values.A.Value | humanizePercentage }}（> 5% 即 p95 不达标）'
+          runbook_url: docs/runbook/incidents.md#延迟-slo-不达标
+      - uid: shop-latency-submit
+        title: 提交订单 p95 超过 1.5 秒
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(1 - sum(rate(http_server_requests_seconds_bucket{job="web",uri="/api/buyer/v1/checkout/sessions/{sid}/submit",le="1.5"}[10m])) / sum(rate(http_server_requests_seconds_count{job="web",uri="/api/buyer/v1/checkout/sessions/{sid}/submit"}[10m]))) and on() (sum(increase(http_server_requests_seconds_count{job="web",uri="/api/buyer/v1/checkout/sessions/{sid}/submit"}[10m])) >= 50)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.05] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: '超过 1.5 秒 的请求占比 {{ $$values.A.Value | humanizePercentage }}（> 5% 即 p95 不达标）'
+          runbook_url: docs/runbook/incidents.md#延迟-slo-不达标
+      - uid: shop-api-5xx
+        title: 接口整体 5xx 比例偏高
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(sum(rate(http_server_requests_seconds_count{job="web",status=~"5.."}[10m])) / sum(rate(http_server_requests_seconds_count{job="web"}[10m]))) and on() (sum(increase(http_server_requests_seconds_count{job="web"}[10m])) >= 100)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.02] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: '全部接口 10 分钟 5xx 比例 {{ $$values.A.Value | humanizePercentage }}'
+          runbook_url: docs/runbook/incidents.md#下单与支付链路-5xx
+  - orgId: 1
+    name: shop-async
+    folder: shop
+    interval: 1m
+    rules:
+      - uid: shop-event-backlog
+        title: 事件发布登记积压
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max(event_publication_oldest_incomplete_age_seconds)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [900] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: '最早未完成的事件已等待 {{ $$values.A.Value }} 秒（> 15 分钟）'
+          runbook_url: docs/runbook/incidents.md#事件积压
+      - uid: shop-job-heartbeat
+        title: 定时任务心跳缺失
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(time() - (max by (job) (deadline_scan_last_success_seconds) or max by (job) (deadline_scan_tracking_since_seconds))) - 3 * max by (job) (deadline_scan_period_seconds)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '任务 {{ $$labels.job }} 超过 3 个周期没有成功（超出 {{ $$values.A.Value }} 秒）'
+          runbook_url: docs/runbook/incidents.md#定时任务心跳缺失
+  - orgId: 1
+    name: shop-money
+    folder: shop
+    interval: 1m
+    rules:
+      - uid: shop-consistency-diff
+        title: 钱货一致性巡检有未处理差异
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (check) (trade_consistency_open or report_consistency_open)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '禁止组合 #{{ $$labels.check }} 有 {{ $$values.A.Value }} 条未处理差异（钱货巡检，迭代 4 迁到报表模块）'
+          runbook_url: docs/runbook/incidents.md#对账与巡检差异
+      - uid: shop-reconcile-diff
+        title: 对账差异未处理
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (check) (label_replace(report_amount_check_open, "check", "amount-check", "", "") or label_replace(report_recon_total_diffs, "check", "daily-reconciliation", "", ""))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '{{ $$labels.check }} 有 {{ $$values.A.Value }} 条未处理差异（金额一致性巡检 / 每日对账汇总，报表模块上报）'
+          runbook_url: docs/runbook/incidents.md#对账与巡检差异
+      - uid: shop-refund-failed
+        title: 退款失败
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum(increase(shop_refunds_total{outcome="failed"}[30m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '30 分钟内 {{ $$values.A.Value }} 笔退款失败'
+          runbook_url: docs/runbook/incidents.md#退款失败
+      - uid: shop-webhook-signature
+        title: webhook 验签失败率偏高
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(sum by (uri) (increase(http_server_requests_seconds_count{job="web",uri=~"/webhooks/.*",status=~"400|401"}[10m])) / sum by (uri) (increase(http_server_requests_seconds_count{job="web",uri=~"/webhooks/.*"}[10m]))) and (sum by (uri) (increase(http_server_requests_seconds_count{job="web",uri=~"/webhooks/.*",status=~"400|401"}[10m])) >= 3)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.1] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '{{ $$labels.uri }} 10 分钟内 400 / 401 占比 {{ $$values.A.Value | humanizePercentage }}（验签失败、过期或格式错误）'
+          runbook_url: docs/runbook/incidents.md#webhook-验签失败
+      - uid: shop-label-failure-rate
+        title: 打单失败率超过 10%
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(sum(increase(shop_label_attempts_total{outcome="failed"}[1h])) / sum(increase(shop_label_attempts_total[1h]))) and on() (sum(increase(shop_label_attempts_total{outcome="failed"}[1h])) >= 3)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.1] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '1 小时打单失败率 {{ $$values.A.Value | humanizePercentage }}'
+          runbook_url: docs/runbook/incidents.md#easypost-故障
+      - uid: shop-tax-fallback
+        title: 税务降级启用
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum(increase(shop_tax_fallback_total{stripe_enabled="true"}[10m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: 'Stripe Tax 开启时 10 分钟内 {{ $$values.A.Value }} 次按备用税率估算'
+          runbook_url: docs/runbook/incidents.md#税务降级
+  - orgId: 1
+    name: shop-resources
+    folder: shop
+    interval: 1m
+    rules:
+      - uid: shop-opensearch-down
+        title: OpenSearch 不可用
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'min(shop_dependency_up{component="opensearch"} >= 0)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [1] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 3m
+        labels:
+          severity: P2
+        annotations:
+          summary: '搜索接口不可用（503 SEARCH_UNAVAILABLE，首页商品楼层不展示）；下单不受影响'
+          runbook_url: docs/runbook/incidents.md#数据库故障
+      - uid: shop-jvm-heap
+        title: JVM 堆使用率超过 90%
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (job, instance) (sum by (job, instance) (jvm_memory_used_bytes{area="heap"}) / sum by (job, instance) (jvm_memory_max_bytes{area="heap"} > 0))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.9] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: P2
+        annotations:
+          summary: '{{ $$labels.job }} {{ $$labels.instance }} 堆使用率 {{ $$values.A.Value | humanizePercentage }}'
+          runbook_url: docs/runbook/incidents.md#内存与-oom
+      - uid: shop-restart-loop
+        title: 实例反复重启（疑似 OOM）
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (job, instance) (changes(process_start_time_seconds[30m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [1] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '{{ $$labels.job }} 30 分钟内重启 {{ $$values.A.Value }} 次（容器被 OOM 杀掉或启动失败）'
+          runbook_url: docs/runbook/incidents.md#内存与-oom
+      - uid: shop-db-pool-pending
+        title: 数据库连接池排队
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (job, instance) (hikaricp_connections_pending)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: P3
+        annotations:
+          summary: '{{ $$labels.job }} 有请求在等待数据库连接（连接池耗尽或慢查询）'
+          runbook_url: docs/runbook/incidents.md#数据库故障

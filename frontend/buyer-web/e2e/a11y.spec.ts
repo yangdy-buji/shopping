@@ -107,8 +107,7 @@ test("axe：同意偏好中心（模态框，焦点进入第一个可操作控�
   await axe(page, "偏好中心");
 });
 
-test("axe：法律与政策页面", async ({ page }) => {
-  test.skip(!MOCK, "真实环境开关默认关闭");
+test("axe：法律与政策页面（开关默认打开，真实环境也检查）", async ({ page }) => {
   const paths = [
     "/policies/privacy",
     "/policies/notice-at-collection",

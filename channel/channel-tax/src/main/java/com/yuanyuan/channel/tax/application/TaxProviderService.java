@@ -16,6 +16,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.id.IdGenerator;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -67,6 +69,7 @@ public class TaxProviderService implements TaxProvider {
     private final IdGenerator ids;
     private final JsonMapper json;
     private final Clock clock;
+    private MeterRegistry meters;
 
     public TaxProviderService(
             Optional<StripeTaxClient> stripe,
@@ -85,6 +88,12 @@ public class TaxProviderService implements TaxProvider {
         this.ids = ids;
         this.json = json;
         this.clock = clock;
+    }
+
+    /** 税务降级指标 shop_tax_fallback_total（告警“税务降级启用”P2，迭代 4 设计变更 #62）；没有指标注册表时不计数。 */
+    @Autowired(required = false)
+    void setMeterRegistry(MeterRegistry meters) {
+        this.meters = meters;
     }
 
     @Override
@@ -109,6 +118,10 @@ public class TaxProviderService implements TaxProvider {
                 }
                 gt = FallbackTaxCalculator.quote(request.shipTo(), g, rates);
                 anyEstimated = true;
+                if (meters != null) {
+                    meters.counter("shop_tax_fallback", "stripe_enabled", String.valueOf(useStripe))
+                            .increment();
+                }
                 log.info(
                         "tax estimated by fallback rates: group={}, state={}",
                         g.groupKey(),

@@ -148,6 +148,15 @@ describe("CheckoutView", () => {
     expect(await screen.findByText(/Shipment 1 of 2/)).toBeTruthy();
     expect(screen.getByText(/Ships from NJ/)).toBeTruthy();
     expect(screen.getByTestId("pay-amount").textContent).toBe("$166.48");
+    const terms = screen.getByTestId("checkout-terms");
+    expect(terms.textContent).toContain("By placing your order, you agree to our Terms of Use (including the arbitration agreement)");
+    expect([...terms.querySelectorAll("a")].map((x) => x.getAttribute("href"))).toEqual([
+      "/policies/terms",
+      "/policies/returns",
+      "/policies/shipping",
+      "/policies/privacy",
+      "/policies/notice-at-collection",
+    ]);
     expect(screen.getByText("Ships in 2 packages, one payment.")).toBeTruthy();
     expect(screen.getByText("Shipping +$9.00")).toBeTruthy();
     expect(screen.getByTestId("payment-element")).toBeTruthy();

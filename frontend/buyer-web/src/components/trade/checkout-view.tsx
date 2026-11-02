@@ -146,6 +146,30 @@ export function CheckoutView({ sid }: { sid: string }) {
         <Button className="w-full" disabled={!bar.submittable || !publishableKey()} loading={paying} onClick={pay}>
           Pay
         </Button>
+        {/* 下单时的条款告知（设计变更 iteration-4 #147）：条款含仲裁约定，结算页与登录页都就近告知 */}
+        <p className="text-xs text-ink-muted" data-testid="checkout-terms">
+          By placing your order, you agree to our{" "}
+          <a href="/policies/terms" className="underline">
+            Terms of Use
+          </a>{" "}
+          (including the arbitration agreement),{" "}
+          <a href="/policies/returns" className="underline">
+            Returns &amp; Refunds
+          </a>{" "}
+          and{" "}
+          <a href="/policies/shipping" className="underline">
+            Shipping Policy
+          </a>
+          , and acknowledge our{" "}
+          <a href="/policies/privacy" className="underline">
+            Privacy Policy
+          </a>{" "}
+          and{" "}
+          <a href="/policies/notice-at-collection" className="underline">
+            Notice at Collection
+          </a>
+          .
+        </p>
       </aside>
     </div>
   );

@@ -1,0 +1,38 @@
+{
+  "_comment": "生产数据初始化：平台配送运费模板与自营仓。运费模板按名称匹配（迁移已建默认模板 Standard shipping，本文件与其一致，差异只报告，--update 时按本文件整体替换规则）；仓库按 code 匹配，draft = true 的条目跳过（真实仓库地址、电话由运营提供后去掉 draft）。迁移种子里的 OAK1（Oakland）是开发用占位仓，生产上线前改为真实默认仓或停用（docs/runbook/data-init.md）。金额为美元字符串。",
+  "freightTemplates": [
+    {
+      "name": "Standard shipping",
+      "deliveryBy": "PLATFORM",
+      "chargeMode": "BY_WEIGHT",
+      "isDefault": true,
+      "rules": [
+        { "serviceLevel": "STANDARD", "regionType": "STATE", "regionCodes": ["AK", "HI", "PR"], "undeliverable": false, "firstUnit": "16", "firstFee": "12.99", "additionalUnit": "16", "additionalFee": "2.00", "priority": 1 },
+        { "serviceLevel": "STANDARD", "regionType": "STATE", "regionCodes": ["AA", "AE", "AP", "GU", "VI"], "undeliverable": true, "firstUnit": "16", "firstFee": "0.00", "additionalUnit": "0", "additionalFee": "0.00", "priority": 2 },
+        { "serviceLevel": "STANDARD", "regionType": "ALL", "regionCodes": [], "undeliverable": false, "firstUnit": "16", "firstFee": "5.99", "additionalUnit": "16", "additionalFee": "1.00", "priority": 10 },
+        { "serviceLevel": "EXPEDITED", "regionType": "STATE", "regionCodes": ["AK", "HI", "PR", "AA", "AE", "AP", "GU", "VI"], "undeliverable": true, "firstUnit": "16", "firstFee": "0.00", "additionalUnit": "0", "additionalFee": "0.00", "priority": 1 },
+        { "serviceLevel": "EXPEDITED", "regionType": "ALL", "regionCodes": [], "undeliverable": false, "firstUnit": "16", "firstFee": "14.99", "additionalUnit": "16", "additionalFee": "2.00", "priority": 10 }
+      ]
+    }
+  ],
+  "warehouses": [
+    {
+      "draft": true,
+      "_todo": "运营提供首个自营仓的真实地址、电话、截单时间后去掉 draft；isDefault 置 true 后把 OAK1 停用",
+      "code": "WH1",
+      "name": "Primary Fulfillment Center",
+      "type": "SELF_OPERATED",
+      "operatorType": "PLATFORM",
+      "line1": "TBD",
+      "city": "TBD",
+      "state": "CA",
+      "postalCode": "00000",
+      "timezone": "America/Los_Angeles",
+      "cutoffTime": "14:00",
+      "handlingDays": 1,
+      "capabilities": [],
+      "priority": 100,
+      "isDefault": true
+    }
+  ]
+}

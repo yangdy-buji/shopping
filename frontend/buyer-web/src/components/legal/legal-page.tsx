@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { LEGAL_DRAFT, LEGAL_DRAFT_DATE, LEGAL_DRAFT_LABEL } from "@/lib/legal";
+import { LEGAL_LAST_UPDATED } from "@/lib/legal";
+import type { LegalIdentity } from "@/lib/site";
 
 /**
- * 法律与政策页面外壳：草稿期间在顶部显著标注 “Draft — pending legal review”（用户决定 #3）。
+ * 法律与政策页面外壳（设计变更 iteration-4 #140：已上线，不再显示草稿横幅）。
  * 正文用语义化标题（h1 → h2 → h3），便于读屏器导航（WCAG 1.3.1、2.4.6）。
  */
 export function LegalPage({
@@ -16,20 +17,11 @@ export function LegalPage({
 }) {
   return (
     <article className="mx-auto max-w-3xl space-y-6 leading-relaxed" aria-labelledby="legal-title">
-      {LEGAL_DRAFT && (
-        <p
-          role="note"
-          className="rounded border-2 border-warning-700 bg-surface px-4 py-3 font-semibold text-warning-700"
-          data-testid="legal-draft-banner"
-        >
-          {LEGAL_DRAFT_LABEL}. This text has not been reviewed by counsel and is not in effect.
-        </p>
-      )}
       <header className="space-y-1">
         <h1 id="legal-title" className="text-2xl font-semibold">
           {title}
         </h1>
-        <p className="text-sm text-ink-muted">Last updated: {LEGAL_DRAFT_DATE}</p>
+        <p className="text-sm text-ink-muted">Last updated: {LEGAL_LAST_UPDATED}</p>
       </header>
       {intro && <div className="space-y-3">{intro}</div>}
       <div className="legal-body space-y-6">{children}</div>
@@ -49,11 +41,40 @@ export function Section({ id, title, children }: { id?: string; title: string; c
   );
 }
 
-/** 待律师确认的措辞（页面上显示 [LEGAL REVIEW] 前缀，便于律师逐条核对）。 */
-export function LegalReview({ children }: { children?: ReactNode }) {
+/** 运行时配置的联系邮箱（sys_config site.legal.contact-email）。 */
+export function ContactEmail({ legal, subject }: { legal: LegalIdentity; subject?: string }) {
+  const href = `mailto:${legal.contactEmail}${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`;
   return (
-    <mark className="rounded bg-surface-muted px-1 text-warning-700" data-legal-review>
-      [LEGAL REVIEW]{children ? <> {children}</> : null}
-    </mark>
+    <a className="text-brand-600 underline" href={href}>
+      {legal.contactEmail}
+    </a>
+  );
+}
+
+/**
+ * 邮寄地址（sys_config site.legal.address）：未配置时不留占位，改为请通过邮箱联系。
+ * 用于需要书面通知的场合（仲裁争议通知、DMCA 通知、隐私请求）。
+ */
+export function MailingAddress({ legal, subject }: { legal: LegalIdentity; subject?: string }) {
+  if (legal.address) {
+    return (
+      <>
+        by mail to {legal.entityName}, {legal.address}, or by email to <ContactEmail legal={legal} subject={subject} />
+      </>
+    );
+  }
+  return (
+    <>
+      by email to <ContactEmail legal={legal} subject={subject} /> (we will provide a postal mailing address on request)
+    </>
+  );
+}
+
+/** 可横向滚动的表格容器：窄屏时可用键盘聚焦滚动（axe scrollable-region-focusable，WCAG 2.1.1）。 */
+export function TableScroll({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="overflow-x-auto focus-visible:outline focus-visible:outline-2" role="region" aria-label={label} tabIndex={0}>
+      {children}
+    </div>
   );
 }

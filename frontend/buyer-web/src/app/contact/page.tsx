@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { LegalPage, LegalReview, Section } from "@/components/legal/legal-page";
+import { ContactEmail, LegalPage, Section } from "@/components/legal/legal-page";
 import { legalMetadata, requireLegalPages } from "@/lib/legal";
 
 /*
- * Contact Us — Draft — pending legal review（用户决定 #3）。
+ * Contact Us（设计变更 iteration-4 #140、#141）：邮箱、实体名与地址来自 sys_config site.legal.*；地址未配置时不显示占位，改为请通过邮箱联系。
  * 依据：隐私与合规“联系我们”（客服邮箱、联系表单、客服时间与时区、公司实体地址）。联系表单复用已登录买家的站内咨询
  * （/account/cases/new → BuyerCaseApi 建工单）；游客只给邮箱（现有建单接口需要登录，设计变更 iteration-4 #86）。
  */
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata = legalMetadata("Contact Us", "How to reach Yuanyuan customer support.");
 
 export default async function ContactPage() {
-  await requireLegalPages();
+  const legal = await requireLegalPages();
   return (
     <LegalPage title="Contact Us" intro={<p>We are happy to help with orders, returns, accessibility or privacy questions.</p>}>
       <Section id="message" title="Send us a message">
@@ -34,13 +34,14 @@ export default async function ContactPage() {
       </Section>
       <Section id="email" title="Email">
         <p>
-          <LegalReview>Customer support email address</LegalReview>. We reply to email within{" "}
-          <LegalReview>1 business day</LegalReview>.
+          Email us at <ContactEmail legal={legal} />. We usually reply within 1 business day. Please include your order
+          number if your question is about an order, and never send full card numbers by email.
         </p>
       </Section>
       <Section id="hours" title="Hours">
         <p>
-          Monday to Friday, 9 a.m. – 6 p.m. Pacific Time, except U.S. federal holidays. <LegalReview>Confirm support hours.</LegalReview>
+          Our support team answers messages Monday to Friday, 9 a.m. – 6 p.m. Pacific Time, except U.S. federal
+          holidays. You can send a message at any time.
         </p>
       </Section>
       <Section id="privacy" title="Privacy requests">
@@ -52,10 +53,20 @@ export default async function ContactPage() {
           .
         </p>
       </Section>
-      <Section id="address" title="Mailing address">
-        <p>
-          <LegalReview>Company legal name and physical mailing address (must match the address in marketing email footers).</LegalReview>
-        </p>
+      <Section id="address" title="Company information">
+        <p>Yuanyuan is operated by {legal.entityName}.</p>
+        {legal.address ? (
+          <address className="not-italic" data-testid="legal-address">
+            {legal.entityName}
+            <br />
+            {legal.address}
+          </address>
+        ) : (
+          <p data-testid="legal-address-email">
+            For legal notices and written correspondence, please contact us by email at{" "}
+            <ContactEmail legal={legal} subject="Legal notice" /> and we will reply with a postal address if needed.
+          </p>
+        )}
       </Section>
     </LegalPage>
   );
