@@ -53,3 +53,7 @@
 - `application/DisputeLedgerListener`：DisputeClosed LOST / ACCEPTED → 借 DISPUTE_LOSS（金额 − 税）、SALES_TAX_PAYABLE（税），贷 DISPUTE_HOLD；税额按收入确认台账的子单实付与税用 pricing-core `DisputeSplit` 拆分（与交易税务冲回同口径）；台账追加 parent_order_no、paid_booked、tax_booked（V202612215003，OrderPaid 时写入）
 - 依赖纯 Java 库 shop-pricing-core；一期 DisputeOpened 不记账（二期清分置 HELD）
 - 测试 `application/DisputeLedgerTest`
+
+## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #136）
+- `DisputeLedgerListener` 追加 OrderClosed（reason = DISPUTE_LOST）：剩余合同负债借 DEFERRED_REVENUE 贷 DISPUTE_LOSS（`PostingRules.forDisputeCancelReversal`，凭证 DISPUTE / 子单号），台账 `dispute_reversed`（V202612217101）；合同负债余额、转收入金额与退款可冲余额都扣除它
+- 测试 `application/DisputeLedgerTest`（冲销、幂等、已转收入不记、付款凭证未到重试）

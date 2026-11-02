@@ -21,17 +21,20 @@ class PaymentJobsTest {
         PaySupport s = mock(PaySupport.class);
         LocalDateTime now = LocalDateTime.of(2026, 11, 23, 10, 0);
         when(s.nowUtc()).thenReturn(now);
-        PaymentJobs jobs = new PaymentJobs(comp, s, new JobHeartbeat(new SimpleMeterRegistry()));
+        DisputeEvidenceReminder reminder = mock(DisputeEvidenceReminder.class);
+        PaymentJobs jobs = new PaymentJobs(comp, s, new JobHeartbeat(new SimpleMeterRegistry()), reminder);
 
         jobs.pendingTxnQuery();
         jobs.pendingRefundQuery();
         jobs.eventBackfill();
         jobs.channelEventRetry();
+        jobs.disputeEvidenceReminder();
 
         verify(comp).queryStaleTxns(now.minusMinutes(10));
         verify(comp).queryStaleRefunds(eq(now.minusMinutes(1)), eq(now.minusMinutes(10)));
         verify(comp).backfill(Duration.ofHours(2));
         verify(comp).retryEvents();
+        verify(reminder).remind();
         verify(comp).queryStaleTxns(any());
     }
 }

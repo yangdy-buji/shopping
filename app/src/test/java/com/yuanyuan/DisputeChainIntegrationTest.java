@@ -196,6 +196,15 @@ class DisputeChainIntegrationTest {
     @Autowired
     com.yuanyuan.channel.payment.api.ChannelPaymentApi channelPayments;
 
+    @Autowired
+    com.yuanyuan.report.application.ConsistencyCheckService consistency;
+
+    @Autowired
+    ApplicationContext appContext;
+
+    /** 场景 A 败诉取消的子单（最后核对账本借贷平衡与巡检）。 */
+    String lostOrderNo;
+
     final JsonMapper json = JsonMapper.builder().build();
     final String tag = UUID.randomUUID().toString().substring(0, 6);
     Browser admin;
@@ -344,6 +353,19 @@ class DisputeChainIntegrationTest {
             assertThat(posting(js, "DISPUTE_HOLD", "D")).isEqualByComparingTo(money(a.cents()));
             assertThat(posting(js, "DISPUTE_FEE", "D")).isEqualByComparingTo("15.00");
         });
+        // 用户风控打标（变更 iteration-4 #133）：按付款买家记拒付风险事件
+        long buyerA = jdbc.sql("SELECT user_id FROM trade_order WHERE order_no = ?")
+                .param(a.orderNo())
+                .query(Long.class)
+                .single();
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql(
+                                        "SELECT COUNT(*) FROM chargeback_risk_event WHERE user_id = ? AND kind = 'DISPUTE'"
+                                                + " AND ref_no = ?")
+                                .params(buyerA, disputeNo)
+                                .query(Long.class)
+                                .single())
+                        .isEqualTo(1L));
         // 运营邮件（含举证截止）
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(mails("ops@example.test"))
@@ -391,6 +413,61 @@ class DisputeChainIntegrationTest {
                         .single())
                 .isGreaterThanOrEqualTo(3);
 
+        // 举证截止前 3 天提醒（变更 iteration-4 #132）：截止调到 2 天后，worker 任务发一次 DisputeEvidenceDue → 运营邮件；重跑不重复
+        jdbc.sql(
+                        "UPDATE pay_dispute SET evidence_due_by = DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 2 DAY) WHERE dispute_no = ?")
+                .param(disputeNo)
+                .update();
+        Object paymentJobs = appContext
+                .getAutowireCapableBeanFactory()
+                .createBean(Class.forName("com.yuanyuan.payment.application.PaymentJobs"));
+        java.lang.reflect.Method remind = paymentJobs.getClass().getMethod("disputeEvidenceReminder");
+        remind.setAccessible(true);
+        remind.invoke(paymentJobs);
+        remind.invoke(paymentJobs);
+        assertThat(jdbc.sql("SELECT evidence_reminded_at FROM pay_dispute WHERE dispute_no = ?")
+                        .param(disputeNo)
+                        .query(java.time.LocalDateTime.class)
+                        .optional())
+                .isPresent();
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(mails("ops@example.test").stream()
+                                .filter(m -> m.startsWith("Chargeback evidence due soon: " + disputeNo)))
+                        .hasSize(1));
+        // 生成证据草稿（变更 iteration-4 #134）：只补空字段，运营已填的 product_description / uncategorized_text 保留
+        JsonNode assembled =
+                adminOk("POST", "/api/admin/v1/payment/disputes/" + disputeNo + "/evidence/assemble", Map.of());
+        List<String> filled = new ArrayList<>();
+        assembled.get("filledFields").forEach(n -> filled.add(n.asString()));
+        assertThat(filled)
+                .contains("customer_name", "customer_email_address", "shipping_address", "refund_policy_disclosure")
+                .doesNotContain("product_description", "uncategorized_text", "shipping_tracking_number");
+        assertThat(assembled.get("unavailable").toString()).contains("customer_purchase_ip");
+        JsonNode draft = assembled.get("detail").get("evidenceDraft");
+        assertThat(draft.get("product_description").asString()).isEqualTo("Desk lamp " + tag);
+        assertThat(draft.get("shipping_address").asString()).isNotBlank();
+        // 覆盖模式：汇总结果覆盖同名字段（未出库：说明未发货）
+        JsonNode over = adminOk(
+                "POST",
+                "/api/admin/v1/payment/disputes/" + disputeNo + "/evidence/assemble",
+                Map.of("overwrite", true));
+        assertThat(over.get("detail")
+                        .get("evidenceDraft")
+                        .get("uncategorized_text")
+                        .asString())
+                .contains(a.parent())
+                .contains("No package has left the warehouse");
+        assertThat(over.get("detail")
+                        .get("evidenceDraft")
+                        .get("product_description")
+                        .asString())
+                .contains("Disputebrand Lamp " + tag);
+        assertThat(jdbc.sql(
+                                "SELECT COUNT(*) FROM operation_log WHERE target_id = ? AND action = 'payment:dispute:evidence_assemble'")
+                        .param(disputeNo)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2L);
         JsonNode submitted = adminOk("POST", "/api/admin/v1/payment/disputes/" + disputeNo + "/evidence/submit", null);
         assertThat(submitted.get("submissions")).hasSize(1);
         assertThat(submitted.get("submissions").get(0).get("status").asString()).isEqualTo("SENT");
@@ -404,6 +481,7 @@ class DisputeChainIntegrationTest {
                         .statusCode())
                 .isEqualTo(409);
         // 败诉：被扣回、解除暂停、账本与税务冲回
+        Map<String, Object> stockBefore = stockOf(offer, warehouse);
         jdbc.sql("UPDATE trade_order SET tax_estimated = 0 WHERE order_no = ?")
                 .param(a.orderNo())
                 .update();
@@ -464,14 +542,73 @@ class DisputeChainIntegrationTest {
         List<TaxProvider.TaxReverseLine> lines = (List<TaxProvider.TaxReverseLine>) rev[2];
         assertThat(lines.stream().map(TaxProvider.TaxReverseLine::taxAmount).reduce(Money.zero(), Money::plus))
                 .isEqualTo(Money.usd((BigDecimal) order.get("tax_amount")));
-        // 交易暂停解除；败诉后发货单仍拦截（钱已扣回，不发货，转人工）
+        // 交易暂停解除
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(holds(a.orderNo(), "DISPUTE")).isZero());
-        assertThat(jdbc.sql("SELECT dispute_hold FROM delivery_order WHERE delivery_no = ?")
+        // 败诉后未出库子单取消（变更 iteration-4 #130）：发货单拦截、库存回可售、子单 CLOSED（DISPUTE_LOST）、退款账本不动
+        await().atMost(Duration.ofSeconds(30)).ignoreExceptions().untilAsserted(() -> {
+            Map<String, Object> o = jdbc.sql(
+                            "SELECT status, close_reason, refund_status, refunded_amount FROM trade_order WHERE order_no = ?")
+                    .param(a.orderNo())
+                    .query()
+                    .singleRow();
+            assertThat(o.get("status")).isEqualTo("CLOSED");
+            assertThat(o.get("close_reason")).isEqualTo("DISPUTE_LOST");
+            assertThat(o.get("refund_status")).isEqualTo("NONE");
+            assertThat((BigDecimal) o.get("refunded_amount")).isEqualByComparingTo("0");
+        });
+        assertThat(jdbc.sql("SELECT status FROM delivery_order WHERE delivery_no = ?")
                         .param(deliveryNo)
                         .query(String.class)
                         .single())
-                .isEqualTo(disputeNo);
+                .isEqualTo("INTERCEPTED");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM order_log WHERE order_no = ? AND event = 'DISPUTE_LOST'")
+                        .param(a.orderNo())
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM order_refund_detail WHERE order_no = ?")
+                        .param(a.orderNo())
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        Map<String, Object> stockAfter = stockOf(offer, warehouse);
+        assertThat((BigDecimal) stockAfter.get("available"))
+                .isEqualByComparingTo(((BigDecimal) stockBefore.get("available")).add(BigDecimal.ONE));
+        assertThat((BigDecimal) stockAfter.get("committed"))
+                .isEqualByComparingTo(((BigDecimal) stockBefore.get("committed")).subtract(BigDecimal.ONE));
+        assertThat(jdbc.sql("SELECT status FROM order_allocation WHERE order_no = ?")
+                        .param(a.orderNo())
+                        .query(String.class)
+                        .list())
+                .containsOnly("RELEASED");
+        // 结算：合同负债冲到 DISPUTE_LOSS（借 DEFERRED_REVENUE 贷 DISPUTE_LOSS），余额为 0；拒付损失凭证不重复
+        await().atMost(Duration.ofSeconds(20)).ignoreExceptions().untilAsserted(() -> {
+            JsonNode rr =
+                    adminOk("GET", "/api/admin/v1/settlement/ledger/revenue-recognition?orderNo=" + a.orderNo(), null);
+            assertThat(new BigDecimal(rr.get("deferredBalance").get("amount").asString()))
+                    .isEqualByComparingTo("0");
+            JsonNode pay =
+                    adminOk("GET", "/api/admin/v1/settlement/ledger/journals?bizType=PAY&bizNo=" + a.orderNo(), null);
+            JsonNode cancelJs = adminOk(
+                    "GET", "/api/admin/v1/settlement/ledger/journals?bizType=DISPUTE&bizNo=" + a.orderNo(), null);
+            assertThat(posting(cancelJs, "DEFERRED_REVENUE", "D"))
+                    .isGreaterThan(BigDecimal.ZERO)
+                    .isEqualByComparingTo(posting(pay, "DEFERRED_REVENUE", "C"));
+            assertThat(posting(cancelJs, "DISPUTE_LOSS", "C"))
+                    .isEqualByComparingTo(posting(cancelJs, "DEFERRED_REVENUE", "D"));
+        });
+        // 买家订单详情：已取消、说明经发卡行退回
+        JsonNode detail = body(a.buyer().get("/api/buyer/v1/orders/" + a.orderNo()));
+        assertThat(detail.toString()).contains("DISPUTE_LOST");
+        // 巡检：该子单零差异（组合 4 按“账本已退 + 拒付扣回 ≥ 实付”）
+        consistency.run(LocalDate.now(ZoneId.of("America/Los_Angeles")));
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM consistency_diff WHERE order_no = ?")
+                        .param(a.orderNo())
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        lostOrderNo = a.orderNo();
         assertThat(jdbc.sql("SELECT status FROM pay_dispute WHERE dispute_no = ?")
                         .param(disputeNo)
                         .query(String.class)
@@ -779,6 +916,13 @@ class DisputeChainIntegrationTest {
                 })
                 .list();
         return out;
+    }
+
+    Map<String, Object> stockOf(String offerId, long warehouseId) {
+        return jdbc.sql("SELECT available, committed FROM stock WHERE offer_id = ? AND warehouse_id = ?")
+                .params(Long.parseLong(offerId), warehouseId)
+                .query()
+                .singleRow();
     }
 
     int holds(String orderNo, String reason) {

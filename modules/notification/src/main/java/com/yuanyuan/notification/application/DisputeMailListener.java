@@ -1,6 +1,7 @@
 package com.yuanyuan.notification.application;
 
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.events.payment.DisputeEvidenceDue;
 import com.yuanyuan.events.payment.DisputeOpened;
 import com.yuanyuan.events.payment.EarlyFraudWarningReceived;
 import com.yuanyuan.notification.api.NotificationSendApi;
@@ -75,6 +76,27 @@ class DisputeMailListener {
         v.put("fraudType", e.fraudType() == null ? "unknown" : e.fraudType());
         v.put("adminUrl", adminBaseUrl + "/orders?keyword=" + e.parentOrderNo());
         send("EarlyFraudWarningReceived", "EARLY_FRAUD_WARNING", "EARLY_FRAUD_WARNING:" + e.warningId(), v);
+    }
+
+    /** 举证截止前 3 天提醒（DisputeEvidenceDue → DISPUTE_EVIDENCE_DUE；变更 iteration-4 #132）。 */
+    @ApplicationModuleListener
+    void on(DisputeEvidenceDue e) {
+        if (!guard.firstTime(e.eventId(), "notification.disputeEvidenceDue")) {
+            return;
+        }
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("disputeNo", e.disputeNo());
+        v.put("parentOrderNo", e.parentOrderNo());
+        v.put(
+                "amount",
+                e.amount() == null
+                        ? ""
+                        : e.amount().toPlainString() + " " + e.amount().currency());
+        v.put("reason", e.reason() == null ? "unknown" : e.reason());
+        v.put("evidenceDueBy", e.evidenceDueBy() == null ? "n/a" : DUE.format(e.evidenceDueBy()));
+        v.put("draftReady", e.evidenceDraftReady() ? "yes" : "no");
+        v.put("adminUrl", adminBaseUrl + "/payment/disputes?keyword=" + e.disputeNo());
+        send("DisputeEvidenceDue", "DISPUTE_EVIDENCE_DUE", "DISPUTE_EVIDENCE_DUE:" + e.disputeNo(), v);
     }
 
     private void send(String eventType, String template, String requestId, Map<String, String> vars) {
