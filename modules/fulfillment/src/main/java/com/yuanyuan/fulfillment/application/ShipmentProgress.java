@@ -163,9 +163,25 @@ class ShipmentProgress {
                         .setSql("version = version + 1")
                         .eq("delivery_no", d.deliveryNo)
                         .in("status", List.of("PENDING_LABEL", "PENDING_SELLER_SHIP", "LABELED", "PARTIALLY_SHIPPED")));
-        Map<Long, DeliveryItemRow> byId = items.stream().collect(Collectors.toMap(i -> i.itemId, Function.identity()));
         FulfillmentOrderRow fo =
                 s.orders.selectOne(new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", d.fulfillmentNo));
+        publishShipped(p, d, pis, items, all, at);
+        if (fo != null) {
+            recompute(d.orderNo);
+        }
+        return true;
+    }
+
+    /** 包裹发出事件 PackageShipped（带行快照，通知买家发货邮件）；补发发货单全部发出时另发 ReshipDeliveryShipped（售后据此结束补发）。 */
+    private void publishShipped(
+            PackageRow p,
+            DeliveryOrderRow d,
+            List<PackageItemRow> pis,
+            List<DeliveryItemRow> items,
+            boolean all,
+            Instant at) {
+        String packageNo = p.packageNo;
+        Map<Long, DeliveryItemRow> byId = items.stream().collect(Collectors.toMap(i -> i.itemId, Function.identity()));
         s.publish(new PackageShipped(
                 DomainEvent.newEventId(),
                 packageNo,
@@ -209,10 +225,6 @@ class ShipmentProgress {
                             .filter(Objects::nonNull)
                             .toList()));
         }
-        if (fo != null) {
-            recompute(d.orderNo);
-        }
-        return true;
     }
 
     /** 重算子单：满足即发 OrderShipped(allShipped) / OrderDelivered，各只发一次。在调用方事务内。 */

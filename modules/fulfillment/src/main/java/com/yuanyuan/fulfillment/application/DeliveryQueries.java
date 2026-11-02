@@ -183,7 +183,51 @@ class DeliveryQueries {
     PageResult<DeliveryOrderRowView> list(DeliveryOrderQuery q) {
         PageQuery page = q.page() == null ? new PageQuery(1, 20) : q.page();
         QueryWrapper<DeliveryOrderRow> w = new QueryWrapper<DeliveryOrderRow>().eq("seller_id", q.sellerId());
-        String tab = q.tab() == null ? "ALL" : q.tab();
+        applyTab(w, q.tab() == null ? "ALL" : q.tab());
+        w.eq(q.warehouseId() != null, "warehouse_id", q.warehouseId());
+        if (q.carrierCode() != null && !q.carrierCode().isBlank()) {
+            // 参数化子查询（原为字符串拼接 + 白名单过滤）；仍按原规则只保留大写字母、数字与下划线，筛选语义不变
+            w.apply(
+                    "delivery_no IN (SELECT biz_no FROM package WHERE carrier_code = {0})",
+                    q.carrierCode().replaceAll("[^A-Z0-9_]", ""));
+        }
+        if (q.keyword() != null && !q.keyword().isBlank()) {
+            String k = q.keyword().trim();
+            w.and(x -> x.eq("order_no", k).or().eq("delivery_no", k).or().eq("parent_order_no", k));
+        }
+        long total = s.deliveries.selectCount(w);
+        w.orderByAsc("auto_label_at").orderByDesc("id").last("LIMIT %d, %d".formatted(page.offset(), page.size()));
+        List<DeliveryOrderRow> rows = s.deliveries.selectList(w);
+        // 整页批量读明细与包裹（原先逐行查询两次）
+        List<String> nos = rows.stream().map(d -> d.deliveryNo).toList();
+        Map<String, List<DeliveryItemRow>> itemsByDelivery = nos.isEmpty()
+                ? Map.of()
+                : s
+                        .deliveryItems
+                        .selectList(new QueryWrapper<DeliveryItemRow>()
+                                .in("delivery_no", nos)
+                                .orderByAsc("item_id"))
+                        .stream()
+                        .collect(Collectors.groupingBy(i -> i.deliveryNo));
+        Map<String, List<PackageRow>> packagesByDelivery = nos.isEmpty()
+                ? Map.of()
+                : s
+                        .packages
+                        .selectList(
+                                new QueryWrapper<PackageRow>().in("biz_no", nos).orderByAsc("seq"))
+                        .stream()
+                        .collect(Collectors.groupingBy(pk -> pk.bizNo));
+        List<DeliveryOrderRowView> items = rows.stream()
+                .map(d -> rowView(
+                        d,
+                        itemsByDelivery.getOrDefault(d.deliveryNo, List.of()),
+                        packagesByDelivery.getOrDefault(d.deliveryNo, List.of())))
+                .toList();
+        return PageResult.of(items, total, page);
+    }
+
+    /** 发货中心页签 → 查询条件（待打单 / 打单异常 / 已打单 / 待交接 / 已发货 / 商家配送 / 超期 / 风控与拒付暂停 / 补发）。 */
+    private static void applyTab(QueryWrapper<DeliveryOrderRow> w, String tab) {
         switch (tab) {
             case "PENDING_LABEL" ->
                 w.eq("delivery_by", "PLATFORM")
@@ -211,58 +255,44 @@ class DeliveryQueries {
             case "ALL" -> {}
             default -> throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown tab.");
         }
-        w.eq(q.warehouseId() != null, "warehouse_id", q.warehouseId());
-        if (q.carrierCode() != null && !q.carrierCode().isBlank()) {
-            // 参数化子查询（原为字符串拼接 + 白名单过滤）；仍按原规则只保留大写字母、数字与下划线，筛选语义不变
-            w.apply(
-                    "delivery_no IN (SELECT biz_no FROM package WHERE carrier_code = {0})",
-                    q.carrierCode().replaceAll("[^A-Z0-9_]", ""));
-        }
-        if (q.keyword() != null && !q.keyword().isBlank()) {
-            String k = q.keyword().trim();
-            w.and(x -> x.eq("order_no", k).or().eq("delivery_no", k).or().eq("parent_order_no", k));
-        }
-        long total = s.deliveries.selectCount(w);
-        w.orderByAsc("auto_label_at").orderByDesc("id").last("LIMIT %d, %d".formatted(page.offset(), page.size()));
-        List<DeliveryOrderRow> rows = s.deliveries.selectList(w);
-        List<DeliveryOrderRowView> items = new ArrayList<>();
-        for (DeliveryOrderRow d : rows) {
-            List<DeliveryItemRow> its = s.items(d.deliveryNo);
-            String summary = its.stream()
-                    .map(i -> i.title + " x" + i.quantity.stripTrailingZeros().toPlainString())
-                    .collect(Collectors.joining("; "));
-            List<PackageRow> ps = s.packagesOf(d.deliveryNo).stream()
-                    .filter(p -> !"VOIDED".equals(p.status))
-                    .sorted(Comparator.comparing((PackageRow p) -> p.seq).reversed())
-                    .toList();
-            PackageRow latest = ps.isEmpty() ? null : ps.getFirst();
-            LabelFailReason reason = d.labelFailReason != null
-                    ? LabelFailReason.valueOf(d.labelFailReason)
-                    : d.aftersaleHold != null
-                            ? LabelFailReason.AFTERSALE_HOLD
-                            : Boolean.TRUE.equals(d.riskHold)
-                                    ? LabelFailReason.RISK_HOLD
-                                    : d.disputeHold != null ? LabelFailReason.DISPUTE_HOLD : null;
-            items.add(new DeliveryOrderRowView(
-                    d.deliveryNo,
-                    d.orderNo,
-                    d.deliveryBy,
-                    d.deliveryType,
-                    summary.length() > 200 ? summary.substring(0, 197) + "..." : summary,
-                    (d.receiverCity == null || d.receiverCity.isBlank() ? "" : d.receiverCity + ", ") + d.receiverState,
-                    DeliveryStatus.valueOf(d.status),
-                    reason,
-                    latest == null ? null : latest.serviceLevel,
-                    latest == null ? null : latest.trackingNo,
-                    ps.stream().anyMatch(p -> Boolean.TRUE.equals(p.signatureRequired)),
-                    ps.stream().anyMatch(p -> p.insuredValue != null),
-                    Boolean.TRUE.equals(d.addressChanged),
-                    d.addressVersion,
-                    FulfillmentStore.instant(d.autoLabelAt),
-                    FulfillmentStore.instant(d.promisedShipBy),
-                    FulfillmentStore.instant(d.currentShipBy)));
-        }
-        return PageResult.of(items, total, page);
+    }
+
+    /** 发货中心一行：商品摘要（截断 200 字）、最近一个未作废包裹的服务与运单号、失败或暂停原因、签名 / 保价标记。 */
+    private static DeliveryOrderRowView rowView(
+            DeliveryOrderRow d, List<DeliveryItemRow> its, List<PackageRow> packages) {
+        String summary = its.stream()
+                .map(i -> i.title + " x" + i.quantity.stripTrailingZeros().toPlainString())
+                .collect(Collectors.joining("; "));
+        List<PackageRow> ps = packages.stream()
+                .filter(p -> !"VOIDED".equals(p.status))
+                .sorted(Comparator.comparing((PackageRow p) -> p.seq).reversed())
+                .toList();
+        PackageRow latest = ps.isEmpty() ? null : ps.getFirst();
+        LabelFailReason reason = d.labelFailReason != null
+                ? LabelFailReason.valueOf(d.labelFailReason)
+                : d.aftersaleHold != null
+                        ? LabelFailReason.AFTERSALE_HOLD
+                        : Boolean.TRUE.equals(d.riskHold)
+                                ? LabelFailReason.RISK_HOLD
+                                : d.disputeHold != null ? LabelFailReason.DISPUTE_HOLD : null;
+        return new DeliveryOrderRowView(
+                d.deliveryNo,
+                d.orderNo,
+                d.deliveryBy,
+                d.deliveryType,
+                summary.length() > 200 ? summary.substring(0, 197) + "..." : summary,
+                (d.receiverCity == null || d.receiverCity.isBlank() ? "" : d.receiverCity + ", ") + d.receiverState,
+                DeliveryStatus.valueOf(d.status),
+                reason,
+                latest == null ? null : latest.serviceLevel,
+                latest == null ? null : latest.trackingNo,
+                ps.stream().anyMatch(p -> Boolean.TRUE.equals(p.signatureRequired)),
+                ps.stream().anyMatch(p -> p.insuredValue != null),
+                Boolean.TRUE.equals(d.addressChanged),
+                d.addressVersion,
+                FulfillmentStore.instant(d.autoLabelAt),
+                FulfillmentStore.instant(d.promisedShipBy),
+                FulfillmentStore.instant(d.currentShipBy));
     }
 
     // ---------------- 发货设置 ----------------

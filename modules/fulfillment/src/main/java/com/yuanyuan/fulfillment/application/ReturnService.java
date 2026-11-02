@@ -125,39 +125,43 @@ class ReturnService {
                     FulfillmentError.FUL_RETURN_LABEL_FAILED.defaultMessage(),
                     Map.of("reason", o.failure().name()));
         }
-        PackageRow saved = tx.execute(t -> {
-            PackageRow again = s.packages.selectOne(new QueryWrapper<PackageRow>().eq("idempotency_key", key));
-            if (again != null) {
-                return again;
-            }
-            Instant now = s.now();
-            PackageRow p = new PackageRow();
-            p.id = s.ids.nextId();
-            p.packageNo = "PK" + p.id;
-            p.direction = "RETURN";
-            p.bizNo = cmd.aftersaleNo();
-            p.orderNo = cmd.orderNo();
-            p.seq = 1;
-            p.sellerId = base.sellerId;
-            p.warehouseId = cmd.returnWarehouseId();
-            labels.fill(p, o, now);
-            p.chargeBuyer = cmd.chargeBuyer();
-            p.insuredValue = null;
-            p.destZip = warehouse.zip();
-            p.idempotencyKey = key;
-            s.packages.insert(p);
-            for (ReturnLineDto l : cmd.lines()) {
-                PackageItemRow pi = new PackageItemRow();
-                pi.id = s.ids.nextId();
-                pi.packageNo = p.packageNo;
-                pi.itemId = l.itemId();
-                pi.quantity = l.quantity().value();
-                s.packageItems.insert(pi);
-            }
-            labels.charged(p, null, cmd.aftersaleNo());
-            return p;
-        });
+        PackageRow saved = tx.execute(t -> saveReturnPackage(cmd, base.sellerId, warehouse.zip(), key, o));
         return view(saved);
+    }
+
+    /** 短事务写退货包裹与行并发 ShippingLabelCharged（PURCHASE，记到售后单）；并发重入时按幂等键返回已写的包裹。 */
+    private PackageRow saveReturnPackage(
+            CreateReturnLabelCommand cmd, long sellerId, String returnZip, String key, LabelPurchaser.Outcome o) {
+        PackageRow again = s.packages.selectOne(new QueryWrapper<PackageRow>().eq("idempotency_key", key));
+        if (again != null) {
+            return again;
+        }
+        Instant now = s.now();
+        PackageRow p = new PackageRow();
+        p.id = s.ids.nextId();
+        p.packageNo = "PK" + p.id;
+        p.direction = "RETURN";
+        p.bizNo = cmd.aftersaleNo();
+        p.orderNo = cmd.orderNo();
+        p.seq = 1;
+        p.sellerId = sellerId;
+        p.warehouseId = cmd.returnWarehouseId();
+        labels.fill(p, o, now);
+        p.chargeBuyer = cmd.chargeBuyer();
+        p.insuredValue = null;
+        p.destZip = returnZip;
+        p.idempotencyKey = key;
+        s.packages.insert(p);
+        for (ReturnLineDto l : cmd.lines()) {
+            PackageItemRow pi = new PackageItemRow();
+            pi.id = s.ids.nextId();
+            pi.packageNo = p.packageNo;
+            pi.itemId = l.itemId();
+            pi.quantity = l.quantity().value();
+            s.packageItems.insert(pi);
+        }
+        labels.charged(p, null, cmd.aftersaleNo());
+        return p;
     }
 
     ReturnLabelView view(PackageRow p) {

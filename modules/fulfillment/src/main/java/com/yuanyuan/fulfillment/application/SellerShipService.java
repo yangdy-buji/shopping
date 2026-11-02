@@ -108,6 +108,44 @@ class SellerShipService {
             cmd.packages().forEach(in -> packageNos.add(existing(d.deliveryNo, in).packageNo));
             return result(s.delivery(d.deliveryNo), packageNos);
         }
+        checkShippable(d, cmd);
+        Map<Long, BigDecimal> open = new HashMap<>();
+        s.items(d.deliveryNo).forEach(i -> open.put(i.itemId, FulfillmentStore.remaining(i)));
+        List<String[]> subscribe = new ArrayList<>();
+        int seq = s.nextPackageSeq(d.deliveryNo);
+        for (ShipPackageInput in : cmd.packages()) {
+            PackageRow prior = existing(d.deliveryNo, in);
+            if (prior != null) {
+                packageNos.add(prior.packageNo);
+                continue;
+            }
+            String carrier =
+                    validateCarrier(in.carrierCode(), in.trackingNo(), in.carrierNameOther(), in.trackingUrl());
+            String tracking = in.trackingNo().trim().toUpperCase(Locale.ROOT);
+            Map<Long, BigDecimal> lines = packageLines(in, open);
+            PackageRow p = insertManual(d, seq++, carrier, tracking, in.carrierNameOther(), in.trackingUrl(), lines);
+            progress.shipPackage(p.packageNo, s.now());
+            packageNos.add(p.packageNo);
+            if (!"OTHER".equals(carrier)) {
+                subscribe.add(new String[] {carrier, tracking});
+            }
+        }
+        s.deliveries.update(
+                null,
+                new UpdateWrapper<DeliveryOrderRow>()
+                        .set("shipped_by", cmd.operatorId())
+                        .eq("delivery_no", d.deliveryNo));
+        DeliveryOrderRow after = s.delivery(d.deliveryNo);
+        if (cmd.newShipBy() != null && FulfillmentStore.UNSHIPPED.contains(after.status)) {
+            delays.register(new RegisterShipByCommand(
+                    cmd.sellerId(), d.deliveryNo, cmd.newShipBy(), "seller ship page", cmd.operatorId()));
+        }
+        afterCommitSubscribe(subscribe);
+        return result(after, packageNos);
+    }
+
+    /** 商家手工发货的前置校验：先运单号格式与全局唯一（设计校验顺序，冒用记风控），再发货单状态、各类暂停与地址版本。 */
+    private void checkShippable(DeliveryOrderRow d, ShipCommand cmd) {
         // 先校验运单号格式与全局唯一（设计校验顺序），再校验发货单状态
         for (ShipPackageInput in : cmd.packages()) {
             if (existing(d.deliveryNo, in) == null) {
@@ -137,58 +175,31 @@ class SellerShipService {
         if (d.addressVersion != cmd.addressVersion()) {
             throw new BizException(FulfillmentError.FUL_ADDRESS_CHANGED);
         }
-        Map<Long, BigDecimal> open = new HashMap<>();
-        s.items(d.deliveryNo).forEach(i -> open.put(i.itemId, FulfillmentStore.remaining(i)));
-        List<String[]> subscribe = new ArrayList<>();
-        int seq = s.nextPackageSeq(d.deliveryNo);
-        for (ShipPackageInput in : cmd.packages()) {
-            PackageRow prior = existing(d.deliveryNo, in);
-            if (prior != null) {
-                packageNos.add(prior.packageNo);
-                continue;
+    }
+
+    /** 一个包裹装哪些行：未指定行时装下全部未发数量；指定时逐行不得超过未发数量，并从 open 中扣减。 */
+    private static Map<Long, BigDecimal> packageLines(ShipPackageInput in, Map<Long, BigDecimal> open) {
+        Map<Long, BigDecimal> lines = new LinkedHashMap<>();
+        List<PackageLine> items = in.items() == null || in.items().isEmpty()
+                ? open.entrySet().stream()
+                        .filter(e -> e.getValue().signum() > 0)
+                        .map(e -> new PackageLine(e.getKey(), new Quantity(e.getValue())))
+                        .toList()
+                : in.items();
+        for (PackageLine l : items) {
+            BigDecimal q = l.quantity().value();
+            if (q.signum() <= 0 || q.compareTo(open.getOrDefault(l.itemId(), BigDecimal.ZERO)) > 0) {
+                throw new BizException(
+                        FulfillmentError.FUL_AFTERSALE_HOLD,
+                        "Item " + l.itemId() + " cannot be shipped in this quantity.");
             }
-            String carrier =
-                    validateCarrier(in.carrierCode(), in.trackingNo(), in.carrierNameOther(), in.trackingUrl());
-            String tracking = in.trackingNo().trim().toUpperCase(Locale.ROOT);
-            Map<Long, BigDecimal> lines = new LinkedHashMap<>();
-            List<PackageLine> items = in.items() == null || in.items().isEmpty()
-                    ? open.entrySet().stream()
-                            .filter(e -> e.getValue().signum() > 0)
-                            .map(e -> new PackageLine(e.getKey(), new Quantity(e.getValue())))
-                            .toList()
-                    : in.items();
-            for (PackageLine l : items) {
-                BigDecimal q = l.quantity().value();
-                if (q.signum() <= 0 || q.compareTo(open.getOrDefault(l.itemId(), BigDecimal.ZERO)) > 0) {
-                    throw new BizException(
-                            FulfillmentError.FUL_AFTERSALE_HOLD,
-                            "Item " + l.itemId() + " cannot be shipped in this quantity.");
-                }
-                lines.merge(l.itemId(), q, BigDecimal::add);
-                open.merge(l.itemId(), q.negate(), BigDecimal::add);
-            }
-            if (lines.isEmpty()) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Nothing left to ship.");
-            }
-            PackageRow p = insertManual(d, seq++, carrier, tracking, in.carrierNameOther(), in.trackingUrl(), lines);
-            progress.shipPackage(p.packageNo, s.now());
-            packageNos.add(p.packageNo);
-            if (!"OTHER".equals(carrier)) {
-                subscribe.add(new String[] {carrier, tracking});
-            }
+            lines.merge(l.itemId(), q, BigDecimal::add);
+            open.merge(l.itemId(), q.negate(), BigDecimal::add);
         }
-        s.deliveries.update(
-                null,
-                new UpdateWrapper<DeliveryOrderRow>()
-                        .set("shipped_by", cmd.operatorId())
-                        .eq("delivery_no", d.deliveryNo));
-        DeliveryOrderRow after = s.delivery(d.deliveryNo);
-        if (cmd.newShipBy() != null && FulfillmentStore.UNSHIPPED.contains(after.status)) {
-            delays.register(new RegisterShipByCommand(
-                    cmd.sellerId(), d.deliveryNo, cmd.newShipBy(), "seller ship page", cmd.operatorId()));
+        if (lines.isEmpty()) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Nothing left to ship.");
         }
-        afterCommitSubscribe(subscribe);
-        return result(after, packageNos);
+        return lines;
     }
 
     private ShipResult result(DeliveryOrderRow d, List<String> packageNos) {
