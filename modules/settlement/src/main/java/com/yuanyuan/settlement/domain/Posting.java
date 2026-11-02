@@ -9,11 +9,20 @@ import com.yuanyuan.common.Money;
  */
 public record Posting(String accountCode, String direction, Money amount) {
 
+    /** 借方（ledger_posting.direction）。 */
+    public static final String DEBIT = "D";
+    /** 贷方（ledger_posting.direction）。 */
+    public static final String CREDIT = "C";
+
     public static Posting debit(String account, Money amount) {
-        return amount.isNegative() ? new Posting(account, "C", amount.negate()) : new Posting(account, "D", amount);
+        return amount.isNegative()
+                ? new Posting(account, CREDIT, amount.negate())
+                : new Posting(account, DEBIT, amount);
     }
 
     public static Posting credit(String account, Money amount) {
-        return amount.isNegative() ? new Posting(account, "D", amount.negate()) : new Posting(account, "C", amount);
+        return amount.isNegative()
+                ? new Posting(account, DEBIT, amount.negate())
+                : new Posting(account, CREDIT, amount);
     }
 }

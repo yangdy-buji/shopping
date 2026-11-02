@@ -12,6 +12,7 @@ import com.yuanyuan.events.trade.AdjustmentSplit;
 import com.yuanyuan.events.trade.OrderAdjustmentRefunded;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.settlement.api.SettlementError;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +52,20 @@ public final class PostingRules {
     public static final long SELF_SELLER_ID = 1L;
 
     private PostingRules() {}
+
+    /** 计入应交销售税的金额组件：税与州规定费用（专题“价格与金额一致性”§4.3）。 */
+    static boolean isTax(String component) {
+        return "TAX".equals(component) || "REGULATORY_FEE".equals(component);
+    }
+
+    /** 赔付券：不属于对本单的折扣，收入按原价确认，券面额冲减赔付券负债（变更 #69）。 */
+    static boolean isCompensationCoupon(String component, String purpose) {
+        return "COUPON".equals(component) && "COMPENSATION".equals(purpose);
+    }
+
+    private static List<OrderPaid.AmountDetailBrief> details(OrderPaid e) {
+        return e.details() == null ? List.of() : e.details();
+    }
 
     public static String clearing(String provider) {
         return PLATFORM_CLEARING + ":" + (provider == null ? "UNKNOWN" : provider.toUpperCase(Locale.ROOT));
@@ -121,8 +136,7 @@ public final class PostingRules {
      * 贷 DISPUTE_HOLD（拒付金额）。税额由调用方按子单用 pricing-core DisputeSplit 拆出（与交易 TaxProvider.reverse 同口径）。
      * 凭证 bizType = DISPUTE，bizNo = 拒付号。
      */
-    public static Journal forDisputeLost(
-            String disputeNo, String sourceEventId, java.time.Instant at, Money amount, Money tax) {
+    public static Journal forDisputeLost(String disputeNo, String sourceEventId, Instant at, Money amount, Money tax) {
         return Journal.of(
                 "DISPUTE",
                 disputeNo,
@@ -140,7 +154,7 @@ public final class PostingRules {
      * 两张凭证不重复、各自借贷平衡。凭证 bizType = DISPUTE，bizNo = 子单号；金额为 0 返回 null。
      */
     public static Journal forDisputeCancelReversal(
-            String orderNo, String sourceEventId, java.time.Instant at, Money deferredLeft) {
+            String orderNo, String sourceEventId, Instant at, Money deferredLeft) {
         if (deferredLeft == null || deferredLeft.isZero()) {
             return null;
         }
@@ -155,9 +169,8 @@ public final class PostingRules {
     /** OrderPaid 凭证中贷记 SALES_TAX_PAYABLE 的金额（TAX + REGULATORY_FEE）。 */
     public static Money taxOf(OrderPaid e) {
         Money tax = Money.zero(e.payAmount().currency());
-        for (OrderPaid.AmountDetailBrief d :
-                e.details() == null ? List.<OrderPaid.AmountDetailBrief>of() : e.details()) {
-            if ("TAX".equals(d.component()) || "REGULATORY_FEE".equals(d.component())) {
+        for (OrderPaid.AmountDetailBrief d : details(e)) {
+            if (isTax(d.component())) {
                 tax = tax.plus(d.amount());
             }
         }
@@ -171,13 +184,12 @@ public final class PostingRules {
         Money deferred = zero;
         Money compensation = zero;
         Money sum = zero;
-        for (OrderPaid.AmountDetailBrief d :
-                e.details() == null ? List.<OrderPaid.AmountDetailBrief>of() : e.details()) {
+        for (OrderPaid.AmountDetailBrief d : details(e)) {
             Money m = d.amount();
             sum = sum.plus(m);
-            if ("TAX".equals(d.component()) || "REGULATORY_FEE".equals(d.component())) {
+            if (isTax(d.component())) {
                 tax = tax.plus(m);
-            } else if ("COUPON".equals(d.component()) && "COMPENSATION".equals(d.purpose())) {
+            } else if (isCompensationCoupon(d.component(), d.purpose())) {
                 // 赔付券不属于对本单的折扣：收入按原价，券面额冲减赔付券负债
                 compensation = compensation.plus(m.negate());
             } else {
@@ -187,7 +199,8 @@ public final class PostingRules {
         if (sum.compareTo(pay) != 0) {
             throw new BizException(
                     SettlementError.SETTLE_EVENT_AMOUNT_MISMATCH,
-                    "order " + e.bizNo() + " details " + sum.toPlainString() + " != payAmount " + pay.toPlainString());
+                    "order %s details %s != payAmount %s"
+                            .formatted(e.bizNo(), sum.toPlainString(), pay.toPlainString()));
         }
         List<Posting> ps = new ArrayList<>();
         ps.add(Posting.debit(BUYER_RECEIPT_SUSPENSE, pay));
@@ -200,15 +213,10 @@ public final class PostingRules {
     /** OrderPaid 凭证中贷记合同负债的净额（收入确认台账的 deferred_booked）。 */
     public static Money deferredOf(OrderPaid e) {
         Money deferred = Money.zero(e.payAmount().currency());
-        for (OrderPaid.AmountDetailBrief d :
-                e.details() == null ? List.<OrderPaid.AmountDetailBrief>of() : e.details()) {
-            if ("TAX".equals(d.component()) || "REGULATORY_FEE".equals(d.component())) {
-                continue;
+        for (OrderPaid.AmountDetailBrief d : details(e)) {
+            if (!isTax(d.component()) && !isCompensationCoupon(d.component(), d.purpose())) {
+                deferred = deferred.plus(d.amount());
             }
-            if ("COUPON".equals(d.component()) && "COMPENSATION".equals(d.purpose())) {
-                continue;
-            }
-            deferred = deferred.plus(d.amount());
         }
         return deferred;
     }
@@ -219,7 +227,7 @@ public final class PostingRules {
      * 自营收入确认（资金与结算 §5“自营收入确认（一期）”；用户决定 #2）：借 DEFERRED_REVENUE 贷 SELF_REVENUE，金额 = 合同负债余额（入账 − 确认前退款）。
      * 金额为 0（发货前已全额退款、零元子单）返回 null，不生成凭证。凭证 bizType = REVENUE，bizNo = 子单号。
      */
-    public static Journal forRecognition(String orderNo, String sourceEventId, java.time.Instant at, Money amount) {
+    public static Journal forRecognition(String orderNo, String sourceEventId, Instant at, Money amount) {
         if (amount == null || amount.isZero()) {
             return null;
         }
@@ -252,7 +260,7 @@ public final class PostingRules {
         }
         for (RefundSplitBrief b : all) {
             s = s.plus(b.amount());
-            if ("TAX".equals(b.component()) || "REGULATORY_FEE".equals(b.component())) {
+            if (isTax(b.component())) {
                 t = t.plus(b.amount());
             }
         }
@@ -263,8 +271,11 @@ public final class PostingRules {
         if (expected.compareTo(e.refundTotal()) != 0) {
             throw new BizException(
                     SettlementError.SETTLE_EVENT_AMOUNT_MISMATCH,
-                    "refund " + e.refundNo() + " splits " + expected.toPlainString() + " != refundTotal "
-                            + e.refundTotal().toPlainString());
+                    "refund %s splits %s != refundTotal %s"
+                            .formatted(
+                                    e.refundNo(),
+                                    expected.toPlainString(),
+                                    e.refundTotal().toPlainString()));
         }
         return new RefundBreakdown(s.minus(t).minus(gift).minus(restock), t, label, e.refundTotal());
     }
@@ -298,7 +309,7 @@ public final class PostingRules {
         Money revenue = zero;
         Money tax = zero;
         for (AdjustmentSplit s : e.splits() == null ? List.<AdjustmentSplit>of() : e.splits()) {
-            if ("TAX".equals(s.component()) || "REGULATORY_FEE".equals(s.component())) {
+            if (isTax(s.component())) {
                 tax = tax.plus(s.amount());
             } else {
                 revenue = revenue.plus(s.amount());

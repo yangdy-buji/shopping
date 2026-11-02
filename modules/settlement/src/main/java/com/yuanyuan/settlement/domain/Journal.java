@@ -19,7 +19,7 @@ public record Journal(String bizType, String bizNo, String sourceEventId, Instan
         Money d = zero;
         Money c = zero;
         for (Posting p : ps) {
-            if ("D".equals(p.direction())) {
+            if (Posting.DEBIT.equals(p.direction())) {
                 d = d.plus(p.amount());
             } else {
                 c = c.plus(p.amount());
@@ -28,7 +28,7 @@ public record Journal(String bizType, String bizNo, String sourceEventId, Instan
         if (d.compareTo(c) != 0) {
             throw new BizException(
                     SettlementError.SETTLE_LEDGER_UNBALANCED,
-                    "journal " + sourceEventId + " debit " + d.toPlainString() + " != credit " + c.toPlainString());
+                    "journal %s debit %s != credit %s".formatted(sourceEventId, d.toPlainString(), c.toPlainString()));
         }
         return new Journal(bizType, bizNo, sourceEventId, occurredAt, ps);
     }
