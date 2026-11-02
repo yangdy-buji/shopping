@@ -16,6 +16,7 @@ import { RolesPage } from "./pages/system/RolesPage";
 import { ApiKeysPage } from "./pages/system/ApiKeysPage";
 import { RiskPage } from "./pages/risk/RiskPage";
 import { OrdersPage } from "./pages/trade/OrdersPage";
+import { AftersalePage } from "./pages/aftersale/AftersalePage";
 import { SubmissionDetailPage } from "./pages/listing/SubmissionDetailPage";
 import { SubmissionsPage } from "./pages/listing/SubmissionsPage";
 import { SourcingRulesPage } from "./pages/warehouse/SourcingRulesPage";
@@ -46,6 +47,7 @@ export const router = createBrowserRouter([
       { path: "system/open-api-keys", element: <ApiKeysPage /> },
       { path: "risk", element: <RiskPage /> },
       { path: "orders", element: <OrdersPage /> },
+      { path: "aftersales", element: <AftersalePage /> },
       { path: "listing/submissions", element: <SubmissionsPage /> },
       { path: "listing/submissions/:submissionNo", element: <SubmissionDetailPage /> },
       { path: "settlement/ledger", element: <LedgerPage /> },

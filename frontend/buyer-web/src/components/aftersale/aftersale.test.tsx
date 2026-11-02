@@ -1,0 +1,337 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { orderDetail } from "@/lib/trade.fixture";
+import { aftersaleApi, cancelLabel, estimateRefund, progressIndex } from "@/lib/aftersale";
+import { OrderDetailView } from "@/components/trade/orders-view";
+import ReturnsPage from "@/app/returns/page";
+import ReturnDetailPage from "@/app/returns/[aftersaleNo]/page";
+import ReturnRequestPage from "@/app/orders/[orderNo]/return/page";
+import NotReceivedPage from "@/app/orders/[orderNo]/not-received/page";
+import { NotReceivedView, ReturnRequestView } from "./request-views";
+import { ReturnDetailView, ReturnsView } from "./returns-views";
+
+const router = { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
+
+type Route = { method?: string; path: string; status?: number; body?: unknown };
+let routes: Route[] = [];
+const calls: { method: string; path: string; body?: Record<string, unknown> }[] = [];
+
+function serve(...r: Route[]) {
+  routes = r;
+}
+
+const usd = (amount: string) => ({ amount, currency: "USD" });
+
+beforeEach(() => {
+  calls.length = 0;
+  Object.values(router).forEach((f) => f.mockReset());
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const path = String(url);
+      const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+      calls.push({ method, path, body });
+      const hit = [...routes].reverse().find((r) => (r.method ?? "GET") === method && path.startsWith(r.path));
+      const status = hit?.status ?? (hit ? 200 : 404);
+      if (status === 204) return new Response(null, { status });
+      return new Response(JSON.stringify(hit?.body ?? { code: "COMMON_NOT_FOUND", message: "Not found" }), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const eligibility = (over: Record<string, unknown> = {}) => ({
+  allowedTypes: ["RETURN_REFUND", "REFUND_ONLY_SHIPPED", "RESHIP"],
+  reasons: [
+    { code: "NO_LONGER_NEEDED", name: "No longer needed", responsibility: "BUYER", requireEvidence: false },
+    { code: "DEFECTIVE", name: "Defective", responsibility: "SELLER", requireEvidence: true },
+  ],
+  maxQuantity: "2",
+  maxRefundable: usd("106.00"),
+  deadline: "2026-12-10T07:59:59Z",
+  returnMethods: ["PREPAID_LABEL", "QR_CODE", "BUYER_SELF"],
+  estimatedLabelFee: usd("7.99"),
+  policyIn: true,
+  giftsToReturn: [{ giftItemId: "77", title: "Filter", quantity: "1", deductIfNotReturned: usd("12.00") }],
+  ...over,
+});
+
+const detail = (over: Record<string, unknown> = {}) => ({
+  summary: {
+    aftersaleNo: "AS1",
+    orderNo: "S1",
+    type: "RETURN_REFUND",
+    status: "WAIT_BUYER_RETURN",
+    applyAmount: usd("53.00"),
+    refundTotal: null,
+    firstItemTitle: "Kettle",
+  },
+  responsibility: "BUYER",
+  items: [{ itemId: "9", title: "Kettle", itemType: "GOODS", quantity: "1", applyAmount: usd("53.00") }],
+  gifts: [],
+  refundFreight: usd("0.00"),
+  returnLabelFee: usd("6.50"),
+  giftDeduction: usd("12.00"),
+  returnShipment: {
+    method: "PREPAID_LABEL",
+    carrierCode: "USPS",
+    trackingNo: "9400",
+    labelUrl: "https://labels/AS1.pdf",
+    qrCodeUrl: "https://labels/AS1.png",
+    shipBy: "2026-12-01T00:00:00Z",
+  },
+  timeline: [{ actorType: "SYSTEM", action: "APPROVE", content: "Approved under return policy", at: "2026-11-01T10:00:00Z" }],
+  actions: ["CANCEL", "DOWNLOAD_LABEL", "SUBMIT_RETURN", "ESCALATE"],
+  ...over,
+});
+
+describe("lib/aftersale", () => {
+  it("按件估算、进度与取消文案", () => {
+    expect(estimateRefund("106.00", "2", 1)).toBe("53.00");
+    expect(estimateRefund("10.00", "3", 1)).toBe("3.33");
+    expect(estimateRefund("10.00", "3", 3)).toBe("10.00");
+    expect(estimateRefund(undefined, undefined, 1)).toBe("0.00");
+    expect(progressIndex("WAIT_BUYER_RETURN")).toBe(1);
+    expect(progressIndex("WAIT_SELLER_RECEIVE")).toBe(2);
+    expect(progressIndex("WAIT_SELLER_RECEIVE", "2026-11-01")).toBe(3);
+    expect(progressIndex("REFUNDING")).toBe(3);
+    expect(progressIndex("REFUNDED")).toBe(4);
+    expect(progressIndex("WAIT_SELLER_AUDIT")).toBe(0);
+    expect(cancelLabel(new Date(Date.now() + 60_000).toISOString())).toBe("Cancel order");
+    expect(cancelLabel("2020-01-01T00:00:00Z")).toBe("Request cancellation");
+    expect(cancelLabel(null)).toBe("Request cancellation");
+  });
+
+  it("凭证上传：预签名后直传", async () => {
+    serve(
+      { method: "POST", path: "/api/buyer/v1/aftersales/evidence-uploads", body: { fileKey: "aftersale/k.jpg", uploadUrl: "https://s3/put" } },
+      { method: "PUT", path: "https://s3/put", status: 200, body: {} },
+    );
+    const key = await aftersaleApi.upload(new File(["x"], "a.jpg", { type: "image/jpeg" }));
+    expect(key).toBe("aftersale/k.jpg");
+    serve({ method: "POST", path: "/api/buyer/v1/aftersales/evidence-uploads", body: { fileKey: "k", uploadUrl: "https://s3/bad" } });
+    await expect(aftersaleApi.upload(new File(["x"], "a.jpg", { type: "image/jpeg" }))).rejects.toThrow("Upload failed");
+  });
+});
+
+describe("订单详情的售后入口", () => {
+  it("冷静期内一键取消；已发货显示退货与没收到包裹入口", async () => {
+    const deadline = new Date(Date.now() + 20 * 60_000).toISOString();
+    serve(
+      { path: "/api/buyer/v1/orders/S1", body: orderDetail({ status: "WAIT_SHIP", statusText: "Ordered", actions: [{ code: "CANCEL_AFTER_PAY", enabled: true, deadline }] }) },
+      { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", status: 204 },
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
+    expect(await screen.findByText(/Your order is being canceled/)).toBeTruthy();
+    cleanup();
+
+    serve(
+      { path: "/api/buyer/v1/orders/S1", body: orderDetail({ status: "WAIT_SHIP", statusText: "Ordered", actions: [{ code: "CANCEL_AFTER_PAY", enabled: true, deadline: "2020-01-01T00:00:00Z" }] }) },
+      { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", status: 204 },
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Request cancellation" }));
+    expect(await screen.findByText(/trying to stop your shipment/)).toBeTruthy();
+    cleanup();
+
+    serve(
+      { path: "/api/buyer/v1/orders/S1", body: orderDetail({ status: "WAIT_SHIP", statusText: "Ordered", actions: [{ code: "CANCEL_AFTER_PAY", enabled: true }] }) },
+      { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", status: 409, body: { code: "TRADE_CANCEL_NOT_ALLOWED", message: "This order can't be canceled." } },
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Request cancellation" }));
+    expect(await screen.findByText("This order can't be canceled.")).toBeTruthy();
+    cleanup();
+
+    serve({
+      path: "/api/buyer/v1/orders/S1",
+      body: orderDetail({
+        status: "SHIPPED",
+        statusText: "Shipped",
+        actions: [{ code: "CANCEL_AFTER_PAY", enabled: false, reason: "This order has shipped." }],
+      }),
+    });
+    render(<OrderDetailView orderNo="S1" />);
+    expect((await screen.findByRole("link", { name: "Return or refund" })).getAttribute("href")).toBe("/orders/S1/return?item=9");
+    expect(screen.getByRole("link", { name: "Didn't get your package?" }).getAttribute("href")).toBe("/orders/S1/not-received");
+    expect(screen.getByText("This order has shipped.")).toBeTruthy();
+  });
+});
+
+describe("ReturnRequestView", () => {
+  it("选类型、件数、原因与赠品处理，显示估算与面单费，提交后进入售后详情", async () => {
+    serve(
+      { path: "/api/buyer/v1/aftersales/eligibility", body: eligibility() },
+      { method: "POST", path: "/api/buyer/v1/aftersales", body: { aftersaleNo: "AS9", status: "WAIT_BUYER_RETURN" } },
+    );
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    expect(await screen.findByText("Return for refund")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+    expect(await screen.findByText("Please choose a reason.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "NO_LONGER_NEEDED" } });
+    expect(screen.getByText("Return label fee")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Return the gift"));
+    fireEvent.click(screen.getByLabelText("QR code (no printer needed)"));
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/returns/AS9"));
+    const sent = calls.find((c) => c.method === "POST" && c.path === "/api/buyer/v1/aftersales")!;
+    expect(sent.body).toMatchObject({
+      orderNo: "S1",
+      type: "RETURN_REFUND",
+      items: [{ itemId: "9", quantity: "2" }],
+      giftChoices: [{ giftItemId: "77", handling: "RETURN" }],
+      reasonCode: "NO_LONGER_NEEDED",
+      returnMethod: "QR_CODE",
+    });
+  });
+
+  it("需要凭证的原因先上传照片；补发与失败提示", async () => {
+    serve(
+      { path: "/api/buyer/v1/aftersales/eligibility", body: eligibility({ giftsToReturn: [] }) },
+      { method: "POST", path: "/api/buyer/v1/aftersales", status: 400, body: { code: "AFTERSALE_WINDOW_EXPIRED", message: "The return window for this item has closed." } },
+      { method: "POST", path: "/api/buyer/v1/aftersales/evidence-uploads", body: { fileKey: "aftersale/p.jpg", uploadUrl: "https://s3/put" } },
+      { method: "PUT", path: "https://s3/put", status: 200, body: {} },
+    );
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    fireEvent.click(await screen.findByLabelText("Replacement"));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "DEFECTIVE" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+    expect(await screen.findByText("Please add photos for this reason.")).toBeTruthy();
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["x"], "p.jpg", { type: "image/jpeg" })] } });
+    expect(await screen.findByText("1 file(s) added")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+    expect(await screen.findByText("The return window for this item has closed.")).toBeTruthy();
+  });
+
+  it("不可申请时说明原因；上传失败提示", async () => {
+    serve({ path: "/api/buyer/v1/aftersales/eligibility", body: eligibility({ notAllowedReason: "There is already an open request for this item." }) });
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    expect(await screen.findByText("There is already an open request for this item.")).toBeTruthy();
+    cleanup();
+    serve(
+      { path: "/api/buyer/v1/aftersales/eligibility", body: eligibility() },
+      { method: "POST", path: "/api/buyer/v1/aftersales/evidence-uploads", status: 400, body: { code: "COMMON_INVALID_ARGUMENT", message: "Unsupported file." } },
+    );
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    await screen.findByText("Return for refund");
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["x"], "p.gif", { type: "image/gif" })] } });
+    expect(await screen.findByText("Unsupported file.")).toBeTruthy();
+    cleanup();
+    serve({ path: "/api/buyer/v1/aftersales/eligibility", status: 404, body: { code: "AFTERSALE_ORDER_NOT_FOUND", message: "Order not found." } });
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    expect(await screen.findByText("Order not found.")).toBeTruthy();
+  });
+});
+
+describe("NotReceivedView", () => {
+  it("选择补发后提交；过早时显示后端提示", async () => {
+    serve({ method: "POST", path: "/api/buyer/v1/aftersales/not-received", body: { aftersaleNo: "AS5", status: "REFUNDING" } });
+    render(<NotReceivedView orderNo="S1" />);
+    fireEvent.click(screen.getByLabelText("Send a replacement"));
+    fireEvent.click(screen.getByRole("button", { name: "Report not received" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/returns/AS5"));
+    expect(calls.at(-1)?.body).toMatchObject({ orderNo: "S1", preferReship: true });
+    cleanup();
+    serve({
+      method: "POST",
+      path: "/api/buyer/v1/aftersales/not-received",
+      status: 422,
+      body: { code: "AFTERSALE_NOT_RECEIVED_TOO_EARLY", message: "Please wait a little longer. Packages sometimes arrive late." },
+    });
+    render(<NotReceivedView orderNo="S1" />);
+    fireEvent.click(screen.getByLabelText("Refund"));
+    fireEvent.click(screen.getByRole("button", { name: "Report not received" }));
+    expect(await screen.findByText(/Please wait a little longer/)).toBeTruthy();
+  });
+});
+
+describe("售后列表与详情", () => {
+  it("列表为空与有数据", async () => {
+    serve({ path: "/api/buyer/v1/aftersales", body: { items: [], total: 0, page: 1, size: 20 } });
+    render(<ReturnsView />);
+    expect(await screen.findByText("No returns or refunds")).toBeTruthy();
+    cleanup();
+    serve({
+      path: "/api/buyer/v1/aftersales",
+      body: { items: [{ aftersaleNo: "AS1", type: "RETURN_REFUND", status: "REFUNDED", refundTotal: usd("46.50"), firstItemTitle: "Kettle" }], total: 1 },
+    });
+    render(<ReturnsView />);
+    expect(await screen.findByText("Refunded")).toBeTruthy();
+    expect(screen.getByText("$46.50")).toBeTruthy();
+  });
+
+  it("详情：进度、扣减、打印标签、撤销与联系客服", async () => {
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    serve(
+      { path: "/api/buyer/v1/aftersales/AS1", body: detail() },
+      { path: "/api/buyer/v1/aftersales/AS1/return-label", body: { labelUrl: "https://labels/AS1.pdf" } },
+      { method: "POST", path: "/api/buyer/v1/aftersales/AS1/cancel", body: { aftersaleNo: "AS1", status: "CLOSED" } },
+      { method: "POST", path: "/api/buyer/v1/aftersales/AS1/escalate", body: { caseNo: "CS1" } },
+    );
+    render(<ReturnDetailView aftersaleNo="AS1" />);
+    expect(await screen.findByText("Approved · ship your return")).toBeTruthy();
+    expect(screen.getByText("Return label fee")).toBeTruthy();
+    expect(screen.getByText("Gift not returned")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Show QR code at the carrier" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Print return label" }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith("https://labels/AS1.pdf", "_blank", "noopener"));
+    fireEvent.click(screen.getByRole("button", { name: "Contact support" }));
+    expect(await screen.findByText("Our support team will contact you.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel request" }));
+    expect(await screen.findByText("Your request was canceled.")).toBeTruthy();
+  });
+
+  it("详情：自寄填写运单、丢件选择、标签未就绪与失败提示", async () => {
+    serve(
+      {
+        path: "/api/buyer/v1/aftersales/AS2",
+        body: detail({
+          returnShipment: { method: "BUYER_SELF", inspectResult: "RESELLABLE", inspectRemark: "ok", signedAt: "2026-11-02T00:00:00Z" },
+          actions: ["SUBMIT_RETURN", "DOWNLOAD_LABEL", "CHOOSE_RESOLUTION"],
+        }),
+      },
+      { path: "/api/buyer/v1/aftersales/AS2/return-label", body: null },
+      { method: "POST", path: "/api/buyer/v1/aftersales/AS2/return-shipment", status: 400, body: { code: "AFTERSALE_TRACKING_INVALID", message: "The tracking number is invalid or already used." } },
+    );
+    render(<ReturnDetailView aftersaleNo="AS2" />);
+    expect(await screen.findByText("Inspection: RESELLABLE — ok")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Choose refund or replacement" }).getAttribute("href")).toBe("/orders/S1/not-received");
+    fireEvent.change(screen.getByLabelText("Carrier"), { target: { value: "UPS" } });
+    fireEvent.change(screen.getByLabelText("Tracking number"), { target: { value: "1Z" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit tracking" }));
+    expect(await screen.findByText("The tracking number is invalid or already used.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Print return label" }));
+    expect(await screen.findByText(/Your label is being created/)).toBeTruthy();
+    cleanup();
+    serve({ path: "/api/buyer/v1/aftersales/AS3", status: 404, body: { code: "AFTERSALE_NOT_FOUND", message: "Return or refund request not found." } });
+    render(<ReturnDetailView aftersaleNo="AS3" />);
+    expect(await screen.findByText("Return or refund request not found.")).toBeTruthy();
+  });
+});
+
+describe("售后路由页面", () => {
+  it("需要登录：先显示骨架屏；退货页缺少商品参数给出返回入口", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<ReturnsPage />);
+    render(await ReturnDetailPage({ params: Promise.resolve({ aftersaleNo: "AS1" }) }));
+    render(await ReturnRequestPage({ params: Promise.resolve({ orderNo: "S1" }), searchParams: Promise.resolve({ item: "9" }) }));
+    render(await NotReceivedPage({ params: Promise.resolve({ orderNo: "S1" }) }));
+    expect(screen.getAllByRole("status", { name: "Loading" }).length).toBeGreaterThan(3);
+    render(await ReturnRequestPage({ params: Promise.resolve({ orderNo: "S1" }), searchParams: Promise.resolve({}) }));
+    expect(screen.getByRole("link", { name: "your order" }).getAttribute("href")).toBe("/orders/S1");
+  });
+});

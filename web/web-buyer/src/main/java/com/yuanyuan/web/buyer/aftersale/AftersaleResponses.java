@@ -33,13 +33,13 @@ final class AftersaleResponses {
         return q == null ? null : q.value().stripTrailingZeros().toPlainString();
     }
 
-    record AftersaleResult(String aftersaleNo, String status, Instant nodeDeadlineAt, List<String> actions) {
-        static AftersaleResult of(AftersaleView v) {
-            return new AftersaleResult(v.aftersaleNo(), v.status().name(), v.nodeDeadlineAt(), v.actions());
+    record AfsResult(String aftersaleNo, String status, Instant nodeDeadlineAt, List<String> actions) {
+        static AfsResult of(AftersaleView v) {
+            return new AfsResult(v.aftersaleNo(), v.status().name(), v.nodeDeadlineAt(), v.actions());
         }
     }
 
-    record SummaryResponse(
+    record AfsSummary(
             String aftersaleNo,
             String orderNo,
             String type,
@@ -53,8 +53,8 @@ final class AftersaleResponses {
             Instant createdAt,
             Instant nodeDeadlineAt,
             boolean policyIn) {
-        static SummaryResponse of(AftersaleSummaryView v) {
-            return new SummaryResponse(
+        static AfsSummary of(AftersaleSummaryView v) {
+            return new AfsSummary(
                     v.aftersaleNo(),
                     v.orderNo(),
                     v.type().name(),
@@ -71,16 +71,15 @@ final class AftersaleResponses {
         }
     }
 
-    record PageResponse(List<SummaryResponse> items, long total, int page, int size) {
-        static PageResponse of(PageResult<AftersaleSummaryView> r) {
-            return new PageResponse(
-                    r.items().stream().map(SummaryResponse::of).toList(), r.total(), r.page(), r.size());
+    record AfsPage(List<AfsSummary> items, long total, int page, int size) {
+        static AfsPage of(PageResult<AftersaleSummaryView> r) {
+            return new AfsPage(r.items().stream().map(AfsSummary::of).toList(), r.total(), r.page(), r.size());
         }
     }
 
-    record SplitResponse(String itemId, String component, String sourceId, String bearer, AfsMoney amount) {
-        static SplitResponse of(RefundSplit s) {
-            return new SplitResponse(
+    record AfsSplit(String itemId, String component, String sourceId, String bearer, AfsMoney amount) {
+        static AfsSplit of(RefundSplit s) {
+            return new AfsSplit(
                     String.valueOf(s.itemId()),
                     s.component().name(),
                     s.sourceId(),
@@ -89,7 +88,7 @@ final class AftersaleResponses {
         }
     }
 
-    record ItemResponse(
+    record AfsItem(
             String itemId,
             String offerId,
             String title,
@@ -99,8 +98,8 @@ final class AftersaleResponses {
             AfsMoney applyAmount,
             AfsMoney approvedAmount,
             AfsMoney inspectedAmount) {
-        static ItemResponse of(AftersaleItemView v) {
-            return new ItemResponse(
+        static AfsItem of(AftersaleItemView v) {
+            return new AfsItem(
                     String.valueOf(v.itemId()),
                     String.valueOf(v.offerId()),
                     v.title(),
@@ -113,10 +112,10 @@ final class AftersaleResponses {
         }
     }
 
-    record GiftResponse(
+    record AfsGift(
             String giftItemId, String title, String quantity, AfsMoney deductValue, String handling, String result) {
-        static GiftResponse of(AftersaleGiftView g) {
-            return new GiftResponse(
+        static AfsGift of(AftersaleGiftView g) {
+            return new AfsGift(
                     String.valueOf(g.giftItemId()),
                     g.title(),
                     qty(g.quantity()),
@@ -126,7 +125,7 @@ final class AftersaleResponses {
         }
     }
 
-    record ShipmentResponse(
+    record AfsShipment(
             String method,
             String carrierCode,
             String trackingNo,
@@ -138,10 +137,10 @@ final class AftersaleResponses {
             Instant signedAt,
             String inspectResult,
             String inspectRemark) {
-        static ShipmentResponse of(ReturnShipmentView v) {
+        static AfsShipment of(ReturnShipmentView v) {
             return v == null
                     ? null
-                    : new ShipmentResponse(
+                    : new AfsShipment(
                             v.method().name(),
                             v.carrierCode(),
                             v.trackingNo(),
@@ -156,15 +155,15 @@ final class AftersaleResponses {
         }
     }
 
-    record LogResponse(
+    record AfsLog(
             String actorType,
             String action,
             String content,
             AfsMoney proposedAmount,
             List<String> evidenceUrls,
             Instant at) {
-        static LogResponse of(LogView l) {
-            return new LogResponse(
+        static AfsLog of(LogView l) {
+            return new AfsLog(
                     l.actorType().name(),
                     l.action().name(),
                     l.content(),
@@ -174,45 +173,45 @@ final class AftersaleResponses {
         }
     }
 
-    record DetailResponse(
-            SummaryResponse summary,
+    record AfsDetail(
+            AfsSummary summary,
             String systemTrigger,
             String responsibility,
             String description,
-            List<ItemResponse> items,
-            List<GiftResponse> gifts,
+            List<AfsItem> items,
+            List<AfsGift> gifts,
             AfsMoney refundFreight,
             AfsMoney returnLabelFee,
             AfsMoney giftDeduction,
             String caseNo,
-            ShipmentResponse returnShipment,
-            List<LogResponse> timeline,
+            AfsShipment returnShipment,
+            List<AfsLog> timeline,
             List<String> actions) {
-        static DetailResponse of(AftersaleDetailView d) {
-            return new DetailResponse(
-                    SummaryResponse.of(d.summary()),
+        static AfsDetail of(AftersaleDetailView d) {
+            return new AfsDetail(
+                    AfsSummary.of(d.summary()),
                     d.systemTrigger() == null ? null : d.systemTrigger().name(),
                     d.responsibility().name(),
                     d.description(),
-                    d.items().stream().map(ItemResponse::of).toList(),
-                    d.gifts().stream().map(GiftResponse::of).toList(),
+                    d.items().stream().map(AfsItem::of).toList(),
+                    d.gifts().stream().map(AfsGift::of).toList(),
                     AfsMoney.of(d.refundFreight()),
                     AfsMoney.of(d.returnLabelFee()),
                     AfsMoney.of(d.giftDeduction()),
                     d.caseNo(),
-                    ShipmentResponse.of(d.returnShipment()),
-                    d.timeline().stream().map(LogResponse::of).toList(),
+                    AfsShipment.of(d.returnShipment()),
+                    d.timeline().stream().map(AfsLog::of).toList(),
                     d.actions());
         }
     }
 
-    record ReasonResponse(String code, String name, String responsibility, boolean requireEvidence) {}
+    record AfsReason(String code, String name, String responsibility, boolean requireEvidence) {}
 
-    record GiftToReturnResponse(String giftItemId, String title, String quantity, AfsMoney deductIfNotReturned) {}
+    record AfsGiftToReturn(String giftItemId, String title, String quantity, AfsMoney deductIfNotReturned) {}
 
-    record EligibilityResponse(
+    record AfsEligibility(
             List<String> allowedTypes,
-            List<ReasonResponse> reasons,
+            List<AfsReason> reasons,
             String maxQuantity,
             AfsMoney maxRefundable,
             Instant deadline,
@@ -220,12 +219,12 @@ final class AftersaleResponses {
             List<String> returnMethods,
             AfsMoney estimatedLabelFee,
             boolean policyIn,
-            List<GiftToReturnResponse> giftsToReturn) {
-        static EligibilityResponse of(AftersaleBuyerApi.EligibilityView v) {
-            return new EligibilityResponse(
+            List<AfsGiftToReturn> giftsToReturn) {
+        static AfsEligibility of(AftersaleBuyerApi.EligibilityView v) {
+            return new AfsEligibility(
                     v.allowedTypes().stream().map(Enum::name).toList(),
                     v.reasons().stream()
-                            .map(r -> new ReasonResponse(
+                            .map(r -> new AfsReason(
                                     r.code(), r.name(), r.responsibility().name(), r.requireEvidence()))
                             .toList(),
                     qty(v.maxQuantity()),
@@ -236,7 +235,7 @@ final class AftersaleResponses {
                     AfsMoney.of(v.estimatedLabelFee()),
                     v.policyIn(),
                     v.giftsToReturn().stream()
-                            .map(g -> new GiftToReturnResponse(
+                            .map(g -> new AfsGiftToReturn(
                                     String.valueOf(g.giftItemId()),
                                     g.title(),
                                     qty(g.quantity()),
@@ -245,12 +244,12 @@ final class AftersaleResponses {
         }
     }
 
-    record LabelResponse(
+    record AfsLabel(
             String carrierCode, String trackingNo, String labelUrl, String qrCodeUrl, AfsMoney fee, Instant expiresAt) {
-        static LabelResponse of(ReturnLabelView v) {
+        static AfsLabel of(ReturnLabelView v) {
             return v == null
                     ? null
-                    : new LabelResponse(
+                    : new AfsLabel(
                             v.carrierCode(),
                             v.trackingNo(),
                             v.labelUrl(),
@@ -260,7 +259,7 @@ final class AftersaleResponses {
         }
     }
 
-    record EscalateResponse(String caseNo) {}
+    record AfsEscalate(String caseNo) {}
 
-    record UploadResponse(String fileKey, String uploadUrl, Instant expiresAt) {}
+    record AfsUpload(String fileKey, String uploadUrl, Instant expiresAt) {}
 }
