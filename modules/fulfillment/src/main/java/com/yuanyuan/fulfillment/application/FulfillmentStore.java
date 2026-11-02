@@ -7,6 +7,8 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
+import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.domain.ParcelEstimator;
@@ -63,8 +65,16 @@ class FulfillmentStore {
     private static final Logger log = LoggerFactory.getLogger(FulfillmentStore.class);
 
     static final String PROVIDER = "easypost";
-    static final Set<String> UNSHIPPED = Set.of("PENDING_LABEL", "PENDING_SELLER_SHIP", "LABELED", "PARTIALLY_SHIPPED");
-    static final Set<String> SETTLED = Set.of("SHIPPED", "DELIVERED", "INTERCEPTED", "CANCELLED");
+    /** 未出库完的发货单状态（可拦截、可改地址、计入超期与 FTC 延迟）；库里存字符串，按枚举名比较。 */
+    static final Set<String> UNSHIPPED = names(
+            DeliveryStatus.PENDING_LABEL,
+            DeliveryStatus.PENDING_SELLER_SHIP,
+            DeliveryStatus.LABELED,
+            DeliveryStatus.PARTIALLY_SHIPPED);
+    /** 已结束出库流程的发货单状态。 */
+    static final Set<String> SETTLED = names(
+            DeliveryStatus.SHIPPED, DeliveryStatus.DELIVERED, DeliveryStatus.INTERCEPTED, DeliveryStatus.CANCELLED);
+
     static final JsonMapper JSON = JsonMapper.builder().build();
 
     final FulfillmentOrderMapper orders;
@@ -117,6 +127,15 @@ class FulfillmentStore {
         this.clock = clock;
         this.config = config;
         this.cipher = cipher;
+    }
+
+    static Set<String> names(Enum<?>... values) {
+        return java.util.Arrays.stream(values).map(Enum::name).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    /** 正向包裹（package.direction = OUTBOUND）；退货包裹为 RETURN。 */
+    static boolean outbound(PackageRow p) {
+        return Direction.OUTBOUND.name().equals(p.direction);
     }
 
     // ---------------- 时间 ----------------

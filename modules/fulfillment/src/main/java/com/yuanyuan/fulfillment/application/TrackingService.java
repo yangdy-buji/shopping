@@ -130,7 +130,7 @@ class TrackingService {
                                 e.adjustment().amount())
                         .set("updated_at", s.nowLdt())
                         .eq("package_no", p.packageNo));
-        boolean ret = "RETURN".equals(p.direction);
+        boolean ret = !FulfillmentStore.outbound(p);
         s.publish(new ShippingLabelCharged(
                 DomainEvent.newEventId(),
                 p.packageNo,
@@ -215,7 +215,7 @@ class TrackingService {
     private PackageRow step(PackageRow p, Point pt) {
         Step r = persistStep(p, pt);
         PackageRow after = s.pkg(p.packageNo);
-        if ("OUTBOUND".equals(p.direction)) {
+        if (FulfillmentStore.outbound(p)) {
             return onOutbound(p, after, pt, r);
         }
         onReturn(p, pt, r);
@@ -267,7 +267,7 @@ class TrackingService {
                             : null);
             if (riskFlag != null) {
                 u.set("risk_flag", riskFlag);
-                if ("OUTBOUND".equals(p.direction)) {
+                if (FulfillmentStore.outbound(p)) {
                     log.warn("RISK delivered zip differs from shipping zip: package={}", p.packageNo);
                 }
             }

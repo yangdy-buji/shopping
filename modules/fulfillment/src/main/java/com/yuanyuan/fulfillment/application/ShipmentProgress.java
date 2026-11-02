@@ -14,6 +14,7 @@ import com.yuanyuan.events.fulfillment.ReshipDeliveryShipped;
 import com.yuanyuan.events.fulfillment.ReturnToSenderReceived;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.OutboundResult;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ScanOutboundCommand;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
@@ -46,6 +47,10 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 class ShipmentProgress {
+
+    /** 已交给承运商的包裹状态（含判丢件与找回），用于判断发货单是否全部签收。 */
+    private static final java.util.Set<String> CARRIED =
+            FulfillmentStore.names(PackageStatus.OUTBOUND, PackageStatus.RECOVERED, PackageStatus.LOST);
 
     private final FulfillmentStore s;
     private final StockApi stock;
@@ -299,7 +304,7 @@ class ShipmentProgress {
             return;
         }
         boolean all = s.packagesOf(deliveryNo).stream()
-                .filter(p -> "OUTBOUND".equals(p.status) || "RECOVERED".equals(p.status) || "LOST".equals(p.status))
+                .filter(p -> CARRIED.contains(p.status))
                 .allMatch(p -> "DELIVERED".equals(p.trackStatus));
         if (all) {
             s.deliveries.update(

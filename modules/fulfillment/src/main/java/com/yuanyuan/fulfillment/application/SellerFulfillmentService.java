@@ -131,7 +131,7 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
             throw new BizException(FulfillmentError.FUL_STATE_INVALID);
         }
         voids.request(p);
-        if ("OUTBOUND".equals(p.direction)) {
+        if (FulfillmentStore.outbound(p)) {
             store.deliveries.update(
                     null,
                     new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<

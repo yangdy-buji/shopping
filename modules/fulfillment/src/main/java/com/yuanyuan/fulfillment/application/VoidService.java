@@ -151,7 +151,7 @@ class VoidService {
 
     private void refunded(PackageRow p) {
         Money fee = p.postageCost == null ? Money.zero() : Money.usd(p.postageCost);
-        boolean ret = "RETURN".equals(p.direction);
+        boolean ret = !FulfillmentStore.outbound(p);
         s.publish(new ShippingLabelCharged(
                 DomainEvent.newEventId(),
                 p.packageNo,
