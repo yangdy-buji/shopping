@@ -73,7 +73,10 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
-  forward-headers-strategy: framework
+  # 不用 framework / native：转发头由 common 的 TrustedProxyFilter 处理——只信任可信代理（shop.security.trusted-proxies），
+  # 再交给 Spring 的 ForwardedHeaderFilter 推导 scheme / host（迭代 4 #120，自查 U-02）。native（Tomcat RemoteIpValve）在
+  # 有 X-Forwarded-Proto 无端口头时把端口重置为 80 / 443，会破坏 staging 9000 / 9001 的重定向地址
+  forward-headers-strategy: none
   error:
     include-stacktrace: never
     include-message: never
@@ -132,6 +135,9 @@ shop:
     data-key: ${SHOP_DATA_KEY:}
     hmac-key: ${SHOP_HMAC_KEY:}
     secure-cookies: ${SECURE_COOKIES:true}
+    # 可信代理网段（CIDR，逗号分隔）：只有来自这些地址的请求才采信 X-Forwarded-*；来源 IP 取 X-Forwarded-For 最右侧的不可信地址。
+    # 默认回环与 Docker 内网（dev / staging 网关）；生产改为负载均衡所在子网（迭代 4 #120）
+    trusted-proxies: ${TRUSTED_PROXIES:127.0.0.0/8,::1/128,172.16.0.0/12,192.168.0.0/16}
   buyer:
     base-url: ${BUYER_BASE_URL:http://localhost:8000}
   admin:

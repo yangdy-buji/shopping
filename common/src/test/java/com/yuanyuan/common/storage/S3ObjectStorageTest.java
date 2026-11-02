@@ -32,6 +32,42 @@ class S3ObjectStorageTest {
     }
 
     @Test
+    void presignedGetIsShortLivedAndCappedAtTenMinutes() {
+        S3ObjectStorage s = new S3ObjectStorage(props("https://cdn.example.test"), clock);
+        ObjectStorage.PresignedGet get = s.presignGet("aftersale/2026/11/7-a.jpg", Duration.ofMinutes(5));
+        // 签名走 S3 端点（不走公开的 CDN 前缀），有效期 5 分钟
+        assertThat(get.url())
+                .startsWith("http://localhost:9100/shop-media/aftersale/2026/11/7-a.jpg?")
+                .contains("X-Amz-Signature=")
+                .contains("X-Amz-Expires=300");
+        assertThat(get.expiresAt()).isEqualTo(Instant.parse("2026-11-10T00:05:00Z"));
+        // 超过上限、为空或非正数一律按 10 分钟
+        assertThat(s.presignGet("aftersale/x.jpg", Duration.ofDays(7)).url()).contains("X-Amz-Expires=600");
+        assertThat(s.presignGet("aftersale/x.jpg", null).url()).contains("X-Amz-Expires=600");
+        assertThat(s.presignGet("aftersale/x.jpg", Duration.ZERO).url()).contains("X-Amz-Expires=600");
+    }
+
+    @Test
+    void defaultPresignGetIsUnsupported() {
+        ObjectStorage bare = new ObjectStorage() {
+            @Override
+            public PresignedPut presignPut(String key, String contentType, long contentLength, Duration ttl) {
+                return null;
+            }
+
+            @Override
+            public void put(String key, String contentType, byte[] content) {}
+
+            @Override
+            public String publicUrl(String key) {
+                return key;
+            }
+        };
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> bare.presignGet("k", Duration.ofMinutes(1)))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
     void publicUrlUsesCdnBaseWhenConfigured() {
         assertThat(new S3ObjectStorage(props(null), clock).publicUrl("a/b.png"))
                 .isEqualTo("http://localhost:9100/shop-media/a/b.png");
@@ -42,9 +78,13 @@ class S3ObjectStorageTest {
     @Test
     void defaultsRegionAndBuildsPublicReadPolicy() {
         assertThat(props(null).region()).isEqualTo("us-east-1");
+        // 匿名只读商品图片前缀；售后凭证等其余前缀私有（迭代 4 #121）
         assertThat(S3ObjectStorage.publicReadPolicy("shop-media"))
-                .contains("arn:aws:s3:::shop-media/*")
-                .contains("s3:GetObject");
+                .contains("arn:aws:s3:::shop-media/product/*")
+                .doesNotContain("shop-media/*")
+                .doesNotContain("aftersale")
+                .contains("s3:GetObject")
+                .doesNotContain("s3:ListBucket");
     }
 
     @Test

@@ -13,10 +13,13 @@ import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.storage.S3ObjectStorage;
 import com.yuanyuan.common.storage.StorageProperties;
 import com.yuanyuan.common.web.SecurityHeadersFilter;
+import com.yuanyuan.common.web.TrustedProxyFilter;
 import com.yuanyuan.common.web.auth.AccessInterceptor;
 import com.yuanyuan.common.web.auth.CsrfFilter;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.servlet.DispatcherType;
 import java.time.Clock;
+import java.util.List;
 import org.springframework.aop.support.DefaultPointcutAdvisor;
 import org.springframework.aop.support.annotation.AnnotationMatchingPointcut;
 import org.springframework.beans.factory.annotation.Value;
@@ -175,6 +178,22 @@ public class CommonConfiguration {
             bean.addUrlPatterns("/api/*");
             // 在会话过滤器之后、业务之前；不依赖会话
             bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 100);
+            return bean;
+        }
+
+        /**
+         * 来源 IP 只信任已知代理（迭代 4 #120，自查 U-02），替代 server.forward-headers-strategy: framework（应用配置改为 none）。
+         * 最先执行：会话 Cookie 的 Secure、HSTS、限流与审计都要用解析后的 scheme 与来源 IP。
+         * 可信网段 shop.security.trusted-proxies（环境变量 TRUSTED_PROXIES，逗号分隔 CIDR）：默认回环与 Docker 内网；生产填负载均衡所在子网。
+         */
+        @Bean
+        FilterRegistrationBean<TrustedProxyFilter> trustedProxyFilter(
+                @Value("${shop.security.trusted-proxies:127.0.0.0/8,::1/128,172.16.0.0/12,192.168.0.0/16}")
+                        List<String> trustedProxies) {
+            FilterRegistrationBean<TrustedProxyFilter> bean =
+                    new FilterRegistrationBean<>(new TrustedProxyFilter(trustedProxies));
+            bean.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ASYNC, DispatcherType.ERROR);
+            bean.setOrder(Ordered.HIGHEST_PRECEDENCE);
             return bean;
         }
 

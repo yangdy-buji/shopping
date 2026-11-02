@@ -184,6 +184,12 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
             <li key={`${l.at}-${i}`}>
               <time dateTime={l.at}>{l.at ? new Date(l.at).toLocaleString("en-US") : ""}</time> · {l.action}
               {l.content ? ` — ${l.content}` : ""}
+              {/* 凭证：私有对象的短时签名链接（10 分钟内有效，迭代 4 #121），过期后刷新页面重新签发 */}
+              {(l.evidenceUrls ?? []).map((u, k) => (
+                <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="ml-2 underline">
+                  Photo {k + 1}
+                </a>
+              ))}
             </li>
           ))}
         </ol>

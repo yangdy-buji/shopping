@@ -52,6 +52,9 @@
 ## 迭代 4 切片 2
 - 权限点追加 `payment:dispute`（拒付跟进，敏感）、`payment:dispute:accept`（接受拒付复核，敏感）；迁移 V202612215004 授给预置财务角色（变更 iteration-4 #42）
 
+## 迭代 4 上线前收尾 A（变更 iteration-4 #122）
+- 退款率口径：AftersaleRefunded 的 `shippedBeforeRefund = false`（发货前取消：冷静期 / 申请取消、EFW、FTC 超期）记 refund_risk_event kind = CANCEL，不进分子并从分母实付中扣除；只统计发货后的退款。回归见 app `AftersaleFlowIntegrationTest#cancellationBeforeShipmentDoesNotCountTowardsRefundRate`
+
 ## 迭代 4 上线前收尾 B（拒付风控打标，变更 iteration-4 #133）
 - `application/ChargebackRiskService` 订阅 DisputeOpened / EarlyFraudWarningReceived（带 userId 时）写 chargeback_risk_event（V202612217402）；`RiskService.evaluate` 在 CONFIRM_PAYMENT 且有买家 id 时按 `domain/ChargebackRiskRules` 读时计分（每父单取最重：拒付 60、预警 35，封顶 100；≥ 75 BLOCK、≥ 65 CHALLENGE），原因码 CHARGEBACK_HISTORY；参数 sys_config risk.chargeback.*（dispute-weight、efw-weight、window-days、challenge-score、block-score）
 - 测试 `domain/ChargebackRiskRulesTest`；app `RiskIntegrationTest#chargebackHistoryRaisesPaymentRisk`

@@ -108,11 +108,80 @@ class AftersaleAdminController {
         }
     }
 
-    record AfsResult(String aftersaleNo, String status, Instant nodeDeadlineAt, List<String> actions) {
+    /**
+     * 写操作结果。强制退款（迭代 4 #123）追加 reviewNo / reviewStatus：超过复核阈值时只登记待复核（reviewStatus = PENDING），
+     * 此时 aftersaleNo、status 为空；复核通过后才生成售后单。
+     */
+    record AfsResult(
+            String aftersaleNo,
+            String status,
+            Instant nodeDeadlineAt,
+            List<String> actions,
+            String reviewNo,
+            String reviewStatus) {
         static AfsResult of(AftersaleView v) {
-            return new AfsResult(v.aftersaleNo(), v.status().name(), v.nodeDeadlineAt(), v.actions());
+            return new AfsResult(v.aftersaleNo(), v.status().name(), v.nodeDeadlineAt(), v.actions(), null, null);
+        }
+
+        static AfsResult of(AftersaleAdminApi.ForceRefundResult r) {
+            AftersaleView v = r.aftersale();
+            return new AfsResult(
+                    v == null ? null : v.aftersaleNo(),
+                    v == null ? null : v.status().name(),
+                    v == null ? null : v.nodeDeadlineAt(),
+                    v == null ? List.of() : v.actions(),
+                    r.review().reviewNo(),
+                    r.review().status());
         }
     }
+
+    /** 强制退款复核记录（迭代 4 #123）。reviewable = 当前员工可复核（待复核且不是发起人）。 */
+    record AfsForceRefundReview(
+            String reviewNo,
+            String orderNo,
+            String type,
+            List<AfsItemInput> items,
+            String reasonCode,
+            String description,
+            String caseNo,
+            AfsMoney amount,
+            AfsMoney orderForcedTotal,
+            AfsMoney threshold,
+            String status,
+            String requestedBy,
+            Instant requestedAt,
+            String reviewedBy,
+            Instant reviewedAt,
+            String reviewRemark,
+            String aftersaleNo,
+            boolean reviewable) {
+        static AfsForceRefundReview of(AftersaleAdminApi.ForceRefundReviewView v, long viewer) {
+            return new AfsForceRefundReview(
+                    v.reviewNo(),
+                    v.orderNo(),
+                    v.type().name(),
+                    v.items().stream()
+                            .map(i -> new AfsItemInput(
+                                    String.valueOf(i.itemId()), qty(i.quantity()), AfsMoney.of(i.amount())))
+                            .toList(),
+                    v.reasonCode(),
+                    v.description(),
+                    v.caseNo(),
+                    AfsMoney.of(v.amount()),
+                    AfsMoney.of(v.orderForcedTotal()),
+                    AfsMoney.of(v.threshold()),
+                    v.status(),
+                    String.valueOf(v.requestedBy()),
+                    v.requestedAt(),
+                    v.reviewedBy() == null ? null : String.valueOf(v.reviewedBy()),
+                    v.reviewedAt(),
+                    v.reviewRemark(),
+                    v.aftersaleNo(),
+                    "PENDING".equals(v.status()) && v.requestedBy() != viewer);
+        }
+    }
+
+    record AfsForceRefundReviewRequest(Boolean approved, String remark) {}
 
     record AfsSummary(
             String aftersaleNo,
@@ -557,7 +626,9 @@ class AftersaleAdminController {
                         req.description())));
     }
 
-    @Operation(summary = "客服代客创建；force = 强制退款（跳过审核，需 aftersale:force_refund）")
+    @Operation(
+            summary = "客服代客创建；force = 强制退款（跳过审核，需 aftersale:force_refund）：同一订单强制退款累计超过复核阈值（默认 $500）时只登记待复核，"
+                    + "返回 reviewNo 与 reviewStatus = PENDING，另一名员工复核通过后才执行")
     @PostMapping("/on-behalf")
     @RequirePermission(Permissions.AFTERSALE_HANDLE)
     AfsResult onBehalf(
@@ -569,22 +640,91 @@ class AftersaleAdminController {
         if (force && !p.hasPermission(Permissions.AFTERSALE_FORCE_REFUND)) {
             throw new BizException(AftersaleError.AFTERSALE_REVIEW_REQUIRED);
         }
-        return audited(
-                http,
-                p,
-                force ? "aftersale:force-refund" : "aftersale:create-on-behalf",
+        AftersaleAdminApi.PlatformAftersaleCommand cmd = new AftersaleAdminApi.PlatformAftersaleCommand(
+                requestId(key),
+                p.accountId(),
                 req.orderNo(),
-                Map.of("type", String.valueOf(req.type())),
-                () -> admin.createOnBehalf(new AftersaleAdminApi.PlatformAftersaleCommand(
-                        requestId(key),
-                        p.accountId(),
-                        req.orderNo(),
-                        enumOf(AftersaleType.class, req.type()),
-                        items(req.items()),
-                        req.reasonCode(),
-                        req.description(),
-                        req.caseNo(),
-                        force)));
+                enumOf(AftersaleType.class, req.type()),
+                items(req.items()),
+                req.reasonCode(),
+                req.description(),
+                req.caseNo(),
+                force);
+        if (!force) {
+            return audited(
+                    http,
+                    p,
+                    "aftersale:create-on-behalf",
+                    req.orderNo(),
+                    Map.of("type", String.valueOf(req.type())),
+                    () -> admin.createOnBehalf(cmd));
+        }
+        return tx.execute(st -> {
+            AftersaleAdminApi.ForceRefundResult r = admin.requestForceRefund(cmd);
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("type", String.valueOf(req.type()));
+            d.put("orderNo", req.orderNo());
+            d.put("reviewNo", r.review().reviewNo());
+            d.put("reviewStatus", r.review().status());
+            d.put("amount", r.review().amount().toPlainString());
+            if (r.aftersale() != null) {
+                d.put("status", r.aftersale().status().name());
+            }
+            record(
+                    http,
+                    p,
+                    "PENDING".equals(r.review().status()) ? "aftersale:force-refund:request" : "aftersale:force-refund",
+                    r.aftersale() == null
+                            ? r.review().reviewNo()
+                            : r.aftersale().aftersaleNo(),
+                    d);
+            return AfsResult.of(r);
+        });
+    }
+
+    @Operation(summary = "强制退款复核记录（status：PENDING 默认 / APPROVED / REJECTED / AUTO_APPROVED）；reviewable = 当前员工可复核（非发起人）")
+    @GetMapping("/force-refund-reviews")
+    @RequirePermission(Permissions.AFTERSALE_FORCE_REFUND)
+    List<AfsForceRefundReview> forceRefundReviews(
+            @RequestParam(required = false) String status, HttpServletRequest http) {
+        long viewer = Auth.admin(http).accountId();
+        return admin.listForceRefundReviews(status).stream()
+                .map(v -> AfsForceRefundReview.of(v, viewer))
+                .toList();
+    }
+
+    @Operation(summary = "复核强制退款（双人复核：复核人须有 aftersale:force_refund 且不是发起人；approved = true 执行退款，false 驳回）")
+    @PostMapping("/force-refund-reviews/{reviewNo}/review")
+    @RequirePermission(Permissions.AFTERSALE_FORCE_REFUND)
+    AfsResult reviewForceRefund(
+            @PathVariable String reviewNo, @RequestBody AfsForceRefundReviewRequest req, HttpServletRequest http) {
+        SessionPrincipal p = Auth.admin(http);
+        if (req == null || req.approved() == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "approved is required.");
+        }
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("approved", req.approved());
+        try {
+            return tx.execute(st -> {
+                AftersaleAdminApi.ForceRefundResult r =
+                        admin.reviewForceRefund(new AftersaleAdminApi.ForceRefundReviewCommand(
+                                reviewNo, p.accountId(), req.approved(), req.remark()));
+                d.put("reviewStatus", r.review().status());
+                d.put("amount", r.review().amount().toPlainString());
+                d.put("requestedBy", String.valueOf(r.review().requestedBy()));
+                if (r.aftersale() != null) {
+                    d.put("aftersaleNo", r.aftersale().aftersaleNo());
+                    d.put("status", r.aftersale().status().name());
+                }
+                record(http, p, "aftersale:force-refund:review", reviewNo, d);
+                return AfsResult.of(r);
+            });
+        } catch (BizException e) {
+            // 被拒的复核（本人复核、已处理、执行失败）同样留痕
+            d.put("result", e.code());
+            tx.executeWithoutResult(st -> record(http, p, "aftersale:force-refund:review", reviewNo, d));
+            throw e;
+        }
     }
 
     @Operation(summary = "退款失败重试（转调支付新建渠道尝试；未发出的重新发出）")
