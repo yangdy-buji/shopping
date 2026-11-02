@@ -8,8 +8,10 @@ import {
   decide,
   detectGpc,
   effectiveConsent,
+  pendingVisitorId,
   readBrowserConsent,
   syncConsent,
+  syncGpc,
   writeBrowserConsent,
   type ConsentState,
 } from "@/lib/consent";
@@ -60,6 +62,7 @@ export function ConsentProvider({ children, legalPages }: { children: ReactNode;
     setGpc(g); // eslint-disable-line react-hooks/set-state-in-effect -- 挂载时同步浏览器 Cookie 与 GPC 信号
     setState(s);
     setReady(true);
+    if (g) void syncGpc(s);
   }, []);
 
   const eff = effectiveConsent(state, gpc);
@@ -70,7 +73,7 @@ export function ConsentProvider({ children, legalPages }: { children: ReactNode;
 
   const save = useCallback(
     (choice: { analytics: boolean; advertising: boolean }, source: "BANNER" | "FORM" = "BANNER") => {
-      const next = decide(state, choice, gpc, Math.floor(Date.now() / 1000));
+      const next = decide(state, choice, gpc, Math.floor(Date.now() / 1000), pendingVisitorId());
       if (!next.analytics) {
         discardQueued();
         if (state?.analytics) clearAnalyticsCookies();

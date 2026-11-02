@@ -126,6 +126,12 @@ describe("法律与政策页面（Draft — pending legal review，开关隐藏�
     render(await PrivacyPage());
     expect(document.body.textContent).toContain("within 45 days");
     expect(document.body.textContent).toContain("Global Privacy Control");
+    // 只陈述已实现的事实：账号邮箱与地址簿尚未字段级加密，不能写“联系方式已加密”
+    expect(document.body.textContent).not.toMatch(/Contact details and addresses are encrypted/);
+    expect(document.body.textContent).not.toMatch(/we will email account holders/);
+    cleanup();
+    render(await TermsPage());
+    expect(document.body.textContent).toContain("Product reviews are coming soon");
   });
 
   it("草稿关闭后不再 noindex", () => {

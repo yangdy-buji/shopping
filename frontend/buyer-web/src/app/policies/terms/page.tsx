@@ -80,7 +80,8 @@ export default async function TermsPage() {
 
       <Section id="content" title="Reviews and content">
         <p>
-          Only customers who bought a product can review it, one review per product family. We do not pay for positive
+          Product reviews are coming soon. When they launch, only customers who bought a product can review it, one
+          review per product family. We do not pay for positive
           reviews or remove reviews because they are negative; incentivized reviews are labeled. You may not post
           unlawful, misleading or infringing content. <LegalReview>Review license grant and moderation terms (16 CFR 465).</LegalReview>
         </p>
@@ -121,8 +122,8 @@ export default async function TermsPage() {
 
       <Section id="changes" title="Changes">
         <p>
-          We may update these terms. Material changes will be emailed to account holders and apply to orders placed
-          after the change.
+          We may update these terms. Material changes apply to orders placed after the change, and we will notify
+          account holders. <LegalReview>Notification method.</LegalReview>
         </p>
       </Section>
     </LegalPage>

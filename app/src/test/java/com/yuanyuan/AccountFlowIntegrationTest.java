@@ -403,6 +403,18 @@ class AccountFlowIntegrationTest {
         assertThat(body(gpc).get("advertising").asBoolean()).isFalse();
         assertThat(body(gpc).get("gpc").asBoolean()).isTrue();
         assertThat(state("VISITOR", visitor, "SALE_SHARING")).isEqualTo("DENIED");
+        // 只回写 GPC（不带 analytics）：不写分析类，新访客只有广告与出售共享两条
+        String gpcOnly = "v-" + java.util.UUID.randomUUID();
+        guest.send(
+                "POST",
+                "/api/buyer/v1/privacy/consents",
+                "{\"visitorId\":\"" + gpcOnly + "\",\"advertising\":false,\"textVersion\":\"cookie-v1\"}",
+                true,
+                "Sec-GPC",
+                "1");
+        assertThat(countConsent("VISITOR", gpcOnly, null)).isEqualTo(2);
+        assertThat(countConsent("VISITOR", gpcOnly, "ANALYTICS")).isZero();
+        assertThat(state("VISITOR", gpcOnly, "SALE_SHARING")).isEqualTo("DENIED");
         // 横幅接受广告 → GRANTED（变化才追加）
         guest.post(
                 "/api/buyer/v1/privacy/consents",

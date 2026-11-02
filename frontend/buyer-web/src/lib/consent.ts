@@ -97,9 +97,10 @@ export function decide(
   choice: { analytics: boolean; advertising: boolean },
   gpc: boolean,
   nowSeconds: number,
+  fallbackVisitorId?: string | null,
 ): ConsentState {
   return {
-    visitorId: prev?.visitorId ?? newVisitorId(),
+    visitorId: prev?.visitorId ?? fallbackVisitorId ?? newVisitorId(),
     version: CONSENT_TEXT_VERSION,
     analytics: choice.analytics,
     advertising: choice.advertising && !gpc,
@@ -146,5 +147,47 @@ export function clearAnalyticsCookies(): void {
     if (name === "_ga" || name.startsWith("_ga_") || name === "_gid") {
       for (const d of domains) document.cookie = `${name}=; Path=/; Max-Age=0${d}`;
     }
+  }
+}
+
+const GPC_SYNC_KEY = "yy_gpc_synced";
+
+/**
+ * GPC 留证（设计“识别 GPC……写入用户模块的同意状态”）：检测到 GPC 时每个浏览器会话回写一次（只带广告 = false，不代替买家做分析类决定；
+ * 浏览器自动带 Sec-GPC，后端记 ADVERTISING / SALE_SHARING = DENIED、来源 GPC；已登录时同时写账号）。
+ * 还没有同意 Cookie 时生成访客 id 并存在 sessionStorage，买家随后保存选择时沿用同一个 id。返回使用的访客 id。
+ */
+export async function syncGpc(existing: ConsentState | null): Promise<string | null> {
+  let store: Storage | null = null;
+  try {
+    store = window.sessionStorage;
+  } catch {
+    store = null;
+  }
+  const synced = store?.getItem(GPC_SYNC_KEY) ?? null;
+  if (synced && (!existing || existing.visitorId === synced)) return synced;
+  const visitorId = existing?.visitorId ?? synced ?? newVisitorId();
+  try {
+    store?.setItem(GPC_SYNC_KEY, visitorId);
+  } catch {
+    // ignore
+  }
+  try {
+    await request<ConsentResponse>("/api/buyer/v1/privacy/consents", {
+      method: "POST",
+      body: { visitorId, advertising: false, textVersion: CONSENT_TEXT_VERSION, source: "BANNER" },
+    });
+  } catch {
+    // 尽力而为：GPC 在本浏览器已生效（广告类恒关）
+  }
+  return visitorId;
+}
+
+/** 本会话 GPC 留证时生成的访客 id（尚未有同意 Cookie 时）。 */
+export function pendingVisitorId(): string | null {
+  try {
+    return window.sessionStorage.getItem(GPC_SYNC_KEY);
+  } catch {
+    return null;
   }
 }

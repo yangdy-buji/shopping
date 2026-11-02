@@ -9,9 +9,11 @@ import {
   effectiveConsent,
   newVisitorId,
   parseConsent,
+  pendingVisitorId,
   readBrowserConsent,
   serializeConsent,
   syncConsent,
+  syncGpc,
   writeBrowserConsent,
   type ConsentState,
 } from "./consent";
@@ -92,6 +94,27 @@ describe("同意 Cookie", () => {
     expect(JSON.parse(init.body as string)).toEqual({ visitorId: base.visitorId, analytics: true, advertising: false, textVersion: CONSENT_TEXT_VERSION, source: "BANNER" });
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
     await expect(syncConsent(base, "FORM")).resolves.toBeUndefined();
+  });
+
+  it("GPC 留证：每个会话一次，只带广告 = false；没有同意 Cookie 时生成访客 id 供随后的决定沿用", async () => {
+    window.sessionStorage.clear();
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const vid = await syncGpc(null);
+    expect(vid).toMatch(/^v-/);
+    expect(pendingVisitorId()).toBe(vid);
+    const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body).toEqual({ visitorId: vid, advertising: false, textVersion: CONSENT_TEXT_VERSION, source: "BANNER" });
+    expect(body).not.toHaveProperty("analytics");
+    expect(await syncGpc(null)).toBe(vid);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(decide(null, { analytics: true, advertising: true }, true, 1, pendingVisitorId()).visitorId).toBe(vid);
+    // 已有同意 Cookie 且访客 id 不同：按 Cookie 的 id 再留证一次
+    expect(await syncGpc(base)).toBe(base.visitorId);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    window.sessionStorage.clear();
+    await expect(syncGpc(base)).resolves.toBe(base.visitorId);
   });
 
   it("撤回分析时清掉 GA Cookie", () => {

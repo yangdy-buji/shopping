@@ -159,16 +159,18 @@ export default async function PrivacyPolicyPage() {
 
       <Section id="security" title="Security and where data is stored">
         <p>
-          We store production data in the United States. Contact details and addresses are encrypted at rest, staff
-          see masked values by default and access to full details is logged. No system is perfectly secure; if a
-          breach affects you, we will notify you as required by law.
+          We store production data in the United States and use encrypted connections (HTTPS). Shipping addresses in
+          our order-fulfillment records are encrypted at rest, and our support tools show contact details masked by
+          default, with access logged. <LegalReview>Field-level encryption of all contact details (account email, address
+          book) is planned before launch — confirm wording against the launch state.</LegalReview> No system is perfectly
+          secure; if a breach affects you, we will notify you as required by law.
         </p>
       </Section>
 
       <Section id="changes" title="Changes to this policy">
         <p>
-          We review this policy at least every 12 months. If we make material changes, we will email account holders
-          and update the date above.
+          We review this policy at least every 12 months. If we make material changes, we will update the date above
+          and notify account holders. <LegalReview>Notification method (policy-update email is not yet built).</LegalReview>
         </p>
       </Section>
 

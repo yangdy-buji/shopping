@@ -76,7 +76,9 @@ class PrivacyController {
             @RequestHeader(value = "Sec-GPC", required = false) String secGpc,
             HttpServletRequest http) {
         boolean gpc = "1".equals(secGpc == null ? null : secGpc.trim());
-        boolean analytics = Boolean.TRUE.equals(req.analytics());
+        // analytics 为空：只回写 GPC 信号（同意层检测到 GPC 时每个会话一次），不代替买家做分析类决定
+        Boolean analyticsChoice = req.analytics();
+        boolean analytics = Boolean.TRUE.equals(analyticsChoice);
         boolean advertising = !gpc && Boolean.TRUE.equals(req.advertising());
         ConsentSource choiceSource = "FORM".equals(req.source()) ? ConsentSource.FORM : ConsentSource.BANNER;
         Optional<SessionPrincipal> buyer = Auth.current(http).filter(SessionPrincipal::isBuyer);
@@ -85,11 +87,11 @@ class PrivacyController {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
         if (visitorId != null) {
-            write(ConsentApi.SUBJECT_VISITOR, visitorId, analytics, advertising, gpc, choiceSource, req, http);
+            write(ConsentApi.SUBJECT_VISITOR, visitorId, analyticsChoice, advertising, gpc, choiceSource, req, http);
         }
         buyer.ifPresent(p -> {
             String uid = String.valueOf(p.accountId());
-            write(ConsentApi.SUBJECT_USER, uid, analytics, advertising, gpc, choiceSource, req, http);
+            write(ConsentApi.SUBJECT_USER, uid, analyticsChoice, advertising, gpc, choiceSource, req, http);
             if (visitorId != null) {
                 consents.mergeVisitor(visitorId, p.accountId());
             }
@@ -144,7 +146,7 @@ class PrivacyController {
     private void write(
             String subjectType,
             String subjectId,
-            boolean analytics,
+            Boolean analytics,
             boolean advertising,
             boolean gpc,
             ConsentSource choiceSource,
@@ -153,16 +155,18 @@ class PrivacyController {
         String ip = http.getRemoteAddr();
         String ua = http.getHeader("User-Agent");
         String version = req.textVersion();
-        consents.record(new RecordConsentCommand(
-                null,
-                subjectType,
-                subjectId,
-                ConsentPurpose.ANALYTICS,
-                analytics ? ConsentStatus.GRANTED : ConsentStatus.DENIED,
-                choiceSource,
-                version,
-                ip,
-                ua));
+        if (analytics != null) {
+            consents.record(new RecordConsentCommand(
+                    null,
+                    subjectType,
+                    subjectId,
+                    ConsentPurpose.ANALYTICS,
+                    analytics ? ConsentStatus.GRANTED : ConsentStatus.DENIED,
+                    choiceSource,
+                    version,
+                    ip,
+                    ua));
+        }
         ConsentStatus ads = advertising ? ConsentStatus.GRANTED : ConsentStatus.DENIED;
         ConsentSource adsSource = gpc ? ConsentSource.GPC : choiceSource;
         for (ConsentPurpose p : List.of(ConsentPurpose.ADVERTISING, ConsentPurpose.SALE_SHARING)) {
