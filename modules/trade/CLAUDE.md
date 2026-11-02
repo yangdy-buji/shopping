@@ -50,15 +50,28 @@
 - sys_config：trade.pay-timeout（PT15M）、trade.pay-timeout-low-stock（PT5M）、trade.pay-timeout-grace（PT1M）、trade.unpaid-quota（3）、trade.split.max-groups（10）
 - Redis 键：cart:guest:{token}、trade:cart:added:{userId}:{offerId}（加购事件 5 分钟去重）、trade:checkout:session:{sid}、trade:checkout:result:{sid}、trade:checkout:source:{sid}（过期后跳转用，1 天）、trade:submit_token:{token}（快照，10 分钟）与 `:processing`、trade:limit:{limitId}:{window}:{dim}:{value}、trade:unpaid:{dim}:{value}、trade:reconcile:{unpaid|limit}（校正任务上一轮观察到的差异）
 
+## 实现（迭代 3 切片 4，`docs/design-changes/iteration-3.md` #100–#112）
+- 建履约单：`OrderFulfillmentStarter` 监听本模块 OrderPaid（支付推进提交后，失败由事件发布登记重投，不回滚支付推进；变更 #113）对实物子单调 `FulfillmentApi.fulfill`（`FulfillCommands` 从下单快照组装：收件信息、行、重量与危险品等级（offer_snapshot 迭代 3 起写入）、承诺发货与送达）
+- 履约事件 `OrderFulfillmentListener`：PackageShipped → outbound_at；OrderShipped（allShipped）→ SHIPPED、auto_complete_at（平台配送）；ShipmentPickedUp（商家配送）设截止；OrderDelivered → delivered_at、截止 min(当前, 签收 + T2)；PackageDelivered → 行 signed_at；LogisticsException / PackageReturnedToSender / PackageLost 写暂停，PackageTrackingRecovered / PackageRecovered 解除；状态不允许时记 illegal_transition
+- 完成 `OrderCompletionService`（暂停 / 恢复、自动完成、运营代完成与延后）+ `AutoCompleteJob`（worker，trade.auto-complete，每 10 分钟）；表 auto_complete_hold
+- 售后联动 `OrderAftersaleListener`（行 / 子单售后汇总；AftersaleRefunded 写退款账本 `RefundLedger`（组件累计 ≤ 原值，子单已退与 refund_status 以账本为准）、行已退、交付前退完关单（ALL_REFUNDED，OrderClosed wasPaid = true）、解除丢件 / 退回暂停）；税务冲回 `OrderTaxReverseListener`（独立监听）
+- `TradeInternalService`：pause / resumeAutoComplete、getOrderForAftersale、getRefundable（组件余额 = order_amount_detail − order_refund_detail）
+- 付款后取消 `OrderCancelService`：OrderActionPolicy（CANCEL_AFTER_PAY / CANCEL_BY_OPS）→ cancel_request_no 条件更新 → OrderCancelRequested（冷静期内 BUYER_CANCEL_IN_COOLING，之后 BUYER_CANCEL_REQUEST，客服 OPS_CANCEL）
+- 改地址 `application/address`：`AddressChangeService`（试算与修改，买家与运营共用；风控、履约 updateReceiver 与回滚、本地事务、事务外差额退款）、`AddressRefundListener`（OrderAddressChanged 兜底退款与 TaxProvider.adjust；RefundSucceeded / RefundFailed(ADDRESS_CHANGE) → 退款账本与 OrderAdjustmentRefunded）；纯计算 `domain/AddressChangeMath`；表 order_address_change（地址 AES-GCM 密文）
+- 运营操作（`AdminOrderServices.OpsOrderService`）：forceClose、cancelByOps、completeByOps、postponeCompletion、previewAddressChangeByOps / changeAddressByOps，审计与本地变更同一事务
+- 可执行操作 `DefaultOrderActionPolicy`：迭代 3 动作与订单事实 `OrderFacts`；改地址按父单口径（`OrderViews.context(…, parentScope)`）
+- 巡检 `ConsistencyCheckService` + `ConsistencyCheckJob`（worker，trade.consistency-check，洛杉矶 03:00）：纯规则 `domain/ConsistencyRules`（组合 1、3、4、5、6、9、11、12），结果表 trade_consistency_diff，指标 trade.consistency.violations / trade.consistency.open
+- sys_config（迭代 3）：trade.auto-complete.promise-buffer（P7D）/ no-promise（P10D）/ after-delivered（P7D）/ after-resume（P3D）、trade.cancel.cooling-period（PT30M）、trade.address-change.max（2）
+
 ## 测试
-- 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`、`application/limit/CounterReconcileJobsTest`、`application/tax/TaxRecalcJobTest`
-- 集成：app 的 `TradeFlowIntegrationTest`（含税务补算与计数校正，Order 13 / 14）、`TradeChainIntegrationTest`（不用替身的退出标准全链路）
+- 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`domain/Iteration3DomainTest`（改地址差额、迭代 3 可执行操作、禁止组合）、`application/order/OrderProgressRulesTest`（完成截止时间、取消原因、售后汇总、组件校验、税务冲回行）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`、`application/limit/CounterReconcileJobsTest`、`application/tax/TaxRecalcJobTest`
+- 集成：app 的 `TradeFlowIntegrationTest`（含税务补算与计数校正，Order 13 / 14；迭代 3 切片 4 Order 20–24）、`TradeChainIntegrationTest`（不用替身的退出标准全链路）
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、product（batchGetOfferSnapshot、getEffectivePrices）、inventory（previewSourcing / sourceAndLock / unlock / deduct / batchGetStock）、promotion（quote / lock / dropGift / checkIdentityOnPay）、fulfillment（calculateFreight / estimateDelivery）、payment（startPayment / preparePaymentMethod / confirmPayment / tryClose / refund）、user（addressForOrder、getBuyer、listAddresses、RiskApi.assess、AuditApi.record）、channel-tax（TaxProvider，ArchUnit 规定只有 trade 能调）。另依赖纯 Java 库 shop-pricing-core（非 Modulith 模块）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、product（batchGetOfferSnapshot、getEffectivePrices）、inventory（previewSourcing / sourceAndLock / unlock / deduct / batchGetStock / getAllocations）、promotion（quote / lock / dropGift / checkIdentityOnPay）、fulfillment（calculateFreight / estimateDelivery；迭代 3：fulfill、verifyAddress、checkAddressModifiable、updateReceiver、listDeliveries / listPackages）、payment（startPayment / preparePaymentMethod / confirmPayment / tryClose / refund）、user（addressForOrder、getBuyer、listAddresses、RiskApi.assess、AuditApi.record）、channel-tax（TaxProvider，ArchUnit 规定只有 trade 能调）。另依赖纯 Java 库 shop-pricing-core（非 Modulith 模块）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
-登记在 `db/table-owners.yml`（module: trade）。
+登记在 `db/table-owners.yml`（module: trade）。迭代 3 切片 4 新增 auto_complete_hold、order_address_change、trade_consistency_diff，trade_order 追加 outbound_at 与取消请求列（V202612084001）。
 
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join

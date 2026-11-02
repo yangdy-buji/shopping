@@ -40,7 +40,7 @@ import tools.jackson.core.type.TypeReference;
  * 支付结果（交易“支付成功后”；专题“交易状态机与钱货一致性”§6 关单与到账）：
  * <ul>
  *   <li>PaySucceeded（bizType = NORMAL）：校验金额与币种 = 父单应付（不一致不推进，告警转人工）→ 父单条件更新 UNPAID → PAID（与关单互斥）→
- *       逐个子单条件更新 WAIT_PAY → WAIT_SHIP，同一本地事务内调库存 deduct（钱货互锁：先收钱再发货），回减待付款配额，更新买家已付统计，发各子单 OrderPaid。
+ *       逐个子单条件更新 WAIT_PAY → WAIT_SHIP，同一本地事务内调库存 deduct（建履约单由 OrderFulfillmentStarter 在提交后完成，迭代 3 变更 #10、#113），回减待付款配额，更新买家已付统计，发各子单 OrderPaid。
  *       父单已关闭（超时关单与到账竞态）时不推进、不扣库存，发 PaidAfterClosed 由支付按该笔交易全额退款</li>
  *   <li>RefundSucceeded（PAID_AFTER_CLOSED）：按订单金额明细整单记退款账本，子单 refund_status = FULL（主状态保持 CLOSED）</li>
  * </ul>
@@ -142,6 +142,7 @@ class OrderPaymentListener {
                     now);
             if ("PHYSICAL".equals(o.fulfillmentType)) {
                 stock.deduct(new StockApi.DeductCommand(o.orderNo));
+                // 建履约单不在本事务：由 OrderFulfillmentStarter 监听 OrderPaid 在提交后调用（失败重试，不回滚支付推进；变更 iteration-3 #10、#113）
             }
         }
         unpaid.release(

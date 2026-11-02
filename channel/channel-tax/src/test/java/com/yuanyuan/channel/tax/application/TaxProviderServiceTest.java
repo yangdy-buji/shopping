@@ -367,4 +367,90 @@ class TaxProviderServiceTest {
         assertThat(new TaxSettings(sysConfig, json).fallbackRates().statePercent())
                 .isEmpty();
     }
+
+    // ---------------------------------------------------------------- 改地址 adjust（迭代 3 变更 #104）
+
+    com.yuanyuan.channel.tax.api.TaxProvider.TaxRequest adjustRequest() {
+        com.yuanyuan.channel.tax.api.TaxProvider.TaxGroup g = new com.yuanyuan.channel.tax.api.TaxProvider.TaxGroup(
+                "S100", null, njGroup().lines(), Money.usd("4.49"));
+        return new com.yuanyuan.channel.tax.api.TaxProvider.TaxRequest("SUBMIT", "USD", DENVER, List.of(g));
+    }
+
+    @Test
+    void adjustWithoutCommittedTransactionOnlyRequotes() {
+        when(stripe.calculate(any(), any())).thenReturn(stripeResult("S100", "taxcalc_new"));
+        when(reversals.selectOne(any())).thenReturn(null);
+        when(txns.selectOne(any())).thenReturn(null);
+        TaxQuote q = service.adjust("S100", "AC1", adjustRequest());
+        assertThat(q.groups().getFirst().calculationId()).isEqualTo("taxcalc_new");
+        verify(stripe, never()).createReversal(anyString(), anyString(), anyBoolean(), anyList(), any(), any());
+    }
+
+    @Test
+    void adjustReversesOriginalAndCommitsNewCalculation() {
+        when(stripe.calculate(any(), any())).thenReturn(stripeResult("S100", "taxcalc_new"));
+        TaxTransactionRow pending = txnRow("PENDING");
+        pending.calculationId = "taxcalc_new";
+        when(reversals.selectOne(any())).thenReturn(null, reversalRow("PENDING"));
+        when(txns.selectOne(any())).thenReturn(txnRow("COMMITTED"), pending);
+        when(stripe.createReversal(eq("tax_1"), eq("AC-AC1"), eq(true), anyList(), any(), any()))
+                .thenReturn("taxrv_1");
+        when(stripe.createTransaction("taxcalc_new", "S100"))
+                .thenReturn(new StripeTaxClient.Transaction("tax_2", List.of(), Money.usd("4.49"), Money.zero()));
+        service.adjust("S100", "AC1", adjustRequest());
+        // 整笔冲回记录的应税额 = 行合计 + 运费，税额 = 行税合计 + 运费税
+        verify(reversals)
+                .insertPending(
+                        anyLong(),
+                        eq("AC-AC1"),
+                        eq("S100"),
+                        eq(7L),
+                        eq("FULL"),
+                        eq(new BigDecimal("108.64")),
+                        eq(new BigDecimal("9.85")),
+                        eq("USD"),
+                        any());
+        verify(reversals).markCompleted(eq(9L), eq(0), eq("taxrv_1"), any());
+        verify(txns).markReversed(eq(7L), any());
+        verify(stripe).createTransaction("taxcalc_new", "S100");
+    }
+
+    @Test
+    void adjustReplayFinishesPendingStepsWithoutReversingAgain() {
+        when(stripe.calculate(any(), any())).thenReturn(stripeResult("S100", "taxcalc_new2"));
+        TaxReversalRow done = reversalRow("COMPLETED");
+        done.taxTransactionId = 7L;
+        when(reversals.selectOne(any())).thenReturn(done);
+        // 冲回后提交新计算之前中断：原交易仍是 COMMITTED → 标记冲回，再提交
+        TaxTransactionRow pending = txnRow("PENDING");
+        pending.calculationId = "taxcalc_new2";
+        when(txns.selectOne(any())).thenReturn(txnRow("COMMITTED"), null, pending);
+        when(txns.selectById(7L)).thenReturn(txnRow("COMMITTED"));
+        when(stripe.createTransaction("taxcalc_new2", "S100"))
+                .thenReturn(new StripeTaxClient.Transaction("tax_3", List.of(), Money.zero(), Money.zero()));
+        service.adjust("S100", "AC1", adjustRequest());
+        verify(txns).markReversed(eq(7L), any());
+        verify(stripe).createTransaction("taxcalc_new2", "S100");
+        verify(stripe, never()).createReversal(anyString(), anyString(), anyBoolean(), anyList(), any(), any());
+    }
+
+    @Test
+    void adjustNeedsEngineAndSkipsSameCalculation() {
+        stripeFlag.set(false); // 降级估算
+        when(reversals.selectOne(any())).thenReturn(null);
+        when(txns.selectOne(any())).thenReturn(txnRow("COMMITTED"));
+        assertThatThrownBy(() -> service.adjust("S100", "AC1", adjustRequest()))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(TaxError.CHANNEL_TAX_UNAVAILABLE.code()));
+        stripeFlag.set(true);
+        when(stripe.calculate(any(), any())).thenReturn(stripeResult("S100", "taxcalc_1"));
+        service.adjust("S100", "AC1", adjustRequest());
+        verify(stripe, never()).createReversal(anyString(), anyString(), anyBoolean(), anyList(), any(), any());
+        when(stripe.calculate(any(), any())).thenReturn(stripeResult("S100", "taxcalc_9"));
+        when(stripe.createReversal(anyString(), anyString(), anyBoolean(), anyList(), any(), any()))
+                .thenThrow(new StripeApiException(503, "api_error", null, "down", null));
+        when(reversals.selectOne(any())).thenReturn(null, reversalRow("PENDING"));
+        assertThatThrownBy(() -> service.adjust("S100", "AC2", adjustRequest())).isInstanceOf(BizException.class);
+    }
 }

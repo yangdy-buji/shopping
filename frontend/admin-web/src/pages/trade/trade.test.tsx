@@ -90,4 +90,128 @@ describe("交易后台", () => {
     fireEvent.click(screen.getByRole("button", { name: /保存限购/ }));
     expect(await screen.findByText("Set a per-order or per-customer limit.")).toBeTruthy();
   });
+
+  const opsDetail = (actions: { code: string; enabled: boolean; reason?: string }[], status = "WAIT_SHIP") => ({
+    ...detail,
+    status,
+    closeReason: undefined,
+    subText: "Cancellation requested",
+    timeline: [{ label: "Paid", at: "2026-11-01T10:01:00Z" }],
+    actions,
+  });
+
+  it("运营操作：按后端判定展示按钮，不可用显示原因；代取消必须填原因", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["trade:order:operate"] } },
+      { method: "POST", path: "/api/admin/v1/orders/S1/cancel", status: 204 },
+      { path: "/api/admin/v1/orders/S1/logs", body: logs },
+      {
+        path: "/api/admin/v1/orders/S1",
+        body: opsDetail([
+          { code: "CANCEL_BY_OPS", enabled: true },
+          { code: "MODIFY_ADDRESS", enabled: false, reason: "A cancellation or return is already in progress." },
+        ]),
+      },
+      { path: "/api/admin/v1/orders", body: page },
+    );
+    renderPage(<OrdersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "S1" }));
+    const cancel = await screen.findByRole("button", { name: "代取消" });
+    expect((screen.getByRole("button", { name: "代改地址" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Cancellation requested")).toBeTruthy();
+    expect(screen.getByText("Paid")).toBeTruthy();
+    fireEvent.click(cancel);
+    fireEvent.click(await screen.findByRole("button", { name: /确\s*认/ }));
+    expect(await screen.findByText("请填写原因")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("原因"), { target: { value: "Buyer called" } });
+    fireEvent.click(screen.getByRole("button", { name: /确\s*认/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/S1/cancel"))).toBe(true));
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ reason: "Buyer called" });
+  });
+
+  it("运营操作：延后完成带天数；代为完成失败提示原因；强制关单", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"] } },
+      { method: "POST", path: "/api/admin/v1/orders/S1/postpone-completion", status: 204 },
+      { method: "POST", path: "/api/admin/v1/orders/S1/complete", status: 422, body: { code: "TRADE_ACTION_NOT_ALLOWED", message: "Completion is on hold." } },
+      { method: "POST", path: "/api/admin/v1/orders/S1/force-close", status: 204 },
+      { path: "/api/admin/v1/settlement/ledger/revenue-recognition", status: 404, body: { code: "SETTLE_JOURNAL_NOT_FOUND", message: "Journal entry not found." } },
+      { path: "/api/admin/v1/orders/S1/logs", body: logs },
+      {
+        path: "/api/admin/v1/orders/S1",
+        body: opsDetail(
+          [
+            { code: "COMPLETE_BY_OPS", enabled: true },
+            { code: "POSTPONE_COMPLETION", enabled: true },
+            { code: "FORCE_CLOSE", enabled: true },
+          ],
+          "SHIPPED",
+        ),
+      },
+      { path: "/api/admin/v1/orders", body: page },
+    );
+    renderPage(<OrdersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "S1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "延后完成" }));
+    fireEvent.change(await screen.findByLabelText("原因"), { target: { value: "Carrier delay" } });
+    fireEvent.click(screen.getByRole("button", { name: /确\s*认/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/postpone-completion"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/postpone-completion"))!.body).toEqual({ days: 3, reason: "Carrier delay" });
+    await waitFor(() => expect(screen.queryByLabelText("延后天数")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "代为完成" }));
+    fireEvent.change(await screen.findByLabelText("原因"), { target: { value: "Buyer confirmed" } });
+    fireEvent.click(screen.getByRole("button", { name: /确\s*认/ }));
+    expect(await screen.findByText("Completion is on hold.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /取\s*消/ }));
+    fireEvent.click(screen.getByRole("button", { name: "强制关单" }));
+    fireEvent.change(await screen.findByLabelText("原因"), { target: { value: "Fraud" } });
+    fireEvent.click(screen.getByRole("button", { name: /确\s*认/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/force-close"))).toBe(true));
+  });
+
+  it("代改地址：试算显示差额与不可改原因，确认时带地址版本与原因", async () => {
+    const receiver = { name: "Ann", line1: "9 Elm St", city: "Dallas", state: "TX", zip: "75201" };
+    let previewBody: unknown = { modifiable: false, reasonCode: "FEE_INCREASED", diffs: [], addressVersion: 1, remainingChanges: 2 };
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["trade:order:operate"] } },
+      { method: "POST", path: "/api/admin/v1/orders/parents/P1/address-change/preview", get body() { return previewBody; } },
+      { method: "POST", path: "/api/admin/v1/orders/parents/P1/address-change", body: { changeNo: "AC1", addressVersion: 2, refundAmount: { amount: "1.20", currency: "USD" } } },
+      { path: "/api/admin/v1/orders/S1/logs", body: logs },
+      { path: "/api/admin/v1/orders/S1", body: opsDetail([{ code: "MODIFY_ADDRESS", enabled: true }]) },
+      { path: "/api/admin/v1/orders", body: page },
+    );
+    renderPage(<OrdersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "S1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "代改地址" }));
+    for (const [label, value] of [["收件人", receiver.name], ["地址行 1", receiver.line1], ["城市", receiver.city], ["州", receiver.state], ["邮编", receiver.zip]]) {
+      fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: /试\s*算/ }));
+    expect(await screen.findByText(/费用增加/)).toBeTruthy();
+    previewBody = { modifiable: true, diffs: [], refundAmount: { amount: "1.20", currency: "USD" }, newLatestDelivery: "2026-12-09", addressVersion: 1, remainingChanges: 2 };
+    fireEvent.click(screen.getByRole("button", { name: /试\s*算/ }));
+    expect(await screen.findByText("$1.20")).toBeTruthy();
+    expect(screen.getByText("2026-12-09")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("原因"), { target: { value: "Buyer called" } });
+    fireEvent.click(screen.getByRole("button", { name: /确认修改/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/address-change"))).toBe(true));
+    expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/address-change"))!.body).toMatchObject({
+      expectedVersion: 1,
+      reason: "Buyer called",
+      receiver: { line1: "9 Elm St", state: "TX", zip: "75201" },
+    });
+  });
+
+  it("没有运营权限时不显示操作", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["trade:order:read"] } },
+      { path: "/api/admin/v1/orders/S1/logs", body: logs },
+      { path: "/api/admin/v1/orders/S1", body: opsDetail([{ code: "CANCEL_BY_OPS", enabled: true }]) },
+      { path: "/api/admin/v1/orders", body: page },
+    );
+    renderPage(<OrdersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "S1" }));
+    expect(await screen.findByText("Visa •••• 4242")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "代取消" })).toBeNull();
+  });
 });

@@ -1059,6 +1059,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/orders/{orderNo}/postpone-completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 延后自动完成（1–30 天，物流异常时使用） */
+        post: operations["postponeCompletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/orders/{orderNo}/force-close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 强制关单（仅待支付，先 tryClose；原因必填，写审计） */
+        post: operations["forceClose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/orders/{orderNo}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 代为完成（已发货且无暂停原因；complete_type = OPS） */
+        post: operations["completeByOps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/orders/{orderNo}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 客服代取消（已付款未出库，同买家申请取消；交给售后拦截后退款） */
+        post: operations["cancelByOps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/orders/parents/{parentOrderNo}/address-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 代改地址（规则同买家自助；原因必填，写审计；差额自动退款，结果异步；Idempotency-Key 幂等） */
+        post: operations["changeAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/orders/parents/{parentOrderNo}/address-change/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 代改地址试算（父单维度：是否可改、按子单费用差额、应退差额、新的预计送达与当前地址版本） */
+        post: operations["previewAddressChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/offers": {
         parameters: {
             query?: never;
@@ -1784,6 +1886,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/settlement/ledger/revenue-recognition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单收入确认核对（合同负债入账、已转收入、确认前后退款冲减、确认时点）；无凭证 404 SETTLE_JOURNAL_NOT_FOUND */
+        get: operations["revenueRecognition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/settlement/ledger/journals": {
         parameters: {
             query?: never;
@@ -1791,7 +1910,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 按业务单号查凭证与分录（bizNo：子单号、父单号或退款单号；bizType 可选：PAY / REFUND / FEE） */
+        /** 按业务单号查凭证与分录（bizNo：子单号、父单号、退款单号、包裹号或赔付单号；bizType 可选：PAY / REVENUE / REFUND / ADJUSTMENT / FEE / LOGISTICS / COMPENSATION） */
         get: operations["journals"];
         put?: never;
         post?: never;
@@ -2904,6 +3023,60 @@ export interface components {
             avgChangePct?: string;
             flagged?: components["schemas"]["PriceItemResultItem"][];
         };
+        PostponeRequest: {
+            /** Format: int32 */
+            days?: number;
+            reason?: string;
+        };
+        ReasonRequest: {
+            reason?: string;
+        };
+        AddressChangeRequest: {
+            receiver?: components["schemas"]["ReceiverRequest"];
+            /** Format: int32 */
+            expectedVersion?: number;
+            reason?: string;
+        };
+        ReceiverRequest: {
+            name?: string;
+            phone?: string;
+            email?: string;
+            line1?: string;
+            line2?: string;
+            city?: string;
+            state?: string;
+            zip?: string;
+        };
+        AddressChangeResultJson: {
+            changeNo?: string;
+            /** Format: int32 */
+            addressVersion?: number;
+            refundAmount?: components["schemas"]["OrderMoney"];
+            refundNo?: string;
+        };
+        OrderMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        AddressChangePreviewRequest: {
+            receiver?: components["schemas"]["ReceiverRequest"];
+        };
+        AddressChangePreviewJson: {
+            modifiable?: boolean;
+            reasonCode?: string;
+            diffs?: components["schemas"]["FeeDiffJson"][];
+            refundAmount?: components["schemas"]["OrderMoney"];
+            newLatestDelivery?: string;
+            /** Format: int32 */
+            addressVersion?: number;
+            /** Format: int32 */
+            remainingChanges?: number;
+        };
+        FeeDiffJson: {
+            orderNo?: string;
+            freightDiff?: components["schemas"]["OrderMoney"];
+            taxDiff?: components["schemas"]["OrderMoney"];
+        };
         BrandAuthorizationRequest: {
             brandId: string;
             authType: string;
@@ -3268,6 +3441,18 @@ export interface components {
             estimatedTotal?: components["schemas"]["MoneyJson"];
             engineTotal?: components["schemas"]["MoneyJson"];
             differenceTotal?: components["schemas"]["MoneyJson"];
+        };
+        RevenueRecognitionJson: {
+            orderNo?: string;
+            sellerId?: string;
+            deferredBooked?: components["schemas"]["MoneyJson"];
+            recognized?: components["schemas"]["MoneyJson"];
+            refundedBeforeRecognition?: components["schemas"]["MoneyJson"];
+            refundedAfterRecognition?: components["schemas"]["MoneyJson"];
+            deferredBalance?: components["schemas"]["MoneyJson"];
+            point?: string;
+            /** Format: date-time */
+            recognizedAt?: string;
         };
         JournalJson: {
             journalNo?: string;
@@ -3691,10 +3876,6 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
-        OrderMoney: {
-            amount?: string;
-            currency?: string;
-        };
         OrderPage: {
             items?: components["schemas"]["OrderRow"][];
             /** Format: int64 */
@@ -3740,6 +3921,8 @@ export interface components {
             paidAt?: string;
             closeReason?: string;
             actions?: components["schemas"]["OrderAction"][];
+            subText?: string;
+            timeline?: components["schemas"]["TimelineItem"][];
         };
         OrderLine: {
             itemId?: string;
@@ -3769,6 +3952,11 @@ export interface components {
             address?: string;
             state?: string;
             zip?: string;
+        };
+        TimelineItem: {
+            label?: string;
+            /** Format: date-time */
+            at?: string;
         };
         OrderLogItem: {
             event?: string;
@@ -6057,6 +6245,156 @@ export interface operations {
             };
         };
     };
+    postponeCompletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostponeRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    forceClose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    completeByOps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancelByOps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    changeAddress: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AddressChangeResultJson"];
+                };
+            };
+        };
+    };
+    previewAddressChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressChangePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AddressChangePreviewJson"];
+                };
+            };
+        };
+    };
     list_1: {
         parameters: {
             query?: {
@@ -7276,6 +7614,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TaxRecalcSummaryJson"];
+                };
+            };
+        };
+    };
+    revenueRecognition: {
+        parameters: {
+            query: {
+                orderNo: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RevenueRecognitionJson"];
                 };
             };
         };
