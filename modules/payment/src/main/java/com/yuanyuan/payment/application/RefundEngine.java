@@ -94,6 +94,8 @@ class RefundEngine {
         if (refunds.insertIgnoreOrder(r) == 0) {
             return new Created(refunds.findByBiz(bizType.name(), bizNo), null);
         }
+        // 先建单后预留：退款单唯一键挡住并发重复请求，预留是对交易行的条件更新（可退余额不足或拒付暂停影响 0 行），
+        // 抛错让调用方事务整体回滚，退款单不会孤立存在
         if (txns.reserveRefund(txnNo, amount.amount(), s.nowUtc()) == 0) {
             PayTransactionRow cur = txns.findByTxnNo(txnNo);
             throw new BizException(
