@@ -107,10 +107,21 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         if (ctx.hasOpenAftersale()) {
             return disabled(code, "A cancellation or return is already in progress.");
         }
-        if (ctx.addressChangeCount() >= maxAddressChanges.getAsInt()) {
-            return disabled(code, "The shipping address can only be changed twice per order.");
+        int max = maxAddressChanges.getAsInt();
+        if (ctx.addressChangeCount() >= max) {
+            return disabled(code, addressLimitReason(max));
         }
         return new ActionView(code, true, null, null);
+    }
+
+    /** 次数上限文案随 sys_config trade.address-change.max 变化（默认 2 次时与 TRADE_ADDRESS_CHANGE_LIMIT 默认文案一致）。 */
+    static String addressLimitReason(int max) {
+        String times = switch (max) {
+            case 1 -> "once";
+            case 2 -> "twice";
+            default -> "%d times".formatted(max);
+        };
+        return "The shipping address can only be changed %s per order.".formatted(times);
     }
 
     private static ActionView payOrCancel(String code, OrderActionContext ctx, Instant now, String expiredReason) {
