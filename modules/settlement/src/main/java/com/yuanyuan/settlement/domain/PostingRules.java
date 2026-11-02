@@ -2,7 +2,14 @@ package com.yuanyuan.settlement.domain;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.events.aftersale.AftersaleRefunded;
+import com.yuanyuan.events.aftersale.RefundSplitBrief;
+import com.yuanyuan.events.aftersale.RefundedItem;
+import com.yuanyuan.events.cs.CompensationPaid;
+import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
 import com.yuanyuan.events.payment.PayFlowRecorded;
+import com.yuanyuan.events.trade.AdjustmentSplit;
+import com.yuanyuan.events.trade.OrderAdjustmentRefunded;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.settlement.api.SettlementError;
 import java.util.ArrayList;
@@ -30,6 +37,15 @@ public final class PostingRules {
     public static final String SALES_TAX_PAYABLE = "SALES_TAX_PAYABLE";
     public static final String DEFERRED_REVENUE = "DEFERRED_REVENUE";
     public static final String COMPENSATION_COUPON_LIABILITY = "COMPENSATION_COUPON_LIABILITY";
+    public static final String SELF_REVENUE = "SELF_REVENUE";
+    public static final String SELF_LOGISTICS_COST = "SELF_LOGISTICS_COST";
+    public static final String LOGISTICS_PAYABLE = "LOGISTICS_PAYABLE";
+    public static final String LOGISTICS_RECEIVABLE = "LOGISTICS_RECEIVABLE";
+    public static final String COMPENSATION_EXPENSE = "COMPENSATION_EXPENSE";
+    public static final String COMPENSATION_ADVANCE = "COMPENSATION_ADVANCE";
+    public static final String PLATFORM_BANK = "PLATFORM_BANK";
+    /** 一期自营卖家（平台是唯一卖家）。 */
+    public static final long SELF_SELLER_ID = 1L;
 
     private PostingRules() {}
 
@@ -98,5 +114,173 @@ public final class PostingRules {
         ps.add(Posting.credit(SALES_TAX_PAYABLE, tax));
         ps.add(Posting.credit(DEFERRED_REVENUE, deferred));
         return Journal.of("PAY", e.bizNo(), e.eventId(), e.occurredAt(), ps);
+    }
+
+    /** OrderPaid 凭证中贷记合同负债的净额（收入确认台账的 deferred_booked）。 */
+    public static Money deferredOf(OrderPaid e) {
+        Money deferred = Money.zero(e.payAmount().currency());
+        for (OrderPaid.AmountDetailBrief d :
+                e.details() == null ? List.<OrderPaid.AmountDetailBrief>of() : e.details()) {
+            if ("TAX".equals(d.component()) || "REGULATORY_FEE".equals(d.component())) {
+                continue;
+            }
+            if ("COUPON".equals(d.component()) && "COMPENSATION".equals(d.purpose())) {
+                continue;
+            }
+            deferred = deferred.plus(d.amount());
+        }
+        return deferred;
+    }
+
+    // ---------------------------------------------------------------- 迭代 3（切片 4）
+
+    /**
+     * 自营收入确认（资金与结算 §5“自营收入确认（一期）”；用户决定 #2）：借 DEFERRED_REVENUE 贷 SELF_REVENUE，金额 = 合同负债余额（入账 − 确认前退款）。
+     * 金额为 0（发货前已全额退款、零元子单）返回 null，不生成凭证。凭证 bizType = REVENUE，bizNo = 子单号。
+     */
+    public static Journal forRecognition(String orderNo, String sourceEventId, java.time.Instant at, Money amount) {
+        if (amount == null || amount.isZero()) {
+            return null;
+        }
+        return Journal.of(
+                "REVENUE",
+                orderNo,
+                sourceEventId,
+                at,
+                List.of(Posting.debit(DEFERRED_REVENUE, amount), Posting.credit(SELF_REVENUE, amount)));
+    }
+
+    /**
+     * 退款拆分的分解：行与运费拆分之和 S，其中税（TAX + REGULATORY_FEE）T；冲减收入（或合同负债）R = S − T − 赠品扣减 − 重新上架费
+     * （扣减项视为已售出，留在收入中）；买家承担的退货面单费冲减 SELF_LOGISTICS_COST。退款总额须 = S − 面单费 − 赠品扣减 − 上架费。
+     */
+    public record RefundBreakdown(Money revenue, Money tax, Money labelFee, Money refundTotal) {}
+
+    public static RefundBreakdown breakdown(AftersaleRefunded e) {
+        Money zero = Money.zero(e.refundTotal().currency());
+        Money s = zero;
+        Money t = zero;
+        List<RefundSplitBrief> all = new ArrayList<>();
+        for (RefundedItem i : e.items() == null ? List.<RefundedItem>of() : e.items()) {
+            if (i.splits() != null) {
+                all.addAll(i.splits());
+            }
+        }
+        if (e.freightSplits() != null) {
+            all.addAll(e.freightSplits());
+        }
+        for (RefundSplitBrief b : all) {
+            s = s.plus(b.amount());
+            if ("TAX".equals(b.component()) || "REGULATORY_FEE".equals(b.component())) {
+                t = t.plus(b.amount());
+            }
+        }
+        Money label = nz(e.returnLabelFee(), zero);
+        Money gift = nz(e.giftDeduction(), zero);
+        Money restock = nz(e.restockingFee(), zero);
+        Money expected = s.minus(label).minus(gift).minus(restock);
+        if (expected.compareTo(e.refundTotal()) != 0) {
+            throw new BizException(
+                    SettlementError.SETTLE_EVENT_AMOUNT_MISMATCH,
+                    "refund " + e.refundNo() + " splits " + expected.toPlainString() + " != refundTotal "
+                            + e.refundTotal().toPlainString());
+        }
+        return new RefundBreakdown(s.minus(t).minus(gift).minus(restock), t, label, e.refundTotal());
+    }
+
+    /**
+     * 自营退款分录（资金与结算 §5“退款拆分”“赠品扣减”自营口径）：借 SELF_REVENUE（已转收入）或 DEFERRED_REVENUE（未转）R、借 SALES_TAX_PAYABLE T；
+     * 贷 REFUND_SUSPENSE（实退）、贷 SELF_LOGISTICS_COST（买家承担的退货面单费）。凭证 bizType = REFUND，bizNo = 子单号。
+     */
+    public static Journal forAftersaleRefunded(AftersaleRefunded e, RefundBreakdown b, boolean recognized) {
+        if (b.revenue().isZero()
+                && b.tax().isZero()
+                && b.refundTotal().isZero()
+                && b.labelFee().isZero()) {
+            return null; // 全零（如只退回赠品行）：不出凭证
+        }
+        return Journal.of(
+                "REFUND",
+                e.orderNo(),
+                e.eventId(),
+                e.occurredAt(),
+                List.of(
+                        Posting.debit(recognized ? SELF_REVENUE : DEFERRED_REVENUE, b.revenue()),
+                        Posting.debit(SALES_TAX_PAYABLE, b.tax()),
+                        Posting.credit(REFUND_SUSPENSE, b.refundTotal()),
+                        Posting.credit(SELF_LOGISTICS_COST, b.labelFee())));
+    }
+
+    /** 改地址差额退款的分解：运费净额（FREIGHT + SHIPPING_PROMO）冲收入或合同负债，税与州规定费用冲 SALES_TAX_PAYABLE。 */
+    public static RefundBreakdown breakdown(OrderAdjustmentRefunded e) {
+        Money zero = Money.zero();
+        Money revenue = zero;
+        Money tax = zero;
+        for (AdjustmentSplit s : e.splits() == null ? List.<AdjustmentSplit>of() : e.splits()) {
+            if ("TAX".equals(s.component()) || "REGULATORY_FEE".equals(s.component())) {
+                tax = tax.plus(s.amount());
+            } else {
+                revenue = revenue.plus(s.amount());
+            }
+        }
+        return new RefundBreakdown(revenue, tax, zero, revenue.plus(tax));
+    }
+
+    /** @return 差额为 0 时返回 null */
+    public static Journal forAdjustmentRefunded(OrderAdjustmentRefunded e, RefundBreakdown b, boolean recognized) {
+        if (b.refundTotal().isZero()) {
+            return null;
+        }
+        return Journal.of(
+                "ADJUSTMENT",
+                e.bizNo(),
+                e.eventId(),
+                e.occurredAt(),
+                List.of(
+                        Posting.debit(recognized ? SELF_REVENUE : DEFERRED_REVENUE, b.revenue()),
+                        Posting.debit(SALES_TAX_PAYABLE, b.tax()),
+                        Posting.credit(REFUND_SUSPENSE, b.refundTotal())));
+    }
+
+    /**
+     * 面单邮费（资金与结算 §5“面单邮费”）：PURCHASE / ADJUSTMENT 借 SELF_LOGISTICS_COST（自营）或 LOGISTICS_RECEIVABLE:{seller}（平台商家，二期）
+     * 贷 LOGISTICS_PAYABLE；VOID_REFUND 反向。补收为负数时 Posting 自动反向。金额为 0 返回 null。凭证 bizType = LOGISTICS，bizNo = 包裹号。
+     */
+    public static Journal forShippingLabel(ShippingLabelCharged e) {
+        if (e.amount() == null || e.amount().isZero()) {
+            return null;
+        }
+        String cost = e.sellerId() == SELF_SELLER_ID ? SELF_LOGISTICS_COST : LOGISTICS_RECEIVABLE + ":" + e.sellerId();
+        Money a = "VOID_REFUND".equals(e.chargeType()) ? e.amount().negate() : e.amount();
+        return Journal.of(
+                "LOGISTICS",
+                e.packageNo(),
+                e.eventId(),
+                e.occurredAt(),
+                List.of(Posting.debit(cost, a), Posting.credit(LOGISTICS_PAYABLE, a)));
+    }
+
+    /**
+     * 赔付（资金与结算 §5 赔付行）：平台承担或自营商家承担 → 借 COMPENSATION_EXPENSE；平台商家承担（二期）→ 借 COMPENSATION_ADVANCE。
+     * 赔付券贷 COMPENSATION_COUPON_LIABILITY，人工打款贷 PLATFORM_BANK。凭证 bizType = COMPENSATION，bizNo = 赔付单号。
+     */
+    public static Journal forCompensation(CompensationPaid e) {
+        if (e.amount() == null || e.amount().isZero()) {
+            return null;
+        }
+        boolean expense = "PLATFORM".equals(e.bearer()) || e.sellerId() == SELF_SELLER_ID;
+        boolean coupon = e.couponId() != null || "COUPON".equals(e.payoutMethod()) || "COUPON".equals(e.type());
+        return Journal.of(
+                "COMPENSATION",
+                e.compensationNo(),
+                e.eventId(),
+                e.occurredAt(),
+                List.of(
+                        Posting.debit(expense ? COMPENSATION_EXPENSE : COMPENSATION_ADVANCE, e.amount()),
+                        Posting.credit(coupon ? COMPENSATION_COUPON_LIABILITY : PLATFORM_BANK, e.amount())));
+    }
+
+    private static Money nz(Money m, Money zero) {
+        return m == null ? zero : m;
     }
 }

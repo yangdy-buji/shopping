@@ -6,6 +6,7 @@ import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.payment.PayFlowRecorded;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.settlement.api.LedgerQueryApi;
+import com.yuanyuan.settlement.api.RecognitionPoint;
 import com.yuanyuan.settlement.api.SettlementError;
 import com.yuanyuan.settlement.domain.Journal;
 import com.yuanyuan.settlement.domain.Posting;
@@ -14,6 +15,7 @@ import com.yuanyuan.settlement.infrastructure.LedgerMapper;
 import com.yuanyuan.settlement.infrastructure.LedgerMapper.BalanceRow;
 import com.yuanyuan.settlement.infrastructure.LedgerMapper.JournalRow;
 import com.yuanyuan.settlement.infrastructure.LedgerMapper.PostingRow;
+import com.yuanyuan.settlement.infrastructure.RecognitionMapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,13 +42,46 @@ class LedgerService implements LedgerQueryApi {
     static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
 
     private final LedgerMapper ledger;
+    private final RecognitionMapper recognitions;
     private final IdGenerator ids;
     private final Clock clock;
 
-    LedgerService(LedgerMapper ledger, IdGenerator ids, Clock clock) {
+    LedgerService(LedgerMapper ledger, RecognitionMapper recognitions, IdGenerator ids, Clock clock) {
         this.ledger = ledger;
+        this.recognitions = recognitions;
         this.ids = ids;
         this.clock = clock;
+    }
+
+    LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    }
+
+    @Override
+    public RevenueRecognitionView revenueRecognition(String orderNo) {
+        RecognitionMapper.RecognitionRow r = orderNo == null ? null : recognitions.find(orderNo.trim());
+        if (r == null) {
+            return null;
+        }
+        Currency cur = Currency.getInstance(r.currency == null ? "USD" : r.currency);
+        Money booked = Money.of(nzd(r.deferredBooked), cur);
+        Money recognized = Money.of(nzd(r.recognized), cur);
+        Money before = Money.of(nzd(r.refundedBefore), cur);
+        Money after = Money.of(nzd(r.refundedAfter), cur);
+        return new RevenueRecognitionView(
+                r.orderNo,
+                r.sellerId,
+                booked,
+                recognized,
+                before,
+                after,
+                booked.minus(recognized).minus(before),
+                r.point == null ? null : RecognitionPoint.valueOf(r.point),
+                r.recognizedAt == null ? null : r.recognizedAt.toInstant(ZoneOffset.UTC));
+    }
+
+    private static java.math.BigDecimal nzd(java.math.BigDecimal v) {
+        return v == null ? java.math.BigDecimal.ZERO : v;
     }
 
     @ApplicationModuleListener
@@ -62,7 +97,11 @@ class LedgerService implements LedgerQueryApi {
     @ApplicationModuleListener
     void on(OrderPaid e) {
         try {
-            post(PostingRules.forOrderPaid(e));
+            if (post(PostingRules.forOrderPaid(e))) {
+                Money deferred = PostingRules.deferredOf(e);
+                recognitions.insert(
+                        e.bizNo(), e.sellerId(), deferred.currency().getCurrencyCode(), deferred.amount(), now());
+            }
         } catch (BizException ex) {
             // 明细与实付不一致：消费失败、告警，事件留在发布登记中待人工处理
             log.error("ledger posting for OrderPaid {} failed: {}", e.bizNo(), ex.getMessage());
@@ -72,12 +111,17 @@ class LedgerService implements LedgerQueryApi {
 
     /** 写凭证与分录（在监听器事务内）；重复事件影响 0 行直接返回。 */
     boolean post(Journal j) {
+        return postNo(j) != null;
+    }
+
+    /** @return 新凭证号；重复事件返回 null */
+    String postNo(Journal j) {
         String journalNo = "JN" + ids.nextId();
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         LocalDateTime at = j.occurredAt() == null ? now : LocalDateTime.ofInstant(j.occurredAt(), ZoneOffset.UTC);
         if (ledger.insertJournalIgnore(ids.nextId(), journalNo, j.bizType(), j.bizNo(), j.sourceEventId(), at, now)
                 == 0) {
-            return false;
+            return null;
         }
         for (Posting p : j.postings()) {
             ledger.insertPosting(
@@ -88,7 +132,7 @@ class LedgerService implements LedgerQueryApi {
                     p.amount().amount(),
                     p.amount().currency().getCurrencyCode());
         }
-        return true;
+        return journalNo;
     }
 
     @Override
