@@ -41,10 +41,7 @@ public enum PaymentError implements ErrorCode {
     PAY_DISPUTE_REVIEW_REQUIRED(ErrorCategory.FORBIDDEN, "A different reviewer must approve this action."),
     /** 证据为空或含不支持的字段。 */
     PAY_DISPUTE_EVIDENCE_INVALID(
-            ErrorCategory.INVALID_ARGUMENT, "The evidence is empty or contains unsupported fields."),
-    /** 渠道调用失败（证据提交 / 接受拒付），可稍后重试。 */
-    PAY_CHANNEL_UNAVAILABLE(
-            ErrorCategory.UNAVAILABLE, "The payment provider is temporarily unavailable. Please try again.");
+            ErrorCategory.INVALID_ARGUMENT, "The evidence is empty or contains unsupported fields.");
 
     private final ErrorCategory category;
     private final String message;
