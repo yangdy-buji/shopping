@@ -250,8 +250,10 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
     private static QueryWrapper<CouponRow> tabFilter(Long buyerId, CouponTab tab, java.time.LocalDateTime now) {
         QueryWrapper<CouponRow> q = new QueryWrapper<CouponRow>().eq("buyer_id", buyerId);
         return switch (tab) {
-            case AVAILABLE -> q.in("status", List.of("AVAILABLE", "LOCKED")).gt("valid_to", now);
-            case USED -> q.eq("status", "USED");
+            case AVAILABLE ->
+                q.in("status", List.of(CouponStatus.AVAILABLE.name(), CouponStatus.LOCKED.name()))
+                        .gt("valid_to", now);
+            case USED -> q.eq("status", CouponStatus.USED.name());
             case EXPIRED ->
                 q.and(w -> w.eq("status", "EXPIRED")
                         .or(x -> x.eq("status", "AVAILABLE").le("valid_to", now)));

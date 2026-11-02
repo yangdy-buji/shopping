@@ -43,3 +43,6 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不写业务表、不含业务规则；密钥只在本模块读取
+
+## review-money（2026-11-02）
+- `TaxProviderService.reverse` 拆为 plan / isFullReversal / committedLines（adjust 共用 committedLines），行为不变

@@ -45,3 +45,8 @@
 
 ## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #135）
 - 组合 4：已付款子单关闭时按“退款账本已退 + 拒付扣回（trade_order_dispute 中 LOST / ACCEPTED 的拆分金额）≥ 实付”判定；`ConsistencyRules.Facts` 追加 disputeLost（保留旧构造器），只读白名单登记 trade_order_dispute，巡检快照追加 disputeLost
+
+## review-money（2026-11-02）
+- 税务补算差异明细 `CrossModuleQueries.taxRecalcDiffs` 限 `DETAIL_LIMIT` = 500 条；每日汇总改用 `countTaxRecalcDiffs`（COUNT）
+- `CrossModuleQueries` 多行 SQL 改为文本块（规范化后 SQL 文本不变）
+- 测试 `ReportApplicationTest#summaryCountsAllTaxRecalcDiffsBeyondTheDetailLimit`

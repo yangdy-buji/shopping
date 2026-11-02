@@ -68,60 +68,75 @@ class CheckoutService implements CheckoutApi {
 
     // ---------------------------------------------------------------- 创建与刷新
 
+    /** 会话来源解析的结果：结算行、订单级属性（购物车留言等）与卖家级属性。 */
+    private record SessionSource(
+            List<CheckoutSession.LineInput> lines,
+            Map<String, String> orderAttrs,
+            Map<String, Map<String, String>> sellerAttrs) {}
+
+    /** 从购物车勾选的行建结算行（行必须仍在购物车中），带上购物车级与卖家级属性。 */
+    private SessionSource fromCart(CreateSessionCommand cmd) {
+        List<CheckoutSession.LineInput> lines = new ArrayList<>();
+        Map<String, String> orderAttrs = new LinkedHashMap<>();
+        if (cmd.cartItemIds() == null || cmd.cartItemIds().isEmpty()) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Select items to check out.");
+        }
+        CartModel cart = carts.loadUser(cmd.userId());
+        for (Long id : cmd.cartItemIds()) {
+            CartModel.Line l = cart.lines.stream()
+                    .filter(x -> x.cartItemId == id)
+                    .findFirst()
+                    .orElseThrow(() -> new BizException(TradeError.TRADE_CART_LINE_NOT_FOUND));
+            lines.add(new CheckoutSession.LineInput(
+                    l.lineKey,
+                    l.offerId,
+                    l.planId == 0 ? null : l.planId,
+                    l.quantity,
+                    l.serviceOfferIds,
+                    l.extAttrs,
+                    l.cartItemId));
+        }
+        cart.cartAttrs.forEach((k, v) -> orderAttrs.put(k, v));
+        return new SessionSource(lines, orderAttrs, cart.sellerAttrs);
+    }
+
+    /** 立即购买：同一 offer + 方案 + 属性的重复行合并为一行；迭代 2 不支持附加服务。 */
+    private SessionSource buyNow(CreateSessionCommand cmd) {
+        List<CheckoutSession.LineInput> lines = new ArrayList<>();
+        if (cmd.buyNowLines() == null || cmd.buyNowLines().isEmpty()) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Choose an item to buy.");
+        }
+        for (BuyNowLine b : cmd.buyNowLines()) {
+            requireQuantity(b.quantity());
+            if (b.optionalServiceOfferIds() != null
+                    && !b.optionalServiceOfferIds().isEmpty()) {
+                throw new BizException(TradeError.CHECKOUT_ACTION_UNSUPPORTED, "Add-on services aren't available yet.");
+            }
+            String key = TradeKeys.buyNowLineKey(b.offerId(), b.planId(), "", TradeKeys.attrKey(b.extAttrs()));
+            if (lines.stream().anyMatch(x -> x.lineKey().equals(key))) {
+                continue;
+            }
+            lines.add(new CheckoutSession.LineInput(
+                    key, b.offerId(), b.planId(), b.quantity(), List.of(), Map.of(), null));
+        }
+        return new SessionSource(lines, new LinkedHashMap<>(), Map.of());
+    }
+
     @Override
     public CheckoutResult createSession(CreateSessionCommand cmd) {
         if (cmd.source() == null) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Checkout source is required.");
         }
-        List<CheckoutSession.LineInput> lines = new ArrayList<>();
-        Map<String, String> orderAttrs = new LinkedHashMap<>();
-        Map<String, Map<String, String>> sellerAttrs = Map.of();
-        switch (cmd.source()) {
-            case FROM_CART -> {
-                if (cmd.cartItemIds() == null || cmd.cartItemIds().isEmpty()) {
-                    throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Select items to check out.");
-                }
-                CartModel cart = carts.loadUser(cmd.userId());
-                for (Long id : cmd.cartItemIds()) {
-                    CartModel.Line l = cart.lines.stream()
-                            .filter(x -> x.cartItemId == id)
-                            .findFirst()
-                            .orElseThrow(() -> new BizException(TradeError.TRADE_CART_LINE_NOT_FOUND));
-                    lines.add(new CheckoutSession.LineInput(
-                            l.lineKey,
-                            l.offerId,
-                            l.planId == 0 ? null : l.planId,
-                            l.quantity,
-                            l.serviceOfferIds,
-                            l.extAttrs,
-                            l.cartItemId));
-                }
-                cart.cartAttrs.forEach((k, v) -> orderAttrs.put(k, v));
-                sellerAttrs = cart.sellerAttrs;
-            }
-            case BUY_NOW -> {
-                if (cmd.buyNowLines() == null || cmd.buyNowLines().isEmpty()) {
-                    throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Choose an item to buy.");
-                }
-                for (BuyNowLine b : cmd.buyNowLines()) {
-                    requireQuantity(b.quantity());
-                    if (b.optionalServiceOfferIds() != null
-                            && !b.optionalServiceOfferIds().isEmpty()) {
-                        throw new BizException(
-                                TradeError.CHECKOUT_ACTION_UNSUPPORTED, "Add-on services aren't available yet.");
-                    }
-                    String key = TradeKeys.buyNowLineKey(b.offerId(), b.planId(), "", TradeKeys.attrKey(b.extAttrs()));
-                    if (lines.stream().anyMatch(x -> x.lineKey().equals(key))) {
-                        continue;
-                    }
-                    lines.add(new CheckoutSession.LineInput(
-                            key, b.offerId(), b.planId(), b.quantity(), List.of(), Map.of(), null));
-                }
-            }
+        SessionSource src = switch (cmd.source()) {
+            case FROM_CART -> fromCart(cmd);
+            case BUY_NOW -> buyNow(cmd);
             case REORDER ->
                 throw new BizException(
                         TradeError.CHECKOUT_ACTION_UNSUPPORTED, "Reorder from checkout isn't available yet.");
-        }
+        };
+        List<CheckoutSession.LineInput> lines = src.lines();
+        Map<String, String> orderAttrs = src.orderAttrs();
+        Map<String, Map<String, String>> sellerAttrs = src.sellerAttrs();
         Long addressId = cmd.addressId() != null ? cmd.addressId() : calculator.defaultAddress(cmd.userId());
         if (cmd.addressId() != null) {
             calculator.receiver(cmd.userId(), cmd.addressId()); // 校验地址属于本人

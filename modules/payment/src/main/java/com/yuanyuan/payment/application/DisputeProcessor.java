@@ -1,5 +1,6 @@
 package com.yuanyuan.payment.application;
 
+import com.yuanyuan.channel.payment.api.StandardEventType;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.events.payment.DisputeClosed;
@@ -16,6 +17,7 @@ import com.yuanyuan.payment.infrastructure.PayOrderRow;
 import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
 import com.yuanyuan.payment.infrastructure.PayTransactionRow;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -123,10 +125,33 @@ class DisputeProcessor {
     private Outcome apply(Data d, PayTransactionRow t) {
         PayOrderRow o = orders.findByPayNo(t.payNo);
         LocalDateTime now = s.nowUtc();
-        String channelStatus = d.disputeStatus();
-        boolean inquiry = DisputeRules.isInquiry(channelStatus);
         Money amount = d.amount() != null ? d.amount() : PaymentMappings.money(t.amount, t.currency);
+        boolean created = disputes.insertIgnore(newRow(d, t, o, amount, now)) == 1;
+        DisputeRow r = disputes.lockByChannel(d.provider(), d.channelDisputeId());
 
+        // 1) 正式拒付首次出现：暂停退款并发 DisputeOpened
+        boolean opened = openIfFormal(d, t, o, r, amount, now);
+        // 2) 资金流水（问询不扣款）
+        if (!r.inquiry) {
+            recordFunds(d, r, o, amount);
+        }
+        // 3) 字段与状态
+        boolean wasFinal = DisputeRules.isFinal(r.status);
+        mergeChannelFields(d, r, now);
+        disputes.update(r, now);
+        // 4) 结案：累加扣回、解除暂停、发 DisputeClosed
+        if (!wasFinal && DisputeRules.isFinal(r.status) && !"INQUIRY_CLOSED".equals(r.status)) {
+            close(t, r, now);
+            return Outcome.CLOSED;
+        }
+        if (opened) {
+            return Outcome.OPENED;
+        }
+        return created ? Outcome.RECORDED : Outcome.UPDATED;
+    }
+
+    /** 新行：先记“未发事件”的状态（问询或正式拒付的进行中状态），结案在 {@link #mergeChannelFields} 统一推进。 */
+    private DisputeRow newRow(Data d, PayTransactionRow t, PayOrderRow o, Money amount, LocalDateTime now) {
         DisputeRow fresh = new DisputeRow();
         fresh.id = s.ids.nextId();
         fresh.disputeNo = s.no("DP");
@@ -139,49 +164,51 @@ class DisputeProcessor {
         fresh.amount = amount.amount();
         fresh.currency = amount.currency().getCurrencyCode();
         fresh.reason = d.disputeReason();
-        // 新行先记“未发事件”的状态：问询或正式拒付的进行中状态，结案在下面统一推进
-        fresh.status = DisputeRules.openStatus(channelStatus);
-        fresh.channelStatus = channelStatus;
-        fresh.inquiry = true; // 未发 DisputeOpened 前一律视为问询，下方首次确认正式拒付时翻转并发事件
+        fresh.status = DisputeRules.openStatus(d.disputeStatus());
+        fresh.channelStatus = d.disputeStatus();
+        fresh.inquiry = true; // 未发 DisputeOpened 前一律视为问询，openIfFormal 首次确认正式拒付时翻转并发事件
         fresh.evidenceDueBy = PaymentMappings.utc(d.evidenceDueBy());
         fresh.openedAt = now;
         fresh.createdAt = now;
         fresh.updatedAt = now;
-        boolean created = disputes.insertIgnore(fresh) == 1;
-        DisputeRow r = disputes.lockByChannel(d.provider(), d.channelDisputeId());
+        return fresh;
+    }
 
-        Outcome outcome = created ? Outcome.RECORDED : Outcome.UPDATED;
-        // 1) 正式拒付首次出现：暂停退款并发 DisputeOpened。首次看到时已结案（closed 先于 created 到达）只发 DisputeClosed：
-        //    同一事务发布的两个事件在各消费方异步处理、顺序不保证，Closed 先于 Opened 被处理会让暂停无法解除
-        boolean opened = false;
-        boolean alreadyFinal = DisputeRules.isFinal(DisputeRules.target(channelStatus, r.acceptApprovedBy != null));
-        if (Boolean.TRUE.equals(r.inquiry) && !inquiry && alreadyFinal) {
-            r.inquiry = false;
+    /**
+     * 正式拒付（非问询）首次出现：refund_hold = 1 并发 DisputeOpened，返回是否已发。首次看到时已结案（closed 先于 created 到达）只翻转标记、
+     * 不发 DisputeOpened：同一事务发布的两个事件在各消费方异步处理、顺序不保证，Closed 先于 Opened 被处理会让暂停无法解除。
+     */
+    private boolean openIfFormal(
+            Data d, PayTransactionRow t, PayOrderRow o, DisputeRow r, Money amount, LocalDateTime now) {
+        String channelStatus = d.disputeStatus();
+        if (!Boolean.TRUE.equals(r.inquiry) || DisputeRules.isInquiry(channelStatus)) {
+            return false;
+        }
+        r.inquiry = false;
+        if (DisputeRules.isFinal(DisputeRules.target(channelStatus, r.acceptApprovedBy != null))) {
             log.warn("dispute first seen already closed: dispute={} status={}", r.disputeNo, channelStatus);
-        } else if (Boolean.TRUE.equals(r.inquiry) && !inquiry) {
-            r.inquiry = false;
-            opened = true;
-            txns.setRefundHold(t.txnNo, 1, now);
-            s.publisher.publishEvent(new DisputeOpened(
-                    DomainEvent.newEventId(),
-                    r.disputeNo,
-                    s.now(),
-                    r.disputeNo,
-                    r.payNo,
-                    r.parentOrderNo,
-                    r.txnNo,
-                    amount,
-                    d.disputeReason() != null ? d.disputeReason() : r.reason,
-                    d.evidenceDueBy() != null ? d.evidenceDueBy() : PaymentMappings.instant(r.evidenceDueBy),
-                    buyer(o)));
-            outcome = Outcome.OPENED;
-            log.warn("dispute opened: dispute={} pay={} txn={}", r.disputeNo, r.payNo, r.txnNo);
+            return false;
         }
-        // 2) 资金流水（问询不扣款）
-        if (!r.inquiry) {
-            recordFunds(d, r, o, amount);
-        }
-        // 3) 字段与状态
+        txns.setRefundHold(t.txnNo, 1, now);
+        s.publisher.publishEvent(new DisputeOpened(
+                DomainEvent.newEventId(),
+                r.disputeNo,
+                s.now(),
+                r.disputeNo,
+                r.payNo,
+                r.parentOrderNo,
+                r.txnNo,
+                amount,
+                d.disputeReason() != null ? d.disputeReason() : r.reason,
+                d.evidenceDueBy() != null ? d.evidenceDueBy() : PaymentMappings.instant(r.evidenceDueBy),
+                buyer(o)));
+        log.warn("dispute opened: dispute={} pay={} txn={}", r.disputeNo, r.payNo, r.txnNo);
+        return true;
+    }
+
+    /** 合并渠道最新字段并推进本地状态；已终态不再迁移（重放或乱序的旧事件不能把结案改回进行中）。 */
+    private static void mergeChannelFields(Data d, DisputeRow r, LocalDateTime now) {
+        String channelStatus = d.disputeStatus();
         if (channelStatus != null) {
             r.channelStatus = channelStatus;
         }
@@ -194,49 +221,46 @@ class DisputeProcessor {
         if (d.amount() != null) {
             r.amount = d.amount().amount();
         }
-        boolean wasFinal = DisputeRules.isFinal(r.status);
         String target = DisputeRules.target(channelStatus, r.acceptApprovedBy != null);
-        if (!wasFinal && target != null && !target.equals(r.status)) {
+        if (!DisputeRules.isFinal(r.status) && target != null && !target.equals(r.status)) {
             r.status = target;
             if (DisputeRules.isFinal(target)) {
                 r.closedAt = now;
             }
         }
-        disputes.update(r, now);
-        // 4) 结案：累加扣回、解除暂停、发 DisputeClosed
-        if (!wasFinal && DisputeRules.isFinal(r.status) && !"INQUIRY_CLOSED".equals(r.status)) {
-            Money closedAmount = PaymentMappings.money(r.amount, r.currency);
-            if (DisputeRules.isLoss(r.status)) {
-                txns.addDisputeLost(t.txnNo, closedAmount.amount(), now);
-            }
-            if (disputes.countOpenByTxn(t.txnNo) == 0) {
-                txns.setRefundHold(t.txnNo, 0, now);
-            }
-            s.publisher.publishEvent(new DisputeClosed(
-                    DomainEvent.newEventId(),
-                    r.disputeNo,
-                    s.now(),
-                    r.disputeNo,
-                    r.payNo,
-                    r.parentOrderNo,
-                    r.txnNo,
-                    r.status,
-                    closedAmount));
-            log.warn("dispute closed: dispute={} outcome={}", r.disputeNo, r.status);
-            return Outcome.CLOSED;
-        }
-        return opened ? Outcome.OPENED : outcome;
     }
 
-    /** 余额交易逐笔记流水；渠道没给余额交易明细时按事件类型兜底（扣款 / 返还各一条，按拒付号唯一）。 */
+    /** 正式拒付结案：败诉 / 接受累加 dispute_lost_amount；同一交易无其他进行中拒付才解除 refund_hold；发 DisputeClosed。 */
+    private void close(PayTransactionRow t, DisputeRow r, LocalDateTime now) {
+        Money closedAmount = PaymentMappings.money(r.amount, r.currency);
+        if (DisputeRules.isLoss(r.status)) {
+            txns.addDisputeLost(t.txnNo, closedAmount.amount(), now);
+        }
+        if (disputes.countOpenByTxn(t.txnNo) == 0) {
+            txns.setRefundHold(t.txnNo, 0, now);
+        }
+        s.publisher.publishEvent(new DisputeClosed(
+                DomainEvent.newEventId(),
+                r.disputeNo,
+                s.now(),
+                r.disputeNo,
+                r.payNo,
+                r.parentOrderNo,
+                r.txnNo,
+                r.status,
+                closedAmount));
+        log.warn("dispute closed: dispute={} outcome={}", r.disputeNo, r.status);
+    }
+
     /** 买家付款的付款人 id（用户模块记拒付风险）；其他付款方为空。 */
     static Long buyer(PayOrderRow o) {
         return o != null && "BUYER".equals(o.payerType) && o.userId != null && o.userId > 0 ? o.userId : null;
     }
 
+    /** 余额交易逐笔记流水；渠道没给余额交易明细时按事件类型兜底（扣款 / 返还各一条，按拒付号唯一）。 */
     private void recordFunds(Data d, DisputeRow r, PayOrderRow o, Money amount) {
         boolean any = false;
-        for (Data.Funds f : d.funds() == null ? java.util.List.<Data.Funds>of() : d.funds()) {
+        for (Data.Funds f : d.funds() == null ? List.<Data.Funds>of() : d.funds()) {
             any = true;
             if (f.amount() != null && !f.amount().isZero()) {
                 boolean out = f.amount().isNegative();
@@ -247,14 +271,15 @@ class DisputeProcessor {
             }
         }
         if (!any) {
-            if ("DISPUTE_FUNDS_WITHDRAWN".equals(d.type()) || "DISPUTE_OPENED".equals(d.type())) {
+            StandardEventType type = ChannelEventProcessor.typeOf(d.type());
+            if (type == StandardEventType.DISPUTE_FUNDS_WITHDRAWN || type == StandardEventType.DISPUTE_OPENED) {
                 flow("DISPUTE", -1, amount, r.channelDisputeId, null, r, o);
-            } else if ("DISPUTE_FUNDS_REINSTATED".equals(d.type())) {
+            } else if (type == StandardEventType.DISPUTE_FUNDS_REINSTATED) {
                 flow("DISPUTE_REVERSAL", 1, amount, r.channelDisputeId, null, r, o);
-            } else if ("DISPUTE_CLOSED".equals(d.type()) && "lost".equals(d.disputeStatus())) {
+            } else if (type == StandardEventType.DISPUTE_CLOSED && "lost".equals(d.disputeStatus())) {
                 // closed 先于 created 到达且没有余额交易明细：败诉必然已扣款
                 flow("DISPUTE", -1, amount, r.channelDisputeId, null, r, o);
-            } else if ("DISPUTE_CLOSED".equals(d.type())
+            } else if (type == StandardEventType.DISPUTE_CLOSED
                     && "won".equals(d.disputeStatus())
                     && flows.flowsByPayNo(r.payNo).stream()
                             .anyMatch(x -> "DISPUTE".equals(x.type) && r.channelDisputeId.equals(x.channelRef))) {

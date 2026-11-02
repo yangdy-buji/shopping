@@ -70,6 +70,8 @@ class PaymentResultProcessor {
             case FAILED -> fail(txnNo, PaymentMappings.toFailReason(q.failReason()), q.channelFailCode());
             case REQUIRES_ACTION, PROCESSING -> processing(txnNo);
             case CANCELED -> cancel(txnNo);
+            // 可再次确认（复用中的 FAILED 尝试也处于此状态）：不据此判失败，失败以 payment_failed 事件或同步确认结果为准。
+            // 注意：本地 PROCESSING 而渠道已回到 requires_payment_method 时（失败事件丢失且补拉未覆盖）尝试会停在处理中，见 review-money 报告
             case REQUIRES_PAYMENT_METHOD -> Outcome.IGNORED;
         };
     }

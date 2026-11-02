@@ -29,6 +29,8 @@ import org.springframework.stereotype.Component;
 public class PaymentCompensation {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentCompensation.class);
+    /** 每次兜底处理的最大条数。 */
+    static final int BATCH = 200;
 
     private final PaySupport s;
     private final PayTransactionMapper txns;
@@ -55,24 +57,36 @@ public class PaymentCompensation {
         this.events = events;
     }
 
+    /**
+     * 处理中超时的尝试主动查询。逐条容错：任一条出错（渠道错误、数据异常）只记日志，不中断本批——查询按 id 排序取前 200 条，
+     * 一条“毒丸”若中断整批，后面的尝试会永远轮不到。查询后仍处理中（如买家放弃的 3DS，Stripe 保持 requires_action）刷新 updated_at，
+     * 让它排到队尾、按阈值间隔再查，避免最老的一批每分钟被反复查询而饿死较新的尝试。
+     */
     public int queryStaleTxns(LocalDateTime before) {
-        List<PayTransactionRow> stale = txns.findStale(before, 200);
+        List<PayTransactionRow> stale = txns.findStale(before, BATCH);
         for (PayTransactionRow t : stale) {
             try {
                 if (t.channelPaymentId == null) {
                     results.cancel(t.txnNo);
-                } else {
-                    results.apply(t.txnNo, channels.queryPayment(t.provider, t.channelPaymentId));
+                    continue;
+                }
+                PaymentResultProcessor.Outcome o =
+                        results.apply(t.txnNo, channels.queryPayment(t.provider, t.channelPaymentId));
+                if (o == PaymentResultProcessor.Outcome.PROCESSING || o == PaymentResultProcessor.Outcome.IGNORED) {
+                    s.tx(st -> txns.touchProcessing(t.id, s.nowUtc()));
                 }
             } catch (BizException e) {
                 log.warn("pending txn query {} failed: {}", t.txnNo, e.code());
+            } catch (RuntimeException e) {
+                log.error("pending txn query {} failed unexpectedly", t.txnNo, e);
             }
         }
         return stale.size();
     }
 
+    /** 未提交的退款重发、处理中超时的退款查询；逐条容错（同 {@link #queryStaleTxns}）。 */
     public int queryStaleRefunds(LocalDateTime unsubmittedBefore, LocalDateTime pendingBefore) {
-        List<RefundAttemptRow> stale = refunds.findStaleAttempts(unsubmittedBefore, pendingBefore, 200);
+        List<RefundAttemptRow> stale = refunds.findStaleAttempts(unsubmittedBefore, pendingBefore, BATCH);
         for (RefundAttemptRow a : stale) {
             try {
                 if (a.channelRefundId == null) {
@@ -82,18 +96,25 @@ public class PaymentCompensation {
                 }
             } catch (BizException e) {
                 log.warn("pending refund {} failed: {}", a.attemptNo, e.code());
+            } catch (RuntimeException e) {
+                log.error("pending refund {} failed unexpectedly", a.attemptNo, e);
             }
         }
         return stale.size();
     }
 
+    /** 补拉渠道事件并按 event_id 去重处理；单个事件入库失败不影响其余事件（下次补拉或 webhook 重投会再处理）。 */
     public int backfill(Duration window) {
         List<ChannelEventView> list =
                 channels.listEvents(CheckoutPaymentService.PROVIDER, s.now().minus(window));
         int fresh = 0;
         for (ChannelEventView v : list) {
-            if (events.process(ChannelEventProcessor.Data.of(v))) {
-                fresh++;
+            try {
+                if (events.process(ChannelEventProcessor.Data.of(v))) {
+                    fresh++;
+                }
+            } catch (RuntimeException e) {
+                log.error("event backfill failed for channel event {}", v.eventId(), e);
             }
         }
         if (fresh > 0) {
@@ -103,6 +124,6 @@ public class PaymentCompensation {
     }
 
     public int retryEvents() {
-        return events.retry(200);
+        return events.retry(BATCH);
     }
 }

@@ -6,6 +6,7 @@ import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.RateQuote;
 import com.yuanyuan.channel.logistics.api.ShipmentDirection;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.LabelFailReason;
 import com.yuanyuan.fulfillment.domain.LabelFailures;
 import com.yuanyuan.fulfillment.domain.ParcelEstimator;
@@ -103,7 +104,7 @@ class LabelPurchaser {
                         parcel.widthIn(),
                         parcel.heightIn(),
                         parcel.packagingCode()),
-                "RETURN".equals(r.direction()) ? ShipmentDirection.RETURN : ShipmentDirection.OUTBOUND,
+                Direction.RETURN.name().equals(r.direction()) ? ShipmentDirection.RETURN : ShipmentDirection.OUTBOUND,
                 candidates,
                 new ChannelLogisticsApi.ShipmentOptions(
                         signature,

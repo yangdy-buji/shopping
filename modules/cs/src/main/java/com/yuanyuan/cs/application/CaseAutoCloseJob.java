@@ -32,14 +32,14 @@ class CaseAutoCloseJob {
     private static final Logger log = LoggerFactory.getLogger(CaseAutoCloseJob.class);
 
     private final CaseMapper cases;
-    private final CaseService service;
+    private final RequesterCaseService service;
     private final JobHeartbeat heartbeat;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     CaseAutoCloseJob(
             CaseMapper cases,
-            CaseService service,
+            RequesterCaseService service,
             JobHeartbeat heartbeat,
             PlatformTransactionManager txm,
             Clock clock) {

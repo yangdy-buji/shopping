@@ -35,6 +35,7 @@ class OpsCaseService implements OpsCaseApi {
 
     private final CaseService cases;
     private final CompensationService comps;
+    private final CaseQueries queries;
     private final BindingMapper bindings;
     private final QueueMapper queues;
     private final SlaPolicyMapper slas;
@@ -43,6 +44,7 @@ class OpsCaseService implements OpsCaseApi {
 
     OpsCaseService(
             CaseService cases,
+            CaseQueries queries,
             CompensationService comps,
             BindingMapper bindings,
             QueueMapper queues,
@@ -50,6 +52,7 @@ class OpsCaseService implements OpsCaseApi {
             IdGenerator ids,
             Clock clock) {
         this.cases = cases;
+        this.queries = queries;
         this.comps = comps;
         this.bindings = bindings;
         this.queues = queues;
@@ -60,7 +63,7 @@ class OpsCaseService implements OpsCaseApi {
 
     @Override
     public PageResult<CaseSummaryView> queue(CaseQueueQuery query) {
-        return cases.queue(query == null ? new CaseQueueQuery(null, null, null, null, null, null, null) : query);
+        return queries.queue(query == null ? new CaseQueueQuery(null, null, null, null, null, null, null) : query);
     }
 
     @Override

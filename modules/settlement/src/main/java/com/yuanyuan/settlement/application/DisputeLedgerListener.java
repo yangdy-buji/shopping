@@ -11,6 +11,9 @@ import com.yuanyuan.settlement.domain.PostingRules;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper.RecognitionRow;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Currency;
 import java.util.List;
 import org.slf4j.Logger;
@@ -41,9 +44,9 @@ class DisputeLedgerListener {
 
     private final LedgerService ledger;
     private final RecognitionMapper recognitions;
-    private final java.time.Clock clock;
+    private final Clock clock;
 
-    DisputeLedgerListener(LedgerService ledger, RecognitionMapper recognitions, java.time.Clock clock) {
+    DisputeLedgerListener(LedgerService ledger, RecognitionMapper recognitions, Clock clock) {
         this.ledger = ledger;
         this.recognitions = recognitions;
         this.clock = clock;
@@ -82,7 +85,7 @@ class DisputeLedgerListener {
             return; // 余额为 0 或重复事件
         }
         r.disputeReversed = nz(r.disputeReversed).add(left);
-        if (recognitions.update(r, java.time.LocalDateTime.ofInstant(clock.instant(), java.time.ZoneOffset.UTC)) == 0) {
+        if (recognitions.update(r, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)) == 0) {
             throw new IllegalStateException("recognition row changed concurrently: " + r.orderNo);
         }
     }

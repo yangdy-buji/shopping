@@ -187,4 +187,16 @@ class RefundEngineTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> engine.reopen("RF-none", 9L))
                 .hasFieldOrPropertyWithValue("code", "PAY_REFUND_NOT_FOUND");
     }
+
+    @Test
+    void failedAfterSucceededChangesNothing() {
+        RefundAttemptRow done = refunds.findAttempt("RA1");
+        done.status = "SUCCEEDED";
+        // finishAttempt 只从 PROCESSING 迁移：影响 0 行（mock 默认），只告警不释放预留、不发事件
+        engine.apply("RA1", "re_1", RefundChannelStatus.FAILED, "charge_for_pending_refund_disputed");
+
+        verify(refunds, never()).finishOrder(anyString(), anyString(), any(), any());
+        verify(txns, never()).releaseRefund(anyString(), any(), any());
+        assertThat(published).isEmpty();
+    }
 }

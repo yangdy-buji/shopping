@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.events.payment.DisputeOpened;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import java.util.List;
 import org.slf4j.Logger;
@@ -95,7 +96,7 @@ class DisputeHoldListener {
                     .setSql("version = version + 1")
                     .eq("delivery_no", d.deliveryNo)
                     .eq("dispute_hold", e.disputeNo());
-            if ("PENDING_LABEL".equals(d.status)
+            if (DeliveryStatus.PENDING_LABEL.name().equals(d.status)
                     && d.labelFailReason == null
                     && "PLATFORM".equals(d.deliveryBy)
                     && Boolean.TRUE.equals(s.setting(d.sellerId).autoLabelEnabled)) {

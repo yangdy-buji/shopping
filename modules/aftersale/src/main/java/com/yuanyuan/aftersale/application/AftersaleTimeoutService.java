@@ -4,12 +4,14 @@ import com.yuanyuan.aftersale.api.AftersaleAction;
 import com.yuanyuan.aftersale.api.AftersaleStatus;
 import com.yuanyuan.aftersale.api.InspectResult;
 import com.yuanyuan.aftersale.api.ReturnMethod;
-import com.yuanyuan.aftersale.application.AftersaleFlow.InspectInput;
 import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
 import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
+import com.yuanyuan.aftersale.application.ReturnFlow.InspectInput;
 import com.yuanyuan.aftersale.domain.AftersaleTransitions;
+import com.yuanyuan.aftersale.domain.TimeoutAction;
 import com.yuanyuan.aftersale.domain.TimeoutRules.Rule;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.cs.api.Priority;
 import java.time.Instant;
@@ -51,21 +53,19 @@ class AftersaleTimeoutService {
         String afterNo = "";
         int handled = 0;
         while (handled < maxPerRun) {
-            List<String> due =
+            List<OrderRow> due =
                     store.orders.dueForTimeout(now, afterDeadline, afterNo, Math.min(100, maxPerRun - handled));
             if (due.isEmpty()) {
                 break;
             }
-            for (String no : due) {
-                LocalDateTime d = store.orders.deadlineOf(no);
-                if (d != null) {
-                    afterDeadline = d;
-                }
-                afterNo = no;
+            for (OrderRow row : due) {
+                // 游标取扫描时的截止时间：处理后截止时间会被清空或顺延，不影响本轮翻页
+                afterDeadline = row.nodeDeadlineAt;
+                afterNo = row.aftersaleNo;
                 try {
-                    handle(no, false);
+                    handle(row.aftersaleNo, false);
                 } catch (RuntimeException e) {
-                    log.error("aftersale timeout {} failed: {}", no, e.toString());
+                    log.error("aftersale timeout {} failed: {}", row.aftersaleNo, e.toString());
                 }
                 handled++;
             }
@@ -89,10 +89,12 @@ class AftersaleTimeoutService {
             if (rule.isEmpty()) {
                 return null;
             }
-            String action = rule.get().action();
+            // 未识别的动作按告警处理（与旧实现的 default 分支一致）：宁可转人工，也不误自动同意 / 关闭
+            TimeoutAction action = TimeoutAction.parse(rule.get().action()).orElse(TimeoutAction.ALERT);
             switch (action) {
-                case "CLOSE" -> flow.close(a, "TIMEOUT", Actor.SYSTEM, AftersaleAction.TIMEOUT, "Closed on timeout");
-                case "AUTO_APPROVE" -> {
+                case CLOSE ->
+                    flow.closer.close(a, "TIMEOUT", Actor.SYSTEM, AftersaleAction.TIMEOUT, "Closed on timeout");
+                case AUTO_APPROVE -> {
                     if (status != AftersaleStatus.WAIT_SELLER_AUDIT) {
                         return transfer(a, "AFTERSALE_TRANSFER");
                     }
@@ -107,7 +109,7 @@ class AftersaleTimeoutService {
                             Actor.SYSTEM,
                             "Approved automatically on timeout");
                 }
-                case "AUTO_INSPECT_PASS" -> {
+                case AUTO_INSPECT_PASS -> {
                     if (status != AftersaleStatus.WAIT_SELLER_RECEIVE || a.o.riskFlag != null) {
                         return transfer(a, "AFTERSALE_TRANSFER");
                     }
@@ -116,7 +118,7 @@ class AftersaleTimeoutService {
                         gifts.put(g.giftItemId, true);
                     }
                     // 未人工验收：退款，货按残次入库待复核（不直接回补可售，变更 #91）
-                    flow.inspect(
+                    flow.returns.inspect(
                             a,
                             new InspectInput(
                                     InspectResult.RESELLABLE,
@@ -127,21 +129,21 @@ class AftersaleTimeoutService {
                                     null,
                                     Actor.SYSTEM));
                 }
-                case "TRANSFER_TO_CS" -> {
+                case TRANSFER_TO_CS -> {
                     String source = status == AftersaleStatus.INTERCEPTING
                             ? "INTERCEPT_FAILED"
                             : "IN_TRANSIT".equals(a.o.subNode) ? "RETURN_IN_TRANSIT" : "AFTERSALE_TRANSFER";
                     return transfer(a, source);
                 }
-                default -> { // ALERT：告警并升级客服组长，不自动同意
+                case ALERT -> { // 告警并升级客服组长，不自动同意
                     log.error("aftersale {} overdue at {} ({})", no, status, a.o.subNode);
                     store.log(no, Actor.SYSTEM, AftersaleAction.TIMEOUT, null, null, "Overdue, escalated", null, false);
-                    flow.openCase(a, "AFTERSALE_TRANSFER", "Aftersale review overdue", Priority.P2);
+                    flow.closer.openCase(a, "AFTERSALE_TRANSFER", "Aftersale review overdue", Priority.P2);
                     store.touchNode(a, a.o.subNode, null);
-                    return "ALERT";
+                    return TimeoutAction.ALERT.name();
                 }
             }
-            return action;
+            return action.name();
         });
     }
 
@@ -155,9 +157,10 @@ class AftersaleTimeoutService {
                 "Transferred to customer service",
                 null,
                 false);
-        flow.openCase(a, sourceType, "Aftersale needs attention: " + a.status() + " " + a.o.subNode, Priority.P2);
+        flow.closer.openCase(
+                a, sourceType, "Aftersale needs attention: " + a.status() + " " + a.o.subNode, Priority.P2);
         store.touchNode(a, a.o.subNode, null);
-        return "TRANSFER_TO_CS";
+        return TimeoutAction.TRANSFER_TO_CS.name();
     }
 
     /** 补偿：提交后回调中断导致的未发出退款与未建出的补发单。 */
@@ -174,7 +177,7 @@ class AftersaleTimeoutService {
         }
         for (String no : store.orders.pendingReships(before, 50)) {
             try {
-                flow.reship(no);
+                flow.reships.reship(no);
                 n++;
             } catch (RuntimeException e) {
                 log.error("aftersale {} reship failed: {}", no, e.toString());

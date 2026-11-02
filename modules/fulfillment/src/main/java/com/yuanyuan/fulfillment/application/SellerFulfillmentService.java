@@ -4,7 +4,9 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi;
 import com.yuanyuan.fulfillment.domain.FreightCalculator;
 import com.yuanyuan.fulfillment.infrastructure.FreightTemplateMapper;
@@ -127,21 +129,21 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
         if (p == null || p.sellerId != sellerId) {
             throw new BizException(FulfillmentError.FUL_PACKAGE_NOT_FOUND);
         }
-        if (!"LABELED".equals(p.status)) {
+        if (!PackageStatus.LABELED.name().equals(p.status)) {
             throw new BizException(FulfillmentError.FUL_STATE_INVALID);
         }
         voids.request(p);
-        if ("OUTBOUND".equals(p.direction)) {
+        if (FulfillmentStore.outbound(p)) {
             store.deliveries.update(
                     null,
                     new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<
                                     com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow>()
-                            .set("status", "PENDING_LABEL")
+                            .set("status", DeliveryStatus.PENDING_LABEL.name())
                             .set("auto_label_at", null)
                             .set("updated_at", store.nowLdt())
                             .setSql("version = version + 1")
                             .eq("delivery_no", p.bizNo)
-                            .eq("status", "LABELED"));
+                            .eq("status", DeliveryStatus.LABELED.name()));
         }
     }
 

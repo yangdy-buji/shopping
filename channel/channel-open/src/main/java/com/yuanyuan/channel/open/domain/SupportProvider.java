@@ -13,6 +13,11 @@ public interface SupportProvider {
     /** 大写的 provider 编码（GORGIAS / ZENDESK / STUB）。 */
     String code();
 
+    /** 是否真正访问外部工具；桩返回 false，调用日志记 STUBBED 以便区分联调与真实调用。 */
+    default boolean callsExternal() {
+        return true;
+    }
+
     /**
      * 验签并解析 webhook。
      *

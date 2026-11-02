@@ -1,0 +1,269 @@
+package com.yuanyuan.inventory.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.inventory.api.InventoryError;
+import com.yuanyuan.inventory.api.StockApi.AllocationView;
+import com.yuanyuan.inventory.api.StockApi.ReshipDeductCommand;
+import com.yuanyuan.inventory.api.StockApi.ReshipLine;
+import com.yuanyuan.inventory.api.StockApi.RestoreCommand;
+import com.yuanyuan.inventory.api.StockApi.ShipToDto;
+import com.yuanyuan.inventory.api.StockShortageException;
+import com.yuanyuan.inventory.domain.AllocationStatus;
+import com.yuanyuan.inventory.domain.LineItemType;
+import com.yuanyuan.inventory.domain.RuleChainSourcing;
+import com.yuanyuan.inventory.domain.StockBizType;
+import com.yuanyuan.inventory.domain.StockDelta;
+import com.yuanyuan.inventory.infrastructure.OrderAllocationMapper;
+import com.yuanyuan.inventory.infrastructure.OrderAllocationRow;
+import com.yuanyuan.inventory.infrastructure.StockLogMapper;
+import com.yuanyuan.inventory.infrastructure.StockRow;
+import com.yuanyuan.inventory.infrastructure.WarehouseRow;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Component;
+
+/**
+ * 逆向的库存操作（StockApi.restore / releaseUnshipped / deductForReship；库存“服务接口”，专题 05-废单与资源补偿、
+ * 10-交易状态机与钱货一致性“先锁货再退钱”）：未出库退款释放 committed、退货入仓回补 available / defective、
+ * 拒付败诉释放未出库数量、补发按规则链选仓直接扣减。幂等先查流水（唯一键 biz_type + biz_no + item_id + warehouse_id），
+ * 不开事务、不吞唯一键冲突，由 {@link StockOrderService} 的调用方事务承载。
+ */
+@Component
+class StockReturns {
+
+    private final StockLedger ledger;
+    private final Warehouses warehouses;
+    private final StockLogMapper logs;
+    private final OrderAllocationMapper allocations;
+    private final SourcingEngine engine;
+    private final Allocations allocs;
+    private final SourcingLogWriter logWriter;
+
+    StockReturns(
+            StockLedger ledger,
+            Warehouses warehouses,
+            StockLogMapper logs,
+            OrderAllocationMapper allocations,
+            SourcingEngine engine,
+            Allocations allocs,
+            SourcingLogWriter logWriter) {
+        this.ledger = ledger;
+        this.warehouses = warehouses;
+        this.logs = logs;
+        this.allocations = allocations;
+        this.engine = engine;
+        this.allocs = allocs;
+        this.logWriter = logWriter;
+    }
+
+    /**
+     * 拒付败诉取消子单：释放全部已扣减未出库的数量（committed → available，流水 RESTORE / DISPUTE_LOST）。
+     * 按 (offer, 仓) 升序加锁，与预占、扣减、出库同一顺序，避免与并发的库存操作死锁；同一 (item, 仓) 的多条分配
+     * （原单与补发）汇总成一条流水——流水唯一键是 (RESTORE, bizNo, itemId, warehouseId)，逐条写会让第二条被幂等检查跳过、
+     * committed 永远不释放（全面 review 缺陷）。
+     */
+    BigDecimal releaseUnshipped(String bizNo, String orderNo) {
+        if (bizNo == null || bizNo.isBlank() || bizNo.length() > 64 || orderNo == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        List<OrderAllocationRow> open = allocations
+                .selectList(new QueryWrapper<OrderAllocationRow>()
+                        .eq("order_no", orderNo)
+                        .eq("status", AllocationStatus.DEDUCTED.name())
+                        .orderByAsc("id"))
+                .stream()
+                .filter(a -> a.remainingCommitted().signum() > 0)
+                .filter(a -> logs.exists(StockBizType.RESTORE.name(), bizNo, a.itemId, a.warehouseId) == 0)
+                .toList();
+        BigDecimal total = BigDecimal.ZERO;
+        LocalDateTime now = ledger.now();
+        for (List<OrderAllocationRow> g :
+                Allocations.byStockRow(open, a -> a.offerId, a -> a.warehouseId).values()) {
+            StockRow row = ledger.lock(g.getFirst().offerId, g.getFirst().warehouseId);
+            if (row == null) {
+                throw new BizException(InventoryError.INV_ALLOCATION_STATE);
+            }
+            Map<Long, BigDecimal> qtyByItem = new LinkedHashMap<>();
+            g.forEach(a -> qtyByItem.merge(a.itemId, a.remainingCommitted(), BigDecimal::add));
+            ledger.apply(
+                    row,
+                    StockBizType.RESTORE,
+                    bizNo,
+                    qtyByItem.entrySet().stream()
+                            .map(e -> new StockLedger.Part(e.getKey(), StockDelta.releaseCommitted(e.getValue(), true)))
+                            .toList(),
+                    StockOrderService.SYSTEM,
+                    "DISPUTE_LOST",
+                    null);
+            for (OrderAllocationRow a : g) {
+                BigDecimal qty = a.remainingCommitted();
+                AllocationStatus to =
+                        a.shippedQuantity.signum() > 0 ? AllocationStatus.SHIPPED : AllocationStatus.RELEASED;
+                allocs.transition(
+                        a, AllocationStatus.DEDUCTED, to, a.shippedQuantity, a.releasedQuantity.add(qty), now);
+                total = total.add(qty);
+            }
+        }
+        return total;
+    }
+
+    void restore(RestoreCommand cmd) {
+        StockOrderService.requireWholePositive(cmd.quantity());
+        StockBizType type = cmd.resellable() ? StockBizType.RESTORE : StockBizType.RESTORE_DEFECTIVE;
+        if (logs.exists(type.name(), cmd.aftersaleNo(), cmd.itemId(), cmd.warehouseId()) > 0) {
+            return; // 幂等
+        }
+        List<OrderAllocationRow> all = allocations.selectList(new QueryWrapper<OrderAllocationRow>()
+                .eq("order_no", cmd.orderNo())
+                .eq("item_id", cmd.itemId())
+                .orderByAsc("source_biz_no")
+                .orderByAsc("id"));
+        if (all.isEmpty()) {
+            throw new BizException(InventoryError.INV_ALLOCATION_NOT_FOUND);
+        }
+        BigDecimal qty = cmd.quantity().value();
+        OrderAllocationRow unshipped = all.stream()
+                .filter(a -> AllocationStatus.DEDUCTED.name().equals(a.status))
+                .filter(a -> a.warehouseId == cmd.warehouseId())
+                .filter(a -> a.remainingCommitted().compareTo(qty) >= 0)
+                .findFirst()
+                .orElse(null);
+        if (unshipped == null && all.stream().noneMatch(a -> a.shippedQuantity.signum() > 0)) {
+            // 没有出过库的货不能按退货入仓回补（否则凭空增加库存）
+            throw new BizException(InventoryError.INV_ALLOCATION_STATE);
+        }
+        OrderAllocationRow ref = all.getFirst();
+        StockRow row = ledger.lock(ref.offerId, cmd.warehouseId());
+        if (row == null) {
+            // 退货仓没有该 offer 的库存行：先建（seller / product 取自分配）
+            warehouses.ofSeller(ref.sellerId, cmd.warehouseId());
+            row = ledger.createZeroRow(ref.sellerId, ref.offerId, ref.productId, cmd.warehouseId())
+                    .row();
+        }
+        StockDelta delta = unshipped != null
+                ? StockDelta.releaseCommitted(qty, cmd.resellable())
+                : StockDelta.returnInbound(qty, cmd.resellable());
+        ledger.apply(
+                row,
+                type,
+                cmd.aftersaleNo(),
+                List.of(new StockLedger.Part(cmd.itemId(), delta)),
+                StockOrderService.SYSTEM,
+                unshipped != null ? "REFUND_BEFORE_SHIP" : "RETURN_INBOUND",
+                null);
+        if (unshipped != null) {
+            BigDecimal released = unshipped.releasedQuantity.add(qty);
+            boolean done = unshipped
+                            .quantity
+                            .subtract(unshipped.shippedQuantity)
+                            .subtract(released)
+                            .signum()
+                    == 0;
+            AllocationStatus to = !done
+                    ? AllocationStatus.DEDUCTED
+                    : unshipped.shippedQuantity.signum() > 0 ? AllocationStatus.SHIPPED : AllocationStatus.RELEASED;
+            allocs.transition(
+                    unshipped, AllocationStatus.DEDUCTED, to, unshipped.shippedQuantity, released, ledger.now());
+        }
+    }
+
+    List<AllocationView> deductForReship(ReshipDeductCommand cmd) {
+        if (cmd.aftersaleNo() == null
+                || cmd.aftersaleNo().isBlank()
+                || cmd.lines() == null
+                || cmd.lines().isEmpty()) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        Map<Long, WarehouseRow> cache = warehouses.newCache();
+        List<OrderAllocationRow> existing = allocations.selectList(new QueryWrapper<OrderAllocationRow>()
+                .eq("source_biz_no", cmd.aftersaleNo())
+                .orderByAsc("id"));
+        if (!existing.isEmpty()) {
+            return existing.stream().map(a -> allocs.view(a, cache)).toList();
+        }
+        cmd.lines().forEach(l -> StockOrderService.requireWholePositive(l.quantity()));
+        List<RuleChainSourcing.Line> lines = cmd.lines().stream()
+                .map(l -> new RuleChainSourcing.Line(
+                        cmd.orderNo(),
+                        l.itemId(),
+                        false,
+                        null,
+                        l.offerId(),
+                        l.quantity().value(),
+                        null,
+                        null,
+                        null))
+                .toList();
+        ShipToDto to = cmd.shipTo();
+        SourcingEngine.Outcome out = engine.run(new SourcingEngine.Input(
+                cmd.sellerId(),
+                to == null ? null : to.postalCode(),
+                to == null ? null : to.state(),
+                lines,
+                true,
+                null));
+        RuleChainSourcing.Plan plan = out.plan();
+        if (!plan.goodsShortages().isEmpty()) {
+            throw new StockShortageException(plan.goodsShortages().stream()
+                    .map(StockOrderService::shortage)
+                    .toList());
+        }
+        allocs.applyPlan(out, plan.allocations(), StockBizType.RESHIP_DEDUCT, cmd.aftersaleNo());
+        LocalDateTime now = ledger.now();
+        cache.putAll(out.warehouses());
+        List<OrderAllocationRow> created = insertReshipAllocations(cmd, plan, now);
+        logWriter.write(
+                cmd.aftersaleNo(),
+                cmd.sellerId(),
+                to == null ? null : to.postalCode(),
+                out,
+                plan,
+                SourcingLogWriter.resultJson("RESHIP", created, List.of(), false, plan.split(), plan.fallbackUsed()),
+                now);
+        return created.stream().map(a -> allocs.view(a, cache)).toList();
+    }
+
+    /** 补发分配：直接为 DEDUCTED，source_biz_no = 售后单号（与原单分配区分，幂等键），父单号沿用原单分配。 */
+    private List<OrderAllocationRow> insertReshipAllocations(
+            ReshipDeductCommand cmd, RuleChainSourcing.Plan plan, LocalDateTime now) {
+        String parent = allocations
+                .selectList(new QueryWrapper<OrderAllocationRow>()
+                        .eq("order_no", cmd.orderNo())
+                        .eq("source_biz_no", "")
+                        .last("LIMIT 1"))
+                .stream()
+                .map(a -> a.parentOrderNo)
+                .findFirst()
+                .orElse(cmd.orderNo());
+        Map<Long, ReshipLine> byItem = new HashMap<>();
+        cmd.lines().forEach(l -> byItem.put(l.itemId(), l));
+        List<OrderAllocationRow> created = new ArrayList<>();
+        for (RuleChainSourcing.Allocation al : plan.allocations()) {
+            ReshipLine l = byItem.get(al.line().itemId());
+            OrderAllocationRow a = Allocations.newRow(
+                    parent,
+                    cmd.orderNo(),
+                    l.itemId(),
+                    LineItemType.GOODS.name(),
+                    null,
+                    cmd.sellerId(),
+                    l.offerId(),
+                    l.productId(),
+                    al.warehouseId(),
+                    l.quantity().value(),
+                    AllocationStatus.DEDUCTED,
+                    cmd.aftersaleNo(),
+                    now);
+            allocations.insert(a);
+            created.add(a);
+        }
+        return created;
+    }
+}

@@ -23,17 +23,16 @@ public class CheckoutStore {
     static final Duration PROCESSING_TTL = Duration.ofMinutes(2);
 
     /** KEYS[1] 会话键；ARGV[1] 期望 version（-1 表示新建）；ARGV[2] 新值；ARGV[3] TTL 秒。 */
-    private static final DefaultRedisScript<Long> CAS = new DefaultRedisScript<>(
-            "local cur = redis.call('GET', KEYS[1])\n"
-                    + "if ARGV[1] == '-1' then\n"
-                    + "  if cur then return 0 end\n"
-                    + "else\n"
-                    + "  if not cur then return 0 end\n"
-                    + "  if tostring(cjson.decode(cur)['version']) ~= ARGV[1] then return 0 end\n"
-                    + "end\n"
-                    + "redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))\n"
-                    + "return 1",
-            Long.class);
+    private static final DefaultRedisScript<Long> CAS = new DefaultRedisScript<>("""
+            local cur = redis.call('GET', KEYS[1])
+            if ARGV[1] == '-1' then
+              if cur then return 0 end
+            else
+              if not cur then return 0 end
+              if tostring(cjson.decode(cur)['version']) ~= ARGV[1] then return 0 end
+            end
+            redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))
+            return 1""", Long.class);
 
     private final StringRedisTemplate redis;
 

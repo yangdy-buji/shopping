@@ -14,6 +14,7 @@ import com.yuanyuan.aftersale.domain.RefundMath;
 import com.yuanyuan.aftersale.domain.RefundMath.LineRequest;
 import com.yuanyuan.aftersale.domain.RefundMath.LineResult;
 import com.yuanyuan.aftersale.domain.RefundMath.Preview;
+import com.yuanyuan.aftersale.domain.RestockCondition;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
@@ -202,7 +203,12 @@ class RefundFlow {
         store.lines.insertSplit(r);
     }
 
-    /** 调支付退款（不在数据库事务中）：幂等键 (AFTERSALE, 售后单号)；受理后回填退款单号，拒绝时置退款失败。 */
+    /**
+     * 调支付退款（不在数据库事务中）：幂等键 (AFTERSALE, 售后单号)；受理后回填退款单号，拒绝时置退款失败。
+     *
+     * <p>为什么放在提交后：退款中状态与拆分必须先落库（钱货互锁：可退余额以本模块“退款中”占用为准），再调支付；
+     * 调用超时等非业务异常不在这里处理，由 aftersale.compensate 按“退款中且无退款单号”重发，支付按同一幂等键去重，不会重复退款。
+     */
     void dispatch(String no) {
         OrderRow o = store.orders.find(no);
         if (o == null
@@ -250,6 +256,7 @@ class RefundFlow {
         complete(a, offline);
     }
 
+    /** 退款成功收尾：先迁移为已退款，再按仓回补库存、释放行锁与运费锁（钱已退出后货才回到可售，专题“交易状态机与钱货一致性”§2）。 */
     private void complete(Agg a, boolean offline) {
         OrderRow o = a.o;
         o.refundStatus = AftersaleRefundStatus.SUCCEEDED.name();
@@ -396,7 +403,7 @@ class RefundFlow {
                 continue;
             }
             it.restocked = true;
-            boolean resellable = unshipped || "RESELLABLE".equals(it.restockCondition);
+            boolean resellable = unshipped || RestockCondition.isResellable(it.restockCondition);
             stock.restore(new StockApi.RestoreCommand(
                     o.aftersaleNo, o.orderNo, it.itemId, warehouse, new Quantity(it.quantity), resellable));
         }

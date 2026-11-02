@@ -51,15 +51,14 @@ public class PurchaseLimitService implements PurchaseLimitApi {
     private static final Duration COUNTER_TTL = Duration.ofDays(400);
 
     /** KEYS = 计数键；ARGV[1] = 数量；ARGV[2..] = 每个键的上限。任一超限返回 0，否则全部累加返回 1。 */
-    private static final DefaultRedisScript<Long> RESERVE = new DefaultRedisScript<>(
-            "local q = tonumber(ARGV[1])\n"
-                    + "for i, k in ipairs(KEYS) do\n"
-                    + "  local cur = tonumber(redis.call('GET', k) or '0')\n"
-                    + "  if cur + q > tonumber(ARGV[i + 1]) then return 0 end\n"
-                    + "end\n"
-                    + "for i, k in ipairs(KEYS) do redis.call('INCRBYFLOAT', k, q) end\n"
-                    + "return 1",
-            Long.class);
+    private static final DefaultRedisScript<Long> RESERVE = new DefaultRedisScript<>("""
+            local q = tonumber(ARGV[1])
+            for i, k in ipairs(KEYS) do
+              local cur = tonumber(redis.call('GET', k) or '0')
+              if cur + q > tonumber(ARGV[i + 1]) then return 0 end
+            end
+            for i, k in ipairs(KEYS) do redis.call('INCRBYFLOAT', k, q) end
+            return 1""", Long.class);
 
     private final PurchaseLimitMapper limits;
     private final PurchaseRecordMapper records;
@@ -138,7 +137,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                     Quantity m = r.perOrderMax().minus(others);
                     if (max == null || m.compareTo(max) < 0) {
                         max = m;
-                        message = "Limit " + r.perOrderMax() + " per order.";
+                        message = "Limit %s per order.".formatted(r.perOrderMax());
                     }
                 }
                 if (r.counts() && who != null) {
@@ -146,7 +145,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                     Quantity m = new Quantity(r.perBuyerMax().value().subtract(used)).minus(others);
                     if (max == null || m.compareTo(max) < 0) {
                         max = m;
-                        message = "Limit " + r.perBuyerMax() + " per customer.";
+                        message = "Limit %s per customer.".formatted(r.perBuyerMax());
                     }
                 }
             }
@@ -161,7 +160,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
     private BigDecimal used(LimitRule r, BuyerIdentity who, String window, String excludeParent) {
         BigDecimal used = BigDecimal.ZERO;
         for (Map.Entry<CountDimension, String> e : dimensionValues(r, who).entrySet()) {
-            BigDecimal v = sql.countedQuantity(r.id(), window, column(e.getKey()), e.getValue(), excludeParent);
+            BigDecimal v = sql.countedQuantity(r.id(), window, e.getKey(), e.getValue(), excludeParent);
             if (v != null && v.compareTo(used) > 0) {
                 used = v;
             }
@@ -181,15 +180,6 @@ public class PurchaseLimitService implements PurchaseLimitApi {
             m.put(CountDimension.DEVICE, who.deviceHash());
         }
         return m;
-    }
-
-    private static String column(CountDimension d) {
-        return switch (d) {
-            case ACCOUNT -> "user_id";
-            case ADDRESS -> "address_hash";
-            case DEVICE -> "device_hash";
-            case CARD -> "card_fingerprint";
-        };
     }
 
     // ---------------------------------------------------------------- 提交时计数
@@ -276,7 +266,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
         if (Boolean.TRUE.equals(redis.hasKey(key))) {
             return;
         }
-        BigDecimal counted = sql.countedQuantity(r.id(), window, column(d), value, null);
+        BigDecimal counted = sql.countedQuantity(r.id(), window, d, value, null);
         redis.opsForValue()
                 .setIfAbsent(key, (counted == null ? BigDecimal.ZERO : counted).toPlainString(), COUNTER_TTL);
     }
@@ -357,7 +347,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                 continue;
             }
             BigDecimal used =
-                    sql.countedQuantity(limitId, parts[1], "card_fingerprint", paymentIdentityHash, parentOrderNo);
+                    sql.countedQuantity(limitId, parts[1], CountDimension.CARD, paymentIdentityHash, parentOrderNo);
             if ((used == null ? BigDecimal.ZERO : used).add(e.getValue()).compareTo(row.perBuyerMax) > 0) {
                 return false;
             }
@@ -513,8 +503,8 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                         perBuyer = r.perBuyerMax();
                     }
                     if (userId != null) {
-                        BigDecimal used =
-                                sql.countedQuantity(r.id(), r.windowKey(at), "user_id", String.valueOf(userId), null);
+                        BigDecimal used = sql.countedQuantity(
+                                r.id(), r.windowKey(at), CountDimension.ACCOUNT, String.valueOf(userId), null);
                         Quantity rem = new Quantity(r.perBuyerMax()
                                 .value()
                                 .subtract(used == null ? BigDecimal.ZERO : used)

@@ -73,14 +73,18 @@ class SupportToolService implements SupportToolApi {
     public void updateTicketFields(String provider, String ticketId, Map<String, String> fields) {
         SupportProvider p = provider(provider);
         p.updateTicketFields(ticketId, fields);
-        record(p.code(), "UPDATE_FIELDS", ticketId, fields, "STUB".equals(p.code()) ? "STUBBED" : "OK");
+        record(p.code(), "UPDATE_FIELDS", ticketId, fields, outcome(p));
     }
 
     @Override
     public void deleteConversation(String provider, String ticketId) {
         SupportProvider p = provider(provider);
         p.deleteConversation(ticketId);
-        record(p.code(), "DELETE_CONVERSATION", ticketId, null, "STUB".equals(p.code()) ? "STUBBED" : "OK");
+        record(p.code(), "DELETE_CONVERSATION", ticketId, null, outcome(p));
+    }
+
+    private static String outcome(SupportProvider p) {
+        return p.callsExternal() ? "OK" : "STUBBED";
     }
 
     private void record(String provider, String op, String ticketId, Map<String, String> fields, String result) {
