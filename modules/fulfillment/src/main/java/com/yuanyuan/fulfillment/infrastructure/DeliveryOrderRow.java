@@ -35,6 +35,9 @@ public class DeliveryOrderRow {
     public Integer addressVersion;
     public Boolean addressChanged;
     public Boolean riskHold;
+    /** 非空 = 被该拒付号暂停打单与发货（迭代 4）。 */
+    public String disputeHold;
+
     public LocalDateTime autoLabelAt;
     public Integer labelAttempts;
     public String labelFailReason;
