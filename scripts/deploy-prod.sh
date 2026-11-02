@@ -1,0 +1,333 @@
+#!/usr/bin/env bash
+# 生产部署（AWS 就绪前部署在一台 Docker 主机上；docs/runbook/prod-docker.md）。只手动触发：deploy-prod 工作流
+# （workflow_dispatch + GitHub environment production 人工审批，在生产主机的自托管 runner 上执行），或在生产主机上手动执行。
+#
+#   scripts/deploy-prod.sh --check                    # 预检：配置、密钥、迁移兼容、compose 配置，不改任何东西（可在任意机器上跑）
+#   scripts/deploy-prod.sh --sha <完整 git sha>        # 部署：要求当前检出的提交就是该 sha 且工作区干净
+#   scripts/deploy-prod.sh --rollback <N−1 标签>       # 回滚应用到已部署过的版本：只换镜像，不执行迁移、不回滚数据库
+#
+# 流程（部署）：预检（缺 live 密钥或配置不合规 → 拒绝并列出缺项；Grafana SMTP 未配置 → 醒目警告不阻断）→ 迁移前向兼容检查
+# （相对上次生产部署的提交）→ 构建镜像（标签 = git 短 sha）→ 启动依赖、建报表只读账号 → 迁移 → 可观测性 → 应用 → 网关
+# → 只读冒烟（scripts/ops/smoke.sh）→ 记录版本；冒烟失败输出回滚命令。
+#
+# 可选环境变量：
+#   PROD_ENV_FILE     环境文件（默认 deploy/env/prod.env；演练用临时文件，项目名须不同于 shop / shop-staging）
+#   SHOP_SECRETS_DIR  密钥目录（默认 ~/.config/yuanyuan；secrets 文件名取环境文件的 SHOP_ENV：prod.secrets）
+#   NO_BUILD=1        不构建，使用本机已有的同标签镜像（如由 CI 构建后 docker load / 镜像仓库拉取）
+#   REGISTRY          设置时镜像名加仓库前缀并在缺失时 docker pull（不构建）
+# 退出码：0 成功；1 部署或冒烟失败；2 参数错误；3 预检不通过（缺密钥 / 配置不合规）。
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+MODE=""
+SHA=""
+ROLLBACK_TAG=""
+usage() { sed -n '2,20p' "$0"; exit 2; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --check) MODE=check; shift ;;
+    --sha) MODE=deploy; SHA=${2:-}; shift 2 ;;
+    --rollback) MODE=rollback; ROLLBACK_TAG=${2:-}; shift 2 ;;
+    -h|--help) usage ;;
+    *) echo "未知参数：$1" >&2; usage ;;
+  esac
+done
+[ -n "$MODE" ] || usage
+if [ "$MODE" = "deploy" ]; then
+  # 在写任何东西之前核对版本：只部署检出的、干净的、指定的提交
+  [[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "--sha 须为完整的 40 位提交 sha" >&2; exit 2; }
+  HEAD_SHA=$(git rev-parse HEAD)
+  [ "$HEAD_SHA" = "$SHA" ] || { echo "拒绝：当前检出 ${HEAD_SHA}，不是要部署的 ${SHA}" >&2; exit 2; }
+  [ -z "$(git status --porcelain)" ] || { echo "拒绝：工作区有未提交的改动（生产只部署干净的提交）" >&2; exit 2; }
+fi
+[ "$MODE" != "rollback" ] || [ -n "$ROLLBACK_TAG" ] || usage
+
+ENV_FILE=${PROD_ENV_FILE:-deploy/env/prod.env}
+[ -f "$ENV_FILE" ] || { echo "缺少环境文件 ${ENV_FILE}" >&2; exit 2; }
+set -a
+# shellcheck source=/dev/null
+. "$ENV_FILE"
+set +a
+PROJECT=${COMPOSE_PROJECT_NAME:?环境文件缺少 COMPOSE_PROJECT_NAME}
+# 安全闸：生产脚本不得作用到 dev / staging（compose.yaml 默认项目名是 shop）
+case "$PROJECT" in
+  shop|shop-staging) echo "拒绝：compose 项目 ${PROJECT} 是 dev / staging，生产脚本只用于 shop-prod 或临时演练项目" >&2; exit 2 ;;
+esac
+[ -n "${COMPOSE_FILE:-}" ] || { echo "环境文件须设置 COMPOSE_FILE（含 deploy/compose.prod.yaml）" >&2; exit 2; }
+export COMPOSE_PROJECT_NAME COMPOSE_FILE
+
+SECRETS_DIR=${SHOP_SECRETS_DIR:-$HOME/.config/yuanyuan}
+SECRETS_FILE=$SECRETS_DIR/${SHOP_ENV:-prod}.secrets
+RELEASES_FILE=$SECRETS_DIR/${SHOP_ENV:-prod}.releases
+# shellcheck source=lib/deploy-common.sh
+. scripts/lib/deploy-common.sh
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 1. 内部随机密钥（只有平台自己使用的密钥才自动生成；第三方密钥一律由人填写，见 docs/runbook/prod-docker.md“密钥清单”）
+# ---------------------------------------------------------------------------------------------------------------------
+INTERNAL_KEYS=(SHOP_DATA_KEY SHOP_HMAC_KEY DB_PASSWORD DB_ROOT_PASSWORD REPORT_DB_PASSWORD MINIO_ROOT_USER MINIO_ROOT_PASSWORD
+  SUPPORT_TOOL_STUB_SECRET BOOTSTRAP_ADMIN_PASSWORD)
+mysql_volume_exists() { docker volume inspect "${PROJECT}_mysql-data" >/dev/null 2>&1; }
+
+generate_internal_secrets() {
+  mkdir -p "$SECRETS_DIR" && chmod 700 "$SECRETS_DIR"
+  [ -f "$SECRETS_FILE" ] || (umask 077; : > "$SECRETS_FILE")
+  chmod 600 "$SECRETS_FILE"
+  # 数据库密码只在数据卷首次创建前生成：卷已存在而 secrets 缺密码，说明 secrets 丢失或卷来自别处，生成新值会连不上库
+  for k in DB_PASSWORD DB_ROOT_PASSWORD; do
+    if ! grep -q "^${k}=" "$SECRETS_FILE" && mysql_volume_exists; then
+      echo "拒绝：数据卷 ${PROJECT}_mysql-data 已存在，但 ${SECRETS_FILE} 缺少 ${k}。从 secrets 离线备份恢复后重试" >&2
+      exit 3
+    fi
+  done
+  # 数据加密密钥丢失 = 已加密字段（收货地址等）无法解密：首次生成后立即离线备份 secrets 文件（runbook）
+  ensure_secret SHOP_DATA_KEY "$(rand_b64 32)" "数据加密密钥（务必离线备份）"
+  ensure_secret SHOP_HMAC_KEY "$(rand_b64 32)" "HMAC 密钥"
+  ensure_secret DB_PASSWORD "$(rand_alnum 32)" "MySQL 应用账号密码"
+  ensure_secret DB_ROOT_PASSWORD "$(rand_alnum 32)" "MySQL root 密码"
+  ensure_secret REPORT_DB_PASSWORD "$(rand_alnum 32)" "报表只读账号 shop_report 密码"
+  ensure_secret MINIO_ROOT_USER "shop-prod-$(rand_alnum 6 | tr '[:upper:]' '[:lower:]')" "对象存储（MinIO）用户"
+  ensure_secret MINIO_ROOT_PASSWORD "$(rand_alnum 40)" "对象存储（MinIO）密码"
+  ensure_secret SUPPORT_TOOL_STUB_SECRET "$(openssl rand -hex 32)" "客服工具桩共享密钥"
+  ensure_secret BOOTSTRAP_ADMIN_PASSWORD "$(rand_alnum 24)" "初始管理员密码（首次登录后绑定 TOTP 并修改）"
+}
+
+if [ "$MODE" = "check" ]; then
+  echo "==> [${PROJECT}] 预检（不写 secrets、不启动容器）：环境文件 ${ENV_FILE}，secrets ${SECRETS_FILE}"
+else
+  generate_internal_secrets
+fi
+if [ -f "$SECRETS_FILE" ]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$SECRETS_FILE"
+  set +a
+fi
+configure_alerting
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 2. 预检：缺少 live 密钥 / 主机配置或配置不合规时拒绝部署并列出缺项
+# ---------------------------------------------------------------------------------------------------------------------
+MISSING=()
+WARNINGS=()
+need() { # need KEY 说明 [正则]：为空或不匹配即记缺项
+  local key=$1 desc=$2 re=${3:-.} val=${!1:-}
+  if [ -z "$val" ]; then MISSING+=("${key}：${desc}（未配置）")
+  elif ! [[ $val =~ $re ]]; then MISSING+=("${key}：${desc}（当前值不符合要求）"); fi
+}
+must_equal() { # must_equal KEY 期望值 说明
+  [ "${!1:-}" = "$2" ] || MISSING+=("${1}：须为 ${2}（${3}），当前为 '${!1:-}'")
+}
+
+need PUBLIC_BUYER_URL "买家站公网地址（https://…）" '^https://[^/]+'
+need PUBLIC_ADMIN_URL "管理后台公网地址（https://…）" '^https://[^/]+'
+need S3_PUBLIC_ENDPOINT "对象存储公网地址（浏览器直传图片，https://…）" '^https://[^/]+'
+need BOOTSTRAP_ADMIN_EMAIL "初始管理员邮箱（真实可收信的员工邮箱）" '^[^@[:space:]]+@[^@[:space:]]+\.[a-zA-Z]+$'
+[[ ${BOOTSTRAP_ADMIN_EMAIL:-} == *@example.* ]] && MISSING+=("BOOTSTRAP_ADMIN_EMAIL：不能是 example 域名")
+need STRIPE_API_KEY "Stripe live 密钥（sk_live_… 或受限密钥 rk_live_…）" '^(sk|rk)_live_[A-Za-z0-9]+'
+need STRIPE_PUBLISHABLE_KEY "Stripe live 可发布密钥（pk_live_…，构建买家站镜像用）" '^pk_live_[A-Za-z0-9]+'
+need STRIPE_WEBHOOK_SECRET "Stripe Dashboard 生产 webhook 端点的签名密钥（whsec_…）" '^whsec_[A-Za-z0-9]+'
+need EASYPOST_API_KEY "EasyPost 生产 API key" '.'
+case "${EASYPOST_API_KEY:-}" in
+  mock_easypost_key) MISSING+=("EASYPOST_API_KEY：仍是模拟阶段的占位值") ;;
+  EZTK*) MISSING+=("EASYPOST_API_KEY：是测试 key（EZTK…），生产须用 Production key") ;;
+  ""|EZAK*) ;;
+  *) WARNINGS+=("EASYPOST_API_KEY 不是 EZAK 开头：请在 EasyPost Dashboard 确认是 Production key") ;;
+esac
+need EASYPOST_WEBHOOK_SECRET "EasyPost 生产 webhook 的 webhook_secret（创建 webhook 时设置）" '.{16,}'
+need MAIL_HOST "业务邮件 SMTP 主机（SES：email-smtp.<region>.amazonaws.com）" '^[A-Za-z0-9.-]+$'
+[ "${MAIL_HOST:-}" = "mailpit" ] && MISSING+=("MAIL_HOST：生产不启动 Mailpit，须为 SES SMTP 端点")
+need MAIL_USERNAME "SES SMTP 用户名" '.'
+need MAIL_PASSWORD "SES SMTP 密码" '.'
+need MAIL_FROM "发件人（SES 已验证的域名或地址，如 Shop <no-reply@域名>）" '@'
+[[ ${MAIL_FROM:-} == *yuanyuan.local* ]] && MISSING+=("MAIL_FROM：仍是本地默认发件人")
+for k in "${INTERNAL_KEYS[@]}"; do
+  if [ -z "${!k:-}" ]; then
+    if [ "$MODE" = "check" ]; then WARNINGS+=("${k}：内部随机密钥，首次部署时自动生成")
+    else MISSING+=("${k}：内部随机密钥缺失"); fi
+  fi
+done
+must_equal EASYPOST_ACCEPT_TEST_EVENTS false "测试模式事件进入生产一律丢弃"
+must_equal SECURE_COOKIES true "公网 https，会话 Cookie 加 Secure"
+must_equal ADDRESS_VERIFIER easypost "生产用 EasyPost 地址校验"
+must_equal STRIPE_BASE_URL https://api.stripe.com "真实 Stripe"
+must_equal EASYPOST_BASE_URL https://api.easypost.com "真实 EasyPost"
+must_equal OPENSEARCH_REPLICAS 0 "单节点 OpenSearch 只能 0 副本"
+[ "${SWAGGER_UI_ENABLED:-false}" = "true" ] && MISSING+=("SWAGGER_UI_ENABLED：生产不得开启")
+
+SMTP_MISSING=()
+for k in GF_SMTP_HOST GF_SMTP_USER GF_SMTP_PASSWORD GF_SMTP_FROM; do [ -n "${!k:-}" ] || SMTP_MISSING+=("$k"); done
+[ -z "${GOOGLE_CLIENT_ID:-}" ] && WARNINGS+=("GOOGLE_CLIENT_ID 未配置：买家端不显示 Google 登录（只有邮箱验证码）")
+[ -z "${ALERT_WEBHOOK_URL:-}" ] && WARNINGS+=("ALERT_WEBHOOK_URL 未配置：告警只发邮件 ${ALERT_EMAIL_TO:-}")
+if [ "$MODE" != "check" ]; then
+  latest_backup=$(find "${BACKUP_DIR:-/nonexistent}" -maxdepth 2 -name '*.sql.gz' -mtime -1 2>/dev/null | head -n 1 || true)
+  if mysql_volume_exists && [ -z "$latest_backup" ]; then
+    WARNINGS+=("${BACKUP_DIR:-BACKUP_DIR} 下没有 24 小时内的全量备份：确认备份定时任务（scripts/ops/mysql-backup.sh full）在运行")
+  fi
+fi
+
+for w in "${WARNINGS[@]+"${WARNINGS[@]}"}"; do echo "  [WARN] $w"; done
+if [ "${#SMTP_MISSING[@]}" -gt 0 ]; then
+  cat >&2 <<EOF
+
+  ************************************************************************************************
+  *  警告：Grafana SMTP 未配置（缺 ${SMTP_MISSING[*]}）
+  *  生产告警邮件无法投递到 ${ALERT_EMAIL_TO:-ALERT_EMAIL_TO}（生产不启动 Mailpit）。部署继续，但告警可达不成立。
+  *  在 ${SECRETS_FILE} 配置 GF_SMTP_HOST=email-smtp.<region>.amazonaws.com:587 等（推荐 AWS SES SMTP，
+  *  过渡可用 Gmail 应用专用密码 smtp.gmail.com:587），见 docs/runbook/alerting.md
+  ************************************************************************************************
+
+EOF
+fi
+if [ "${#MISSING[@]}" -gt 0 ]; then
+  echo "拒绝部署：以下 ${#MISSING[@]} 项缺失或不合规（密钥写在 ${SECRETS_FILE}，非密钥配置写在 ${ENV_FILE}；清单见 docs/runbook/prod-docker.md）：" >&2
+  for m in "${MISSING[@]}"; do echo "  - $m" >&2; done
+  exit 3
+fi
+
+docker compose --profile app --profile obs config -q
+echo "  [OK]   compose 配置（${COMPOSE_FILE}）"
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 3. 迁移前向兼容检查：相对上次生产部署的提交（回滚 N−1 不回滚数据库，docs/runbook/release.md 第 2 节）
+# ---------------------------------------------------------------------------------------------------------------------
+check_migrations() {
+  local base
+  base=$(previous_release "")
+  base=${base%-dirty}
+  if [ -z "$base" ]; then
+    echo "  [SKIP] 迁移前向兼容检查：${RELEASES_FILE} 没有生产部署记录（首次部署）"
+  elif ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+    echo "迁移前向兼容检查失败：找不到上次生产部署的提交 ${base}（git fetch 完整历史后重试）" >&2
+    exit 1
+  else
+    echo "==> 迁移前向兼容检查（相对上次生产部署 ${base}）"
+    python3 scripts/ops/check-migrations.py "$base"
+  fi
+}
+
+images_for() {
+  local tag=$1 prefix=${REGISTRY:+$REGISTRY/}
+  export SHOP_IMAGE=${prefix}shop-app:$tag
+  # 买家站镜像在构建时写入 Stripe 可发布密钥（pk_live_…），与 dev / staging 的同 sha 镜像不同：单独的仓库名，避免同机时互相覆盖
+  export BUYER_WEB_IMAGE=${prefix}shop-buyer-web-prod:$tag
+  export ADMIN_WEB_IMAGE=${prefix}shop-admin-web:$tag
+}
+
+require_images() {
+  local img
+  for img in "$SHOP_IMAGE" "$BUYER_WEB_IMAGE" "$ADMIN_WEB_IMAGE"; do
+    if ! docker image inspect "$img" >/dev/null 2>&1; then
+      if [ -n "${REGISTRY:-}" ]; then docker pull -q "$img" >/dev/null
+      else echo "本机没有镜像 ${img}" >&2; exit 1; fi
+    fi
+  done
+}
+
+DC=(docker compose --profile app --profile obs)
+export OTEL_SDK_DISABLED=false
+
+rollback_hint() {
+  local prev
+  prev=$(previous_release "${1:-}")
+  echo >&2
+  if [ -n "$prev" ]; then
+    echo "回滚到上一个生产版本（只换镜像，不回滚数据库）：" >&2
+    echo "  scripts/deploy-prod.sh --rollback ${prev}" >&2
+  else
+    echo "没有更早的生产部署记录（${RELEASES_FILE}），无法自动回滚；按 docs/runbook/release.md 第 5 节处理" >&2
+  fi
+  echo "查看日志：COMPOSE_PROJECT_NAME=${PROJECT} COMPOSE_FILE=${COMPOSE_FILE} docker compose --profile app logs --tail=200 web worker buyer-web gateway" >&2
+}
+
+wait_healthz() {
+  for _ in $(seq 1 60); do
+    curl -fs -m 5 "http://127.0.0.1:${BUYER_PORT}/healthz" >/dev/null && return 0
+    sleep 5
+  done
+  return 1
+}
+
+smoke() {
+  echo "==> 只读冒烟（本机网关 127.0.0.1:${BUYER_PORT} / ${ADMIN_PORT}）"
+  scripts/ops/smoke.sh --buyer "http://127.0.0.1:${BUYER_PORT}" --admin "http://127.0.0.1:${ADMIN_PORT}" --retries 5
+}
+
+restart_app() { # restart_app [--no-deps]
+  # 网关上游端口按将要运行的前端镜像推导（admin-web 旧镜像监听 80，新镜像 8080）
+  export_gateway_ports
+  "${DC[@]}" up -d --no-build "$@" web worker buyer-web admin-web
+  # 网关配置是模板 + 单文件挂载：每次强制重建才能加载新版本与新端口（无状态，秒级）
+  "${DC[@]}" up -d --no-build --no-deps --force-recreate gateway
+}
+
+ensure_report_user() {
+  # 报表只读例外的同库只读账号（迭代 4 #20）：幂等创建并与 secrets 中的密码同步；SQL 经 stdin 传入，密码不出现在进程参数里
+  docker exec -i "${PROJECT}-mysql-1" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot' <<SQL
+CREATE USER IF NOT EXISTS 'shop_report'@'%' IDENTIFIED BY '${REPORT_DB_PASSWORD}';
+ALTER USER 'shop_report'@'%' IDENTIFIED BY '${REPORT_DB_PASSWORD}';
+GRANT SELECT ON shop.* TO 'shop_report'@'%';
+SQL
+}
+
+case "$MODE" in
+  check)
+    check_migrations
+    echo "预检通过：${PROJECT}（未部署任何东西）"
+    exit 0
+    ;;
+  rollback)
+    images_for "$ROLLBACK_TAG"
+    require_images
+    echo "==> [${PROJECT}] 回滚应用到 ${ROLLBACK_TAG}（不执行迁移、不回滚数据库）"
+    restart_app --no-deps
+    if wait_healthz && smoke; then
+      echo "回滚完成：${PROJECT} 现运行 ${ROLLBACK_TAG}。在值班频道说明原因，3 个工作日内复盘（docs/runbook/oncall.md）"
+      exit 0
+    fi
+    echo "回滚后冒烟失败：按 docs/runbook/incidents.md 处置" >&2
+    exit 1
+    ;;
+esac
+
+# --- deploy（版本已在开头核对） ---
+TAG=$(git rev-parse --short HEAD)
+
+check_migrations
+images_for "$TAG"
+if [ -n "${REGISTRY:-}" ] || [ "${NO_BUILD:-0}" = "1" ]; then
+  require_images
+else
+  echo "==> [${PROJECT}] 构建镜像（标签 ${TAG}）"
+  # 买家站镜像的构建参数取 STRIPE_PUBLISHABLE_KEY（compose.yaml buyer-web.build.args）
+  "${DC[@]}" build migrate buyer-web admin-web
+fi
+
+echo "==> 启动依赖（MySQL、Redis、OpenSearch、MinIO；模拟服务不启动）"
+"${DC[@]}" up -d --wait mysql redis
+"${DC[@]}" up -d opensearch minio
+ensure_report_user
+
+echo "==> 迁移"
+if ! "${DC[@]}" run --rm migrate; then
+  echo "迁移失败：应用未更新，旧版本继续服务。MySQL DDL 不可回滚，部分执行的迁移须先确认库状态（docs/runbook/release.md 第 4 节）" >&2
+  exit 1
+fi
+
+echo "==> 可观测性（告警规则、联系点与看板随 lgtm 加载）"
+"${DC[@]}" up -d --no-build --force-recreate lgtm alloy
+
+echo "==> 重启应用"
+restart_app
+
+if wait_healthz && smoke; then
+  record_release "$TAG"
+  cleanup_images
+  echo "部署完成：${PROJECT} ${TAG}。再对公网地址跑一次只读冒烟：scripts/ops/smoke.sh --buyer ${PUBLIC_BUYER_URL} --admin ${PUBLIC_ADMIN_URL}"
+  echo "观察 30 分钟（Grafana shop / 交易健康），见 docs/runbook/release.md 第 4 节"
+  exit 0
+fi
+echo "部署后冒烟失败：${TAG}" >&2
+rollback_hint "$TAG"
+exit 1

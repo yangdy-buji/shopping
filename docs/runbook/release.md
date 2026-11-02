@@ -2,7 +2,7 @@
 
 依据：工程与交付规范 §3（主干与功能开关）、§5（CI/CD、迁移只前向、回滚）、§10（运行角色）；非功能与安全基线 §3（错误预算）、§7（合成监控）；迭代 4 用户决定 #1（与环境无关，在 staging 做实，生产目标定下后只补部署层）。
 
-本页的步骤与部署方式无关；“Compose”列是当前 dev / staging（本机 Docker）的做法，“ECS”列是 AWS 就绪后的同名操作。
+本页的步骤与部署方式无关；“Compose”列是当前 dev / staging（本机 Docker）与生产 Docker 主机（[prod-docker.md](prod-docker.md)）的做法，“ECS”列是 AWS 就绪后的同名操作。
 
 ## 1. 版本与镜像
 
@@ -39,11 +39,13 @@
 
 ## 4. 发布步骤
 
+生产（AWS 就绪前为一台 Docker 主机，compose 项目 `shop-prod`）：第 1–4 步由 `scripts/deploy-prod.sh --sha <sha>` 一次完成，只经 `deploy-prod` 工作流手动触发（输入完整 sha 与确认词 `shop-prod`，GitHub environment `production` 人工审批），部署前自动做预检（缺 live 密钥拒绝）与相对上次生产部署的迁移前向兼容检查，部署后本机网关只读冒烟，失败时输出回滚命令；细节见 [prod-docker.md](prod-docker.md)。
+
 | 步骤 | Compose（dev / staging） | ECS |
 | --- | --- | --- |
 | 1. 构建镜像（标签 = sha） | `scripts/deploy-dev-local.sh` 内完成（dev 合并自动，staging 每周四或手动 `deploy-staging` 工作流） | CI 构建并推 ECR |
 | 2. 迁移（一次性任务，先于应用） | `docker compose -p {project} --profile app run --rm migrate` | `aws ecs run-task`（migrate 任务定义，SPRING_PROFILES_ACTIVE=migrate），等待退出码 0 |
-| 3. 滚动更新应用 | `up -d --no-build web worker buyer-web admin-web`，网关强制重建 | 更新 web / worker / buyer-web 服务到新任务定义（最小健康 100%、最大 200%，ALB 健康检查通过后切流） |
+| 3. 滚动更新应用 | `up -d --no-build web worker buyer-web admin-web`，网关强制重建（网关配置是模板，前端上游端口 `ADMIN_WEB_PORT` / `BUYER_WEB_PORT` 由部署脚本按将运行的镜像推导） | 更新 web / worker / buyer-web 服务到新任务定义（最小健康 100%、最大 200%，ALB 健康检查通过后切流） |
 | 4. 冒烟 | `scripts/ops/smoke.sh --buyer {买家站} --admin {管理后台}` | 同左（生产地址） |
 | 5. 观察 30 分钟 | Grafana `shop / 交易健康`：5xx、p95、支付成功率、事件积压 | 同左 |
 
@@ -59,7 +61,7 @@
 | --- | --- | --- |
 | 0. 最快止血 | 关闭对应功能开关（管理后台“系统设置 / 功能开关”，30 秒内生效） | 同左 |
 | 1. 确定 N−1 | `tail -n 2 ~/.config/yuanyuan/{env}.releases`（无记录时 `docker image ls shop-app`） | 服务的上一个任务定义修订 |
-| 2. 切回 N−1（不执行迁移） | `SHOP_IMAGE=shop-app:{N−1} BUYER_WEB_IMAGE=… ADMIN_WEB_IMAGE=… docker compose -p {project} --profile app up -d --no-build --no-deps web worker buyer-web admin-web` | `aws ecs update-service --task-definition {上一修订}`（web、worker、buyer-web） |
+| 2. 切回 N−1（不执行迁移） | 生产：`scripts/deploy-prod.sh --rollback {N−1}`。dev / staging：先 `set -a; . deploy/env/{env}.env; . ~/.config/yuanyuan/{env}.secrets; set +a`，再 `export SHOP_IMAGE=shop-app:{N−1} BUYER_WEB_IMAGE=shop-buyer-web:{N−1} ADMIN_WEB_IMAGE=shop-admin-web:{N−1}`，`export ADMIN_WEB_PORT=$(docker image inspect -f '{{range $p, $_ := .Config.ExposedPorts}}{{$p}} {{end}}' $ADMIN_WEB_IMAGE \| tr ' ' '\n' \| sed -n 's\|/tcp$\|\|p' \| sort -n \| tail -n 1)`（admin-web 迭代 4 切片 2 之前监听 80，之后 8080），然后 `docker compose -p {project} --profile app up -d --no-build --no-deps web worker buyer-web admin-web` 与 `… up -d --no-build --no-deps --force-recreate gateway` | `aws ecs update-service --task-definition {上一修订}`（web、worker、buyer-web） |
 | 3. 冒烟 | `scripts/ops/smoke.sh …` | 同左 |
 | 4. 记录 | 值班频道说明回滚原因；3 个工作日内复盘（[oncall.md](oncall.md#4-事故记录与复盘)） | 同左 |
 
@@ -95,6 +97,31 @@ scripts/ops/rollback-drill.sh --env staging --to "$(git rev-parse --short HEAD)"
 | +106s → +133s | 前滚回 N、冒烟 | 13 / 13 |
 
 结论：回滚演练成功；N−1 镜像的 web / worker / migrate 三个角色在 N 版 schema 上都能启动。staging 演练由协调人按上面的命令执行（须是一对包含迁移的版本）。
+
+### 前端端口随版本变化（admin-web 80 ↔ 8080）
+
+staging 回滚演练发现：回滚到 `0a15ce5` 后管理后台 502。原因是 N−1 的 admin-web 镜像监听 80，而 dev / staging 共用的单文件网关配置已改为转发 `admin-web:8080`（切片 2），共用文件无法随版本切换。处理（迭代 4 #157）：
+
+- 网关配置改为模板 `deploy/docker/nginx/templates/gateway.conf.template`，由 nginx 官方镜像启动时 envsubst 生成；只替换 `ADMIN_WEB_PORT` / `BUYER_WEB_PORT`（`NGINX_ENVSUBST_FILTER`），nginx 自身的 `$变量` 不受影响；每个 compose 项目独立取值，缺省 8080 / 3000。
+- 部署脚本（`deploy-dev-local.sh`、`deploy-prod.sh` 含 `--rollback`）与 `rollback-drill.sh` 每次切换版本都按将运行的 admin-web / buyer-web 镜像的 `ExposedPorts` 推导端口（取最大值：新 admin-web 镜像同时带基础镜像继承的 80 与声明的 8080）并强制重建网关；前滚时同样重新推导。
+- `rollback-drill.sh` 回滚之后任一步失败时先自动前滚恢复到 N 并冒烟，再以原退出码退出，同时打印手动前滚命令；`--no-roll-forward` 时只打印命令。
+
+### 本地演练记录（2026-11-02，临时 compose 项目 i4drill-gw：0a15ce5 ↔ main）
+
+- 版本：N = `ab4ff20`（main：admin-web 监听 8080，最新迁移 `202612216001`）；N−1 = `0a15ce5`（admin-web 监听 80）；前端各用本版本镜像（不加 `--front-tag`）。网关用本分支的模板配置。
+- 命令：`scripts/ops/rollback-drill.sh --env-file target/i4prod/drill/drill.env --secrets target/i4prod/drill/drill.secrets --to ab4ff20 --from 0a15ce5`（首次运行部署 N 后冒烟因未启动 OpenSearch 搜索 503 失败；补起 OpenSearch 后加 `--skip-deploy` 重跑），退出 0，总耗时 218 秒。
+
+| 时刻 | 步骤 | 结果 |
+| --- | --- | --- |
+| +0s（首次运行） | 部署 N：迁移 → 重启应用 | 空库迁移到 `202612216001`；网关上游 admin-web 8080 |
+| +1s | 冒烟 N | 13 / 13（管理后台首页 200） |
+| +1s | 回滚到 N−1（只换镜像） | 网关上游端口推导为 admin-web **80**、buyer-web 3000，网关重建；31 秒到 web 就绪 |
+| +32s | 核实 / N−1 的 migrate | web / worker 为 `shop-app:0a15ce5`，schema 仍为 `202612216001`；Flyway 校验通过、无迁移 |
+| +129s | 冒烟 N−1 | 13 / 13（**管理后台首页 200**、X-Frame-Options、管理接口 401） |
+| +130s | 前滚回 N | 网关上游端口推导为 admin-web **8080**，网关重建 |
+| +217s | 冒烟 N | 13 / 13（管理后台首页 200） |
+
+临时项目与数据卷已删除。失败恢复分支（回滚后失败 → 自动前滚）未在本地触发，staging 演练时如遇失败会走该分支。
 
 ## 7. 上线当天（soft launch，2027-01-04）
 

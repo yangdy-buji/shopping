@@ -8,12 +8,18 @@
 #   DEPLOY_ENV=staging scripts/deploy-dev-local.sh    # 部署到 staging（端口 9000 / 9001，独立数据）
 #
 # 环境差异只在 deploy/env/{dev,staging}.env（compose 项目名、端口、SHOP_ENV），不放密钥。
+# 生产不用本脚本：scripts/deploy-prod.sh（只手动触发，deploy-prod 工作流；docs/runbook/prod-docker.md）。
 # 回滚见 docs/runbook/rollback.md。
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
 DEPLOY_ENV=${DEPLOY_ENV:-dev}
+if [ "$DEPLOY_ENV" = "prod" ]; then
+  # 生产不自动生成 webhook 等第三方密钥、不启动模拟服务、部署前校验 live 密钥：走专用脚本
+  echo "生产请用 scripts/deploy-prod.sh（docs/runbook/prod-docker.md）" >&2
+  exit 2
+fi
 ENV_FILE=deploy/env/${DEPLOY_ENV}.env
 [ -f "$ENV_FILE" ] || { echo "未知环境 ${DEPLOY_ENV}：缺少 ${ENV_FILE}" >&2; exit 2; }
 set -a
@@ -23,6 +29,12 @@ set +a
 # 密钥与初始管理员密码：首次部署时生成，存在仓库外（本机手动部署与自托管 runner 共用同一份）
 SECRETS_DIR=${SHOP_SECRETS_DIR:-$HOME/.config/yuanyuan}
 SECRETS_FILE=$SECRETS_DIR/${DEPLOY_ENV}.secrets
+# 已部署版本记录（每行一个标签，最新在末尾）：镜像清理保留每个环境最近两次部署的标签（当前 N 与回滚用的 N−1），
+# 回滚与回滚演练从这里取 N−1（docs/runbook/release.md、scripts/ops/rollback-drill.sh）
+export RELEASES_FILE=$SECRETS_DIR/${DEPLOY_ENV}.releases
+# shellcheck source=lib/deploy-common.sh
+. scripts/lib/deploy-common.sh
+
 if [ ! -f "$SECRETS_FILE" ]; then
   mkdir -p "$SECRETS_DIR" && chmod 700 "$SECRETS_DIR"
   umask 077
@@ -36,47 +48,25 @@ if [ ! -f "$SECRETS_FILE" ]; then
 fi
 # 后加入的密钥：已有的 secrets 文件缺哪项补哪项（只追加，不改已有值）
 if ! grep -q '^MINIO_ROOT_USER=' "$SECRETS_FILE"; then
-  umask 077
-  {
-    echo "MINIO_ROOT_USER=shop-${DEPLOY_ENV}"
-    echo "MINIO_ROOT_PASSWORD=$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-32)"
-  } >> "$SECRETS_FILE"
-  echo "已为 ${DEPLOY_ENV} 生成对象存储（MinIO）凭证：${SECRETS_FILE}"
+  ensure_secret MINIO_ROOT_USER "shop-${DEPLOY_ENV}" "${DEPLOY_ENV} 的对象存储（MinIO）用户"
+  ensure_secret MINIO_ROOT_PASSWORD "$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-32)" "${DEPLOY_ENV} 的对象存储（MinIO）密码"
 fi
-if ! grep -q '^STRIPE_WEBHOOK_SECRET=' "$SECRETS_FILE"; then
-  # stripe-mock 阶段的 webhook 签名密钥（演示脚本据此自签 payment_intent.succeeded）；切换真实 Stripe 测试环境时改为
-  # stripe listen / Dashboard 给出的 whsec_…，并同时设 STRIPE_BASE_URL 与 STRIPE_API_KEY（docs/runbook/stripe-test-mode.md）
-  umask 077
-  echo "STRIPE_WEBHOOK_SECRET=whsec_$(openssl rand -hex 24)" >> "$SECRETS_FILE"
-  echo "已为 ${DEPLOY_ENV} 生成 Stripe webhook 签名密钥：${SECRETS_FILE}"
-fi
-if ! grep -q '^EASYPOST_WEBHOOK_SECRET=' "$SECRETS_FILE"; then
-  # easypost-mock 阶段的 webhook 签名密钥（模拟服务据此给轨迹 webhook 签名，后端据此验签）；切换真实 EasyPost 测试环境时
-  # 改为创建 webhook 时设置的 webhook_secret，并同时设 EASYPOST_BASE_URL 与 EASYPOST_API_KEY（docs/runbook/easypost-test-mode.md）
-  umask 077
-  echo "EASYPOST_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> "$SECRETS_FILE"
-  echo "已为 ${DEPLOY_ENV} 生成 EasyPost webhook 签名密钥：${SECRETS_FILE}"
-fi
-if ! grep -q '^SUPPORT_TOOL_STUB_SECRET=' "$SECRETS_FILE"; then
-  # 外部客服工具通用桩的共享密钥（webhook 与侧栏请求 HMAC 验签）；选定 Gorgias / Zendesk 后改为对应工具的密钥（迭代 3 决定 #3）
-  umask 077
-  echo "SUPPORT_TOOL_STUB_SECRET=$(openssl rand -hex 32)" >> "$SECRETS_FILE"
-  echo "已为 ${DEPLOY_ENV} 生成客服工具桩共享密钥：${SECRETS_FILE}"
-fi
+# stripe-mock 阶段的 webhook 签名密钥（演示脚本据此自签 payment_intent.succeeded）；切换真实 Stripe 测试环境时改为
+# stripe listen / Dashboard 给出的 whsec_…，并同时设 STRIPE_BASE_URL 与 STRIPE_API_KEY（docs/runbook/stripe-test-mode.md）
+ensure_secret STRIPE_WEBHOOK_SECRET "whsec_$(openssl rand -hex 24)" "${DEPLOY_ENV} 的 Stripe webhook 签名密钥"
+# easypost-mock 阶段的 webhook 签名密钥（模拟服务据此给轨迹 webhook 签名，后端据此验签）；切换真实 EasyPost 测试环境时
+# 改为创建 webhook 时设置的 webhook_secret，并同时设 EASYPOST_BASE_URL 与 EASYPOST_API_KEY（docs/runbook/easypost-test-mode.md）
+ensure_secret EASYPOST_WEBHOOK_SECRET "$(openssl rand -hex 32)" "${DEPLOY_ENV} 的 EasyPost webhook 签名密钥"
+# 外部客服工具通用桩的共享密钥（webhook 与侧栏请求 HMAC 验签）；选定 Gorgias / Zendesk 后改为对应工具的密钥（迭代 3 决定 #3）
+ensure_secret SUPPORT_TOOL_STUB_SECRET "$(openssl rand -hex 32)" "${DEPLOY_ENV} 的客服工具桩共享密钥"
 set -a
 # shellcheck source=/dev/null
 . "$SECRETS_FILE"
 set +a
 
-# 告警联系点（迭代 4 用户决定 #2）：secrets 文件里配置了 ALERT_WEBHOOK_URL 时告警发到该 webhook，否则发到本环境 Mailpit
-# （docs/runbook/alerting.md）。webhook 地址视同密钥，只放在仓库外的 secrets 文件
-if [ -n "${ALERT_WEBHOOK_URL:-}" ]; then
-  export ALERT_RECEIVER=${ALERT_RECEIVER:-shop-webhook}
-fi
-
-# 已部署版本记录（每行一个标签，最新在末尾）：镜像清理保留每个环境最近两次部署的标签（当前 N 与回滚用的 N−1），
-# 回滚与回滚演练从这里取 N−1（docs/runbook/release.md、scripts/ops/rollback-drill.sh）
-RELEASES_FILE=$SECRETS_DIR/${DEPLOY_ENV}.releases
+# 告警（docs/runbook/alerting.md）：邮件发到 ALERT_EMAIL_TO（默认 alert@voyageseekllc.com）；secrets 文件配置了 GF_SMTP_HOST 等时
+# 经外部 SMTP 外发，否则投递到本环境 Mailpit；配置了 ALERT_WEBHOOK_URL 时同时发 webhook。地址与凭证视同密钥，只放在 secrets 文件
+configure_alerting
 
 TAG=$(git rev-parse --short HEAD)
 if [ -n "$(git status --porcelain)" ]; then
@@ -97,39 +87,7 @@ elif docker ps --format '{{.Names}}' | grep -qx "${COMPOSE_PROJECT_NAME}-lgtm-1"
   export OTEL_SDK_DISABLED=false
 fi
 
-# 记录本次部署的标签（与上一条相同则不重复记录），只保留最近 10 条
-record_release() {
-  local tag=$1
-  touch "$RELEASES_FILE"
-  if [ "$(tail -n 1 "$RELEASES_FILE")" != "$tag" ]; then
-    echo "$tag" >> "$RELEASES_FILE"
-  fi
-  tail -n 10 "$RELEASES_FILE" > "$RELEASES_FILE.tmp" && mv "$RELEASES_FILE.tmp" "$RELEASES_FILE"
-}
-
-# 清理旧镜像（每次部署都会构建新标签，曾把 Docker 虚拟机磁盘占满，OpenSearch 因磁盘水位拒绝写入）。保留：
-#   - 每个仓库最近构建的 3 个标签；
-#   - 正在被容器使用的镜像（按镜像 id 判断：同一提交在另一环境重建会把标签挪走，容器只剩 id）；
-#   - 每个环境（dev、staging 共用镜像仓库）已部署记录的最近两个标签：N 与回滚用的 N−1。dev 一天部署多次，只按“最近 3 个”
-#     会把每周发布一次的 staging 的 N−1 清掉（迭代 4 设计变更 #66）
-cleanup_images() {
-  local keep_ids keep_tags
-  keep_ids=$(docker ps -a --format '{{.Image}}' | sort -u | while read -r ref; do
-    docker image inspect --format '{{.Id}}' "$ref" 2>/dev/null || true
-  done)
-  keep_tags=$(for f in "$SECRETS_DIR"/*.releases; do if [ -f "$f" ]; then tail -n 2 "$f"; fi; done | sort -u)
-  for repo in shop-app shop-buyer-web shop-admin-web; do
-    docker images "$repo" --format '{{.Tag}} {{.CreatedAt}}' | sort -k2 -r | awk 'NR>3{print $1}' \
-      | while read -r tag; do
-          [ "$tag" = "<none>" ] && continue
-          echo "$keep_tags" | grep -qx "$tag" && continue
-          id=$(docker image inspect --format '{{.Id}}' "$repo:$tag" 2>/dev/null || true)
-          [ -n "$id" ] && echo "$keep_ids" | grep -qx "$id" && continue
-          docker rmi "$repo:$tag" >/dev/null 2>&1 || true
-        done
-  done
-  docker image prune -f >/dev/null 2>&1 || true
-}
+# record_release、cleanup_images 见 scripts/lib/deploy-common.sh
 
 echo "==> [${DEPLOY_ENV}] 构建镜像（标签 ${TAG}，compose 项目 ${COMPOSE_PROJECT_NAME}）"
 # easypost-mock 是本仓库构建的镜像（不同于拉取的 stripe-mock）：随部署重建，server.mjs 的改动才会生效
@@ -146,6 +104,7 @@ if [ "${OBS:-0}" = "1" ]; then
 fi
 
 echo "==> 重启应用"
+export_gateway_ports
 docker compose "${PROFILES[@]}" up -d --no-build web worker buyer-web admin-web
 # 网关配置是单文件挂载：git 更新文件会换 inode，运行中的容器仍看到旧文件（nginx -s reload 读不到新配置），
 # 内容变化也不会触发 compose 重建，所以每次部署强制重建网关（无状态，秒级）

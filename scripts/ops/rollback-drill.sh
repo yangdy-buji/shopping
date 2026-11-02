@@ -16,10 +16,14 @@
 #   --no-roll-forward   演练结束停在 N−1（缺省前滚回 N）
 #   --skip-deploy       N 已部署（如刚由部署脚本发布），从冒烟开始
 # 镜像须已在本机（部署脚本按 git 短 sha 打标签并保留每个环境最近两次部署）；设了 REGISTRY 时先 docker pull。
+# 每次切换版本都按该版本 admin-web / buyer-web 镜像的 ExposedPorts 设置网关上游端口并强制重建网关（admin-web 80 ↔ 8080）。
+# 回滚后任一步失败（未加 --no-roll-forward）时先尝试前滚恢复到 N 再退出，并打印恢复命令。
 # 输出每步耗时，退出码 0 表示演练成功。
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+# shellcheck source=../lib/deploy-common.sh
+. scripts/lib/deploy-common.sh
 
 ENV_NAME=""
 ENV_FILE=""
@@ -31,7 +35,7 @@ CONFIRM=""
 ROLL_FORWARD=1
 SKIP_DEPLOY=0
 
-usage() { sed -n '2,23p' "$0"; exit 2; }
+usage() { sed -n '2,25p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --env) ENV_NAME=$2; shift 2 ;;
@@ -85,9 +89,11 @@ LOG_STEPS=()
 step() { printf '\n==> [%s +%ss] %s\n' "$PROJECT" "$(($(date +%s) - START))" "$1"; LOG_STEPS+=("+$(($(date +%s) - START))s $1"); }
 
 images_for() {
-  local tag=$1 front=${FRONT_TAG:-$1}
+  local tag=$1 front=${FRONT_TAG:-$1} buyer_repo=shop-buyer-web
+  # 生产的买家站镜像带 live 可发布密钥，单独的仓库名（scripts/deploy-prod.sh）
+  [ "${SHOP_ENV:-}" = "prod" ] && buyer_repo=shop-buyer-web-prod
   export SHOP_IMAGE=${REGISTRY:+$REGISTRY/}shop-app:$tag
-  export BUYER_WEB_IMAGE=${REGISTRY:+$REGISTRY/}shop-buyer-web:$front
+  export BUYER_WEB_IMAGE=${REGISTRY:+$REGISTRY/}$buyer_repo:$front
   export ADMIN_WEB_IMAGE=${REGISTRY:+$REGISTRY/}shop-admin-web:$front
   for img in "$SHOP_IMAGE" "$BUYER_WEB_IMAGE" "$ADMIN_WEB_IMAGE"; do
     if ! docker image inspect "$img" >/dev/null 2>&1; then
@@ -136,6 +142,8 @@ schema_version() {
 }
 
 up_app() {
+  # 网关上游端口按本版本前端镜像推导（admin-web 迭代 4 切片 2 之前监听 80，之后 8080），随网关强制重建生效
+  export_gateway_ports
   "${DC[@]}" up -d --no-build --no-deps web worker buyer-web admin-web
   "${DC[@]}" up -d --no-build --no-deps --force-recreate gateway
 }
@@ -155,7 +163,38 @@ SCHEMA_N=$(schema_version)
 step "冒烟 N（schema ${SCHEMA_N}）"
 smoke
 
+# 回滚之后任一步失败：先尝试前滚恢复到 N（--no-roll-forward 时只打印恢复命令），不把环境停在半途
+ROLLED_BACK=0
+recover_on_failure() {
+  local rc=$? env_cmd
+  [ "$rc" -ne 0 ] && [ "$ROLLED_BACK" = 1 ] || return 0
+  trap - EXIT
+  set +e
+  images_for "$TO"
+  ADMIN_WEB_PORT=$(frontend_port "$ADMIN_WEB_IMAGE" 8080)
+  BUYER_WEB_PORT=$(frontend_port "$BUYER_WEB_IMAGE" 3000)
+  env_cmd="set -a; . ${ENV_FILE}${SECRETS_FILE:+; . $SECRETS_FILE}; set +a"
+  {
+    echo
+    echo "演练失败（退出码 ${rc}），环境处于回滚后的 N−1（${FROM}）。手动前滚到 N（不需要迁移）："
+    echo "  (${env_cmd}; export SHOP_IMAGE=${SHOP_IMAGE} BUYER_WEB_IMAGE=${BUYER_WEB_IMAGE} ADMIN_WEB_IMAGE=${ADMIN_WEB_IMAGE} ADMIN_WEB_PORT=${ADMIN_WEB_PORT} BUYER_WEB_PORT=${BUYER_WEB_PORT};"
+    echo "   docker compose -p ${PROJECT} --profile app up -d --no-build --no-deps web worker buyer-web admin-web &&"
+    echo "   docker compose -p ${PROJECT} --profile app up -d --no-build --no-deps --force-recreate gateway)"
+  } >&2
+  if [ "$ROLL_FORWARD" = 1 ]; then
+    echo "==> 自动前滚恢复到 N（${TO}）" >&2
+    if up_app && wait_ready && smoke; then
+      echo "前滚恢复成功：${PROJECT} 运行 ${TO}" >&2
+    else
+      echo "前滚恢复失败：按上面的命令与 docs/runbook/release.md 第 5 节手动处理" >&2
+    fi
+  fi
+  exit "$rc"
+}
+trap recover_on_failure EXIT
+
 step "回滚到 N−1（${FROM}）：只切换应用镜像，不执行迁移、不回滚数据库"
+ROLLED_BACK=1
 images_for "$FROM"
 T0=$(date +%s)
 up_app
@@ -179,6 +218,7 @@ if [ "$ROLL_FORWARD" = 1 ]; then
   step "冒烟 N"
   smoke
 fi
+ROLLED_BACK=0
 
 step "演练成功"
 printf '%s\n' "${LOG_STEPS[@]}"

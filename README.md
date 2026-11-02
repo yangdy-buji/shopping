@@ -88,4 +88,6 @@ dev 环境部署在本机 Docker：合并到 main 后，`.github/workflows/deplo
 
 staging 与 dev 同机隔离运行（compose 项目 `shop-staging`，买家站 http://localhost:9000 、管理后台 http://localhost:9001）：每周四由 `deploy-staging` 工作流发布 main，或手动 `DEPLOY_ENV=staging scripts/deploy-dev-local.sh`。重置 dev 数据：`scripts/dev-reset.sh`。新代码覆盖率：`scripts/diff-coverage.sh backend|frontend`。
 
+生产（AWS 就绪前部署在一台 Docker 主机上，compose 项目 `shop-prod`，网关 127.0.0.1:10000 / 10001，由主机 TLS 代理对外）：只经 `deploy-prod` 工作流手动触发 `scripts/deploy-prod.sh`（缺 live 密钥时拒绝部署并列出缺项）；密钥清单、首次部署、备份恢复（`scripts/ops/mysql-backup.sh`、`scripts/ops/restore-drill.sh`）与迁 AWS 的替换点见 docs/runbook/prod-docker.md。告警邮件发往 alert@voyageseekllc.com（SMTP 配置见 docs/runbook/alerting.md）。
+
 运维与上线（迭代 4）：发布、回滚与回滚演练 `docs/runbook/release.md`（`scripts/ops/rollback-drill.sh`）；冒烟 `scripts/ops/smoke.sh --buyer <买家站> --admin <管理后台>`；告警与看板 `docs/runbook/alerting.md`；值班与故障预案 `docs/runbook/oncall.md`、`docs/runbook/incidents.md`；生产数据初始化 `docs/runbook/data-init.md`（`scripts/ops/init-data.py`）；压测脚本 `load/`（本机隔离环境 `load/run-local.sh`，记录 `docs/perf/iteration-4.md`）。

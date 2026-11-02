@@ -1,6 +1,6 @@
 # 告警与看板
 
-依据：非功能与安全基线 §3（SLO）、§5（可观测性、worker 心跳）、§6（分级）；迭代 4 用户决定 #1（环境无关、在 staging 做实）、#2（先接通用 webhook）。
+依据：非功能与安全基线 §3（SLO）、§5（可观测性、worker 心跳）、§6（分级）；迭代 4 用户决定 #1（环境无关、在 staging 做实）、#2（先接通用 webhook）；用户决定（2026-11-02）告警渠道使用邮箱 alert@voyageseekllc.com。
 
 ## 组成
 
@@ -9,7 +9,7 @@
 | 指标 | 应用 `/actuator/prometheus`（管理端口 8081） | Micrometer：HTTP（按 SLO 阈值分桶）、JVM、Hikari、任务心跳、事件积压、依赖健康、业务计数。OTel 代理只导出链路（`OTEL_METRICS_EXPORTER=none`） |
 | 采集 | `deploy/docker/alloy/config.alloy` | alloy 发现本 compose 项目（`SHOP_COMPOSE_PROJECT`）的 web / worker 容器，每 15 秒抓取，remote write 到 lgtm 内的 Prometheus；`job` = web / worker |
 | 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，24 条，PromQL；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
-| 联系点与通知策略 | `deploy/docker/grafana/provisioning/alerting/shop-contact-points.yaml` | `shop-webhook`（通用 webhook）与 `shop-mailpit`（本环境 Mailpit）；按 severity 分路由与重复间隔 |
+| 联系点与通知策略 | `deploy/docker/grafana/provisioning/alerting/shop-contact-points.yaml` | `shop-email`（邮件，默认）、`shop-email-webhook`（邮件 + webhook，配置了 webhook 时）、`shop-webhook`（只 webhook）；按 severity 分路由与重复间隔；旧联系点 `shop-mailpit` 由 provisioning 删除 |
 | 看板 | `deploy/docker/grafana/dashboards/*.json` | `shop / 交易健康`（业务漏斗、下单与支付、错误率、p95、事件与任务心跳）、`shop / 应用资源`（依赖健康、JVM、CPU、连接池、重启） |
 
 规则与看板只用 PromQL 和应用自带指标，不绑定运行环境：AWS 阶段可原样用于 Amazon Managed Prometheus / Grafana（ADOT 的 prometheus receiver 抓同一端点），或按同样的表达式改写为 CloudWatch 告警（设计原写 CloudWatch → SNS，见设计变更 iteration-4 #60）。
@@ -25,22 +25,46 @@ OBS=1 DEPLOY_ENV=staging scripts/deploy-dev-local.sh    # staging：Grafana http
 
 内存：lgtm 上限 1 GiB（`LGTM_MEM_LIMIT`）、alloy 256 MiB；dev 与 staging 同时开启约多占 2.5 GiB，本机 12 GB 上按需开启（staging 做实时优先 staging）。
 
-### 联系点
+生产（`shop-prod`）始终启动可观测性，Grafana 只绑 `127.0.0.1:23001`（经 SSH 隧道访问），见 [prod-docker.md](prod-docker.md)。
 
-| 情况 | 行为 |
-| --- | --- |
-| 未配置 webhook（默认） | 告警发到本环境 Mailpit（收件人 `ALERT_EMAIL_TO`，默认 oncall@example.test），dev `http://localhost:8025`、staging `http://localhost:18025` 查看；**告警可达待用户提供渠道** |
-| 配置了 webhook | 在仓库外的 secrets 文件（`~/.config/yuanyuan/{env}.secrets`）加一行 `ALERT_WEBHOOK_URL=https://…`，重新 `OBS=1` 部署；部署脚本自动设 `ALERT_RECEIVER=shop-webhook` |
+### 联系点与邮件
+
+告警邮件收件人 `ALERT_EMAIL_TO`，prod / staging / dev 默认都是 `alert@voyageseekllc.com`（用户决定 2026-11-02；env 或 secrets 文件可覆盖）。是否真正外发取决于 Grafana SMTP 是否配置：
+
+| 环境 | SMTP 未配置 | SMTP 已配置（secrets 文件 `GF_SMTP_*`） |
+| --- | --- | --- |
+| dev | 投递到本环境 Mailpit（`http://localhost:8025`），不外发 | 不配置（dev 告警噪声大），保持 Mailpit |
+| staging | 投递到 staging Mailpit（`http://localhost:18025`），不外发 | 外发到 `alert@voyageseekllc.com`（协调人已写入 runner 机器的 staging.secrets，2026-11-02） |
+| prod | 生产不启动 Mailpit，**告警邮件无法投递**；`deploy-prod.sh` 输出醒目警告（不阻断部署） | 外发到 `alert@voyageseekllc.com`（prod.secrets 已写入，2026-11-02） |
+
+secrets 文件（`~/.config/yuanyuan/{env}.secrets`，600，仓库外）的键与 Grafana 配置（compose.yaml 的 lgtm 服务）的对应：
+
+| secrets 键 | Grafana 环境变量 | 说明 |
+| --- | --- | --- |
+| `GF_SMTP_HOST` | `GF_SMTP_HOST` | `host:port`，如 `email-smtp.us-east-1.amazonaws.com:587`；未配置时为 `mailpit:1025` |
+| `GF_SMTP_USER` / `GF_SMTP_PASSWORD` | 同名 | SMTP 凭证 |
+| `GF_SMTP_FROM` | `GF_SMTP_FROM_ADDRESS` | 发件地址（SES 须为已验证身份；Gmail 须为该账号） |
+| `GF_SMTP_STARTTLS` | `GF_SMTP_STARTTLS_POLICY` | `MandatoryStartTLS`（587 推荐）/ `OpportunisticStartTLS`（缺省）/ `NoStartTLS` |
+| —（部署脚本设置） | `GF_SMTP_SKIP_VERIFY` | 配置了 `GF_SMTP_HOST` 时为 `false`（校验证书），Mailpit 时 `true`；prod 固定 `false` |
+| `ALERT_WEBHOOK_URL` | 同名 | 配置后部署脚本设 `ALERT_RECEIVER=shop-email-webhook`，同时发邮件与 webhook（迭代 4 用户决定 #2 的通用 webhook 保留） |
+
+外部可达待 SMTP：推荐 **AWS SES SMTP**（SES 控制台验证发件域名或地址 → 创建 SMTP 凭证 → `GF_SMTP_HOST=email-smtp.<region>.amazonaws.com:587`、`GF_SMTP_STARTTLS=MandatoryStartTLS`；新账号处于 SES 沙箱时只能发给已验证的收件人，需先验证 alert@voyageseekllc.com 或申请移出沙箱）；过渡可用 **Gmail 应用专用密码**（账号开启两步验证 → 生成应用专用密码 → `smtp.gmail.com:587`，`GF_SMTP_FROM` 为该 Gmail 地址）。业务邮件（验证码等，`MAIL_*`）可与告警共用 SES 凭证。
+
+修改 secrets 后须带 `OBS=1` 重新部署（staging：`OBS=1 DEPLOY_ENV=staging scripts/deploy-dev-local.sh`；prod 每次部署都强制重建 lgtm）：lgtm 重建时重新读取环境变量与 provisioning 文件。
 
 webhook 负载为 Grafana 标准 webhook JSON（`status`、`alerts[].labels.alertname / severity`、`annotations.summary / runbook_url`）。Slack 入站 webhook、企业 IM 机器人或值班工具（PagerDuty Events API 等）需要各自的格式时：Slack 可直接用 Grafana 的 Slack 联系点类型（在 `shop-contact-points.yaml` 增加一个 receiver，地址同样从环境变量读取），或在中间加一个转换服务。
 
 ### 告警可达（外部条件）
 
-用户提供 Slack webhook 或邮件后：
+渠道：邮件 `alert@voyageseekllc.com`（用户决定 2026-11-02）。SMTP 已由协调人写入 staging / prod secrets，并用 smtplib 从 staging.secrets 发出测试邮件（服务器接受）；**Grafana 经该 SMTP 实际投递告警尚待在 staging 验证**：
 
-1. 写入 secrets 文件并重新部署（见上）；
-2. 制造一次告警验证：临时停掉 worker（`docker stop {project}-worker-1`，约 3 分钟后 `worker 实例全部不可用` P1 触发），确认渠道收到 firing 与恢复后的 resolved；
-3. 在本页记录验证时间与结果。完成前上线检查表的“告警可达”不记为达成。
+1. `OBS=1 DEPLOY_ENV=staging scripts/deploy-dev-local.sh`（lgtm 读取新的 SMTP 配置）；
+2. 联系点测试（不制造故障）：Grafana（`http://localhost:13001`）→ Alerting → Contact points → `shop-email` → Test；或 API（`c2hvcC1lbWFpbA` 是 `shop-email` 的 base64url）：
+   `curl -u admin:<密码> -X POST -H 'Content-Type: application/json' http://localhost:13001/apis/notifications.alerting.grafana.app/v1beta1/namespaces/default/receivers/c2hvcC1lbWFpbA/test -d '{"integration":{"uid":"shop-email","type":"email","version":"v1","settings":{"addresses":"alert@voyageseekllc.com","singleEmail":true}}}'`
+3. 真实告警：临时停掉 staging worker（`docker stop shop-staging-worker-1`，约 3 分钟后 `worker 实例全部不可用` P1 触发），确认邮箱收到 firing，`docker start shop-staging-worker-1` 后收到 resolved；
+4. 在本页记录验证时间与结果。完成前上线检查表的“告警可达”不记为达成。生产上线后对 prod Grafana 再做第 2 步。
+
+本地验证（2026-11-02，临时容器 i4prod-lgtm + i4prod-mailpit）：先用旧 provisioning 文件启动（联系点 `shop-mailpit`、`shop-webhook`），再换新文件、同一数据卷重建：联系点变为 `shop-email` / `shop-email-webhook` / `shop-webhook`，`shop-mailpit` 被删除，通知策略 receiver = `shop-email`；全新数据卷启动结果相同（删除不存在的联系点不报错）；对 `shop-email` 发测试通知，Mailpit 收到 `grafana-alerts@example.test -> alert@voyageseekllc.com | [FIRING:1] TestAlert Grafana`（`GF_SMTP_STARTTLS_POLICY=OpportunisticStartTLS`）。
 
 ## 规则表
 
