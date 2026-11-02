@@ -27,7 +27,7 @@
 | 3 | + 修复 1、2 | 同上，web 2 GiB | 稳态 p95 详情 329 ms / 提交 1.48 s（同事容器 40% CPU 争用），阶梯中 web 再次被 OOM 杀掉 |
 | 4 | + 修复 1、2 | 同上，web 2 GiB，每 10 秒采样内存 | 无争用：稳态与第 1 轮持平；阶梯 100 请求/秒 p95 详情 7.6 ms、加购 15 ms、结算 14 ms、提交 36 ms，错误 0；web 容器内存稳定 1.04–1.05 GiB |
 | 5 | + 修复 1、2 | 阶梯到 400 动作/秒（最大 150 VU） | 平均 328 请求/秒、峰值段约 450 请求/秒，错误 0，丢弃迭代 1220；峰值 web CPU 166%（2 核）、MySQL 82%，连接池 20 / 20、排队 7；p95 详情 136 ms、加购 215 ms、结算 327 ms、提交 685 ms（详情、购物车超 300 ms SLO） |
-| 6 | + 修复 1、2、3 | 同第 5 轮 | 平均 336 请求/秒，错误 0，丢弃迭代 109；p95 详情 86 ms、加购 124 ms、结算 149 ms、提交 304 ms（全部在 SLO 内）；峰值 web CPU 169%、MySQL 81%，连接池仍到 20 / 20、排队 6 |
+| 6 | + 修复 1、2、3 | 同第 5 轮（单次对比，主机争用波动大，延迟差异不归因于修复） | 平均 336 请求/秒，错误 0，丢弃迭代 109；p95 详情 86 ms、加购 124 ms、结算 149 ms、提交 304 ms（全部在 SLO 内）；峰值 web CPU 169%、MySQL 81%，连接池仍到 20 / 20、排队 6 |
 
 热门单品抢购（60 个买家同时立即购买并提交，库存 20）：第 1、4、5、6 轮均为 **提交成功 20、库存不足拒绝 40、异常 0；库存行 可售 0 + 预占 20 + 已扣减 0 = 入库 20；未关闭订单数量 20；无负数库存行**，结论 PASS（`load/run-local.sh` 自动判定，任一条不满足即失败）。第 2、3 轮 web 先被 OOM 杀掉，抢购未执行（成交 0，脚本标为“少卖”提示而非通过依据）。
 
@@ -39,7 +39,7 @@
 | --- | --- | --- | --- |
 | 1 | Modulith 处理中超时检查 `SELECT … FROM EVENT_PUBLICATION WHERE STATUS = ?` 全表扫描（web 与 worker 每实例每分钟一次；表内保留 7 天已完成记录、`SERIALIZED_EVENT` 为 MEDIUMTEXT） | EXPLAIN `type=ALL`；第 2 轮该语句最长 22 秒（I/O 抖动时首当其冲） | 迁移 `V202612213001__infra__event_publication_status_idx.sql` 加 `idx_status`；修复后 EXPLAIN `ref idx_status`、`Using index`（设计变更 #71） |
 | 2 | 每次取连接的会话状态往返：`SELECT @@session.transaction_read_only` 与冗余 `SET autocommit` | 第 2 轮 12,406 条语句中会话状态语句 4,438 条 | JDBC URL 加 `useLocalSessionState=true`，`transaction_read_only` 查询 403 → 0（设计变更 #72） |
-| 3 | 只读事务每次向服务端发 `SET SESSION TRANSACTION READ ONLY` / `READ WRITE` | 第 5 轮 38 万条（占 11.5%） | `readOnlyPropagatesToServer=false`（只读由应用侧 `@Transactional(readOnly)` 约束）；第 6 轮同负载下 p95 下降约一半、丢弃迭代 1220 → 109（设计变更 #72） |
+| 3 | 只读事务每次向服务端发 `SET SESSION TRANSACTION READ ONLY` / `READ WRITE` | 第 5 轮 38 万条（占 11.5%） | `readOnlyPropagatesToServer=false`（只读由应用侧 `@Transactional(readOnly)` 约束）：每请求语句 41.9 → 37.4、`SET SESSION TRANSACTION` 38 万条 → 0（确定性指标）。第 6 轮同负载 p95 约为第 5 轮的一半、丢弃迭代 1220 → 109，但这是噪声很大的主机上的一组对比，不作为因果结论（设计变更 #72） |
 | 4 | 连接池在峰值饱和；I/O 抖动时请求排队、取连接 3 秒超时转 500，排队请求（虚拟线程无并发上限）推高内存直至容器 OOM | 第 1 轮 waiting=74；第 2、3 轮 OOM（1.5 / 2 GiB）均发生在池耗尽之后；无争用的第 4 轮内存平稳 | **未改代码**：本机复现依赖外部争用、无法稳定验证。建议在类生产压测中确认后二选一：限制单实例在途请求（`server.tomcat.max-connections`）或给只读接口加舱壁；池大小按“实例数 × 池 ≤ RDS max_connections 的 70%”核算（设计变更 #73，待类生产环境） |
 | 5 | 每请求 13 次取连接、4.4 个事务（跨模块 api 各自开短事务） | 语句摘要 | 本迭代不改：单条语句平均 < 0.1 ms，生产 RDS 网络往返约 0.3–0.5 ms 时每请求约 15–20 ms 额外开销，仍在 SLO 内；若类生产压测显示 DB CPU 是瓶颈，再考虑合并请求级只读事务（跨模块改动） |
 | 6 | 迭代 3 #74“列表页逐 offer 计价 N 次调用” | `PriceCalcApi.display` 无调用方；详情页一次批量取价（`getEffectivePrices` 次数 ≈ 请求数） | 不存在该路径，不改（设计变更 #70） |
