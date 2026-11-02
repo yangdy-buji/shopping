@@ -85,6 +85,8 @@ describe("proxy 安全响应头", () => {
     expect(h.get("Strict-Transport-Security")).toContain("max-age=31536000");
     expect(h.get("X-Content-Type-Options")).toBe("nosniff");
     expect(h.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+    expect(h.get("Permissions-Policy")).toContain("camera=()");
+    expect(h.get("Permissions-Policy")).toContain('payment=(self "https://js.stripe.com")');
   });
 
   it("个性化页面不缓存，公开页面不加 no-store", () => {
