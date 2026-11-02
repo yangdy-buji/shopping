@@ -379,9 +379,9 @@ final class StripeJson {
         return out;
     }
 
+    /** 带符号的最小单位金额（拒付余额交易：负 = 扣款、正 = 返还）。 */
     private static Money signed(long minor, String currency) {
-        Money m = fromMinor(Math.abs(minor), currency);
-        return minor < 0 ? m.negate() : m;
+        return fromMinor(minor, currency);
     }
 
     static DisputeQueryResult disputeResult(JsonNode d) {
