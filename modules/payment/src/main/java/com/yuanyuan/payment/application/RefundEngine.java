@@ -94,6 +94,8 @@ class RefundEngine {
         if (refunds.insertIgnoreOrder(r) == 0) {
             return new Created(refunds.findByBiz(bizType.name(), bizNo), null);
         }
+        // 先建单后预留：退款单唯一键挡住并发重复请求，预留是对交易行的条件更新（可退余额不足或拒付暂停影响 0 行），
+        // 抛错让调用方事务整体回滚，退款单不会孤立存在
         if (txns.reserveRefund(txnNo, amount.amount(), s.nowUtc()) == 0) {
             PayTransactionRow cur = txns.findByTxnNo(txnNo);
             throw new BizException(
@@ -235,6 +237,15 @@ class RefundEngine {
                 case FAILED, CANCELED -> {
                     boolean permanent = failCode != null && PERMANENT.contains(failCode);
                     if (refunds.finishAttempt(attemptNo, "FAILED", failCode, permanent, s.nowUtc()) == 0) {
+                        if ("SUCCEEDED".equals(a.status)) {
+                            // Stripe 退款可能在 succeeded 之后转为 failed（款未退到买家）：本地已记成功、已发 RefundSucceeded，
+                            // 自动冲回需要设计决定（账本冲销、交易退款状态），这里只告警转人工，不能静默忽略
+                            log.error(
+                                    "refund {} attempt {} reported FAILED after SUCCEEDED, manual handling required: code={}",
+                                    r.refundNo,
+                                    attemptNo,
+                                    failCode);
+                        }
                         return null;
                     }
                     refunds.finishOrder(r.refundNo, "FAILED", failCode, s.nowUtc());

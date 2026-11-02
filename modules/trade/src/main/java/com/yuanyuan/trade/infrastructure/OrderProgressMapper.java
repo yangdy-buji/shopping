@@ -25,10 +25,11 @@ public interface OrderProgressMapper {
     int markOutbound(@Param("no") String orderNo, @Param("at") LocalDateTime at, @Param("now") LocalDateTime now);
 
     /** WAIT_SHIP → SHIPPED；autoCompleteAt 为空表示不设置（商家配送等首条揽收）。 */
-    @Update(
-            "UPDATE trade_order SET status = 'SHIPPED', stage = 'SHIPPED', stage_entered_at = #{now}, shipped_at = #{at},"
-                    + " outbound_at = COALESCE(outbound_at, #{at}), auto_complete_at = #{autoCompleteAt}, version = version + 1,"
-                    + " updated_at = #{now} WHERE order_no = #{no} AND status = 'WAIT_SHIP'")
+    @Update("""
+            UPDATE trade_order SET status = 'SHIPPED', stage = 'SHIPPED', stage_entered_at = #{now}, shipped_at = #{at},
+            outbound_at = COALESCE(outbound_at, #{at}), auto_complete_at = #{autoCompleteAt}, version = version + 1,
+            updated_at = #{now} WHERE order_no = #{no} AND status = 'WAIT_SHIP'
+            """)
     int markShipped(
             @Param("no") String orderNo,
             @Param("at") LocalDateTime shippedAt,
@@ -36,17 +37,21 @@ public interface OrderProgressMapper {
             @Param("now") LocalDateTime now);
 
     /** 商家配送首条揽收：只在尚未设置截止时间时设置。 */
-    @Update("UPDATE trade_order SET auto_complete_at = #{at}, version = version + 1, updated_at = #{now}"
-            + " WHERE order_no = #{no} AND status = 'SHIPPED' AND auto_complete_at IS NULL")
+    @Update("""
+            UPDATE trade_order SET auto_complete_at = #{at}, version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND status = 'SHIPPED' AND auto_complete_at IS NULL
+            """)
     int setAutoCompleteIfAbsent(
             @Param("no") String orderNo, @Param("at") LocalDateTime at, @Param("now") LocalDateTime now);
 
     /** 全部签收：delivered_at，截止时间改为 min(当前值, 签收 + T2)（为空时直接设置）。 */
-    @Update("UPDATE trade_order SET delivered_at = COALESCE(delivered_at, #{at}),"
-            + " auto_complete_at = CASE WHEN status <> 'SHIPPED' THEN auto_complete_at"
-            + " WHEN auto_complete_at IS NULL OR auto_complete_at > #{deadline} THEN #{deadline} ELSE auto_complete_at END,"
-            + " version = version + 1, updated_at = #{now}"
-            + " WHERE order_no = #{no} AND status IN ('WAIT_SHIP', 'SHIPPED', 'COMPLETED')")
+    @Update("""
+            UPDATE trade_order SET delivered_at = COALESCE(delivered_at, #{at}),
+            auto_complete_at = CASE WHEN status <> 'SHIPPED' THEN auto_complete_at
+            WHEN auto_complete_at IS NULL OR auto_complete_at > #{deadline} THEN #{deadline} ELSE auto_complete_at END,
+            version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND status IN ('WAIT_SHIP', 'SHIPPED', 'COMPLETED')
+            """)
     int markDelivered(
             @Param("no") String orderNo,
             @Param("at") LocalDateTime deliveredAt,
@@ -66,38 +71,48 @@ public interface OrderProgressMapper {
 
     // ---------------------------------------------------------------- 完成
 
-    @Select("SELECT order_no FROM trade_order WHERE status = 'SHIPPED' AND auto_complete_held = 0"
-            + " AND auto_complete_at <= #{now} ORDER BY auto_complete_at LIMIT #{limit}")
+    @Select("""
+            SELECT order_no FROM trade_order WHERE status = 'SHIPPED' AND auto_complete_held = 0
+            AND auto_complete_at <= #{now} ORDER BY auto_complete_at LIMIT #{limit}
+            """)
     List<String> dueAutoComplete(@Param("now") LocalDateTime now, @Param("limit") int limit);
 
-    @Update(
-            "UPDATE trade_order SET status = 'COMPLETED', stage = 'COMPLETED', stage_entered_at = #{now},"
-                    + " complete_type = #{type}, completed_at = #{now}, version = version + 1, updated_at = #{now}"
-                    + " WHERE order_no = #{no} AND status = 'SHIPPED' AND auto_complete_held = 0 AND auto_complete_at <= #{now}")
+    @Update("""
+            UPDATE trade_order SET status = 'COMPLETED', stage = 'COMPLETED', stage_entered_at = #{now},
+            complete_type = #{type}, completed_at = #{now}, version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND status = 'SHIPPED' AND auto_complete_held = 0 AND auto_complete_at <= #{now}
+            """)
     int completeIfDue(@Param("no") String orderNo, @Param("type") String completeType, @Param("now") LocalDateTime now);
 
-    @Update("UPDATE trade_order SET status = 'COMPLETED', stage = 'COMPLETED', stage_entered_at = #{now},"
-            + " complete_type = 'OPS', completed_at = #{now}, version = version + 1, updated_at = #{now}"
-            + " WHERE order_no = #{no} AND status = 'SHIPPED' AND auto_complete_held = 0")
+    @Update("""
+            UPDATE trade_order SET status = 'COMPLETED', stage = 'COMPLETED', stage_entered_at = #{now},
+            complete_type = 'OPS', completed_at = #{now}, version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND status = 'SHIPPED' AND auto_complete_held = 0
+            """)
     int completeByOps(@Param("no") String orderNo, @Param("now") LocalDateTime now);
 
-    @Update(
-            "UPDATE trade_order SET auto_complete_at = #{at}, postpone_count = postpone_count + 1, version = version + 1,"
-                    + " updated_at = #{now} WHERE order_no = #{no} AND status = 'SHIPPED'")
+    @Update("""
+            UPDATE trade_order SET auto_complete_at = #{at}, postpone_count = postpone_count + 1, version = version + 1,
+            updated_at = #{now} WHERE order_no = #{no} AND status = 'SHIPPED'
+            """)
     int postpone(@Param("no") String orderNo, @Param("at") LocalDateTime at, @Param("now") LocalDateTime now);
 
     // ---------------------------------------------------------------- 自动完成暂停
 
-    @Insert("INSERT IGNORE INTO auto_complete_hold (order_no, reason, biz_no, created_at)"
-            + " VALUES (#{no}, #{reason}, #{bizNo}, #{now})")
+    @Insert("""
+            INSERT IGNORE INTO auto_complete_hold (order_no, reason, biz_no, created_at)
+            VALUES (#{no}, #{reason}, #{bizNo}, #{now})
+            """)
     int insertHold(
             @Param("no") String orderNo,
             @Param("reason") String reason,
             @Param("bizNo") String bizNo,
             @Param("now") LocalDateTime now);
 
-    @Update("UPDATE trade_order SET auto_complete_held = 1, version = version + 1, updated_at = #{now}"
-            + " WHERE order_no = #{no} AND auto_complete_held = 0")
+    @Update("""
+            UPDATE trade_order SET auto_complete_held = 1, version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND auto_complete_held = 0
+            """)
     int markHeld(@Param("no") String orderNo, @Param("now") LocalDateTime now);
 
     @Delete("DELETE FROM auto_complete_hold WHERE order_no = #{no} AND reason = #{reason} AND biz_no = #{bizNo}")
@@ -113,18 +128,21 @@ public interface OrderProgressMapper {
     List<Map<String, Object>> holdsOf(@Param("no") String orderNo);
 
     /** 全部解除：恢复计时，截止时间 = max(原值, 当前 + T4)（未设置的保持为空）。 */
-    @Update("UPDATE trade_order SET auto_complete_held = 0,"
-            + " auto_complete_at = CASE WHEN auto_complete_at IS NULL THEN NULL"
-            + " WHEN auto_complete_at < #{floor} THEN #{floor} ELSE auto_complete_at END,"
-            + " version = version + 1, updated_at = #{now} WHERE order_no = #{no} AND auto_complete_held = 1")
+    @Update("""
+            UPDATE trade_order SET auto_complete_held = 0,
+            auto_complete_at = CASE WHEN auto_complete_at IS NULL THEN NULL
+            WHEN auto_complete_at < #{floor} THEN #{floor} ELSE auto_complete_at END,
+            version = version + 1, updated_at = #{now} WHERE order_no = #{no} AND auto_complete_held = 1
+            """)
     int release(@Param("no") String orderNo, @Param("floor") LocalDateTime floor, @Param("now") LocalDateTime now);
 
     // ---------------------------------------------------------------- 付款后取消请求
 
-    @Update(
-            "UPDATE trade_order SET cancel_request_no = #{requestNo}, cancel_requested_at = #{now}, cancel_reason = #{reason},"
-                    + " version = version + 1, updated_at = #{now}"
-                    + " WHERE order_no = #{no} AND status = 'WAIT_SHIP' AND outbound_at IS NULL AND cancel_request_no IS NULL")
+    @Update("""
+            UPDATE trade_order SET cancel_request_no = #{requestNo}, cancel_requested_at = #{now}, cancel_reason = #{reason},
+            version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND status = 'WAIT_SHIP' AND outbound_at IS NULL AND cancel_request_no IS NULL
+            """)
     int requestCancel(
             @Param("no") String orderNo,
             @Param("requestNo") String requestNo,
@@ -146,10 +164,11 @@ public interface OrderProgressMapper {
     @Update("UPDATE trade_order SET aftersale_status = #{status}, updated_at = #{now} WHERE order_no = #{no}")
     int setOrderAftersale(@Param("no") String orderNo, @Param("status") String status, @Param("now") LocalDateTime now);
 
-    @Update(
-            "UPDATE order_item SET refunded_amount = refunded_amount + #{amount}, refunded_quantity = refunded_quantity + #{qty},"
-                    + " version = version + 1, updated_at = #{now}"
-                    + " WHERE item_id = #{itemId} AND refunded_amount + #{amount} <= pay_amount AND refunded_quantity + #{qty} <= quantity")
+    @Update("""
+            UPDATE order_item SET refunded_amount = refunded_amount + #{amount}, refunded_quantity = refunded_quantity + #{qty},
+            version = version + 1, updated_at = #{now}
+            WHERE item_id = #{itemId} AND refunded_amount + #{amount} <= pay_amount AND refunded_quantity + #{qty} <= quantity
+            """)
     int addItemRefunded(
             @Param("itemId") long itemId,
             @Param("amount") BigDecimal amount,
@@ -157,21 +176,33 @@ public interface OrderProgressMapper {
             @Param("now") LocalDateTime now);
 
     /** 交付前全额退款关单（WAIT_SHIP 且未出库）。 */
-    @Update(
-            "UPDATE trade_order SET status = 'CLOSED', stage = 'CLOSED', stage_entered_at = #{now}, closed_at = #{now},"
-                    + " close_reason = 'ALL_REFUNDED', version = version + 1, updated_at = #{now}"
-                    + " WHERE order_no = #{no} AND status = 'WAIT_SHIP' AND outbound_at IS NULL AND refunded_amount >= pay_amount")
+    @Update("""
+            UPDATE trade_order SET status = 'CLOSED', stage = 'CLOSED', stage_entered_at = #{now}, closed_at = #{now},
+            close_reason = 'ALL_REFUNDED', version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND status = 'WAIT_SHIP' AND outbound_at IS NULL AND refunded_amount >= pay_amount
+            """)
     int closeAllRefunded(@Param("no") String orderNo, @Param("now") LocalDateTime now);
 
     /** 拒付败诉 / 接受后取消未出库子单（WAIT_SHIP 且未出库，变更 iteration-4 #130）：refund_status = CHARGEBACK（拒付扣回）；退款账本与 refunded_amount 不变（钱由发卡行退回，不是售后退款）。 */
-    @Update("UPDATE trade_order SET status = 'CLOSED', stage = 'CLOSED', stage_entered_at = #{now}, closed_at = #{now},"
-            + " close_reason = 'DISPUTE_LOST', refund_status = 'CHARGEBACK', version = version + 1, updated_at = #{now}"
-            + " WHERE order_no = #{no} AND status = 'WAIT_SHIP' AND outbound_at IS NULL")
+    @Update("""
+            UPDATE trade_order SET status = 'CLOSED', stage = 'CLOSED', stage_entered_at = #{now}, closed_at = #{now},
+            close_reason = 'DISPUTE_LOST', refund_status = 'CHARGEBACK', version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND status = 'WAIT_SHIP' AND outbound_at IS NULL
+            """)
     int closeDisputeLost(@Param("no") String orderNo, @Param("now") LocalDateTime now);
 
+    /**
+     * 退款账本写入前锁住子单行（行已存在，是记录锁而不是间隙锁）：同一子单的多笔退款串行化，
+     * 保证“组件累计 ≤ 原值”的校验与 refunded_amount 回写读到彼此已提交的账本（READ COMMITTED 下否则会丢失更新）。
+     */
+    @Select("SELECT order_no FROM trade_order WHERE order_no = #{no} FOR UPDATE")
+    String lockOrder(@Param("no") String orderNo);
+
     /** 某组件累计已退（带符号）。 */
-    @Select("SELECT COALESCE(SUM(amount), 0) FROM order_refund_detail WHERE order_no = #{no} AND item_id = #{itemId}"
-            + " AND component = #{component} AND source_id = #{sourceId}")
+    @Select("""
+            SELECT COALESCE(SUM(amount), 0) FROM order_refund_detail WHERE order_no = #{no} AND item_id = #{itemId}
+            AND component = #{component} AND source_id = #{sourceId}
+            """)
     BigDecimal refundedOf(
             @Param("no") String orderNo,
             @Param("itemId") long itemId,
@@ -179,8 +210,10 @@ public interface OrderProgressMapper {
             @Param("sourceId") String sourceId);
 
     /** 某组件原值（带符号；item_id 为空的子单级组件以 0 查询）。 */
-    @Select("SELECT COALESCE(SUM(amount), 0) FROM order_amount_detail WHERE order_no = #{no}"
-            + " AND COALESCE(item_id, 0) = #{itemId} AND type = #{component} AND COALESCE(source_id, '') = #{sourceId}")
+    @Select("""
+            SELECT COALESCE(SUM(amount), 0) FROM order_amount_detail WHERE order_no = #{no}
+            AND COALESCE(item_id, 0) = #{itemId} AND type = #{component} AND COALESCE(source_id, '') = #{sourceId}
+            """)
     BigDecimal originalOf(
             @Param("no") String orderNo,
             @Param("itemId") long itemId,
@@ -194,21 +227,23 @@ public interface OrderProgressMapper {
     int countRefundRows(@Param("bizNo") String bizNo, @Param("no") String orderNo);
 
     /** 子单已退与退款状态以退款账本合计为准（禁止组合 4：refund_status 与账本一致）。 */
-    @Update(
-            "UPDATE trade_order SET refunded_amount = #{refunded}, refund_status = CASE WHEN #{refunded} >= pay_amount THEN 'FULL'"
-                    + " WHEN #{refunded} > 0 THEN 'PARTIAL' ELSE 'NONE' END, version = version + 1, updated_at = #{now}"
-                    + " WHERE order_no = #{no} AND #{refunded} <= pay_amount")
+    @Update("""
+            UPDATE trade_order SET refunded_amount = #{refunded}, refund_status = CASE WHEN #{refunded} >= pay_amount THEN 'FULL'
+            WHEN #{refunded} > 0 THEN 'PARTIAL' ELSE 'NONE' END, version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND #{refunded} <= pay_amount
+            """)
     int syncRefunded(
             @Param("no") String orderNo, @Param("refunded") BigDecimal refunded, @Param("now") LocalDateTime now);
 
     // ---------------------------------------------------------------- 改地址
 
     /** 改地址：收货快照与地址版本（条件：版本未变、未出库、待发货），预计送达按新地址重算（为空保持原值）。 */
-    @Update(
-            "UPDATE trade_order SET receiver_snapshot = #{receiver}, address_version = #{toVersion},"
-                    + " promised_delivery_from = COALESCE(#{from}, promised_delivery_from),"
-                    + " promised_delivery_to = COALESCE(#{to}, promised_delivery_to), version = version + 1, updated_at = #{now}"
-                    + " WHERE order_no = #{no} AND address_version = #{fromVersion} AND status = 'WAIT_SHIP' AND outbound_at IS NULL")
+    @Update("""
+            UPDATE trade_order SET receiver_snapshot = #{receiver}, address_version = #{toVersion},
+            promised_delivery_from = COALESCE(#{from}, promised_delivery_from),
+            promised_delivery_to = COALESCE(#{to}, promised_delivery_to), version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND address_version = #{fromVersion} AND status = 'WAIT_SHIP' AND outbound_at IS NULL
+            """)
     int changeReceiver(
             @Param("no") String orderNo,
             @Param("receiver") String receiverJson,
@@ -218,9 +253,10 @@ public interface OrderProgressMapper {
             @Param("to") java.time.LocalDate promisedTo,
             @Param("now") LocalDateTime now);
 
-    @Update(
-            "UPDATE parent_order SET address_change_count = address_change_count + 1, version = version + 1, updated_at = #{now}"
-                    + " WHERE parent_order_no = #{no} AND address_change_count = #{expected}")
+    @Update("""
+            UPDATE parent_order SET address_change_count = address_change_count + 1, version = version + 1, updated_at = #{now}
+            WHERE parent_order_no = #{no} AND address_change_count = #{expected}
+            """)
     int bumpAddressChangeCount(
             @Param("no") String parentOrderNo, @Param("expected") int expected, @Param("now") LocalDateTime now);
 }

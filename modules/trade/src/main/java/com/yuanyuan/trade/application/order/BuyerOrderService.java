@@ -18,6 +18,7 @@ import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.api.Viewer;
 import com.yuanyuan.trade.application.checkout.CheckoutApplicationService;
 import com.yuanyuan.trade.domain.DefaultOrderActionPolicy;
+import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeOrderMapper;
@@ -143,9 +144,9 @@ class BuyerOrderService implements BuyerOrderApi {
         Money amount = Money.usd(p.totalPayAmount);
         Instant deadline = p.payDeadline.toInstant(ZoneOffset.UTC);
         String reason = null;
-        if ("PAID".equals(p.payStatus)) {
+        if (PayStatus.PAID.is(p.payStatus)) {
             reason = "PAID";
-        } else if ("CLOSED".equals(p.payStatus)) {
+        } else if (PayStatus.CLOSED.is(p.payStatus)) {
             reason = "CLOSED";
         } else if (!clock.instant().isBefore(deadline)) {
             reason = "DEADLINE_PASSED";

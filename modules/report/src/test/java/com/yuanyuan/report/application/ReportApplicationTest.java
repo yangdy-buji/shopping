@@ -209,7 +209,7 @@ class ReportApplicationTest {
         ReconciliationService service = new ReconciliationService(queries, mapper, meters(), CLOCK);
         when(mapper.countConsistency(DAY)).thenReturn(0);
         when(mapper.countAmount(DAY)).thenReturn(0);
-        when(queries.taxRecalcDiffs(any(), any())).thenReturn(List.of());
+        when(queries.countTaxRecalcDiffs(any(), any())).thenReturn(0);
         when(queries.incompleteEvents(any())).thenReturn(0);
         when(mapper.summariesUpTo(eq(DAY), anyInt()))
                 .thenReturn(List.of(summary(DAY, 0), summary(DAY.minusDays(1), 0)));
@@ -223,6 +223,17 @@ class ReportApplicationTest {
         assertThat(bad.zeroDiff()).isFalse();
         assertThat(bad.eventsIncomplete()).isEqualTo(3);
         assertThat(registry.get("report.recon.total-diffs").gauge().value()).isEqualTo(3.0);
+    }
+
+    @Test
+    void summaryCountsAllTaxRecalcDiffsBeyondTheDetailLimit() {
+        ReconciliationService service = new ReconciliationService(queries, mapper, meters(), CLOCK);
+        when(queries.countTaxRecalcDiffs(any(), any())).thenReturn(750);
+        when(mapper.summariesUpTo(eq(DAY), anyInt())).thenReturn(List.of());
+        var s = service.snapshot(DAY);
+        assertThat(s.taxRecalcDiffs()).isEqualTo(750);
+        assertThat(s.totalDiffs()).isEqualTo(750);
+        verify(queries, never()).taxRecalcDiffs(any(), any());
     }
 
     @Test
@@ -247,6 +258,8 @@ class ReportApplicationTest {
         when(queries.taxRecalcDiffs(any(), any()))
                 .thenReturn(List.of(new CrossModuleQueries.TaxRecalcDiff(
                         "S9", "CO", "COMMITTED", d("6.00"), d("6.20"), d("0.20"))));
+        // 汇总计数走 COUNT，不受明细 LIMIT 500 截断（回归：曾用明细列表的 size 计数）
+        when(queries.countTaxRecalcDiffs(any(), any())).thenReturn(1);
         when(mapper.summaryOf(DAY)).thenReturn(null);
         when(mapper.countConsistency(DAY)).thenReturn(1);
         when(mapper.countAmount(DAY)).thenReturn(1);

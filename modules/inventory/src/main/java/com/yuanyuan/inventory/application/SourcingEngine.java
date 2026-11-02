@@ -6,6 +6,7 @@ import com.yuanyuan.inventory.domain.RuleChainSourcing.RuleConfig;
 import com.yuanyuan.inventory.domain.RuleChainSourcing.Site;
 import com.yuanyuan.inventory.domain.ServiceAreas;
 import com.yuanyuan.inventory.domain.SourcingRuleCode;
+import com.yuanyuan.inventory.domain.WarehouseStatus;
 import com.yuanyuan.inventory.infrastructure.SourcingMapper;
 import com.yuanyuan.inventory.infrastructure.StockMapper;
 import com.yuanyuan.inventory.infrastructure.StockRow;
@@ -102,26 +103,7 @@ class SourcingEngine {
         Map<Long, WarehouseRow> byId = new LinkedHashMap<>();
         all.forEach(w -> byId.put(w.id, w));
         List<Map<String, Object>> excluded = new ArrayList<>();
-        Map<Long, List<ServiceAreas.Area>> areas = new HashMap<>();
-        if (!all.isEmpty()) {
-            for (SourcingMapper.AreaRow a : mapper.areasOf(new ArrayList<>(byId.keySet()))) {
-                areas.computeIfAbsent(a.warehouseId, k -> new ArrayList<>())
-                        .add(new ServiceAreas.Area(
-                                ServiceAreas.AreaType.valueOf(a.areaType),
-                                a.areaCode,
-                                Boolean.TRUE.equals(a.excluded)));
-            }
-        }
-        List<WarehouseRow> eligible = new ArrayList<>();
-        for (WarehouseRow w : all) {
-            if (!"ACTIVE".equals(w.status)) {
-                excluded.add(excludedEntry(w, "INACTIVE"));
-            } else if (!ServiceAreas.covers(areas.get(w.id), in.zip(), state)) {
-                excluded.add(excludedEntry(w, "OUT_OF_SERVICE_AREA"));
-            } else {
-                eligible.add(w);
-            }
-        }
+        List<WarehouseRow> eligible = eligible(all, byId, in.zip(), state, excluded);
         Map<String, StockRow> rows = loadRows(in.sellerId(), offerIds, eligible, in.lock());
         Map<Long, Set<String>> serviceTypes = serviceTypes(eligible, in.zip());
         Map<String, BigDecimal> velocity = new HashMap<>();
@@ -175,21 +157,57 @@ class SourcingEngine {
                     vel,
                     WarehouseAdminService.capabilities(w.capabilities),
                     serviceTypes.getOrDefault(w.id, Set.of())));
-            Map<String, Object> c = new LinkedHashMap<>();
-            c.put("warehouseId", String.valueOf(w.id));
-            c.put("code", w.code);
-            c.put("operatorType", w.operatorType);
-            c.put("zone", zone);
-            c.put("beforeCutoff", beforeCutoff);
-            c.put("priority", w.priority == null ? 100 : w.priority);
-            c.put("allocatable", allocView);
-            candidates.add(c);
+            candidates.add(candidateView(w, zone, beforeCutoff, allocView));
         }
         Settings settings = settings(in.sellerId());
         List<RuleConfig> rules = in.rulesOverride() != null ? in.rulesOverride() : rules(in.sellerId());
         RuleChainSourcing.Plan plan = RuleChainSourcing.plan(new RuleChainSourcing.Request(
                 in.lines(), sites, rules, settings.maxPackages(), settings.allowSafetyStockFallback()));
         return new Outcome(plan, state, candidates, excluded, rows, byId, zoneById);
+    }
+
+    /** 仓库级资格过滤：停用仓、配送区域不覆盖收货地（邮编 / 州）的仓排除并记原因（选仓日志 excluded）。 */
+    private List<WarehouseRow> eligible(
+            List<WarehouseRow> all,
+            Map<Long, WarehouseRow> byId,
+            String zip,
+            String state,
+            List<Map<String, Object>> excluded) {
+        Map<Long, List<ServiceAreas.Area>> areas = new HashMap<>();
+        if (!all.isEmpty()) {
+            for (SourcingMapper.AreaRow a : mapper.areasOf(new ArrayList<>(byId.keySet()))) {
+                areas.computeIfAbsent(a.warehouseId, k -> new ArrayList<>())
+                        .add(new ServiceAreas.Area(
+                                ServiceAreas.AreaType.valueOf(a.areaType),
+                                a.areaCode,
+                                Boolean.TRUE.equals(a.excluded)));
+            }
+        }
+        List<WarehouseRow> eligible = new ArrayList<>();
+        for (WarehouseRow w : all) {
+            if (!WarehouseStatus.isActive(w.status)) {
+                excluded.add(excludedEntry(w, "INACTIVE"));
+            } else if (!ServiceAreas.covers(areas.get(w.id), zip, state)) {
+                excluded.add(excludedEntry(w, "OUT_OF_SERVICE_AREA"));
+            } else {
+                eligible.add(w);
+            }
+        }
+        return eligible;
+    }
+
+    /** 选仓日志里的候选仓快照（分区、截单、优先级、各 offer 可分配量）。 */
+    private static Map<String, Object> candidateView(
+            WarehouseRow w, int zone, boolean beforeCutoff, Map<String, Object> allocView) {
+        Map<String, Object> c = new LinkedHashMap<>();
+        c.put("warehouseId", String.valueOf(w.id));
+        c.put("code", w.code);
+        c.put("operatorType", w.operatorType);
+        c.put("zone", zone);
+        c.put("beforeCutoff", beforeCutoff);
+        c.put("priority", w.priority == null ? 100 : w.priority);
+        c.put("allocatable", allocView);
+        return c;
     }
 
     private Map<String, StockRow> loadRows(

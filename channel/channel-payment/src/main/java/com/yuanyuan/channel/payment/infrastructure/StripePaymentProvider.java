@@ -1,7 +1,6 @@
 package com.yuanyuan.channel.payment.infrastructure;
 
 import com.stripe.StripeClient;
-import com.stripe.exception.ApiConnectionException;
 import com.stripe.exception.CardException;
 import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.SignatureVerificationException;
@@ -43,6 +42,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
@@ -270,7 +270,7 @@ class StripePaymentProvider implements PaymentProvider {
     }
 
     /** Stripe dispute evidence 的文本字段白名单（文件类字段一期不传）。 */
-    static final java.util.Set<String> EVIDENCE_FIELDS = java.util.Set.of(
+    static final Set<String> EVIDENCE_FIELDS = Set.of(
             "access_activity_log",
             "billing_address",
             "cancellation_policy_disclosure",
@@ -339,7 +339,16 @@ class StripePaymentProvider implements PaymentProvider {
         }
     }
 
-    /** 渠道错误 → 渠道错误码；不把渠道原文透传给调用方（日志只记 code 与 request id）。 */
+    /**
+     * 渠道错误 → 渠道错误码；不把渠道原文透传给调用方（日志只记 code 与 request id）。
+     *
+     * <ul>
+     *   <li>参数 / 状态类（InvalidRequestException）：PaymentIntent 状态不符、已全额退款 → STATE；资源不存在、确认令牌无效 → TOKEN_INVALID；
+     *       其余 4xx → STATE（调用方据此刷新状态或判定失败）
+     *   <li>其余（网络超时 ApiConnectionException、5xx、限流、鉴权失败等）→ UNAVAILABLE：请求可能已到达渠道，调用方保持处理中，
+     *       由兜底任务以同一 Idempotency-Key 重发或查询（支付“渠道调用失败”）
+     * </ul>
+     */
     static BizException translate(StripeException e) {
         log.warn(
                 "stripe call failed: status={} code={} requestId={} type={}",
@@ -347,22 +356,24 @@ class StripePaymentProvider implements PaymentProvider {
                 e.getCode(),
                 e.getRequestId(),
                 e.getClass().getSimpleName());
-        if (e instanceof InvalidRequestException) {
-            String code = e.getCode();
-            if ("payment_intent_unexpected_state".equals(code) || "charge_already_refunded".equals(code)) {
-                return new BizException(ChannelPaymentError.CHANNEL_PAYMENT_STATE);
-            }
-            if ("resource_missing".equals(code) || code != null && code.startsWith("confirmation_token")) {
-                return new BizException(ChannelPaymentError.CHANNEL_PAYMENT_TOKEN_INVALID);
-            }
-            Integer s = e.getStatusCode();
-            if (s != null && s >= 400 && s < 500) {
-                return new BizException(ChannelPaymentError.CHANNEL_PAYMENT_STATE);
-            }
+        ChannelPaymentError error = switch (e) {
+            case InvalidRequestException ire -> invalidRequest(ire);
+            default -> ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE;
+        };
+        return new BizException(error);
+    }
+
+    private static ChannelPaymentError invalidRequest(InvalidRequestException e) {
+        String code = e.getCode();
+        if ("payment_intent_unexpected_state".equals(code) || "charge_already_refunded".equals(code)) {
+            return ChannelPaymentError.CHANNEL_PAYMENT_STATE;
         }
-        if (e instanceof ApiConnectionException) {
-            return new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE);
+        if ("resource_missing".equals(code) || code != null && code.startsWith("confirmation_token")) {
+            return ChannelPaymentError.CHANNEL_PAYMENT_TOKEN_INVALID;
         }
-        return new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE);
+        Integer status = e.getStatusCode();
+        return status != null && status >= 400 && status < 500
+                ? ChannelPaymentError.CHANNEL_PAYMENT_STATE
+                : ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE;
     }
 }

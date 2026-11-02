@@ -34,14 +34,13 @@ public class CartStores {
     static final Duration GUEST_TTL = Duration.ofDays(30);
 
     /** KEYS[1] 购物车键；ARGV[1] 期望 version；ARGV[2] 新值；ARGV[3] TTL 秒。当前 version 不等返回 0。 */
-    private static final DefaultRedisScript<Long> GUEST_CAS = new DefaultRedisScript<>(
-            "local cur = redis.call('GET', KEYS[1])\n"
-                    + "local v = 0\n"
-                    + "if cur then v = tonumber(cjson.decode(cur)['version']) end\n"
-                    + "if v ~= tonumber(ARGV[1]) then return 0 end\n"
-                    + "redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))\n"
-                    + "return 1",
-            Long.class);
+    private static final DefaultRedisScript<Long> GUEST_CAS = new DefaultRedisScript<>("""
+            local cur = redis.call('GET', KEYS[1])
+            local v = 0
+            if cur then v = tonumber(cjson.decode(cur)['version']) end
+            if v ~= tonumber(ARGV[1]) then return 0 end
+            redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))
+            return 1""", Long.class);
 
     private final CartItemMapper items;
     private final TradeSqlMapper sql;

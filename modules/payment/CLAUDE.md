@@ -61,3 +61,11 @@
 - 举证截止提醒：`application/DisputeEvidenceReminder` + 任务 `payment.dispute-evidence-reminder`（每小时第 41 分）；pay_dispute 追加 evidence_reminded_at（V202612217403）；新事件 `DisputeEvidenceDue`
 - 证据草稿汇总不在本模块：管理后台 `POST /payment/disputes/{no}/evidence/assemble` 在 web-admin 聚合后调 `saveDisputeEvidence`（#134）
 - 测试 `application/PaymentJobsTest`；链路 app `DisputeChainIntegrationTest`
+
+## review-money（2026-11-02，分支 refactor/review-money）
+- 兜底任务逐条容错：`PaymentCompensation` 各任务与 `ChannelEventProcessor.retry` 单条异常只记日志不中断整批；负载无法解析的渠道事件置 FAILED 并累加重试次数
+- 兜底查询后仍处理中（放弃的 3DS 等）`PayTransactionMapper.touchProcessing` 刷新 updated_at 排到队尾，避免饥饿
+- 退款成功后渠道又报失败：只记 error 日志转人工（自动冲回待设计决定）
+- `ChannelEventProcessor`：事件类型按 `StandardEventType` 容错解析，处理状态 `ProcessStatus` 枚举（库中存名称）；`DisputeProcessor.apply` 拆为 newRow / openIfFormal / mergeChannelFields / close
+- refund_order 补索引 idx_status_finished、idx_updated（V202612218201，供 report 只读查询）
+- 测试：`application/PaymentCompensationTest`、`application/PaymentResultProcessorTest`、`RefundEngineTest#failedAfterSucceededChangesNothing`

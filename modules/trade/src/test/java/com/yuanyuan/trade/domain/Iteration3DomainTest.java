@@ -132,6 +132,18 @@ class Iteration3DomainTest {
         f.changes = 2;
         assertThat(eval(OrderActionCodes.MODIFY_ADDRESS, f, Viewer.BUYER).reason())
                 .contains("twice");
+        // 上限可热调：文案随配置（review 修复，原先固定写 twice）
+        var threeTimes = new DefaultOrderActionPolicy(() -> 3);
+        f.changes = 3;
+        assertThat(threeTimes
+                        .evaluate(
+                                OrderActionCodes.MODIFY_ADDRESS,
+                                DefaultOrderActionPolicy.context(f.build()),
+                                Viewer.BUYER,
+                                Instant.parse("2026-12-01T00:00:00Z"))
+                        .reason())
+                .isEqualTo("The shipping address can only be changed 3 times per order.");
+        assertThat(DefaultOrderActionPolicy.addressLimitReason(1)).contains("once");
         f.changes = 0;
         f.type = "VOUCHER";
         assertThat(eval(OrderActionCodes.MODIFY_ADDRESS, f, Viewer.BUYER).enabled())

@@ -82,6 +82,13 @@ scripts/ops/rollback-drill.sh --env staging --to "$(git rev-parse --short HEAD)"
 
 `--from` 缺省取 `staging.releases` 中 N 之前的最后一条；首次启用记录时还没有 N−1，用 `--from {上次 staging 的 sha}` 指定（`docker image ls shop-app` 查看）。
 
+### staging 演练记录（2026-11-02，协调人，`--confirm shop-staging`）
+
+| 次 | N → N−1 | 结果 |
+| --- | --- | --- |
+| 1 | ab4ff20 → 0a15ce5 | 冒烟 N 13/13；回滚 59 秒，N−1 web / worker 在 N 版 schema（202612216001）上就绪、N−1 migrate 校验通过；冒烟 N−1 管理后台 502（N−1 admin-web 监听 80，共用网关配置已转发 8080），脚本当时未自动前滚，由重新部署恢复。已修复：网关上游端口按镜像推导、失败自动前滚（收尾 D） |
+| 2 | 1a62e9d → ce7614d | **成功**：冒烟 N 14/14；回滚 33 秒；N−1 在 N 版 schema（202612217503，跨拒付收尾、法律页面、安全与售后、客服主管角色等迁移）上就绪、migrate 校验通过；冒烟 N−1 14/14；前滚回 N 后冒烟 14/14；总耗时 79 秒 |
+
 ### 本地演练记录（2026-11-02，临时 compose 项目 i4drill）
 
 - 版本：N = 本分支镜像加一个模拟的前向兼容迁移 `V202612213099`（新表 + 给 `sys_config` 加可空列，只用于演练、不提交）；N−1 = `shop-app:0a15ce5`（main，最新迁移 `V202612086001`）；前端两版都用 `0a15ce5`。

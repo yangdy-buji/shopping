@@ -10,6 +10,8 @@ import com.yuanyuan.events.payment.EarlyFraudWarningReceived;
 import com.yuanyuan.pricing.core.DisputeSplit;
 import com.yuanyuan.trade.api.AutoCompleteHoldReason;
 import com.yuanyuan.trade.api.CancelRequestReason;
+import com.yuanyuan.trade.api.OperatorType;
+import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.domain.DisputeTaxLines;
 import com.yuanyuan.trade.infrastructure.OrderDisputeMapper;
 import com.yuanyuan.trade.infrastructure.TaxRecalcMapper;
@@ -86,7 +88,15 @@ class OrderDisputeListener {
         LocalDateTime now = now();
         for (TradeOrderRow o : paidOrders(e.parentOrderNo())) {
             if (disputes.open(o.orderNo, e.disputeNo(), o.parentOrderNo, currency(o), now) == 1) {
-                orders.log(o.orderNo, o.status, o.status, "DISPUTE_OPENED", "SYSTEM", null, e.disputeNo(), now);
+                orders.log(
+                        o.orderNo,
+                        o.status,
+                        o.status,
+                        "DISPUTE_OPENED",
+                        OperatorType.SYSTEM.name(),
+                        null,
+                        e.disputeNo(),
+                        now);
                 completion.pause(o.orderNo, AutoCompleteHoldReason.DISPUTE, e.disputeNo(), "SYSTEM");
             }
             // 已有该拒付的台账行（关闭事件先到并已结案）：不再写暂停，避免留下解不掉的 DISPUTE 暂停
@@ -119,7 +129,7 @@ class OrderDisputeListener {
                         o.status,
                         o.status,
                         "DISPUTE_CLOSED",
-                        "SYSTEM",
+                        OperatorType.SYSTEM.name(),
                         null,
                         e.disputeNo() + ":" + e.outcome(),
                         now);
@@ -138,7 +148,7 @@ class OrderDisputeListener {
         }
         LocalDateTime now = now();
         for (TradeOrderRow o : paidOrders(e.parentOrderNo())) {
-            if ("CLOSED".equals(o.status)) {
+            if (OrderStatus.CLOSED.name().equals(o.status)) {
                 continue;
             }
             // 已有进行中的拒付：钱已由拒付扣回，再退款会重复退钱（售后也拒绝建单），转人工
@@ -148,7 +158,15 @@ class OrderDisputeListener {
                     : cancels.requestSystemCancel(
                             o, CancelRequestReason.EARLY_FRAUD_WARNING, "early fraud warning " + e.warningId());
             if (requestNo == null) {
-                orders.log(o.orderNo, o.status, o.status, "EFW_MANUAL_REVIEW", "SYSTEM", null, e.warningId(), now);
+                orders.log(
+                        o.orderNo,
+                        o.status,
+                        o.status,
+                        "EFW_MANUAL_REVIEW",
+                        OperatorType.SYSTEM.name(),
+                        null,
+                        e.warningId(),
+                        now);
                 log.error(
                         "early fraud warning on shipped order, manual review required: order={} warning={}",
                         o.orderNo,

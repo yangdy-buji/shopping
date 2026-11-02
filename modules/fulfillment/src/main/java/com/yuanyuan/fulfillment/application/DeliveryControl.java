@@ -11,6 +11,8 @@ import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.fulfillment.InterceptLineOutcome;
 import com.yuanyuan.events.fulfillment.InterceptResult;
 import com.yuanyuan.events.trade.OrderClosed;
+import com.yuanyuan.fulfillment.api.DelayConsent;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillmentLineDto;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptLine;
@@ -23,6 +25,9 @@ import com.yuanyuan.fulfillment.api.FulfillmentApi.ReshipView;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.UpdateReceiverCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.UpdateReceiverResult;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.PackageStatus;
+import com.yuanyuan.fulfillment.domain.DelayNoticeStatus;
+import com.yuanyuan.fulfillment.domain.PickupCheckStatus;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.InterceptMapper;
@@ -54,7 +59,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 class DeliveryControl {
 
-    static final Set<String> MODIFIABLE = Set.of("PENDING_LABEL", "LABELED", "PENDING_SELLER_SHIP");
+    static final Set<String> MODIFIABLE = FulfillmentStore.names(
+            DeliveryStatus.PENDING_LABEL, DeliveryStatus.LABELED, DeliveryStatus.PENDING_SELLER_SHIP);
 
     private final FulfillmentStore s;
     private final VoidService voids;
@@ -128,7 +134,7 @@ class DeliveryControl {
                 s.deliveryItems.update(
                         null,
                         new UpdateWrapper<DeliveryItemRow>()
-                                .setSql("intercepted_quantity = intercepted_quantity + " + take.toPlainString())
+                                .setSql("intercepted_quantity = intercepted_quantity + {0}", take)
                                 .eq("id", item.id));
                 got = got.add(take);
                 touched.computeIfAbsent(d.deliveryNo, k -> new LinkedHashSet<>())
@@ -144,7 +150,7 @@ class DeliveryControl {
         }
         List<String> voided = new ArrayList<>();
         for (String deliveryNo : touched.keySet()) {
-            voided.addAll(settleAfterCut(s.delivery(deliveryNo), "INTERCEPTED"));
+            voided.addAll(settleAfterCut(s.delivery(deliveryNo), DeliveryStatus.INTERCEPTED.name()));
         }
         InterceptResultView view = new InterceptResultView(false, results, voided);
         InterceptRow row = new InterceptRow();
@@ -171,7 +177,7 @@ class DeliveryControl {
     private List<String> settleAfterCut(DeliveryOrderRow d, String terminal) {
         List<String> voided = new ArrayList<>();
         for (PackageRow p : s.packagesOf(d.deliveryNo)) {
-            if ("LABELED".equals(p.status) && voids.request(p)) {
+            if (PackageStatus.LABELED.name().equals(p.status) && voids.request(p)) {
                 voided.add(p.packageNo);
             }
         }
@@ -189,13 +195,15 @@ class DeliveryControl {
                     .filter(Objects::nonNull)
                     .max(Comparator.naturalOrder())
                     .orElse(s.now());
-            u.set("status", "SHIPPED")
+            u.set("status", DeliveryStatus.SHIPPED.name())
                     .set("shipped_at", FulfillmentStore.ldt(lastOut))
                     .set("auto_label_at", null);
         } else if (nothingLeft) {
             u.set("status", terminal).set("intercepted_at", s.nowLdt()).set("auto_label_at", null);
-        } else if (!voided.isEmpty() && "LABELED".equals(d.status)) {
-            u.set("status", "PENDING_LABEL").set("label_attempts", 0).set("auto_label_at", relabelAt(d));
+        } else if (!voided.isEmpty() && DeliveryStatus.LABELED.name().equals(d.status)) {
+            u.set("status", DeliveryStatus.PENDING_LABEL.name())
+                    .set("label_attempts", 0)
+                    .set("auto_label_at", relabelAt(d));
         } else {
             return voided;
         }
@@ -245,7 +253,9 @@ class DeliveryControl {
                     .setSql("version = version + 1")
                     .eq("delivery_no", d.deliveryNo)
                     .eq("aftersale_hold", aftersaleNo);
-            if ("PENDING_LABEL".equals(d.status) && d.autoLabelAt == null && d.labelFailReason == null) {
+            if (DeliveryStatus.PENDING_LABEL.name().equals(d.status)
+                    && d.autoLabelAt == null
+                    && d.labelFailReason == null) {
                 u.set("auto_label_at", relabelAt(d));
             }
             s.deliveries.update(null, u);
@@ -257,14 +267,16 @@ class DeliveryControl {
     @Transactional(readOnly = true)
     boolean modifiable(String orderNo) {
         for (DeliveryOrderRow d : s.deliveriesOf(orderNo)) {
-            if (!"NORMAL".equals(d.deliveryType) || "INTERCEPTED".equals(d.status) || "CANCELLED".equals(d.status)) {
+            if (!"NORMAL".equals(d.deliveryType)
+                    || DeliveryStatus.INTERCEPTED.name().equals(d.status)
+                    || DeliveryStatus.CANCELLED.name().equals(d.status)) {
                 continue;
             }
             if (!MODIFIABLE.contains(d.status)) {
                 return false;
             }
             boolean outbound = s.packagesOf(d.deliveryNo).stream()
-                    .anyMatch(p -> "OUTBOUND".equals(p.status) || p.handoverBatchNo != null);
+                    .anyMatch(p -> PackageStatus.OUTBOUND.name().equals(p.status) || p.handoverBatchNo != null);
             if (outbound) {
                 return false;
             }
@@ -285,7 +297,8 @@ class DeliveryControl {
         boolean undeliverable = undeliverable(cmd.shipTo());
         List<DeliveryOrderRow> ds = s.deliveriesOf(cmd.orderNo()).stream()
                 .filter(d -> "NORMAL".equals(d.deliveryType))
-                .filter(d -> !"INTERCEPTED".equals(d.status) && !"CANCELLED".equals(d.status))
+                .filter(d -> !DeliveryStatus.INTERCEPTED.name().equals(d.status)
+                        && !DeliveryStatus.CANCELLED.name().equals(d.status))
                 .map(d -> s.deliveryForUpdate(d.deliveryNo))
                 .toList();
         boolean replay = !ds.isEmpty()
@@ -299,7 +312,8 @@ class DeliveryControl {
         }
         for (DeliveryOrderRow d : ds) {
             if (!MODIFIABLE.contains(d.status)
-                    || s.packagesOf(d.deliveryNo).stream().anyMatch(p -> "OUTBOUND".equals(p.status))) {
+                    || s.packagesOf(d.deliveryNo).stream()
+                            .anyMatch(p -> PackageStatus.OUTBOUND.name().equals(p.status))) {
                 return new UpdateReceiverResult(false, "OUTBOUND", List.of());
             }
             if (d.addressVersion != cmd.expectedVersion()) {
@@ -311,61 +325,69 @@ class DeliveryControl {
         }
         List<String> relabeled = new ArrayList<>();
         for (DeliveryOrderRow d : ds) {
-            String email = s.decrypt(d.receiverSnapshot).email();
-            boolean wasLabeled = "LABELED".equals(d.status);
-            if (wasLabeled) {
-                for (PackageRow p : s.packagesOf(d.deliveryNo)) {
-                    if ("LABELED".equals(p.status)) {
-                        voids.request(p);
-                    }
-                }
+            if (applyReceiver(d, cmd)) {
                 relabeled.add(d.deliveryNo);
-            }
-            UpdateWrapper<DeliveryOrderRow> u = new UpdateWrapper<DeliveryOrderRow>()
-                    .set("receiver_snapshot", s.encrypt(cmd.shipTo(), email))
-                    .set("receiver_zip", cmd.shipTo().zip())
-                    .set(
-                            "receiver_state",
-                            cmd.shipTo().state() == null
-                                    ? ""
-                                    : cmd.shipTo().state().toUpperCase(Locale.ROOT))
-                    .set(
-                            "receiver_city",
-                            cmd.shipTo().city() == null ? "" : cmd.shipTo().city())
-                    .set("address_version", cmd.newVersion())
-                    .set("address_changed", 1)
-                    .set("updated_at", s.nowLdt())
-                    .setSql("version = version + 1")
-                    .eq("delivery_no", d.deliveryNo)
-                    .eq("address_version", cmd.expectedVersion())
-                    .in("status", MODIFIABLE);
-            if (cmd.riskHold()) {
-                u.set("risk_hold", 1);
-            }
-            if (wasLabeled) {
-                u.set("status", "PENDING_LABEL")
-                        .set("label_attempts", 0)
-                        .set("label_fail_reason", null)
-                        .set("auto_label_at", relabelAt(d));
-            } else if ("PENDING_LABEL".equals(d.status) && d.labelFailReason != null) {
-                // 打单异常（如地址无效）的发货单按新地址重新进入自动打单
-                u.set("label_attempts", 0).set("label_fail_reason", null).set("auto_label_at", relabelAt(d));
-            }
-            if (s.deliveries.update(null, u) == 0) {
-                throw new BizException(FulfillmentError.FUL_STATE_INVALID, "Shipment changed concurrently.");
-            }
-            ReceiverChangeRow r = new ReceiverChangeRow();
-            r.changeNo = cmd.changeNo();
-            r.deliveryNo = d.deliveryNo;
-            r.newVersion = cmd.newVersion();
-            r.createdAt = s.nowLdt();
-            try {
-                changes.insert(r);
-            } catch (DuplicateKeyException ignored) {
-                // 同一 changeNo 重放
             }
         }
         return new UpdateReceiverResult(true, null, relabeled);
+    }
+
+    /**
+     * 一张发货单换收件人：已打单的作废面单并回到待打单（按新地址立即重打），打单异常的重新进入自动打单；
+     * 条件更新（address_version = expectedVersion 且仍可改）影响 0 行即并发冲突。返回是否需要重新打单。
+     */
+    private boolean applyReceiver(DeliveryOrderRow d, UpdateReceiverCommand cmd) {
+        String email = s.decrypt(d.receiverSnapshot).email();
+        boolean wasLabeled = DeliveryStatus.LABELED.name().equals(d.status);
+        if (wasLabeled) {
+            for (PackageRow p : s.packagesOf(d.deliveryNo)) {
+                if (PackageStatus.LABELED.name().equals(p.status)) {
+                    voids.request(p);
+                }
+            }
+        }
+        UpdateWrapper<DeliveryOrderRow> u = new UpdateWrapper<DeliveryOrderRow>()
+                .set("receiver_snapshot", s.encrypt(cmd.shipTo(), email))
+                .set("receiver_zip", cmd.shipTo().zip())
+                .set(
+                        "receiver_state",
+                        cmd.shipTo().state() == null ? "" : cmd.shipTo().state().toUpperCase(Locale.ROOT))
+                .set(
+                        "receiver_city",
+                        cmd.shipTo().city() == null ? "" : cmd.shipTo().city())
+                .set("address_version", cmd.newVersion())
+                .set("address_changed", 1)
+                .set("updated_at", s.nowLdt())
+                .setSql("version = version + 1")
+                .eq("delivery_no", d.deliveryNo)
+                .eq("address_version", cmd.expectedVersion())
+                .in("status", MODIFIABLE);
+        if (cmd.riskHold()) {
+            u.set("risk_hold", 1);
+        }
+        if (wasLabeled) {
+            u.set("status", DeliveryStatus.PENDING_LABEL.name())
+                    .set("label_attempts", 0)
+                    .set("label_fail_reason", null)
+                    .set("auto_label_at", relabelAt(d));
+        } else if (DeliveryStatus.PENDING_LABEL.name().equals(d.status) && d.labelFailReason != null) {
+            // 打单异常（如地址无效）的发货单按新地址重新进入自动打单
+            u.set("label_attempts", 0).set("label_fail_reason", null).set("auto_label_at", relabelAt(d));
+        }
+        if (s.deliveries.update(null, u) == 0) {
+            throw new BizException(FulfillmentError.FUL_STATE_INVALID, "Shipment changed concurrently.");
+        }
+        ReceiverChangeRow r = new ReceiverChangeRow();
+        r.changeNo = cmd.changeNo();
+        r.deliveryNo = d.deliveryNo;
+        r.newVersion = cmd.newVersion();
+        r.createdAt = s.nowLdt();
+        try {
+            changes.insert(r);
+        } catch (DuplicateKeyException ignored) {
+            // 同一 changeNo 重放
+        }
+        return wasLabeled;
     }
 
     private boolean undeliverable(PostalAddressDto a) {
@@ -389,7 +411,9 @@ class DeliveryControl {
                 .set("updated_at", s.nowLdt())
                 .setSql("version = version + 1")
                 .eq("delivery_no", deliveryNo);
-        if ("PENDING_LABEL".equals(d.status) && d.autoLabelAt == null && d.labelFailReason == null) {
+        if (DeliveryStatus.PENDING_LABEL.name().equals(d.status)
+                && d.autoLabelAt == null
+                && d.labelFailReason == null) {
             u.set("auto_label_at", relabelAt(d));
         }
         s.deliveries.update(null, u);
@@ -438,71 +462,92 @@ class DeliveryControl {
                             .max()
                             .orElse(0)
                     + 1;
-            DeliveryOrderRow d = new DeliveryOrderRow();
-            d.id = s.ids.nextId();
-            d.deliveryNo = "DL" + d.id;
-            d.fulfillmentNo = base.fulfillmentNo;
-            d.orderNo = base.orderNo;
-            d.parentOrderNo = base.parentOrderNo;
-            d.sellerId = base.sellerId;
-            d.buyerId = base.buyerId;
-            d.warehouseId = e.getKey();
-            d.shipFromAddressId = s.shipFromId(e.getKey());
-            d.shipMode = "CARRIER";
-            d.deliveryBy = base.deliveryBy;
-            d.deliveryType = "RESHIP";
-            d.seq = seq;
-            d.sourceBizNo = cmd.aftersaleNo();
-            d.splitByReallocation = false;
-            d.status = "SELLER".equals(base.deliveryBy) ? "PENDING_SELLER_SHIP" : "PENDING_LABEL";
-            d.receiverSnapshot = s.encrypt(shipTo, receiver.email());
-            d.receiverZip = shipTo.zip();
-            d.receiverState = shipTo.state() == null ? "" : shipTo.state().toUpperCase(Locale.ROOT);
-            d.receiverCity = shipTo.city() == null ? "" : shipTo.city();
-            d.addressVersion = base.addressVersion;
-            d.addressChanged = cmd.shipTo() != null;
-            d.riskHold = false;
-            d.autoLabelAt = "SELLER".equals(base.deliveryBy) ? null : relabelAt(base);
-            d.labelAttempts = 0;
-            d.shipRemark = base.shipRemark;
-            d.promisedShipBy = FulfillmentStore.ldt(now.plus(Duration.ofDays(3)));
-            d.currentShipBy = d.promisedShipBy;
-            d.delayNoticeStatus = "NONE";
-            d.delaySeq = 0;
-            d.delayConsent = "NONE";
-            d.shipReminded = false;
-            d.overdueFlag = false;
-            d.pickupCheckStatus = "NONE";
-            d.version = 0;
-            d.createdAt = FulfillmentStore.ldt(now);
-            d.updatedAt = d.createdAt;
+            DeliveryOrderRow d = newReshipDelivery(
+                    base, e.getKey(), seq, cmd.aftersaleNo(), shipTo, receiver.email(), cmd.shipTo() != null, now);
             s.deliveries.insert(d);
             for (ReshipAllocation a : e.getValue()) {
-                DeliveryItemRow o = originalItems.get(a.itemId());
-                if (o == null) {
-                    throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown item " + a.itemId());
-                }
-                creator.insertItem(
-                        d.deliveryNo,
-                        new FulfillmentLineDto(
-                                o.itemId,
-                                o.offerId,
-                                o.productId,
-                                o.itemType,
-                                null,
-                                o.title,
-                                a.quantity(),
-                                com.yuanyuan.common.Money.usd(o.payAmount
-                                        .multiply(a.quantity().value())
-                                        .divide(o.quantity, 2, java.math.RoundingMode.HALF_UP)),
-                                o.weightLb,
-                                o.hazmatClass,
-                                null),
-                        a.quantity().value());
+                insertReshipItem(d.deliveryNo, originalItems.get(a.itemId()), a);
             }
             nos.add(d.deliveryNo);
         }
         return new ReshipView(cmd.aftersaleNo(), nos);
+    }
+
+    /** 补发发货单：沿用原单的履约单、配送方与备注；不经冷静期立即进入自动打单，承诺 3 天内发出。 */
+    private DeliveryOrderRow newReshipDelivery(
+            DeliveryOrderRow base,
+            long warehouseId,
+            int seq,
+            String aftersaleNo,
+            PostalAddressDto shipTo,
+            String email,
+            boolean addressChanged,
+            Instant now) {
+        DeliveryOrderRow d = new DeliveryOrderRow();
+        d.id = s.ids.nextId();
+        d.deliveryNo = "DL" + d.id;
+        d.fulfillmentNo = base.fulfillmentNo;
+        d.orderNo = base.orderNo;
+        d.parentOrderNo = base.parentOrderNo;
+        d.sellerId = base.sellerId;
+        d.buyerId = base.buyerId;
+        d.warehouseId = warehouseId;
+        d.shipFromAddressId = s.shipFromId(warehouseId);
+        d.shipMode = "CARRIER";
+        d.deliveryBy = base.deliveryBy;
+        d.deliveryType = "RESHIP";
+        d.seq = seq;
+        d.sourceBizNo = aftersaleNo;
+        d.splitByReallocation = false;
+        d.status = "SELLER".equals(base.deliveryBy)
+                ? DeliveryStatus.PENDING_SELLER_SHIP.name()
+                : DeliveryStatus.PENDING_LABEL.name();
+        d.receiverSnapshot = s.encrypt(shipTo, email);
+        d.receiverZip = shipTo.zip();
+        d.receiverState = shipTo.state() == null ? "" : shipTo.state().toUpperCase(Locale.ROOT);
+        d.receiverCity = shipTo.city() == null ? "" : shipTo.city();
+        d.addressVersion = base.addressVersion;
+        d.addressChanged = addressChanged;
+        d.riskHold = false;
+        d.autoLabelAt = "SELLER".equals(base.deliveryBy) ? null : relabelAt(base);
+        d.labelAttempts = 0;
+        d.shipRemark = base.shipRemark;
+        d.promisedShipBy = FulfillmentStore.ldt(now.plus(Duration.ofDays(3)));
+        d.currentShipBy = d.promisedShipBy;
+        d.delayNoticeStatus = DelayNoticeStatus.NONE.name();
+        d.delaySeq = 0;
+        d.delayConsent = DelayConsent.NONE.name();
+        d.shipReminded = false;
+        d.overdueFlag = false;
+        d.pickupCheckStatus = PickupCheckStatus.NONE.name();
+        d.version = 0;
+        d.createdAt = FulfillmentStore.ldt(now);
+        d.updatedAt = d.createdAt;
+        return d;
+    }
+
+    /** 补发明细：取原发货单行的商品快照，实付按补发数量比例折算（只用于保价与签名阈值，不涉及退款）。 */
+    private void insertReshipItem(String deliveryNo, DeliveryItemRow o, ReshipAllocation a) {
+        if (o == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown item " + a.itemId());
+        }
+        creator.insertItem(
+                deliveryNo,
+                new FulfillmentLineDto(
+                        o.itemId,
+                        o.offerId,
+                        o.productId,
+                        o.itemType,
+                        null,
+                        o.title,
+                        a.quantity(),
+                        com.yuanyuan.common.Money.usd(o.payAmount
+                                .multiply(a.quantity().value())
+                                .divide(o.quantity, 2, java.math.RoundingMode.HALF_UP)),
+                        o.weightLb,
+                        o.hazmatClass,
+                        null),
+                a.quantity().value());
     }
 
     // ---------------- 已付关单 ----------------
@@ -524,11 +569,11 @@ class DeliveryControl {
                     s.deliveryItems.update(
                             null,
                             new UpdateWrapper<DeliveryItemRow>()
-                                    .setSql("intercepted_quantity = intercepted_quantity + " + left.toPlainString())
+                                    .setSql("intercepted_quantity = intercepted_quantity + {0}", left)
                                     .eq("id", i.id));
                 }
             }
-            settleAfterCut(locked, "CANCELLED");
+            settleAfterCut(locked, DeliveryStatus.CANCELLED.name());
         }
         progress.recompute(e.bizNo());
     }

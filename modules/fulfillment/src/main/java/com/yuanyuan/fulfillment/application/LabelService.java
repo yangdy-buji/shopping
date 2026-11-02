@@ -8,12 +8,18 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.events.fulfillment.DeliveryLabeled;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
+import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto;
 import com.yuanyuan.fulfillment.api.LabelFailReason;
+import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.LabelOutcome;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackageInput;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackageLine;
+import com.yuanyuan.fulfillment.api.TrackStatus;
+import com.yuanyuan.fulfillment.domain.ClaimStatus;
 import com.yuanyuan.fulfillment.domain.LabelFailures;
+import com.yuanyuan.fulfillment.domain.PackageVoidStatus;
 import com.yuanyuan.fulfillment.domain.ParcelEstimator;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
@@ -92,10 +98,21 @@ class LabelService {
         }
     }
 
-    /** 到期的自动打单（AutoLabelJob）。 */
+    /**
+     * 到期的自动打单（AutoLabelJob）。关闭自动打单的卖家在 SQL 里排除：若只在循环里跳过，这些行按 auto_label_at
+     * 升序长期占满 LIMIT，其他卖家的到期单永远轮不到（全面 review 缺陷）。逐条隔离异常，一张坏单不影响整批。
+     */
     int autoLabelDue(int limit) {
+        List<Long> disabledSellers = s
+                .settings
+                .selectList(new QueryWrapper<FulfillmentSettingRow>()
+                        .select("seller_id")
+                        .eq("auto_label_enabled", 0))
+                .stream()
+                .map(r -> r.sellerId)
+                .toList();
         List<DeliveryOrderRow> due = s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
-                .eq("status", "PENDING_LABEL")
+                .eq("status", DeliveryStatus.PENDING_LABEL.name())
                 .le("auto_label_at", s.nowLdt())
                 .eq("delivery_by", "PLATFORM")
                 .eq("ship_mode", "CARRIER")
@@ -103,14 +120,11 @@ class LabelService {
                 .eq("risk_hold", 0)
                 .isNull("dispute_hold")
                 .lt("label_attempts", LabelFailures.MAX_ATTEMPTS)
+                .notIn(!disabledSellers.isEmpty(), "seller_id", disabledSellers)
                 .orderByAsc("auto_label_at")
-                .last("LIMIT " + limit));
+                .last("LIMIT %d".formatted(limit)));
         int labeled = 0;
         for (DeliveryOrderRow d : due) {
-            FulfillmentSettingRow setting = s.setting(d.sellerId);
-            if (!Boolean.TRUE.equals(setting.autoLabelEnabled)) {
-                continue;
-            }
             try {
                 if (label(d.deliveryNo, List.of(), false).success()) {
                     labeled++;
@@ -124,8 +138,8 @@ class LabelService {
 
     LabelOutcome label(String deliveryNo, List<PackageInput> overrides, boolean manual) {
         DeliveryOrderRow d = s.delivery(deliveryNo);
-        if (!"PENDING_LABEL".equals(d.status)) {
-            return new LabelOutcome(deliveryNo, "LABELED".equals(d.status), null, null, null);
+        if (!DeliveryStatus.PENDING_LABEL.name().equals(d.status)) {
+            return new LabelOutcome(deliveryNo, DeliveryStatus.LABELED.name().equals(d.status), null, null, null);
         }
         if (d.aftersaleHold != null) {
             return new LabelOutcome(deliveryNo, false, null, null, LabelFailReason.AFTERSALE_HOLD);
@@ -136,6 +150,8 @@ class LabelService {
         if (d.disputeHold != null) {
             return new LabelOutcome(deliveryNo, false, null, null, LabelFailReason.DISPUTE_HOLD);
         }
+        // 包裹计划（含人工覆盖的数量校验）在抢占前算好：校验失败直接 400，不留下租约
+        List<Plan> plans = plans(d, s.items(deliveryNo), overrides);
         int claimed = s.deliveries.update(
                 null,
                 new UpdateWrapper<DeliveryOrderRow>()
@@ -144,7 +160,7 @@ class LabelService {
                         .setSql("version = version + 1")
                         .eq("delivery_no", deliveryNo)
                         .eq("version", d.version)
-                        .eq("status", "PENDING_LABEL")
+                        .eq("status", DeliveryStatus.PENDING_LABEL.name())
                         .isNull("aftersale_hold")
                         .eq("risk_hold", 0)
                         .isNull("dispute_hold"));
@@ -152,48 +168,39 @@ class LabelService {
             return new LabelOutcome(deliveryNo, false, null, null, null);
         }
         int version = d.version + 1;
+        try {
+            return labelClaimed(d, version, plans, manual);
+        } catch (RuntimeException e) {
+            // 抢占后的意外异常（发货地址缺失、解密失败、写包裹失败等）：按渠道异常记一次失败——自动打单计次退避、
+            // 人工打单清掉租约回到异常队列；否则租约到期后无限重试且不计次，人工单还会被租约带进自动队列（全面 review 缺陷）
+            try {
+                fail(d, version, LabelFailReason.PROVIDER_ERROR, manual);
+            } catch (RuntimeException suppressed) {
+                e.addSuppressed(suppressed);
+            }
+            throw e;
+        }
+    }
+
+    /** 已抢占：地址校验 → 逐个包裹事务外购买、短事务落库 → 条件更新为 LABELED（期间被拦截 / 改地址则作废刚买的面单）。 */
+    private LabelOutcome labelClaimed(DeliveryOrderRow d, int version, List<Plan> plans, boolean manual) {
+        String deliveryNo = d.deliveryNo;
         FulfillmentStore.Receiver receiver = s.decrypt(d.receiverSnapshot);
         AddressCheck check = verify(receiver.address());
         if (check.failure() != null) {
             return fail(d, version, check.failure(), manual);
         }
-        List<DeliveryItemRow> items = s.items(deliveryNo);
-        List<Plan> plans = plans(d, items, overrides);
         if (plans.isEmpty()) {
             return finish(d, version, null, null);
         }
         String lastPackage = null;
         String lastTracking = null;
         List<String> bought = new ArrayList<>();
+        // 幂等键 deliveryNo#seq：上次买到面单但没落库时，重试拿到同一个 seq，渠道按键返回已购面单而不重复扣费
         int seq = s.nextPackageSeq(deliveryNo);
         for (Plan plan : plans) {
-            BigDecimal value = BigDecimal.ZERO;
-            BigDecimal maxLine = BigDecimal.ZERO;
-            String hazmat = null;
-            List<ParcelEstimator.Line> lines = new ArrayList<>();
-            for (Map.Entry<DeliveryItemRow, BigDecimal> e : plan.lines().entrySet()) {
-                DeliveryItemRow i = e.getKey();
-                lines.add(new ParcelEstimator.Line(i.itemId, e.getValue(), i.weightLb));
-                value = value.add(i.payAmount.multiply(e.getValue()).divide(i.quantity, 2, RoundingMode.HALF_UP));
-                maxLine = maxLine.max(i.payAmount);
-                hazmat = hazmat == null ? i.hazmatClass : hazmat;
-            }
             String key = deliveryNo + "#" + seq;
-            LabelPurchaser.Outcome o = purchaser.buy(new LabelPurchaser.Request(
-                    d.sellerId,
-                    "OUTBOUND",
-                    deliveryNo,
-                    key,
-                    s.warehouseAddress(d.sellerId, d.warehouseId),
-                    FulfillmentStore.channelAddress(receiver.address(), receiver.email(), check.residential()),
-                    lines,
-                    hazmat,
-                    maxLine,
-                    value,
-                    plan.packaging(),
-                    plan.weightOz(),
-                    d.shipRemark,
-                    check.poBox()));
+            LabelPurchaser.Outcome o = purchaser.buy(purchaseRequest(d, key, plan, receiver, check));
             if (!o.ok()) {
                 return fail(d, version, o.failure(), manual);
             }
@@ -211,6 +218,37 @@ class LabelService {
             tx.executeWithoutResult(t -> bought.forEach(no -> voids.request(s.pkg(no))));
         }
         return out;
+    }
+
+    /** 一个包裹的购买请求：包裹价值按行实付分摊、签名阈值看单行实付、危险品取第一个有分类的行。 */
+    private LabelPurchaser.Request purchaseRequest(
+            DeliveryOrderRow d, String key, Plan plan, FulfillmentStore.Receiver receiver, AddressCheck check) {
+        BigDecimal value = BigDecimal.ZERO;
+        BigDecimal maxLine = BigDecimal.ZERO;
+        String hazmat = null;
+        List<ParcelEstimator.Line> lines = new ArrayList<>();
+        for (Map.Entry<DeliveryItemRow, BigDecimal> e : plan.lines().entrySet()) {
+            DeliveryItemRow i = e.getKey();
+            lines.add(new ParcelEstimator.Line(i.itemId, e.getValue(), i.weightLb));
+            value = value.add(i.payAmount.multiply(e.getValue()).divide(i.quantity, 2, RoundingMode.HALF_UP));
+            maxLine = maxLine.max(i.payAmount);
+            hazmat = hazmat == null ? i.hazmatClass : hazmat;
+        }
+        return new LabelPurchaser.Request(
+                d.sellerId,
+                Direction.OUTBOUND.name(),
+                d.deliveryNo,
+                key,
+                s.warehouseAddress(d.sellerId, d.warehouseId),
+                FulfillmentStore.channelAddress(receiver.address(), receiver.email(), check.residential()),
+                lines,
+                hazmat,
+                maxLine,
+                value,
+                plan.packaging(),
+                plan.weightOz(),
+                d.shipRemark,
+                check.poBox());
     }
 
     record AddressCheck(LabelFailReason failure, boolean poBox, Boolean residential) {}
@@ -277,7 +315,7 @@ class LabelService {
             open.put(i.itemId, FulfillmentStore.remaining(i));
         }
         List<PackageRow> active = s.packagesOf(d.deliveryNo).stream()
-                .filter(p -> "LABELED".equals(p.status))
+                .filter(p -> PackageStatus.LABELED.name().equals(p.status))
                 .toList();
         for (List<PackageItemRow> list :
                 s.packageItems(active.stream().map(p -> p.packageNo).toList()).values()) {
@@ -341,7 +379,7 @@ class LabelService {
         PackageRow p = new PackageRow();
         p.id = s.ids.nextId();
         p.packageNo = "PK" + p.id;
-        p.direction = "OUTBOUND";
+        p.direction = Direction.OUTBOUND.name();
         p.bizNo = d.deliveryNo;
         p.orderNo = d.orderNo;
         p.seq = seq;
@@ -394,12 +432,12 @@ class LabelService {
         p.insuredValue = o.insuredValue();
         p.signatureRequired = o.signature();
         p.chargeBuyer = false;
-        p.claimStatus = "NONE";
+        p.claimStatus = ClaimStatus.NONE.name();
         p.currency = "USD";
-        p.status = "LABELED";
-        p.voidStatus = "NONE";
+        p.status = PackageStatus.LABELED.name();
+        p.voidStatus = PackageVoidStatus.NONE.name();
         p.voidAttempts = 0;
-        p.trackStatus = "PRE_TRANSIT";
+        p.trackStatus = TrackStatus.PRE_TRANSIT.name();
         p.signatureObtained = false;
         p.deliveryPhoto = false;
         p.trackingEditCount = 0;
@@ -434,14 +472,14 @@ class LabelService {
         Integer n = tx.execute(t -> s.deliveries.update(
                 null,
                 new UpdateWrapper<DeliveryOrderRow>()
-                        .set("status", "LABELED")
+                        .set("status", DeliveryStatus.LABELED.name())
                         .set("label_fail_reason", null)
                         .set("auto_label_at", null)
                         .set("updated_at", s.nowLdt())
                         .setSql("version = version + 1")
                         .eq("delivery_no", d.deliveryNo)
                         .eq("version", version)
-                        .eq("status", "PENDING_LABEL")));
+                        .eq("status", DeliveryStatus.PENDING_LABEL.name())));
         boolean ok = n != null && n == 1;
         return new LabelOutcome(d.deliveryNo, ok, packageNo, trackingNo, null);
     }

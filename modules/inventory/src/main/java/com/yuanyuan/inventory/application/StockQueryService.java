@@ -2,6 +2,7 @@ package com.yuanyuan.inventory.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.inventory.api.StockQueryApi;
+import com.yuanyuan.inventory.domain.WarehouseStatus;
 import com.yuanyuan.inventory.infrastructure.StockMapper;
 import com.yuanyuan.inventory.infrastructure.StockRow;
 import com.yuanyuan.inventory.infrastructure.WarehouseRow;
@@ -50,7 +51,7 @@ class StockQueryService implements StockQueryApi {
             List<WarehouseStockView> per = new ArrayList<>();
             for (StockRow r : rows) {
                 WarehouseRow w = warehouses.cached(cache, r.warehouseId);
-                boolean usable = w != null && "ACTIVE".equals(w.status);
+                boolean usable = w != null && WarehouseStatus.isActive(w.status);
                 available = available.add(r.available);
                 locked = locked.add(r.locked);
                 inStock |= usable && r.levels().inStock();
@@ -63,7 +64,7 @@ class StockQueryService implements StockQueryApi {
                         r.defective,
                         r.safetyStock));
             }
-            result.add(new OfferStockView(offerId, rows.get(0).productId, available, locked, inStock, per));
+            result.add(new OfferStockView(offerId, rows.getFirst().productId, available, locked, inStock, per));
         }
         return result;
     }
