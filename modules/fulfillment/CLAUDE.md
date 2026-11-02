@@ -11,7 +11,10 @@
 - `com.yuanyuan.fulfillment.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
   - `domain`：`FreightCalculator`（规则匹配 STATE 优先 ALL、FIXED / BY_WEIGHT / BY_QUANTITY 首续计费，续重向上取整）、`DeliveryCalendar`（截单、备货工作日、在途工作日、承运商假日）
   - `application`：`FulfillmentService`（FulfillmentApi）、`SellerFulfillmentService`（SellerFulfillmentApi）、`FreightTemplates`（模板解析：offer 指定 → 停用或不匹配时用卖家该配送方默认模板）
-  - `infrastructure`：freight_template / freight_template_rule 行与 Mapper、`TransitMapper`（transit_time、carrier_holiday）
+  - `infrastructure`：freight_template / freight_template_rule 行与 Mapper、`TransitMapper`（transit_time、carrier_holiday）；迭代 3 各表的 `*Row` / `*Mapper`（public 字段，UpdateWrapper 条件更新）
+  - 迭代 3 切片 1（实现，变更 iteration-3 #40–#59）：
+    - `domain`：`ShipRules`（发货规则匹配与 FIXED / CHEAPEST 选服务、PO Box 去 UPS）、`ParcelEstimator`（重量 × 16 + 箱规皮重，最小可装箱规）、`TrackProgress`（只向前、EXCEPTION 可恢复、首次 in_transit 视为揽收）、`DelayPolicy`（FTC 新发货日、须明确同意、回复截止）、`LabelFailures`（失败分类与退避）
+    - `application`：`FulfillmentStore`（表访问、收件人 AES-GCM 加解密、发货地址、设置与规则）、`FulfillCreator`（fulfill）、`LabelService` + `LabelPurchaser`（三段式打单：抢占 → 事务外询价购买 → 新事务写包裹与事件）、`VoidService`（作废：事务内登记、提交后调渠道、重试）、`ShipmentProgress`（扫码出库、包裹发货、子单 OrderShipped / OrderDelivered 只发一次）、`TrackingService`（ChannelTrackingEvent / CostAdjusted / VoidResult 监听、轮询、丢件、48 小时告警）、`DeliveryControl`（拦截、暂停 / 恢复、改地址、风控解除、补发、OrderClosed）、`ReturnService`（退货面单、自寄跟踪、作废、理赔回填）、`DelayService`（FTC）、`WarehouseOps`（交接单、合并打印 PDF）、`SellerShipService`（商家配送手工发货、CSV 导入、改运单号、无揽收检查）、`DeliveryQueries`（查询与发货设置）、`BuyerFulfillmentService`、`FulfillmentJobs`（worker：auto-label、ship-overdue、delay-consent、tracking-poll、package-lost、labeled-not-shipped、void-retry、pickup-check、label-batch-purge）
 
 ## 对外 api
 迭代 2 切片 0 契约（实现随切片 1）。设计：11-履约与物流“服务接口（Java）”“交互校验补充：预计送达”、表 freight_template / freight_template_rule；专题 04-价格与金额一致性 §4.3（运费按“卖家 + 配送方式”汇总、按重量分摊到子单）；`docs/design-changes/iteration-2.md` #15。
@@ -31,11 +34,19 @@
 - 事件（shop-events `events.fulfillment`）：`DeliveryLabeled`、`ShippingLabelCharged`、`OrderShipped`、`PackageShipped`、`ShipmentPickedUp`、`PackageDelivered`、`OrderDelivered`、`InterceptResult`、`ReturnShipmentScanned`、`ReturnShipmentSigned`、`PackageReturnedToSender`、`ReturnToSenderReceived`、`LogisticsException`、`PackageTrackingRecovered`、`PackageLost`、`PackageRecovered`、`ShipmentCancelRequired`、`ReshipDeliveryShipped`、`ShipmentDelayed`、`DelayNoticeSent`、`DelayNoticeResponded`、`TrackingNotActivated`；共用 `LineQuantity`、`PackageLineBrief`、`InterceptLineOutcome`
 - 订阅（设计）：ChannelTrackingEvent / ChannelCostAdjustedEvent / ChannelVoidResultEvent（channel-logistics）、OrderClosed（已付关闭拦截）、AllocationReallocated；建单不再订阅 OrderPaid（交易调 fulfill）
 
+- 切片 1 对契约的追加（default，只追加）：`SellerFulfillmentApi.downloadLabelBatch`（mergeLabelsPdf 返回打印批次号，#45）
+- 外部调用一律不包在数据库事务里；fulfill 只写库（在交易支付成功事务内被调用）
+
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、inventory（getAllocations / ship）、channel-logistics（ChannelLogisticsApi、AddressVerifier；pom 迭代 3 加入）。不能调用交易与售后（收件信息由交易 fulfill 传入，售后状态由售后同步告知）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 freight_template（含 delivery_by）、freight_template_rule、transit_time、carrier_holiday（`db/table-owners.yml`；迁移 V202611191802 预置时效、2026–2027 联邦假日与 seller 1 平台配送默认模板）。
+迭代 3（迁移 V202612081000）：fulfillment_order、fulfillment_item、delivery_order、delivery_item、package、package_item、tracking_event、carrier、ship_from_address、packaging_preset、shipping_rule、handover_batch、fulfillment_setting、delivery_delay_notice、delivery_intercept、delivery_receiver_change、label_print_batch；种子：承运商字典、OAK1 发货地址、seller 1 箱规 / 发货规则（出库与退货）/ 发货设置。
+
+## 测试
+- 单测：`domain/ShippingDomainTest`（规则匹配与选服务、包裹估算、轨迹状态机、FTC 判定、失败分类）、`FulfillmentDomainTest`
+- 集成：app 的 `FulfillmentFlowIntegrationTest`（easypost-mock 容器，全链路）
 
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join

@@ -49,6 +49,15 @@ public interface PaymentApi {
     RefundView queryRefund(String refundNo);
 
     /**
+     * 退款失败后人工重试（设计 PaymentAdminApi.retryRefund；售后 AftersaleAdminApi.retryRefund 转调，迭代 3 切片 3 追加，变更 iteration-3 #86）：
+     * FAILED 的退款单重新按所属交易预留可退余额并新建渠道尝试（记操作人）；处理中或已成功直接返回当前状态（幂等）。
+     * 余额不足抛 PAY_REFUND_EXCEEDED，拒付中抛 PAY_REFUND_ON_HOLD。
+     */
+    default RefundView retryRefund(String refundNo, long operatorId) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /**
      * @param requestId 幂等键（交易用父单号 + 提交令牌）
      * @param method 一期 CARD / APPLE_PAY / GOOGLE_PAY（Payment Element 收集）
      * @param savedMethodId 使用已保存的卡时填，一期为空

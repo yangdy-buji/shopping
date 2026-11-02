@@ -40,6 +40,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 回复延迟通知（只能回复最新一次且未过截止；重复同一回复幂等） */
+        post: operations["respond"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/{orderNo}/cancel": {
         parameters: {
             query?: never;
@@ -49,7 +66,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 取消待支付订单（按父单关闭全部子单；支付处理中 TRADE_PAYMENT_IN_PROGRESS） */
+        /** 取消订单：待支付按父单关闭全部子单（支付处理中 TRADE_PAYMENT_IN_PROGRESS）；已付款未出库的子单发起取消请求（冷静期内一键取消，之后申请取消，售后拦截后退款；已出库 TRADE_CANCEL_NOT_ALLOWED） */
         post: operations["cancel"];
         delete?: never;
         options?: never;
@@ -68,6 +85,23 @@ export interface paths {
         put?: never;
         /** 重新支付待支付父单（不延长付款时限）；Idempotency-Key 复用支付尝试 */
         post: operations["pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/address-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 付款后改收货地址（Idempotency-Key 幂等；版本冲突 TRADE_ADDRESS_VERSION_CONFLICT；差额退款结果异步） */
+        post: operations["changeAddress"];
         delete?: never;
         options?: never;
         head?: never;
@@ -414,6 +448,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/aftersales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的售后单 */
+        get: operations["list_1"];
+        put?: never;
+        /** 申请售后（政策内自动批准并给出退货方式；政策外转客服审核） */
+        post: operations["apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/{aftersaleNo}/return-shipment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 自寄退货：填写运单号（运费自理） */
+        post: operations["returnShipment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/{aftersaleNo}/modify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 修改（待审核时）或被拒后修改重提 */
+        post: operations["modify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/{aftersaleNo}/escalate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 联系客服（对处理结果有异议）：建客服工单，返回工单号 */
+        post: operations["escalate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/{aftersaleNo}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 撤销（待审核、待寄回、已拒绝时；作废未使用的退货面单） */
+        post: operations["cancel_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/not-received": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 没收到包裹（签收 48 小时后或过承诺送达上限才可申请；低风险自动退款或补发，其余转客服） */
+        post: operations["notReceived"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/evidence-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 上传凭证：签发对象存储预签名 PUT（照片或视频，≤ 20MB），申请时提交返回的 fileKey */
+        post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/addresses": {
         parameters: {
             query?: never;
@@ -422,7 +576,7 @@ export interface paths {
             cookie?: never;
         };
         /** 地址列表（默认地址在前） */
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         /** 新增地址（最多 20 个；第一个自动设为默认） */
         post: operations["create_2"];
@@ -525,7 +679,7 @@ export interface paths {
             cookie?: never;
         };
         /** 订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片） */
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -551,6 +705,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单的包裹与物流轨迹（逐包裹） */
+        get: operations["tracking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}/delay-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发货延迟通知（FTC），含是否可回复 */
+        get: operations["delayNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/parents/{parentOrderNo}/payment-result": {
         parameters: {
             query?: never;
@@ -560,6 +748,23 @@ export interface paths {
         };
         /** 支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情 */
         get: operations["paymentResult"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/address-change/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 付款后改收货地址试算（父单维度：是否可改、按子单运费与税差额、应退差额、新的预计送达） */
+        get: operations["previewAddressChange"];
         put?: never;
         post?: never;
         delete?: never;
@@ -732,7 +937,7 @@ export interface paths {
             cookie?: never;
         };
         /** 购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车 */
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -843,6 +1048,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/aftersales/{aftersaleNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 售后详情（进度时间线、退货方式与标签、退款金额） */
+        get: operations["detail_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/{aftersaleNo}/return-label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 退货标签（预付面单 / 二维码）；还没生成时即时生成，没有面单返回空 */
+        get: operations["label"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/eligibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 订单行可申请的售后类型、原因、可退上限、退货方式与须退赠品（只读） */
+        get: operations["eligibility"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/auth/sessions/{sessionId}": {
         parameters: {
             query?: never;
@@ -891,6 +1147,30 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        DelayRespondRequest: {
+            deliveryNo?: string;
+            /** Format: int32 */
+            seq?: number;
+            response?: string;
+        };
+        DelayNoticeResponse: {
+            deliveryNo?: string;
+            /** Format: int32 */
+            seq?: number;
+            /** Format: date */
+            originalShipBy?: string;
+            /** Format: date */
+            newShipBy?: string;
+            consentRequired?: boolean;
+            /** Format: date-time */
+            consentDeadlineAt?: string;
+            /** Format: date-time */
+            sentAt?: string;
+            response?: string;
+            /** Format: date-time */
+            respondedAt?: string;
+            respondable?: boolean;
+        };
         CancelRequest: {
             reason?: string;
         };
@@ -916,6 +1196,19 @@ export interface components {
         TradeMoney: {
             amount?: string;
             currency?: string;
+        };
+        AddressChangeRequest: {
+            addressId?: string;
+            /** Format: int32 */
+            expectedVersion?: number;
+            challengeToken?: string;
+        };
+        AddressChangeResponse: {
+            changeNo?: string;
+            /** Format: int32 */
+            addressVersion?: number;
+            refundAmount?: components["schemas"]["TradeMoney"];
+            refundNo?: string;
         };
         CaseContactToken: {
             token?: string;
@@ -1130,6 +1423,76 @@ export interface components {
             challengeId?: string;
             /** Format: int32 */
             cooldownSeconds?: number;
+        };
+        AfsApplyRequest: {
+            requestId?: string;
+            orderNo?: string;
+            type?: string;
+            items?: components["schemas"]["AfsItemInput"][];
+            giftChoices?: components["schemas"]["AfsGiftChoiceInput"][];
+            reasonCode?: string;
+            description?: string;
+            evidenceFileKeys?: string[];
+            returnMethod?: string;
+        };
+        AfsGiftChoiceInput: {
+            giftItemId?: string;
+            handling?: string;
+        };
+        AfsItemInput: {
+            itemId?: string;
+            quantity?: string;
+            amount?: components["schemas"]["AfsMoneyInput"];
+        };
+        AfsMoneyInput: {
+            amount?: string;
+            currency?: string;
+        };
+        AfsResult: {
+            aftersaleNo?: string;
+            status?: string;
+            /** Format: date-time */
+            nodeDeadlineAt?: string;
+            actions?: string[];
+        };
+        AfsReturnShipmentRequest: {
+            requestId?: string;
+            carrierCode?: string;
+            trackingNo?: string;
+        };
+        AfsModifyRequest: {
+            requestId?: string;
+            items?: components["schemas"]["AfsItemInput"][];
+            giftChoices?: components["schemas"]["AfsGiftChoiceInput"][];
+            reasonCode?: string;
+            description?: string;
+            evidenceFileKeys?: string[];
+        };
+        AfsEscalateRequest: {
+            requestId?: string;
+            reason?: string;
+        };
+        AfsEscalate: {
+            caseNo?: string;
+        };
+        AfsNotReceivedRequest: {
+            requestId?: string;
+            orderNo?: string;
+            items?: components["schemas"]["AfsItemInput"][];
+            preferReship?: boolean;
+            description?: string;
+            evidenceFileKeys?: string[];
+        };
+        AfsUploadRequest: {
+            contentType?: string;
+            /** Format: int64 */
+            contentLength?: number;
+        };
+        AfsUpload: {
+            fileKey?: string;
+            uploadUrl?: string;
+            /** Format: date-time */
+            expiresAt?: string;
         };
         VerifyResponse: {
             deliverable?: boolean;
@@ -1362,6 +1725,30 @@ export interface components {
             /** Format: date-time */
             at?: string;
         };
+        PackageTrackingResponse: {
+            packageNo?: string;
+            carrierCode?: string;
+            carrierName?: string;
+            serviceLevel?: string;
+            trackingNo?: string;
+            trackingUrl?: string;
+            trackStatus?: string;
+            /** Format: date */
+            estimatedDelivery?: string;
+            /** Format: date-time */
+            shippedAt?: string;
+            /** Format: date-time */
+            deliveredAt?: string;
+            itemIds?: string[];
+            events?: components["schemas"]["TrackingEventResponse"][];
+        };
+        TrackingEventResponse: {
+            /** Format: date-time */
+            eventTime?: string;
+            status?: string;
+            description?: string;
+            location?: string;
+        };
         PaymentResultResponse: {
             status?: string;
             parentOrderNo?: string;
@@ -1370,6 +1757,22 @@ export interface components {
             payDeadline?: string;
             failReason?: string;
             orders?: components["schemas"]["OrderDetailResponse"][];
+        };
+        AddressChangePreviewResponse: {
+            modifiable?: boolean;
+            reasonCode?: string;
+            diffs?: components["schemas"]["FeeDiffResponse"][];
+            refundAmount?: components["schemas"]["TradeMoney"];
+            newLatestDelivery?: string;
+            /** Format: int32 */
+            addressVersion?: number;
+            /** Format: int32 */
+            remainingChanges?: number;
+        };
+        FeeDiffResponse: {
+            orderNo?: string;
+            freightDiff?: components["schemas"]["TradeMoney"];
+            taxDiff?: components["schemas"]["TradeMoney"];
         };
         CaseCompensation: {
             compensationNo?: string;
@@ -1545,6 +1948,129 @@ export interface components {
         ProvidersResponse: {
             providers?: string[];
         };
+        AfsMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        AfsPage: {
+            items?: components["schemas"]["AfsSummary"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        AfsSummary: {
+            aftersaleNo?: string;
+            orderNo?: string;
+            type?: string;
+            status?: string;
+            initiator?: string;
+            reasonCode?: string;
+            applyAmount?: components["schemas"]["AfsMoney"];
+            refundTotal?: components["schemas"]["AfsMoney"];
+            refundStatus?: string;
+            firstItemTitle?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            nodeDeadlineAt?: string;
+            policyIn?: boolean;
+        };
+        AfsDetail: {
+            summary?: components["schemas"]["AfsSummary"];
+            systemTrigger?: string;
+            responsibility?: string;
+            description?: string;
+            items?: components["schemas"]["AfsItem"][];
+            gifts?: components["schemas"]["AfsGift"][];
+            refundFreight?: components["schemas"]["AfsMoney"];
+            returnLabelFee?: components["schemas"]["AfsMoney"];
+            giftDeduction?: components["schemas"]["AfsMoney"];
+            caseNo?: string;
+            returnShipment?: components["schemas"]["AfsShipment"];
+            timeline?: components["schemas"]["AfsLog"][];
+            actions?: string[];
+        };
+        AfsGift: {
+            giftItemId?: string;
+            title?: string;
+            quantity?: string;
+            deductValue?: components["schemas"]["AfsMoney"];
+            handling?: string;
+            result?: string;
+        };
+        AfsItem: {
+            itemId?: string;
+            offerId?: string;
+            title?: string;
+            itemType?: string;
+            quantity?: string;
+            maxRefundable?: components["schemas"]["AfsMoney"];
+            applyAmount?: components["schemas"]["AfsMoney"];
+            approvedAmount?: components["schemas"]["AfsMoney"];
+            inspectedAmount?: components["schemas"]["AfsMoney"];
+        };
+        AfsLog: {
+            actorType?: string;
+            action?: string;
+            content?: string;
+            proposedAmount?: components["schemas"]["AfsMoney"];
+            evidenceUrls?: string[];
+            /** Format: date-time */
+            at?: string;
+        };
+        AfsShipment: {
+            method?: string;
+            carrierCode?: string;
+            trackingNo?: string;
+            labelUrl?: string;
+            qrCodeUrl?: string;
+            labelFee?: components["schemas"]["AfsMoney"];
+            /** Format: date-time */
+            shipBy?: string;
+            /** Format: date-time */
+            shippedAt?: string;
+            /** Format: date-time */
+            signedAt?: string;
+            inspectResult?: string;
+            inspectRemark?: string;
+        };
+        AfsLabel: {
+            carrierCode?: string;
+            trackingNo?: string;
+            labelUrl?: string;
+            qrCodeUrl?: string;
+            fee?: components["schemas"]["AfsMoney"];
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        AfsEligibility: {
+            allowedTypes?: string[];
+            reasons?: components["schemas"]["AfsReason"][];
+            maxQuantity?: string;
+            maxRefundable?: components["schemas"]["AfsMoney"];
+            /** Format: date-time */
+            deadline?: string;
+            notAllowedReason?: string;
+            returnMethods?: string[];
+            estimatedLabelFee?: components["schemas"]["AfsMoney"];
+            policyIn?: boolean;
+            giftsToReturn?: components["schemas"]["AfsGiftToReturn"][];
+        };
+        AfsGiftToReturn: {
+            giftItemId?: string;
+            title?: string;
+            quantity?: string;
+            deductIfNotReturned?: components["schemas"]["AfsMoney"];
+        };
+        AfsReason: {
+            code?: string;
+            name?: string;
+            responsibility?: string;
+            requireEvidence?: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -1648,6 +2174,32 @@ export interface operations {
             };
         };
     };
+    respond: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelayRespondRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DelayNoticeResponse"];
+                };
+            };
+        };
+    };
     cancel: {
         parameters: {
             query?: never;
@@ -1696,6 +2248,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SubmitResponse"];
+                };
+            };
+        };
+    };
+    changeAddress: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AddressChangeResponse"];
                 };
             };
         };
@@ -2210,6 +2790,213 @@ export interface operations {
     };
     list_1: {
         parameters: {
+            query?: {
+                status?: string;
+                orderNo?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsPage"];
+                };
+            };
+        };
+    };
+    apply: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    returnShipment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsReturnShipmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    modify: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsModifyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    escalate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AfsEscalateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsEscalate"];
+                };
+            };
+        };
+    };
+    cancel_1: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    notReceived: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsNotReceivedRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsUpload"];
+                };
+            };
+        };
+    };
+    list_2: {
+        parameters: {
             query?: never;
             header?: never;
             path?: never;
@@ -2370,7 +3157,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: {
                 tab?: string;
@@ -2416,6 +3203,50 @@ export interface operations {
             };
         };
     };
+    tracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PackageTrackingResponse"][];
+                };
+            };
+        };
+    };
+    delayNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DelayNoticeResponse"][];
+                };
+            };
+        };
+    };
     paymentResult: {
         parameters: {
             query?: never;
@@ -2434,6 +3265,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PaymentResultResponse"];
+                };
+            };
+        };
+    };
+    previewAddressChange: {
+        parameters: {
+            query: {
+                addressId: string;
+            };
+            header?: never;
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AddressChangePreviewResponse"];
                 };
             };
         };
@@ -2645,7 +3500,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -2785,6 +3640,73 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ProvidersResponse"];
+                };
+            };
+        };
+    };
+    detail_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsDetail"];
+                };
+            };
+        };
+    };
+    label: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsLabel"];
+                };
+            };
+        };
+    };
+    eligibility: {
+        parameters: {
+            query: {
+                orderNo: string;
+                itemId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsEligibility"];
                 };
             };
         };

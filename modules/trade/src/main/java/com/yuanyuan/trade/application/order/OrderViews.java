@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.trade.api.ActionView;
@@ -9,6 +10,8 @@ import com.yuanyuan.trade.api.AftersaleSummary;
 import com.yuanyuan.trade.api.CloseReason;
 import com.yuanyuan.trade.api.LineView;
 import com.yuanyuan.trade.api.OrderActionCalculator;
+import com.yuanyuan.trade.api.OrderActionCodes;
+import com.yuanyuan.trade.api.OrderActionPolicy;
 import com.yuanyuan.trade.api.OrderDetailView;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.PriceBreakdownView;
@@ -40,19 +43,69 @@ public class OrderViews {
     private final OrderLines orders;
     private final OrderActionCalculator actions;
     private final Clock clock;
+    private final SysConfig config;
 
-    OrderViews(OrderLines orders, OrderActionCalculator actions, Clock clock) {
+    OrderViews(OrderLines orders, OrderActionCalculator actions, Clock clock, SysConfig config) {
         this.orders = orders;
         this.actions = actions;
         this.clock = clock;
+        this.config = config;
     }
 
     public List<ActionView> actions(TradeOrderRow o, ParentOrderRow p, Viewer viewer) {
-        return actions.compute(
-                DefaultOrderActionPolicy.context(
-                        o.fulfillmentType, OrderStatus.valueOf(o.status), instant(p.payDeadline)),
-                viewer,
-                clock.instant());
+        List<ActionView> out = new ArrayList<>(actions.compute(context(o, p, false), viewer, clock.instant()));
+        // 改地址是父单维度：按“父单下任一实物子单已出库”重新判定
+        for (int i = 0; i < out.size(); i++) {
+            if (OrderActionCodes.MODIFY_ADDRESS.equals(out.get(i).code())) {
+                out.set(
+                        i,
+                        actions.compute(context(o, p, true), viewer, clock.instant()).stream()
+                                .filter(a -> OrderActionCodes.MODIFY_ADDRESS.equals(a.code()))
+                                .findFirst()
+                                .orElse(out.get(i)));
+            } else if (OrderActionCodes.CANCEL_AFTER_PAY.equals(out.get(i).code())
+                    && out.get(i).enabled()
+                    && o.paidAt != null) {
+                // 付款后取消：截止 = 冷静期末（之前为一键取消、之后为申请取消，原因由 OrderCancelService 按同一冷静期判定）
+                ActionView a = out.get(i);
+                out.set(
+                        i,
+                        new ActionView(
+                                a.code(),
+                                true,
+                                a.reason(),
+                                instant(o.paidAt).plus(OrderCancelService.coolingPeriod(config))));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 订单事实（OrderActionPolicy 的输入，展示与执行共用）。
+     *
+     * @param parentScope true = 改地址口径（父单下任一实物子单已出库即视为已出库）
+     */
+    public OrderActionPolicy.OrderActionContext context(TradeOrderRow o, ParentOrderRow p, boolean parentScope) {
+        boolean outbound = o.outboundAt != null;
+        if (parentScope && !outbound) {
+            outbound = orders.ordersOf(o.parentOrderNo).stream()
+                    .anyMatch(s -> "PHYSICAL".equals(s.fulfillmentType) && s.outboundAt != null);
+        }
+        boolean openAftersale = o.cancelRequestNo != null || "IN_PROGRESS".equals(o.aftersaleStatus);
+        if (parentScope && !openAftersale) {
+            openAftersale = orders.ordersOf(o.parentOrderNo).stream()
+                    .anyMatch(s -> s.cancelRequestNo != null || "IN_PROGRESS".equals(s.aftersaleStatus));
+        }
+        return DefaultOrderActionPolicy.context(new DefaultOrderActionPolicy.OrderFacts(
+                o.fulfillmentType,
+                OrderStatus.valueOf(o.status),
+                instant(p.payDeadline),
+                p.addressChangeCount == null ? 0 : p.addressChangeCount,
+                o.addressVersion == null ? 1 : o.addressVersion,
+                outbound,
+                instant(o.autoCompleteAt),
+                Boolean.TRUE.equals(o.autoCompleteHeld),
+                openAftersale));
     }
 
     public OrderDetailView detail(TradeOrderRow o, ParentOrderRow p, Viewer viewer) {
@@ -66,11 +119,19 @@ public class OrderViews {
         if (o.shippedAt != null) {
             timeline.add(new OrderDetailView.TimelineEntry("Shipped", instant(o.shippedAt)));
         }
+        if (o.deliveredAt != null) {
+            timeline.add(new OrderDetailView.TimelineEntry("Delivered", instant(o.deliveredAt)));
+        }
+        if (o.completedAt != null && viewer != Viewer.BUYER) {
+            timeline.add(new OrderDetailView.TimelineEntry("Completed", instant(o.completedAt)));
+        }
+        if (o.cancelRequestedAt != null) {
+            timeline.add(new OrderDetailView.TimelineEntry("Cancellation requested", instant(o.cancelRequestedAt)));
+        }
         if (o.closedAt != null) {
             timeline.add(new OrderDetailView.TimelineEntry("Canceled", instant(o.closedAt)));
         }
-        String statusText =
-                viewer == Viewer.BUYER ? BuiltinFlow.buyerStatusText(status) : BuiltinFlow.opsStatusText(status);
+        String statusText = viewer == Viewer.BUYER ? buyerStatusText(o) : BuiltinFlow.opsStatusText(status);
         Map<String, String> ext = TradeJson.readStringMap(o.extAttrs);
         return new OrderDetailView(
                 o.orderNo,
@@ -93,6 +154,15 @@ public class OrderViews {
                 ext);
     }
 
+    /** 买家文案：已发货且全部签收显示 Delivered（买家端全局规范）。 */
+    static String buyerStatusText(TradeOrderRow o) {
+        OrderStatus status = OrderStatus.valueOf(o.status);
+        if (status == OrderStatus.SHIPPED && o.deliveredAt != null) {
+            return "Delivered";
+        }
+        return BuiltinFlow.buyerStatusText(status);
+    }
+
     static String subText(TradeOrderRow o, ParentOrderRow p) {
         if (OrderStatus.WAIT_PAY.name().equals(o.status)) {
             return "Complete payment by the deadline or the order will be canceled.";
@@ -102,6 +172,9 @@ public class OrderViews {
         }
         if ("PARTIAL".equals(o.refundStatus)) {
             return "Partially refunded";
+        }
+        if (o.cancelRequestNo != null && OrderStatus.WAIT_SHIP.name().equals(o.status)) {
+            return "Cancellation requested";
         }
         if (OrderStatus.WAIT_SHIP.name().equals(o.status) && o.promisedDeliveryTo != null) {
             return "Arrives by " + o.promisedDeliveryTo;

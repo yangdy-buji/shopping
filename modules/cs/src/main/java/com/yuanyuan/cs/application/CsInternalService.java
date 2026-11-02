@@ -35,11 +35,11 @@ class CsInternalService implements CsCaseInternalApi, CompensationApi {
     @Transactional
     public String openSystemCase(OpenSystemCaseCommand cmd) {
         String sourceType = CsSupport.require(cmd.sourceType(), "sourceType", 24);
-        String sourceNo = CsSupport.require(cmd.sourceNo(), "sourceNo", 32);
+        String sourceNo = CsSupport.require(cmd.sourceNo(), "sourceNo", 64);
         boolean dispute = DISPUTE_SOURCES.contains(sourceType);
         String subject = cmd.subject() == null || cmd.subject().isBlank() ? sourceType + " " + sourceNo : cmd.subject();
         CaseService.Opened o = cases.open(new CaseService.OpenSpec(
-                sourceType + ":" + sourceNo,
+                requestId(sourceType, sourceNo),
                 dispute ? CaseType.DISPUTE_LINK : CaseType.INQUIRY,
                 dispute ? "" : "AFTERSALE",
                 CaseChannel.SYSTEM,
@@ -57,6 +57,14 @@ class CsInternalService implements CsCaseInternalApi, CompensationApi {
                 null,
                 null));
         return o.row().caseNo;
+    }
+
+    /** 幂等键 sourceType:sourceNo；超过 request_id 列宽（64）时取哈希。 */
+    static String requestId(String sourceType, String sourceNo) {
+        String raw = sourceType + ":" + sourceNo;
+        return raw.length() <= 64
+                ? raw
+                : "SYS:" + com.yuanyuan.common.crypto.Hashes.sha256Hex(raw).substring(0, 56);
     }
 
     @Override

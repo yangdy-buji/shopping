@@ -11,7 +11,7 @@
 - `com.yuanyuan.aftersale.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-迭代 3 切片 0 契约（实现随切片 3）。设计：07-售后“服务接口（Java）”“领域事件（Java）”“退款金额计算”；专题 04 价格与金额一致性 §5（四层上限、拆分）、10 交易状态机与钱货一致性；`docs/design-changes/iteration-3.md` #18、#19、#24–#26、#32。
+迭代 3 切片 0 契约，切片 3 实现。设计：07-售后“服务接口（Java）”“领域事件（Java）”“退款金额计算”；专题 04 价格与金额一致性 §5（四层上限、拆分）、10 交易状态机与钱货一致性；`docs/design-changes/iteration-3.md` #18、#19、#24–#26、#32。
 - `AftersaleBuyerApi`（web-buyer）：`checkEligibility`（可申请类型、原因、按件上限、退货方式与面单费、须退赠品、联动服务）、`apply`（政策内自动批准；未发货仅退款直接 INTERCEPTING；建单前 pauseAutoComplete）、`reportNotReceived`（INR）、`cancel`、`modify`、`submitReturnShipment`（买家自寄）、`getReturnLabel`、`escalate`（转客服，返回工单号）、`list`、`detail`
 - `AftersaleSellerApi`（web-admin 异常队列，sellerId = 1）：`list`（`AftersaleQueue` 页签）、`detail`、`previewRefund`（四层上限与拆分试算）、`approve`、`reject`、`negotiate`、`inspect`（验收分级、按行调低、赠品是否退回）、`initiateRefund`
 - `AftersaleAdminApi`（web-admin 客服 / 运营）：`createOnBehalf`（force = 强制退款）、`retryRefund`、`updateTimeoutConfig` / `listTimeoutConfigs`、`replayTimeout`；平台介入（arbitrate）二期
@@ -22,6 +22,18 @@
 - 可退金额：按件上限与拆分只用 shop-pricing-core `RefundCalculator`，余额取交易 `TradeInternalApi.getRefundable`；退款滥用名单归用户模块（`RiskApi.refundRisk`、`RiskAdminApi`）
 - 事件（shop-events `events.aftersale`）：`AftersaleCreated`、`AftersaleStatusChanged`、`AftersaleRefunded`（行拆分 `RefundedItem` / `RefundSplitBrief`、退运费拆分、扣减项、shippedBeforeRefund）、`AftersaleClosed`、`AftersaleReshipped`；共用 `GiftOutcome`、`ReshipLineBrief`
 - 订阅（设计）：RefundSucceeded / RefundFailed（支付）；InterceptResult、ReturnShipmentScanned、ReturnShipmentSigned、PackageReturnedToSender、ReturnToSenderReceived、PackageLost、PackageRecovered、ShipmentCancelRequired、ShipmentDelayed、ShipmentPickedUp、TrackingNotActivated、ReshipDeliveryShipped、OrderShipped（履约）；OrderCancelRequested、OrderRecallRefundRequired（交易）
+
+## 实现（迭代 3 切片 3，设计变更 iteration-3 #80–#99）
+- `domain`（纯函数，单测覆盖状态机与金额分支）：`AftersaleTransitions`（迁移表，与设计 NEXT 一致）、`RefundMath`（四层上限：按件 → 行可退余额 → 子单可退 → 支付单可退；拆分走 pricing-core RefundCalculator；有效已退 = max(交易账本, 本模块已成功) + 本模块退款中）、`ReturnPolicyEngine`（窗口 30 天 / 质量 90 天 / 11–12 月延至 1 月 31 日、不可退、凭证、滥用名单、免退货阈值、面单费承担、首扫即退、INR 开放与判定）、`AftersaleActionPolicy`（买家 / 后台可执行动作，展示与执行共用）、`TimeoutRules`（超时配置匹配与工作日截止）
+- `application`：`AftersaleApplications`（申请公共流程：幂等登记 aftersale_request → 订单事实 → 政策判定 → 建单 → 路由；系统建“仅退款（未发货）”）、`AftersaleFlow`（建单与行锁、自动完成暂停、须退赠品、同意与路由、拦截、预付面单、自寄 / 首扫 / 签收、验收、补发与无货转退款、关闭作废面单、转客服）、`RefundFlow`（进入退款中复核与拆分、提交后调支付、成功回补库存与释放、AftersaleRefunded、失败与重试）、`OrderFactsService`（交易 getOrderForAftersale / getRefundable + 本模块退款 → 四层上限输入；支付单可退预检）、`AftersaleStore`（聚合读取、按版本条件更新、迁移同事务写日志并发 AftersaleStatusChanged）、`AftersaleViews`、`ReasonCatalog`、`TimeoutConfigs`、`AftersaleTimeoutService` + `AftersaleJobs`（worker：aftersale.timeout、aftersale.compensate）、`AftersaleEventListener`
+- 服务：`BuyerAftersaleService`（AftersaleBuyerApi）、`SellerAftersaleService`（AftersaleSellerApi）、`AdminAftersaleService`（AftersaleAdminApi + AftersaleQueryApi）
+- 订阅：RefundSucceeded / RefundFailed（只处理 AFTERSALE）、OrderCancelRequested、OrderRecallRefundRequired、ShipmentCancelRequired、InterceptResult、ReturnShipmentScanned / Signed、ReshipDeliveryShipped、ReturnToSenderReceived、PackageLost / PackageRecovered、PackageReturnedToSender（只记录）、ShipmentDelayed / TrackingNotActivated（写免审资格）、OrderShipped / ShipmentPickedUp（撤销）；系统建单在独立事务内执行，业务上不成立只记错误不重试
+- sys_config：aftersale.return-window-days（30）、quality-window-days（90）、holiday-extension（true）、returnless-threshold（10.00）、fast-refund-max（100.00）、inr-wait（PT48H）、inr-auto-max（100.00）、inr-max-count-90d（2）、return-label-fee-estimate（7.99）；节点超时在 aftersale_timeout_config（管理后台可改）
+- 表：aftersale_order、aftersale_item、aftersale_item_lock、aftersale_freight_lock、aftersale_fast_track、aftersale_gift、aftersale_refund_split、aftersale_log、aftersale_evidence、return_shipment、aftersale_reason、aftersale_timeout_config、aftersale_request（迁移 V202612084301）
+
+## 测试
+- 单测：`domain/RefundMathTest`（四层上限用例库与拆分）、`domain/ReturnPolicyEngineTest`、`domain/AftersaleStateMachineTest`（迁移表全量对照设计、可执行动作、超时规则）
+- 集成：app 的 `AftersaleFlowIntegrationTest`（履约 / 营销 / 库存 / 支付用替身、交易为真实实现，覆盖各流程分支）、`AftersaleChainIntegrationTest`（stripe-mock 真实退款：冷静期一键取消、到仓退款）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、trade（TradeInternalApi）、fulfillment（拦截、暂停、退货面单、补发）、promotion（checkGiftReturn）、inventory（restore / deductForReship）、payment（refund）、cs（openSystemCase）、user（RiskApi.refundRisk，迭代 3 追加，变更 iteration-3 #18 待用户确认）。监听其他模块的事件只依赖 shop-events，不算模块依赖。

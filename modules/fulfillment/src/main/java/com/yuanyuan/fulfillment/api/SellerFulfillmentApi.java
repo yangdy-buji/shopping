@@ -95,8 +95,16 @@ public interface SellerFulfillmentApi {
         throw notYet();
     }
 
-    /** 合并打印面单与拣货单（含作业指引），返回短时下载地址；重打同样走这里。 */
+    /** 合并打印面单与拣货单（含作业指引），返回打印批次号（管理后台据此生成短时下载地址，变更 #45）；重打同样走这里。 */
     default String mergeLabelsPdf(long sellerId, List<String> packageNos) {
+        throw notYet();
+    }
+
+    /**
+     * 下载合并打印的面单 PDF（切片 1 追加，变更 iteration-3 #45）：mergeLabelsPdf 返回批次号，管理后台经鉴权接口按批次号下载；
+     * 面单含收件地址，不放公开对象存储，24 小时后清理。过期或不属于该卖家抛 FUL_PACKAGE_NOT_FOUND。
+     */
+    default byte[] downloadLabelBatch(long sellerId, String batchNo) {
         throw notYet();
     }
 

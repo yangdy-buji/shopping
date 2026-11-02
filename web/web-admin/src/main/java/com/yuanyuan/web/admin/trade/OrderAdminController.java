@@ -120,7 +120,11 @@ class OrderAdminController {
             Instant createdAt,
             Instant paidAt,
             String closeReason,
-            List<OrderAction> actions) {}
+            List<OrderAction> actions,
+            String subText,
+            List<TimelineItem> timeline) {}
+
+    record TimelineItem(String label, Instant at) {}
 
     record OrderLogItem(
             String event, String from, String to, String operatorType, String operatorId, String remark, Instant at) {}
@@ -238,7 +242,13 @@ class OrderAdminController {
                 d.closeReason() == null ? null : d.closeReason().name(),
                 d.actions().stream()
                         .map(a -> new OrderAction(a.code(), a.enabled(), a.reason()))
-                        .toList());
+                        .toList(),
+                d.subText(),
+                d.timeline() == null
+                        ? List.of()
+                        : d.timeline().stream()
+                                .map(t -> new TimelineItem(t.label(), t.at()))
+                                .toList());
     }
 
     static OrderReceiver receiver(ReceiverSnapshot r, boolean plain) {
@@ -274,6 +284,154 @@ class OrderAdminController {
                         l.remark(),
                         l.at()))
                 .toList();
+    }
+
+    // ---------------------------------------------------------------- 迭代 3 运营操作（trade:order:operate；按钮可用性来自详情
+    // actions，执行再判定）
+
+    record ReasonRequest(String reason) {}
+
+    record PostponeRequest(Integer days, String reason) {}
+
+    /** 运营录入的新收件信息（明文个人信息，只用于改地址）。 */
+    record ReceiverRequest(
+            String name,
+            String phone,
+            String email,
+            String line1,
+            String line2,
+            String city,
+            String state,
+            String zip) {
+        @Override
+        public String toString() {
+            return "ReceiverRequest[state=" + state + "]";
+        }
+    }
+
+    record AddressChangePreviewRequest(ReceiverRequest receiver) {}
+
+    record AddressChangeRequest(ReceiverRequest receiver, Integer expectedVersion, String reason) {}
+
+    record FeeDiffJson(String orderNo, OrderMoney freightDiff, OrderMoney taxDiff) {}
+
+    record AddressChangePreviewJson(
+            boolean modifiable,
+            String reasonCode,
+            List<FeeDiffJson> diffs,
+            OrderMoney refundAmount,
+            String newLatestDelivery,
+            int addressVersion,
+            int remainingChanges) {}
+
+    record AddressChangeResultJson(String changeNo, int addressVersion, OrderMoney refundAmount, String refundNo) {}
+
+    @Operation(summary = "强制关单（仅待支付，先 tryClose；原因必填，写审计）")
+    @PostMapping("/orders/{orderNo}/force-close")
+    @RequirePermission(Permissions.TRADE_ORDER_OPERATE)
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    void forceClose(@PathVariable String orderNo, @RequestBody ReasonRequest req, HttpServletRequest http) {
+        ops.forceClose(Auth.admin(http).accountId(), orderNo, req == null ? null : req.reason());
+    }
+
+    @Operation(summary = "客服代取消（已付款未出库，同买家申请取消；交给售后拦截后退款）")
+    @PostMapping("/orders/{orderNo}/cancel")
+    @RequirePermission(Permissions.TRADE_ORDER_OPERATE)
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    void cancelByOps(@PathVariable String orderNo, @RequestBody ReasonRequest req, HttpServletRequest http) {
+        ops.cancelByOps(Auth.admin(http).accountId(), orderNo, req == null ? null : req.reason());
+    }
+
+    @Operation(summary = "代为完成（已发货且无暂停原因；complete_type = OPS）")
+    @PostMapping("/orders/{orderNo}/complete")
+    @RequirePermission(Permissions.TRADE_ORDER_OPERATE)
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    void completeByOps(@PathVariable String orderNo, @RequestBody ReasonRequest req, HttpServletRequest http) {
+        ops.completeByOps(Auth.admin(http).accountId(), orderNo, req == null ? null : req.reason());
+    }
+
+    @Operation(summary = "延后自动完成（1–30 天，物流异常时使用）")
+    @PostMapping("/orders/{orderNo}/postpone-completion")
+    @RequirePermission(Permissions.TRADE_ORDER_OPERATE)
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    void postponeCompletion(@PathVariable String orderNo, @RequestBody PostponeRequest req, HttpServletRequest http) {
+        int days = req == null || req.days() == null ? 0 : req.days();
+        ops.postponeCompletion(
+                Auth.admin(http).accountId(),
+                orderNo,
+                java.time.Duration.ofDays(days),
+                req == null ? null : req.reason());
+    }
+
+    @Operation(summary = "代改地址试算（父单维度：是否可改、按子单费用差额、应退差额、新的预计送达与当前地址版本）")
+    @PostMapping("/orders/parents/{parentOrderNo}/address-change/preview")
+    @RequirePermission(Permissions.TRADE_ORDER_OPERATE)
+    AddressChangePreviewJson previewAddressChange(
+            @PathVariable String parentOrderNo, @RequestBody AddressChangePreviewRequest req) {
+        return preview(ops.previewAddressChangeByOps(parentOrderNo, receiverOf(req == null ? null : req.receiver())));
+    }
+
+    @Operation(summary = "代改地址（规则同买家自助；原因必填，写审计；差额自动退款，结果异步；Idempotency-Key 幂等）")
+    @PostMapping("/orders/parents/{parentOrderNo}/address-change")
+    @RequirePermission(Permissions.TRADE_ORDER_OPERATE)
+    AddressChangeResultJson changeAddress(
+            @PathVariable String parentOrderNo,
+            @RequestBody AddressChangeRequest req,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "Idempotency-Key", required = false)
+                    String idempotencyKey,
+            HttpServletRequest http) {
+        SessionPrincipal p = Auth.admin(http);
+        if (req == null || req.expectedVersion() == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "expectedVersion is required.");
+        }
+        String requestId = idempotencyKey == null || idempotencyKey.isBlank()
+                ? java.util.UUID.randomUUID().toString()
+                : idempotencyKey.trim();
+        com.yuanyuan.trade.api.BuyerOrderApi.AddressChangeResult r =
+                ops.changeAddressByOps(new OpsOrderApi.ChangeAddressByOpsCommand(
+                        "admin:" + p.accountId() + ":" + requestId,
+                        p.accountId(),
+                        parentOrderNo,
+                        receiverOf(req.receiver()),
+                        req.expectedVersion(),
+                        req.reason()));
+        return new AddressChangeResultJson(
+                r.changeNo(), r.addressVersion(), OrderMoney.of(r.refundAmount()), r.refundNo());
+    }
+
+    static AddressChangePreviewJson preview(com.yuanyuan.trade.api.BuyerOrderApi.AddressChangePreview v) {
+        return new AddressChangePreviewJson(
+                v.modifiable(),
+                v.reasonCode(),
+                v.diffs().stream()
+                        .map(d -> new FeeDiffJson(
+                                d.orderNo(), OrderMoney.of(d.freightDiff()), OrderMoney.of(d.taxDiff())))
+                        .toList(),
+                OrderMoney.of(v.refundAmount()),
+                v.newLatestDelivery() == null ? null : v.newLatestDelivery().toString(),
+                v.addressVersion(),
+                v.remainingChanges());
+    }
+
+    private static ReceiverSnapshot receiverOf(ReceiverRequest r) {
+        if (r == null || blank(r.line1()) == null || blank(r.state()) == null || blank(r.zip()) == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Address is incomplete.");
+        }
+        return new ReceiverSnapshot(
+                r.name(),
+                r.phone(),
+                r.email(),
+                r.line1(),
+                r.line2(),
+                r.city(),
+                r.state().trim().toUpperCase(java.util.Locale.ROOT),
+                r.zip().trim(),
+                "US",
+                false,
+                false,
+                false,
+                null,
+                null);
     }
 
     @Operation(summary = "限购规则列表（商品编辑页按 OFFER 查询）")

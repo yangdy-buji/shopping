@@ -1,0 +1,163 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { filterMenu, MENU } from "../../menu";
+import { calls, lastDialog, renderPage, serve } from "../../test-utils";
+import { ShippingCenterPage } from "./ShippingCenterPage";
+import { csvRowCount } from "./shippingApi";
+
+const base = "/api/admin/v1/fulfillment";
+const row = (over: Record<string, unknown> = {}) => ({
+  deliveryNo: "DL1",
+  orderNo: "O1",
+  deliveryBy: "PLATFORM",
+  deliveryType: "NORMAL",
+  itemsSummary: "Widget x2",
+  shipToCityState: "Austin, TX",
+  status: "PENDING_LABEL",
+  signatureRequired: false,
+  insured: false,
+  addressChanged: false,
+  addressVersion: 1,
+  currentShipBy: "2026-12-10T08:00:00Z",
+  ...over,
+});
+const page = (items: unknown[]) => ({ items, total: items.length, page: 1, size: 20 });
+
+describe("发货中心", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("菜单按 fulfillment:ship 显示；CSV 行数不含表头", () => {
+    const menu = filterMenu(MENU, new Set(["fulfillment:ship"]));
+    expect(menu.flatMap((m) => m.children ?? []).map((c) => c.path)).toContain("/fulfillment/shipping");
+    expect(csvRowCount("deliveryNo,carrierCode\nDL1,USPS\n\nDL2,UPS\n")).toBe(2);
+  });
+
+  it("打单异常显示原因，批量打单逐单返回结果", async () => {
+    serve(
+      { method: "POST", path: `${base}/labels/batch`, body: [
+        { deliveryNo: "DL1", success: true, packageNo: "PK1", trackingNo: "9400" },
+        { deliveryNo: "DL2", success: false, failReason: "INSUFFICIENT_BALANCE" },
+      ] },
+      { path: `${base}/deliveries?tab=LABEL_FAILED`, body: page([row({ labelFailReason: "ADDRESS_INVALID", signatureRequired: true, insured: true }), row({ deliveryNo: "DL2", labelFailReason: "INSUFFICIENT_BALANCE" })]) },
+      { path: `${base}/deliveries`, body: page([row()]) },
+      { path: `${base}/handovers`, body: [{ batchNo: "HB1", carrierCode: "USPS", date: "2026-12-10", packageCount: 3 }] },
+    );
+    renderPage(<ShippingCenterPage />);
+    expect(await screen.findByText("Widget x2")).toBeTruthy();
+    expect(await screen.findByText("HB1")).toBeTruthy();
+    expect(screen.getByText("本地批次")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "打单异常" }));
+    expect(await screen.findByText("地址无效")).toBeTruthy();
+    expect(screen.getByText("签名件")).toBeTruthy();
+    expect(screen.getByText("保价")).toBeTruthy();
+    const checks = screen.getAllByRole("checkbox");
+    fireEvent.click(checks[0]); // 全选
+    fireEvent.click(screen.getByRole("button", { name: "批量打单" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/labels/batch"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/labels/batch"))!.body).toEqual({ deliveryNos: ["DL1", "DL2"], overrides: [] });
+    expect(await screen.findByText(/DL1：已打单 9400；DL2：面单余额不足/)).toBeTruthy();
+  });
+
+  it("打印与作废：取所选发货单的待出库面单", async () => {
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    serve(
+      { method: "POST", path: `${base}/labels/merge`, body: { batchNo: "LB1", downloadUrl: "/api/admin/v1/fulfillment/label-batches/LB1" } },
+      { method: "POST", path: `${base}/packages/PK1/void`, status: 204 },
+      { path: `${base}/orders/O1/packages`, body: [
+        { packageNo: "PK1", direction: "OUTBOUND", bizNo: "DL1", status: "LABELED", items: [] },
+        { packageNo: "PK0", direction: "OUTBOUND", bizNo: "DL1", status: "VOIDED", items: [] },
+      ] },
+      { path: `${base}/deliveries`, body: page([row({ status: "LABELED", trackingNo: "9400", serviceLevel: "USPS_GROUND_ADVANTAGE" })]) },
+      { path: `${base}/handovers`, body: [] },
+    );
+    renderPage(<ShippingCenterPage />);
+    await screen.findByText("USPS_GROUND_ADVANTAGE 9400");
+    fireEvent.click(screen.getAllByRole("checkbox")[1]);
+    fireEvent.click(screen.getByRole("button", { name: "打印面单" }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith("/api/admin/v1/fulfillment/label-batches/LB1", "_blank", "noopener"));
+    expect(calls.find((c) => c.path.endsWith("/labels/merge"))!.body).toEqual({ packageNos: ["PK1"] });
+    fireEvent.click(screen.getByRole("button", { name: /作废面单/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/PK1/void"))).toBe(true));
+  });
+
+  it("扫码出库：回车提交（扫码枪），显示结果与错误并清空输入", async () => {
+    serve(
+      { method: "POST", path: `${base}/outbound/scan`, body: { packageNo: "PK1", deliveryNo: "DL1", orderNo: "O1", deliveryStatus: "SHIPPED", allShipped: true } },
+      { path: `${base}/deliveries`, body: page([]) },
+      { path: `${base}/handovers`, body: [] },
+    );
+    renderPage(<ShippingCenterPage />);
+    const input = screen.getByLabelText("扫描运单号") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: " 9400111 " } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter", keyCode: 13 });
+    fireEvent.keyUp(input, { key: "Enter", code: "Enter", keyCode: 13 });
+    expect(await screen.findByText(/9400111 → DL1 已发货（子单已全部发出）/)).toBeTruthy();
+    expect(calls.find((c) => c.path.endsWith("/outbound/scan"))!.body).toEqual({ trackingNo: "9400111" });
+    await waitFor(() => expect(input.value).toBe(""));
+
+    vi.unstubAllGlobals();
+    serve(
+      { method: "POST", path: `${base}/outbound/scan`, status: 404, body: { code: "FUL_TRACKING_NOT_FOUND", message: "No package matches this tracking number." } },
+      { path: `${base}/deliveries`, body: page([]) },
+      { path: `${base}/handovers`, body: [] },
+    );
+    fireEvent.change(input, { target: { value: "NOPE" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter", keyCode: 13 });
+    fireEvent.keyUp(input, { key: "Enter", code: "Enter", keyCode: 13 });
+    expect(await screen.findByText(/NOPE：No package matches/)).toBeTruthy();
+  });
+
+  it("生成交接单、风控复核、导入运单号", async () => {
+    serve(
+      { method: "POST", path: `${base}/handovers`, body: { batchNo: "HB9", carrierCode: "USPS", packageCount: 2 } },
+      { method: "POST", path: `${base}/deliveries/DL1/risk-release`, status: 204 },
+      { method: "POST", path: `${base}/tracking-imports`, body: { succeeded: 1, failed: 1, errors: [{ rowNo: 3, deliveryNo: "DL9", code: "TRACKING_REUSED" }] } },
+      { path: `${base}/deliveries`, body: page([row({ addressChanged: true })]) },
+      { path: `${base}/handovers`, body: [] },
+    );
+    renderPage(<ShippingCenterPage />);
+    await screen.findByText("Widget x2");
+    fireEvent.click(screen.getByRole("button", { name: "生成交接单" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/handovers"))!.body).toEqual({ warehouseId: "1", carrierCode: "USPS" }));
+    fireEvent.click(screen.getByRole("tab", { name: "改地址待复核" }));
+    fireEvent.click(await screen.findByRole("button", { name: "复核通过" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/risk-release"))).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "导入运单号" }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("CSV 内容"), { target: { value: "DL1,USPS,9400,1,1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /导\s*入/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/tracking-imports"))).toBe(true));
+    expect(await screen.findByText(/DL9：TRACKING_REUSED/)).toBeTruthy();
+  });
+
+  it("商家配送发货弹窗：OTHER 须填名称与链接，带地址版本提交", async () => {
+    serve(
+      { method: "POST", path: `${base}/deliveries/DL5/ship`, body: { deliveryNo: "DL5", status: "SHIPPED", packageNos: ["PK5"], allShipped: true } },
+      { path: `${base}/carriers`, body: [
+        { carrierCode: "USPS", name: "USPS", requireNameAndUrl: false },
+        { carrierCode: "OTHER", name: "Other carrier", requireNameAndUrl: true },
+      ] },
+      { path: `${base}/deliveries`, body: page([row({ deliveryNo: "DL5", deliveryBy: "SELLER", status: "PENDING_SELLER_SHIP", addressVersion: 3, addressChanged: true })]) },
+      { path: `${base}/handovers`, body: [] },
+    );
+    renderPage(<ShippingCenterPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "商家配送 · 待发货" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^发\s*货$/ }));
+    const dialog = await lastDialog();
+    expect(within(dialog).getByText("买家改过收货地址，请按最新地址发货")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("运单号"), { target: { value: "9400111111111111111111" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认发货" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/DL5/ship"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/DL5/ship"))!.body).toMatchObject({
+      addressVersion: 3,
+      packages: [{ carrierCode: "USPS", trackingNo: "9400111111111111111111" }],
+    });
+  });
+});

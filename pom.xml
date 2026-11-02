@@ -76,6 +76,8 @@
     <imageio-webp.version>3.15.3</imageio-webp.version>
     <!-- 支付渠道：Stripe 官方 SDK（只在 channel-payment 使用；固定版本，发布满 2 周；开发与测试对接同期的 stripe-mock v0.206.0） -->
     <stripe-java.version>34.0.0</stripe-java.version>
+    <!-- 履约合并打印面单：Apache PDFBox（只在 fulfillment 使用；固定版本，发布满 2 周） -->
+    <pdfbox.version>3.0.5</pdfbox.version>
   </properties>
 
   <dependencyManagement>
@@ -99,6 +101,11 @@
         <groupId>com.stripe</groupId>
         <artifactId>stripe-java</artifactId>
         <version>${stripe-java.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.pdfbox</groupId>
+        <artifactId>pdfbox</artifactId>
+        <version>${pdfbox.version}</version>
       </dependency>
       <dependency>
         <groupId>software.amazon.awssdk</groupId>

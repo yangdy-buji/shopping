@@ -31,6 +31,8 @@ user:
   - risk_decision
   - risk_blocklist
   - risk_config
+  - refund_risk
+  - refund_risk_event
   - customer_lifecycle
 merchant:
   - seller
@@ -98,6 +100,9 @@ trade:
   - order_amount_detail
   - order_refund_detail
   - order_log
+  - auto_complete_hold
+  - order_address_change
+  - trade_consistency_diff
   - submit_saga
   - purchase_limit
   - purchase_record
@@ -109,6 +114,23 @@ fulfillment:
   - freight_template_rule
   - transit_time
   - carrier_holiday
+  - fulfillment_order
+  - fulfillment_item
+  - delivery_order
+  - delivery_item
+  - package
+  - package_item
+  - tracking_event
+  - carrier
+  - ship_from_address
+  - packaging_preset
+  - shipping_rule
+  - handover_batch
+  - fulfillment_setting
+  - delivery_delay_notice
+  - delivery_intercept
+  - delivery_receiver_change
+  - label_print_batch
 payment:
   - pay_order
   - pay_transaction
@@ -121,6 +143,7 @@ channel-payment:
 settlement:
   - ledger_journal
   - ledger_posting
+  - ledger_revenue_recognition
 promotion:
   - promotion_order_lock
   - promotion
@@ -148,3 +171,21 @@ cs:
 channel-open:
   - open_webhook_inbox
   - support_tool_call_log
+aftersale:
+  - aftersale_order
+  - aftersale_item
+  - aftersale_item_lock
+  - aftersale_freight_lock
+  - aftersale_fast_track
+  - aftersale_gift
+  - aftersale_refund_split
+  - aftersale_log
+  - aftersale_evidence
+  - return_shipment
+  - aftersale_reason
+  - aftersale_timeout_config
+  - aftersale_request
+channel-logistics:
+  - logistics_webhook_inbox
+  - logistics_outbound_call
+  - carrier_mapping

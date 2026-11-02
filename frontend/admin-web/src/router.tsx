@@ -16,11 +16,13 @@ import { RolesPage } from "./pages/system/RolesPage";
 import { ApiKeysPage } from "./pages/system/ApiKeysPage";
 import { RiskPage } from "./pages/risk/RiskPage";
 import { OrdersPage } from "./pages/trade/OrdersPage";
+import { AftersalePage } from "./pages/aftersale/AftersalePage";
 import { SubmissionDetailPage } from "./pages/listing/SubmissionDetailPage";
 import { SubmissionsPage } from "./pages/listing/SubmissionsPage";
 import { SourcingRulesPage } from "./pages/warehouse/SourcingRulesPage";
 import { WarehousesPage } from "./pages/warehouse/WarehousesPage";
 import { FreightTemplatesPage } from "./pages/fulfillment/FreightTemplatesPage";
+import { ShippingCenterPage } from "./pages/fulfillment/ShippingCenterPage";
 import { LedgerPage } from "./pages/settlement/LedgerPage";
 import { PromotionsPage } from "./pages/promotion/PromotionsPage";
 import { CaseDetailPage } from "./pages/cs/CaseDetailPage";
@@ -39,6 +41,7 @@ export const router = createBrowserRouter([
       { path: "warehouses", element: <WarehousesPage /> },
       { path: "sourcing-rules", element: <SourcingRulesPage /> },
       { path: "fulfillment/freight-templates", element: <FreightTemplatesPage /> },
+      { path: "fulfillment/shipping", element: <ShippingCenterPage /> },
       { path: "prices", element: <PricesPage /> },
       { path: "categories", element: <CategoriesPage /> },
       { path: "offers", element: <OffersPage /> },
@@ -54,6 +57,7 @@ export const router = createBrowserRouter([
       { path: "cs/cases", element: <CasesPage /> },
       { path: "cs/cases/:caseNo", element: <CaseDetailPage /> },
       { path: "cs/compensations", element: <CompensationsPage /> },
+      { path: "aftersales", element: <AftersalePage /> },
       { path: "listing/submissions", element: <SubmissionsPage /> },
       { path: "listing/submissions/:submissionNo", element: <SubmissionDetailPage /> },
       { path: "settlement/ledger", element: <LedgerPage /> },

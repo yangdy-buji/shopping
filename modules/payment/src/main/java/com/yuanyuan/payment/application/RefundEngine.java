@@ -111,6 +111,39 @@ class RefundEngine {
         return new Created(refunds.findByRefundNo(r.refundNo), a.attemptNo);
     }
 
+    /**
+     * 人工重试（PaymentApi.retryRefund，售后“退款失败重试”）：FAILED 的退款单重新预留可退余额、新建尝试（seq + 1，记操作人），
+     * 渠道请求由调用方在事务提交后发起；处理中或已成功返回 null（幂等）。
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String reopen(String refundNo, long operatorId) {
+        RefundOrderRow r = refunds.lockByRefundNo(refundNo);
+        if (r == null) {
+            throw new BizException(PaymentError.PAY_REFUND_NOT_FOUND);
+        }
+        if (!"FAILED".equals(r.status)) {
+            return null;
+        }
+        if (txns.reserveRefund(r.txnNo, r.amount, s.nowUtc()) == 0) {
+            PayTransactionRow cur = txns.findByTxnNo(r.txnNo);
+            throw new BizException(
+                    Boolean.TRUE.equals(cur.refundHold)
+                            ? PaymentError.PAY_REFUND_ON_HOLD
+                            : PaymentError.PAY_REFUND_EXCEEDED);
+        }
+        refunds.reopenOrder(refundNo, s.nowUtc());
+        RefundAttemptRow last = refunds.latestAttempt(refundNo);
+        RefundAttemptRow a = new RefundAttemptRow();
+        a.id = s.ids.nextId();
+        a.attemptNo = s.no("RA");
+        a.refundNo = refundNo;
+        a.seq = last == null ? 1 : last.seq + 1;
+        a.operatorId = operatorId;
+        a.createdAt = s.nowUtc();
+        refunds.insertAttempt(a);
+        return a.attemptNo;
+    }
+
     /** 发起（或按同一 attemptNo 重发，渠道幂等）渠道退款；不在数据库事务中调用。渠道不可用时尝试保持处理中，由兜底任务重发。 */
     void submit(String attemptNo) {
         RefundAttemptRow a = refunds.findAttempt(attemptNo);

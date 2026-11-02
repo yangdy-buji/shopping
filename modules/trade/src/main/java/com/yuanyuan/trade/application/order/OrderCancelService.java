@@ -1,0 +1,165 @@
+package com.yuanyuan.trade.application.order;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.events.trade.OrderCancelRequested;
+import com.yuanyuan.trade.api.CancelRequestReason;
+import com.yuanyuan.trade.api.OperatorType;
+import com.yuanyuan.trade.api.OrderActionCodes;
+import com.yuanyuan.trade.api.OrderActionPolicy;
+import com.yuanyuan.trade.api.TradeError;
+import com.yuanyuan.trade.api.Viewer;
+import com.yuanyuan.trade.infrastructure.OrderItemRow;
+import com.yuanyuan.trade.infrastructure.OrderProgressMapper;
+import com.yuanyuan.trade.infrastructure.ParentOrderRow;
+import com.yuanyuan.trade.infrastructure.TradeOrderRow;
+import com.yuanyuan.user.api.AuditApi;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 付款后取消（交易“付款后取消（未出库）”；专题“交易状态机与钱货一致性”§4；变更 iteration-3 #24）：交易只校验并发起请求，退款与拦截由售后处理。
+ * <ul>
+ *   <li>判定：OrderActionPolicy（买家 CANCEL_AFTER_PAY、运营 CANCEL_BY_OPS），与订单详情按钮同一判定
+ *   <li>原因：运营 → OPS_CANCEL；买家付款后冷静期（sys_config trade.cancel.cooling-period，默认 30 分钟）内 → BUYER_CANCEL_IN_COOLING（售后免审拦截后即退），
+ *       之后 → BUYER_CANCEL_REQUEST（拦截成功才退，失败转退货并告知）
+ *   <li>本地事务：条件更新 cancel_request_no（WAIT_SHIP、未出库、尚无请求）→ 订单日志 → 发 OrderCancelRequested（整张子单的行）；运营另记审计（同一事务）。
+ *       幂等：已有取消请求直接返回
+ * </ul>
+ */
+@Service
+class OrderCancelService {
+
+    private final OrderLines orders;
+    private final OrderViews views;
+    private final OrderActionPolicy policy;
+    private final OrderProgressMapper progress;
+    private final SysConfig config;
+    private final AuditApi audit;
+    private final IdGenerator ids;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    OrderCancelService(
+            OrderLines orders,
+            OrderViews views,
+            OrderActionPolicy policy,
+            OrderProgressMapper progress,
+            SysConfig config,
+            AuditApi audit,
+            IdGenerator ids,
+            ApplicationEventPublisher events,
+            Clock clock) {
+        this.orders = orders;
+        this.views = views;
+        this.policy = policy;
+        this.progress = progress;
+        this.config = config;
+        this.audit = audit;
+        this.ids = ids;
+        this.events = events;
+        this.clock = clock;
+    }
+
+    /** @return 取消请求号 */
+    @Transactional
+    public String requestCancel(TradeOrderRow o, OperatorType operatorType, Long operatorId, String reasonText) {
+        if (o.cancelRequestNo != null) {
+            return o.cancelRequestNo; // 幂等
+        }
+        ParentOrderRow p = orders.parent(o.parentOrderNo);
+        Instant now = clock.instant();
+        boolean ops = operatorType == OperatorType.OPS;
+        if (!"WAIT_SHIP".equals(o.status) || o.outboundAt != null) {
+            // 已出库或已发货：转退货流程（契约 BuyerOrderApi.cancel 规定 TRADE_CANCEL_NOT_ALLOWED）
+            throw new BizException(TradeError.TRADE_CANCEL_NOT_ALLOWED);
+        }
+        policy.check(
+                ops ? OrderActionCodes.CANCEL_BY_OPS : OrderActionCodes.CANCEL_AFTER_PAY,
+                views.context(o, p, false),
+                ops ? Viewer.OPS : Viewer.BUYER,
+                now);
+        CancelRequestReason reason = ops
+                ? CancelRequestReason.OPS_CANCEL
+                : reasonFor(o.paidAt == null ? null : o.paidAt.toInstant(ZoneOffset.UTC), now, coolingPeriod());
+        String requestNo = "CR" + ids.nextId();
+        LocalDateTime nowDb = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+        if (progress.requestCancel(o.orderNo, requestNo, reason.name(), nowDb) == 0) {
+            TradeOrderRow cur = orders.requireOrder(o.orderNo);
+            if (cur.cancelRequestNo != null) {
+                return cur.cancelRequestNo;
+            }
+            throw new BizException(TradeError.TRADE_CANCEL_NOT_ALLOWED);
+        }
+        orders.log(
+                o.orderNo,
+                o.status,
+                o.status,
+                "CANCEL_AFTER_PAY",
+                operatorType.name(),
+                operatorId,
+                reason.name() + (reasonText == null || reasonText.isBlank() ? "" : ": " + truncate(reasonText)),
+                nowDb);
+        List<Long> itemIds = orders.itemsOf(o.orderNo).stream()
+                .map((OrderItemRow i) -> i.itemId)
+                .toList();
+        events.publishEvent(new OrderCancelRequested(
+                UUID.randomUUID().toString(),
+                o.orderNo,
+                now,
+                o.orderNo,
+                o.parentOrderNo,
+                o.userId,
+                o.sellerId,
+                itemIds,
+                reason.name(),
+                requestNo));
+        if (ops) {
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("requestNo", requestNo);
+            detail.put("reason", reason.name());
+            audit.record(new AuditApi.AuditRecordCommand(
+                    null,
+                    "ADMIN",
+                    operatorId == null ? 0 : operatorId,
+                    o.sellerId,
+                    "trade.order.cancel_by_ops",
+                    "ORDER",
+                    o.orderNo,
+                    detail,
+                    reasonText,
+                    null));
+        }
+        return requestNo;
+    }
+
+    Duration coolingPeriod() {
+        return coolingPeriod(config);
+    }
+
+    /** 付款后冷静期（sys_config trade.cancel.cooling-period，默认 30 分钟）；订单详情的 CANCEL_AFTER_PAY 截止时间用同一口径。 */
+    static Duration coolingPeriod(SysConfig config) {
+        return config.getDuration("trade.cancel.cooling-period", Duration.ofMinutes(30));
+    }
+
+    static CancelRequestReason reasonFor(Instant paidAt, Instant now, Duration cooling) {
+        return paidAt != null && now.isBefore(paidAt.plus(cooling))
+                ? CancelRequestReason.BUYER_CANCEL_IN_COOLING
+                : CancelRequestReason.BUYER_CANCEL_REQUEST;
+    }
+
+    static String truncate(String s) {
+        return s.length() > 200 ? s.substring(0, 200) : s;
+    }
+}

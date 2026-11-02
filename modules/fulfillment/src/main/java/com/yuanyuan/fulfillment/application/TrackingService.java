@@ -1,0 +1,514 @@
+package com.yuanyuan.fulfillment.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.events.channel.logistics.ChannelCostAdjustedEvent;
+import com.yuanyuan.events.channel.logistics.ChannelTrackingEvent;
+import com.yuanyuan.events.channel.logistics.ChannelVoidResultEvent;
+import com.yuanyuan.events.fulfillment.LineQuantity;
+import com.yuanyuan.events.fulfillment.LogisticsException;
+import com.yuanyuan.events.fulfillment.PackageDelivered;
+import com.yuanyuan.events.fulfillment.PackageLost;
+import com.yuanyuan.events.fulfillment.PackageRecovered;
+import com.yuanyuan.events.fulfillment.PackageReturnedToSender;
+import com.yuanyuan.events.fulfillment.PackageTrackingRecovered;
+import com.yuanyuan.events.fulfillment.ReturnShipmentScanned;
+import com.yuanyuan.events.fulfillment.ReturnShipmentSigned;
+import com.yuanyuan.events.fulfillment.ShipmentPickedUp;
+import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
+import com.yuanyuan.fulfillment.api.TrackStatus;
+import com.yuanyuan.fulfillment.domain.TrackProgress;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
+import com.yuanyuan.fulfillment.infrastructure.PackageRow;
+import com.yuanyuan.fulfillment.infrastructure.TrackingEventMapper;
+import com.yuanyuan.fulfillment.infrastructure.TrackingEventRow;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 轨迹消费（履约“轨迹驱动”“丢件判定与找回”“退货物流”）：ChannelTrackingEvent 与兜底轮询共用 {@link #apply}。
+ * 轨迹点按 (carrier_code, tracking_no, event_time, raw_code) 去重（只处理新插入的点），包裹行锁串行处理；状态只向前推进（{@link TrackProgress}）。
+ * <ul>
+ *   <li>首条承运商扫描：正向写 picked_up_at，发货单首次揽收发 ShipmentPickedUp；仍是 LABELED 的包裹（ship_trigger 为首次揽收，或漏扫）在此发货；
+ *       退货包裹发 ReturnShipmentScanned（首扫即退）</li>
+ *   <li>签收：正向发 PackageDelivered，发货单与子单签收检查；退货发 ReturnShipmentSigned（签收邮编与退货仓不一致标 DEST_MISMATCH；
+ *       同一运单号被其他售后单冒用的一并以 TRACKING_REUSED 发出）</li>
+ *   <li>异常发 LogisticsException，恢复发 PackageTrackingRecovered；退回发件人发 PackageReturnedToSender；判丢件后又有轨迹 → RECOVERED、PackageRecovered</li>
+ * </ul>
+ */
+@Component
+class TrackingService {
+
+    private static final Logger log = LoggerFactory.getLogger(TrackingService.class);
+
+    private final FulfillmentStore s;
+    private final TrackingEventMapper events;
+    private final ShipmentProgress progress;
+    private final VoidService voids;
+    private final ConsumedEventGuard guard;
+    private final ChannelLogisticsApi channel;
+    private final TransactionTemplate tx;
+
+    TrackingService(
+            FulfillmentStore s,
+            TrackingEventMapper events,
+            ShipmentProgress progress,
+            VoidService voids,
+            ConsumedEventGuard guard,
+            ChannelLogisticsApi channel,
+            TransactionTemplate tx) {
+        this.s = s;
+        this.events = events;
+        this.progress = progress;
+        this.voids = voids;
+        this.guard = guard;
+        this.channel = channel;
+        this.tx = tx;
+    }
+
+    @ApplicationModuleListener
+    void on(ChannelTrackingEvent e) {
+        if (!guard.firstTime(e.eventId(), "fulfillment.channelTracking")) {
+            return;
+        }
+        apply(
+                e.provider(),
+                e.carrierCode(),
+                e.trackingNo(),
+                e.points().stream()
+                        .map(pt -> new Point(
+                                pt.eventTime(),
+                                pt.stdStatus(),
+                                pt.rawCode(),
+                                pt.description(),
+                                pt.location(),
+                                pt.zip(),
+                                pt.signatureObtained(),
+                                pt.deliveryPhotoAvailable()))
+                        .toList());
+    }
+
+    @ApplicationModuleListener
+    void on(ChannelVoidResultEvent e) {
+        if (!guard.firstTime(e.eventId(), "fulfillment.channelVoidResult")) {
+            return;
+        }
+        voids.onResult(e.providerShipmentId(), e.voidStatus());
+    }
+
+    @ApplicationModuleListener
+    void on(ChannelCostAdjustedEvent e) {
+        if (!guard.firstTime(e.eventId(), "fulfillment.channelCostAdjusted")) {
+            return;
+        }
+        PackageRow p = s.packages.selectOne(new QueryWrapper<PackageRow>()
+                .eq("provider_shipment_id", e.providerShipmentId())
+                .last("LIMIT 1"));
+        if (p == null || e.adjustment() == null) {
+            return;
+        }
+        s.packages.update(
+                null,
+                new UpdateWrapper<PackageRow>()
+                        .setSql("cost_adjustment = cost_adjustment + "
+                                + e.adjustment().amount().toPlainString())
+                        .set("updated_at", s.nowLdt())
+                        .eq("package_no", p.packageNo));
+        boolean ret = "RETURN".equals(p.direction);
+        s.publish(new ShippingLabelCharged(
+                DomainEvent.newEventId(),
+                p.packageNo,
+                s.now(),
+                p.packageNo,
+                ret ? null : p.orderNo,
+                ret ? p.bizNo : null,
+                p.sellerId,
+                p.provider,
+                "ADJUSTMENT",
+                e.adjustment(),
+                e.adjustment()));
+        log.warn("carrier cost adjustment recorded, review product weight / packaging: package={}", p.packageNo);
+    }
+
+    /** 处理一批轨迹点（调用方事务内）；只认本平台登记过的运单。 */
+    /** 标准轨迹点（webhook 事件与兜底轮询共用的内部表示；事件类只能由渠道模块构造）。 */
+    record Point(
+            Instant eventTime,
+            String stdStatus,
+            String rawCode,
+            String description,
+            String location,
+            String zip,
+            boolean signatureObtained,
+            boolean deliveryPhotoAvailable) {}
+
+    void apply(String provider, String carrierCode, String trackingNo, List<Point> points) {
+        PackageRow found = s.packages.selectOne(
+                new QueryWrapper<PackageRow>().eq("carrier_code", carrierCode).eq("tracking_no", trackingNo));
+        if (found == null) {
+            log.info("tracking for unknown package ignored: carrier={}", carrierCode);
+            return;
+        }
+        PackageRow p = s.pkgForUpdate(found.packageNo);
+        List<Point> sorted =
+                points.stream().sorted(Comparator.comparing(Point::eventTime)).toList();
+        for (Point pt : sorted) {
+            if (!insert(provider, carrierCode, trackingNo, pt)) {
+                continue;
+            }
+            p = step(p, pt);
+        }
+    }
+
+    private boolean insert(String provider, String carrierCode, String trackingNo, Point pt) {
+        TrackingEventRow r = new TrackingEventRow();
+        r.id = s.ids.nextId();
+        r.carrierCode = carrierCode;
+        r.trackingNo = trackingNo;
+        r.eventTime = FulfillmentStore.ldt(pt.eventTime());
+        r.stdStatus = pt.stdStatus();
+        r.rawCode = pt.rawCode() == null ? pt.stdStatus() : pt.rawCode();
+        r.description = pt.description();
+        r.location = pt.location();
+        r.zip = pt.zip();
+        r.signatureObtained = pt.signatureObtained();
+        r.deliveryPhoto = pt.deliveryPhotoAvailable();
+        r.provider = provider == null ? FulfillmentStore.PROVIDER : provider;
+        r.createdAt = s.nowLdt();
+        try {
+            events.insert(r);
+            return true;
+        } catch (DuplicateKeyException e) {
+            return false;
+        }
+    }
+
+    private PackageRow step(PackageRow p, Point pt) {
+        boolean outbound = "OUTBOUND".equals(p.direction);
+        Instant at = pt.eventTime();
+        TrackStatus current = TrackStatus.valueOf(p.trackStatus);
+        TrackStatus next = TrackProgress.normalize(TrackStatus.valueOf(pt.stdStatus()), p.pickedUpAt != null);
+        LocalDateTime last = p.lastTrackAt == null || FulfillmentStore.ldt(at).isAfter(p.lastTrackAt)
+                ? FulfillmentStore.ldt(at)
+                : p.lastTrackAt;
+        UpdateWrapper<PackageRow> u = new UpdateWrapper<PackageRow>()
+                .set("last_track_at", last)
+                .set("latest_event", pt.description())
+                .set("updated_at", s.nowLdt())
+                .setSql("version = version + 1")
+                .eq("package_no", p.packageNo);
+        boolean firstScan = p.pickedUpAt == null && TrackProgress.scanned(next);
+        if (firstScan) {
+            u.set("picked_up_at", FulfillmentStore.ldt(at));
+        }
+        boolean advances = TrackProgress.advances(current, next);
+        if (advances) {
+            u.set("track_status", next.name());
+        }
+        if (advances && next == TrackStatus.DELIVERED) {
+            u.set("delivered_at", FulfillmentStore.ldt(at))
+                    .set("delivered_zip", pt.zip())
+                    .set("signature_obtained", pt.signatureObtained())
+                    .set("delivery_photo", pt.deliveryPhotoAvailable());
+        }
+        boolean recovered = "LOST".equals(p.status)
+                && advances
+                && next != TrackStatus.EXCEPTION
+                && next != TrackStatus.RETURN_TO_SENDER;
+        if (recovered) {
+            u.set("status", "RECOVERED");
+        }
+        String riskFlag = null;
+        if (advances && next == TrackStatus.DELIVERED) {
+            // 签收邮编与应到邮编（正向为收货邮编、退货为退货仓邮编）不一致：标 DEST_MISMATCH（正向转人工由交易 / 客服按包裹查询处理，#41）
+            riskFlag = p.riskFlag != null
+                    ? p.riskFlag
+                    : (p.destZip != null && pt.zip() != null && !zip5(p.destZip).equals(zip5(pt.zip()))
+                            ? "DEST_MISMATCH"
+                            : null);
+            if (riskFlag != null) {
+                u.set("risk_flag", riskFlag);
+                if (outbound) {
+                    log.warn("RISK delivered zip differs from shipping zip: package={}", p.packageNo);
+                }
+            }
+        }
+        s.packages.update(null, u);
+        PackageRow after = s.pkg(p.packageNo);
+
+        if (outbound) {
+            DeliveryOrderRow d = s.delivery(p.bizNo);
+            if (firstScan) {
+                if ("LABELED".equals(after.status)) {
+                    progress.shipPackage(p.packageNo, at);
+                    after = s.pkg(p.packageNo);
+                }
+                int n = s.deliveries.update(
+                        null,
+                        new UpdateWrapper<DeliveryOrderRow>()
+                                .set("first_pickup_at", FulfillmentStore.ldt(at))
+                                .set("pickup_check_status", "PICKED_UP")
+                                .set("updated_at", s.nowLdt())
+                                .eq("delivery_no", d.deliveryNo)
+                                .isNull("first_pickup_at"));
+                if (n == 1) {
+                    s.publish(new ShipmentPickedUp(
+                            DomainEvent.newEventId(),
+                            d.deliveryNo,
+                            s.now(),
+                            d.orderNo,
+                            d.deliveryNo,
+                            p.packageNo,
+                            d.deliveryBy,
+                            at));
+                }
+            }
+            if (recovered) {
+                s.publish(new PackageRecovered(
+                        DomainEvent.newEventId(),
+                        p.packageNo,
+                        s.now(),
+                        d.orderNo,
+                        d.deliveryNo,
+                        p.packageNo,
+                        next.name(),
+                        at));
+            }
+            if (advances) {
+                switch (next) {
+                    case DELIVERED -> {
+                        s.publish(new PackageDelivered(
+                                DomainEvent.newEventId(),
+                                p.packageNo,
+                                s.now(),
+                                d.orderNo,
+                                d.buyerId,
+                                d.deliveryNo,
+                                p.packageNo,
+                                s.packageItems(p.packageNo).stream()
+                                        .map(i -> i.itemId)
+                                        .toList(),
+                                at));
+                        progress.deliveryDeliveredCheck(d.deliveryNo, at);
+                    }
+                    case EXCEPTION ->
+                        s.publish(new LogisticsException(
+                                DomainEvent.newEventId(),
+                                p.packageNo,
+                                s.now(),
+                                d.orderNo,
+                                d.buyerId,
+                                d.deliveryNo,
+                                p.packageNo,
+                                pt.rawCode(),
+                                pt.description()));
+                    case RETURN_TO_SENDER ->
+                        s.publish(new PackageReturnedToSender(
+                                DomainEvent.newEventId(),
+                                p.packageNo,
+                                s.now(),
+                                d.orderNo,
+                                d.buyerId,
+                                d.deliveryNo,
+                                p.packageNo));
+                    default -> {}
+                }
+                if (current == TrackStatus.EXCEPTION && next != TrackStatus.EXCEPTION) {
+                    s.publish(new PackageTrackingRecovered(
+                            DomainEvent.newEventId(), p.packageNo, s.now(), d.orderNo, p.packageNo));
+                }
+            }
+        } else {
+            if (firstScan) {
+                s.publish(new ReturnShipmentScanned(
+                        DomainEvent.newEventId(), p.bizNo, s.now(), p.bizNo, p.carrierCode, p.trackingNo, at));
+            }
+            if (advances && next == TrackStatus.DELIVERED) {
+                s.publish(new ReturnShipmentSigned(
+                        DomainEvent.newEventId(),
+                        p.bizNo,
+                        s.now(),
+                        p.bizNo,
+                        p.packageNo,
+                        at,
+                        zip5(pt.zip()),
+                        riskFlag));
+                signReusedClaims(p, at, pt.zip());
+            }
+        }
+        return after;
+    }
+
+    /** 买家自寄填写了已被使用的运单号：该运单签收时，冒用方以 TRACKING_REUSED 风控标记发出签收（售后转人工）。 */
+    private void signReusedClaims(PackageRow owner, Instant at, String zip) {
+        for (PackageRow claim : s.packages.selectList(new QueryWrapper<PackageRow>()
+                .eq("claimed_tracking_no", owner.trackingNo)
+                .eq("direction", "RETURN")
+                .isNull("delivered_at"))) {
+            s.packages.update(
+                    null,
+                    new UpdateWrapper<PackageRow>()
+                            .set("delivered_at", FulfillmentStore.ldt(at))
+                            .set("track_status", "DELIVERED")
+                            .eq("package_no", claim.packageNo));
+            s.publish(new ReturnShipmentSigned(
+                    DomainEvent.newEventId(),
+                    claim.bizNo,
+                    s.now(),
+                    claim.bizNo,
+                    claim.packageNo,
+                    at,
+                    zip5(zip),
+                    "TRACKING_REUSED"));
+        }
+    }
+
+    static String zip5(String zip) {
+        if (zip == null) {
+            return null;
+        }
+        String z = zip.trim();
+        return z.length() > 5 ? z.substring(0, 5) : z;
+    }
+
+    // ---------------- 兜底轮询与丢件判定 ----------------
+
+    /** 每 6 小时：未终结且 24 小时无更新的包裹主动查询（EasyPost 重试 6 次后放弃，必须保留兜底）。 */
+    int poll(int limit) {
+        LocalDateTime staleBefore = s.ldt(s.now().minus(Duration.ofHours(24)));
+        List<PackageRow> stale = s.packages.selectList(new QueryWrapper<PackageRow>()
+                .in("status", List.of("OUTBOUND", "LOST", "RECOVERED", "LABELED", "MANUAL"))
+                .isNotNull("tracking_no")
+                .notIn("track_status", List.of("DELIVERED", "RETURN_TO_SENDER"))
+                .and(w -> w.and(x -> x.isNull("last_track_at").lt("created_at", staleBefore))
+                        .or()
+                        .lt("last_track_at", staleBefore))
+                .and(w -> w.eq("direction", "RETURN").or().ne("status", "LABELED"))
+                .orderByAsc("last_track_at")
+                .last("LIMIT " + limit));
+        int n = 0;
+        for (PackageRow p : stale) {
+            try {
+                List<ChannelLogisticsApi.TrackingEvent> evs = channel.queryTracking(
+                        p.provider == null ? FulfillmentStore.PROVIDER : p.provider, p.carrierCode, p.trackingNo);
+                List<Point> pts = evs.stream()
+                        .map(e -> new Point(
+                                e.eventTime(),
+                                e.stdStatus().name(),
+                                e.rawCode(),
+                                e.description(),
+                                e.location(),
+                                e.zip(),
+                                e.signatureObtained(),
+                                e.deliveryPhotoAvailable()))
+                        .toList();
+                tx.executeWithoutResult(t -> {
+                    apply(p.provider, p.carrierCode, p.trackingNo, pts);
+                    s.packages.update(
+                            null,
+                            new UpdateWrapper<PackageRow>()
+                                    .set("last_track_at", s.nowLdt())
+                                    .eq("package_no", p.packageNo)
+                                    .and(w -> w.isNull("last_track_at").or().lt("last_track_at", staleBefore)));
+                });
+                n++;
+            } catch (RuntimeException e) {
+                log.warn(
+                        "tracking poll failed: package={} error={}",
+                        p.packageNo,
+                        e.getClass().getSimpleName());
+            }
+        }
+        return n;
+    }
+
+    /**
+     * 丢件判定（每小时）：已出库包裹超过承诺送达上限 + N 天（无承诺送达按出库 + 最长时效 7 天）且最近 N 天无新轨迹（N 默认 5，sys_config fulfillment.lost-days）
+     * → LOST、发 PackageLost；理赔截止按 claim_window_days（默认 60 天，待核实）。
+     */
+    int markLost(int limit) {
+        int days = s.config.getInt("fulfillment.lost-days", 5);
+        int claimWindow = s.config.getInt("fulfillment.claim-window-days", 60);
+        Instant now = s.now();
+        LocalDateTime quietSince = s.ldt(now.minus(Duration.ofDays(days)));
+        List<PackageRow> candidates = s.packages.selectList(new QueryWrapper<PackageRow>()
+                .eq("status", "OUTBOUND")
+                .eq("direction", "OUTBOUND")
+                .notIn("track_status", List.of("DELIVERED", "RETURN_TO_SENDER"))
+                .lt("outbound_at", quietSince)
+                .and(w -> w.isNull("last_track_at").or().lt("last_track_at", quietSince))
+                .last("LIMIT " + limit));
+        int n = 0;
+        for (PackageRow p : candidates) {
+            DeliveryOrderRow d = s.delivery(p.bizNo);
+            Instant base = d.promisedDeliveryLatest != null
+                    ? FulfillmentStore.instant(d.promisedDeliveryLatest)
+                    : FulfillmentStore.instant(p.outboundAt).plus(Duration.ofDays(7));
+            if (now.isBefore(base.plus(Duration.ofDays(days)))) {
+                continue;
+            }
+            Boolean done = tx.execute(t -> {
+                int u = s.packages.update(
+                        null,
+                        new UpdateWrapper<PackageRow>()
+                                .set("status", "LOST")
+                                .set("lost_at", s.nowLdt())
+                                .set("claim_deadline_at", s.ldt(now.plus(Duration.ofDays(claimWindow))))
+                                .set("updated_at", s.nowLdt())
+                                .setSql("version = version + 1")
+                                .eq("package_no", p.packageNo)
+                                .eq("status", "OUTBOUND"));
+                if (u == 0) {
+                    return false;
+                }
+                s.publish(new PackageLost(
+                        DomainEvent.newEventId(),
+                        p.packageNo,
+                        now,
+                        d.orderNo,
+                        d.buyerId,
+                        d.deliveryNo,
+                        p.packageNo,
+                        s.packageItems(p.packageNo).stream()
+                                .map(i -> new LineQuantity(i.itemId, new Quantity(i.quantity)))
+                                .toList(),
+                        FulfillmentStore.instant(p.lastTrackAt == null ? p.outboundAt : p.lastTrackAt)));
+                return true;
+            });
+            if (Boolean.TRUE.equals(done)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** 已打单超过 48 小时仍未出库：告警仓库漏发或面单丢失（每个包裹只告警一次）。 */
+    int alertLabeledNotShipped(int limit) {
+        List<PackageRow> stale = s.packages.selectList(new QueryWrapper<PackageRow>()
+                .eq("status", "LABELED")
+                .eq("direction", "OUTBOUND")
+                .eq("stale_alerted", 0)
+                .lt("labeled_at", s.ldt(s.now().minus(Duration.ofHours(48))))
+                .last("LIMIT " + limit));
+        for (PackageRow p : stale) {
+            log.warn("ALERT labeled but not shipped for 48h: package={} delivery={}", p.packageNo, p.bizNo);
+            s.packages.update(
+                    null,
+                    new UpdateWrapper<PackageRow>().set("stale_alerted", 1).eq("package_no", p.packageNo));
+        }
+        return stale.size();
+    }
+}

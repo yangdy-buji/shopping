@@ -35,7 +35,8 @@ public final class TradePricingFacts {
     public String taxInputDigest;
     public TaxResult taxResultForReuse;
 
-    public record Estimate(LocalDate earliest, LocalDate latest, boolean beforeCutoff) {}
+    /** @param shipBy 承诺发货日（发货仓业务日，履约 estimateDelivery；迭代 3 起写入 promised_ship_by） */
+    public record Estimate(LocalDate earliest, LocalDate latest, boolean beforeCutoff, LocalDate shipBy) {}
 
     public record PromoOutcome(String code, boolean valid, String message) {}
 }

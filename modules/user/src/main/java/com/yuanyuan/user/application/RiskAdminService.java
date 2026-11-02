@@ -42,6 +42,7 @@ class RiskAdminService implements RiskAdminApi {
     private static final TypeReference<List<String>> LIST = new TypeReference<>() {};
 
     private final RiskBlocklistMapper blocks;
+    private final RefundRiskService refundRisks;
     private final RiskDecisionMapper decisions;
     private final RiskConfigStore config;
     private final AuditApi audit;
@@ -60,7 +61,9 @@ class RiskAdminService implements RiskAdminApi {
             IdGenerator ids,
             SecurityKeys keys,
             JsonMapper json,
-            Clock clock) {
+            Clock clock,
+            RefundRiskService refundRisks) {
+        this.refundRisks = refundRisks;
         this.blocks = blocks;
         this.decisions = decisions;
         this.config = config;
@@ -283,6 +286,35 @@ class RiskAdminService implements RiskAdminApi {
                                 instant(r.createdAt)))
                         .toList();
         return PageResult.of(items, total, page);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.yuanyuan.user.api.RiskApi.RefundRiskView refundRisk(long buyerId) {
+        return refundRisks.view(buyerId);
+    }
+
+    @Override
+    @Transactional
+    public com.yuanyuan.user.api.RiskApi.RefundRiskView setRefundAbuse(SetRefundAbuseCommand cmd) {
+        if (cmd == null
+                || cmd.operatorId() == null
+                || cmd.status() == null
+                || !java.util.Set.of("NONE", "CLEARED", "LISTED").contains(cmd.status())
+                || cmd.reason() == null
+                || cmd.reason().isBlank()) {
+            throw new com.yuanyuan.common.BizException(com.yuanyuan.common.CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        refundRisks.setManual(cmd.buyerId(), cmd.status(), cmd.operatorId(), cmd.reason());
+        audit(
+                cmd.requestId(),
+                cmd.operatorId(),
+                "risk:refund-abuse:update",
+                "USER",
+                String.valueOf(cmd.buyerId()),
+                Map.of("status", cmd.status()),
+                cmd.reason());
+        return refundRisks.view(cmd.buyerId());
     }
 
     private void audit(

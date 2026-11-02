@@ -43,7 +43,7 @@
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、product（getProductsForIndex 补类目路径与品牌、batchGetOfferSnapshot）、user（RiskApi.identityKeys / verifyChallenge、CustomerLifecycleApi）。另依赖纯 Java 库 shop-pricing-core（Allocator）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
-登记在 `db/table-owners.yml`（module: promotion）：promotion_order_lock（迭代 2）；迭代 3：promotion、coupon_template、coupon、coupon_claim_identity、new_buyer_quota、promo_code、promotion_usage、coupon_issue_batch、promotion_order_item、promotion_refund（V202612082001）。
+登记在 `db/table-owners.yml`（module: promotion）：promotion_order_lock（迭代 2）；迭代 3：promotion、coupon_template、coupon、coupon_claim_identity、new_buyer_quota、promo_code、promotion_usage、coupon_issue_batch、promotion_order_item、promotion_refund（V202612084201）。
 
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join

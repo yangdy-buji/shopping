@@ -1,0 +1,259 @@
+package com.yuanyuan.fulfillment.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillCommand;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillmentLineDto;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillmentView;
+import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
+import com.yuanyuan.fulfillment.infrastructure.FulfillmentItemMapper;
+import com.yuanyuan.fulfillment.infrastructure.FulfillmentItemRow;
+import com.yuanyuan.fulfillment.infrastructure.FulfillmentOrderRow;
+import com.yuanyuan.fulfillment.infrastructure.FulfillmentSettingRow;
+import com.yuanyuan.inventory.api.StockApi;
+import com.yuanyuan.inventory.api.StockApi.AllocationView;
+import java.math.BigDecimal;
+import java.time.DateTimeException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 建履约单（FulfillmentApi.fulfill，变更 iteration-3 #10）：在交易支付成功推进的同一事务内调用，只写库、不发外部请求。
+ * 按库存分配（getAllocations）每仓一张发货单（实物行与赠品行；服务子行随服务类商品迭代）。平台配送：auto_label_at = 支付时间 + 冷静期
+ * （BATCH_AT_CUTOFF 为冷静期后的下一个仓库截单时间；自动打单关闭时为空，进人工队列）；商家配送：PENDING_SELLER_SHIP，不自动打单。
+ * 幂等键 (orderNo, periodNo, fulfillmentType)：重复调用返回已建结果。
+ */
+@Component
+class FulfillCreator {
+
+    static final Set<String> INACTIVE_ALLOCATION = Set.of("RELEASED", "REALLOCATED");
+    /** 没有承诺发货时间时按 FTC 30 天上限。 */
+    static final Duration NO_PROMISE = Duration.ofDays(30);
+
+    private final FulfillmentStore s;
+    private final FulfillmentItemMapper fulfillmentItems;
+    private final StockApi stock;
+
+    FulfillCreator(FulfillmentStore s, FulfillmentItemMapper fulfillmentItems, StockApi stock) {
+        this.s = s;
+        this.fulfillmentItems = fulfillmentItems;
+        this.stock = stock;
+    }
+
+    @Transactional
+    FulfillmentView fulfill(FulfillCommand cmd) {
+        validate(cmd);
+        String type = cmd.fulfillmentType() == null ? "PHYSICAL" : cmd.fulfillmentType();
+        FulfillmentOrderRow existing = s.orders.selectOne(new QueryWrapper<FulfillmentOrderRow>()
+                .eq("order_no", cmd.orderNo())
+                .eq("period_no", cmd.periodNo())
+                .eq("fulfillment_type", type));
+        if (existing != null) {
+            return view(existing);
+        }
+        if (!"PHYSICAL".equals(type)) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Only PHYSICAL fulfillment is supported.");
+        }
+        List<FulfillmentLineDto> goods = cmd.lines().stream()
+                .filter(l -> !"SERVICE".equals(l.itemType()))
+                .toList();
+        Map<Long, List<AllocationView>> byWarehouse = new LinkedHashMap<>();
+        for (AllocationView a : stock.getAllocations(cmd.orderNo())) {
+            if (!INACTIVE_ALLOCATION.contains(a.status())) {
+                byWarehouse
+                        .computeIfAbsent(a.warehouse().id(), k -> new ArrayList<>())
+                        .add(a);
+            }
+        }
+        if (byWarehouse.isEmpty() && !goods.isEmpty()) {
+            throw new BizException(
+                    FulfillmentError.FUL_STATE_INVALID, "No stock allocation for order " + cmd.orderNo());
+        }
+        Instant now = s.now();
+        Instant paidAt = cmd.paidAt() == null ? now : cmd.paidAt();
+        String deliveryBy = cmd.deliveryBy() == null || cmd.deliveryBy().isBlank() ? "PLATFORM" : cmd.deliveryBy();
+        FulfillmentSettingRow setting = s.setting(cmd.sellerId());
+
+        FulfillmentOrderRow fo = new FulfillmentOrderRow();
+        fo.id = s.ids.nextId();
+        fo.fulfillmentNo = "FO" + fo.id;
+        fo.orderNo = cmd.orderNo();
+        fo.parentOrderNo = cmd.parentOrderNo();
+        fo.sellerId = cmd.sellerId();
+        fo.buyerId = cmd.buyerId();
+        fo.fulfillmentType = type;
+        fo.periodNo = cmd.periodNo();
+        fo.deliveryBy = deliveryBy;
+        fo.status = "IN_PROGRESS";
+        fo.version = 0;
+        fo.createdAt = s.ldt(now);
+        fo.updatedAt = fo.createdAt;
+        s.orders.insert(fo);
+        for (FulfillmentLineDto l : cmd.lines()) {
+            FulfillmentItemRow i = new FulfillmentItemRow();
+            i.id = s.ids.nextId();
+            i.fulfillmentNo = fo.fulfillmentNo;
+            i.itemId = l.itemId();
+            i.offerId = l.offerId();
+            i.productId = l.productId();
+            i.itemType = l.itemType() == null ? "GOODS" : l.itemType();
+            i.parentItemId = l.parentItemId();
+            i.quantity = l.quantity().value();
+            fulfillmentItems.insert(i);
+        }
+        Map<Long, FulfillmentLineDto> lineById = new LinkedHashMap<>();
+        goods.forEach(l -> lineById.put(l.itemId(), l));
+        byte[] receiver = s.encrypt(cmd.shipTo(), cmd.buyerEmail());
+        Instant promised = cmd.promisedShipBy() == null ? paidAt.plus(NO_PROMISE) : cmd.promisedShipBy();
+        String remark = cmd.orderExtAttrs() == null ? null : cmd.orderExtAttrs().get("plat.delivery_note");
+        List<String> deliveryNos = new ArrayList<>();
+        for (Map.Entry<Long, List<AllocationView>> e : byWarehouse.entrySet()) {
+            AllocationView first = e.getValue().getFirst();
+            DeliveryOrderRow d = new DeliveryOrderRow();
+            d.id = s.ids.nextId();
+            d.deliveryNo = "DL" + d.id;
+            d.fulfillmentNo = fo.fulfillmentNo;
+            d.orderNo = cmd.orderNo();
+            d.parentOrderNo = cmd.parentOrderNo();
+            d.sellerId = cmd.sellerId();
+            d.buyerId = cmd.buyerId();
+            d.warehouseId = e.getKey();
+            d.shipFromAddressId = s.shipFromId(e.getKey());
+            d.shipMode = "CARRIER";
+            d.deliveryBy = deliveryBy;
+            d.deliveryType = "NORMAL";
+            d.seq = 1;
+            d.splitByReallocation = false;
+            d.status = "SELLER".equals(deliveryBy) ? "PENDING_SELLER_SHIP" : "PENDING_LABEL";
+            d.receiverSnapshot = receiver;
+            d.receiverZip = cmd.shipTo().zip();
+            d.receiverState =
+                    cmd.shipTo().state() == null ? "" : cmd.shipTo().state().toUpperCase(Locale.ROOT);
+            d.receiverCity = cmd.shipTo().city() == null ? "" : cmd.shipTo().city();
+            d.addressVersion = cmd.addressVersion() <= 0 ? 1 : cmd.addressVersion();
+            d.addressChanged = false;
+            d.riskHold = false;
+            d.autoLabelAt = "SELLER".equals(deliveryBy) || !Boolean.TRUE.equals(setting.autoLabelEnabled)
+                    ? null
+                    : s.ldt(autoLabelAt(setting, paidAt, first.warehouse()));
+            d.labelAttempts = 0;
+            d.shipRemark = remark == null || remark.isBlank() ? null : remark.trim();
+            d.promisedShipBy = s.ldt(promised);
+            d.currentShipBy = d.promisedShipBy;
+            d.promisedDeliveryLatest = s.ldt(cmd.promisedDeliveryLatest());
+            d.delayNoticeStatus = "NONE";
+            d.delaySeq = 0;
+            d.delayConsent = "NONE";
+            d.shipReminded = false;
+            d.overdueFlag = false;
+            d.pickupCheckStatus = "NONE";
+            d.version = 0;
+            d.createdAt = s.ldt(now);
+            d.updatedAt = d.createdAt;
+            s.deliveries.insert(d);
+            Map<Long, BigDecimal> qty = new LinkedHashMap<>();
+            for (AllocationView a : e.getValue()) {
+                qty.merge(a.itemId(), a.quantity().value(), BigDecimal::add);
+            }
+            for (Map.Entry<Long, BigDecimal> q : qty.entrySet()) {
+                FulfillmentLineDto l = lineById.get(q.getKey());
+                if (l == null) {
+                    continue;
+                }
+                insertItem(d.deliveryNo, l, q.getValue());
+            }
+            deliveryNos.add(d.deliveryNo);
+        }
+        return new FulfillmentView(fo.fulfillmentNo, fo.orderNo, fo.periodNo, type, fo.status, deliveryNos);
+    }
+
+    void insertItem(String deliveryNo, FulfillmentLineDto l, BigDecimal quantity) {
+        DeliveryItemRow i = new DeliveryItemRow();
+        i.id = s.ids.nextId();
+        i.deliveryNo = deliveryNo;
+        i.itemId = l.itemId();
+        i.offerId = l.offerId();
+        i.productId = l.productId();
+        i.itemType = l.itemType() == null ? "GOODS" : l.itemType();
+        i.title = l.title() == null ? "" : l.title();
+        i.quantity = quantity;
+        i.shippedQuantity = BigDecimal.ZERO;
+        i.interceptedQuantity = BigDecimal.ZERO;
+        i.weightLb = l.weightLb();
+        i.hazmatClass = l.hazmatClass();
+        BigDecimal pay = l.payAmount() == null ? BigDecimal.ZERO : l.payAmount().amount();
+        i.payAmount = l.quantity().value().signum() == 0
+                        || quantity.compareTo(l.quantity().value()) == 0
+                ? pay
+                : pay.multiply(quantity).divide(l.quantity().value(), 2, java.math.RoundingMode.HALF_UP);
+        i.currency = "USD";
+        s.deliveryItems.insert(i);
+    }
+
+    /** PER_ORDER：支付 + 冷静期；BATCH_AT_CUTOFF：冷静期后的下一个仓库截单时间（仓库时区）。 */
+    static Instant autoLabelAt(FulfillmentSettingRow setting, Instant paidAt, StockApi.WarehouseBrief w) {
+        Instant afterCooling =
+                paidAt.plus(Duration.ofMinutes(setting.coolingMinutes == null ? 30 : setting.coolingMinutes));
+        if (!"BATCH_AT_CUTOFF".equals(setting.labelMode) || w == null || w.cutoffTime() == null) {
+            return afterCooling;
+        }
+        ZoneId zone;
+        try {
+            zone = ZoneId.of(w.timezone() == null ? "America/Los_Angeles" : w.timezone());
+        } catch (DateTimeException e) {
+            zone = ZoneId.of("America/Los_Angeles");
+        }
+        ZonedDateTime local = afterCooling.atZone(zone);
+        LocalTime cutoff = w.cutoffTime();
+        LocalDate day = local.toLocalDate();
+        ZonedDateTime candidate = day.atTime(cutoff).atZone(zone);
+        if (candidate.isBefore(local)) {
+            candidate = day.plusDays(1).atTime(cutoff).atZone(zone);
+        }
+        return candidate.toInstant();
+    }
+
+    private static void validate(FulfillCommand cmd) {
+        if (cmd == null
+                || cmd.orderNo() == null
+                || cmd.parentOrderNo() == null
+                || cmd.lines() == null
+                || cmd.lines().isEmpty()
+                || cmd.shipTo() == null
+                || cmd.shipTo().zip() == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "orderNo, lines and shipTo are required.");
+        }
+        for (FulfillmentLineDto l : cmd.lines()) {
+            if (l.quantity() == null || !l.quantity().isPositive()) {
+                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "quantity must be positive.");
+            }
+        }
+    }
+
+    FulfillmentView view(FulfillmentOrderRow fo) {
+        List<String> nos = s
+                .deliveries
+                .selectList(new QueryWrapper<DeliveryOrderRow>()
+                        .eq("fulfillment_no", fo.fulfillmentNo)
+                        .orderByAsc("id"))
+                .stream()
+                .map(d -> d.deliveryNo)
+                .toList();
+        return new FulfillmentView(fo.fulfillmentNo, fo.orderNo, fo.periodNo, fo.fulfillmentType, fo.status, nos);
+    }
+}

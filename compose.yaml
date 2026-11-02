@@ -48,6 +48,10 @@ x-backend: &backend
     EASYPOST_API_KEY: ${EASYPOST_API_KEY:-mock_easypost_key}
     # webhook 签名密钥：模拟阶段由部署脚本首次生成，模拟服务用它给轨迹 webhook 签名；真实测试环境用创建 webhook 时设置的 webhook_secret
     EASYPOST_WEBHOOK_SECRET: ${EASYPOST_WEBHOOK_SECRET:-}
+    # 模拟服务只发 mode = test 的事件；切到生产 key 时改为 false
+    EASYPOST_ACCEPT_TEST_EVENTS: ${EASYPOST_ACCEPT_TEST_EVENTS:-true}
+    # 模拟服务的面单地址指向浏览器可达的 localhost，后端合并打印时改走容器内地址
+    EASYPOST_LABEL_FETCH_BASE_URL: ${EASYPOST_LABEL_FETCH_BASE_URL-http://easypost-mock:12112}
     # 支付渠道：Stripe 测试 key 到位前指向 stripe-mock（设计变更 iteration-2 决定 #1）；到位后设 STRIPE_BASE_URL=https://api.stripe.com
     # 与 STRIPE_API_KEY / STRIPE_WEBHOOK_SECRET（存在仓库外的 secrets 文件）
     STRIPE_BASE_URL: ${STRIPE_BASE_URL:-http://stripe-mock:12111}
@@ -199,7 +203,9 @@ services:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: migrate
       OTEL_SDK_DISABLED: "true"
-    mem_limit: ${MIGRATE_MEM_LIMIT:-768m}
+      # 堆占比低于镜像默认的 75%：模块增多后类元数据与 OTel 代理的非堆内存变大，768m × 75% 堆时迁移后启动被 OOM 杀掉（exit 137）
+      JAVA_OPTS: -XX:MaxRAMPercentage=60 -Duser.timezone=UTC -Dfile.encoding=UTF-8
+    mem_limit: ${MIGRATE_MEM_LIMIT:-1024m}
     depends_on:
       mysql:
         condition: service_healthy
@@ -211,8 +217,10 @@ services:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: web
       OTEL_SERVICE_NAME: shop-web
+      # 给非堆（类元数据、线程栈、OTel 代理）留出空间，避免逼近容器上限被 OOM 杀掉
+      JAVA_OPTS: -XX:MaxRAMPercentage=65 -Duser.timezone=UTC -Dfile.encoding=UTF-8
     # 镜像以 -XX:MaxRAMPercentage=75 启动：不设容器上限时 JVM 按整台虚拟机内存定堆，dev 与 staging 四个 JVM 会挤爆
-    # 8GB 的 Colima（staging 部署时 dev 的 web 曾被系统杀掉重启）。设上限后堆 ≈ 上限 × 75%
+    # 8GB 的 Colima（staging 部署时 dev 的 web 曾被系统杀掉重启）。设上限后堆 ≈ 上限 × JAVA_OPTS 中的 MaxRAMPercentage
     mem_limit: ${WEB_MEM_LIMIT:-1152m}
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:8081/actuator/health/readiness || exit 1"]
@@ -227,6 +235,8 @@ services:
       <<: *backend-env
       SPRING_PROFILES_ACTIVE: worker
       OTEL_SERVICE_NAME: shop-worker
+      # 给非堆（类元数据、线程栈、OTel 代理）留出空间，避免逼近容器上限被 OOM 杀掉
+      JAVA_OPTS: -XX:MaxRAMPercentage=65 -Duser.timezone=UTC -Dfile.encoding=UTF-8
     mem_limit: ${WORKER_MEM_LIMIT:-1024m}
 
   buyer-web:

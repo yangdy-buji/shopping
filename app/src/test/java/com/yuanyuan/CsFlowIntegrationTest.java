@@ -30,6 +30,7 @@ import com.yuanyuan.events.cs.CompensationPaid;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
 import com.yuanyuan.promotion.api.CouponStatus;
 import com.yuanyuan.promotion.api.PromotionAdminApi;
+import com.yuanyuan.settlement.api.LedgerQueryApi;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -59,7 +60,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
 
 /**
- * 迭代 3 切片 5 客服（MySQL + Redis，真实 cs / channel-open / promotion 实现；售后摘要与包裹查询用 PendingI3StubsCs）：
+ * 迭代 3 切片 5 客服（MySQL + Redis，真实 cs / channel-open / promotion / settlement 实现）：
  * <ul>
  *   <li>外部客服工具入站：/webhooks/support/stub 签名 webhook → 收件箱 → ChannelTicketEvent → 按买家令牌识别买家建 INQUIRY 工单并绑定、
  *       提交后回写工单号（调用记录）；重放 DUPLICATE、错签名与过期时间戳 400；坐席消息记首次响应；关闭会话结案</li>
@@ -67,9 +68,8 @@ import org.testcontainers.mysql.MySQLContainer;
  *   <li>工单：站内咨询 → 认领 → 内部备注（不发 CaseReplied）→ 回复（发 CaseReplied）→ 等待买家 → 买家回复恢复 → 结案（CaseResolved）→ 评价；
  *       系统转客服幂等</li>
  *   <li>赔付主链路：客服发起安抚赔付 → 按阈值进入审批（发起人不能审）→ 审批通过 → 营销发赔付券（COMP:赔付单号，面额 = 赔付金额，幂等）→
- *       CompensationPaid（结算记账所需字段：出资方、sellerId、couponId、payoutMethod、金额）；第 3 级双人复核；第 1 级创建即发放；
- *       买家把未用的赔付券改人工打款 → 券作废 → 财务登记不重发 CompensationPaid。
- *       账本分录断言（借 COMPENSATION_EXPENSE 贷 COMPENSATION_COUPON_LIABILITY）需切片 4 的结算监听，合并 main 后补</li>
+ *       CompensationPaid → 结算赔付凭证（借 COMPENSATION_EXPENSE、贷 COMPENSATION_COUPON_LIABILITY）；第 3 级双人复核；第 1 级创建即发放；
+ *       买家把未用的赔付券改人工打款 → 券作废 → 财务登记不重发 CompensationPaid、不出第二张凭证；人工打款贷 PLATFORM_BANK</li>
  * </ul>
  */
 @SpringBootTest(
@@ -164,6 +164,9 @@ class CsFlowIntegrationTest {
     @Autowired
     PromotionAdminApi promotions;
 
+    @Autowired
+    LedgerQueryApi ledger;
+
     // ---------------------------------------------------------------- 外部工具入站与侧栏
 
     @Test
@@ -230,7 +233,6 @@ class CsFlowIntegrationTest {
         assertThat(events.of(CaseReplied.class, caseNo)).isEmpty();
 
         // 外部工具侧栏：签名请求返回工单上下文（脱敏）并记审计；无签名 401
-        PendingI3StubsCs.AFTERSALES.clear();
         String sidebarBody = "{\"ticket_id\":\"" + ticket + "\"}";
         HttpResponse<String> sb = post("/api/admin/v1/cs/tool-sidebar/stub", sidebarBody, now(), null);
         assertThat(sb.statusCode()).isEqualTo(200);
@@ -360,6 +362,28 @@ class CsFlowIntegrationTest {
             assertThat(e.userId()).isEqualTo(BUYER);
             assertThat(e.sourceType()).isEqualTo("GOODWILL");
         });
+        // 赔付券幂等：同一赔付单号再发返回同一张券，营销侧只有一张
+        assertThat(promotions
+                        .issueCompensationCoupon(new PromotionAdminApi.CompensationCouponCommand(
+                                no, BUYER, Money.usd("50.00"), null, 365))
+                        .couponId())
+                .isEqualTo(v.couponId());
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM coupon WHERE issue_batch_no = ?")
+                        .param("COMP:" + no)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1);
+        // 结算记账（切片 4 监听 CompensationPaid）：平台承担 + 赔付券 → 借 COMPENSATION_EXPENSE、贷 COMPENSATION_COUPON_LIABILITY
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> !ledger.journalsByBiz("COMPENSATION", no).isEmpty());
+        assertThat(ledger.journalsByBiz("COMPENSATION", no))
+                .singleElement()
+                .satisfies(j -> assertThat(j.postings())
+                        .extracting(p -> p.accountCode() + ":" + p.direction() + ":"
+                                + p.amount().toPlainString())
+                        .containsExactlyInAnyOrder(
+                                "COMPENSATION_EXPENSE:" + debit() + ":50.00",
+                                "COMPENSATION_COUPON_LIABILITY:" + credit() + ":50.00"));
         // 工单时间线记了赔付（内部）
         assertThat(ops.detail(caseNo).timeline()).anyMatch(e -> "COMPENSATION".equals(e.eventType()));
         assertThat(ops.detail(caseNo).compensations())
@@ -374,6 +398,7 @@ class CsFlowIntegrationTest {
         ops.registerPayout(no, "WIRE-001", MANAGER);
         assertThat(ops.getCompensation(no).status()).isEqualTo(CompensationStatus.PAID);
         assertThat(events.of(CompensationPaid.class, no)).hasSize(1);
+        assertThat(ledger.journalsByBiz("COMPENSATION", no)).hasSize(1);
     }
 
     @Test
@@ -438,6 +463,11 @@ class CsFlowIntegrationTest {
             assertThat(e.couponId()).isNull();
             assertThat(e.payoutMethod()).isEqualTo("MANUAL_PAYOUT");
         });
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> !ledger.journalsByBiz("COMPENSATION", manual).isEmpty());
+        assertThat(ledger.journalsByBiz("COMPENSATION", manual).getFirst().postings())
+                .extracting(p -> p.accountCode() + ":" + p.direction())
+                .containsExactlyInAnyOrder("COMPENSATION_EXPENSE:" + debit(), "PLATFORM_BANK:" + credit());
 
         // 驳回
         String rejected = ops.createCompensation(goodwill("comp-rej", caseNo, "30.00", PayoutMethod.COUPON, AGENT));
@@ -521,6 +551,15 @@ class CsFlowIntegrationTest {
     }
 
     // ---------------------------------------------------------------- 工具
+
+    /** 凭证借贷方向：D 借 / C 贷（结算 Posting）。 */
+    private static String debit() {
+        return "D";
+    }
+
+    private static String credit() {
+        return "C";
+    }
 
     private String openCase(String requestId) {
         String no = buyerCases

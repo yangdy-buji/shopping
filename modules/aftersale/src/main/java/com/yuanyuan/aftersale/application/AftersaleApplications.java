@@ -1,0 +1,324 @@
+package com.yuanyuan.aftersale.application;
+
+import com.yuanyuan.aftersale.api.AftersaleAction;
+import com.yuanyuan.aftersale.api.AftersaleError;
+import com.yuanyuan.aftersale.api.AftersaleStatus;
+import com.yuanyuan.aftersale.api.AftersaleType;
+import com.yuanyuan.aftersale.api.GiftChoice;
+import com.yuanyuan.aftersale.api.Initiator;
+import com.yuanyuan.aftersale.api.ItemApply;
+import com.yuanyuan.aftersale.api.ReturnMethod;
+import com.yuanyuan.aftersale.api.SystemTrigger;
+import com.yuanyuan.aftersale.application.AftersaleFlow.CreateSpec;
+import com.yuanyuan.aftersale.application.AftersaleFlow.LineSpec;
+import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
+import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
+import com.yuanyuan.aftersale.application.OrderFactsService.OrderContext;
+import com.yuanyuan.aftersale.domain.RefundMath;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.BuyerRisk;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.Decision;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.ReasonDef;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.Request;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.pricing.core.ItemType;
+import com.yuanyuan.user.api.RiskApi;
+import com.yuanyuan.user.api.RiskApi.RefundRiskView;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+/**
+ * 申请的公共流程（买家 apply / modify、客服代客 createOnBehalf、卖家主动退款、系统建单共用）：
+ * 幂等登记 → 订单事实 → 政策判定（ReturnPolicyEngine）→ 建单 → 路由（拦截 / 自动同意 / 待审核）。须在事务内调用。
+ */
+@Component
+class AftersaleApplications {
+
+    private static final Logger log = LoggerFactory.getLogger(AftersaleApplications.class);
+
+    private final AftersaleSupport s;
+    private final AftersaleStore store;
+    private final AftersaleFlow flow;
+    private final OrderFactsService facts;
+    private final ReasonCatalog reasons;
+    private final RiskApi risk;
+
+    AftersaleApplications(
+            AftersaleSupport s,
+            AftersaleStore store,
+            AftersaleFlow flow,
+            OrderFactsService facts,
+            ReasonCatalog reasons,
+            RiskApi risk) {
+        this.s = s;
+        this.store = store;
+        this.flow = flow;
+        this.facts = facts;
+        this.reasons = reasons;
+        this.risk = risk;
+    }
+
+    /**
+     * 幂等执行：首次登记 requestKey 后执行 action 并绑定售后单号；重复请求返回第一次的售后单号。
+     *
+     * @return 售后单号
+     */
+    String idempotent(String requestKey, Supplier<String> action) {
+        if (requestKey == null) {
+            return action.get();
+        }
+        String key = AftersaleStore.truncate(requestKey, 128);
+        if (store.misc.registerRequest(key, null, s.nowUtc()) == 0) {
+            String owner = store.misc.requestOwner(key);
+            if (owner == null) {
+                throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "request in progress");
+            }
+            return owner;
+        }
+        String no = action.get();
+        store.misc.bindRequest(key, no);
+        return no;
+    }
+
+    BuyerRisk risk(long userId) {
+        RefundRiskView v = risk.refundRisk(userId);
+        return v == null ? BuyerRisk.LOW : new BuyerRisk(v.level(), v.abuseListed(), v.inrCount90d());
+    }
+
+    /** 申请输入。 */
+    record ApplyInput(
+            Long buyerId,
+            String orderNo,
+            AftersaleType type,
+            List<ItemApply> items,
+            List<GiftChoice> giftChoices,
+            String reasonCode,
+            String description,
+            List<String> evidenceKeys,
+            ReturnMethod returnMethod,
+            Initiator initiator,
+            Actor actor,
+            boolean force,
+            String caseNo) {}
+
+    /** 申请建单与路由。 */
+    Agg apply(ApplyInput in) {
+        if (in.type() == null) {
+            throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "type required");
+        }
+        OrderContext ctx = facts.load(in.orderNo(), "", false);
+        if (in.buyerId() != null && ctx.order().userId() != in.buyerId()) {
+            throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND);
+        }
+        boolean byBuyer = in.initiator() == Initiator.BUYER;
+        ReasonDef reason = reasons.require(in.reasonCode());
+        List<LineSpec> lines = lines(ctx, in.items(), byBuyer);
+        BuyerRisk r = risk(ctx.order().userId());
+        Plan plan = plan(ctx, in.type(), reason, lines, in.evidenceKeys(), r, byBuyer, in.returnMethod());
+        boolean policyIn = plan.decision().policyIn() || in.force();
+        if (in.type() == AftersaleType.REFUND_ONLY_SHIPPED
+                && byBuyer
+                && store.misc.activeFastTracks(in.orderNo()).contains("SUSPECTED_FAKE")) {
+            policyIn = true; // 疑似虚假发货：买家仅退款免审
+        }
+        Agg a = flow.create(new CreateSpec(
+                ctx,
+                in.type(),
+                in.initiator(),
+                null,
+                reason,
+                in.description(),
+                in.evidenceKeys(),
+                lines,
+                in.giftChoices(),
+                byBuyer,
+                policyIn,
+                in.actor(),
+                in.caseNo(),
+                null));
+        route(a, plan.decision(), policyIn, in.actor());
+        return a;
+    }
+
+    /** 路由：未发货仅退款先拦截；政策内自动同意；政策外待审核（一期客服）。 */
+    void route(Agg a, Decision d, boolean policyIn, Actor actor) {
+        if (a.status() == AftersaleStatus.INTERCEPTING) {
+            flow.intercept(a);
+            return;
+        }
+        String hits = d == null ? "" : String.join(",", d.ruleHits());
+        if (policyIn) {
+            Actor approver = actor.type() == com.yuanyuan.aftersale.api.ActorType.PLATFORM ? actor : Actor.SYSTEM;
+            flow.approve(
+                    a,
+                    null,
+                    Money.zero(),
+                    d == null ? null : d.returnMethod(),
+                    null,
+                    d != null && d.reshipWithReturn(),
+                    d != null && d.chargeLabel(),
+                    approver,
+                    "Approved under return policy " + hits);
+        } else {
+            store.log(a.no(), Actor.SYSTEM, AftersaleAction.APPLY, null, null, "Needs review: " + hits, null, false);
+        }
+    }
+
+    /** 判定结果与合计。 */
+    record Plan(Decision decision, Money amount) {}
+
+    /** 逐行判定后合并：全部政策内才算政策内；全部免退货才免退货；任一行面单费由买家承担即扣面单费。 */
+    Plan plan(
+            OrderContext ctx,
+            AftersaleType type,
+            ReasonDef reason,
+            List<LineSpec> lines,
+            List<String> evidence,
+            BuyerRisk r,
+            boolean byBuyer,
+            ReturnMethod requested) {
+        int evidenceCount = evidence == null
+                ? 0
+                : (int) evidence.stream().filter(e -> e != null && !e.isBlank()).count();
+        boolean in = true;
+        boolean allReturnless = true;
+        boolean charge = false;
+        boolean reshipWithReturn = false;
+        java.time.Instant deadline = null;
+        Set<String> hits = new LinkedHashSet<>();
+        Money total = Money.zero();
+        ReturnPolicyEngine.PolicyConfig cfg = s.policy();
+        for (LineSpec l : lines) {
+            var it = ctx.item(l.itemId());
+            Money amount = l.amount() != null
+                    ? l.amount()
+                    : RefundMath.quantityCap(ctx.line(l.itemId()), l.quantity() == null ? Quantity.ZERO : l.quantity());
+            total = total.plus(amount);
+            Decision d = ReturnPolicyEngine.evaluate(
+                    new Request(
+                            type,
+                            reason,
+                            evidenceCount,
+                            OrderFactsService.policy(it),
+                            ctx.timing(l.itemId()),
+                            r,
+                            amount,
+                            l.quantity() == null ? ctx.line(l.itemId()).remainingQty() : l.quantity(),
+                            byBuyer,
+                            requested,
+                            s.now()),
+                    cfg);
+            in &= d.policyIn();
+            allReturnless &= d.returnMethod() == ReturnMethod.RETURNLESS;
+            charge |= d.chargeLabel();
+            reshipWithReturn |= d.reshipWithReturn();
+            hits.addAll(d.ruleHits());
+            if (d.deadline() != null && (deadline == null || d.deadline().isBefore(deadline))) {
+                deadline = d.deadline();
+            }
+        }
+        ReturnMethod method = null;
+        if (type == AftersaleType.RETURN_REFUND) {
+            method = allReturnless
+                    ? ReturnMethod.RETURNLESS
+                    : requested == null || requested == ReturnMethod.RETURNLESS
+                            ? ReturnMethod.PREPAID_LABEL
+                            : requested;
+            charge = ReturnPolicyEngine.chargeLabel(reason.responsibility(), policyOfFirst(ctx, lines), method);
+        } else if (reshipWithReturn) {
+            method = ReturnMethod.PREPAID_LABEL;
+            charge = false;
+        }
+        if (in) {
+            hits.remove("POLICY_OUT");
+        } else {
+            hits.remove("POLICY_IN");
+        }
+        return new Plan(new Decision(in, List.copyOf(hits), method, charge, reshipWithReturn, deadline), total);
+    }
+
+    private static ReturnPolicyEngine.PolicySnapshot policyOfFirst(OrderContext ctx, List<LineSpec> lines) {
+        return OrderFactsService.policy(ctx.item(lines.get(0).itemId()));
+    }
+
+    /** 申请行：买家只能按 GOODS 行申请（赠品随主商品带入）；数量为空取剩余全部。 */
+    List<LineSpec> lines(OrderContext ctx, List<ItemApply> items, boolean byBuyer) {
+        if (items == null || items.isEmpty()) {
+            throw new BizException(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "no items");
+        }
+        List<LineSpec> out = new ArrayList<>();
+        for (ItemApply i : items) {
+            var it = ctx.item(i.itemId());
+            if (byBuyer && it.itemType() != ItemType.GOODS) {
+                throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "item " + i.itemId());
+            }
+            Quantity q = i.quantity() == null ? ctx.line(i.itemId()).remainingQty() : i.quantity();
+            out.add(new LineSpec(i.itemId(), q, i.amount()));
+        }
+        return out;
+    }
+
+    /**
+     * 系统建“仅退款（未发货）”并走拦截（冷静期取消、申请取消、欺诈预警、客服代取消、FTC 超期、商品召回）。
+     * itemIds 为空表示子单全部未发出的行；已被其他进行中售后单锁定的行跳过（不重复退款）。
+     *
+     * @return 售后单号；没有可退的行时为空
+     */
+    String systemUnshipped(
+            String orderNo,
+            List<Long> itemIds,
+            SystemTrigger trigger,
+            String reasonCode,
+            Initiator initiator,
+            Actor actor) {
+        OrderContext ctx = facts.load(orderNo, "", false);
+        ReasonDef reason = reasons.require(reasonCode);
+        List<LineSpec> lines = new ArrayList<>();
+        for (var l : ctx.lines().values()) {
+            if (itemIds != null && !itemIds.isEmpty() && !itemIds.contains(l.itemId())) {
+                continue;
+            }
+            var it = ctx.item(l.itemId());
+            if (it.shippedAt() != null
+                    || it.itemType() == ItemType.SERVICE
+                    || !l.remainingQty().isPositive()) {
+                continue;
+            }
+            String owner = store.lines.itemLockOwner(l.itemId());
+            if (owner != null) {
+                log.info("order {} item {} already in aftersale {}, skipped", orderNo, l.itemId(), owner);
+                continue;
+            }
+            lines.add(new LineSpec(l.itemId(), l.remainingQty(), null));
+        }
+        if (lines.isEmpty()) {
+            log.warn("order {} has nothing to refund for {}", orderNo, trigger);
+            return null;
+        }
+        Agg a = flow.create(new CreateSpec(
+                ctx,
+                AftersaleType.REFUND_ONLY_UNSHIPPED,
+                initiator,
+                trigger,
+                reason,
+                null,
+                List.of(),
+                lines,
+                List.of(),
+                false,
+                true,
+                actor,
+                null,
+                null));
+        flow.intercept(a);
+        return a.no();
+    }
+}

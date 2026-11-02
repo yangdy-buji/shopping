@@ -41,6 +41,8 @@ node --test deploy/docker/easypost-mock/test.mjs                 # 接口与签�
 | `POST /v2/shipments/:id/refund` | 作废面单。未被扫描（轨迹为 `pre_transit` / `unknown`）时 `refund_status: "submitted"`，已扫描时为 `"rejected"`。重复申请返回 422 `SHIPMENT.REFUND.UNAVAILABLE`，未买面单返回 422 `SHIPMENT.POSTAGE.REQUIRED` |
 | `POST /v2/trackers` | 请求体为 `{tracker: {tracking_code, carrier}}`。同一运单号返回已有 tracker。支持官方测试运单号 `EZ1000000001`…`EZ7000000007`，依次对应 pre_transit、in_transit、out_for_delivery、delivered、return_to_sender、failure、unknown。其他运单号从 `pre_transit` 开始（与官方不同：官方测试模式只接受 EZ 测试运单号）；未传 carrier 时，`1Z` 开头视为 UPS，其余视为 USPS |
 | `GET /v2/trackers/:id` | 查询 tracker（含全部 `tracking_details`） |
+
+轨迹明细的 `tracking_location`：买面单生成的 tracker 在派送中、待自提、已签收时取 Shipment 的实际目的地（正向为 `to_address`；退货面单收发件人对调，为请求里的 `from_address`），其余状态在始发地 SAN FRANCISCO, CA 94107；直接 `POST /v2/trackers` 创建的 tracker 一律为 94107。履约据签收邮编核对退货仓与收货地址（不一致标 DEST_MISMATCH）。
 | `GET /labels/:pl_id.pdf` | 面单 PDF（合法的单页 PDF，含承运商服务、收发件地址和运单号文字）。退货面单上收发件人对调，Shipment 响应里的地址保持请求原样 |
 
 费率按重量确定，便于测试断言具体金额。计费磅数 = ceil(oz / 16)，最少 1 磅：

@@ -42,6 +42,21 @@ public interface RiskAdminApi {
 
     PageResult<RiskDecisionView> listDecisions(RiskDecisionQuery query, PageQuery page);
 
+    /** 买家退款风险与滥用名单状态（管理后台售后与风控查看；迭代 3 切片 3 追加，变更 iteration-3 #85）。 */
+    default RiskApi.RefundRiskView refundRisk(long buyerId) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /**
+     * 客服解除（CLEARED，只豁免此刻之前的记录）或手工列入（LISTED）退款滥用名单，NONE 恢复自动判定；与审计同一事务（risk:refund-abuse:update）。
+     */
+    default RiskApi.RefundRiskView setRefundAbuse(SetRefundAbuseCommand cmd) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /** @param status NONE / CLEARED / LISTED */
+    record SetRefundAbuseCommand(String requestId, long buyerId, String status, String reason, Long operatorId) {}
+
     /** @param expiresAt 为空表示长期有效 */
     record AddBlockCommand(
             String requestId, BlockType type, String rawValue, String reason, Instant expiresAt, Long operatorId) {}

@@ -53,6 +53,8 @@ public final class Permissions {
     public static final String CS_COMPLAINT = "cs:complaint";
     /** 改地址命中人工复核的发货单审核解除（订单详情）。 */
     public static final String FULFILLMENT_RISK_REVIEW = "fulfillment:risk_review";
+    /** 订单运营操作：强制关单（待支付）、客服代取消、代为完成、延后完成、代改收货地址（迭代 3 切片 4，变更 iteration-3 #108）。 */
+    public static final String TRADE_ORDER_OPERATE = "trade:order:operate";
 
     public record Definition(String code, String name, boolean sensitive) {}
 
@@ -87,7 +89,8 @@ public final class Permissions {
             new Definition(CS_COMPENSATION_APPROVE, "赔付审批", true),
             new Definition(CS_COMPENSATION_PAYOUT, "人工打款登记", true),
             new Definition(CS_COMPLAINT, "投诉与举报", false),
-            new Definition(FULFILLMENT_RISK_REVIEW, "改地址风控复核", false));
+            new Definition(FULFILLMENT_RISK_REVIEW, "改地址风控复核", false),
+            new Definition(TRADE_ORDER_OPERATE, "订单运营操作", false));
 
     private Permissions() {}
 }
