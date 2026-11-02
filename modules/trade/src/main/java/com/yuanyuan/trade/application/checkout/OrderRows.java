@@ -11,6 +11,7 @@ import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.domain.BuiltinFlow;
 import com.yuanyuan.trade.domain.CheckoutSession;
+import com.yuanyuan.trade.domain.OfferDisplay;
 import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.domain.TradePriceContext;
 import com.yuanyuan.trade.domain.TradePricingFacts;
@@ -193,9 +194,9 @@ final class OrderRows {
         it.lineKey = key;
         it.cartItemId =
                 s.input().line(key).map(CheckoutSession.LineInput::cartItemId).orElse(null);
-        it.title = os == null ? "Item %d".formatted(pl.offerId()) : CheckoutViews.title(os);
+        it.title = os == null ? "Item %d".formatted(pl.offerId()) : OfferDisplay.title(os);
         it.image = os == null ? null : os.image();
-        it.saleAttrs = os == null ? null : TradeJson.write(CheckoutViews.saleAttrs(os));
+        it.saleAttrs = os == null ? null : TradeJson.write(OfferDisplay.saleAttrs(os));
         it.productSnapshot = OrderSnapshotFactory.productSnapshot(os, pl, brands);
         it.offerSnapshot = OrderSnapshotFactory.offerSnapshot(os, pl);
         it.afterSalePolicy = OrderSnapshotFactory.afterSalePolicy(os);

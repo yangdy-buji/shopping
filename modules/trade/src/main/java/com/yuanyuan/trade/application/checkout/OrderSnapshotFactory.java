@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
+import com.yuanyuan.trade.domain.OfferDisplay;
 import com.yuanyuan.trade.domain.OrderSnapshots;
 import com.yuanyuan.trade.infrastructure.TradeJson;
 import java.time.LocalDate;
@@ -36,7 +37,7 @@ final class OrderSnapshotFactory {
                                 os.productType() == null
                                         ? null
                                         : os.productType().name(),
-                                CheckoutViews.saleAttrs(os),
+                                OfferDisplay.saleAttrs(os),
                                 os.productVersion()));
     }
 

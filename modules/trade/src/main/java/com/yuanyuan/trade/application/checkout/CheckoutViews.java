@@ -11,7 +11,6 @@ import com.yuanyuan.pricing.core.PriceResult;
 import com.yuanyuan.pricing.core.PriceWarning;
 import com.yuanyuan.pricing.core.SplitGroup;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
-import com.yuanyuan.product.api.VariantAttr;
 import com.yuanyuan.trade.api.ActionPermission;
 import com.yuanyuan.trade.api.CheckoutApi.CheckoutLineView;
 import com.yuanyuan.trade.api.CheckoutApi.CheckoutResult;
@@ -22,8 +21,8 @@ import com.yuanyuan.trade.api.CheckoutApi.PromoCodeView;
 import com.yuanyuan.trade.api.CheckoutApi.SplitGroupView;
 import com.yuanyuan.trade.api.PriceBreakdownView;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
-import com.yuanyuan.trade.api.SaleAttr;
 import com.yuanyuan.trade.domain.CheckoutSession;
+import com.yuanyuan.trade.domain.OfferDisplay;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradePriceContext;
 import com.yuanyuan.trade.domain.TradePricingFacts;
@@ -144,9 +143,9 @@ final class CheckoutViews {
                 pl.parentLineKey(),
                 pl.offerId(),
                 pl.productId(),
-                o == null ? null : title(o),
+                o == null ? null : OfferDisplay.title(o),
                 o == null ? null : o.image(),
-                o == null ? List.of() : saleAttrs(o),
+                o == null ? List.of() : OfferDisplay.saleAttrs(o),
                 lr.unitPrice(),
                 lr.regularPrice(),
                 pl.quantity(),
@@ -356,20 +355,6 @@ final class CheckoutViews {
                     null,
                     "Sales tax updated.",
                     price.tax().minus(previous.price().tax())));
-        }
-        return out;
-    }
-
-    static String title(OfferSnapshotView o) {
-        return o.titleSuffix() == null || o.titleSuffix().isBlank() ? o.title() : o.title() + " " + o.titleSuffix();
-    }
-
-    static List<SaleAttr> saleAttrs(OfferSnapshotView o) {
-        List<SaleAttr> out = new ArrayList<>();
-        if (o.variantAttrs() != null) {
-            for (VariantAttr a : o.variantAttrs()) {
-                out.add(new SaleAttr("", a.value()));
-            }
         }
         return out;
     }
