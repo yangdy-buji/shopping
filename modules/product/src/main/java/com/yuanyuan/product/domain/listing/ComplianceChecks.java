@@ -9,7 +9,6 @@ import static com.yuanyuan.product.domain.listing.ListingValidator.US_STATES;
 import com.yuanyuan.product.domain.listing.ListingDocument.Compliance;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Function;
 
 /** listing-md/v1 合规与配送限制校验：Prop 65、电池、危险品、限运州（自 ListingValidator 拆分）。 */
 final class ComplianceChecks extends ListingCheck {
@@ -18,97 +17,118 @@ final class ComplianceChecks extends ListingCheck {
         super(context);
     }
 
+    /**
+     * 类目合规标记（compliance_flags）要求的项缺失报 COMPLIANCE_REQUIRED；已填写的项逐段检查取值。整个 compliance 缺失时等同于
+     * 各段都缺失，问题顺序固定为 prop65 → hazmat → batteries → children。
+     */
     void compliance(boolean categoryUsable) {
         Compliance c = doc.compliance();
         Set<String> flags = categoryUsable ? category.complianceFlags() : Set.of();
-        Function<String, Void> require = path -> {
-            issues.field(IssueCode.COMPLIANCE_REQUIRED, path, "\"" + path + "\" is required for this category.", path);
-            return null;
-        };
-        if (c == null) {
-            if (flags.contains("PROP65")) require.apply("compliance.prop65");
-            if (flags.contains("HAZMAT")) require.apply("compliance.hazmat");
-            if (flags.contains("BATTERIES")) require.apply("compliance.batteries");
-            if (flags.contains("CHILDREN")) require.apply("compliance.children");
+        prop65(c == null ? null : c.prop65(), flags.contains("PROP65"));
+        hazmat(c == null ? null : c.hazmat(), flags.contains("HAZMAT"));
+        batteries(c == null ? null : c.batteries(), flags.contains("BATTERIES"));
+        children(c == null ? null : c.children(), flags.contains("CHILDREN"));
+    }
+
+    private void require(String path) {
+        issues.field(
+                IssueCode.COMPLIANCE_REQUIRED, path, "\"%s\" is required for this category.".formatted(path), path);
+    }
+
+    /** Prop 65：required = true 时须给警示类型与化学物质清单。 */
+    private void prop65(Compliance.Prop65 p, boolean requiredByCategory) {
+        if (p == null) {
+            if (requiredByCategory) require("compliance.prop65");
             return;
         }
-        if (c.prop65() == null) {
-            if (flags.contains("PROP65")) require.apply("compliance.prop65");
-        } else {
-            if (c.prop65().required() == null) {
-                require.apply("compliance.prop65.required");
-            } else if (c.prop65().required()) {
-                if (c.prop65().warningType() == null) {
-                    require.apply("compliance.prop65.warningType");
-                } else if (!PROP65_TYPES.contains(c.prop65().warningType())) {
-                    enumError("compliance.prop65.warningType", c.prop65().warningType(), PROP65_TYPES);
-                }
-                if (c.prop65().chemicals() == null || c.prop65().chemicals().isEmpty()) {
-                    require.apply("compliance.prop65.chemicals");
-                }
+        if (p.required() == null) {
+            require("compliance.prop65.required");
+        } else if (p.required()) {
+            if (p.warningType() == null) {
+                require("compliance.prop65.warningType");
+            } else if (!PROP65_TYPES.contains(p.warningType())) {
+                enumError("compliance.prop65.warningType", p.warningType(), PROP65_TYPES);
+            }
+            if (p.chemicals() == null || p.chemicals().isEmpty()) {
+                require("compliance.prop65.chemicals");
             }
         }
-        if (c.hazmat() == null) {
-            if (flags.contains("HAZMAT")) require.apply("compliance.hazmat");
-        } else if (c.hazmat().hazmat()) {
-            if (c.hazmat().hazmatClass() == null
-                    || !HAZMAT_CLASSES.contains(c.hazmat().hazmatClass())) {
-                enumError(
-                        c.hazmat().unNumber() == null
-                                        && present.contains("compliance.hazmat")
-                                        && !present.contains("compliance.hazmat.hazmatClass")
-                                ? "compliance.hazmat"
-                                : "compliance.hazmat.hazmatClass",
-                        String.valueOf(c.hazmat().hazmatClass()),
-                        concat(List.of("NONE"), HAZMAT_CLASSES));
+    }
+
+    /** 危险品：类别须在清单内（只写了 hazmat 标量时定位到 compliance.hazmat），UN 编号格式 UN + 4 位数字。 */
+    private void hazmat(Compliance.Hazmat h, boolean requiredByCategory) {
+        if (h == null) {
+            if (requiredByCategory) require("compliance.hazmat");
+            return;
+        }
+        if (!h.hazmat()) {
+            return;
+        }
+        if (h.hazmatClass() == null || !HAZMAT_CLASSES.contains(h.hazmatClass())) {
+            enumError(
+                    h.unNumber() == null
+                                    && present.contains("compliance.hazmat")
+                                    && !present.contains("compliance.hazmat.hazmatClass")
+                            ? "compliance.hazmat"
+                            : "compliance.hazmat.hazmatClass",
+                    String.valueOf(h.hazmatClass()),
+                    concat(List.of("NONE"), HAZMAT_CLASSES));
+        }
+        if (h.unNumber() != null && !h.unNumber().matches("UN\\d{4}")) {
+            issues.field(
+                    IssueCode.FIELD_TYPE,
+                    "compliance.hazmat.unNumber",
+                    "unNumber must look like UN3481.",
+                    "UN + 4 digits");
+        }
+    }
+
+    /** 电池：类型必填；非 NONE 时须给包装方式，瓦时数（若填）必须为正。 */
+    private void batteries(Compliance.Batteries b, boolean requiredByCategory) {
+        if (b == null) {
+            if (requiredByCategory) require("compliance.batteries");
+            return;
+        }
+        String type = b.type();
+        if (type == null) {
+            require("compliance.batteries.type");
+        } else if (!BATTERY_TYPES.contains(type)) {
+            enumError("compliance.batteries.type", type, BATTERY_TYPES);
+        } else if (!"NONE".equals(type)) {
+            if (b.packing() == null) {
+                require("compliance.batteries.packing");
+            } else if (!BATTERY_PACKING.contains(b.packing())) {
+                enumError("compliance.batteries.packing", b.packing(), BATTERY_PACKING);
             }
-            if (c.hazmat().unNumber() != null && !c.hazmat().unNumber().matches("UN\\d{4}")) {
+            if (b.wattHours() != null && b.wattHours().signum() <= 0) {
                 issues.field(
                         IssueCode.FIELD_TYPE,
-                        "compliance.hazmat.unNumber",
-                        "unNumber must look like UN3481.",
-                        "UN + 4 digits");
+                        "compliance.batteries.wattHours",
+                        "wattHours must be greater than 0.",
+                        "> 0");
             }
         }
-        if (c.batteries() == null) {
-            if (flags.contains("BATTERIES")) require.apply("compliance.batteries");
-        } else {
-            String type = c.batteries().type();
-            if (type == null) {
-                require.apply("compliance.batteries.type");
-            } else if (!BATTERY_TYPES.contains(type)) {
-                enumError("compliance.batteries.type", type, BATTERY_TYPES);
-            } else if (!"NONE".equals(type)) {
-                if (c.batteries().packing() == null) {
-                    require.apply("compliance.batteries.packing");
-                } else if (!BATTERY_PACKING.contains(c.batteries().packing())) {
-                    enumError("compliance.batteries.packing", c.batteries().packing(), BATTERY_PACKING);
-                }
-                if (c.batteries().wattHours() != null
-                        && c.batteries().wattHours().signum() <= 0) {
-                    issues.field(
-                            IssueCode.FIELD_TYPE,
-                            "compliance.batteries.wattHours",
-                            "wattHours must be greater than 0.",
-                            "> 0");
-                }
-            }
+    }
+
+    /** 儿童产品（CPSIA）：须给证书号与适用最小月龄（0–216）。 */
+    private void children(Compliance.Children ch, boolean requiredByCategory) {
+        if (ch == null) {
+            if (requiredByCategory) require("compliance.children");
+            return;
         }
-        if (c.children() == null) {
-            if (flags.contains("CHILDREN")) require.apply("compliance.children");
-        } else if (c.children().childrenProduct() == null) {
-            require.apply("compliance.children.isChildrenProduct");
-        } else if (c.children().childrenProduct()) {
-            if (c.children().cpsiaCertNo() == null) require.apply("compliance.children.cpsiaCertNo");
-            if (c.children().minAgeMonths() == null) {
-                require.apply("compliance.children.minAgeMonths");
-            } else if (c.children().minAgeMonths() < 0 || c.children().minAgeMonths() > 216) {
-                issues.field(
-                        IssueCode.FIELD_TYPE,
-                        "compliance.children.minAgeMonths",
-                        "minAgeMonths must be 0-216.",
-                        "0-216");
-            }
+        if (ch.childrenProduct() == null) {
+            require("compliance.children.isChildrenProduct");
+            return;
+        }
+        if (!ch.childrenProduct()) {
+            return;
+        }
+        if (ch.cpsiaCertNo() == null) require("compliance.children.cpsiaCertNo");
+        if (ch.minAgeMonths() == null) {
+            require("compliance.children.minAgeMonths");
+        } else if (ch.minAgeMonths() < 0 || ch.minAgeMonths() > 216) {
+            issues.field(
+                    IssueCode.FIELD_TYPE, "compliance.children.minAgeMonths", "minAgeMonths must be 0-216.", "0-216");
         }
     }
 
