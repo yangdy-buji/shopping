@@ -6,6 +6,7 @@ import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.TradeError;
+import com.yuanyuan.trade.domain.DefaultOrderActionPolicy;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
@@ -29,7 +30,11 @@ final class AddressChangeRules {
 
     static BizException rejection(AddressChangePlanner.Plan plan) {
         return switch (plan.reasonCode()) {
-            case "LIMIT_REACHED" -> new BizException(TradeError.TRADE_ADDRESS_CHANGE_LIMIT);
+            case "LIMIT_REACHED" ->
+                plan.details().get("max") instanceof Integer max
+                        ? new BizException(
+                                TradeError.TRADE_ADDRESS_CHANGE_LIMIT, DefaultOrderActionPolicy.addressLimitReason(max))
+                        : new BizException(TradeError.TRADE_ADDRESS_CHANGE_LIMIT);
             case "FEE_INCREASED" ->
                 new BizException(
                         TradeError.TRADE_ADDRESS_FEE_INCREASED,

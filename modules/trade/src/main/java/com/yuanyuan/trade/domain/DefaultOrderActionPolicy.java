@@ -115,7 +115,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
     }
 
     /** 次数上限文案随 sys_config trade.address-change.max 变化（默认 2 次时与 TRADE_ADDRESS_CHANGE_LIMIT 默认文案一致）。 */
-    static String addressLimitReason(int max) {
+    public static String addressLimitReason(int max) {
         String times = switch (max) {
             case 1 -> "once";
             case 2 -> "twice";

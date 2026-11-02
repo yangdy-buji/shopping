@@ -109,7 +109,11 @@ class AddressChangePlanner {
         int version = subs.isEmpty() || subs.getFirst().addressVersion == null ? 1 : subs.getFirst().addressVersion;
         String rejected = rejectReason(p, subs, neu, count >= max);
         if (rejected != null) {
-            return reject(rejected, version, remaining);
+            return "LIMIT_REACHED".equals(rejected)
+                    // 带上当前上限，执行侧的错误文案与可执行操作的不可用原因一致（上限可热调）
+                    ? new Plan(
+                            false, rejected, Map.of("max", max), List.of(), BigDecimal.ZERO, null, Map.of(), version, 0)
+                    : reject(rejected, version, remaining);
         }
         Map<String, Money> freight = freight(subs, neu);
         if (freight == null) {

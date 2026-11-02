@@ -60,6 +60,19 @@ class AddressChangeRulesTest {
         assertThat(AddressChangeRules.failure(null).code()).isEqualTo(TradeError.TRADE_ADDRESS_LOCKED.name());
     }
 
+    @Test
+    void limitReachedMessageFollowsTheConfiguredMaximum() {
+        // review 修复：执行侧（changeAddress 试算拒绝）与展示侧（可执行操作的不可用原因）同一文案，随 trade.address-change.max
+        var plan = new AddressChangePlanner.Plan(
+                false, "LIMIT_REACHED", Map.of("max", 3), java.util.List.of(), BigDecimal.ZERO, null, Map.of(), 1, 0);
+        BizException e = AddressChangeRules.rejection(plan);
+        assertThat(e.code()).isEqualTo(TradeError.TRADE_ADDRESS_CHANGE_LIMIT.name());
+        assertThat(e.getMessage()).isEqualTo("The shipping address can only be changed 3 times per order.");
+        assertThat(AddressChangeRules.rejection(AddressChangePlanner.reject("LIMIT_REACHED", 1, 0))
+                        .getMessage())
+                .isEqualTo(TradeError.TRADE_ADDRESS_CHANGE_LIMIT.defaultMessage());
+    }
+
     static String code(String reason) {
         BizException e = AddressChangeRules.rejection(AddressChangePlanner.reject(reason, 1, 1));
         return e.code();
