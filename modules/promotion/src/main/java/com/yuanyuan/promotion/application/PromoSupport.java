@@ -72,7 +72,9 @@ final class PromoSupport {
 
     static PromotionRule rule(PromotionRow r) {
         PromotionType type = PromotionType.valueOf(r.type);
-        Money remaining = r.budget == null ? null : money(r.budget.subtract(r.usedAmount), r.currency).max(money(BigDecimal.ZERO, r.currency));
+        Money remaining = r.budget == null
+                ? null
+                : money(r.budget.subtract(r.usedAmount), r.currency).max(money(BigDecimal.ZERO, r.currency));
         return new PromotionRule(
                 r.id,
                 r.sellerId,

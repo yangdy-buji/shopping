@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 public class PromotionUsageRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public String parentOrderNo;
     public Long buyerId;
     public Long sellerId;

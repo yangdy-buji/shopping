@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 public class PromoCodeRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public Long templateId;
     public Long sellerId;
     public String code;

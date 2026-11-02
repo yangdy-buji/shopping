@@ -4,11 +4,11 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.product.api.OfferInternalApi;
+import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
 import com.yuanyuan.promotion.api.CouponStatus;
 import com.yuanyuan.promotion.api.CouponTab;
 import com.yuanyuan.promotion.api.CouponType;
-import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.trade.api.CheckoutAction;
 import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.api.CheckoutApi.PriceChange;
@@ -272,8 +272,9 @@ final class CheckoutActionHandlers {
 
         Map<Long, CouponType> owned(long userId) {
             Map<Long, CouponType> out = new LinkedHashMap<>();
-            for (BuyerCouponApi.CouponView c :
-                    coupons.myCoupons(userId, CouponTab.AVAILABLE, new PageQuery(1, PageQuery.MAX_SIZE)).items()) {
+            for (BuyerCouponApi.CouponView c : coupons.myCoupons(
+                            userId, CouponTab.AVAILABLE, new PageQuery(1, PageQuery.MAX_SIZE))
+                    .items()) {
                 if (c.status() == CouponStatus.AVAILABLE) {
                     out.put(c.couponId(), c.type());
                 }
@@ -287,7 +288,9 @@ final class CheckoutActionHandlers {
                 return new Long[] {in.itemCouponId(), in.shippingCouponId()};
             }
             Long[] out = new Long[2];
-            if (in.couponMode() == CouponMode.NONE || ctx.last() == null || ctx.last().couponOptions() == null) {
+            if (in.couponMode() == CouponMode.NONE
+                    || ctx.last() == null
+                    || ctx.last().couponOptions() == null) {
                 return out;
             }
             for (CheckoutApi.CouponOptionView o : ctx.last().couponOptions()) {

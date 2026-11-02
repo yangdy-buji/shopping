@@ -49,7 +49,9 @@ class CouponController {
 
     record CouponMoney(String amount, String currency) {
         static CouponMoney of(Money m) {
-            return m == null ? null : new CouponMoney(m.toPlainString(), m.currency().getCurrencyCode());
+            return m == null
+                    ? null
+                    : new CouponMoney(m.toPlainString(), m.currency().getCurrencyCode());
         }
     }
 
@@ -93,8 +95,12 @@ class CouponController {
     @Operation(summary = "可领的券（offerId 为空为领券中心，否则为商品页该商品可用的券）")
     @GetMapping("/coupons/claimable")
     List<ClaimableCouponItem> claimable(@RequestParam(required = false) String offerId, HttpServletRequest http) {
-        Long buyerId = Auth.current(http).filter(SessionPrincipal::isBuyer).map(SessionPrincipal::accountId).orElse(null);
-        return coupons.listClaimable(buyerId, offerId == null || offerId.isBlank() ? null : id(offerId, "offerId"))
+        Long buyerId = Auth.current(http)
+                .filter(SessionPrincipal::isBuyer)
+                .map(SessionPrincipal::accountId)
+                .orElse(null);
+        return coupons
+                .listClaimable(buyerId, offerId == null || offerId.isBlank() ? null : id(offerId, "offerId"))
                 .stream()
                 .map(c -> new ClaimableCouponItem(
                         String.valueOf(c.templateId()),
@@ -155,7 +161,8 @@ class CouponController {
         } catch (IllegalArgumentException e) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "tab is invalid.");
         }
-        return coupons.myCoupons(buyerId, t, new PageQuery(page, Math.min(size, 50))).map(CouponController::item);
+        return coupons.myCoupons(buyerId, t, new PageQuery(page, Math.min(size, 50)))
+                .map(CouponController::item);
     }
 
     @Operation(summary = "活动标签（详情页、列表页；offerIds 逗号分隔，最多 500）")
@@ -171,12 +178,16 @@ class CouponController {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At most 500 offers per request.");
         }
         Map<String, List<PromotionTagItem>> out = new LinkedHashMap<>();
-        coupons.promotionTags(ids).forEach((k, v) -> out.put(
-                String.valueOf(k),
-                v.stream()
-                        .map(t -> new PromotionTagItem(
-                                String.valueOf(t.promotionId()), t.type().name(), t.text(), t.termsVersion()))
-                        .toList()));
+        coupons.promotionTags(ids)
+                .forEach((k, v) -> out.put(
+                        String.valueOf(k),
+                        v.stream()
+                                .map(t -> new PromotionTagItem(
+                                        String.valueOf(t.promotionId()),
+                                        t.type().name(),
+                                        t.text(),
+                                        t.termsVersion()))
+                                .toList()));
         return out;
     }
 

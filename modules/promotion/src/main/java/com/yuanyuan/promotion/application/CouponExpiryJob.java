@@ -79,8 +79,8 @@ class CouponExpiryJob {
         List<CouponRow> soon;
         do {
             soon = coupons.expiringSoon(t, PromoSupport.ldt(now.plus(REMIND_BEFORE)), BATCH);
-            Map<Long, CouponTemplateRow> tpl = catalog.templatesById(
-                    soon.stream().map(c -> c.templateId).collect(Collectors.toSet()));
+            Map<Long, CouponTemplateRow> tpl =
+                    catalog.templatesById(soon.stream().map(c -> c.templateId).collect(Collectors.toSet()));
             for (CouponRow c : soon) {
                 Integer done = tx.execute(s -> {
                     if (coupons.markExpiringNotified(c.id, t) == 0) {

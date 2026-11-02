@@ -67,7 +67,8 @@ public interface PromotionAdminApi {
     }
 
     /** 按买家或模板查券（客服补发核对、作废入口）。 */
-    default PageResult<BuyerCouponApi.CouponView> listCoupons(Long sellerId, Long buyerId, Long templateId, PageQuery page) {
+    default PageResult<BuyerCouponApi.CouponView> listCoupons(
+            Long sellerId, Long buyerId, Long templateId, PageQuery page) {
         throw new UnsupportedOperationException("not implemented");
     }
 

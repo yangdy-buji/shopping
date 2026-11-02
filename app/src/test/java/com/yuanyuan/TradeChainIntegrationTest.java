@@ -555,10 +555,12 @@ class TradeChainIntegrationTest {
                         Map.of(
                                 "type", "ORDER_THRESHOLD",
                                 "name", "Spend 100 save 10 " + tag,
-                                "tiers", List.of(Map.of(
-                                        "threshold", Map.of("amount", "100.00", "currency", "USD"),
-                                        "discount", Map.of("amount", "10.00", "currency", "USD"))),
-                                "startAt", java.time.Instant.now().minusSeconds(60).toString(),
+                                "tiers",
+                                        List.of(Map.of(
+                                                "threshold", Map.of("amount", "100.00", "currency", "USD"),
+                                                "discount", Map.of("amount", "10.00", "currency", "USD"))),
+                                "startAt",
+                                        java.time.Instant.now().minusSeconds(60).toString(),
                                 "budget", Map.of("amount", "1000.00", "currency", "USD")))
                 .get("id")
                 .asString();
@@ -567,14 +569,22 @@ class TradeChainIntegrationTest {
                         "POST",
                         "/api/admin/v1/promotion/templates",
                         Map.of(
-                                "name", "$5 off " + tag,
-                                "type", "AMOUNT_OFF",
-                                "faceValue", Map.of("amount", "5.00", "currency", "USD"),
-                                "validityType", "RELATIVE",
-                                "validDays", 30,
-                                "distribution", "CLAIM",
-                                "perUserLimit", 1,
-                                "budget", Map.of("amount", "500.00", "currency", "USD")))
+                                "name",
+                                "$5 off " + tag,
+                                "type",
+                                "AMOUNT_OFF",
+                                "faceValue",
+                                Map.of("amount", "5.00", "currency", "USD"),
+                                "validityType",
+                                "RELATIVE",
+                                "validDays",
+                                30,
+                                "distribution",
+                                "CLAIM",
+                                "perUserLimit",
+                                1,
+                                "budget",
+                                Map.of("amount", "500.00", "currency", "USD")))
                 .get("id")
                 .asString();
         adminOk("POST", "/api/admin/v1/promotion/templates/" + templateId + "/status", Map.of("status", "ACTIVE"));
@@ -585,9 +595,12 @@ class TradeChainIntegrationTest {
             String claim = "{\"templateId\":\"" + templateId + "\",\"requestId\":\"claim-" + tag + "\"}";
             JsonNode coupon = body(buyer.post("/api/buyer/v1/coupons/claim", claim));
             String couponId = coupon.get("couponId").asString();
-            assertThat(body(buyer.post("/api/buyer/v1/coupons/claim", claim)).get("couponId").asString())
+            assertThat(body(buyer.post("/api/buyer/v1/coupons/claim", claim))
+                            .get("couponId")
+                            .asString())
                     .isEqualTo(couponId);
-            assertThat(body(buyer.get("/api/buyer/v1/coupons?tab=AVAILABLE")).toString()).contains(couponId);
+            assertThat(body(buyer.get("/api/buyer/v1/coupons?tab=AVAILABLE")).toString())
+                    .contains(couponId);
 
             add(offerA, 1);
             add(offerB, 2);
@@ -597,12 +610,15 @@ class TradeChainIntegrationTest {
             assertThat(money(summary, "orderPromo")).isEqualByComparingTo("10.00");
             assertThat(money(summary, "coupon")).isEqualByComparingTo("5.00");
             JsonNode couponComponent = component(page, "coupon").get("data");
-            assertThat(couponComponent.get("options").get(0).get("couponId").asString()).isEqualTo(couponId);
-            assertThat(couponComponent.get("options").get(0).get("selected").asBoolean()).isTrue();
+            assertThat(couponComponent.get("options").get(0).get("couponId").asString())
+                    .isEqualTo(couponId);
+            assertThat(couponComponent.get("options").get(0).get("selected").asBoolean())
+                    .isTrue();
 
             JsonNode r = submit(page, "ctoken_chain_promo");
             String parent = r.get("parentOrderNo").asString();
-            assertThat(column("SELECT status FROM coupon WHERE id = ?", couponId)).isEqualTo("LOCKED");
+            assertThat(column("SELECT status FROM coupon WHERE id = ?", couponId))
+                    .isEqualTo("LOCKED");
 
             String pi = paymentIntentOf(parent);
             long cents = total(parent).movePointRight(2).longValueExact();
@@ -611,7 +627,8 @@ class TradeChainIntegrationTest {
             await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
                 assertThat(column("SELECT pay_status FROM parent_order WHERE parent_order_no = ?", parent))
                         .isEqualTo("PAID");
-                assertThat(column("SELECT status FROM coupon WHERE id = ?", couponId)).isEqualTo("USED");
+                assertThat(column("SELECT status FROM coupon WHERE id = ?", couponId))
+                        .isEqualTo("USED");
             });
 
             // 金额明细：满减 10 与券 5 按行分摊（含尾差）落到两张子单，来源为活动 id 与券 id，出资方 PLATFORM

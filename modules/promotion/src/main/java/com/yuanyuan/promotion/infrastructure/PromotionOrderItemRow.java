@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 public class PromotionOrderItemRow {
     @TableId(type = IdType.INPUT)
     public Long itemId;
+
     public String parentOrderNo;
     public String orderNo;
     public String itemType;

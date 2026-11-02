@@ -167,7 +167,12 @@ class PromotionAdminController {
                 money(req.budget()),
                 enumOf(Bearer.class, req.bearer(), "bearer"),
                 operator);
-        Long saved = audited(http, "promotion:promotion:save", "PROMOTION", id, Map.of("type", String.valueOf(type)),
+        Long saved = audited(
+                http,
+                "promotion:promotion:save",
+                "PROMOTION",
+                id,
+                Map.of("type", String.valueOf(type)),
                 () -> promotions.savePromotion(cmd));
         return new PromoIdResponse(String.valueOf(saved));
     }
@@ -266,8 +271,13 @@ class PromotionAdminController {
                 req.termsVersion(),
                 enumOf(Bearer.class, req.bearer(), "bearer"),
                 operator);
-        Long saved = audited(http, "promotion:template:save", "COUPON_TEMPLATE", id,
-                Map.of("type", String.valueOf(type)), () -> promotions.saveTemplate(cmd));
+        Long saved = audited(
+                http,
+                "promotion:template:save",
+                "COUPON_TEMPLATE",
+                id,
+                Map.of("type", String.valueOf(type)),
+                () -> promotions.saveTemplate(cmd));
         return new PromoIdResponse(String.valueOf(saved));
     }
 
@@ -299,15 +309,24 @@ class PromotionAdminController {
             target = new PromotionAdminApi.IssueTarget.Single(id(req.buyerId()), req.caseNo());
         } else {
             target = new PromotionAdminApi.IssueTarget.BuyerList(
-                    req.buyerIds() == null ? List.of() : req.buyerIds().stream().map(PromotionAdminDtos::id).toList());
+                    req.buyerIds() == null
+                            ? List.of()
+                            : req.buyerIds().stream()
+                                    .map(PromotionAdminDtos::id)
+                                    .toList());
         }
         PromotionAdminApi.IssueCommand cmd = new PromotionAdminApi.IssueCommand(
-                req.batchNo(), SELLER, id(req.templateId()), target, Boolean.TRUE.equals(req.notifyByEmail()), operator);
+                req.batchNo(),
+                SELLER,
+                id(req.templateId()),
+                target,
+                Boolean.TRUE.equals(req.notifyByEmail()),
+                operator);
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("templateId", req.templateId());
         detail.put("caseNo", req.caseNo());
-        return PromoIssueBatchItem.of(audited(http, "promotion:coupon:issue", "ISSUE_BATCH", req.batchNo(), detail,
-                () -> promotions.issue(cmd)));
+        return PromoIssueBatchItem.of(audited(
+                http, "promotion:coupon:issue", "ISSUE_BATCH", req.batchNo(), detail, () -> promotions.issue(cmd)));
     }
 
     @Operation(summary = "发券批次状态")
@@ -333,7 +352,10 @@ class PromotionAdminController {
     @Operation(summary = "作废券（已使用或锁定中 PROMO_COUPON_STATE）")
     @RequirePermission(Permissions.PROMOTION_ISSUE)
     @PostMapping("/coupons/{couponId}/void")
-    void voidCoupon(@PathVariable String couponId, @RequestBody(required = false) PromoVoidRequest req, HttpServletRequest http) {
+    void voidCoupon(
+            @PathVariable String couponId,
+            @RequestBody(required = false) PromoVoidRequest req,
+            HttpServletRequest http) {
         long cid = id(couponId);
         long operator = Auth.admin(http).accountId();
         String reason = req == null ? null : req.reason();
@@ -360,8 +382,13 @@ class PromotionAdminController {
                 req.maxRedemptions(),
                 money(req.budget()),
                 operator);
-        PromotionAdminApi.CodeBatchView v = audited(http, "promotion:code:generate", "CODE_BATCH", req.batchNo(),
-                Map.of("kind", String.valueOf(req.kind())), () -> promotions.generateCodes(cmd));
+        PromotionAdminApi.CodeBatchView v = audited(
+                http,
+                "promotion:code:generate",
+                "CODE_BATCH",
+                req.batchNo(),
+                Map.of("kind", String.valueOf(req.kind())),
+                () -> promotions.generateCodes(cmd));
         return new PromoCodeBatchItem(v.batchNo(), v.count(), v.downloadUrl());
     }
 
@@ -372,7 +399,9 @@ class PromotionAdminController {
             @RequestParam(required = false) String templateId,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return promotions.listCodes(SELLER, optionalId(templateId), new PageQuery(page, size)).map(PromoCodeItem::of);
+        return promotions
+                .listCodes(SELLER, optionalId(templateId), new PageQuery(page, size))
+                .map(PromoCodeItem::of);
     }
 
     @Operation(summary = "一次性码批次下载（CSV）")
@@ -385,7 +414,9 @@ class PromotionAdminController {
         codes.forEach(c -> sb.append(c).append('\n'));
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("text/csv"))
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"codes-" + batchNo.replaceAll("[^A-Za-z0-9_-]", "") + ".csv\"")
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"codes-" + batchNo.replaceAll("[^A-Za-z0-9_-]", "") + ".csv\"")
                 .body(sb.toString());
     }
 
@@ -411,12 +442,16 @@ class PromotionAdminController {
             @RequestParam(required = false) String refId,
             @RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to) {
-        return PromoStatsItem.of(promotions.stats(
-                new PromotionAdminApi.StatsQuery(SELLER, refType, optionalId(refId), from, to)));
+        return PromoStatsItem.of(
+                promotions.stats(new PromotionAdminApi.StatsQuery(SELLER, refType, optionalId(refId), from, to)));
     }
 
     private <T> T audited(
-            HttpServletRequest http, String action, String targetType, Object targetId, Map<String, Object> detail,
+            HttpServletRequest http,
+            String action,
+            String targetType,
+            Object targetId,
+            Map<String, Object> detail,
             Supplier<T> work) {
         long operator = Auth.admin(http).accountId();
         return tx.execute(status -> {

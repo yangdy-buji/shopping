@@ -247,10 +247,10 @@ public class CheckoutPageAssembler {
 
         public List<PageView.Component> provide(CheckoutApi.CheckoutResult r, PageContext ctx) {
             List<Map<String, Object>> options = new ArrayList<>();
-            List<PageView.ComponentAction> acts = new ArrayList<>(actions(r.allowedActions(), "coupon", null, "SET_COUPON_MODE"));
-            for (CheckoutApi.CouponOptionView o : r.couponOptions() == null
-                    ? List.<CheckoutApi.CouponOptionView>of()
-                    : r.couponOptions()) {
+            List<PageView.ComponentAction> acts =
+                    new ArrayList<>(actions(r.allowedActions(), "coupon", null, "SET_COUPON_MODE"));
+            for (CheckoutApi.CouponOptionView o :
+                    r.couponOptions() == null ? List.<CheckoutApi.CouponOptionView>of() : r.couponOptions()) {
                 String id = String.valueOf(o.couponId());
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("couponId", id);

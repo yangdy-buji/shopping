@@ -138,11 +138,22 @@ public final class QuoteEngine {
             for (int i = 0; i < h.keys().size(); i++) {
                 String k = h.keys().get(i);
                 lineAllocs.add(new LineAllocation(
-                        k, PromoKind.ORDER_PROMO, REF_PROMOTION, h.rule().id(), parts.get(i), h.rule().bearer(), null));
+                        k,
+                        PromoKind.ORDER_PROMO,
+                        REF_PROMOTION,
+                        h.rule().id(),
+                        parts.get(i),
+                        h.rule().bearer(),
+                        null));
                 afterDiscount.merge(k, parts.get(i), Money::minus);
             }
             applied.add(new AppliedPromo(
-                    PromoKind.ORDER_PROMO, REF_PROMOTION, h.rule().id(), h.rule().name(), h.discount(), h.rule().bearer()));
+                    PromoKind.ORDER_PROMO,
+                    REF_PROMOTION,
+                    h.rule().id(),
+                    h.rule().name(),
+                    h.discount(),
+                    h.rule().bearer()));
         }
         if (goods != null) {
             List<String> keys = new ArrayList<>(goods.weights().keySet());
@@ -163,7 +174,8 @@ public final class QuoteEngine {
                     afterDiscount.merge(keys.get(i), parts.get(i), Money::minus);
                 }
             }
-            applied.add(new AppliedPromo(PromoKind.COUPON, c.refType(), c.refId(), c.name(), goods.discount(), c.bearer()));
+            applied.add(
+                    new AppliedPromo(PromoKind.COUPON, c.refType(), c.refId(), c.name(), goods.discount(), c.bearer()));
         }
 
         // 55 运费优惠
@@ -190,15 +202,30 @@ public final class QuoteEngine {
             for (Long seller : sellers) {
                 if (shipping != null && shipping.c().sellerId() == seller) {
                     CouponCandidate c = shipping.c();
-                    allocateFreight(freightAllocs, shipping.weights(), shipping.discount(), c.refType(), c.refId(), c.bearer());
+                    allocateFreight(
+                            freightAllocs, shipping.weights(), shipping.discount(), c.refType(), c.refId(), c.bearer());
                     applied.add(new AppliedPromo(
-                            PromoKind.SHIPPING_PROMO, c.refType(), c.refId(), c.name(), shipping.discount(), c.bearer()));
+                            PromoKind.SHIPPING_PROMO,
+                            c.refType(),
+                            c.refId(),
+                            c.name(),
+                            shipping.discount(),
+                            c.bearer()));
                 } else if (freeShip.containsKey(seller)) {
                     ShipHit h = freeShip.get(seller);
                     allocateFreight(
-                            freightAllocs, h.groupFreights(), h.discount(), REF_PROMOTION, h.rule().id(), h.rule().bearer());
+                            freightAllocs,
+                            h.groupFreights(),
+                            h.discount(),
+                            REF_PROMOTION,
+                            h.rule().id(),
+                            h.rule().bearer());
                     applied.add(new AppliedPromo(
-                            PromoKind.SHIPPING_PROMO, REF_PROMOTION, h.rule().id(), h.rule().name(), h.discount(),
+                            PromoKind.SHIPPING_PROMO,
+                            REF_PROMOTION,
+                            h.rule().id(),
+                            h.rule().name(),
+                            h.discount(),
                             h.rule().bearer()));
                 }
             }
@@ -221,7 +248,9 @@ public final class QuoteEngine {
         }
         Selection chosen = new Selection(
                 goods == null || goods.c().couponId() == null ? null : goods.c().couponId(),
-                shipping == null || shipping.c().couponId() == null ? null : shipping.c().couponId(),
+                shipping == null || shipping.c().couponId() == null
+                        ? null
+                        : shipping.c().couponId(),
                 sel != null && sel.noCoupon(),
                 sel == null || sel.giftPicks() == null ? Map.of() : sel.giftPicks());
         return new QuoteResult(
@@ -335,7 +364,8 @@ public final class QuoteEngine {
                                 r.id(),
                                 shortfall,
                                 t.discount(),
-                                "Spend $" + shortfall.toPlainString() + " more to save $" + t.discount().toPlainString());
+                                "Spend $" + shortfall.toPlainString() + " more to save $"
+                                        + t.discount().toPlainString());
                     }
                     break;
                 }
@@ -356,7 +386,8 @@ public final class QuoteEngine {
                 && (in.ownOrderNo() == null || !Objects.equals(c.lockedOrderNo(), in.ownOrderNo()))) {
             return UnusableReason.LOCKED_BY_OTHER_ORDER;
         }
-        if (c.status() == CouponStatus.EXPIRED || (c.validTo() != null && !in.now().isBefore(c.validTo()))) {
+        if (c.status() == CouponStatus.EXPIRED
+                || (c.validTo() != null && !in.now().isBefore(c.validTo()))) {
             return UnusableReason.EXPIRED;
         }
         if (c.validFrom() != null && in.now().isBefore(c.validFrom())) {
@@ -380,9 +411,8 @@ public final class QuoteEngine {
         boolean drops = hit != null && !c.stackWithThreshold();
         Map<String, Money> promoAlloc = new LinkedHashMap<>();
         if (hit != null && !drops) {
-            List<BigDecimal> w = hit.keys().stream()
-                    .map(k -> amountOf(lines, k).amount())
-                    .toList();
+            List<BigDecimal> w =
+                    hit.keys().stream().map(k -> amountOf(lines, k).amount()).toList();
             List<Money> parts = Allocator.allocate(hit.discount(), w);
             for (int i = 0; i < hit.keys().size(); i++) {
                 promoAlloc.put(hit.keys().get(i), parts.get(i));
@@ -539,7 +569,8 @@ public final class QuoteEngine {
                     || hit.discount().greaterThan(best.discount())
                     || (hit.discount().compareTo(best.discount()) == 0
                             && (r.priority() > best.rule().priority()
-                                    || (r.priority() == best.rule().priority() && r.id() < best.rule().id())))) {
+                                    || (r.priority() == best.rule().priority()
+                                            && r.id() < best.rule().id())))) {
                 best = hit;
             }
         }
@@ -573,7 +604,9 @@ public final class QuoteEngine {
         Map<String, Money> groups = new LinkedHashMap<>();
         Money freightSum = zero;
         for (FreightGroup g : freights) {
-            if (g.sellerId() == c.sellerId() && g.freight() != null && g.freight().isPositive()) {
+            if (g.sellerId() == c.sellerId()
+                    && g.freight() != null
+                    && g.freight().isPositive()) {
                 groups.put(g.groupKey(), g.freight());
                 freightSum = freightSum.plus(g.freight());
             }
@@ -624,9 +657,15 @@ public final class QuoteEngine {
     }
 
     private static void allocateFreight(
-            List<FreightAllocation> out, Map<String, Money> groups, Money discount, String refType, long refId, Bearer bearer) {
+            List<FreightAllocation> out,
+            Map<String, Money> groups,
+            Money discount,
+            String refType,
+            long refId,
+            Bearer bearer) {
         List<String> keys = new ArrayList<>(groups.keySet());
-        List<BigDecimal> weights = keys.stream().map(k -> groups.get(k).amount()).toList();
+        List<BigDecimal> weights =
+                keys.stream().map(k -> groups.get(k).amount()).toList();
         List<Money> parts = Allocator.allocate(discount, weights);
         for (int i = 0; i < keys.size(); i++) {
             if (!parts.get(i).isZero()) {
@@ -682,7 +721,8 @@ public final class QuoteEngine {
         }
         for (CouponEval e : new CouponEval[] {goods, shipping}) {
             if (e != null) {
-                parts.add("T" + e.c().templateId() + ":" + e.c().templateVersion() + ":" + e.c().refType() + e.c().refId());
+                parts.add("T" + e.c().templateId() + ":" + e.c().templateVersion() + ":" + e.c().refType()
+                        + e.c().refId());
             }
         }
         if (parts.isEmpty()) {

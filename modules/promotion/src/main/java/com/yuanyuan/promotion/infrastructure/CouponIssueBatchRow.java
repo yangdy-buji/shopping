@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 public class CouponIssueBatchRow {
     @TableId(type = IdType.INPUT)
     public String batchNo;
+
     public Long sellerId;
     public Long templateId;
     public String targetType;

@@ -19,7 +19,8 @@ public interface PromotionMapper extends BaseMapper<PromotionRow> {
     int subUsed(@Param("id") long id, @Param("a") BigDecimal amount, @Param("now") LocalDateTime now);
 
     /** 告警档只升不降：返回 1 表示本次应发 BudgetAlert。 */
-    @Update("UPDATE promotion SET budget_alerted = #{pct}, updated_at = #{now} WHERE id = #{id} AND budget_alerted < #{pct}")
+    @Update(
+            "UPDATE promotion SET budget_alerted = #{pct}, updated_at = #{now} WHERE id = #{id} AND budget_alerted < #{pct}")
     int raiseAlert(@Param("id") long id, @Param("pct") int percent, @Param("now") LocalDateTime now);
 
     /** 预算用尽自动暂停（设计“用尽时 … 置为 PAUSED”）。 */

@@ -83,8 +83,7 @@ class PromoCodeService implements PromoCodeValidator {
         if (row == null || "DISABLED".equals(row.status)) {
             return MSG_INVALID;
         }
-        if ("EXHAUSTED".equals(row.status)
-                || (row.maxRedemptions != null && row.redeemedCount >= row.maxRedemptions)) {
+        if ("EXHAUSTED".equals(row.status) || (row.maxRedemptions != null && row.redeemedCount >= row.maxRedemptions)) {
             return "This promo code has been fully redeemed.";
         }
         if (row.budget != null && row.usedAmount.compareTo(row.budget) >= 0) {
@@ -155,7 +154,8 @@ class PromoCodeService implements PromoCodeValidator {
             out.add("promo:code:fail:u:" + buyerId);
         }
         if (clientKey != null && !clientKey.isBlank()) {
-            out.add("promo:code:fail:c:" + com.yuanyuan.common.crypto.Hashes.sha256Hex(clientKey).substring(0, 32));
+            out.add("promo:code:fail:c:"
+                    + com.yuanyuan.common.crypto.Hashes.sha256Hex(clientKey).substring(0, 32));
         }
         return out;
     }

@@ -3,8 +3,8 @@ package com.yuanyuan.promotion.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
-import com.yuanyuan.common.Money;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.promotion.CouponReturned;
 import com.yuanyuan.promotion.api.CouponPurpose;
 import com.yuanyuan.promotion.api.CouponSource;
@@ -27,7 +27,6 @@ import com.yuanyuan.promotion.infrastructure.PromotionOrderLockRow;
 import com.yuanyuan.promotion.infrastructure.PromotionRefundMapper;
 import com.yuanyuan.promotion.infrastructure.PromotionUsageMapper;
 import com.yuanyuan.promotion.infrastructure.PromotionUsageRow;
-import com.yuanyuan.common.id.IdGenerator;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
@@ -156,7 +155,8 @@ public class PromotionCalcService implements PromotionCalcApi {
         if (req.promoCode() != null && !req.promoCode().isBlank()) {
             String clientKey = req.client() == null
                     ? null
-                    : Objects.toString(req.client().deviceId(), "") + "|" + Objects.toString(req.client().ip(), "");
+                    : Objects.toString(req.client().deviceId(), "") + "|"
+                            + Objects.toString(req.client().ip(), "");
             PromoCodeValidator.CodeCheck check = promoCodes.validate(req.promoCode(), req.buyerId(), clientKey, now);
             outcome = check.outcome();
             codeCandidate = check.candidate();
@@ -212,7 +212,13 @@ public class PromotionCalcService implements PromotionCalcApi {
                 return result;
             }
         } else {
-            if (locks.relock(no, existing.version, buyerId, result.totalDiscount().amount(), now) == 0) {
+            if (locks.relock(
+                            no,
+                            existing.version,
+                            buyerId,
+                            result.totalDiscount().amount(),
+                            now)
+                    == 0) {
                 throw new BizException(PromotionError.PROMO_ORDER_ABORTED);
             }
             usages.deleteReleased(no);
@@ -224,7 +230,13 @@ public class PromotionCalcService implements PromotionCalcApi {
     }
 
     private void occupy(
-            String no, Long buyerId, QuoteRequest req, AppliedPromo a, QuoteResult r, Computation c, LocalDateTime now) {
+            String no,
+            Long buyerId,
+            QuoteRequest req,
+            AppliedPromo a,
+            QuoteResult r,
+            Computation c,
+            LocalDateTime now) {
         PromotionUsageRow u = new PromotionUsageRow();
         u.id = ids.nextId();
         u.parentOrderNo = no;
@@ -264,10 +276,21 @@ public class PromotionCalcService implements PromotionCalcApi {
                 if (codes.redeem(codeId, now) == 0 || !budgets.consume(BudgetLedger.CODE, codeId, u.amount)) {
                     throw lockFailed();
                 }
-                CouponTemplateRow t = catalog.templatesById(List.of(cc.templateId())).get(cc.templateId());
+                CouponTemplateRow t =
+                        catalog.templatesById(List.of(cc.templateId())).get(cc.templateId());
                 CouponRow coupon = issuer.issue(new CouponIssuer.Spec(
-                        t, buyerId, CouponSource.CODE, codeId, null, null, null, null, no,
-                        req.client() == null ? null : req.client().deviceId(), true, false));
+                        t,
+                        buyerId,
+                        CouponSource.CODE,
+                        codeId,
+                        null,
+                        null,
+                        null,
+                        null,
+                        no,
+                        req.client() == null ? null : req.client().deviceId(),
+                        true,
+                        false));
                 couponId = coupon.id;
                 u.codeId = codeId;
             } else if (CouponCandidate.REF_COUPON.equals(a.refType())) {
@@ -282,7 +305,8 @@ public class PromotionCalcService implements PromotionCalcApi {
                     && !budgets.consume(BudgetLedger.TEMPLATE, cc.templateId(), u.amount)) {
                 throw lockFailed();
             }
-            CouponTemplateRow t = catalog.templatesById(List.of(cc.templateId())).get(cc.templateId());
+            CouponTemplateRow t =
+                    catalog.templatesById(List.of(cc.templateId())).get(cc.templateId());
             if (t != null && NewBuyers.newBuyerOnly(PromoSupport.audience(t))) {
                 occupyNewBuyerQuota(no, buyerId, req, now);
             }
@@ -290,14 +314,17 @@ public class PromotionCalcService implements PromotionCalcApi {
             u.refType = CouponCandidate.REF_COUPON;
             u.refId = couponId;
             u.templateId = cc.templateId();
-            u.purpose = cc.purpose() == null ? CouponPurpose.MARKETING.name() : cc.purpose().name();
+            u.purpose = cc.purpose() == null
+                    ? CouponPurpose.MARKETING.name()
+                    : cc.purpose().name();
         }
         usages.insert(u);
     }
 
     /** 新客名额：账号与设备任一口径已被其他父单占用即不可用新客优惠。 */
     private void occupyNewBuyerQuota(String no, long buyerId, QuoteRequest req, LocalDateTime now) {
-        for (String[] key : issuer.keys(buyerId, req.client() == null ? null : req.client().deviceId())) {
+        for (String[] key :
+                issuer.keys(buyerId, req.client() == null ? null : req.client().deviceId())) {
             if (identities.insertQuota(key[0], key[1], no, now) == 0
                     && !no.equals(identities.quotaOwner(key[0], key[1]))) {
                 throw lockFailed();
@@ -467,8 +494,8 @@ public class PromotionCalcService implements PromotionCalcApi {
                 == 0) {
             return;
         }
-        List<PromotionUsageRow> rows = usages.selectList(
-                new QueryWrapper<PromotionUsageRow>().eq("parent_order_no", notice.parentOrderNo()));
+        List<PromotionUsageRow> rows =
+                usages.selectList(new QueryWrapper<PromotionUsageRow>().eq("parent_order_no", notice.parentOrderNo()));
         if (rows.isEmpty()) {
             return;
         }

@@ -1,6 +1,7 @@
 package com.yuanyuan.promotion.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.promotion.api.PromotionCalcApi.QuoteLine;
 import com.yuanyuan.promotion.api.ScopeRule;
 import com.yuanyuan.promotion.domain.CouponCandidate;
@@ -13,7 +14,6 @@ import com.yuanyuan.promotion.infrastructure.CouponTemplateMapper;
 import com.yuanyuan.promotion.infrastructure.CouponTemplateRow;
 import com.yuanyuan.promotion.infrastructure.PromotionMapper;
 import com.yuanyuan.promotion.infrastructure.PromotionRow;
-import com.yuanyuan.product.api.OfferInternalApi;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -72,7 +72,8 @@ class PromotionCatalog {
                 .gt("valid_to", PromoSupport.ldt(now))
                 .orderByAsc("valid_to")
                 .last("LIMIT 200"));
-        Map<Long, CouponTemplateRow> tpl = templatesById(rows.stream().map(r -> r.templateId).collect(Collectors.toSet()));
+        Map<Long, CouponTemplateRow> tpl =
+                templatesById(rows.stream().map(r -> r.templateId).collect(Collectors.toSet()));
         List<CouponCandidate> out = new ArrayList<>();
         for (CouponRow c : rows) {
             CouponTemplateRow t = tpl.get(c.templateId);

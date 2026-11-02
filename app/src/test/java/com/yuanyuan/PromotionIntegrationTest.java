@@ -177,47 +177,115 @@ class PromotionIntegrationTest {
 
     static QuoteLine line(String key, long seller, String amount, int qty) {
         return new QuoteLine(
-                key, seller, null, 1000L + key.hashCode() % 100, 77L, null, LineType.GOODS, null, "PHYSICAL", false,
-                false, Quantity.of(qty), Money.usd(amount), Set.of());
+                key,
+                seller,
+                null,
+                1000L + key.hashCode() % 100,
+                77L,
+                null,
+                LineType.GOODS,
+                null,
+                "PHYSICAL",
+                false,
+                false,
+                Quantity.of(qty),
+                Money.usd(amount),
+                Set.of());
     }
 
-    static QuoteRequest request(QuoteMode mode, long buyer, List<QuoteLine> lines, List<FreightGroup> freights,
-            PromotionCalcApi.Selection sel, String code) {
+    static QuoteRequest request(
+            QuoteMode mode,
+            long buyer,
+            List<QuoteLine> lines,
+            List<FreightGroup> freights,
+            PromotionCalcApi.Selection sel,
+            String code) {
         return new QuoteRequest(
-                mode, buyer, "USD", Instant.now(), lines, freights, sel, code, null,
-                new PromotionCalcApi.ClientContext("dev-" + buyer, "10.0.0.1"), Set.of());
+                mode,
+                buyer,
+                "USD",
+                Instant.now(),
+                lines,
+                freights,
+                sel,
+                code,
+                null,
+                new PromotionCalcApi.ClientContext("dev-" + buyer, "10.0.0.1"),
+                Set.of());
     }
 
     long thresholdPromotion(long seller, String threshold, String discount, String budget) {
         long id = admin.savePromotion(new PromotionAdminApi.PromotionUpsertCommand(
-                UUID.randomUUID().toString(), null, seller, PromotionType.ORDER_THRESHOLD, "Save " + discount, ALL,
-                new ThresholdRules(List.of(new Tier(Money.usd(threshold), Money.usd(discount)))), null, null, true,
-                false, null, "v1", Instant.now().minusSeconds(60), null, Money.usd(budget), Bearer.PLATFORM, 1L));
+                UUID.randomUUID().toString(),
+                null,
+                seller,
+                PromotionType.ORDER_THRESHOLD,
+                "Save " + discount,
+                ALL,
+                new ThresholdRules(List.of(new Tier(Money.usd(threshold), Money.usd(discount)))),
+                null,
+                null,
+                true,
+                false,
+                null,
+                "v1",
+                Instant.now().minusSeconds(60),
+                null,
+                Money.usd(budget),
+                Bearer.PLATFORM,
+                1L));
         admin.changePromotionStatus(seller, id, PromotionStatus.ACTIVE, 1L);
         return id;
     }
 
     long template(long seller, CouponType type, String face, Distribution d, int perUser, AudienceRule audience) {
         long id = admin.saveTemplate(new PromotionAdminApi.CouponTemplateUpsertCommand(
-                UUID.randomUUID().toString(), null, seller, type + " " + seller, type, CouponPurpose.MARKETING,
-                face == null ? null : Money.usd(face), type == CouponType.PERCENT_OFF ? new BigDecimal("10") : null,
-                null, Money.zero(), ALL, new CouponValidity(ValidityType.RELATIVE, null, null, 30), null, perUser, d,
-                audience, true, true, Money.usd("500.00"), "v1", Bearer.PLATFORM, 1L));
+                UUID.randomUUID().toString(),
+                null,
+                seller,
+                type + " " + seller,
+                type,
+                CouponPurpose.MARKETING,
+                face == null ? null : Money.usd(face),
+                type == CouponType.PERCENT_OFF ? new BigDecimal("10") : null,
+                null,
+                Money.zero(),
+                ALL,
+                new CouponValidity(ValidityType.RELATIVE, null, null, 30),
+                null,
+                perUser,
+                d,
+                audience,
+                true,
+                true,
+                Money.usd("500.00"),
+                "v1",
+                Bearer.PLATFORM,
+                1L));
         admin.changeTemplateStatus(seller, id, TemplateStatus.ACTIVE, 1L);
         return id;
     }
 
     BuyerCouponApi.CouponView claim(long buyer, long templateId) {
         return buyers.claim(new BuyerCouponApi.ClaimCommand(
-                UUID.randomUUID().toString(), buyer, templateId, new PromotionCalcApi.ClientContext("dev-" + buyer, null)));
+                UUID.randomUUID().toString(),
+                buyer,
+                templateId,
+                new PromotionCalcApi.ClientContext("dev-" + buyer, null)));
     }
 
     String couponStatus(long couponId) {
-        return jdbc.sql("SELECT status FROM coupon WHERE id = ?").param(couponId).query(String.class).single();
+        return jdbc.sql("SELECT status FROM coupon WHERE id = ?")
+                .param(couponId)
+                .query(String.class)
+                .single();
     }
 
     BigDecimal used(String table, long id) {
-        return jdbc.sql("SELECT used_amount FROM " + table + " WHERE id = ?").param(id).query(BigDecimal.class).single();
+        return jdbc.sql("SELECT used_amount FROM " + table + " WHERE id = ?")
+                .param(id)
+                .query(BigDecimal.class)
+                .single();
     }
 
     // ---------------------------------------------------------------- 1. 满减 + 券：领取、试算、锁定、核销、退款
@@ -234,11 +302,13 @@ class PromotionIntegrationTest {
         assertThat(buyers.listClaimable(buyer, null)).anyMatch(c -> c.templateId() == tpl && !c.claimed());
         String requestId = "claim-" + buyer;
         BuyerCouponApi.CouponView c = buyers.claim(new BuyerCouponApi.ClaimCommand(requestId, buyer, tpl, null));
-        assertThat(buyers.claim(new BuyerCouponApi.ClaimCommand(requestId, buyer, tpl, null)).couponId())
+        assertThat(buyers.claim(new BuyerCouponApi.ClaimCommand(requestId, buyer, tpl, null))
+                        .couponId())
                 .isEqualTo(c.couponId());
         assertThatThrownBy(() -> claim(buyer, tpl))
-                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.code())
-                        .isEqualTo(PromotionError.PROMO_CLAIM_LIMIT.code()));
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(PromotionError.PROMO_CLAIM_LIMIT.code()));
         assertThat(buyers.listClaimable(buyer, null)).anyMatch(x -> x.templateId() == tpl && x.claimed());
         assertThat(events.of(CouponIssued.class)).anyMatch(e -> e.couponId() == c.couponId());
 
@@ -249,25 +319,31 @@ class PromotionIntegrationTest {
         assertThat(q.chosen().couponId()).isEqualTo(c.couponId());
         assertThat(q.lineAllocations())
                 .extracting(a -> a.kind() + ":" + a.lineKey() + ":" + a.amount().toPlainString())
-                .containsExactlyInAnyOrder("ORDER_PROMO:A:7.27", "ORDER_PROMO:B:2.73", "COUPON:A:3.64", "COUPON:B:1.36");
+                .containsExactlyInAnyOrder(
+                        "ORDER_PROMO:A:7.27", "ORDER_PROMO:B:2.73", "COUPON:A:3.64", "COUPON:B:1.36");
         assertThat(query.tagsByOffers(List.of())).isEmpty();
 
         String parent = "PP" + buyer;
         // 期望金额不一致：拒绝
         assertThatThrownBy(() -> calc.lock(new LockCommand(
                         parent, request(QuoteMode.SUBMIT, buyer, lines, List.of(), null, null), Money.usd("14.00"))))
-                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.code())
-                        .isEqualTo(PromotionError.PROMO_QUOTE_CHANGED.code()));
-        calc.lock(new LockCommand(parent, request(QuoteMode.SUBMIT, buyer, lines, List.of(), null, null), Money.usd("15.00")));
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(PromotionError.PROMO_QUOTE_CHANGED.code()));
+        calc.lock(new LockCommand(
+                parent, request(QuoteMode.SUBMIT, buyer, lines, List.of(), null, null), Money.usd("15.00")));
         // 重放幂等，不重复占预算
-        calc.lock(new LockCommand(parent, request(QuoteMode.SUBMIT, buyer, lines, List.of(), null, null), Money.usd("15.00")));
+        calc.lock(new LockCommand(
+                parent, request(QuoteMode.SUBMIT, buyer, lines, List.of(), null, null), Money.usd("15.00")));
         assertThat(couponStatus(c.couponId())).isEqualTo("LOCKED");
         assertThat(used("promotion", promo)).isEqualByComparingTo("10.00");
         assertThat(used("coupon_template", tpl)).isEqualByComparingTo("5.00");
         assertThat(calc.getUsage(parent).status()).isEqualTo("LOCKED");
         // 其他订单看到券被锁
         QuoteResult other = calc.quote(request(QuoteMode.CONFIRM, buyer, lines, List.of(), null, null));
-        assertThat(other.couponOptions()).singleElement().satisfies(o -> assertThat(o.usable()).isFalse());
+        assertThat(other.couponOptions())
+                .singleElement()
+                .satisfies(o -> assertThat(o.usable()).isFalse());
 
         calc.markUsed(parent);
         calc.markUsed(parent);
@@ -277,13 +353,24 @@ class PromotionIntegrationTest {
                 .satisfies(v -> assertThat(v.usedOrderNo()).isEqualTo(parent));
 
         // 部分退款：记已退分摊，不返还券
-        calc.onRefund(new PromotionCalcApi.RefundNotice(parent, "AS1-" + buyer, false, List.of(
-                new PromotionCalcApi.LineAllocation("B", PromoKind.ORDER_PROMO, null, promo, Money.usd("1.36"), Bearer.PLATFORM, null),
-                new PromotionCalcApi.LineAllocation("B", PromoKind.COUPON, null, c.couponId(), Money.usd("0.68"), Bearer.PLATFORM, null))));
-        calc.onRefund(new PromotionCalcApi.RefundNotice(parent, "AS1-" + buyer, false, List.of(
-                new PromotionCalcApi.LineAllocation("B", PromoKind.ORDER_PROMO, null, promo, Money.usd("1.36"), Bearer.PLATFORM, null))));
+        calc.onRefund(new PromotionCalcApi.RefundNotice(
+                parent,
+                "AS1-" + buyer,
+                false,
+                List.of(
+                        new PromotionCalcApi.LineAllocation(
+                                "B", PromoKind.ORDER_PROMO, null, promo, Money.usd("1.36"), Bearer.PLATFORM, null),
+                        new PromotionCalcApi.LineAllocation(
+                                "B", PromoKind.COUPON, null, c.couponId(), Money.usd("0.68"), Bearer.PLATFORM, null))));
+        calc.onRefund(new PromotionCalcApi.RefundNotice(
+                parent,
+                "AS1-" + buyer,
+                false,
+                List.of(new PromotionCalcApi.LineAllocation(
+                        "B", PromoKind.ORDER_PROMO, null, promo, Money.usd("1.36"), Bearer.PLATFORM, null))));
         assertThat(couponStatus(c.couponId())).isEqualTo("USED");
-        assertThat(jdbc.sql("SELECT refunded_amount FROM promotion_usage WHERE parent_order_no = ? AND ref_type = 'PROMOTION'")
+        assertThat(jdbc.sql(
+                                "SELECT refunded_amount FROM promotion_usage WHERE parent_order_no = ? AND ref_type = 'PROMOTION'")
                         .param(parent)
                         .query(BigDecimal.class)
                         .single())
@@ -293,7 +380,9 @@ class PromotionIntegrationTest {
         assertThat(couponStatus(c.couponId())).isEqualTo("AVAILABLE");
         assertThat(events.of(CouponReturned.class)).anyMatch(e -> e.couponId() == c.couponId());
         assertThat(used("promotion", promo)).isEqualByComparingTo("10.00");
-        assertThat(calc.checkGiftReturn(new PromotionCalcApi.GiftReturnQuery(parent, List.of())).items()).isEmpty();
+        assertThat(calc.checkGiftReturn(new PromotionCalcApi.GiftReturnQuery(parent, List.of()))
+                        .items())
+                .isEmpty();
         calc.dropGift(parent, "gift:x");
 
         // 运营数据：已用 − 已退
@@ -301,7 +390,8 @@ class PromotionIntegrationTest {
                 admin.stats(new PromotionAdminApi.StatsQuery(seller, "PROMOTION", promo, null, null));
         assertThat(stats.discountTotal()).isEqualTo(Money.usd("10.00"));
         assertThat(stats.netDiscount()).isEqualTo(Money.usd("8.64"));
-        assertThat(admin.stats(new PromotionAdminApi.StatsQuery(seller, "COUPON_TEMPLATE", tpl, null, null)).issued())
+        assertThat(admin.stats(new PromotionAdminApi.StatsQuery(seller, "COUPON_TEMPLATE", tpl, null, null))
+                        .issued())
                 .isEqualTo(1);
     }
 
@@ -329,13 +419,15 @@ class PromotionIntegrationTest {
         assertThat(used("coupon_template", tpl)).isEqualByComparingTo("0");
         assertThat(calc.getUsage(parent).aborted()).isTrue();
         assertThatThrownBy(() -> calc.lock(new LockCommand(parent, req, q.totalDiscount())))
-                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.code())
-                        .isEqualTo(PromotionError.PROMO_ORDER_ABORTED.code()));
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(PromotionError.PROMO_ORDER_ABORTED.code()));
         // 运营作废可用券；已作废幂等
         admin.voidCoupon(seller, c.couponId(), "test", 1L);
         admin.voidCoupon(seller, c.couponId(), "test", 1L);
         assertThat(couponStatus(c.couponId())).isEqualTo("VOIDED");
-        assertThat(admin.listCoupons(seller, buyer, null, new PageQuery(1, 20)).items()).hasSize(1);
+        assertThat(admin.listCoupons(seller, buyer, null, new PageQuery(1, 20)).items())
+                .hasSize(1);
     }
 
     // ---------------------------------------------------------------- 3. 预算并发
@@ -356,12 +448,18 @@ class PromotionIntegrationTest {
                 try {
                     calc.lock(new LockCommand(
                             "PC" + buyer,
-                            request(QuoteMode.SUBMIT, buyer, List.of(line("A", seller, "60.00", 1)), List.of(), null, null),
+                            request(
+                                    QuoteMode.SUBMIT,
+                                    buyer,
+                                    List.of(line("A", seller, "60.00", 1)),
+                                    List.of(),
+                                    null,
+                                    null),
                             Money.usd("10.00")));
                     return true;
                 } catch (BizException e) {
-                    assertThat(e.code()).isIn(
-                            PromotionError.PROMO_LOCK_FAILED.code(), PromotionError.PROMO_QUOTE_CHANGED.code());
+                    assertThat(e.code())
+                            .isIn(PromotionError.PROMO_LOCK_FAILED.code(), PromotionError.PROMO_QUOTE_CHANGED.code());
                     return false;
                 }
             }));
@@ -396,7 +494,9 @@ class PromotionIntegrationTest {
         QuoteResult q = calc.quote(req);
         assertThat(q.promoCode().valid()).isTrue();
         assertThat(q.totalDiscount()).isEqualTo(Money.usd("3.00"));
-        assertThat(q.applied()).singleElement().satisfies(a -> assertThat(a.refType()).isEqualTo("PROMO_CODE"));
+        assertThat(q.applied())
+                .singleElement()
+                .satisfies(a -> assertThat(a.refType()).isEqualTo("PROMO_CODE"));
 
         String parent = "PK" + buyer;
         calc.lock(new LockCommand(parent, req, Money.usd("3.00")));
@@ -412,7 +512,10 @@ class PromotionIntegrationTest {
         assertThat(couponStatus(codeCoupon)).isEqualTo("LOCKED");
         calc.release(parent);
         assertThat(couponStatus(codeCoupon)).isEqualTo("VOIDED");
-        assertThat(jdbc.sql("SELECT redeemed_count FROM promo_code WHERE code = ?").param(code).query(Integer.class).single())
+        assertThat(jdbc.sql("SELECT redeemed_count FROM promo_code WHERE code = ?")
+                        .param(code)
+                        .query(Integer.class)
+                        .single())
                 .isZero();
 
         // 我的券主动兑换：立即生成可用券，幂等
@@ -422,9 +525,11 @@ class PromotionIntegrationTest {
         BuyerCouponApi.CouponView v = buyers.redeemCode(redeem);
         assertThat(v.status()).isEqualTo(CouponStatus.AVAILABLE);
         assertThat(buyers.redeemCode(redeem).couponId()).isEqualTo(v.couponId());
-        assertThatThrownBy(() -> buyers.redeemCode(new BuyerCouponApi.RedeemCodeCommand("rd2-" + buyer2, buyer2, "ZZZ", null, null)))
-                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.code())
-                        .isEqualTo(PromotionError.PROMO_CODE_INVALID.code()));
+        assertThatThrownBy(() -> buyers.redeemCode(
+                        new BuyerCouponApi.RedeemCodeCommand("rd2-" + buyer2, buyer2, "ZZZ", null, null)))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(PromotionError.PROMO_CODE_INVALID.code()));
 
         // 一次性码批次：去易混字符、可下载、可停用
         PromotionAdminApi.CodeBatchView oneTime = admin.generateCodes(new PromotionAdminApi.GenerateCodesCommand(
@@ -438,7 +543,9 @@ class PromotionIntegrationTest {
         assertThat(codes).hasSize(3).allMatch(s -> s.matches("[A-HJ-NP-Z2-9]{12}"));
         long codeId = (Long) redeemed.get("id");
         admin.disableCode(seller, codeId, 1L);
-        assertThat(calc.quote(request(QuoteMode.CONFIRM, next(), lines, List.of(), null, code)).promoCode().valid())
+        assertThat(calc.quote(request(QuoteMode.CONFIRM, next(), lines, List.of(), null, code))
+                        .promoCode()
+                        .valid())
                 .isFalse();
         assertThat(admin.listCodes(seller, tpl, new PageQuery(1, 20)).total()).isEqualTo(4);
     }
@@ -451,9 +558,24 @@ class PromotionIntegrationTest {
         long seller = next();
         long buyer = next();
         long fs = admin.savePromotion(new PromotionAdminApi.PromotionUpsertCommand(
-                null, null, seller, PromotionType.FREE_SHIPPING, "Free shipping 35", ALL, null,
-                new FreeShippingRule(Money.usd("35.00"), Set.of()), null, true, false, null, "v1",
-                Instant.now().minusSeconds(60), null, null, Bearer.SELLER, 1L));
+                null,
+                null,
+                seller,
+                PromotionType.FREE_SHIPPING,
+                "Free shipping 35",
+                ALL,
+                null,
+                new FreeShippingRule(Money.usd("35.00"), Set.of()),
+                null,
+                true,
+                false,
+                null,
+                "v1",
+                Instant.now().minusSeconds(60),
+                null,
+                null,
+                Bearer.SELLER,
+                1L));
         admin.changePromotionStatus(seller, fs, PromotionStatus.ACTIVE, 1L);
         long shipTpl = template(seller, CouponType.SHIPPING_OFF, null, Distribution.CLAIM, 1, null);
         BuyerCouponApi.CouponView ship = claim(buyer, shipTpl);
@@ -461,13 +583,13 @@ class PromotionIntegrationTest {
                 new FreightGroup("G1", seller, "STANDARD", Money.usd("6.99")),
                 new FreightGroup("G2", seller, "STANDARD", Money.usd("3.01")));
         // 满 35 包邮：运费券无增益，不占用
-        QuoteResult free = calc.quote(request(
-                QuoteMode.CONFIRM, buyer, List.of(line("A", seller, "40.00", 1)), freights, null, null));
+        QuoteResult free = calc.quote(
+                request(QuoteMode.CONFIRM, buyer, List.of(line("A", seller, "40.00", 1)), freights, null, null));
         assertThat(free.freightAllocations()).extracting(f -> f.refType()).containsOnly("PROMOTION");
         assertThat(free.chosen().shippingCouponId()).isNull();
         // 不满 35：用运费券，按分组运费分摊
-        QuoteResult withCoupon = calc.quote(request(
-                QuoteMode.CONFIRM, buyer, List.of(line("A", seller, "20.00", 1)), freights, null, null));
+        QuoteResult withCoupon = calc.quote(
+                request(QuoteMode.CONFIRM, buyer, List.of(line("A", seller, "20.00", 1)), freights, null, null));
         assertThat(withCoupon.chosen().shippingCouponId()).isEqualTo(ship.couponId());
         assertThat(withCoupon.totalDiscount()).isEqualTo(Money.usd("10.00"));
         assertThat(withCoupon.nudges()).anyMatch(n -> n.kind() == PromoKind.SHIPPING_PROMO);
@@ -479,12 +601,14 @@ class PromotionIntegrationTest {
         assertThat(couponStatus(ship.couponId())).isEqualTo("LOCKED");
         assertThat(admin.getPromotion(seller, fs).status()).isEqualTo(PromotionStatus.ACTIVE);
         assertThat(admin.listPromotions(
-                                new PromotionAdminApi.PromotionQuery(seller, PromotionType.FREE_SHIPPING, PromotionStatus.ACTIVE, null),
+                                new PromotionAdminApi.PromotionQuery(
+                                        seller, PromotionType.FREE_SHIPPING, PromotionStatus.ACTIVE, null),
                                 new PageQuery(1, 20))
                         .total())
                 .isEqualTo(1);
         admin.changePromotionStatus(seller, fs, PromotionStatus.PAUSED, 1L);
-        assertThat(events.of(PromotionChanged.class)).anyMatch(e -> e.promotionId() == fs && e.status().equals("PAUSED"));
+        assertThat(events.of(PromotionChanged.class))
+                .anyMatch(e -> e.promotionId() == fs && e.status().equals("PAUSED"));
     }
 
     // ---------------------------------------------------------------- 6. 赔付券、补发、付款身份复核
@@ -497,8 +621,8 @@ class PromotionIntegrationTest {
                 new PromotionAdminApi.CompensationCouponCommand("CMP" + buyer, buyer, Money.usd("12.50"), null, 0));
         assertThat(comp.purpose()).isEqualTo(CouponPurpose.COMPENSATION);
         assertThat(comp.faceValue()).isEqualTo(Money.usd("12.50"));
-        assertThat(admin.issueCompensationCoupon(
-                                new PromotionAdminApi.CompensationCouponCommand("CMP" + buyer, buyer, Money.usd("12.50"), null, 0))
+        assertThat(admin.issueCompensationCoupon(new PromotionAdminApi.CompensationCouponCommand(
+                                "CMP" + buyer, buyer, Money.usd("12.50"), null, 0))
                         .couponId())
                 .isEqualTo(comp.couponId());
         assertThat(Duration.between(comp.validFrom(), comp.validTo()).toDays()).isEqualTo(365);
@@ -516,8 +640,9 @@ class PromotionIntegrationTest {
         assertThat(list.status()).isEqualTo("PENDING");
         assertThatThrownBy(() -> admin.issue(new PromotionAdminApi.IssueCommand(
                         "IG" + buyer, seller, tpl, new PromotionAdminApi.IssueTarget.Segment("VIP"), false, 1L)))
-                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.code())
-                        .isEqualTo(PromotionError.PROMO_RULE_INVALID.code()));
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(PromotionError.PROMO_RULE_INVALID.code()));
 
         // 同一支付方式身份：第一个父单通过并计数，另一买家的同模板券被拒（每人限领 1）
         long issued = buyers.myCoupons(buyer, CouponTab.AVAILABLE, new PageQuery(1, 20)).items().stream()
@@ -526,13 +651,15 @@ class PromotionIntegrationTest {
                 .orElseThrow()
                 .couponId();
         List<QuoteLine> lines = List.of(line("A", seller, "30.00", 1));
-        calc.lock(new LockCommand("PI" + buyer, request(QuoteMode.SUBMIT, buyer, lines, List.of(), null, null), Money.usd("4.00")));
+        calc.lock(new LockCommand(
+                "PI" + buyer, request(QuoteMode.SUBMIT, buyer, lines, List.of(), null, null), Money.usd("4.00")));
         assertThat(couponStatus(issued)).isEqualTo("LOCKED");
         assertThat(calc.checkIdentityOnPay("PI" + buyer, "card-fp-1").allowed()).isTrue();
         assertThat(calc.checkIdentityOnPay("PI" + buyer, "card-fp-1").allowed()).isTrue();
         admin.issue(new PromotionAdminApi.IssueCommand(
                 "IS" + buyer2, seller, tpl, new PromotionAdminApi.IssueTarget.Single(buyer2, null), false, 1L));
-        calc.lock(new LockCommand("PI" + buyer2, request(QuoteMode.SUBMIT, buyer2, lines, List.of(), null, null), Money.usd("4.00")));
+        calc.lock(new LockCommand(
+                "PI" + buyer2, request(QuoteMode.SUBMIT, buyer2, lines, List.of(), null, null), Money.usd("4.00")));
         PromotionCalcApi.IdentityCheckResult denied = calc.checkIdentityOnPay("PI" + buyer2, "card-fp-1");
         assertThat(denied.allowed()).isFalse();
         assertThat(denied.reasonCode()).isEqualTo(PromotionError.PROMO_CLAIM_LIMIT_BY_PAYMENT.code());
@@ -547,11 +674,13 @@ class PromotionIntegrationTest {
         long seller = next();
         long buyer = next();
         assertThat(lifecycle.get(buyer).stage()).isEqualTo(CustomerStage.NEW);
-        long tpl = template(seller, CouponType.AMOUNT_OFF, "5.00", Distribution.CLAIM, 1, new AudienceRule(true, Set.of(), false));
+        long tpl = template(
+                seller, CouponType.AMOUNT_OFF, "5.00", Distribution.CLAIM, 1, new AudienceRule(true, Set.of(), false));
         BuyerCouponApi.CouponView c = claim(buyer, tpl);
         List<QuoteLine> lines = List.of(line("A", seller, "30.00", 1));
         String parent = "PN" + buyer;
-        calc.lock(new LockCommand(parent, request(QuoteMode.SUBMIT, buyer, lines, List.of(), null, null), Money.usd("5.00")));
+        calc.lock(new LockCommand(
+                parent, request(QuoteMode.SUBMIT, buyer, lines, List.of(), null, null), Money.usd("5.00")));
         assertThat(jdbc.sql("SELECT COUNT(*) FROM new_buyer_quota WHERE parent_order_no = ?")
                         .param(parent)
                         .query(Long.class)
@@ -559,15 +688,49 @@ class PromotionIntegrationTest {
                 .isPositive();
 
         tx.executeWithoutResult(s -> publisher.publishEvent(new OrderPaid(
-                DomainEvent.newEventId(), "S" + buyer, Instant.now(), parent, 1, buyer, seller, "PHYSICAL", "PAY" + buyer,
-                "ch_x", Money.usd("25.00"), Instant.now(),
+                DomainEvent.newEventId(),
+                "S" + buyer,
+                Instant.now(),
+                parent,
+                1,
+                buyer,
+                seller,
+                "PHYSICAL",
+                "PAY" + buyer,
+                "ch_x",
+                Money.usd("25.00"),
+                Instant.now(),
                 List.of(
                         new OrderPaid.AmountDetailBrief(buyer + 1, "ITEM_PRICE", "", null, null, Money.usd("30.00")),
                         new OrderPaid.AmountDetailBrief(
-                                buyer + 1, "COUPON", String.valueOf(c.couponId()), "PLATFORM", "MARKETING", Money.usd("-5.00"))),
-                List.of(new OrderLineBrief("S" + buyer, buyer + 1, "GOODS", null, 1L, 1L, "t", null, Quantity.ONE,
-                        Money.usd("30.00"), Money.usd("25.00"), Map.of())),
-                Money.usd("30.00"), Money.usd("5.00"), Money.zero(), Money.zero(), Money.zero(), false, true, true, 1)));
+                                buyer + 1,
+                                "COUPON",
+                                String.valueOf(c.couponId()),
+                                "PLATFORM",
+                                "MARKETING",
+                                Money.usd("-5.00"))),
+                List.of(new OrderLineBrief(
+                        "S" + buyer,
+                        buyer + 1,
+                        "GOODS",
+                        null,
+                        1L,
+                        1L,
+                        "t",
+                        null,
+                        Quantity.ONE,
+                        Money.usd("30.00"),
+                        Money.usd("25.00"),
+                        Map.of())),
+                Money.usd("30.00"),
+                Money.usd("5.00"),
+                Money.zero(),
+                Money.zero(),
+                Money.zero(),
+                false,
+                true,
+                true,
+                1)));
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             assertThat(lifecycle.get(buyer).stage()).isEqualTo(CustomerStage.ACTIVE);
             assertThat(couponStatus(c.couponId())).isEqualTo("USED");

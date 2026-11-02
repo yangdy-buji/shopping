@@ -12,10 +12,13 @@ import java.time.LocalDateTime;
 public class CouponTemplateRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public Long sellerId;
     public String name;
+
     @TableField("`type`")
     public String type;
+
     public BigDecimal faceValue;
     public BigDecimal percentOff;
     public BigDecimal maxDiscount;

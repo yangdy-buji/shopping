@@ -101,14 +101,16 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
             if (line == null) {
                 return List.of();
             }
-            List<ScopeRule> scopes = templates.stream().map(t -> PromoSupport.scope(t.scope)).toList();
+            List<ScopeRule> scopes =
+                    templates.stream().map(t -> PromoSupport.scope(t.scope)).toList();
             LineFacts facts = catalog.facts(List.of(line), scopes).get(line.lineKey());
             templates = templates.stream()
                     .filter(t -> t.sellerId.equals(line.sellerId())
                             && ScopeMatcher.matches(PromoSupport.scope(t.scope), line, facts))
                     .toList();
         }
-        Map<Long, Long> held = catalog.heldByTemplate(buyerId, templates.stream().map(t -> t.id).toList());
+        Map<Long, Long> held = catalog.heldByTemplate(
+                buyerId, templates.stream().map(t -> t.id).toList());
         Boolean isNew = null;
         List<ClaimableCouponView> out = new ArrayList<>();
         for (CouponTemplateRow t : templates) {
@@ -161,8 +163,18 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
         }
         try {
             CouponRow c = issuer.issue(new CouponIssuer.Spec(
-                    t, cmd.buyerId(), CouponSource.CLAIM, null, null, cmd.requestId(), null, null, null,
-                    cmd.client() == null ? null : cmd.client().deviceId(), true, false));
+                    t,
+                    cmd.buyerId(),
+                    CouponSource.CLAIM,
+                    null,
+                    null,
+                    cmd.requestId(),
+                    null,
+                    null,
+                    null,
+                    cmd.client() == null ? null : cmd.client().deviceId(),
+                    true,
+                    false));
             return view(c, t);
         } catch (DuplicateKeyException e) {
             CouponRow again = byRequest(cmd.buyerId(), cmd.requestId());
@@ -189,7 +201,8 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
         }
         PromoCodeValidator.CodeCheck check = promoCodes.validate(cmd.code(), cmd.buyerId(), clientKey, now);
         if (!check.outcome().valid()) {
-            throw new BizException(PromotionError.PROMO_CODE_INVALID, check.outcome().message());
+            throw new BizException(
+                    PromotionError.PROMO_CODE_INVALID, check.outcome().message());
         }
         PromoCodeRow code = promoCodes.find(PromoCodeService.normalize(cmd.code()));
         if (codes.redeem(code.id, PromoSupport.ldt(now)) == 0) {
@@ -197,8 +210,18 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
         }
         CouponTemplateRow t = template(code.templateId);
         CouponRow c = issuer.issue(new CouponIssuer.Spec(
-                t, cmd.buyerId(), CouponSource.CODE, code.id, null, cmd.requestId(), null, null, null,
-                cmd.client() == null ? null : cmd.client().deviceId(), true, false));
+                t,
+                cmd.buyerId(),
+                CouponSource.CODE,
+                code.id,
+                null,
+                cmd.requestId(),
+                null,
+                null,
+                null,
+                cmd.client() == null ? null : cmd.client().deviceId(),
+                true,
+                false));
         return view(c, t);
     }
 
@@ -213,9 +236,10 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
             case USED -> q.orderByDesc("used_at");
             case EXPIRED -> q.orderByDesc("valid_to");
         }
-        List<CouponRow> rows = coupons.selectList(q.orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset()));
-        Map<Long, CouponTemplateRow> tpl = catalog.templatesById(
-                rows.stream().map(r -> r.templateId).collect(Collectors.toSet()));
+        List<CouponRow> rows =
+                coupons.selectList(q.orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset()));
+        Map<Long, CouponTemplateRow> tpl =
+                catalog.templatesById(rows.stream().map(r -> r.templateId).collect(Collectors.toSet()));
         List<CouponView> items = rows.stream()
                 .filter(r -> tpl.containsKey(r.templateId))
                 .map(r -> view(r, tpl.get(r.templateId)))
@@ -228,7 +252,9 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
         return switch (tab) {
             case AVAILABLE -> q.in("status", List.of("AVAILABLE", "LOCKED")).gt("valid_to", now);
             case USED -> q.eq("status", "USED");
-            case EXPIRED -> q.and(w -> w.eq("status", "EXPIRED").or(x -> x.eq("status", "AVAILABLE").le("valid_to", now)));
+            case EXPIRED ->
+                q.and(w -> w.eq("status", "EXPIRED")
+                        .or(x -> x.eq("status", "AVAILABLE").le("valid_to", now)));
         };
     }
 
@@ -248,7 +274,8 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
         Map<Long, QuoteLine> lines = offerLines(offerIds);
         Set<Long> sellers = lines.values().stream().map(QuoteLine::sellerId).collect(Collectors.toSet());
         List<PromotionRow> rows = catalog.activeRows(clock.instant(), sellers);
-        List<ScopeRule> scopes = rows.stream().map(r -> PromoSupport.scope(r.scope)).toList();
+        List<ScopeRule> scopes =
+                rows.stream().map(r -> PromoSupport.scope(r.scope)).toList();
         Map<String, LineFacts> facts = catalog.facts(new ArrayList<>(lines.values()), scopes);
         Map<Long, List<PromotionTagView>> out = new LinkedHashMap<>();
         for (Long offerId : offerIds) {
@@ -367,21 +394,23 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
     Map<Long, QuoteLine> offerLines(List<Long> offerIds) {
         Map<Long, QuoteLine> out = new LinkedHashMap<>();
         for (OfferSnapshotView o : offers.batchGetOfferSnapshot(offerIds)) {
-            out.put(o.offerId(), new QuoteLine(
-                    "o:" + o.offerId(),
-                    o.sellerId(),
-                    o.productId(),
+            out.put(
                     o.offerId(),
-                    o.categoryId(),
-                    null,
-                    LineType.GOODS,
-                    null,
-                    o.fulfillmentType(),
-                    false,
-                    false,
-                    Quantity.ONE,
-                    Money.zero(),
-                    Set.of()));
+                    new QuoteLine(
+                            "o:" + o.offerId(),
+                            o.sellerId(),
+                            o.productId(),
+                            o.offerId(),
+                            o.categoryId(),
+                            null,
+                            LineType.GOODS,
+                            null,
+                            o.fulfillmentType(),
+                            false,
+                            false,
+                            Quantity.ONE,
+                            Money.zero(),
+                            Set.of()));
         }
         return out;
     }

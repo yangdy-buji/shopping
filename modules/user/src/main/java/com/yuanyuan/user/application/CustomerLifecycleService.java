@@ -51,14 +51,16 @@ public class CustomerLifecycleService implements CustomerLifecycleApi {
         lifecycle.find(userIds).forEach(r -> rows.put(r.userId, r));
         for (Long id : userIds) {
             CustomerLifecycleRow r = rows.get(id);
-            out.put(id, r == null
-                    ? new CustomerLifecycleView(id, CustomerStage.NEW, null, null, 0)
-                    : new CustomerLifecycleView(
-                            id,
-                            CustomerStage.valueOf(r.stage),
-                            instant(r.firstPaidAt),
-                            instant(r.lastPaidAt),
-                            r.paidOrderCount == null ? 0 : r.paidOrderCount));
+            out.put(
+                    id,
+                    r == null
+                            ? new CustomerLifecycleView(id, CustomerStage.NEW, null, null, 0)
+                            : new CustomerLifecycleView(
+                                    id,
+                                    CustomerStage.valueOf(r.stage),
+                                    instant(r.firstPaidAt),
+                                    instant(r.lastPaidAt),
+                                    r.paidOrderCount == null ? 0 : r.paidOrderCount));
         }
         return out;
     }

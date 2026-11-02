@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 public class CouponRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public Long templateId;
     public Long sellerId;
     public Long buyerId;

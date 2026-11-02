@@ -60,20 +60,42 @@ class BudgetLedger {
                     return false;
                 }
                 PromotionRow r = promotions.selectById(id);
-                alert(refType, id, r.budget, r.usedAmount, r.currency, pct -> promotions.raiseAlert(id, pct, now), () -> {
-                    if (promotions.pause(id, now) > 0) {
-                        events.publishEvent(new PromotionChanged(
-                                DomainEvent.newEventId(), String.valueOf(id), clock.instant(), id, r.type, "PAUSED",
-                                List.of(), List.of(), true, List.of(), List.of()));
-                    }
-                });
+                alert(
+                        refType,
+                        id,
+                        r.budget,
+                        r.usedAmount,
+                        r.currency,
+                        pct -> promotions.raiseAlert(id, pct, now),
+                        () -> {
+                            if (promotions.pause(id, now) > 0) {
+                                events.publishEvent(new PromotionChanged(
+                                        DomainEvent.newEventId(),
+                                        String.valueOf(id),
+                                        clock.instant(),
+                                        id,
+                                        r.type,
+                                        "PAUSED",
+                                        List.of(),
+                                        List.of(),
+                                        true,
+                                        List.of(),
+                                        List.of()));
+                            }
+                        });
             }
             case TEMPLATE -> {
                 if (templates.addUsed(id, amount, now) == 0) {
                     return false;
                 }
                 CouponTemplateRow t = templates.selectById(id);
-                alert(refType, id, t.budget, t.usedAmount, t.currency, pct -> templates.raiseAlert(id, pct, now),
+                alert(
+                        refType,
+                        id,
+                        t.budget,
+                        t.usedAmount,
+                        t.currency,
+                        pct -> templates.raiseAlert(id, pct, now),
                         () -> templates.pause(id, now));
             }
             case CODE -> {
@@ -113,7 +135,9 @@ class BudgetLedger {
         if (budget == null || budget.signum() <= 0) {
             return;
         }
-        int percent = used.multiply(BigDecimal.valueOf(100)).divide(budget, 0, RoundingMode.DOWN).intValue();
+        int percent = used.multiply(BigDecimal.valueOf(100))
+                .divide(budget, 0, RoundingMode.DOWN)
+                .intValue();
         int level = percent >= 100 ? 100 : percent >= 80 ? 80 : 0;
         if (level == 0 || raise.applyAsInt(level) == 0) {
             return;

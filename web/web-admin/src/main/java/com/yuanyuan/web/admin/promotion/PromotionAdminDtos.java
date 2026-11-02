@@ -25,7 +25,9 @@ final class PromotionAdminDtos {
 
     record PromoMoney(String amount, String currency) {
         static PromoMoney of(Money m) {
-            return m == null ? null : new PromoMoney(m.toPlainString(), m.currency().getCurrencyCode());
+            return m == null
+                    ? null
+                    : new PromoMoney(m.toPlainString(), m.currency().getCurrencyCode());
         }
     }
 
@@ -116,7 +118,9 @@ final class PromotionAdminDtos {
                     v.name(),
                     PromoScope.of(v.scope()),
                     tiers,
-                    v.freeShippingRule() == null ? null : PromoMoney.of(v.freeShippingRule().threshold()),
+                    v.freeShippingRule() == null
+                            ? null
+                            : PromoMoney.of(v.freeShippingRule().threshold()),
                     v.freeShippingRule() == null || v.freeShippingRule().shippingMethods() == null
                             ? List.of()
                             : List.copyOf(v.freeShippingRule().shippingMethods()),
@@ -202,7 +206,9 @@ final class PromotionAdminDtos {
                     v.type().name(),
                     v.purpose().name(),
                     PromoMoney.of(v.faceValue()),
-                    v.percentOff() == null ? null : v.percentOff().stripTrailingZeros().toPlainString(),
+                    v.percentOff() == null
+                            ? null
+                            : v.percentOff().stripTrailingZeros().toPlainString(),
                     PromoMoney.of(v.maxDiscount()),
                     PromoMoney.of(v.threshold()),
                     PromoScope.of(v.scope()),
@@ -230,7 +236,12 @@ final class PromotionAdminDtos {
 
     /** buyerIds 与 buyerId 二选一：名单批量发放或客服单张补发（caseNo 关联工单）。 */
     record PromoIssueRequest(
-            String batchNo, String templateId, List<String> buyerIds, String buyerId, String caseNo, Boolean notifyByEmail) {}
+            String batchNo,
+            String templateId,
+            List<String> buyerIds,
+            String buyerId,
+            String caseNo,
+            Boolean notifyByEmail) {}
 
     record PromoIssueBatchItem(String batchNo, int planned, int issued, int skipped, String status) {
         static PromoIssueBatchItem of(PromotionAdminApi.IssueBatchView v) {
@@ -332,7 +343,8 @@ final class PromotionAdminDtos {
             return null;
         }
         String a = m.amount().trim();
-        if (!AMOUNT.matcher(a).matches() || (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency()))) {
+        if (!AMOUNT.matcher(a).matches()
+                || (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency()))) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid amount: " + a);
         }
         return Money.usd(new BigDecimal(a));

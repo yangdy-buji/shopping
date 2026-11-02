@@ -156,7 +156,8 @@ public class PromotionAdminService implements PromotionAdminApi {
         if (!r.type.equals(cmd.type().name())) {
             throw invalid("type", "The promotion type cannot be changed.");
         }
-        if (PromotionStatus.ACTIVE.name().equals(r.status) || PromotionStatus.ENDED.name().equals(r.status)) {
+        if (PromotionStatus.ACTIVE.name().equals(r.status)
+                || PromotionStatus.ENDED.name().equals(r.status)) {
             throw new BizException(PromotionError.PROMO_STATUS_INVALID, "Pause the promotion before editing it.");
         }
         int version = r.version;
@@ -184,7 +185,8 @@ public class PromotionAdminService implements PromotionAdminApi {
     }
 
     private static ThresholdRules sorted(ThresholdRules r) {
-        return new ThresholdRules(r.tiers().stream().sorted(Comparator.comparing(Tier::threshold)).toList());
+        return new ThresholdRules(
+                r.tiers().stream().sorted(Comparator.comparing(Tier::threshold)).toList());
     }
 
     static void validatePromotion(PromotionUpsertCommand cmd) {
@@ -204,15 +206,19 @@ public class PromotionAdminService implements PromotionAdminApi {
             throw invalid("endAt", "The end time must be after the start time.");
         }
         if (cmd.type() == PromotionType.ORDER_THRESHOLD) {
-            List<Tier> tiers = cmd.thresholdRules() == null ? null : cmd.thresholdRules().tiers();
+            List<Tier> tiers =
+                    cmd.thresholdRules() == null ? null : cmd.thresholdRules().tiers();
             if (tiers == null || tiers.isEmpty() || tiers.size() > 5) {
                 throw invalid("thresholdRules", "Add 1 to 5 tiers.");
             }
-            List<Tier> sorted = tiers.stream().sorted(Comparator.comparing(Tier::threshold)).toList();
+            List<Tier> sorted =
+                    tiers.stream().sorted(Comparator.comparing(Tier::threshold)).toList();
             Set<BigDecimal> seen = new HashSet<>();
             Money prevDiscount = null;
             for (Tier t : sorted) {
-                if (t.threshold() == null || t.discount() == null || !t.discount().isPositive()) {
+                if (t.threshold() == null
+                        || t.discount() == null
+                        || !t.discount().isPositive()) {
                     throw invalid("thresholdRules", "Each tier needs a threshold and a positive discount.");
                 }
                 if (!t.threshold().greaterThan(t.discount())) {
@@ -305,25 +311,32 @@ public class PromotionAdminService implements PromotionAdminApi {
     public PageResult<PromotionView> listPromotions(PromotionQuery query, PageQuery page) {
         QueryWrapper<PromotionRow> w = new QueryWrapper<PromotionRow>()
                 .eq(query.sellerId() != null, "seller_id", query.sellerId())
-                .eq(query.type() != null, "`type`", query.type() == null ? null : query.type().name())
+                .eq(
+                        query.type() != null,
+                        "`type`",
+                        query.type() == null ? null : query.type().name())
                 .like(query.keyword() != null && !query.keyword().isBlank(), "name", query.keyword());
         if (query.status() != null) {
             LocalDateTime now = now();
             switch (query.status()) {
                 case SCHEDULED -> w.eq("status", "ACTIVE").gt("start_at", now);
-                case ACTIVE -> w.eq("status", "ACTIVE").le("start_at", now)
-                        .and(x -> x.isNull("end_at").or().gt("end_at", now));
-                case ENDED -> w.and(x -> x.eq("status", "ENDED")
-                        .or(y -> y.eq("status", "ACTIVE").le("end_at", now)));
+                case ACTIVE ->
+                    w.eq("status", "ACTIVE")
+                            .le("start_at", now)
+                            .and(x -> x.isNull("end_at").or().gt("end_at", now));
+                case ENDED ->
+                    w.and(x -> x.eq("status", "ENDED")
+                            .or(y -> y.eq("status", "ACTIVE").le("end_at", now)));
                 default -> w.eq("status", query.status().name());
             }
         }
         long total = promotions.selectCount(w);
-        List<PromotionView> items = promotions
-                .selectList(w.orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset()))
-                .stream()
-                .map(this::view)
-                .toList();
+        List<PromotionView> items =
+                promotions
+                        .selectList(w.orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset()))
+                        .stream()
+                        .map(this::view)
+                        .toList();
         return PageResult.of(items, total, page);
     }
 
@@ -389,7 +402,8 @@ public class PromotionAdminService implements PromotionAdminApi {
             return t.id;
         }
         CouponTemplateRow t = templateOf(cmd.sellerId(), cmd.id());
-        if (TemplateStatus.ACTIVE.name().equals(t.status) || TemplateStatus.ENDED.name().equals(t.status)) {
+        if (TemplateStatus.ACTIVE.name().equals(t.status)
+                || TemplateStatus.ENDED.name().equals(t.status)) {
             throw new BizException(PromotionError.PROMO_STATUS_INVALID, "Pause the coupon before editing it.");
         }
         if (t.issuedCount > 0 && !t.type.equals(cmd.type().name())) {
@@ -399,7 +413,9 @@ public class PromotionAdminService implements PromotionAdminApi {
         fillTemplate(t, cmd);
         t.version = version + 1;
         t.updatedAt = now;
-        if (templates.update(t, new QueryWrapper<CouponTemplateRow>().eq("id", t.id).eq("version", version)) == 0) {
+        if (templates.update(
+                        t, new QueryWrapper<CouponTemplateRow>().eq("id", t.id).eq("version", version))
+                == 0) {
             throw new BizException(PromotionError.PROMO_VERSION_CONFLICT);
         }
         return t.id;
@@ -412,7 +428,8 @@ public class PromotionAdminService implements PromotionAdminApi {
         t.faceValue = PromoSupport.amount(cmd.faceValue());
         t.percentOff = cmd.type() == CouponType.PERCENT_OFF ? cmd.percentOff() : null;
         t.maxDiscount = cmd.type() == CouponType.PERCENT_OFF ? PromoSupport.amount(cmd.maxDiscount()) : null;
-        t.threshold = cmd.threshold() == null ? BigDecimal.ZERO : cmd.threshold().amount();
+        t.threshold =
+                cmd.threshold() == null ? BigDecimal.ZERO : cmd.threshold().amount();
         t.scope = PromoSupport.write(cmd.scope() == null ? PromoSupport.ALL : cmd.scope());
         CouponValidity v = cmd.validity();
         t.validityType = v.type().name();
@@ -525,17 +542,28 @@ public class PromotionAdminService implements PromotionAdminApi {
     public PageResult<CouponTemplateView> listTemplates(TemplateQuery query, PageQuery page) {
         QueryWrapper<CouponTemplateRow> w = new QueryWrapper<CouponTemplateRow>()
                 .eq(query.sellerId() != null, "seller_id", query.sellerId())
-                .eq(query.type() != null, "`type`", query.type() == null ? null : query.type().name())
-                .eq(query.distribution() != null, "distribution",
-                        query.distribution() == null ? null : query.distribution().name())
-                .eq(query.status() != null, "status", query.status() == null ? null : query.status().name())
+                .eq(
+                        query.type() != null,
+                        "`type`",
+                        query.type() == null ? null : query.type().name())
+                .eq(
+                        query.distribution() != null,
+                        "distribution",
+                        query.distribution() == null
+                                ? null
+                                : query.distribution().name())
+                .eq(
+                        query.status() != null,
+                        "status",
+                        query.status() == null ? null : query.status().name())
                 .like(query.keyword() != null && !query.keyword().isBlank(), "name", query.keyword());
         long total = templates.selectCount(w);
-        List<CouponTemplateView> items = templates
-                .selectList(w.orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset()))
-                .stream()
-                .map(PromotionAdminService::templateView)
-                .toList();
+        List<CouponTemplateView> items =
+                templates
+                        .selectList(w.orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset()))
+                        .stream()
+                        .map(PromotionAdminService::templateView)
+                        .toList();
         return PageResult.of(items, total, page);
     }
 
@@ -589,7 +617,8 @@ public class PromotionAdminService implements PromotionAdminApi {
             return batchView(existing);
         }
         CouponTemplateRow t = templateOf(cmd.sellerId(), cmd.templateId());
-        if (!TemplateStatus.ACTIVE.name().equals(t.status) || CouponPurpose.COMPENSATION.name().equals(t.purpose)) {
+        if (!TemplateStatus.ACTIVE.name().equals(t.status)
+                || CouponPurpose.COMPENSATION.name().equals(t.purpose)) {
             throw new BizException(PromotionError.PROMO_NOT_CLAIMABLE, "Activate the coupon before issuing it.");
         }
         List<Long> buyers;
@@ -597,7 +626,9 @@ public class PromotionAdminService implements PromotionAdminApi {
         String caseNo = null;
         switch (cmd.target()) {
             case IssueTarget.BuyerList l -> {
-                buyers = l.buyerIds() == null ? List.of() : l.buyerIds().stream().distinct().toList();
+                buyers = l.buyerIds() == null
+                        ? List.of()
+                        : l.buyerIds().stream().distinct().toList();
                 targetType = "BUYER_LIST";
             }
             case IssueTarget.Single s -> {
@@ -606,7 +637,8 @@ public class PromotionAdminService implements PromotionAdminApi {
                 caseNo = s.caseNo();
             }
             case IssueTarget.Segment s -> throw invalid("target", "Audience segments are not available yet.");
-            case IssueTarget.UploadedFile f -> throw invalid("target", "File upload is not available yet; paste buyer IDs.");
+            case IssueTarget.UploadedFile f ->
+                throw invalid("target", "File upload is not available yet; paste buyer IDs.");
         }
         if (buyers.isEmpty() || buyers.size() > MAX_LIST_ISSUE) {
             throw invalid("target", "Provide 1 to 10,000 buyer IDs.");
@@ -656,9 +688,8 @@ public class PromotionAdminService implements PromotionAdminApi {
             throw invalid("amount", "The compensation amount must be positive.");
         }
         String batchNo = "COMP:" + cmd.compensationNo();
-        CouponRow existing = coupons.selectOne(new QueryWrapper<CouponRow>()
-                .eq("issue_batch_no", batchNo)
-                .eq("buyer_id", cmd.buyerId()));
+        CouponRow existing = coupons.selectOne(
+                new QueryWrapper<CouponRow>().eq("issue_batch_no", batchNo).eq("buyer_id", cmd.buyerId()));
         long templateId = cmd.templateId() == null ? DEFAULT_COMPENSATION_TEMPLATE : cmd.templateId();
         CouponTemplateRow t = templates.selectById(templateId);
         if (t == null || !CouponPurpose.COMPENSATION.name().equals(t.purpose)) {
@@ -670,13 +701,22 @@ public class PromotionAdminService implements PromotionAdminApi {
         int days = cmd.validDays() > 0 ? cmd.validDays() : 365;
         try {
             CouponRow c = issuer.issue(new CouponIssuer.Spec(
-                    t, cmd.buyerId(), CouponSource.COMPENSATION, null, batchNo, null, cmd.amount().amount(), days, null,
-                    null, false, true));
+                    t,
+                    cmd.buyerId(),
+                    CouponSource.COMPENSATION,
+                    null,
+                    batchNo,
+                    null,
+                    cmd.amount().amount(),
+                    days,
+                    null,
+                    null,
+                    false,
+                    true));
             return buyerCoupons.view(c, t);
         } catch (DuplicateKeyException e) {
-            CouponRow again = coupons.selectOne(new QueryWrapper<CouponRow>()
-                    .eq("issue_batch_no", batchNo)
-                    .eq("buyer_id", cmd.buyerId()));
+            CouponRow again = coupons.selectOne(
+                    new QueryWrapper<CouponRow>().eq("issue_batch_no", batchNo).eq("buyer_id", cmd.buyerId()));
             return buyerCoupons.view(again, t);
         }
     }
@@ -706,7 +746,8 @@ public class PromotionAdminService implements PromotionAdminApi {
             if (cmd.maxRedemptions() == null || cmd.maxRedemptions() <= 0) {
                 throw invalid("maxRedemptions", "Set a redemption limit for a public code.");
             }
-            if (Bearer.PLATFORM.name().equals(t.bearer) && (cmd.budget() == null || !cmd.budget().isPositive())) {
+            if (Bearer.PLATFORM.name().equals(t.bearer)
+                    && (cmd.budget() == null || !cmd.budget().isPositive())) {
                 throw new BizException(PromotionError.PROMO_BUDGET_REQUIRED);
             }
             try {
@@ -791,21 +832,20 @@ public class PromotionAdminService implements PromotionAdminApi {
                 .eq(sellerId != null, "seller_id", sellerId)
                 .eq(templateId != null, "template_id", templateId);
         long total = codes.selectCount(w);
-        List<PromoCodeView> items = codes
-                .selectList(w.orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset()))
-                .stream()
-                .map(r -> new PromoCodeView(
-                        r.id,
-                        r.templateId,
-                        r.code,
-                        CodeKind.valueOf(r.kind),
-                        r.batchNo,
-                        r.maxRedemptions,
-                        r.redeemedCount,
-                        PromoSupport.money(r.budget, "USD"),
-                        PromoSupport.money(r.usedAmount, "USD"),
-                        r.status))
-                .toList();
+        List<PromoCodeView> items =
+                codes.selectList(w.orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset())).stream()
+                        .map(r -> new PromoCodeView(
+                                r.id,
+                                r.templateId,
+                                r.code,
+                                CodeKind.valueOf(r.kind),
+                                r.batchNo,
+                                r.maxRedemptions,
+                                r.redeemedCount,
+                                PromoSupport.money(r.budget, "USD"),
+                                PromoSupport.money(r.usedAmount, "USD"),
+                                r.status))
+                        .toList();
         return PageResult.of(items, total, page);
     }
 
@@ -840,7 +880,8 @@ public class PromotionAdminService implements PromotionAdminApi {
     }
 
     @Override
-    public PageResult<BuyerCouponApi.CouponView> listCoupons(Long sellerId, Long buyerId, Long templateId, PageQuery page) {
+    public PageResult<BuyerCouponApi.CouponView> listCoupons(
+            Long sellerId, Long buyerId, Long templateId, PageQuery page) {
         QueryWrapper<CouponRow> w = new QueryWrapper<CouponRow>()
                 .eq(sellerId != null, "seller_id", sellerId)
                 .eq(buyerId != null, "buyer_id", buyerId)
@@ -912,7 +953,9 @@ public class PromotionAdminService implements PromotionAdminApi {
             w.ge("created_at", PromoSupport.ldt(q.from().atStartOfDay(la).toInstant()));
         }
         if (q.to() != null) {
-            w.lt("created_at", PromoSupport.ldt(q.to().plusDays(1).atStartOfDay(la).toInstant()));
+            w.lt(
+                    "created_at",
+                    PromoSupport.ldt(q.to().plusDays(1).atStartOfDay(la).toInstant()));
         }
         List<PromotionUsageRow> rows = usages.selectList(w);
         Money discount = zero;
@@ -930,7 +973,17 @@ public class PromotionAdminService implements PromotionAdminApi {
                 ? BigDecimal.ZERO
                 : refunded.amount().divide(discount.amount(), 4, java.math.RoundingMode.HALF_UP);
         return new PromotionStatsView(
-                orders.size(), discount, discount.minus(refunded), zero, zero, refundRate, issued, used, budgetUsed, 0, 0,
+                orders.size(),
+                discount,
+                discount.minus(refunded),
+                zero,
+                zero,
+                refundRate,
+                issued,
+                used,
+                budgetUsed,
+                0,
+                0,
                 zero);
     }
 
@@ -940,7 +993,8 @@ public class PromotionAdminService implements PromotionAdminApi {
         if (requestId == null || requestId.isBlank()) {
             return action.get();
         }
-        IdempotencyKey key = new IdempotencyKey("promotion-admin", endpoint, Hashes.sha256Hex(requestId).substring(0, 40));
+        IdempotencyKey key = new IdempotencyKey(
+                "promotion-admin", endpoint, Hashes.sha256Hex(requestId).substring(0, 40));
         IdempotencyStore.Begin begin = idempotency.begin(key, endpoint);
         if (begin instanceof IdempotencyStore.Begin.Completed c) {
             @SuppressWarnings("unchecked")

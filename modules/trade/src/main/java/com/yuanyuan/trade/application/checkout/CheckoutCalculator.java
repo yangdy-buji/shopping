@@ -18,9 +18,9 @@ import com.yuanyuan.product.api.VariantAttr;
 import com.yuanyuan.trade.api.ActionPermission;
 import com.yuanyuan.trade.api.CheckoutApi.CheckoutLineView;
 import com.yuanyuan.trade.api.CheckoutApi.CheckoutResult;
+import com.yuanyuan.trade.api.CheckoutApi.CouponOptionView;
 import com.yuanyuan.trade.api.CheckoutApi.DeliveryEstimateView;
 import com.yuanyuan.trade.api.CheckoutApi.PriceChange;
-import com.yuanyuan.trade.api.CheckoutApi.CouponOptionView;
 import com.yuanyuan.trade.api.CheckoutApi.PromoCodeView;
 import com.yuanyuan.trade.api.CheckoutApi.RiskChallenge;
 import com.yuanyuan.trade.api.CheckoutApi.SplitGroupView;
@@ -410,7 +410,13 @@ public class CheckoutCalculator {
             }
         }
         actions.add(new ActionPermission(
-                "SET_COUPON_MODE", "coupon", true, null, Map.of("mode", input.couponMode() == null ? "AUTO" : input.couponMode().name())));
+                "SET_COUPON_MODE",
+                "coupon",
+                true,
+                null,
+                Map.of(
+                        "mode",
+                        input.couponMode() == null ? "AUTO" : input.couponMode().name())));
         for (String unsupported : List.of("SELECT_GIFT", "TOGGLE_SERVICE", "HOLD_SLOT")) {
             actions.add(new ActionPermission(unsupported, "*", false, "Not available yet.", Map.of()));
         }
@@ -483,11 +489,13 @@ public class CheckoutCalculator {
             return null;
         }
         return switch (o.reason()) {
-            case THRESHOLD_NOT_MET -> o.shortfall() != null && o.shortfall().isPositive()
-                    ? "Spend $" + o.shortfall().toPlainString() + " more to use this coupon."
-                    : "Your order doesn't meet the minimum spend.";
+            case THRESHOLD_NOT_MET ->
+                o.shortfall() != null && o.shortfall().isPositive()
+                        ? "Spend $" + o.shortfall().toPlainString() + " more to use this coupon."
+                        : "Your order doesn't meet the minimum spend.";
             case OUT_OF_SCOPE -> "Not valid for items in your order.";
-            case NOT_STACKABLE_WITH_PROMOTION -> "Can't be combined with the current promotion; using it replaces that discount.";
+            case NOT_STACKABLE_WITH_PROMOTION ->
+                "Can't be combined with the current promotion; using it replaces that discount.";
             case NOT_STARTED -> "This coupon isn't active yet.";
             case EXPIRED -> "This coupon has expired.";
             case LOCKED_BY_OTHER_ORDER -> "This coupon is being used by another order.";

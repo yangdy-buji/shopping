@@ -59,7 +59,12 @@ class PromotionOrderListener {
             LocalDateTime now = PromoSupport.ldt(clock.instant());
             for (OrderLineBrief l : event.lines()) {
                 refunds.insertItem(
-                        l.itemId(), event.parentOrderNo(), l.orderNo(), l.itemType(), l.quantity().value(), now);
+                        l.itemId(),
+                        event.parentOrderNo(),
+                        l.orderNo(),
+                        l.itemType(),
+                        l.quantity().value(),
+                        now);
             }
         }
     }
@@ -89,7 +94,8 @@ class PromotionOrderListener {
         collect(refunded, "freight", event.freightSplits());
         int goods = refunds.goodsCount(event.parentOrderNo());
         boolean whole = goods > 0 && refunds.remainingGoods(event.parentOrderNo()) == 0;
-        promotion.onRefund(new PromotionCalcApi.RefundNotice(event.parentOrderNo(), event.aftersaleNo(), whole, refunded));
+        promotion.onRefund(
+                new PromotionCalcApi.RefundNotice(event.parentOrderNo(), event.aftersaleNo(), whole, refunded));
     }
 
     private static void collect(List<LineAllocation> out, String key, List<RefundSplitBrief> splits) {
@@ -97,7 +103,9 @@ class PromotionOrderListener {
             return;
         }
         for (RefundSplitBrief s : splits) {
-            if (!PROMO_COMPONENTS.contains(s.component()) || s.sourceId() == null || s.sourceId().isBlank()) {
+            if (!PROMO_COMPONENTS.contains(s.component())
+                    || s.sourceId() == null
+                    || s.sourceId().isBlank()) {
                 continue;
             }
             long refId;

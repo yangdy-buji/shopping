@@ -12,15 +12,20 @@ import java.time.LocalDateTime;
 public class PromotionRow {
     @TableId(type = IdType.INPUT)
     public Long id;
+
     public Long sellerId;
+
     @TableField("`type`")
     public String type;
+
     public String name;
     public String scope;
     public String rules;
     public Boolean includeSalePrice;
+
     @TableField("`exclusive`")
     public Boolean exclusive;
+
     public LocalDateTime startAt;
     public LocalDateTime endAt;
     public BigDecimal budget;

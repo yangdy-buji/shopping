@@ -38,8 +38,9 @@ public interface CouponMapper extends BaseMapper<CouponRow> {
     int release(@Param("id") long id, @Param("no") String parentOrderNo, @Param("now") LocalDateTime now);
 
     /** 优惠码在提交时生成的券随关单作废。 */
-    @Update("UPDATE coupon SET status = 'VOIDED', void_reason = #{reason}, locked_order_no = NULL, version = version + 1,"
-            + " updated_at = #{now} WHERE id = #{id} AND status = 'LOCKED' AND locked_order_no = #{no}")
+    @Update(
+            "UPDATE coupon SET status = 'VOIDED', void_reason = #{reason}, locked_order_no = NULL, version = version + 1,"
+                    + " updated_at = #{now} WHERE id = #{id} AND status = 'LOCKED' AND locked_order_no = #{no}")
     int voidLocked(
             @Param("id") long id,
             @Param("no") String parentOrderNo,

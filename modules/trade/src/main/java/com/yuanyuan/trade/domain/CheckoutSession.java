@@ -90,29 +90,82 @@ public record CheckoutSession(
 
         public Input withLines(List<LineInput> next) {
             return new Input(
-                    List.copyOf(next), addressId, shippingByGroup, couponMode, promoCodes, orderAttrs, groupAttrs, itemCouponId, shippingCouponId);
+                    List.copyOf(next),
+                    addressId,
+                    shippingByGroup,
+                    couponMode,
+                    promoCodes,
+                    orderAttrs,
+                    groupAttrs,
+                    itemCouponId,
+                    shippingCouponId);
         }
 
         public Input withAddress(Long next) {
-            return new Input(lines, next, shippingByGroup, couponMode, promoCodes, orderAttrs, groupAttrs, itemCouponId, shippingCouponId);
+            return new Input(
+                    lines,
+                    next,
+                    shippingByGroup,
+                    couponMode,
+                    promoCodes,
+                    orderAttrs,
+                    groupAttrs,
+                    itemCouponId,
+                    shippingCouponId);
         }
 
         public Input withShipping(String groupKey, String method) {
             Map<String, String> m = new LinkedHashMap<>(shippingByGroup);
             m.put(groupKey, method);
-            return new Input(lines, addressId, m, couponMode, promoCodes, orderAttrs, groupAttrs, itemCouponId, shippingCouponId);
+            return new Input(
+                    lines,
+                    addressId,
+                    m,
+                    couponMode,
+                    promoCodes,
+                    orderAttrs,
+                    groupAttrs,
+                    itemCouponId,
+                    shippingCouponId);
         }
 
         public Input withShippingMap(Map<String, String> m) {
-            return new Input(lines, addressId, Map.copyOf(m), couponMode, promoCodes, orderAttrs, groupAttrs, itemCouponId, shippingCouponId);
+            return new Input(
+                    lines,
+                    addressId,
+                    Map.copyOf(m),
+                    couponMode,
+                    promoCodes,
+                    orderAttrs,
+                    groupAttrs,
+                    itemCouponId,
+                    shippingCouponId);
         }
 
         public Input withPromoCodes(List<String> codes) {
-            return new Input(lines, addressId, shippingByGroup, couponMode, List.copyOf(codes), orderAttrs, groupAttrs, itemCouponId, shippingCouponId);
+            return new Input(
+                    lines,
+                    addressId,
+                    shippingByGroup,
+                    couponMode,
+                    List.copyOf(codes),
+                    orderAttrs,
+                    groupAttrs,
+                    itemCouponId,
+                    shippingCouponId);
         }
 
         public Input withAttrs(Map<String, String> order, Map<String, Map<String, String>> group) {
-            return new Input(lines, addressId, shippingByGroup, couponMode, promoCodes, order, group, itemCouponId, shippingCouponId);
+            return new Input(
+                    lines,
+                    addressId,
+                    shippingByGroup,
+                    couponMode,
+                    promoCodes,
+                    order,
+                    group,
+                    itemCouponId,
+                    shippingCouponId);
         }
 
         public List<LineInput> mutableLines() {

@@ -77,7 +77,8 @@ class IssueBatchRunner {
                 continue;
             }
             try {
-                boolean ok = inline ? issueOne(b, t, buyer) : Boolean.TRUE.equals(txNew.execute(s -> issueOne(b, t, buyer)));
+                boolean ok =
+                        inline ? issueOne(b, t, buyer) : Boolean.TRUE.equals(txNew.execute(s -> issueOne(b, t, buyer)));
                 if (ok) {
                     issued++;
                 } else {
@@ -90,7 +91,12 @@ class IssueBatchRunner {
                 exhausted = PromotionError.PROMO_TEMPLATE_EXHAUSTED.code().equals(e.code());
             }
         }
-        batches.finish(batchNo, "DONE", issued, skipped, exhausted ? "TEMPLATE_EXHAUSTED" : null,
+        batches.finish(
+                batchNo,
+                "DONE",
+                issued,
+                skipped,
+                exhausted ? "TEMPLATE_EXHAUSTED" : null,
                 PromoSupport.ldt(clock.instant()));
     }
 
@@ -104,7 +110,17 @@ class IssueBatchRunner {
             return false;
         }
         issuer.issue(new CouponIssuer.Spec(
-                t, buyer, CouponSource.ISSUE, null, b.batchNo, null, null, null, null, null, false,
+                t,
+                buyer,
+                CouponSource.ISSUE,
+                null,
+                b.batchNo,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
                 Boolean.TRUE.equals(b.notify)));
         return true;
     }
