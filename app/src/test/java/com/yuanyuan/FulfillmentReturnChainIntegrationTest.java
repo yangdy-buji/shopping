@@ -700,9 +700,10 @@ class FulfillmentReturnChainIntegrationTest {
         LocalDate today = LocalDate.now(LA);
         assertThat(count(
                         "SELECT COUNT(*) FROM trade_order WHERE paid_at IS NOT NULL AND updated_at >= ? AND updated_at < ?",
-                        java.sql.Timestamp.from(today.atStartOfDay(LA).toInstant()),
-                        java.sql.Timestamp.from(
-                                today.plusDays(1).atStartOfDay(LA).toInstant())))
+                        // 库内 DATETIME 为 UTC，与巡检服务一样按 UTC 的 LocalDateTime 比较（Timestamp 会按 JVM 时区换算）
+                        java.time.LocalDateTime.ofInstant(today.atStartOfDay(LA).toInstant(), java.time.ZoneOffset.UTC),
+                        java.time.LocalDateTime.ofInstant(
+                                today.plusDays(1).atStartOfDay(LA).toInstant(), java.time.ZoneOffset.UTC)))
                 .isGreaterThanOrEqualTo(3);
         assertThat(consistency.run(today)).isEmpty();
         assertThat(count("SELECT COUNT(*) FROM trade_consistency_diff")).isZero();
