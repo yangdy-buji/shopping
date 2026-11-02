@@ -52,12 +52,9 @@ class LeasedIdGenerator implements IdGenerator, IdentifierGenerator, SmartLifecy
         if (d == null) {
             throw new IllegalStateException("id generator not started: no worker id lease");
         }
-        String reason = failure;
-        if (reason == null && nanoClock.getAsLong() - lastRenewedNanos > maxSilenceNanos) {
-            reason = "worker id lease not renewed within the safety window";
-        }
+        String reason = stopReason();
         if (reason != null) {
-            throw new IllegalStateException("id generation stopped: " + reason);
+            throw new IllegalStateException("id generation stopped: %s".formatted(reason));
         }
         return d.nextId(null);
     }
@@ -76,7 +73,7 @@ class LeasedIdGenerator implements IdGenerator, IdentifierGenerator, SmartLifecy
     synchronized void acquire() {
         int id = lease.acquire()
                 .orElseThrow(() -> new IllegalStateException(
-                        "no free worker id: all " + (WorkerIdLease.MAX_WORKER_ID + 1) + " leases are held"));
+                        "no free worker id: all %d leases are held".formatted(WorkerIdLease.MAX_WORKER_ID + 1)));
         workerId = id;
         lastRenewedNanos = nanoClock.getAsLong();
         failure = null;
@@ -93,7 +90,7 @@ class LeasedIdGenerator implements IdGenerator, IdentifierGenerator, SmartLifecy
             if (lease.renew(workerId)) {
                 lastRenewedNanos = nanoClock.getAsLong();
             } else {
-                failure = "worker id lease " + workerId + " was taken over by another instance";
+                failure = "worker id lease %d was taken over by another instance".formatted(workerId);
                 log.error("{}; id generation stopped", failure);
             }
         } catch (RuntimeException e) {
@@ -150,23 +147,20 @@ class LeasedIdGenerator implements IdGenerator, IdentifierGenerator, SmartLifecy
 
     @Override
     public Health health() {
-        try {
-            nextIdAllowed();
-            return Health.up().withDetail("workerId", workerId).build();
-        } catch (IllegalStateException e) {
-            return Health.down().withDetail("reason", e.getMessage()).build();
-        }
+        String reason = delegate == null ? "no worker id lease" : stopReason();
+        return reason == null
+                ? Health.up().withDetail("workerId", workerId).build()
+                : Health.down().withDetail("reason", reason).build();
     }
 
-    private void nextIdAllowed() {
-        if (delegate == null) {
-            throw new IllegalStateException("no worker id lease");
-        }
+    /** 发号与健康检查共用的停止判定：租约被抢走，或超过安全窗口未续约；可发号时返回 null。 */
+    private String stopReason() {
         if (failure != null) {
-            throw new IllegalStateException(failure);
+            return failure;
         }
         if (nanoClock.getAsLong() - lastRenewedNanos > maxSilenceNanos) {
-            throw new IllegalStateException("lease not renewed within the safety window");
+            return "worker id lease not renewed within the safety window";
         }
+        return null;
     }
 }

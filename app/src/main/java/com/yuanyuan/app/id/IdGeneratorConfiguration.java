@@ -35,7 +35,8 @@ public class IdGeneratorConfiguration {
             JdbcClient jdbc,
             @Value("${shop.id.lease-duration:PT10M}") Duration leaseDuration,
             @Value("${shop.id.renew-interval:PT1M}") Duration renewInterval) {
-        String instance = hostName() + "/" + UUID.randomUUID().toString().substring(0, 8);
+        String instance =
+                "%s/%s".formatted(hostName(), UUID.randomUUID().toString().substring(0, 8));
         Duration safetyWindow = leaseDuration.minus(renewInterval);
         return new LeasedIdGenerator(
                 new WorkerIdLease(jdbc, instance, leaseDuration),
