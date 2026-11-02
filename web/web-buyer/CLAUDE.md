@@ -35,7 +35,7 @@
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 测试
-- 单测：`OidcClientTest`、`CspReportControllerTest`、`promotion/CouponControllerTest`、`ProductPageAssemblerTest`（价格、划线、限时价、隐藏价格、可售口径、410、no-cache）
+- 单测：`OidcClientTest`、`CspReportControllerTest`、`promotion/CouponControllerTest`、`ProductPageAssemblerTest`（价格、划线、限时价、隐藏价格、可售口径、410、no-cache）、`trade/OrderControllerTest`（支付结果页按父单翻页找子单）
 - 集成：app 的 `ProductChainIntegrationTest#buyerDetailReflectsPriceStockAndStatusImmediately`（真实 HTTP，不用替身）；交易接口见 app 的 `TradeFlowIntegrationTest`（游客购物车与合并、结算组件树、提交与幂等、订单只能看自己的）
 
 ## 归属的表
@@ -51,3 +51,8 @@
 
 ## 迭代 4 上线前收尾 A
 - 来源 IP：`getRemoteAddr()` 由 common `TrustedProxyFilter` 按可信代理解析（变更 iteration-4 #120）；售后时间线 evidenceUrls 为 10 分钟签名 GET（#121）
+
+## 2026-11-02 全面 review（分支 refactor/review-edge）
+- 缺陷修复：`/orders/parents/{parent}/payment-result` 曾只在买家订单第 1 页 50 条里找子单，改为按创建时间倒序翻页（同一父单子单相邻，找到后遇到其他父单即停，最多 20 页）
+- 组件 id 前缀（line: / group: / shop: / shipping: / note:）只在 `page/PageSupport` 定义
+- 风险（未改，需 trade 追加 api）：支付结果页的状态映射（notPayableReason → SUCCEEDED / CLOSED / FAILED / PROCESSING）写在接口层；子单详情逐个 detail 调用（N+1），宜由 BuyerOrderApi 提供按父单查询

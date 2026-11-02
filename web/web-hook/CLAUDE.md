@@ -29,3 +29,6 @@ Webhook /webhooks/…。详见设计分页：API 与鉴权规范 §10；专题 0
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不编排资金链路（由交易模块 CheckoutApplicationService 完成）；不另写一套可执行操作判定，原样透传各领域 ActionPolicy
+
+## 共用
+- `WebhookRequests`：请求头名小写、空请求体转空字节（三个入口共用，测试 `WebhookRequestsTest`）
