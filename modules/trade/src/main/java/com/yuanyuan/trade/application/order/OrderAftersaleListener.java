@@ -1,0 +1,227 @@
+package com.yuanyuan.trade.application.order;
+
+import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.events.aftersale.AftersaleRefunded;
+import com.yuanyuan.events.aftersale.AftersaleReshipped;
+import com.yuanyuan.events.aftersale.AftersaleStatusChanged;
+import com.yuanyuan.events.aftersale.RefundSplitBrief;
+import com.yuanyuan.events.aftersale.RefundedItem;
+import com.yuanyuan.events.trade.OrderClosed;
+import com.yuanyuan.trade.api.AftersaleSummary;
+import com.yuanyuan.trade.api.AutoCompleteHoldReason;
+import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.infrastructure.OrderItemRow;
+import com.yuanyuan.trade.infrastructure.OrderProgressMapper;
+import com.yuanyuan.trade.infrastructure.TradeOrderRow;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.stereotype.Component;
+
+/**
+ * 售后联动（交易“售后联动”；专题“价格与金额一致性”§5.6）：
+ * <ul>
+ *   <li>AftersaleStatusChanged：只更新订单行 aftersale_status（进行中 IN_PROGRESS；终态按已退金额回到 NONE / PARTIAL_REFUNDED / ALL_REFUNDED）与子单汇总；
+ *       暂停自动完成以售后同步 pauseAutoComplete 为准，不依赖本事件
+ *   <li>AftersaleRefunded：按行与运费拆分写退款账本（校验组件累计不超原值）、累加行已退金额与件数、子单 refunded_amount / refund_status 与账本一致；
+ *       子单退完且未出库（交付前）→ CLOSED（ALL_REFUNDED）并发 OrderClosed（wasPaid = true）；交付后只置 refund_status = FULL。
+ *       同时解除 PACKAGE_LOST / RETURN_TO_SENDER 暂停（对应售后退款完成）
+ *   <li>AftersaleReshipped：补发完成同样解除 PACKAGE_LOST / RETURN_TO_SENDER 暂停
+ * </ul>
+ * 税务冲回（TaxProvider.reverse）在独立监听器 {@link OrderTaxReverseListener}，失败重试不拖累账本写入。
+ */
+@Component
+class OrderAftersaleListener {
+
+    static final Set<String> TERMINAL = Set.of("REFUNDED", "RESHIPPED", "CLOSED", "REJECTED");
+
+    private final ConsumedEventGuard guard;
+    private final OrderLines orders;
+    private final OrderProgressMapper progress;
+    private final RefundLedger ledger;
+    private final OrderCompletionService completion;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    OrderAftersaleListener(
+            ConsumedEventGuard guard,
+            OrderLines orders,
+            OrderProgressMapper progress,
+            RefundLedger ledger,
+            OrderCompletionService completion,
+            ApplicationEventPublisher events,
+            Clock clock) {
+        this.guard = guard;
+        this.orders = orders;
+        this.progress = progress;
+        this.ledger = ledger;
+        this.completion = completion;
+        this.events = events;
+        this.clock = clock;
+    }
+
+    @ApplicationModuleListener
+    void on(AftersaleStatusChanged e) {
+        if (!guard.firstTime(e.eventId(), "trade.aftersaleStatusChanged")) {
+            return;
+        }
+        LocalDateTime now = now();
+        if (e.itemIds() != null && !e.itemIds().isEmpty()) {
+            if (TERMINAL.contains(e.to())) {
+                for (OrderItemRow i : orders.itemsOf(e.orderNo())) {
+                    if (e.itemIds().contains(i.itemId)) {
+                        progress.setItemAftersale(
+                                e.orderNo(), List.of(i.itemId), byAmounts(i).name(), now);
+                    }
+                }
+            } else {
+                progress.setItemAftersale(e.orderNo(), e.itemIds(), AftersaleSummary.IN_PROGRESS.name(), now);
+            }
+        }
+        syncOrderSummary(e.orderNo(), now);
+    }
+
+    @ApplicationModuleListener
+    void on(AftersaleRefunded e) {
+        if (!guard.firstTime(e.eventId(), "trade.aftersaleRefunded")) {
+            return;
+        }
+        TradeOrderRow o = orders.requireOrder(e.orderNo());
+        LocalDateTime now = now();
+        List<RefundLedger.Entry> entries = new ArrayList<>();
+        for (RefundedItem item : e.items() == null ? List.<RefundedItem>of() : e.items()) {
+            BigDecimal qty =
+                    item.quantity() == null ? BigDecimal.ZERO : item.quantity().value();
+            boolean qtyPlaced = false;
+            for (RefundSplitBrief s : item.splits() == null ? List.<RefundSplitBrief>of() : item.splits()) {
+                boolean itemPrice = "ITEM_PRICE".equals(s.component());
+                entries.add(new RefundLedger.Entry(
+                        item.itemId(),
+                        s.component(),
+                        s.sourceId(),
+                        s.bearer(),
+                        s.amount().amount(),
+                        itemPrice && !qtyPlaced ? qty : BigDecimal.ZERO));
+                qtyPlaced |= itemPrice;
+            }
+            if (!qtyPlaced && qty.signum() > 0) {
+                // 没有 ITEM_PRICE 拆分（如赠品行金额为 0）：件数仍记在 ITEM_PRICE 行
+                entries.add(new RefundLedger.Entry(item.itemId(), "ITEM_PRICE", "", null, BigDecimal.ZERO, qty));
+            }
+        }
+        for (RefundSplitBrief s : e.freightSplits() == null ? List.<RefundSplitBrief>of() : e.freightSplits()) {
+            entries.add(new RefundLedger.Entry(
+                    0, s.component(), s.sourceId(), s.bearer(), s.amount().amount(), null));
+        }
+        if (!ledger.record(o.orderNo, "AFTERSALE", e.aftersaleNo(), e.refundNo(), entries, now)) {
+            return;
+        }
+        for (RefundedItem item : e.items() == null ? List.<RefundedItem>of() : e.items()) {
+            BigDecimal amount =
+                    item.amount() == null ? BigDecimal.ZERO : item.amount().amount();
+            BigDecimal qty =
+                    item.quantity() == null ? BigDecimal.ZERO : item.quantity().value();
+            if (progress.addItemRefunded(item.itemId(), amount, qty, now) == 0) {
+                throw new IllegalStateException("item refund exceeds pay amount or quantity: item=" + item.itemId());
+            }
+        }
+        for (OrderItemRow i : orders.itemsOf(o.orderNo)) {
+            if (!AftersaleSummary.IN_PROGRESS.name().equals(i.aftersaleStatus)
+                    || (e.items() != null && e.items().stream().anyMatch(x -> x.itemId() == i.itemId))) {
+                progress.setItemAftersale(
+                        o.orderNo, List.of(i.itemId), byAmounts(i).name(), now);
+            }
+        }
+        syncOrderSummary(o.orderNo, now);
+        if (progress.closeAllRefunded(o.orderNo, now) == 1) {
+            orders.log(
+                    o.orderNo,
+                    OrderStatus.WAIT_SHIP.name(),
+                    OrderStatus.CLOSED.name(),
+                    "ALL_REFUNDED",
+                    "SYSTEM",
+                    null,
+                    e.aftersaleNo(),
+                    now);
+            events.publishEvent(new OrderClosed(
+                    UUID.randomUUID().toString(),
+                    o.orderNo,
+                    clock.instant(),
+                    o.parentOrderNo,
+                    o.userId,
+                    o.sellerId,
+                    "ALL_REFUNDED",
+                    true,
+                    OrderEvents.lines(orders.itemsOf(o.orderNo))));
+        }
+        releaseLossHolds(o.orderNo);
+    }
+
+    @ApplicationModuleListener
+    void on(AftersaleReshipped e) {
+        if (guard.firstTime(e.eventId(), "trade.aftersaleReshipped")) {
+            releaseLossHolds(e.orderNo());
+        }
+    }
+
+    private void releaseLossHolds(String orderNo) {
+        completion.resume(orderNo, AutoCompleteHoldReason.PACKAGE_LOST, null, "SYSTEM");
+        completion.resume(orderNo, AutoCompleteHoldReason.RETURN_TO_SENDER, null, "SYSTEM");
+    }
+
+    /** 按（最新）已退金额与件数得出行的售后汇总；调用方传入的行可能是旧值，这里重新读取。 */
+    private AftersaleSummary byAmounts(OrderItemRow stale) {
+        OrderItemRow i = orders.itemsOf(stale.orderNo).stream()
+                .filter(x -> x.itemId.equals(stale.itemId))
+                .findFirst()
+                .orElse(stale);
+        return summary(i.refundedAmount, i.payAmount, i.refundedQuantity, i.quantity);
+    }
+
+    static AftersaleSummary summary(BigDecimal refunded, BigDecimal pay, BigDecimal refundedQty, BigDecimal qty) {
+        boolean anyAmount = refunded != null && refunded.signum() > 0;
+        boolean anyQty = refundedQty != null && refundedQty.signum() > 0;
+        if (!anyAmount && !anyQty) {
+            return AftersaleSummary.NONE;
+        }
+        boolean fullAmount = anyAmount && pay != null && refunded.compareTo(pay) >= 0;
+        boolean fullQty = anyQty && qty != null && refundedQty.compareTo(qty) >= 0;
+        return fullAmount || fullQty ? AftersaleSummary.ALL_REFUNDED : AftersaleSummary.PARTIAL_REFUNDED;
+    }
+
+    /** 子单汇总：任一行进行中 → IN_PROGRESS；GOODS 行全部退完 → ALL_REFUNDED；有退款 → PARTIAL_REFUNDED；否则 NONE。 */
+    private void syncOrderSummary(String orderNo, LocalDateTime now) {
+        List<OrderItemRow> items = orders.itemsOf(orderNo);
+        progress.setOrderAftersale(orderNo, orderSummary(items).name(), now);
+    }
+
+    static AftersaleSummary orderSummary(List<OrderItemRow> items) {
+        boolean inProgress =
+                items.stream().anyMatch(i -> AftersaleSummary.IN_PROGRESS.name().equals(i.aftersaleStatus));
+        if (inProgress) {
+            return AftersaleSummary.IN_PROGRESS;
+        }
+        List<OrderItemRow> goods =
+                items.stream().filter(i -> "GOODS".equals(i.itemType)).toList();
+        if (!goods.isEmpty()
+                && goods.stream()
+                        .allMatch(i -> AftersaleSummary.ALL_REFUNDED.name().equals(i.aftersaleStatus))) {
+            return AftersaleSummary.ALL_REFUNDED;
+        }
+        boolean any = items.stream()
+                .anyMatch(i -> AftersaleSummary.ALL_REFUNDED.name().equals(i.aftersaleStatus)
+                        || AftersaleSummary.PARTIAL_REFUNDED.name().equals(i.aftersaleStatus));
+        return any ? AftersaleSummary.PARTIAL_REFUNDED : AftersaleSummary.NONE;
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    }
+}

@@ -40,7 +40,7 @@ class TradeConfiguration {
     }
 
     @Bean
-    DefaultOrderActionPolicy orderActionPolicy() {
-        return new DefaultOrderActionPolicy();
+    DefaultOrderActionPolicy orderActionPolicy(com.yuanyuan.common.config.SysConfig config) {
+        return new DefaultOrderActionPolicy(() -> config.getInt("trade.address-change.max", 2));
     }
 }

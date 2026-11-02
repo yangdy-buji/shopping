@@ -86,6 +86,12 @@ public class OrderCloseService {
      * 关闭父单下全部待支付子单。PAY_TIMEOUT 时读时判定 pay_deadline 已过（扫描与读时判定共同保证）；买家取消遇 PAYING 抛 TRADE_PAYMENT_IN_PROGRESS。
      */
     public Result close(String parentOrderNo, CloseReason reason, OperatorType operatorType, Long operatorId) {
+        return close(parentOrderNo, reason, operatorType, operatorId, null);
+    }
+
+    /** @param inTx 关单成功时在同一本地事务内执行（运营关单的审计） */
+    public Result close(
+            String parentOrderNo, CloseReason reason, OperatorType operatorType, Long operatorId, Runnable inTx) {
         ParentOrderRow p = orders.parent(parentOrderNo);
         if (p == null) {
             throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
@@ -100,7 +106,7 @@ public class OrderCloseService {
         }
         CloseOutcome outcome = payment.tryClose(parentOrderNo, reason.name());
         if (outcome == CloseOutcome.PAYING) {
-            if (reason == CloseReason.BUYER_CANCEL) {
+            if (reason == CloseReason.BUYER_CANCEL || reason == CloseReason.OPS_CLOSE) {
                 throw new BizException(TradeError.TRADE_PAYMENT_IN_PROGRESS);
             }
             if (p.closeRetryCount != null && p.closeRetryCount >= MAX_RETRIES) {
@@ -120,7 +126,13 @@ public class OrderCloseService {
                     LocalDateTime.ofInstant(now, ZoneOffset.UTC));
             return Result.POSTPONED;
         }
-        Boolean closed = tx.execute(s -> closeLocally(p, reason, operatorType, operatorId));
+        Boolean closed = tx.execute(s -> {
+            boolean done = closeLocally(p, reason, operatorType, operatorId);
+            if (done && inTx != null) {
+                inTx.run();
+            }
+            return done;
+        });
         return Boolean.TRUE.equals(closed) ? Result.CLOSED : Result.ALREADY_DONE;
     }
 

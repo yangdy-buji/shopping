@@ -1,0 +1,218 @@
+package com.yuanyuan.trade.application.order;
+
+import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.events.trade.OrderCompleted;
+import com.yuanyuan.trade.api.AutoCompleteHoldReason;
+import com.yuanyuan.trade.api.CompleteType;
+import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.infrastructure.OrderProgressMapper;
+import com.yuanyuan.trade.infrastructure.TradeOrderRow;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+
+/**
+ * 订单完成判定（交易“订单完成判定（买家无确认收货）”；专题“超时与定时任务”：截止时间字段 auto_complete_at + 扫表 + 条件更新）。
+ *
+ * <ul>
+ *   <li>截止时间：OrderShipped（平台配送）= 承诺送达上限（买家业务日末）+ T1，无承诺 = 发货 + 10 天；商家配送等首条揽收，按揽收相对承诺发货的延迟顺延；
+ *       OrderDelivered = min(当前, 签收 + T2)；全部暂停解除 = max(当前, 现在 + T4)
+ *   <li>暂停原因 auto_complete_hold 与冗余标记 auto_complete_held 同事务维护；任一原因存在即不完成
+ *   <li>完成：条件更新 SHIPPED → COMPLETED（held = 0 且截止已到），成功后发 OrderCompleted；影响 0 行说明刚发起售后或已被处理，跳过
+ * </ul>
+ * 时长都在 sys_config（trade.auto-complete.*）可热调。调用方负责事务（监听器、任务的单单事务）。
+ */
+@Service
+public class OrderCompletionService {
+
+    private final OrderProgressMapper progress;
+    private final OrderLines orders;
+    private final SysConfig config;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    OrderCompletionService(
+            OrderProgressMapper progress,
+            OrderLines orders,
+            SysConfig config,
+            ApplicationEventPublisher events,
+            Clock clock) {
+        this.progress = progress;
+        this.orders = orders;
+        this.config = config;
+        this.events = events;
+        this.clock = clock;
+    }
+
+    Duration promiseBuffer() {
+        return config.getDuration("trade.auto-complete.promise-buffer", Duration.ofDays(7));
+    }
+
+    Duration noPromise() {
+        return config.getDuration("trade.auto-complete.no-promise", Duration.ofDays(10));
+    }
+
+    Duration afterDelivered() {
+        return config.getDuration("trade.auto-complete.after-delivered", Duration.ofDays(7));
+    }
+
+    Duration afterResume() {
+        return config.getDuration("trade.auto-complete.after-resume", Duration.ofDays(3));
+    }
+
+    /** 平台配送发货时的截止时间：承诺送达上限（买家业务日末）+ T1；没有承诺送达范围时发货 + 10 天。 */
+    static Instant shippedDeadline(LocalDate promisedTo, Instant shippedAt, Duration buffer, Duration noPromise) {
+        if (promisedTo == null) {
+            return shippedAt.plus(noPromise);
+        }
+        return FulfillCommands.endOfDay(promisedTo).plus(buffer);
+    }
+
+    /**
+     * 商家配送首条揽收：承诺送达上限按揽收相对承诺发货的延迟顺延后 + T1（没有承诺时揽收 + 10 天）。
+     */
+    static Instant pickedUpDeadline(
+            LocalDate promisedTo, Instant promisedShipBy, Instant pickedUpAt, Duration buffer, Duration noPromise) {
+        if (promisedTo == null) {
+            return pickedUpAt.plus(noPromise);
+        }
+        Instant latest = FulfillCommands.endOfDay(promisedTo);
+        if (promisedShipBy != null && pickedUpAt.isAfter(promisedShipBy)) {
+            latest = latest.plus(Duration.between(promisedShipBy, pickedUpAt));
+        }
+        return latest.plus(buffer);
+    }
+
+    // ---------------------------------------------------------------- 暂停
+
+    /** 写入暂停原因（子单为 WAIT_SHIP / SHIPPED 时）；返回是否写入（已完成 / 已关闭返回 false）。幂等。 */
+    public boolean pause(String orderNo, AutoCompleteHoldReason reason, String bizNo, String operatorType) {
+        TradeOrderRow o = orders.requireOrder(orderNo);
+        if (!OrderStatus.WAIT_SHIP.name().equals(o.status)
+                && !OrderStatus.SHIPPED.name().equals(o.status)) {
+            return false;
+        }
+        LocalDateTime now = now();
+        if (progress.insertHold(orderNo, reason.name(), bizNo == null ? "" : bizNo, now) == 1) {
+            progress.markHeld(orderNo, now);
+            orders.log(
+                    orderNo, o.status, o.status, "PAUSE_AUTO_COMPLETE", operatorType, null, reason + ":" + bizNo, now);
+        }
+        return true;
+    }
+
+    /** 删除对应原因（只解除该 bizNo；bizNo 为空则解除该原因的全部记录），全部解除才恢复计时。幂等。 */
+    public void resume(String orderNo, AutoCompleteHoldReason reason, String bizNo, String operatorType) {
+        int removed = bizNo == null
+                ? progress.deleteHoldsByReason(orderNo, reason.name())
+                : progress.deleteHold(orderNo, reason.name(), bizNo);
+        if (removed == 0) {
+            return;
+        }
+        LocalDateTime now = now();
+        TradeOrderRow o = orders.order(orderNo);
+        if (o != null) {
+            orders.log(
+                    orderNo, o.status, o.status, "RESUME_AUTO_COMPLETE", operatorType, null, reason + ":" + bizNo, now);
+        }
+        if (progress.countHolds(orderNo) == 0) {
+            progress.release(orderNo, utc(clock.instant().plus(afterResume())), now);
+        }
+    }
+
+    // ---------------------------------------------------------------- 完成
+
+    /** 自动完成一单（单单事务内）；返回是否完成。 */
+    public boolean completeIfDue(String orderNo) {
+        TradeOrderRow o = orders.order(orderNo);
+        if (o == null || !OrderStatus.SHIPPED.name().equals(o.status)) {
+            return false;
+        }
+        CompleteType type = o.deliveredAt != null ? CompleteType.DELIVERED_PLUS_N : CompleteType.PROMISE_PLUS_BUFFER;
+        LocalDateTime now = now();
+        if (progress.completeIfDue(orderNo, type.name(), now) == 0) {
+            return false;
+        }
+        orders.log(
+                orderNo,
+                OrderStatus.SHIPPED.name(),
+                OrderStatus.COMPLETED.name(),
+                "AUTO_COMPLETE",
+                "SYSTEM",
+                null,
+                type.name(),
+                now);
+        publishCompleted(o, type, now);
+        return true;
+    }
+
+    /** 运营代为完成：同一条件更新（不看截止时间），存在暂停原因时返回 false。 */
+    public boolean completeByOps(TradeOrderRow o, long opsId, String reason) {
+        LocalDateTime now = now();
+        if (progress.completeByOps(o.orderNo, now) == 0) {
+            return false;
+        }
+        orders.log(
+                o.orderNo,
+                OrderStatus.SHIPPED.name(),
+                OrderStatus.COMPLETED.name(),
+                "OPS_COMPLETE",
+                "OPS",
+                opsId,
+                reason,
+                now);
+        publishCompleted(o, CompleteType.OPS, now);
+        return true;
+    }
+
+    /** 运营延后完成：截止时间 = max(当前截止, 现在) + d。 */
+    public Instant postpone(TradeOrderRow o, long opsId, Duration d, String reason) {
+        Instant base = o.autoCompleteAt == null ? clock.instant() : o.autoCompleteAt.toInstant(ZoneOffset.UTC);
+        if (base.isBefore(clock.instant())) {
+            base = clock.instant();
+        }
+        Instant at = base.plus(d);
+        LocalDateTime now = now();
+        if (progress.postpone(o.orderNo, utc(at), now) == 0) {
+            return null;
+        }
+        orders.log(o.orderNo, o.status, o.status, "POSTPONE_COMPLETION", "OPS", opsId, reason, now);
+        return at;
+    }
+
+    private void publishCompleted(TradeOrderRow o, CompleteType type, LocalDateTime now) {
+        Instant at = now.toInstant(ZoneOffset.UTC);
+        events.publishEvent(new OrderCompleted(
+                UUID.randomUUID().toString(),
+                o.orderNo,
+                at,
+                o.parentOrderNo,
+                o.userId,
+                o.sellerId,
+                type.name(),
+                at,
+                o.deliveryBy,
+                o.deliveredAt == null ? null : o.deliveredAt.toInstant(ZoneOffset.UTC),
+                OrderEvents.lines(orders.itemsOf(o.orderNo))));
+    }
+
+    /** 到期待完成的子单号（按截止时间升序）。 */
+    public List<String> due(int limit) {
+        return progress.dueAutoComplete(now(), limit);
+    }
+
+    LocalDateTime now() {
+        return utc(clock.instant());
+    }
+
+    static LocalDateTime utc(Instant t) {
+        return t == null ? null : LocalDateTime.ofInstant(t, ZoneOffset.UTC);
+    }
+}

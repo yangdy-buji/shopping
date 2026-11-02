@@ -119,7 +119,8 @@ public class SplitStep implements PriceStep {
                     if (est != null) {
                         facts.estimates.put(
                                 g.groupKey(),
-                                new TradePricingFacts.Estimate(est.earliest(), est.latest(), est.beforeCutoff()));
+                                new TradePricingFacts.Estimate(
+                                        est.earliest(), est.latest(), est.beforeCutoff(), est.shipBy()));
                     }
                 }
             }

@@ -19,6 +19,9 @@ public final class OrderSnapshots {
             List<SaleAttr> specs,
             long productVersion) {}
 
+    /**
+     * @param weightLb / hazmatClass 迭代 3 追加（变更 iteration-3 #103）：建履约单时由交易带给履约（FulfillCommand，契约 #11）；更早的订单为空，履约进人工打单队列
+     */
     public record OfferSnapshot(
             long offerId,
             String sellerSku,
@@ -29,7 +32,9 @@ public final class OrderSnapshots {
             String warrantyTerms,
             String returnPolicyVersion,
             boolean giftOnly,
-            long offerVersion) {}
+            long offerVersion,
+            java.math.BigDecimal weightLb,
+            String hazmatClass) {}
 
     public record AfterSalePolicy(int returnDays, boolean refundOnly, boolean freeReturn, String policyVersion) {}
 }

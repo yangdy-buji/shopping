@@ -34,4 +34,9 @@ public interface TaxTransactionMapper extends BaseMapper<TaxTransactionRow> {
             @Param("shippingAmount") BigDecimal shippingAmount,
             @Param("shippingTax") BigDecimal shippingTax,
             @Param("now") LocalDateTime now);
+
+    /** 改地址整笔冲回原交易后标记 REVERSED（之后的部分冲回取最新的 COMMITTED 交易）。 */
+    @Update("UPDATE tax_transaction SET status = 'REVERSED', version = version + 1, updated_at = #{now}"
+            + " WHERE id = #{id} AND status = 'COMMITTED'")
+    int markReversed(@Param("id") long id, @Param("now") LocalDateTime now);
 }

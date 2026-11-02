@@ -17,7 +17,6 @@ import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.api.Viewer;
 import com.yuanyuan.trade.application.checkout.CheckoutApplicationService;
-import com.yuanyuan.trade.domain.BuiltinFlow;
 import com.yuanyuan.trade.domain.DefaultOrderActionPolicy;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
@@ -45,6 +44,8 @@ class BuyerOrderService implements BuyerOrderApi {
     private final OrderActionPolicy policy;
     private final OrderCloseService closer;
     private final CheckoutApplicationService checkout;
+    private final OrderCancelService cancels;
+    private final com.yuanyuan.trade.application.address.AddressChangeService addresses;
     private final Clock clock;
 
     BuyerOrderService(
@@ -54,6 +55,8 @@ class BuyerOrderService implements BuyerOrderApi {
             OrderActionPolicy policy,
             OrderCloseService closer,
             CheckoutApplicationService checkout,
+            OrderCancelService cancels,
+            com.yuanyuan.trade.application.address.AddressChangeService addresses,
             Clock clock) {
         this.orderMapper = orderMapper;
         this.orders = orders;
@@ -61,6 +64,8 @@ class BuyerOrderService implements BuyerOrderApi {
         this.policy = policy;
         this.closer = closer;
         this.checkout = checkout;
+        this.cancels = cancels;
+        this.addresses = addresses;
         this.clock = clock;
     }
 
@@ -92,7 +97,7 @@ class BuyerOrderService implements BuyerOrderApi {
                             o.orderNo,
                             o.parentOrderNo,
                             status,
-                            BuiltinFlow.buyerStatusText(status),
+                            OrderViews.buyerStatusText(o),
                             views.lines(items.getOrDefault(o.orderNo, List.of())),
                             Money.usd(o.payAmount),
                             views.actions(o, parent, Viewer.BUYER),
@@ -113,6 +118,11 @@ class BuyerOrderService implements BuyerOrderApi {
         TradeOrderRow o = owned(userId, orderNo);
         if (OrderStatus.CLOSED.name().equals(o.status)) {
             return; // 幂等：已关闭直接返回
+        }
+        if (!OrderStatus.WAIT_PAY.name().equals(o.status)) {
+            // 付款后：冷静期内一键取消 / 之后申请取消，交给售后拦截后退款（变更 iteration-3 #24）
+            cancels.requestCancel(o, OperatorType.BUYER, userId, reason);
+            return;
         }
         ParentOrderRow p = orders.parent(o.parentOrderNo);
         policy.check(
@@ -170,6 +180,16 @@ class BuyerOrderService implements BuyerOrderApi {
                 cmd.clientIp(),
                 cmd.sessionId(),
                 cmd.deviceId()));
+    }
+
+    @Override
+    public AddressChangePreview previewAddressChange(long userId, String parentOrderNo, long addressId) {
+        return addresses.previewForBuyer(userId, parentOrderNo, addressId);
+    }
+
+    @Override
+    public AddressChangeResult changeAddress(ChangeAddressCommand cmd) {
+        return addresses.changeByBuyer(cmd);
     }
 
     private TradeOrderRow owned(long userId, String orderNo) {

@@ -97,6 +97,9 @@ trade:
   - order_amount_detail
   - order_refund_detail
   - order_log
+  - auto_complete_hold
+  - order_address_change
+  - trade_consistency_diff
   - submit_saga
   - purchase_limit
   - purchase_record
@@ -120,6 +123,7 @@ channel-payment:
 settlement:
   - ledger_journal
   - ledger_posting
+  - ledger_revenue_recognition
 promotion:
   - promotion_order_lock
 channel-tax:
