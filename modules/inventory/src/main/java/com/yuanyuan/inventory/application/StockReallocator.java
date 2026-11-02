@@ -98,6 +98,40 @@ class StockReallocator {
         if (!"ACTIVE".equals(target.status)) {
             throw new BizException(InventoryError.INV_ALLOCATION_STATE, "The target warehouse is not active.");
         }
+        BigDecimal qty = requestedQuantity(cmd, source);
+        boolean deducted = AllocationStatus.DEDUCTED.name().equals(source.status);
+        String reason = cmd.reason() == null ? null : SourcingLogWriter.truncate(cmd.reason(), 255);
+        moveStock(cmd, source, target.id, qty, deducted, reason);
+        LocalDateTime now = ledger.now();
+        AllocationStatus from = AllocationStatus.valueOf(source.status);
+        BigDecimal released = source.releasedQuantity.add(qty);
+        boolean rest = source.quantity
+                        .subtract(source.shippedQuantity)
+                        .subtract(released)
+                        .signum()
+                > 0;
+        AllocationStatus after = rest
+                ? from
+                : source.shippedQuantity.signum() > 0 ? AllocationStatus.SHIPPED : AllocationStatus.REALLOCATED;
+        allocs.transition(source, from, after, source.shippedQuantity, released, now);
+
+        OrderAllocationRow dest = upsertDestination(rows, source, target.id, qty, from, deducted, now);
+        logWriter.writeReallocation(cmd.requestId(), source, target.id, qty, from, reason, now);
+        events.publishEvent(new AllocationReallocated(
+                DomainEvent.newEventId(),
+                source.orderNo,
+                clock.instant(),
+                source.orderNo,
+                source.itemId,
+                source.warehouseId,
+                target.id,
+                qty));
+        cache.put(target.id, target);
+        return allocs.view(dest, cache);
+    }
+
+    /** 改派数量：为空取原仓尚未出库的全部数量；不得超过它。 */
+    private static BigDecimal requestedQuantity(ReallocateCommand cmd, OrderAllocationRow source) {
         BigDecimal open = source.remainingCommitted();
         BigDecimal qty = open;
         if (cmd.quantity() != null) {
@@ -107,11 +141,26 @@ class StockReallocator {
         if (qty.compareTo(open) > 0) {
             throw new BizException(InventoryError.INV_QUANTITY_INVALID);
         }
-        boolean deducted = AllocationStatus.DEDUCTED.name().equals(source.status);
+        return qty;
+    }
+
+    /**
+     * 原仓释放（LOCKED 释放预占 / DEDUCTED 释放 committed）、新仓占用（预占 / 直接扣减），流水 REALLOCATE_OUT / IN（幂等键 requestId）。
+     * 新仓可分配不足抛 StockShortageException（不动任何数量）。
+     */
+    private void moveStock(
+            ReallocateCommand cmd,
+            OrderAllocationRow source,
+            long targetWarehouseId,
+            BigDecimal qty,
+            boolean deducted,
+            String reason) {
         // 两行按仓库 id 升序加锁（同一 offer），与选仓的 (offer_id, warehouse_id) 顺序一致
         StockRow fromRow = null;
         StockRow toRow = null;
-        for (long wh : new long[] {Math.min(source.warehouseId, target.id), Math.max(source.warehouseId, target.id)}) {
+        for (long wh : new long[] {
+            Math.min(source.warehouseId, targetWarehouseId), Math.max(source.warehouseId, targetWarehouseId)
+        }) {
             if (wh == source.warehouseId) {
                 fromRow = allocs.requireRow(source.offerId, wh);
             } else {
@@ -125,7 +174,6 @@ class StockReallocator {
                     source.itemId, source.itemType, source.offerId, new Quantity(qty), targetAllocatable)));
         }
         String operator = "staff:" + cmd.operatorId();
-        String reason = cmd.reason() == null ? null : SourcingLogWriter.truncate(cmd.reason(), 255);
         ledger.apply(
                 fromRow,
                 StockBizType.REALLOCATE_OUT,
@@ -144,21 +192,19 @@ class StockReallocator {
                 operator,
                 reason,
                 null);
-        LocalDateTime now = ledger.now();
-        AllocationStatus from = AllocationStatus.valueOf(source.status);
-        BigDecimal released = source.releasedQuantity.add(qty);
-        boolean rest = source.quantity
-                        .subtract(source.shippedQuantity)
-                        .subtract(released)
-                        .signum()
-                > 0;
-        AllocationStatus after = rest
-                ? from
-                : source.shippedQuantity.signum() > 0 ? AllocationStatus.SHIPPED : AllocationStatus.REALLOCATED;
-        allocs.transition(source, from, after, source.shippedQuantity, released, now);
+    }
 
+    /** 新仓的分配：没有则新建（与原分配同状态）；已有则累加数量，状态须一致（不能把扣减后的数量并进仍在预占的分配）。 */
+    private OrderAllocationRow upsertDestination(
+            List<OrderAllocationRow> rows,
+            OrderAllocationRow source,
+            long targetWarehouseId,
+            BigDecimal qty,
+            AllocationStatus from,
+            boolean deducted,
+            LocalDateTime now) {
         OrderAllocationRow dest = rows.stream()
-                .filter(a -> a.warehouseId.longValue() == target.id.longValue())
+                .filter(a -> a.warehouseId.longValue() == targetWarehouseId)
                 .findFirst()
                 .orElse(null);
         if (dest == null) {
@@ -171,7 +217,7 @@ class StockReallocator {
                     source.sellerId,
                     source.offerId,
                     source.productId,
-                    target.id,
+                    targetWarehouseId,
                     qty,
                     from,
                     "",
@@ -190,17 +236,6 @@ class StockReallocator {
             dest.status = from.name();
             dest.version = dest.version + 1;
         }
-        logWriter.writeReallocation(cmd.requestId(), source, target.id, qty, from, reason, now);
-        events.publishEvent(new AllocationReallocated(
-                DomainEvent.newEventId(),
-                source.orderNo,
-                clock.instant(),
-                source.orderNo,
-                source.itemId,
-                source.warehouseId,
-                target.id,
-                qty));
-        cache.put(target.id, target);
-        return allocs.view(dest, cache);
+        return dest;
     }
 }
