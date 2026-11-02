@@ -1,9 +1,11 @@
+import { TrackEvent } from "@/components/consent/track-event";
 import { ClaimableCoupons, PromotionTags } from "@/components/promotion/coupons";
 import { BuyBox } from "./buy-box";
 import { PriceBlock } from "./price-block";
 import { ProductGallery, type GalleryImage } from "./product-gallery";
 import { SimilarItems } from "./similar-items";
 import { VariantSelector } from "./variant-selector";
+import { itemParams } from "@/lib/analytics";
 import { primaryOffer, productJsonLd, serializeJsonLd, siteUrl, variantGroups, type ProductPage } from "@/lib/product";
 
 /**
@@ -23,6 +25,7 @@ export function ProductDetail({ page }: { page: ProductPage }) {
   }
   return (
     <article className="space-y-10">
+      {offer?.offerId && <TrackEvent event="view_item" params={itemParams(offer.offerId, offer.price?.unitPrice)} />}
       <script
         type="application/ld+json"
         // 已转义 “<”，商家内容不能闭合 script

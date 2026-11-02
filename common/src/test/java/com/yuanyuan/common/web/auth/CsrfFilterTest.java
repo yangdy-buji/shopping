@@ -31,6 +31,9 @@ class CsrfFilterTest {
         // 写操作仍校验令牌
         assertThat(run("POST", "/api/buyer/v1/catalog/x", null, null).getStatus())
                 .isEqualTo(403);
+        // 买家站运行时设置同样可被 CDN 缓存
+        assertThat(run("GET", "/api/buyer/v1/site/settings", null, null).getHeader("Set-Cookie"))
+                .isNull();
     }
 
     @Test

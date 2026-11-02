@@ -52,6 +52,6 @@
 - 纯规则 `domain.DisputeRules`（渠道状态映射）
 - `PaymentAdminApi`（拒付部分）→ `application.DisputeAdminService`：列表、详情（支付事实、证据草稿、提交记录）、指派、证据草稿（Stripe 文本字段白名单）、提交证据（渠道调用在事务外，`pay_dispute_evidence` 记 SENT / FAILED）、接受拒付发起与复核（复核人 ≠ 发起人，复核通过调渠道 close）；审计由 web-admin 记录
 - 错误码追加 PAY_DISPUTE_NOT_FOUND / STATE / REVIEW_REQUIRED / EVIDENCE_INVALID
-- 表：pay_dispute（追加 parent_order_no、channel_status、inquiry、accept_requested_at）、pay_dispute_evidence、pay_fraud_warning（V202612212001）
+- 表：pay_dispute（追加 parent_order_no、channel_status、inquiry、accept_requested_at）、pay_dispute_evidence、pay_fraud_warning（V202612215001）
 - 未实现：EvidenceAssembler 自动汇总与 DisputeEvidenceJob（#43，待用户确认）
 - 测试：`domain/DisputeRulesTest`、`application/DisputeServicesTest`；链路 app `DisputeChainIntegrationTest`

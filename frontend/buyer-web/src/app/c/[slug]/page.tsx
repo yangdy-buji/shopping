@@ -95,6 +95,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           result={result}
           criteria={criteria}
           basePath={categoryHref(node)}
+          list={{ id: `category_${node.id}`, name: node.name ?? "Category", category: node.name }}
           categoryLink={(id) => {
             const child = (node.children ?? []).find((c) => c.id === id);
             return child ? categoryHref(child) : `/c/category-${id}`;

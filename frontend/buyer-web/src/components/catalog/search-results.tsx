@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { TrackEvent } from "@/components/consent/track-event";
 import { EmptyState } from "@/components/ui/states";
+import { itemListParams } from "@/lib/analytics";
 import { MAX_PAGE, PAGE_SIZE, SORTS, toQuery, type Criteria, type Facet, type SearchResponse } from "@/lib/catalog";
 import { ProductGrid } from "./product-card";
 
@@ -13,6 +15,7 @@ export function SearchResults({
   basePath,
   hidden = {},
   categoryLink,
+  list,
 }: {
   result: SearchResponse;
   criteria: Criteria;
@@ -20,6 +23,8 @@ export function SearchResults({
   hidden?: Record<string, string>;
   /** 类目分面的链接（类目页跳到子类目，搜索页按类目过滤）。 */
   categoryLink: (id: string) => string;
+  /** 埋点 view_item_list 的列表标识（GA4 item_list_id / item_list_name；类目页带类目名）。 */
+  list?: { id: string; name: string; category?: string };
 }) {
   const total = result.total ?? 0;
   const items = result.items ?? [];
@@ -146,7 +151,10 @@ export function SearchResults({
             action={{ label: "Browse categories", href: "/c" }}
           />
         ) : (
-          <ProductGrid items={items} label="Products" />
+          <>
+            {list && <TrackEvent event="view_item_list" params={itemListParams(list.id, list.name, items, list.category)} />}
+            <ProductGrid items={items} label="Products" />
+          </>
         )}
         {pages > 1 && (
           <nav aria-label="Pagination" className="flex items-center justify-between">

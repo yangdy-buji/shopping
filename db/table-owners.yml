@@ -22,6 +22,7 @@ user:
   - user_address
   - consent_record
   - consent_state
+  - privacy_request
   - admin_account
   - permission
   - admin_role

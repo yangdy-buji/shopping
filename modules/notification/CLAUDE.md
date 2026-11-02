@@ -16,7 +16,7 @@
 - 事件驱动通知（迭代 2 切片 4，`application/TradeMailListener`）：映射表 event_template_mapping（停用即不发）；ORDER_CONFIRMED（含收据）由子单 OrderPaid 按父单聚合（notification_order_digest 登记，收齐 orderCountInParent 个子单且已收到 PaySucceeded 的支付方式摘要后，在登记事务提交后发送一封，requestId = ORDER_CONFIRMED:父单号）；PAID_AFTER_CLOSED 由 RefundSucceeded（refundBizType = PAID_AFTER_CLOSED）触发，买家取自 OrderCreated 登记。收件地址经 RecipientResolver（用户模块实现）。模板 ORDER_CONFIRMED、PAID_AFTER_CLOSED 由迁移预置
 - 客服邮件（迭代 3 切片 5，`application/CsMailListener`，变更 iteration-3 #125）：CaseCreated → CS_CASE_RECEIVED（CHAT 与非买家不发）、CaseReplied → CS_CASE_REPLIED（不含回复正文，只附工单链接 /account/cases/{caseNo}）、CaseResolved → CS_CASE_RESOLVED（撤回不发）；映射 120–122、模板 220–222（V202612085003）；测试 `CsMailListenerTest`
 - 履约邮件（迭代 3 切片 1，`application/FulfillmentMailListener`，变更 iteration-3 #55）：PackageShipped → ORDER_SHIPPED（逐包裹，requestId = ORDER_SHIPPED:包裹号）；DelayNoticeSent → SHIPMENT_DELAYED（视为同意型）/ SHIPMENT_DELAY_CONSENT_REQUIRED（须明确同意，requestId 带 deliveryNo:seq）；ShipmentCancelRequired（DELAY_NOT_CONSENTED / SELLER_OVERDUE）→ ORDER_AUTO_CANCELED。模板与映射由迁移 V202612081003 预置（映射 id 40–43、模板 140–143）
-- 拒付邮件（迭代 4 切片 2，`application/DisputeMailListener`，变更 iteration-4 #48）：DisputeOpened → DISPUTE_OPENED（拒付号、父单、金额、原因、举证截止、后台链接）、EarlyFraudWarningReceived → EARLY_FRAUD_WARNING；收件人 `shop.notification.ops-email`（OPS_EMAIL，为空不发）；映射 160–161、模板 260–261（V202612212006）
+- 拒付邮件（迭代 4 切片 2，`application/DisputeMailListener`，变更 iteration-4 #48）：DisputeOpened → DISPUTE_OPENED（拒付号、父单、金额、原因、举证截止、后台链接）、EarlyFraudWarningReceived → EARLY_FRAUD_WARNING；收件人 `shop.notification.ops-email`（OPS_EMAIL，为空不发）；映射 160–161、模板 260–261（V202612215006）
 - 偏好与退订、站内信随后续迭代
 
 ## 依赖的模块

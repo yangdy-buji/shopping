@@ -210,7 +210,10 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
             <div className="flex justify-between"><dt>State fees</dt><dd><MoneyText value={p.regulatoryFee} /></dd></div>
           )}
           <div className="flex justify-between font-semibold"><dt>Total</dt><dd><MoneyText value={p.payAmount} /></dd></div>
-          {order.paymentMethodBrief && <p className="text-ink-muted">Paid with {order.paymentMethodBrief}</p>}
+          {/* dl 里只能有 dt / dd（或包住它们的 div），付款方式也写成一组（axe definition-list） */}
+          {order.paymentMethodBrief && (
+            <div className="flex justify-between text-ink-muted"><dt>Paid with</dt><dd>{order.paymentMethodBrief}</dd></div>
+          )}
         </dl>
       )}
       <div className="flex gap-3">

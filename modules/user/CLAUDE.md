@@ -33,10 +33,11 @@
 - 迭代 3 切片 0 契约：权限点追加 promotion:manage、promotion:issue、aftersale:inspect、aftersale:force_refund、cs:compensation、cs:compensation:approve、cs:compensation:payout、cs:complaint、fulfillment:risk_review（`docs/design-changes/iteration-3.md` #33，待用户确认）；`CustomerLifecycleApi`（get / batchGet，`CustomerStage`）只定义契约，实现归属待定（#29）；售后经 `RiskApi.refundRisk` 调用（#18）
 
 - 迭代 3 切片 3：退款风险与滥用名单 `application/RefundRiskService`（表 refund_risk、refund_risk_event；监听 OrderPaid、AftersaleCreated(NOT_RECEIVED)、AftersaleRefunded、AftersaleStatusChanged(inspectResult = MISMATCH)；阈值 sys_config risk.refund.*）；RiskApi.refundRisk 读时判定；RiskAdminApi 追加 refundRisk / setRefundAbuse（审计 risk:refund-abuse:update）；授权迁移 V202612084302（aftersale:handle / aftersale:inspect 给自营运营、仓库、客服），变更 iteration-3 #85
+- 迭代 4 切片 4 隐私（变更 iteration-4 #81、#84、#85）：`ConsentApi`（`record` 追加 consent_record 并 upsert consent_state，状态与文案版本不变时不追加；`current`；`mergeVisitor` 逐用途取更严格）与 `PrivacyRequestApi`（`submit`：游客只能 OPT_OUT_SALE（按访客 id，立即写 SALE_SHARING / ADVERTISING = DENIED 并完成，带 Sec-GPC 时来源 GPC），访问 / 导出 / 更正 / 删除须登录（登录态自动验证 VERIFIED → IN_PROGRESS，due_at = 收到 + 45 天），requestId 幂等（INSERT IGNORE），登录买家发 PRIVACY_REQUEST_RECEIVED 回执；`listMine`）。实现 `application/ConsentService`、`PrivacyRequestService`，规则 `domain/PrivacyRules`；表 privacy_request（迁移 V202612214002）。派发、回执、管理后台处理待排期
 
 ## 测试
-- 单测：`domain/RiskValuesTest`（各类型规范化、地址与地址簿哈希一致、掩码）、`domain/VelocityRulesTest`、`application/RiskUnitTest`（阈值缓存与校验、RiskGate 处置口径）
-- 集成：app 的 `RiskIntegrationTest`；生命周期见 `PromotionIntegrationTest#newBuyerCouponFollowsLifecycle`
+- 单测：`domain/PrivacyRulesTest`（合并取严、访客 id / 文案版本 / 州码校验、45 天与洛杉矶日期）、`domain/RiskValuesTest`（各类型规范化、地址与地址簿哈希一致、掩码）、`domain/VelocityRulesTest`、`application/RiskUnitTest`（阈值缓存与校验、RiskGate 处置口径）
+- 集成：app 的 `AccountFlowIntegrationTest#privacyChoicesConsentGpcAndRightsRequests`（同意留证、GPC、隐私请求）；`RiskIntegrationTest`；生命周期见 `PromotionIntegrationTest#newBuyerCouponFollowsLifecycle`
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、notification（sendNow 发验证码与账户安全提醒；实现 notification 的 `RecipientResolver`）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
@@ -49,4 +50,4 @@
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
 
 ## 迭代 4 切片 2
-- 权限点追加 `payment:dispute`（拒付跟进，敏感）、`payment:dispute:accept`（接受拒付复核，敏感）；迁移 V202612212004 授给预置财务角色（变更 iteration-4 #42）
+- 权限点追加 `payment:dispute`（拒付跟进，敏感）、`payment:dispute:accept`（接受拒付复核，敏感）；迁移 V202612215004 授给预置财务角色（变更 iteration-4 #42）

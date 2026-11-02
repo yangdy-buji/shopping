@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { fetchProductRoute } from "@/lib/product";
 import { decideProductRoute, isProductPath } from "@/lib/product-route";
+import { PAYMENT_ROUTES } from "@/lib/routes";
 
 /**
  * 安全响应头（买家端前端架构 §5）：
@@ -10,7 +11,6 @@ import { decideProductRoute, isProductPath } from "@/lib/product-route";
  * - 带会话的个性化页面与搜索结果 Cache-Control: no-store；类目页 CDN 60 秒（买家端前端架构 §2）
  * - 商品详情 /p/{familySlug}-{familyId}：301（slug 或变体参数不规范）、410（封禁）、404（不存在）在这里决定（见 lib/product-route）
  */
-const PAYMENT_ROUTES = ["/checkout", "/pay"];
 const NO_STORE_ROUTES = ["/checkout", "/pay", "/cart", "/account", "/orders", "/login", "/search"];
 export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")';
 /** 类目页：CDN 缓存 60 秒（缓存键不含 Cookie；页面不读会话）。 */
