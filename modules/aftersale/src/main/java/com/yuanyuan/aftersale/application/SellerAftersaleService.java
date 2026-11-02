@@ -13,7 +13,6 @@ import com.yuanyuan.aftersale.api.ItemAmount;
 import com.yuanyuan.aftersale.api.RefundSplit;
 import com.yuanyuan.aftersale.api.Responsibility;
 import com.yuanyuan.aftersale.api.ReturnMethod;
-import com.yuanyuan.aftersale.api.SystemTrigger;
 import com.yuanyuan.aftersale.application.AftersaleFlow.InspectInput;
 import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
 import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
@@ -258,9 +257,5 @@ class SellerAftersaleService implements AftersaleSellerApi {
             m.put(i.itemId(), i.amount());
         }
         return m;
-    }
-
-    static SystemTrigger none() {
-        return null;
     }
 }

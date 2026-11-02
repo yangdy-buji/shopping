@@ -153,4 +153,38 @@ class RefundEngineTest {
         engine.query("RA1");
         verify(channels).refund(any());
     }
+
+    @Test
+    void reopenFailedRefundReservesAgainAndCreatesNextAttempt() {
+        RefundOrderRow r = refunds.lockByRefundNo("RF1");
+        r.status = "FAILED";
+        when(txns.reserveRefund(eq("TXN1"), eq(new BigDecimal("10.00")), any())).thenReturn(1);
+        RefundAttemptRow last = new RefundAttemptRow();
+        last.seq = 2;
+        when(refunds.latestAttempt("RF1")).thenReturn(last);
+
+        String attempt = engine.reopen("RF1", 9L);
+
+        assertThat(attempt).startsWith("RA");
+        verify(refunds).reopenOrder(eq("RF1"), any());
+        verify(refunds).insertAttempt(org.mockito.ArgumentMatchers.argThat(a -> a.seq == 3 && a.operatorId == 9L));
+    }
+
+    @Test
+    void reopenIsIdempotentAndChecksBalanceAndHold() {
+        RefundOrderRow r = refunds.lockByRefundNo("RF1");
+        r.status = "PROCESSING";
+        assertThat(engine.reopen("RF1", 9L)).isNull();
+        r.status = "FAILED";
+        when(txns.reserveRefund(eq("TXN1"), any(), any())).thenReturn(0);
+        txns.findByTxnNo("TXN1").refundHold = true;
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> engine.reopen("RF1", 9L))
+                .hasFieldOrPropertyWithValue("code", "PAY_REFUND_ON_HOLD");
+        txns.findByTxnNo("TXN1").refundHold = false;
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> engine.reopen("RF1", 9L))
+                .hasFieldOrPropertyWithValue("code", "PAY_REFUND_EXCEEDED");
+        when(refunds.latestAttempt("RF1")).thenReturn(null);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> engine.reopen("RF-none", 9L))
+                .hasFieldOrPropertyWithValue("code", "PAY_REFUND_NOT_FOUND");
+    }
 }
