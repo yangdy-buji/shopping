@@ -47,3 +47,7 @@
 
 ## 迭代 4 切片 2（拒付暂停，变更 iteration-4 #50）
 - `AftersaleEventListener` 订阅 DisputeOpened / DisputeClosed → `RefundFlow.holdForDispute`（同一支付单下未终结售后单 dispute_hold = 1）/ `releaseDispute`（解除；退款中且未发出的重新发起退款）；回归见 app `AftersaleFlowIntegrationTest`（拒付暂停段）
+
+## 迭代 4 上线前收尾 A（变更 iteration-4 #121、#123）
+- 凭证展示（`AftersaleViews.evidenceUrl`）：只为 `aftersale/` 前缀签发 10 分钟签名 GET，其他键不展示（测试 `application/EvidenceUrlTest`）
+- 强制退款双人复核：`AftersaleAdminApi` 追加 `requestForceRefund` / `reviewForceRefund` / `listForceRefundReviews`（View `ForceRefundReviewView`、`ForceRefundResult`，错误码追加 `AFTERSALE_SELF_REVIEW`）。同一订单强制退款累计（已执行 + 待复核 + 本次，服务端估算 `AftersaleApplications.requestedAmount`）严格大于 sys_config `aftersale.force-refund-review-threshold`（默认 500.00）时只登记 PENDING，否则直接执行记 AUTO_APPROVED；复核人 ≠ 发起人，条件更新；通过后以发起人的申请执行。`createOnBehalf(force = true)` 超过阈值拒绝（AFTERSALE_REVIEW_REQUIRED）。规则 `domain/ForceRefundReviewRule`（测试 `ForceRefundReviewRuleTest`），读写 `application/ForceRefundReviews`；表 aftersale_force_refund_review（迁移 V202612217001）。集成见 app `AftersaleFlowIntegrationTest#forceRefundAboveThresholdNeedsASecondReviewer`、`#forceRefundReviewOverHttpIsAuditedAndRejectsSelfReview`

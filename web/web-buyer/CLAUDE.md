@@ -48,3 +48,6 @@
 ## 迭代 4 切片 2（安全自查）
 - 售后凭证文件键只接受本接口为当前买家签发的格式（`AftersaleController.evidenceKeys`，最多 9 个；S-03，测试 `aftersale/EvidenceKeysTest`）
 - 编辑地址缺省的 verified / isDefault 按 false（S-05）
+
+## 迭代 4 上线前收尾 A
+- 来源 IP：`getRemoteAddr()` 由 common `TrustedProxyFilter` 按可信代理解析（变更 iteration-4 #120）；售后时间线 evidenceUrls 为 10 分钟签名 GET（#121）

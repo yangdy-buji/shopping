@@ -56,3 +56,6 @@
 ## 迭代 4 切片 2
 - `/api/admin/v1/payment/disputes`（`payment/DisputeAdminController`，payment:dispute；接受拒付 payment:dispute:accept）：列表（status、keyword）、`evidence-fields`、`{no}`（详情）、`PUT {no}`（指派与备注）、`PUT {no}/evidence`（草稿）、`POST {no}/evidence/submit`、`POST {no}/accept`（发起）、`POST {no}/accept/review`（复核，复核人 ≠ 发起人）；审计 action payment:dispute:*（证据只记字段名）；DTO 以 Dispute 前缀命名
 - 发货中心页签追加 DISPUTE_HOLD
+
+## 迭代 4 上线前收尾 A（变更 iteration-4 #123）
+- `/api/admin/v1/aftersales/on-behalf`（force）改调 `requestForceRefund`：响应 `AfsResult` 追加 reviewNo / reviewStatus（PENDING 时 aftersaleNo 为空）；`GET /aftersales/force-refund-reviews?status=`（AfsForceRefundReview，reviewable = 待复核且非本人发起）、`POST /aftersales/force-refund-reviews/{no}/review`（{approved, remark}），均需 aftersale:force_refund；审计 aftersale:force-refund:request / aftersale:force-refund / aftersale:force-refund:review（被拒的复核也记）

@@ -24,3 +24,7 @@
 - 新增错误码前缀须先在设计文档登记，再加到 `ErrorCodePrefix`。
 - PII 掩码有防回退测试（common-core 的 `PiiMaskerTest`、本模块的 `PiiLogValueMaskerTest`），只能加用例，不能删。
 - 不在这里放任何模块的业务代码或 DTO。
+
+## 迭代 4 上线前收尾 A（变更 iteration-4 #120、#121）
+- `common.web.TrustedProxyFilter`（WebAuthConfiguration 注册，order HIGHEST_PRECEDENCE，REQUEST / ASYNC / ERROR）：替代 `server.forward-headers-strategy: framework`（应用配置为 none）。对端不在 `shop.security.trusted-proxies`（TRUSTED_PROXIES，默认回环与 Docker 内网 172.16/12、192.168/16）时删除全部转发头；可信时取 X-Forwarded-For 最右侧不可信地址、丢弃 Forwarded / X-Forwarded-Prefix，再交给 Spring 的 ForwardedHeaderFilter 推导 scheme / host。测试 `TrustedProxyFilterTest`
+- `common.storage`：`ObjectStorage.presignGet`（上限 `MAX_GET_TTL` 10 分钟）与 `PUBLIC_PREFIXES`（product/）；`S3ObjectStorage.ensureBucket` 每次启动幂等写入桶策略，只允许匿名读 product/*（售后凭证等私有）。测试 `S3ObjectStorageTest`；MinIO 真实行为见 app `ListingCatalogIntegrationTest#evidenceObjectsArePrivateAndReadableOnlyThroughShortLivedSignedUrls`

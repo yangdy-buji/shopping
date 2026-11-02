@@ -50,6 +50,8 @@
 
 - 迭代 4 切片 1：`report/infrastructure/readonly/ReportReadOnlyIntegrationTest`（MySQL + Redis）：报表只读数据源上 UPDATE / INSERT 失败、服务端会话只读、主数据源可写；按交易 / 支付 / 售后 / 履约 / 结算表结构落库一致与不一致两组订单 → 钱货巡检只命中组合 2、10 且重跑幂等、金额巡检只报不一致父单（COLLECT_FLOW、LEDGER_RECEIPT）且幂等、按州销售税与按日收入的口径与交叉核对（缺账暴露为差额）、账本科目余额与 CSV、对账汇总快照。`FulfillmentReturnChainIntegrationTest` 追加：报表模块巡检与金额巡检零差异、对账汇总零差异、管理后台财务报表交叉核对全部一致、CSV 下载（审计、摘要头）、参数校验 400 / 404、对账接口。`TradeFlowIntegrationTest` 的禁止组合巡检改用报表模块服务与 consistency_diff。`ArchitectureRulesTest` 追加只读数据源两条规则的反例（fixture.arch.trade.infrastructure.SneakyReportReader）
 
+- 迭代 4 上线前收尾 A（变更 iteration-4 #120–#123）：`RiskIntegrationTest#spoofedForwardedHeadersCannotChangeTheClientIp`（伪造左侧 X-Forwarded-For 与 Forwarded 不改变识别的 IP；测试客户端在回环 = 可信代理，单值 X-Forwarded-For 即客户端）；`ListingProtocolIntegrationTest` 追加经可信网关时基址按 X-Forwarded-Host / Proto 推导；`ListingCatalogIntegrationTest#evidenceObjectsArePrivateAndReadableOnlyThroughShortLivedSignedUrls`（MinIO：匿名读凭证 403、商品图片 200、签名 GET 200、旧整桶公开策略被启动时收紧）；`AftersaleFlowIntegrationTest#cancellationBeforeShipmentDoesNotCountTowardsRefundRate`（先冷静期取消再退货仍首扫即退、发货后退款照常计入）、`#forceRefundAboveThresholdNeedsASecondReviewer`（累计超阈值待复核、拆单不绕过、本人不能复核、通过执行、驳回、旧入口拒绝）、`#forceRefundReviewOverHttpIsAuditedAndRejectsSelfReview`（真实 HTTP 两名管理员、403、审计）
+
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。

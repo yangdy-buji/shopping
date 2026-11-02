@@ -26,7 +26,7 @@
 | 5 | CSRF 豁免的客服工具侧栏只接受合法签名 | 通过：无签名 / 空密钥签名 401；豁免只精确匹配 `/api/admin/v1/cs/tool-sidebar/{provider}`，附加路径段或编码斜杠仍校验 CSRF | `CsFlowIntegrationTest`（无签名 401）、`SecuritySelfCheckIntegrationTest#csrfExemptionIsExact`、`CsrfFilterTest` |
 | 6 | 预签名上传：类型、大小、路径不可越界 | 商品图片与售后凭证：类型白名单、大小上限、对象键由服务端生成并签进 URL（Content-Type、Content-Length）。发现：申请售后时提交的凭证键未校验，已修 S-03 | `EvidenceKeysTest` |
 | 7 | 管理员 TOTP：重放 | 通过：同一步长的验证码只接受一次 | `SecuritySelfCheckIntegrationTest#adminTotpReplaySessionFixationAndBruteForce` |
-| 8 | 管理员 TOTP：暴力尝试限流 | 通过：同一邮箱 15 分钟 10 次、同一 IP 50 次，超过即 429（正确凭据也拒绝）；注册令牌一次性。按 IP 的限额可被伪造来源头绕过，见未修 U-02 | 同上 |
+| 8 | 管理员 TOTP：暴力尝试限流 | 通过：同一邮箱 15 分钟 10 次、同一 IP 50 次，超过即 429（正确凭据也拒绝）；注册令牌一次性。按 IP 的限额原可被伪造来源头绕过（U-02），已修 S-08 | 同上；`RiskIntegrationTest#spoofedForwardedHeadersCannotChangeTheClientIp`、`TrustedProxyFilterTest` |
 | 9 | 会话固定 | 通过：登录时轮换会话 id；客户端预置的会话 id 不被采用 | 同上；`AccountFlowIntegrationTest`（买家登录轮换） |
 | 10 | 越权：买家访问他人订单 / 售后 / 工单 / 地址 | 通过：统一 404（不区分无权与不存在），写操作同样拒绝 | `SecuritySelfCheckIntegrationTest#buyersCannotReachOtherBuyersResourcesAndLogsHaveNoPii`、`TradeFlowIntegrationTest`（订单只能看自己的） |
 | 11 | 越权：后台无权限点访问 | 通过：未声明权限的接口默认拒绝，无权限 403、未登录 401，买家会话不通用 | `AccountFlowIntegrationTest#staffLoginRequiresTotpAndPermissionsAreEnforced`、`ArchitectureRulesTest`、`DisputeChainIntegrationTest`（接受拒付同一人复核 403） |
@@ -47,15 +47,17 @@
 | S-05 | 编辑地址缺 `verified` / `isDefault` 时空指针 500（日志打印堆栈） | 低 | 缺省按 false | fix(web-buyer): 编辑地址缺… |
 | S-06 | ZAP：买家站缺 Permissions-Policy（10063）；网关 Server 头泄露 nginx 版本（10036） | 低 | buyer-web 全站 Permissions-Policy（Payment Request 只给本站与 Stripe，钱包支付需要）；网关 `server_tokens off` | fix(buyer-web): 全站下发 Permissions-Policy… |
 | S-07 | 镜像高危漏洞：buyer-web 运行期镜像自带 npm（内置 undici 6.28.0、brace-expansion 5.0.9，HIGH ×6）；admin-web 基础镜像 brotli-libs（CRITICAL）、curl（HIGH） | 高 | buyer-web 删除运行期不需要的 npm / corepack 并 `apk upgrade`；admin-web `apk upgrade`；复扫三个镜像均为 0 | fix(frontend): 镜像去掉运行期不需要的 npm… |
+| S-08 | 来源 IP 信任任意 X-Forwarded-For 最左值（原 U-02） | 中 | common `TrustedProxyFilter`：只采信可信代理的转发头，取最右侧不可信地址，丢弃 Forwarded；网关以 `$remote_addr` 覆盖 X-Forwarded-For（变更 iteration-4 #120） | fix(common): 来源 IP 只信任已知代理 |
+| S-09 | 售后凭证公开读（原 U-04） | 中 | 桶策略只匿名读 product/*，启动时幂等收紧旧策略；凭证展示改为 10 分钟内的签名 GET（变更 iteration-4 #121） | fix(aftersale): 售后凭证私有化… |
 
 ### 未修（原因与建议）
 
 | # | 发现 | 严重程度 | 未修原因 | 建议 |
 | --- | --- | --- | --- | --- |
 | U-01 | EasyPost webhook v1 签名（X-Hmac-Signature）不含时间戳，截获的合法请求可在任意时间重放 | 低 | 设计（API 规范 §10）对 EasyPost 只要求“事件 ID 去重”；v2 签名（X-Hmac-Signature-V2 + X-Timestamp）未核实（迭代 3 记录）。缓解：收件箱按事件 ID 去重、轨迹状态只向前推进 | EasyPost 测试 key 到位后核实 v2 签名并启用时间窗（外部条件） |
-| U-02 | `server.forward-headers-strategy: framework` 信任任意来源的 X-Forwarded-For 最左值：按 IP 的限流（管理员登录 50 次 / 15 分钟、验证码发送）与 IP 黑名单可被伪造来源头绕过（按邮箱 / 账号的限额不受影响） | 中 | 改为只信任受控代理（Tomcat RemoteIpValve + internal-proxies，或网关覆盖而非追加 X-Forwarded-For）会同时改变重定向地址的 Host / 端口推导（dev / staging 网关端口映射、OIDC 回调），需要在 dev / staging 验证，本切片不能部署；RiskIntegrationTest 也依赖伪造来源头模拟不同 IP | 协调人决定后单独切片：网关 `proxy_set_header X-Forwarded-For $remote_addr`（覆盖）+ 后端只信任网关 / ALB 网段，补回归测试，并在 dev 验证 OIDC 回调与重定向 |
+| U-02（已修，见 S-08） | `server.forward-headers-strategy: framework` 信任任意来源的 X-Forwarded-For 最左值：按 IP 的限流（管理员登录 50 次 / 15 分钟、验证码发送）与 IP 黑名单可被伪造来源头绕过（按邮箱 / 账号的限额不受影响） | 中 | 改为只信任受控代理（Tomcat RemoteIpValve + internal-proxies，或网关覆盖而非追加 X-Forwarded-For）会同时改变重定向地址的 Host / 端口推导（dev / staging 网关端口映射、OIDC 回调），需要在 dev / staging 验证，本切片不能部署；RiskIntegrationTest 也依赖伪造来源头模拟不同 IP | 协调人决定后单独切片：网关 `proxy_set_header X-Forwarded-For $remote_addr`（覆盖）+ 后端只信任网关 / ALB 网段，补回归测试，并在 dev 验证 OIDC 回调与重定向 |
 | U-03 | 买家站非支付页的 CSP 只有 `frame-ancestors 'none'`（ZAP 10038 / 10055） | 低 | 设计（买家端前端架构 §5）只对结算与支付路由要求严格 CSP；全站 nonce CSP 需要改造所有页面的脚本加载与第三方（同意层、GA4，切片 4 进行中） | 切片 4 同意层与 GA4 定稿后，评估全站 `default-src 'self'` + report-only 先行 |
-| U-04 | 售后凭证存放在公开读的对象存储桶，按 publicUrl 展示（URL 含随机 UUID，不可枚举，但拿到链接即可访问） | 中 | 涉及对象存储桶策略与售后、后台展示改为预签名 GET，属存储设计变更，需用户确认 | 凭证改私有桶 + 后台 / 买家详情按需签发短时预签名 GET |
+| U-04（已修，见 S-09） | 售后凭证存放在公开读的对象存储桶，按 publicUrl 展示（URL 含随机 UUID，不可枚举，但拿到链接即可访问） | 中 | 涉及对象存储桶策略与售后、后台展示改为预签名 GET，属存储设计变更，需用户确认 | 凭证改私有桶 + 后台 / 买家详情按需签发短时预签名 GET |
 | U-05 | XSRF-TOKEN Cookie 无 HttpOnly（ZAP 10010） | 信息 | 设计如此：双提交令牌要求前端可读（API 规范 §7），会话 Cookie 均为 HttpOnly | 无 |
 | U-06 | Cross-Origin-Embedder-Policy 未设置（ZAP 90004） | 信息 | 启用 COEP require-corp 会阻断 Stripe 的 iframe 与第三方资源 | 不启用 |
 
@@ -85,3 +87,10 @@
 - admin-web 改为 8080 监听、网关同步改为 `admin-web:8080`（同一次部署生效）：部署后访问 dev 管理后台登录页 200，响应带 X-Frame-Options / CSP / HSTS。
 - 后端接口响应带安全头：`curl -sI http://localhost:8000/api/buyer/v1/auth/providers`。
 - 复跑 ZAP 基线（见第 5 节），结果追加到本文。
+
+## 7. 上线前收尾 A（U-02、U-04 修复后）需要在 dev / staging 确认的事项（协调人执行）
+
+- 网关配置（proxy.inc）随部署生效：dev 8000 / 8001、staging 9000 / 9001 的 `/.well-known/agent-skills.json` 与 `/llms.txt` 里的基址带正确端口；社交登录跳转与回调正常；管理后台登录后不被重定向到错误端口。
+- 宿主机带伪造头访问：`curl -s -X POST -H 'X-Forwarded-For: 1.2.3.4' …/api/buyer/v1/auth/otp/send` 与 `-H 'Forwarded: for=1.2.3.4'`，风控判定记录（risk_decision）与审计（operation_log.ip）中的 IP 不是 1.2.3.4。
+- MinIO：匿名 `curl -I http://localhost:9100/<bucket>/aftersale/<旧对象>` 返回 403，`product/` 下的图片仍为 200（staging 端口 19100）。
+- 后台售后详情的凭证链接能打开（图片与 mp4），10 分钟后链接失效，重新打开详情可再次访问。
