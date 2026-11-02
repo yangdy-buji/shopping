@@ -32,6 +32,14 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 展示用错误文案：后端统一错误体的 message 可直接展示（API 与鉴权规范 §3）；非 ApiError（脚本异常等）用调用方给的兜底文案，
+ * 不把内部异常信息展示给用户。
+ */
+export function errorMessage(e: unknown, fallback: string): string {
+  return e instanceof ApiError ? e.message : fallback;
+}
+
 const FALLBACK: ErrorBody = {
   code: "COMMON_INTERNAL",
   message: "Something went wrong. Please try again later.",

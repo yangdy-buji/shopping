@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MoneyText } from "@/components/trade/parts";
@@ -94,7 +94,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       });
       router.push(`/returns/${encodeURIComponent(r.aftersaleNo ?? "")}`);
     } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : "We couldn't submit your request.");
+      setNotice(errorMessage(e, "We couldn't submit your request."));
     } finally {
       setBusy(false);
     }
@@ -227,7 +227,7 @@ export function NotReceivedView({ orderNo }: { orderNo: string }) {
       const r = await aftersaleApi.notReceived({ orderNo, items: [], preferReship: reship, description: description || undefined });
       router.push(`/returns/${encodeURIComponent(r.aftersaleNo ?? "")}`);
     } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : "We couldn't submit your request.");
+      setNotice(errorMessage(e, "We couldn't submit your request."));
     } finally {
       setBusy(false);
     }

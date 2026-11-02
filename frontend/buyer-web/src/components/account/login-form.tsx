@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError } from "@yuanyuan/api-client";
+import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -48,7 +48,7 @@ export function LoginForm() {
     try {
       await action();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Something went wrong. Please try again.");
+      setError(errorMessage(e, "Something went wrong. Please try again."));
       if (e instanceof ApiError && e.code === "AUTH_OTP_COOLDOWN") setCooldown(60);
     } finally {
       setBusy(false);

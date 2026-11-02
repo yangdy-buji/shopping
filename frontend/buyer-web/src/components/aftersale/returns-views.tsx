@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { useEffect, useState } from "react";
 import { TrackEvent } from "@/components/consent/track-event";
 import { MoneyText } from "@/components/trade/parts";
@@ -91,7 +91,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
       setNotice(ok);
       await load();
     } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : "Something went wrong. Please try again.");
+      setNotice(errorMessage(e, "Something went wrong. Please try again."));
     } finally {
       setBusy(false);
     }

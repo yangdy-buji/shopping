@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useConsent } from "@/components/consent/consent-provider";
@@ -41,7 +41,7 @@ export function PrivacyChoicesPanel() {
     } catch (e) {
       setOptOutState({
         status: "error",
-        message: e instanceof ApiError ? e.message : "We couldn't record your request. Please try again.",
+        message: errorMessage(e, "We couldn't record your request. Please try again."),
       });
     }
   };
@@ -144,7 +144,7 @@ function RightsRequestForm() {
       setRequestId(newRequestId());
       privacyApi.mine().then(setItems, () => undefined);
     } catch (err) {
-      setResult({ ok: false, text: err instanceof ApiError ? err.message : "We couldn't submit your request. Please try again." });
+      setResult({ ok: false, text: errorMessage(err, "We couldn't submit your request. Please try again.") });
     } finally {
       setBusy(false);
     }

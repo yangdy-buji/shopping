@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -133,7 +133,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           : "Your order was canceled.",
       );
     } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : "We couldn't cancel this order.");
+      setNotice(errorMessage(e, "We couldn't cancel this order."));
     }
   };
 
@@ -150,7 +150,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
             : "We're trying to stop your shipment. If it has already left our warehouse, you can return it after delivery.",
       );
     } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : "We couldn't cancel this order.");
+      setNotice(errorMessage(e, "We couldn't cancel this order."));
     }
   };
 
@@ -307,7 +307,7 @@ export function RepayView({ parent }: { parent: string }) {
       }
       router.push(`/checkout/result?parent=${encodeURIComponent(parent)}`);
     } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : "Payment failed. Please try again.");
+      setNotice(errorMessage(e, "Payment failed. Please try again."));
     } finally {
       setBusy(false);
     }

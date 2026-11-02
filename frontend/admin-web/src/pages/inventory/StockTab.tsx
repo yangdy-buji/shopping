@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Checkbox, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import { adminApi, type StockItem } from "../../api";
@@ -84,7 +84,7 @@ export function StockTab() {
                 setEditing(undefined);
                 qc.invalidateQueries({ queryKey: ["inv-stocks"] });
               } catch (e) {
-                message.error(e instanceof ApiError ? e.message : "保存失败");
+                message.error(errorMessage(e, "保存失败"));
               }
             }}
           >

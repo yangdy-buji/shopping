@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Descriptions, Form, Input, InputNumber, Space, Switch, Table, Tabs, Tag } from "antd";
 import { useState } from "react";
 import {
@@ -80,7 +80,7 @@ function ChainTab({
           onPublished();
           qc.invalidateQueries({ queryKey: ["sourcing-chain"] });
         } catch (e) {
-          message.error(e instanceof ApiError ? e.message : "发布失败");
+          message.error(errorMessage(e, "发布失败"));
         }
       },
     });
@@ -178,7 +178,7 @@ function SimulateTab({ draft }: { draft?: SourcingRuleChain }) {
         }),
       );
     } catch (e) {
-      message.error(e instanceof ApiError ? e.message : "模拟失败");
+      message.error(errorMessage(e, "模拟失败"));
     }
   };
   const [form] = Form.useForm<SimValues>();

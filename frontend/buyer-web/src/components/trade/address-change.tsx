@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError, newIdempotencyKey } from "@yuanyuan/api-client";
+import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { accountApi, type AddressResponse } from "@/lib/account";
@@ -80,7 +80,7 @@ export function AddressChangePanel({
       setPreview(p);
       if (p.reasonCode === "LIMIT_REACHED") onLimitReached?.();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "We couldn't check this address.");
+      setError(errorMessage(e, "We couldn't check this address."));
     }
   };
 
@@ -98,7 +98,7 @@ export function AddressChangePanel({
       );
     } catch (e) {
       key.current = newIdempotencyKey();
-      setError(e instanceof ApiError ? e.message : "We couldn't change the address.");
+      setError(errorMessage(e, "We couldn't change the address."));
     } finally {
       setBusy(false);
     }

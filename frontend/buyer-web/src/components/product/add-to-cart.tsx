@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError } from "@yuanyuan/api-client";
+import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ export function AddToCart({
       const adjusted = (page.messages ?? []).find((m) => m.code !== "MERGED");
       setMessage(adjusted?.text ?? "Added to your cart.");
     } catch (e) {
-      setMessage(e instanceof ApiError ? e.message : "We couldn't add this item. Please try again.");
+      setMessage(errorMessage(e, "We couldn't add this item. Please try again."));
     } finally {
       setBusy(null);
     }
@@ -51,7 +51,7 @@ export function AddToCart({
         router.push(`/login?next=${encodeURIComponent(returnTo)}`);
         return;
       }
-      setMessage(e instanceof ApiError ? e.message : "Something went wrong. Please try again.");
+      setMessage(errorMessage(e, "Something went wrong. Please try again."));
     } finally {
       setBusy(null);
     }

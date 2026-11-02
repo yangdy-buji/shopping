@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import {
   App,
   Button,
@@ -139,7 +139,7 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
       await qc.invalidateQueries({ queryKey: ["aftersale", aftersaleNo] });
       await qc.invalidateQueries({ queryKey: ["aftersales"] });
     } catch (e) {
-      message.error(e instanceof ApiError ? e.message : "操作失败");
+      message.error(errorMessage(e, "操作失败"));
     }
   };
 
@@ -471,7 +471,7 @@ function BuyerRisk({ detail }: { detail: AfsDetail }) {
                     message.success("已解除");
                     await risk.refetch();
                   } catch (e) {
-                    message.error(e instanceof ApiError ? e.message : "操作失败");
+                    message.error(errorMessage(e, "操作失败"));
                   }
                 }}
               >
@@ -516,7 +516,7 @@ function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefund"; onC
       await qc.invalidateQueries({ queryKey: ["aftersales"] });
       onClose();
     } catch (e) {
-      message.error(e instanceof ApiError ? e.message : "创建失败");
+      message.error(errorMessage(e, "创建失败"));
     }
   };
   return (

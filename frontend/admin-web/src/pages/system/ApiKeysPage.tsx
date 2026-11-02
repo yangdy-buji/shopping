@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Checkbox, DatePicker, Form, Input, Modal, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type ApiKeyItem, type CreatedApiKey } from "../../api";
@@ -26,7 +26,7 @@ export function ApiKeysPage() {
   const [issued, setIssued] = useState<CreatedApiKey>();
   const keys = useQuery({ queryKey: ["open-api-keys"], queryFn: adminApi.apiKeys });
   const refresh = () => qc.invalidateQueries({ queryKey: ["open-api-keys"] });
-  const fail = (e: unknown) => message.error(e instanceof ApiError ? e.message : "操作失败");
+  const fail = (e: unknown) => message.error(errorMessage(e, "操作失败"));
   const revoke = useMutation({ mutationFn: adminApi.revokeApiKey, onSuccess: refresh, onError: fail });
 
   return (

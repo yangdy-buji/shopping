@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Input, Modal, Segmented, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { AFS_TYPE, FORCE_REVIEW_STATUS, aftersaleAdminApi, fmt, type AfsForceRefundReview } from "./aftersaleApi";
@@ -33,7 +33,7 @@ export function ForceRefundReviews() {
       await qc.invalidateQueries({ queryKey: ["force-refund-reviews"] });
       await qc.invalidateQueries({ queryKey: ["aftersales"] });
     } catch (e) {
-      message.error(e instanceof ApiError ? e.message : "复核失败");
+      message.error(errorMessage(e, "复核失败"));
     }
   };
 

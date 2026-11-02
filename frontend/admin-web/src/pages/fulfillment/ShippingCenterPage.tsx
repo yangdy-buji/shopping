@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
 import { useRef, useState } from "react";
 import {
@@ -13,7 +13,7 @@ import {
 } from "./shippingApi";
 
 function errorText(e: unknown): string {
-  return e instanceof ApiError ? e.message : "操作失败";
+  return errorMessage(e, "操作失败");
 }
 
 /**

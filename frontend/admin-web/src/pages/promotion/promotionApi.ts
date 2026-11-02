@@ -1,4 +1,4 @@
-import { ApiError, newIdempotencyKey, request, type AdminComponents } from "@yuanyuan/api-client";
+import { type AdminComponents, errorMessage, newIdempotencyKey, request } from "@yuanyuan/api-client";
 import { qs } from "../../api";
 
 type S = AdminComponents["schemas"];
@@ -95,6 +95,5 @@ export function toLocal(iso?: string): string | undefined {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function errorText(e: unknown, fallback: string): string {
-  return e instanceof ApiError ? e.message : fallback;
-}
+/** 兼容既有调用：同 api-client 的 errorMessage。 */
+export const errorText = errorMessage;

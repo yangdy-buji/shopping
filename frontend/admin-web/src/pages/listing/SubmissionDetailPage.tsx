@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Col, Descriptions, Form, Input, InputNumber, Modal, Result, Row, Select, Space, Table, Typography } from "antd";
 import { useState } from "react";
 import { useParams } from "react-router";
@@ -39,7 +39,7 @@ export function SubmissionDetailPage() {
   const s = d?.submission;
   const issues = s?.issues ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: ["listing-submission", submissionNo] });
-  const fail = (e: unknown) => message.error(e instanceof ApiError ? e.message : "操作失败");
+  const fail = (e: unknown) => message.error(errorMessage(e, "操作失败"));
 
   const select = (line?: number) => {
     setSelected(line);

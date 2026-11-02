@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Form, Input } from "antd";
 import { useNavigate } from "react-router";
 import { adminApi } from "../api";
@@ -20,7 +20,7 @@ export function ChangePasswordPage() {
             message.success("密码已修改");
             navigate("/", { replace: true });
           } catch (e) {
-            message.error(e instanceof ApiError ? e.message : "修改失败");
+            message.error(errorMessage(e, "修改失败"));
           }
         }}
       >

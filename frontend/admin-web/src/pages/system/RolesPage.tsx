@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Form, Input, Modal, Table, Tag } from "antd";
 import { useState } from "react";
 import { adminApi, type RoleItem } from "../../api";
@@ -50,7 +50,7 @@ export function RolesPage() {
               message.success("已保存");
               qc.invalidateQueries({ queryKey: ["admin-roles"] });
             } catch (e) {
-              message.error(e instanceof ApiError ? e.message : "保存失败");
+              message.error(errorMessage(e, "保存失败"));
             }
           }}
         >

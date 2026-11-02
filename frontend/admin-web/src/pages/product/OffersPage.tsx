@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import {
   Alert,
   App,
@@ -53,7 +53,7 @@ export const REVIEW_STATUS: Record<string, { color?: string; label: string }> = 
 
 function useFail() {
   const { message } = App.useApp();
-  return (e: unknown) => message.error(e instanceof ApiError ? e.message : "操作失败");
+  return (e: unknown) => message.error(errorMessage(e, "操作失败"));
 }
 
 /** 商品管理（管理后台 #28 商品列表、#29 商品编辑、#18 产品库）：价格在“价格管理”页编辑。 */

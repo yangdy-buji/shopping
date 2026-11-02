@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@yuanyuan/api-client";
+import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Drawer, Form, Input, InputNumber, List, Modal, Radio, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type FloorItem, type FloorType, type SaveFloorRequest } from "../../api";
@@ -122,7 +122,7 @@ export function HomeConfigPage() {
       qc.invalidateQueries({ queryKey: ["cms-floors"] });
       qc.invalidateQueries({ queryKey: ["cms-preview"] });
     } catch (e) {
-      message.error(e instanceof ApiError ? e.message : "操作失败");
+      message.error(errorMessage(e, "操作失败"));
     }
   };
 
@@ -201,7 +201,7 @@ export function HomeConfigPage() {
               message.success("已保存");
               qc.invalidateQueries({ queryKey: ["cms-floors"] });
             } catch (e) {
-              message.error(e instanceof ApiError ? e.message : "保存失败");
+              message.error(errorMessage(e, "保存失败"));
             }
           }}
         />
