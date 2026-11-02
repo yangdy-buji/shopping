@@ -145,7 +145,10 @@ class ReportReadOnlyIntegrationTest {
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("read-only");
         // 服务端会话也是只读（驱动 setReadOnly 传播为 SET SESSION TRANSACTION READ ONLY），不只靠驱动拦截
-        assertThat(readOnly.jdbc().sql("SELECT @@session.transaction_read_only").query(Integer.class).single())
+        assertThat(readOnly.jdbc()
+                        .sql("SELECT @@session.transaction_read_only")
+                        .query(Integer.class)
+                        .single())
                 .isEqualTo(1);
         assertThatThrownBy(() -> readOnly.jdbc()
                         .sql("INSERT INTO recon_daily_summary (business_day, computed_at, updated_at)"
