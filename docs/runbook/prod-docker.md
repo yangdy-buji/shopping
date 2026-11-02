@@ -22,7 +22,7 @@
 | 磁盘 | SSD 100 GB 起（数据卷）+ 备份盘（或单独挂载）`/var/backups/shop-prod` | Docker 日志已限 50 MB × 5 / 容器；binlog 保留 15 天 |
 | 内核参数 | `vm.max_map_count=262144`（OpenSearch） | `sysctl -w` 并写入 `/etc/sysctl.d/` |
 | 网络 | 对外只开 443（与 80 跳转）与 SSH；出站可达 api.stripe.com、api.easypost.com、SES SMTP（587）、github.com | 除网关外所有端口只绑 127.0.0.1 |
-| 其他 | git、curl、jq、python3、openssl、gzip、shasum（coreutils） | 部署、冒烟、备份脚本依赖 |
+| 其他 | git、curl、jq、python3、openssl、gzip、sha256sum（coreutils）或 shasum（perl） | 部署、冒烟、备份脚本依赖 |
 
 TLS：网关只绑 `127.0.0.1:10000 / 10001`（`GATEWAY_BIND`），由主机上的 TLS 反向代理（Caddy / nginx，或云负载均衡）终止 HTTPS 并转发。代理必须**保留 Host 头**并**覆盖** `X-Forwarded-Proto: https`（网关把它透传给后端，后端据此生成 https 重定向、OIDC 回调与 HSTS；对象存储预签名校验 Host）。Caddy 示例（自动签发证书）：
 
@@ -66,7 +66,7 @@ media.example.com   { reverse_proxy 127.0.0.1:29100 { header_up X-Forwarded-Prot
 
 ## 4. 密钥清单（`~/.config/yuanyuan/prod.secrets`）
 
-格式：每行 `KEY=值`（含空格的值加单引号）。部署脚本在 `prod.env` 之后读取，可覆盖其中的值。下表“必需”项缺失或格式不对时 `deploy-prod.sh` 拒绝部署并列出缺项。
+格式：每行 `KEY=值`（文件由 bash 读取：值含空格、`$`、反斜杠、引号等字符时整体加单引号，例如 Gmail 应用专用密码 `'abcd efgh ijkl mnop'`，否则会被截断或改写）。部署脚本在 `prod.env` 之后读取，可覆盖其中的值。下表“必需”项缺失或格式不对时 `deploy-prod.sh` 拒绝部署并列出缺项。
 
 **用户提供（第三方 / 主机）**
 

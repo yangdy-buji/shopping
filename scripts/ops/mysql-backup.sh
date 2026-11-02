@@ -65,6 +65,8 @@ mkdir -p "$DIR/full" "$DIR/binlog"
 chmod 700 "$DIR"
 umask 077
 
+# coreutils sha256sum（Linux）或 perl shasum（macOS）；两者输出格式相同，可互相 -c 校验
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 msql() { docker exec -i "$CONTAINER" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N -B'; }
 
 UPLOAD_FAILED=0
@@ -93,7 +95,7 @@ full_backup() {
   # 管道里任一步失败（set -o pipefail）都会在上一行退出；再校验转储完整（mysqldump 成功时末尾写 “Dump completed”）
   gzip -dc "$tmp" | tail -n 1 | grep -q '^-- Dump completed' || { echo "转储不完整：${tmp}" >&2; exit 1; }
   mv "$tmp" "$out"
-  (cd "$(dirname "$out")" && shasum -a 256 "$(basename "$out")" > "$(basename "$out").sha256")
+  (cd "$(dirname "$out")" && sha256 "$(basename "$out")" > "$(basename "$out").sha256")
   echo "完成：$(du -h "$out" | cut -f1)，耗时 $((SECONDS - t0)) 秒；binlog 位置：$(gzip -dc "$out" | grep -m1 -o "SOURCE_LOG_FILE='[^']*', SOURCE_LOG_POS=[0-9]*")"
   upload "$out"
   upload "$out.sha256"

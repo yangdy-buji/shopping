@@ -55,7 +55,10 @@ FAIL=0
 bad() { echo "  [FAIL] $1"; FAIL=1; }
 
 if [ -f "$BACKUP.sha256" ]; then
-  (cd "$(dirname "$BACKUP")" && shasum -a 256 -c "$(basename "$BACKUP").sha256" >/dev/null) || { echo "校验和不符：${BACKUP}" >&2; exit 1; }
+  # coreutils sha256sum（Linux）或 perl shasum（macOS），输出格式相同
+  sumfile=$(basename "$BACKUP").sha256
+  if command -v sha256sum >/dev/null; then check=(sha256sum -c); else check=(shasum -a 256 -c); fi
+  (cd "$(dirname "$BACKUP")" && "${check[@]}" "$sumfile" >/dev/null) || { echo "校验和不符：${BACKUP}" >&2; exit 1; }
   echo "  [OK]   sha256 校验"
 fi
 
