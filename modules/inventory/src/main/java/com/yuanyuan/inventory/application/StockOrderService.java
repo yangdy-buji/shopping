@@ -184,14 +184,11 @@ class StockOrderService implements StockApi {
             String bizNo,
             String operator,
             BigDecimal unitCostOrNull) {
-        Map<String, List<RuleChainSourcing.Allocation>> groups = planned.stream()
-                .collect(Collectors.groupingBy(
-                        a -> String.format("%020d:%020d", a.line().offerId(), a.warehouseId()),
-                        TreeMap::new,
-                        Collectors.toList()));
+        Map<StockKey, List<RuleChainSourcing.Allocation>> groups =
+                byStockRow(planned, a -> a.line().offerId(), RuleChainSourcing.Allocation::warehouseId);
         boolean lowStock = false;
         for (List<RuleChainSourcing.Allocation> g : groups.values()) {
-            StockRow row = out.row(g.get(0).line().offerId(), g.get(0).warehouseId());
+            StockRow row = out.row(g.getFirst().line().offerId(), g.getFirst().warehouseId());
             ledger.apply(
                     row,
                     type,
@@ -440,14 +437,10 @@ class StockOrderService implements StockApi {
 
     /** LOCKED 分配释放回可售：按 (offer, 仓) 升序加锁与条件更新，流水按行记；数量取未改派走的部分。 */
     private void release(List<OrderAllocationRow> targets, StockBizType type, String bizNo, String reason) {
-        Map<String, List<OrderAllocationRow>> groups = targets.stream()
-                .collect(Collectors.groupingBy(
-                        a -> String.format("%020d:%020d", a.offerId, a.warehouseId),
-                        TreeMap::new,
-                        Collectors.toList()));
+        Map<StockKey, List<OrderAllocationRow>> groups = byStockRow(targets, a -> a.offerId, a -> a.warehouseId);
         LocalDateTime now = ledger.now();
         for (List<OrderAllocationRow> g : groups.values()) {
-            StockRow row = requireRow(g.get(0).offerId, g.get(0).warehouseId);
+            StockRow row = requireRow(g.getFirst().offerId, g.getFirst().warehouseId);
             ledger.apply(
                     row,
                     type,
@@ -516,14 +509,10 @@ class StockOrderService implements StockApi {
             }
             return; // 已扣减：幂等
         }
-        Map<String, List<OrderAllocationRow>> groups = locked.stream()
-                .collect(Collectors.groupingBy(
-                        a -> String.format("%020d:%020d", a.offerId, a.warehouseId),
-                        TreeMap::new,
-                        Collectors.toList()));
+        Map<StockKey, List<OrderAllocationRow>> groups = byStockRow(locked, a -> a.offerId, a -> a.warehouseId);
         LocalDateTime now = ledger.now();
         for (List<OrderAllocationRow> g : groups.values()) {
-            StockRow row = requireRow(g.get(0).offerId, g.get(0).warehouseId);
+            StockRow row = requireRow(g.getFirst().offerId, g.getFirst().warehouseId);
             ledger.apply(
                     row,
                     StockBizType.DEDUCT,
@@ -591,7 +580,7 @@ class StockOrderService implements StockApi {
             if (qty.compareTo(remaining) > 0) {
                 throw new BizException(InventoryError.INV_SHIP_EXCEEDS);
             }
-            StockRow row = requireRow(open.get(0).offerId, line.warehouseId());
+            StockRow row = requireRow(open.getFirst().offerId, line.warehouseId());
             ledger.apply(
                     row,
                     StockBizType.SHIP,
@@ -626,38 +615,54 @@ class StockOrderService implements StockApi {
 
     // ---------------------------------------------------------------- 回补、补发
 
+    /**
+     * 拒付败诉取消子单：释放全部已扣减未出库的数量（committed → available，流水 RESTORE / DISPUTE_LOST）。
+     * 按 (offer, 仓) 升序加锁，与预占、扣减、出库同一顺序，避免与并发的库存操作死锁；同一 (item, 仓) 的多条分配
+     * （原单与补发）汇总成一条流水——流水唯一键是 (RESTORE, bizNo, itemId, warehouseId)，逐条写会让第二条被幂等检查跳过、
+     * committed 永远不释放（全面 review 缺陷）。
+     */
     @Override
     @Transactional
     public BigDecimal releaseUnshipped(String bizNo, String orderNo) {
         if (bizNo == null || bizNo.isBlank() || bizNo.length() > 64 || orderNo == null) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
-        List<OrderAllocationRow> all = allocations.selectList(new QueryWrapper<OrderAllocationRow>()
-                .eq("order_no", orderNo)
-                .eq("status", AllocationStatus.DEDUCTED.name())
-                .orderByAsc("id"));
+        List<OrderAllocationRow> open = allocations
+                .selectList(new QueryWrapper<OrderAllocationRow>()
+                        .eq("order_no", orderNo)
+                        .eq("status", AllocationStatus.DEDUCTED.name())
+                        .orderByAsc("id"))
+                .stream()
+                .filter(a -> a.remainingCommitted().signum() > 0)
+                .filter(a -> logs.exists(StockBizType.RESTORE.name(), bizNo, a.itemId, a.warehouseId) == 0)
+                .toList();
         BigDecimal total = BigDecimal.ZERO;
-        for (OrderAllocationRow a : all) {
-            BigDecimal qty = a.remainingCommitted();
-            if (qty.signum() <= 0 || logs.exists(StockBizType.RESTORE.name(), bizNo, a.itemId, a.warehouseId) > 0) {
-                continue;
-            }
-            StockRow row = ledger.lock(a.offerId, a.warehouseId);
+        LocalDateTime now = ledger.now();
+        for (List<OrderAllocationRow> g :
+                byStockRow(open, a -> a.offerId, a -> a.warehouseId).values()) {
+            StockRow row = ledger.lock(g.getFirst().offerId, g.getFirst().warehouseId);
             if (row == null) {
                 throw new BizException(InventoryError.INV_ALLOCATION_STATE);
             }
+            Map<Long, BigDecimal> qtyByItem = new LinkedHashMap<>();
+            g.forEach(a -> qtyByItem.merge(a.itemId, a.remainingCommitted(), BigDecimal::add));
             ledger.apply(
                     row,
                     StockBizType.RESTORE,
                     bizNo,
-                    List.of(new StockLedger.Part(a.itemId, StockDelta.releaseCommitted(qty, true))),
+                    qtyByItem.entrySet().stream()
+                            .map(e -> new StockLedger.Part(e.getKey(), StockDelta.releaseCommitted(e.getValue(), true)))
+                            .toList(),
                     SYSTEM,
                     "DISPUTE_LOST",
                     null);
-            BigDecimal released = a.releasedQuantity.add(qty);
-            AllocationStatus to = a.shippedQuantity.signum() > 0 ? AllocationStatus.SHIPPED : AllocationStatus.RELEASED;
-            transition(a, AllocationStatus.DEDUCTED, to, a.shippedQuantity, released, ledger.now());
-            total = total.add(qty);
+            for (OrderAllocationRow a : g) {
+                BigDecimal qty = a.remainingCommitted();
+                AllocationStatus to =
+                        a.shippedQuantity.signum() > 0 ? AllocationStatus.SHIPPED : AllocationStatus.RELEASED;
+                transition(a, AllocationStatus.DEDUCTED, to, a.shippedQuantity, a.releasedQuantity.add(qty), now);
+                total = total.add(qty);
+            }
         }
         return total;
     }
@@ -689,7 +694,7 @@ class StockOrderService implements StockApi {
             // 没有出过库的货不能按退货入仓回补（否则凭空增加库存）
             throw new BizException(InventoryError.INV_ALLOCATION_STATE);
         }
-        OrderAllocationRow ref = all.get(0);
+        OrderAllocationRow ref = all.getFirst();
         StockRow row = ledger.lock(ref.offerId, cmd.warehouseId());
         if (row == null) {
             // 退货仓没有该 offer 的库存行：先建（seller / product 取自分配）
@@ -1046,6 +1051,27 @@ class StockOrderService implements StockApi {
         a.createdAt = now;
         a.updatedAt = now;
         return a;
+    }
+
+    /** 库存行键：加锁与条件更新一律按 (offer_id, warehouse_id) 升序，所有写路径同一顺序以免死锁。 */
+    record StockKey(long offerId, long warehouseId) implements Comparable<StockKey> {
+        private static final Comparator<StockKey> ORDER =
+                Comparator.comparingLong(StockKey::offerId).thenComparingLong(StockKey::warehouseId);
+
+        @Override
+        public int compareTo(StockKey o) {
+            return ORDER.compare(this, o);
+        }
+    }
+
+    /** 按库存行分组，组按 (offer, 仓) 升序、组内保持原顺序；同一 offer + 仓汇总一次条件更新。 */
+    static <T> TreeMap<StockKey, List<T>> byStockRow(
+            List<T> rows, java.util.function.ToLongFunction<T> offer, java.util.function.ToLongFunction<T> warehouse) {
+        return rows.stream()
+                .collect(Collectors.groupingBy(
+                        r -> new StockKey(offer.applyAsLong(r), warehouse.applyAsLong(r)),
+                        TreeMap::new,
+                        Collectors.toList()));
     }
 
     private List<OrderAllocationRow> byParent(String parent) {
