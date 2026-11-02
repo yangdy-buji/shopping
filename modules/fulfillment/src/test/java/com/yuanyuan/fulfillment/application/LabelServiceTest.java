@@ -57,7 +57,8 @@ class LabelServiceTest {
         ArgumentCaptor<Wrapper> query = ArgumentCaptor.forClass(Wrapper.class);
         verify(f.deliveries).selectList(query.capture());
         assertThat(query.getValue().getSqlSegment()).contains("seller_id NOT IN");
-        assertThat(((AbstractWrapper) query.getValue()).getParamNameValuePairs()).containsValue(7L);
+        assertThat(((AbstractWrapper) query.getValue()).getParamNameValuePairs())
+                .containsValue(7L);
     }
 
     @Test
@@ -81,7 +82,8 @@ class LabelServiceTest {
 
         assertThatThrownBy(() -> labels.label("DL1", List.of(), true))
                 .isInstanceOfSatisfying(
-                        BizException.class, e -> assertThat(e.code()).isEqualTo(FulfillmentError.FUL_STATE_INVALID.name()));
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(FulfillmentError.FUL_STATE_INVALID.name()));
 
         ArgumentCaptor<Wrapper> updates = ArgumentCaptor.forClass(Wrapper.class);
         verify(f.deliveries, times(2)).update(isNull(), updates.capture());
@@ -94,8 +96,8 @@ class LabelServiceTest {
     @Test
     void invalidManualPackageSplitIsRejectedBeforeClaiming() {
         givenPendingDelivery();
-        List<PackageInput> overrides = List.of(
-                new PackageInput("DL1", 1, List.of(new PackageLine(11L, Quantity.of(5))), null, null));
+        List<PackageInput> overrides =
+                List.of(new PackageInput("DL1", 1, List.of(new PackageLine(11L, Quantity.of(5))), null, null));
 
         assertThatThrownBy(() -> labels.label("DL1", overrides, true))
                 .isInstanceOfSatisfying(
@@ -127,11 +129,9 @@ class LabelServiceTest {
         i.weightLb = new BigDecimal("0.5");
         when(f.deliveryItems.selectList(any(Wrapper.class))).thenReturn(List.of(i));
         when(f.packages.selectList(any(Wrapper.class))).thenReturn(List.of());
-        when(f.cipher.decrypt(any())).thenReturn(
-                """
+        when(f.cipher.decrypt(any())).thenReturn("""
                 {"name":"Ann","street1":"1 Main St","city":"San Francisco","state":"CA","zip":"94110","country":"US"}
-                """
-                        .getBytes(StandardCharsets.UTF_8));
+                """.getBytes(StandardCharsets.UTF_8));
         // 地址校验渠道不可用：降级跳过
         when(verifier.verify(any())).thenThrow(new BizException(CommonError.COMMON_INVALID_ARGUMENT));
     }

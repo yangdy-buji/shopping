@@ -900,7 +900,8 @@ class FulfillmentFlowIntegrationTest {
                 .isBefore(java.time.LocalDateTime.now().minusDays(5));
         jobs.packageLost();
         assertThat(pkg(pkgNo).get("status")).isEqualTo("LOST");
-        assertThat(events.of(PackageLost.class)).anySatisfy(e -> assertThat(e.packageNo()).isEqualTo(pkgNo));
+        assertThat(events.of(PackageLost.class))
+                .anySatisfy(e -> assertThat(e.packageNo()).isEqualTo(pkgNo));
     }
 
     // ---------------------------------------------------------------- 已付关单、商家配送、设置

@@ -69,6 +69,7 @@ public class PackageRow {
     public LocalDateTime lastTrackAt;
     /** 兜底轮询游标（V202612218301）：只记轮询时间，不代表有新轨迹。 */
     public LocalDateTime lastPolledAt;
+
     public Boolean staleAlerted;
     public Integer version;
     public LocalDateTime createdAt;

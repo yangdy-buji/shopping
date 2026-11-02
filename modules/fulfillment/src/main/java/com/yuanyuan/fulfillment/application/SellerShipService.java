@@ -420,28 +420,32 @@ class SellerShipService {
                 .isNotNull("shipped_at")
                 .lt("shipped_at", s.ldt(shippedBefore))
                 .last("LIMIT %d".formatted(limit)));
-        FulfillmentStore.eachIsolated(FulfillmentJobs.PICKUP_CHECK, due, d -> d.deliveryNo, d -> tx.executeWithoutResult(t -> {
-                int u = s.deliveries.update(
-                        null,
-                        new UpdateWrapper<DeliveryOrderRow>()
-                                .set("pickup_check_status", to)
-                                .set("updated_at", s.nowLdt())
-                                .eq("delivery_no", d.deliveryNo)
-                                .eq("pickup_check_status", from)
-                                .isNull("first_pickup_at"));
-                if (u == 1) {
-                    s.publish(new TrackingNotActivated(
-                            DomainEvent.newEventId(),
-                            d.deliveryNo,
-                            s.now(),
-                            d.orderNo,
-                            d.buyerId,
-                            d.sellerId,
-                            d.deliveryNo,
-                            stage,
-                            FulfillmentStore.instant(d.shippedAt)));
-                }
-            }));
+        FulfillmentStore.eachIsolated(
+                FulfillmentJobs.PICKUP_CHECK,
+                due,
+                d -> d.deliveryNo,
+                d -> tx.executeWithoutResult(t -> {
+                    int u = s.deliveries.update(
+                            null,
+                            new UpdateWrapper<DeliveryOrderRow>()
+                                    .set("pickup_check_status", to)
+                                    .set("updated_at", s.nowLdt())
+                                    .eq("delivery_no", d.deliveryNo)
+                                    .eq("pickup_check_status", from)
+                                    .isNull("first_pickup_at"));
+                    if (u == 1) {
+                        s.publish(new TrackingNotActivated(
+                                DomainEvent.newEventId(),
+                                d.deliveryNo,
+                                s.now(),
+                                d.orderNo,
+                                d.buyerId,
+                                d.sellerId,
+                                d.deliveryNo,
+                                stage,
+                                FulfillmentStore.instant(d.shippedAt)));
+                    }
+                }));
         return due.size();
     }
 }

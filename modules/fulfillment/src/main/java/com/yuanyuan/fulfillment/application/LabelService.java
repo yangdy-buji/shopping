@@ -97,7 +97,8 @@ class LabelService {
      * 升序长期占满 LIMIT，其他卖家的到期单永远轮不到（全面 review 缺陷）。逐条隔离异常，一张坏单不影响整批。
      */
     int autoLabelDue(int limit) {
-        List<Long> disabledSellers = s.settings
+        List<Long> disabledSellers = s
+                .settings
                 .selectList(new QueryWrapper<FulfillmentSettingRow>()
                         .select("seller_id")
                         .eq("auto_label_enabled", 0))

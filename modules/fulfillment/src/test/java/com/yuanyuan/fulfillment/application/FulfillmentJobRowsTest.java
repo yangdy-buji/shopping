@@ -57,7 +57,8 @@ class FulfillmentJobRowsTest {
         ArgumentCaptor<Object> event = ArgumentCaptor.forClass(Object.class);
         verify(f.publisher).publishEvent(event.capture());
         assertThat(event.getValue())
-                .isInstanceOfSatisfying(PackageLost.class, e -> assertThat(e.packageNo()).isEqualTo("PK3"));
+                .isInstanceOfSatisfying(
+                        PackageLost.class, e -> assertThat(e.packageNo()).isEqualTo("PK3"));
         // 满页后继续取下一页（id > 3）
         verify(f.packages, times(2)).selectList(any(Wrapper.class));
     }
@@ -81,7 +82,8 @@ class FulfillmentJobRowsTest {
         verify(f.publisher).publishEvent(event.capture());
         assertThat(event.getValue())
                 .isInstanceOfSatisfying(
-                        DelayNoticeResponded.class, e -> assertThat(e.deliveryNo()).isEqualTo("DL2"));
+                        DelayNoticeResponded.class,
+                        e -> assertThat(e.deliveryNo()).isEqualTo("DL2"));
     }
 
     static PackageRow pkg(long id, String no, String deliveryNo, LocalDateTime outboundAt) {

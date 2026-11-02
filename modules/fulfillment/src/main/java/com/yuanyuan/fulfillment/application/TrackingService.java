@@ -425,7 +425,10 @@ class TrackingService {
                 });
                 n++;
             } catch (RuntimeException e) {
-                log.warn("tracking poll failed: package={} error={}", p.packageNo, e.getClass().getSimpleName());
+                log.warn(
+                        "tracking poll failed: package={} error={}",
+                        p.packageNo,
+                        e.getClass().getSimpleName());
                 tx.executeWithoutResult(t -> markPolled(p.packageNo));
             }
         }
@@ -447,7 +450,9 @@ class TrackingService {
     private void markPolled(String packageNo) {
         s.packages.update(
                 null,
-                new UpdateWrapper<PackageRow>().set("last_polled_at", s.nowLdt()).eq("package_no", packageNo));
+                new UpdateWrapper<PackageRow>()
+                        .set("last_polled_at", s.nowLdt())
+                        .eq("package_no", packageNo));
     }
 
     /**
@@ -476,8 +481,8 @@ class TrackingService {
             if (page.isEmpty()) {
                 return lost.get();
             }
-            Map<String, DeliveryOrderRow> deliveries = s.deliveriesByNo(
-                    page.stream().map(p -> p.bizNo).distinct().toList());
+            Map<String, DeliveryOrderRow> deliveries =
+                    s.deliveriesByNo(page.stream().map(p -> p.bizNo).distinct().toList());
             List<PackageRow> due = page.stream()
                     .filter(p -> lostDue(p, deliveries.get(p.bizNo), now, days))
                     .toList();
