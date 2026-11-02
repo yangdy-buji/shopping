@@ -195,6 +195,14 @@ shop:
       secret-key: ${S3_SECRET_KEY:}
       path-style: ${S3_PATH_STYLE:true}
       auto-create-bucket: ${S3_AUTO_CREATE_BUCKET:false}
+  report:
+    # 报表模块跨模块只读例外的独立只读数据源（用户决定 #4）：生产 / staging 指向同库只授 SELECT 的只读账号；
+    # 为空时复用主数据源连接参数（dev / test），连接一律 readOnly（服务端会话 READ ONLY）
+    readonly-datasource:
+      url: ${REPORT_DB_URL:}
+      username: ${REPORT_DB_USERNAME:}
+      password: ${REPORT_DB_PASSWORD:}
+      pool-size: ${REPORT_DB_POOL_SIZE:3}
   events:
     resubmit-older-than: PT5M
     retain-completed: P7D

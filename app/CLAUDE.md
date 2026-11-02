@@ -45,6 +45,8 @@
 - `AftersaleChainIntegrationTest`（MySQL + Redis + stripe-mock + Mailpit，真实 HTTP）：冷静期内一键取消 → 售后系统单拦截 → stripe-mock 原路退款 → 子单关闭、库存释放、支付单已退 = 实付，自签 refund.updated 重放不重复；美式退货：政策内自动批准、预付面单、退货签收、后台队列 / 试算 / 验收 → 退款 → 退货入库回补可售；代客创建、拒绝、联系客服、撤销
 - `FulfillmentReturnChainIntegrationTest`（迭代 3 退出标准全链路，切片 6；不用替身，先断言各协作接口为真实实现；MySQL + Redis + stripe-mock + Mailpit + easypost-mock 容器）：B 冷静期内一键取消 → 售后拦截（发货单 INTERCEPTED、从未买面单）→ stripe-mock 退款 → 子单 CLOSED / ALL_REFUNDED、库存释放、收入未确认且合同负债冲为 0；A 发货设置冷静期经后台调为 0 → 自动打单任务（easypost-mock 面单）→ 后台扫码出库（SHIP 流水、OrderShipped、合同负债转收入）→ 轨迹 webhook（模拟服务推进 + 自签）签收 → 政策内自动批准退货、预付面单 → 退货揽收（超过首扫即退上限，不退款）→ 退货签收（签收地 = 退货仓）→ 验收可二次销售 → 退款 = 行金额明细之和、回补可售、退款冲收入；C 满减 + 券（范围限定本类商品）→ 部分退货（2 件退 1 件）退款 = 行金额明细 × 1/2 向下取整（独立计算）、优惠组件按比例拆回、营销记已退分摊、券仍 USED、首扫即退后补验收回补；最后钱货互锁巡检零差异、当日分录借贷平衡、事件发布登记无未完成项。每个场景一个新买家（避免退款率风控影响后续场景）
 
+- 迭代 4 切片 1：`report/infrastructure/readonly/ReportReadOnlyIntegrationTest`（MySQL + Redis）：报表只读数据源上 UPDATE / INSERT 失败、服务端会话只读、主数据源可写；按交易 / 支付 / 售后 / 履约 / 结算表结构落库一致与不一致两组订单 → 钱货巡检只命中组合 2、10 且重跑幂等、金额巡检只报不一致父单（COLLECT_FLOW、LEDGER_RECEIPT）且幂等、按州销售税与按日收入的口径与交叉核对（缺账暴露为差额）、账本科目余额与 CSV、对账汇总快照。`FulfillmentReturnChainIntegrationTest` 追加：报表模块巡检与金额巡检零差异、对账汇总零差异、管理后台财务报表交叉核对全部一致、CSV 下载（审计、摘要头）、参数校验 400 / 404、对账接口。`TradeFlowIntegrationTest` 的禁止组合巡检改用报表模块服务与 consistency_diff。`ArchitectureRulesTest` 追加只读数据源两条规则的反例（fixture.arch.trade.infrastructure.SneakyReportReader）
+
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。

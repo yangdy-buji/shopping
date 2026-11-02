@@ -1139,7 +1139,7 @@ class TradeFlowIntegrationTest {
     com.yuanyuan.trade.application.order.OrderCompletionService completion;
 
     @Autowired
-    com.yuanyuan.trade.application.order.ConsistencyCheckService consistency;
+    com.yuanyuan.report.application.ConsistencyCheckService consistency;
 
     @Autowired
     com.yuanyuan.settlement.api.LedgerQueryApi ledger;
@@ -1761,14 +1761,14 @@ class TradeFlowIntegrationTest {
         java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles"));
         Map<Integer, Integer> hits = consistency.run(today);
         assertThat(hits).containsKey(4);
-        assertThat(jdbc.sql("SELECT COUNT(*) FROM trade_consistency_diff WHERE order_no = ? AND check_no = 4")
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM consistency_diff WHERE order_no = ? AND check_no = 4")
                         .param(orderNo)
                         .query(Long.class)
                         .single())
                 .isEqualTo(1L);
         // 重跑幂等
         consistency.run(today);
-        assertThat(jdbc.sql("SELECT COUNT(*) FROM trade_consistency_diff WHERE order_no = ?")
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM consistency_diff WHERE order_no = ?")
                         .param(orderNo)
                         .query(Long.class)
                         .single())
