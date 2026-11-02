@@ -37,7 +37,7 @@
 
 | # | 发现 | 证据 | 处理 |
 | --- | --- | --- | --- |
-| 1 | Modulith 处理中超时检查 `SELECT … FROM EVENT_PUBLICATION WHERE STATUS = ?` 全表扫描（web 与 worker 每实例每分钟一次；表内保留 7 天已完成记录、`SERIALIZED_EVENT` 为 MEDIUMTEXT） | EXPLAIN `type=ALL`；第 2 轮该语句最长 22 秒（I/O 抖动时首当其冲） | 迁移 `V202612215001__infra__event_publication_status_idx.sql` 加 `idx_status`；修复后 EXPLAIN `ref idx_status`、`Using index`（设计变更 #71） |
+| 1 | Modulith 处理中超时检查 `SELECT … FROM EVENT_PUBLICATION WHERE STATUS = ?` 全表扫描（web 与 worker 每实例每分钟一次；表内保留 7 天已完成记录、`SERIALIZED_EVENT` 为 MEDIUMTEXT） | EXPLAIN `type=ALL`；第 2 轮该语句最长 22 秒（I/O 抖动时首当其冲） | 迁移 `V202612216001__infra__event_publication_status_idx.sql` 加 `idx_status`；修复后 EXPLAIN `ref idx_status`、`Using index`（设计变更 #71） |
 | 2 | 每次取连接的会话状态往返：`SELECT @@session.transaction_read_only` 与冗余 `SET autocommit` | 第 2 轮 12,406 条语句中会话状态语句 4,438 条 | JDBC URL 加 `useLocalSessionState=true`，`transaction_read_only` 查询 403 → 0（设计变更 #72） |
 | 3 | 只读事务每次向服务端发 `SET SESSION TRANSACTION READ ONLY` / `READ WRITE` | 第 5 轮 38 万条（占 11.5%） | `readOnlyPropagatesToServer=false`（只读由应用侧 `@Transactional(readOnly)` 约束）：每请求语句 41.9 → 37.4、`SET SESSION TRANSACTION` 38 万条 → 0（确定性指标）。第 6 轮同负载 p95 约为第 5 轮的一半、丢弃迭代 1220 → 109，但这是噪声很大的主机上的一组对比，不作为因果结论（设计变更 #72） |
 | 4 | 连接池在峰值饱和；I/O 抖动时请求排队、取连接 3 秒超时转 500，排队请求（虚拟线程无并发上限）推高内存直至容器 OOM | 第 1 轮 waiting=74；第 2、3 轮 OOM（1.5 / 2 GiB）均发生在池耗尽之后；无争用的第 4 轮内存平稳 | **未改代码**：本机复现依赖外部争用、无法稳定验证。建议在类生产压测中确认后二选一：限制单实例在途请求（`server.tomcat.max-connections`）或给只读接口加舱壁；池大小按“实例数 × 池 ≤ RDS max_connections 的 70%”核算（设计变更 #73，待类生产环境） |
