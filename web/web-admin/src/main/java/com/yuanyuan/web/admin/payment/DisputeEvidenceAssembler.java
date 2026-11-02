@@ -127,7 +127,7 @@ class DisputeEvidenceAssembler {
         return build(d, details, packages, caseList, policyUrl, unavailable);
     }
 
-    /** 纯组装（单测覆盖）。 */
+    /** 纯组装（单测覆盖）：按 Stripe 证据字段分段汇总，长文本统一写进 uncategorized_text。 */
     static Assembled build(
             DisputeDetailView d,
             List<OrderDetailView> details,
@@ -138,6 +138,33 @@ class DisputeEvidenceAssembler {
         List<String> unavailable = new ArrayList<>(unavailableIn);
         Map<String, String> f = new LinkedHashMap<>();
         StringBuilder text = new StringBuilder();
+        appendDispute(text, d);
+        ReceiverSnapshot receiver = appendOrders(text, f, details);
+        // 收货信息（不含电话）
+        if (receiver != null) {
+            put(f, "customer_name", receiver.name());
+            put(f, "customer_email_address", receiver.email());
+            put(f, "shipping_address", address(receiver));
+        } else {
+            unavailable.add("shipping_address");
+        }
+        boolean anyPackage = appendShipping(text, f, packages, receiver);
+        if (!anyPackage && !details.isEmpty()) {
+            text.append("No package has left the warehouse for this order.\n");
+        }
+        boolean contacted = appendCommunication(text, caseList);
+        f.put("refund_policy_disclosure", refundPolicy(contacted, refundPolicyUrl));
+        if (refundPolicyUrl == null) {
+            unavailable.add("refund_policy_url");
+        }
+        f.put("uncategorized_text", limit(text.toString()));
+        unavailable.add("customer_purchase_ip");
+        unavailable.add("billing_address");
+        return new Assembled(f, List.copyOf(new LinkedHashSet<>(unavailable)));
+    }
+
+    /** 拒付摘要：父单号、争议金额、支付事实（卡品牌、3DS、AVS 等，由支付模块给出）。 */
+    private static void appendDispute(StringBuilder text, DisputeDetailView d) {
         text.append("Order ").append(nz(d.dispute().parentOrderNo()));
         if (d.dispute().amount() != null) {
             text.append(", disputed amount ")
@@ -151,12 +178,15 @@ class DisputeEvidenceAssembler {
             text.append(String.join(
                     ", ",
                     d.paymentFacts().entrySet().stream()
-                            .map(e -> e.getKey() + " " + e.getValue())
+                            .map(e -> "%s %s".formatted(e.getKey(), e.getValue()))
                             .toList()));
             text.append(".\n");
         }
+    }
 
-        // 订单与行
+    /** 子单与行 → 文本与 product_description；返回第一份收货快照（同一父单的子单收货信息相同）。 */
+    private static ReceiverSnapshot appendOrders(
+            StringBuilder text, Map<String, String> f, List<OrderDetailView> details) {
         List<String> products = new ArrayList<>();
         ReceiverSnapshot receiver = null;
         for (OrderDetailView o : details) {
@@ -175,32 +205,38 @@ class DisputeEvidenceAssembler {
             }
             text.append(".\n");
             for (LineView l : o.lines() == null ? List.<LineView>of() : o.lines()) {
-                products.add(l.quantity().value().stripTrailingZeros().toPlainString() + " x " + nz(l.title())
-                        + (l.payAmount() == null ? "" : " (" + l.payAmount().toPlainString() + ")"));
+                products.add("%s x %s%s"
+                        .formatted(
+                                l.quantity().value().stripTrailingZeros().toPlainString(),
+                                nz(l.title()),
+                                l.payAmount() == null
+                                        ? ""
+                                        : " (%s)".formatted(l.payAmount().toPlainString())));
             }
         }
         if (!products.isEmpty()) {
             f.put("product_description", limit(String.join("\n", products)));
         }
-        // 收货信息（不含电话）
-        if (receiver != null) {
-            put(f, "customer_name", receiver.name());
-            put(f, "customer_email_address", receiver.email());
-            put(f, "shipping_address", address(receiver));
-        } else {
-            unavailable.add("shipping_address");
-        }
-        // 物流与签收证明
+        return receiver;
+    }
+
+    /**
+     * 物流与签收证明：只取正向（OUTBOUND）且有运单号的包裹；发货日取最早的揽收（无揽收取出库）时间；签收邮编与收货地址邮编比对。
+     * 返回是否有可举证的包裹。
+     */
+    private static boolean appendShipping(
+            StringBuilder text,
+            Map<String, String> f,
+            Map<String, List<PackageView>> packages,
+            ReceiverSnapshot receiver) {
         Set<String> carriers = new LinkedHashSet<>();
         Set<String> trackings = new LinkedHashSet<>();
         Instant firstShip = null;
-        boolean anyPackage = false;
-        for (Map.Entry<String, List<PackageView>> e : packages.entrySet()) {
-            for (PackageView p : e.getValue() == null ? List.<PackageView>of() : e.getValue()) {
+        for (List<PackageView> list : packages.values()) {
+            for (PackageView p : list == null ? List.<PackageView>of() : list) {
                 if (p.direction() != Direction.OUTBOUND || p.trackingNo() == null) {
                     continue;
                 }
-                anyPackage = true;
                 if (p.carrierCode() != null) {
                     carriers.add(p.carrierCode());
                 }
@@ -209,74 +245,76 @@ class DisputeEvidenceAssembler {
                 if (shipped != null && (firstShip == null || shipped.isBefore(firstShip))) {
                     firstShip = shipped;
                 }
-                text.append("Package ").append(p.trackingNo());
-                if (p.carrierCode() != null) {
-                    text.append(" (").append(p.carrierCode()).append(')');
-                }
-                text.append(": ").append(p.trackStatus() == null ? p.status() : p.trackStatus());
-                if (p.deliveredAt() != null) {
-                    text.append(", delivered ").append(TIME.format(p.deliveredAt()));
-                    if (p.deliveredZip() != null) {
-                        boolean match =
-                                receiver != null && zip5(p.deliveredZip()).equals(zip5(receiver.zip()));
-                        text.append(", delivery ZIP ")
-                                .append(zip5(p.deliveredZip()))
-                                .append(match ? " matches" : " differs from")
-                                .append(" the shipping address");
-                    }
-                    text.append(p.signatureObtained() ? ", signature obtained" : "");
-                    text.append(p.deliveryPhotoAvailable() ? ", carrier delivery photo available" : "");
-                }
-                if (p.latestEvent() != null) {
-                    text.append(". Latest scan: ").append(p.latestEvent());
-                }
-                text.append(".\n");
+                appendPackage(text, p, receiver);
             }
         }
-        if (anyPackage) {
-            put(f, "shipping_carrier", String.join(", ", carriers));
-            put(f, "shipping_tracking_number", String.join(", ", trackings));
-            if (firstShip != null) {
-                f.put("shipping_date", DAY.format(firstShip));
-            }
-        } else if (!details.isEmpty()) {
-            text.append("No package has left the warehouse for this order.\n");
+        if (trackings.isEmpty()) {
+            return false;
         }
-        // 客户沟通
+        put(f, "shipping_carrier", String.join(", ", carriers));
+        put(f, "shipping_tracking_number", String.join(", ", trackings));
+        if (firstShip != null) {
+            f.put("shipping_date", DAY.format(firstShip));
+        }
+        return true;
+    }
+
+    private static void appendPackage(StringBuilder text, PackageView p, ReceiverSnapshot receiver) {
+        text.append("Package ").append(p.trackingNo());
+        if (p.carrierCode() != null) {
+            text.append(" (").append(p.carrierCode()).append(')');
+        }
+        text.append(": ").append(p.trackStatus() == null ? p.status() : p.trackStatus());
+        if (p.deliveredAt() != null) {
+            text.append(", delivered ").append(TIME.format(p.deliveredAt()));
+            if (p.deliveredZip() != null) {
+                boolean match = receiver != null && zip5(p.deliveredZip()).equals(zip5(receiver.zip()));
+                text.append(", delivery ZIP ")
+                        .append(zip5(p.deliveredZip()))
+                        .append(match ? " matches" : " differs from")
+                        .append(" the shipping address");
+            }
+            text.append(p.signatureObtained() ? ", signature obtained" : "");
+            text.append(p.deliveryPhotoAvailable() ? ", carrier delivery photo available" : "");
+        }
+        if (p.latestEvent() != null) {
+            text.append(". Latest scan: ").append(p.latestEvent());
+        }
+        text.append(".\n");
+    }
+
+    /** 客户沟通：按创建时间列出工单摘要；返回买家是否联系过客服（影响退款政策说明）。 */
+    private static boolean appendCommunication(StringBuilder text, List<CaseSummaryView> caseList) {
         List<CaseSummaryView> sorted = caseList.stream()
                 .filter(Objects::nonNull)
                 .sorted(Comparator.comparing(
                         CaseSummaryView::createdAt, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
-        if (!sorted.isEmpty()) {
-            text.append("Customer communication:\n");
-            for (CaseSummaryView c : sorted) {
-                text.append("- ")
-                        .append(c.createdAt() == null ? "" : TIME.format(c.createdAt()) + " ")
-                        .append(c.caseNo())
-                        .append(" [")
-                        .append(c.type())
-                        .append(", ")
-                        .append(c.status())
-                        .append("] ")
-                        .append(nz(c.subject()))
-                        .append('\n');
-            }
-        } else {
+        if (sorted.isEmpty()) {
             text.append("No customer service contact about this order.\n");
+            return false;
         }
-        // 退款政策
-        String policy = "Returns are accepted under the store return policy shown to the customer before purchase;"
-                + " the customer did not request a return or refund through the store before filing this dispute"
-                + (sorted.isEmpty() ? "." : " other than the contacts listed.");
-        f.put("refund_policy_disclosure", refundPolicyUrl == null ? policy : policy + " Policy: " + refundPolicyUrl);
-        if (refundPolicyUrl == null) {
-            unavailable.add("refund_policy_url");
+        text.append("Customer communication:\n");
+        for (CaseSummaryView c : sorted) {
+            text.append("- ")
+                    .append(c.createdAt() == null ? "" : TIME.format(c.createdAt()) + " ")
+                    .append(c.caseNo())
+                    .append(" [")
+                    .append(c.type())
+                    .append(", ")
+                    .append(c.status())
+                    .append("] ")
+                    .append(nz(c.subject()))
+                    .append('\n');
         }
-        f.put("uncategorized_text", limit(text.toString()));
-        unavailable.add("customer_purchase_ip");
-        unavailable.add("billing_address");
-        return new Assembled(f, List.copyOf(new LinkedHashSet<>(unavailable)));
+        return true;
+    }
+
+    private static String refundPolicy(boolean contacted, String refundPolicyUrl) {
+        String policy = """
+                Returns are accepted under the store return policy shown to the customer before purchase; \
+                the customer did not request a return or refund through the store before filing this dispute%s""".formatted(contacted ? " other than the contacts listed." : ".");
+        return refundPolicyUrl == null ? policy : "%s Policy: %s".formatted(policy, refundPolicyUrl);
     }
 
     /** 合并：运营已填写的字段保留，只补空字段（overwrite = true 时以汇总结果覆盖同名字段）。返回合并后的草稿与本次填入的字段名。 */
