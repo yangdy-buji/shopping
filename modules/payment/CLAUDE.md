@@ -19,7 +19,7 @@
   - `queryByParentOrder`、`tryClose`（CLOSABLE / PAYING，交易关单前调用）、`refund` / `queryRefund`（幂等键 (bizType, bizNo)）
 - 枚举：`PaymentMethodType`、`TxnStatus`、`FailReason`、`PayOrderStatus`、`CloseOutcome`、`RefundBizType`、`RefundMethod`、`RefundStatus`（与 channel-payment 同名枚举各自定义：交易与 web-buyer 不能接触渠道类型）
 - `PaymentError`（PAY_）
-- 事件（shop-events `events.payment`）：`PaySucceeded`、`PayFailed`、`PayFlowRecorded`、`RefundSucceeded`、`RefundFailed`；拒付类（DisputeOpened / DisputeClosed / EarlyFraudWarningReceived）随迭代 3
+- 事件（shop-events `events.payment`）：`PaySucceeded`、`PayFailed`、`PayFlowRecorded`、`RefundSucceeded`、`RefundFailed`；迭代 4：`DisputeOpened`、`DisputeClosed`、`EarlyFraudWarningReceived`
 - 订阅：`ChannelPaymentEvent`（推进尝试与支付单）；交易 `OrderClosed`（兜底关闭）、`PaidAfterClosed`（按该笔交易全额退款）
 - 后续：offSessionCharge、FundTransferApi、SavedMethodApi、PaymentAdminApi
 
@@ -32,7 +32,7 @@
 - 令牌：`PayTokens` 用 common-core `PayTokenSigner` 验签（变更 #60）；支付方式身份 = HMAC(hmac-key, "pmid:" + 指纹)
 - Redis（`infrastructure.PayRedis`）：pay_no 锁、付款失败计数（5 次要求人机验证、10 次暂停 24 小时；变更 #65）
 - 定时任务（worker，`PaymentJobs` → 逻辑 `PaymentCompensation`）：payment.pending-txn-query、payment.pending-refund-query、payment.event-backfill、payment.channel-event-retry
-- 一期渠道固定 stripe（ChannelRouter / provider_route 随 PayPal 加入）；拒付、早期欺诈预警、卡更新事件本迭代记 IGNORED
+- 一期渠道固定 stripe（ChannelRouter / provider_route 随 PayPal 加入）；卡更新事件记 IGNORED（拒付与早期欺诈预警见迭代 4）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、channel-payment。监听其他模块的事件只依赖 shop-events，不算模块依赖。
@@ -46,3 +46,12 @@
 
 ## 迭代 3 切片 3 追加
 - `PaymentApi.retryRefund(refundNo, operatorId)`（default，实现在 PaymentApiService / RefundEngine.reopen）：FAILED 的退款单重新预留可退余额、新建尝试（seq + 1、记操作人）后提交渠道；售后“退款失败重试”转调（变更 iteration-3 #86）
+
+## 迭代 4 切片 2（拒付与早期欺诈预警，变更 iteration-4 #40–#44）
+- `application.DisputeProcessor`（ChannelEventProcessor 分派）：每个渠道事件一个 REQUIRES_NEW 事务，按 (provider, channel_dispute_id) INSERT IGNORE 建行再锁行；正式拒付首次出现 → refund_hold = 1 + `DisputeOpened`；余额交易逐笔记 DISPUTE（channel_ref = 拒付号）/ DISPUTE_REVERSAL / 拒付费 FEE（channel_ref = 余额交易号）+ PayFlowRecorded（refBizType = DISPUTE）；结案 won → WON、lost → LOST（已复核接受 → ACCEPTED），败诉 / 接受累加 dispute_lost_amount，同一交易无其他进行中拒付才解除 refund_hold，发 `DisputeClosed`；问询（warning_* / charge_refunded）只记录（INQUIRY_CLOSED）；早期欺诈预警按预警号去重发 `EarlyFraudWarningReceived`；交易找不到返回 FAILED 由重试任务处理
+- 纯规则 `domain.DisputeRules`（渠道状态映射）
+- `PaymentAdminApi`（拒付部分）→ `application.DisputeAdminService`：列表、详情（支付事实、证据草稿、提交记录）、指派、证据草稿（Stripe 文本字段白名单）、提交证据（渠道调用在事务外，`pay_dispute_evidence` 记 SENT / FAILED）、接受拒付发起与复核（复核人 ≠ 发起人，复核通过调渠道 close）；审计由 web-admin 记录
+- 错误码追加 PAY_DISPUTE_NOT_FOUND / STATE / REVIEW_REQUIRED / EVIDENCE_INVALID
+- 表：pay_dispute（追加 parent_order_no、channel_status、inquiry、accept_requested_at）、pay_dispute_evidence、pay_fraud_warning（V202612212001）
+- 未实现：EvidenceAssembler 自动汇总与 DisputeEvidenceJob（#43，待用户确认）
+- 测试：`domain/DisputeRulesTest`、`application/DisputeServicesTest`；链路 app `DisputeChainIntegrationTest`

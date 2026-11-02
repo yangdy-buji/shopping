@@ -15,7 +15,7 @@ CREATE TABLE pay_dispute (
   amount                DECIMAL(18,2) NOT NULL,
   currency              CHAR(3)       NOT NULL DEFAULT 'USD',
   reason                VARCHAR(64)   NULL     COMMENT '渠道拒付原因，如 fraudulent / product_not_received',
-  status                VARCHAR(16)   NOT NULL COMMENT 'OPEN / UNDER_REVIEW / WON / LOST / ACCEPTED',
+  status                VARCHAR(16)   NOT NULL COMMENT 'OPEN / UNDER_REVIEW / WON / LOST / ACCEPTED / INQUIRY_CLOSED（问询关闭，变更 #41）',
   channel_status        VARCHAR(32)   NULL     COMMENT '渠道状态原文（Stripe needs_response / under_review / won / lost / warning_* …）',
   inquiry               TINYINT       NOT NULL DEFAULT 0 COMMENT '1 = 发卡行问询（warning_*），未扣款、不暂停退款、不发事件',
   evidence_due_by       DATETIME(3)   NULL,
