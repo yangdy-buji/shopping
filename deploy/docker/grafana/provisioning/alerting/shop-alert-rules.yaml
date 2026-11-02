@@ -523,7 +523,7 @@ groups:
         labels:
           severity: P2
         annotations:
-          summary: '搜索已降级为 MySQL 简单查询（结果可能不完整）'
+          summary: '搜索接口不可用（503 SEARCH_UNAVAILABLE，首页商品楼层不展示）；下单不受影响'
           runbook_url: docs/runbook/incidents.md#数据库故障
       - uid: shop-jvm-heap
         title: JVM 堆使用率超过 90%

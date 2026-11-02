@@ -48,6 +48,9 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 单测：`domain/ShippingDomainTest`（规则匹配与选服务、包裹估算、轨迹状态机、FTC 判定、失败分类）、`FulfillmentDomainTest`
 - 集成：app 的 `FulfillmentFlowIntegrationTest`（easypost-mock 容器，全链路）
 
+## 运维指标（迭代 4 切片 3）
+- `LabelService` 上报 `shop_label_attempts_total{outcome=success|failed|superseded, reason, mode=auto|manual}`，告警“打单失败率 > 10%”（docs/runbook/alerting.md）
+
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）

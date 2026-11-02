@@ -92,6 +92,9 @@ PROFILES=(--profile app)
 if [ "${OBS:-0}" = "1" ]; then
   PROFILES+=(--profile obs)
   export OTEL_SDK_DISABLED=false
+elif docker ps --format '{{.Names}}' | grep -qx "${COMPOSE_PROJECT_NAME}-lgtm-1"; then
+  # 之前用 OBS=1 起过可观测性：普通部署（合并自动部署、每周 staging 发布）不停它，链路导出也保持开启
+  export OTEL_SDK_DISABLED=false
 fi
 
 # 记录本次部署的标签（与上一条相同则不重复记录），只保留最近 10 条
@@ -137,8 +140,9 @@ docker compose up -d mysql redis opensearch mailpit minio stripe-mock easypost-m
 docker compose "${PROFILES[@]}" run --rm migrate
 
 if [ "${OBS:-0}" = "1" ]; then
-  # 先起采集端，应用启动后的第一批链路就能送达
-  docker compose "${PROFILES[@]}" up -d --no-build lgtm alloy
+  # 先起采集端，应用启动后的第一批链路就能送达。告警规则、看板与 alloy 配置是单文件挂载（更新换 inode，内容变化
+  # 也不触发重建），强制重建才能加载新版本；数据在 lgtm-data 卷里，不丢
+  docker compose "${PROFILES[@]}" up -d --no-build --force-recreate lgtm alloy
 fi
 
 echo "==> 重启应用"

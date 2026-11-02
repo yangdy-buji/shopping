@@ -79,7 +79,7 @@ docker compose --profile app --profile obs up -d --build   # 加 Grafana（链�
 | http://localhost:8000 | 买家站（/api/buyer、/open、/webhooks 转发后端） |
 | http://localhost:8001 | 管理后台（/api/admin 转发后端） |
 | http://localhost:8000/healthz | 后端就绪探针 |
-| http://localhost:3001 | Grafana（Tempo 链路、Prometheus 指标、Loki 日志） |
+| http://localhost:3001 | Grafana（Tempo 链路、Prometheus 指标、Loki 日志、告警规则与 `shop` 看板；staging 为 13001，见 docs/runbook/alerting.md） |
 
 同一后端镜像按 `SPRING_PROFILES_ACTIVE` 运行：`migrate`（执行 Flyway 后退出，部署前一次性任务）、`web`（接口）、`worker`（定时任务、事件补投）。
 dev 环境部署在本机 Docker：合并到 main 后，`.github/workflows/deploy-dev.yml` 在本机的 GitHub 自托管 runner 上自动执行 `scripts/deploy-dev-local.sh`（镜像标签为 git 短 sha；runner 说明见 `docs/runbook/self-hosted-runner.md`）。也可手动执行该脚本，`OBS=1` 同时起可观测性。
