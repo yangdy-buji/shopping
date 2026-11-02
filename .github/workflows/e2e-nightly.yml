@@ -1,0 +1,118 @@
+# 全量 E2E 回归（迭代 4 切片 4；一期实施计划“测试：全量 E2E 回归”）。
+# 在 GitHub 托管的 ubuntu runner 上用 compose 起全套（依赖 + 迁移 + 后端 web / worker + 两个前端 + 网关），对经网关的买家站跑
+# frontend/buyer-web/e2e 全部用例（冒烟、无障碍、合规、商品详情、交易、结算、售后）。不用自托管 runner，不碰本机 dev / staging。
+# 外部服务一律用本地替身：stripe-mock、easypost-mock、Mailpit；不访问真实 Stripe / EasyPost / SES。
+# 耗时约 25–40 分钟（主要是镜像构建），所以每晚跑一次并可手动触发，不进每个 PR。
+name: e2e-nightly
+
+on:
+  schedule:
+    - cron: '0 9 * * *' # 每天 09:00 UTC（太平洋时间凌晨 1–2 点）
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      COMPOSE_PROJECT_NAME: shop-e2e
+      SHOP_ENV: e2e
+      # 只在 runner 内访问；网关端口与 compose 默认一致
+      BUYER_PORT: '8000'
+      ADMIN_PORT: '8001'
+      # GitHub runner 7GB 内存，单套环境足够；OpenSearch 用 compose 默认堆
+      WEB_MEM_LIMIT: 1536m
+      WORKER_MEM_LIMIT: 1280m
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: 生成本次运行的密钥与初始管理员密码（只存在 runner 内）
+        run: |
+          pw=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)
+          echo "::add-mask::$pw"
+          whsec="whsec_$(openssl rand -hex 24)"
+          echo "::add-mask::$whsec"
+          {
+            echo "SHOP_DATA_KEY=$(openssl rand -base64 32)"
+            echo "SHOP_HMAC_KEY=$(openssl rand -base64 32)"
+            echo "BOOTSTRAP_ADMIN_EMAIL=admin@example.test"
+            echo "BOOTSTRAP_ADMIN_PASSWORD=$pw"
+            echo "MINIO_ROOT_USER=shop-e2e"
+            echo "MINIO_ROOT_PASSWORD=$(openssl rand -hex 16)"
+            echo "STRIPE_WEBHOOK_SECRET=$whsec"
+            echo "EASYPOST_WEBHOOK_SECRET=$(openssl rand -hex 32)"
+            echo "SUPPORT_TOOL_STUB_SECRET=$(openssl rand -hex 32)"
+            echo "E2E_ADMIN_PASSWORD=$pw"
+            echo "E2E_STRIPE_WEBHOOK_SECRET=$whsec"
+          } >> "$GITHUB_ENV"
+
+      - name: 构建镜像
+        run: docker compose --profile app build migrate buyer-web admin-web easypost-mock
+
+      - name: 启动依赖并执行迁移
+        run: |
+          docker compose up -d mysql redis opensearch mailpit minio stripe-mock easypost-mock
+          docker compose --profile app run --rm migrate
+
+      - name: 启动应用与网关
+        run: |
+          docker compose --profile app up -d --no-build web worker buyer-web admin-web gateway
+          for _ in $(seq 1 60); do
+            if curl -fs "http://localhost:${BUYER_PORT}/healthz" >/dev/null && curl -fs "http://localhost:${BUYER_PORT}/" >/dev/null \
+              && curl -fs "http://localhost:${ADMIN_PORT}/api/admin/v1/session" -o /dev/null -w '%{http_code}' | grep -qE '200|401'; then
+              echo "环境就绪"; exit 0
+            fi
+            sleep 5
+          done
+          docker compose --profile app ps
+          exit 1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 安装前端依赖与浏览器
+        working-directory: frontend
+        run: |
+          npm ci
+          cd buyer-web && npx playwright install --with-deps chromium
+
+      - name: 全量 E2E（Playwright，desktop + mobile）
+        working-directory: frontend/buyer-web
+        env:
+          CI: 'true'
+          E2E_BASE_URL: http://localhost:8000
+          E2E_BACKEND_URL: http://localhost:8001
+          E2E_BUYER_API_URL: http://localhost:8000
+          E2E_ADMIN_EMAIL: admin@example.test
+          E2E_MAILPIT_URL: http://localhost:8025
+          E2E_EASYPOST_MOCK_URL: http://localhost:12112
+          E2E_COMPOSE_PROJECT: shop-e2e
+          E2E_DB_PASSWORD: shop
+        run: npx playwright test
+
+      - name: 收集容器日志
+        if: failure()
+        run: docker compose --profile app logs --no-color --tail=2000 > compose-logs.txt 2>&1 || true
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: e2e-nightly-report
+          path: |
+            frontend/buyer-web/playwright-report/
+            compose-logs.txt
+          if-no-files-found: ignore
+
+      - name: 清理
+        if: always()
+        run: docker compose --profile app down -v --remove-orphans || true

@@ -4,13 +4,23 @@ import { ApiError } from "@yuanyuan/api-client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { itemParams, track } from "@/lib/analytics";
 import { tradeApi } from "@/lib/trade";
 
 /**
  * 加入购物车与立即购买（买家端 #4）：未登录也可加购（游客购物车）；立即购买需要登录，未登录跳登录页并带回当前商品页。
  * 加购被调整（如超可售量按上限加入）时提示原因。
  */
-export function AddToCart({ offerId, returnTo }: { offerId: string; returnTo: string }) {
+export function AddToCart({
+  offerId,
+  returnTo,
+  price,
+}: {
+  offerId: string;
+  returnTo: string;
+  /** 埋点 add_to_cart 的单价（只用 id、金额、数量）。 */
+  price?: { amount?: string; currency?: string };
+}) {
   const [busy, setBusy] = useState<"cart" | "buy" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const router = useRouter();
@@ -20,6 +30,7 @@ export function AddToCart({ offerId, returnTo }: { offerId: string; returnTo: st
     setMessage(null);
     try {
       const page = await tradeApi.addToCart(offerId, "1");
+      track("add_to_cart", itemParams(offerId, price, 1));
       const adjusted = (page.messages ?? []).find((m) => m.code !== "MERGED");
       setMessage(adjusted?.text ?? "Added to your cart.");
     } catch (e) {

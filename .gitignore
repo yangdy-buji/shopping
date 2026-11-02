@@ -16,6 +16,7 @@ node_modules/
 dist/
 coverage/
 playwright-report/
+.lighthouseci/
 test-results/
 .e2e-auth/
 *.tsbuildinfo

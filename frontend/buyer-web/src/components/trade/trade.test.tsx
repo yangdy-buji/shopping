@@ -333,7 +333,8 @@ describe("Orders", () => {
     );
     render(<OrderDetailView orderNo="S1" />);
     expect(await screen.findByText("Payment pending")).toBeTruthy();
-    expect(screen.getByText("Paid with Visa •••• 4242")).toBeTruthy();
+    expect(screen.getByText("Paid with")).toBeTruthy();
+    expect(screen.getByText("Visa •••• 4242")).toBeTruthy();
     expect(screen.getByText("State fees")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Pay now" }));
     expect(router.push).toHaveBeenCalledWith("/pay?parent=P1");

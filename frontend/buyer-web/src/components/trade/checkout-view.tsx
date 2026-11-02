@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { amount, track } from "@/lib/analytics";
 import { accountApi, US_STATES, type AddressResponse } from "@/lib/account";
 import { children, data, findAction, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
@@ -83,6 +84,8 @@ export function CheckoutView({ sid }: { sid: string }) {
         setNotice(token.error ?? "Please check your payment details.");
         return;
       }
+      // 支付路由不加载分析脚本：事件先入队，离开支付页后补发（lib/analytics）
+      track("add_payment_info", { currency: summary.payAmount.currency ?? "USD", value: amount(summary.payAmount.amount), payment_type: "CARD" });
       const r = await tradeApi.submit(sid, {
         expectVersion: page.version ?? 0,
         submitToken: bar.submitToken ?? "",

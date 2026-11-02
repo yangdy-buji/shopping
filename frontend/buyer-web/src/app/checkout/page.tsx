@@ -13,7 +13,13 @@ export const dynamic = "force-dynamic";
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ sid?: string }> }) {
   const { sid } = await searchParams;
   if (!sid) {
-    return <EmptyState title="Your checkout session has ended" action={{ label: "Back to cart", href: "/cart" }} />;
+    // 页面级标题（WCAG 1.3.1 / 2.4.6；axe page-has-heading-one）
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl font-semibold">Checkout</h1>
+        <EmptyState title="Your checkout session has ended" action={{ label: "Back to cart", href: "/cart" }} />
+      </div>
+    );
   }
   return (
     <div className="space-y-4">

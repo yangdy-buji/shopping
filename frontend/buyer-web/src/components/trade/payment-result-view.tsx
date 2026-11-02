@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { TrackEvent } from "@/components/consent/track-event";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { orderParams } from "@/lib/analytics";
 import { tradeApi, type PaymentResult } from "@/lib/trade";
 import { MoneyText } from "./parts";
 
@@ -41,6 +43,9 @@ export function PaymentResultView({ parent }: { parent: string }) {
   const firstOrder = result.orders?.[0]?.orderNo;
   return (
     <div className="space-y-6">
+      {result.status === "SUCCEEDED" &&
+        // purchase 按子单记录（transaction_id = 子单号，与 refund 对得上）；支付路由上先入队、离开后补发并按子单号去重
+        (result.orders ?? []).map((o) => <TrackEvent key={o.orderNo} event="purchase" params={orderParams(o)} />)}
       {result.status === "SUCCEEDED" && (
         <div role="status" className="space-y-1">
           <h1 className="text-2xl font-semibold">Thank you, your order is placed</h1>
