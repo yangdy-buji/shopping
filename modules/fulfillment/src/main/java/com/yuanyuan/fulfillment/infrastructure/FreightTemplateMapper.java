@@ -12,15 +12,18 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface FreightTemplateMapper extends BaseMapper<FreightTemplateRow> {
 
-    @Update(
-            "UPDATE freight_template SET name = #{t.name}, charge_mode = #{t.chargeMode}, delivery_by = #{t.deliveryBy},"
-                    + " is_default = #{t.isDefault}, operator_id = #{t.operatorId}, version = version + 1,"
-                    + " updated_at = #{t.updatedAt} WHERE id = #{t.id} AND seller_id = #{t.sellerId} AND version = #{expected}"
-                    + " AND status = 'ACTIVE'")
+    @Update("""
+            UPDATE freight_template SET name = #{t.name}, charge_mode = #{t.chargeMode}, delivery_by = #{t.deliveryBy},
+            is_default = #{t.isDefault}, operator_id = #{t.operatorId}, version = version + 1,
+            updated_at = #{t.updatedAt} WHERE id = #{t.id} AND seller_id = #{t.sellerId} AND version = #{expected}
+            AND status = 'ACTIVE'
+            """)
     int updateGuarded(@Param("t") FreightTemplateRow t, @Param("expected") int expectedVersion);
 
-    @Update("UPDATE freight_template SET status = 'DISABLED', is_default = 0, operator_id = #{operatorId},"
-            + " version = version + 1, updated_at = #{now} WHERE id = #{id} AND version = #{version}")
+    @Update("""
+            UPDATE freight_template SET status = 'DISABLED', is_default = 0, operator_id = #{operatorId},
+            version = version + 1, updated_at = #{now} WHERE id = #{id} AND version = #{version}
+            """)
     int disable(
             @Param("id") long id,
             @Param("version") int version,
@@ -28,16 +31,20 @@ public interface FreightTemplateMapper extends BaseMapper<FreightTemplateRow> {
             @Param("now") LocalDateTime now);
 
     /** 取消同一卖家、同一配送方的其他默认模板。 */
-    @Update("UPDATE freight_template SET is_default = 0, version = version + 1, updated_at = #{now}"
-            + " WHERE seller_id = #{sellerId} AND delivery_by = #{deliveryBy} AND is_default = 1 AND id <> #{exceptId}")
+    @Update("""
+            UPDATE freight_template SET is_default = 0, version = version + 1, updated_at = #{now}
+            WHERE seller_id = #{sellerId} AND delivery_by = #{deliveryBy} AND is_default = 1 AND id <> #{exceptId}
+            """)
     int clearOtherDefaults(
             @Param("sellerId") long sellerId,
             @Param("deliveryBy") String deliveryBy,
             @Param("exceptId") long exceptId,
             @Param("now") LocalDateTime now);
 
-    @Select("SELECT * FROM freight_template WHERE seller_id = #{sellerId} AND delivery_by = #{deliveryBy}"
-            + " AND is_default = 1 AND status = 'ACTIVE' ORDER BY id LIMIT 1")
+    @Select("""
+            SELECT * FROM freight_template WHERE seller_id = #{sellerId} AND delivery_by = #{deliveryBy}
+            AND is_default = 1 AND status = 'ACTIVE' ORDER BY id LIMIT 1
+            """)
     FreightTemplateRow findDefault(@Param("sellerId") long sellerId, @Param("deliveryBy") String deliveryBy);
 
     @Delete("DELETE FROM freight_template_rule WHERE template_id = #{templateId}")

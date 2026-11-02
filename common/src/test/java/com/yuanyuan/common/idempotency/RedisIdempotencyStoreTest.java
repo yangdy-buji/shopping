@@ -62,6 +62,16 @@ class RedisIdempotencyStoreTest {
         assertThat(store.begin(key, "h")).isInstanceOf(Begin.Started.class);
     }
 
+    /** 回归：迟到的 release（租期已过、另一次请求已完成）不得抹掉已完成的首次结果。 */
+    @Test
+    void lateReleaseDoesNotEraseCompletedResult() {
+        IdempotencyKey key = key("key-late-release-1");
+        assertThat(store.begin(key, "h")).isInstanceOf(Begin.Started.class);
+        store.complete(key, "h", "201|{}");
+        store.release(key);
+        assertThat(store.begin(key, "h")).isEqualTo(new Begin.Completed("201|{}"));
+    }
+
     @Test
     void keysAreScopedByCaller() {
         IdempotencyKey a = new IdempotencyKey("buyer:1", "POST /x", "same-key-123");

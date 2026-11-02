@@ -3,27 +3,23 @@ package com.yuanyuan.inventory.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
-import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
-import com.yuanyuan.common.id.IdGenerator;
-import com.yuanyuan.events.inventory.AllocationReallocated;
 import com.yuanyuan.inventory.api.InventoryError;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.StockShortageException;
 import com.yuanyuan.inventory.domain.AllocationStatus;
+import com.yuanyuan.inventory.domain.LineItemType;
 import com.yuanyuan.inventory.domain.RuleChainSourcing;
 import com.yuanyuan.inventory.domain.StockBizType;
 import com.yuanyuan.inventory.domain.StockDelta;
 import com.yuanyuan.inventory.infrastructure.InventoryMiscMapper;
 import com.yuanyuan.inventory.infrastructure.OrderAllocationMapper;
 import com.yuanyuan.inventory.infrastructure.OrderAllocationRow;
-import com.yuanyuan.inventory.infrastructure.SourcingMapper;
 import com.yuanyuan.inventory.infrastructure.StockLogMapper;
 import com.yuanyuan.inventory.infrastructure.StockMapper;
 import com.yuanyuan.inventory.infrastructure.StockRow;
 import com.yuanyuan.inventory.infrastructure.WarehouseRow;
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -32,14 +28,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -52,7 +43,6 @@ class StockOrderService implements StockApi {
 
     static final String SYSTEM = "SYSTEM";
     static final Duration TOMBSTONE_TTL = Duration.ofDays(7);
-    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final StockLedger ledger;
     private final Warehouses warehouses;
@@ -60,12 +50,12 @@ class StockOrderService implements StockApi {
     private final StockLogMapper logs;
     private final OrderAllocationMapper allocations;
     private final InventoryMiscMapper misc;
-    private final SourcingMapper sourcing;
     private final SourcingEngine engine;
     private final PreviewCache previewCache;
-    private final IdGenerator ids;
-    private final ApplicationEventPublisher events;
-    private final Clock clock;
+    private final Allocations allocs;
+    private final SourcingLogWriter logWriter;
+    private final StockReallocator reallocator;
+    private final StockReturns returns;
 
     StockOrderService(
             StockLedger ledger,
@@ -74,24 +64,24 @@ class StockOrderService implements StockApi {
             StockLogMapper logs,
             OrderAllocationMapper allocations,
             InventoryMiscMapper misc,
-            SourcingMapper sourcing,
             SourcingEngine engine,
             PreviewCache previewCache,
-            IdGenerator ids,
-            ApplicationEventPublisher events,
-            Clock clock) {
+            Allocations allocs,
+            SourcingLogWriter logWriter,
+            StockReallocator reallocator,
+            StockReturns returns) {
         this.ledger = ledger;
         this.warehouses = warehouses;
         this.stocks = stocks;
         this.logs = logs;
         this.allocations = allocations;
         this.misc = misc;
-        this.sourcing = sourcing;
         this.engine = engine;
         this.previewCache = previewCache;
-        this.ids = ids;
-        this.events = events;
-        this.clock = clock;
+        this.allocs = allocs;
+        this.logWriter = logWriter;
+        this.reallocator = reallocator;
+        this.returns = returns;
     }
 
     // ---------------------------------------------------------------- 预占
@@ -104,7 +94,7 @@ class StockOrderService implements StockApi {
         if (misc.activeTombstone(parent, ledger.now()) > 0) {
             throw new BizException(InventoryError.INV_ORDER_ABORTED);
         }
-        List<OrderAllocationRow> existing = byParent(parent);
+        List<OrderAllocationRow> existing = allocs.byParent(parent);
         if (!existing.isEmpty()) {
             return replay(parent, existing);
         }
@@ -112,7 +102,7 @@ class StockOrderService implements StockApi {
                 .map(l -> new RuleChainSourcing.Line(
                         l.orderNo(),
                         l.itemId(),
-                        "GIFT".equals(l.itemType()),
+                        LineItemType.GIFT.is(l.itemType()),
                         l.parentItemId(),
                         l.offerId(),
                         l.quantity().value(),
@@ -136,18 +126,18 @@ class StockOrderService implements StockApi {
                     .map(StockOrderService::shortage)
                     .toList());
         }
-        boolean lowStock = lockRows(out, plan.allocations(), StockBizType.LOCK, parent, SYSTEM, null);
+        boolean lowStock = allocs.applyPlan(out, plan.allocations(), StockBizType.LOCK, parent);
         Map<Long, LockLine> byItem = cmd.lines().stream()
                 .collect(Collectors.toMap(LockLine::itemId, l -> l, (a, b) -> a, LinkedHashMap::new));
         LocalDateTime now = ledger.now();
         List<OrderAllocationRow> created = new ArrayList<>();
         for (RuleChainSourcing.Allocation al : plan.allocations()) {
             RuleChainSourcing.Line l = al.line();
-            OrderAllocationRow a = newAllocation(
+            OrderAllocationRow a = Allocations.newRow(
                     parent,
                     l.orderNo(),
                     l.itemId(),
-                    l.gift() ? "GIFT" : "GOODS",
+                    LineItemType.of(l.gift()).name(),
                     l.parentItemId(),
                     cmd.sellerId(),
                     l.offerId(),
@@ -162,53 +152,17 @@ class StockOrderService implements StockApi {
         }
         List<ShortageLine> giftShortages =
                 plan.giftShortages().stream().map(StockOrderService::shortage).toList();
-        ObjectNode result = resultJson("ORDER", created, giftShortages, lowStock, plan.split(), plan.fallbackUsed());
-        writeLog(parent, cmd.sellerId(), to == null ? null : to.postalCode(), out, plan, result, now);
+        ObjectNode result = SourcingLogWriter.resultJson(
+                "ORDER", created, giftShortages, lowStock, plan.split(), plan.fallbackUsed());
+        logWriter.write(parent, cmd.sellerId(), to == null ? null : to.postalCode(), out, plan, result, now);
         Map<Long, WarehouseRow> cache = new HashMap<>(out.warehouses());
         return new SourceAndLockResult(
                 parent,
-                created.stream().map(a -> view(a, cache)).toList(),
+                created.stream().map(a -> allocs.view(a, cache)).toList(),
                 plan.split(),
                 lowStock,
                 plan.onlyGiftShort(),
                 giftShortages);
-    }
-
-    /**
-     * 按 (offer, 仓) 升序汇总条件更新、流水按行记；返回锁后是否有行低于低库存阈值。行已由选仓加锁。
-     */
-    private boolean lockRows(
-            SourcingEngine.Outcome out,
-            List<RuleChainSourcing.Allocation> planned,
-            StockBizType type,
-            String bizNo,
-            String operator,
-            BigDecimal unitCostOrNull) {
-        Map<String, List<RuleChainSourcing.Allocation>> groups = planned.stream()
-                .collect(Collectors.groupingBy(
-                        a -> String.format("%020d:%020d", a.line().offerId(), a.warehouseId()),
-                        TreeMap::new,
-                        Collectors.toList()));
-        boolean lowStock = false;
-        for (List<RuleChainSourcing.Allocation> g : groups.values()) {
-            StockRow row = out.row(g.get(0).line().offerId(), g.get(0).warehouseId());
-            ledger.apply(
-                    row,
-                    type,
-                    bizNo,
-                    g.stream()
-                            .map(a -> new StockLedger.Part(
-                                    a.line().itemId(),
-                                    type == StockBizType.LOCK
-                                            ? StockDelta.lock(a.line().quantity())
-                                            : StockDelta.reshipDeduct(a.line().quantity())))
-                            .toList(),
-                    operator,
-                    null,
-                    type == StockBizType.RESHIP_DEDUCT ? misc.avgCost(row.offerId) : unitCostOrNull);
-            lowStock |= row.levels().isLow(ledger.threshold(row));
-        }
-        return lowStock;
     }
 
     private void validate(SourceAndLockCommand cmd) {
@@ -219,10 +173,10 @@ class StockOrderService implements StockApi {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
         for (LockLine l : cmd.lines()) {
-            if ("SERVICE".equals(l.itemType())) {
+            if (LineItemType.SERVICE.is(l.itemType())) {
                 throw new BizException(InventoryError.INV_SERVICE_NOT_STOCKED);
             }
-            if (!"GOODS".equals(l.itemType()) && !"GIFT".equals(l.itemType())) {
+            if (!LineItemType.GOODS.is(l.itemType()) && !LineItemType.GIFT.is(l.itemType())) {
                 throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "itemType must be GOODS or GIFT.");
             }
             requireWholePositive(l.quantity());
@@ -239,104 +193,24 @@ class StockOrderService implements StockApi {
         }
     }
 
+    /** 幂等重放：分配已存在时按分配与最近一次选仓日志还原结果（lowStock、split、只缺赠品），不再预占。 */
     private SourceAndLockResult replay(String parent, List<OrderAllocationRow> existing) {
-        List<ShortageLine> gifts = new ArrayList<>();
-        boolean lowStock = false;
         boolean split = existing.stream().map(a -> a.warehouseId).distinct().count() > 1;
-        String stored = misc.lastSourcingResult(parent);
-        if (stored != null) {
-            JsonNode n = JSON.readTree(stored);
-            lowStock = n.path("lowStock").asBoolean(false);
-            split = n.path("split").asBoolean(split);
-            for (JsonNode g : n.path("giftShortages")) {
-                gifts.add(new ShortageLine(
-                        Long.parseLong(g.path("itemId").asString()),
-                        g.path("itemType").asString(),
-                        Long.parseLong(g.path("offerId").asString()),
-                        Quantity.of(g.path("requested").asString()),
-                        new BigDecimal(g.path("allocatable").asString())));
-            }
-        }
+        SourcingLogWriter.Replay r = logWriter.replay(parent, split);
         Map<Long, WarehouseRow> cache = warehouses.newCache();
         return new SourceAndLockResult(
-                parent, existing.stream().map(a -> view(a, cache)).toList(), split, lowStock, !gifts.isEmpty(), gifts);
+                parent,
+                existing.stream().map(a -> allocs.view(a, cache)).toList(),
+                r.split(),
+                r.lowStock(),
+                !r.giftShortages().isEmpty(),
+                r.giftShortages());
     }
 
-    private static ObjectNode resultJson(
-            String type,
-            List<OrderAllocationRow> created,
-            List<ShortageLine> gifts,
-            boolean lowStock,
-            boolean split,
-            boolean fallbackUsed) {
-        ObjectNode result = JSON.createObjectNode();
-        result.put("type", type);
-        ArrayNode allocs = result.putArray("allocations");
-        for (OrderAllocationRow a : created) {
-            allocs.addObject()
-                    .put("orderNo", a.orderNo)
-                    .put("itemId", String.valueOf(a.itemId))
-                    .put("itemType", a.itemType)
-                    .put("offerId", String.valueOf(a.offerId))
-                    .put("warehouseId", String.valueOf(a.warehouseId))
-                    .put("quantity", SourcingEngine.plain(a.quantity));
-        }
-        ArrayNode giftArr = result.putArray("giftShortages");
-        for (ShortageLine g : gifts) {
-            giftArr.addObject()
-                    .put("itemId", String.valueOf(g.itemId()))
-                    .put("itemType", g.itemType())
-                    .put("offerId", String.valueOf(g.offerId()))
-                    .put("requested", g.requested().toString())
-                    .put("allocatable", SourcingEngine.plain(g.allocatable()));
-        }
-        result.put("lowStock", lowStock);
-        result.put("split", split);
-        result.put("fallbackUsed", fallbackUsed);
-        return result;
-    }
-
-    /** 选仓日志：只记真实选仓（sourceAndLock、补发、改派），预演不记。 */
-    private void writeLog(
-            String bizNo,
-            long sellerId,
-            String zip,
-            SourcingEngine.Outcome out,
-            RuleChainSourcing.Plan plan,
-            ObjectNode result,
-            LocalDateTime now) {
-        ArrayNode trace = JSON.createArrayNode();
-        if (plan != null) {
-            for (RuleChainSourcing.Decision d : plan.trace()) {
-                ObjectNode t = trace.addObject().put("ruleCode", d.ruleCode()).put("reason", d.reason());
-                ArrayNode kept = t.putArray("keptWarehouseIds");
-                d.keptWarehouseIds().forEach(id -> kept.add(String.valueOf(id)));
-            }
-        }
-        String state = out == null || out.shipToState() == null ? "" : out.shipToState();
-        sourcing.insertLog(
-                ids.nextId(),
-                bizNo,
-                sellerId,
-                zip == null ? "" : truncate(zip, 10),
-                truncate(state, 2),
-                JSON.writeValueAsString(out == null ? List.of() : out.candidates()),
-                JSON.writeValueAsString(out == null ? List.of() : out.excluded()),
-                trace.toString(),
-                result.toString(),
-                result.path("split").asBoolean(false),
-                result.path("fallbackUsed").asBoolean(false),
-                now);
-    }
-
-    private static String truncate(String s, int max) {
-        return s.length() <= max ? s : s.substring(0, max);
-    }
-
-    private static ShortageLine shortage(RuleChainSourcing.Shortage s) {
+    static ShortageLine shortage(RuleChainSourcing.Shortage s) {
         return new ShortageLine(
                 s.line().itemId(),
-                s.line().gift() ? "GIFT" : "GOODS",
+                LineItemType.of(s.line().gift()).name(),
                 s.line().offerId(),
                 new Quantity(s.line().quantity()),
                 s.allocatable());
@@ -424,7 +298,7 @@ class StockOrderService implements StockApi {
         if (parent == null || parent.isBlank()) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
-        List<OrderAllocationRow> all = byParent(parent);
+        List<OrderAllocationRow> all = allocs.byParent(parent);
         boolean whole = cmd.orderNos() == null || cmd.orderNos().isEmpty();
         List<OrderAllocationRow> targets = all.stream()
                 .filter(a -> AllocationStatus.LOCKED.name().equals(a.status))
@@ -434,20 +308,20 @@ class StockOrderService implements StockApi {
         if (whole || all.isEmpty()) {
             LocalDateTime now = ledger.now();
             misc.upsertTombstone(
-                    parent, truncate(cmd.reason() == null ? "" : cmd.reason(), 64), now, now.plus(TOMBSTONE_TTL));
+                    parent,
+                    SourcingLogWriter.truncate(cmd.reason() == null ? "" : cmd.reason(), 64),
+                    now,
+                    now.plus(TOMBSTONE_TTL));
         }
     }
 
     /** LOCKED 分配释放回可售：按 (offer, 仓) 升序加锁与条件更新，流水按行记；数量取未改派走的部分。 */
     private void release(List<OrderAllocationRow> targets, StockBizType type, String bizNo, String reason) {
-        Map<String, List<OrderAllocationRow>> groups = targets.stream()
-                .collect(Collectors.groupingBy(
-                        a -> String.format("%020d:%020d", a.offerId, a.warehouseId),
-                        TreeMap::new,
-                        Collectors.toList()));
+        Map<Allocations.StockKey, List<OrderAllocationRow>> groups =
+                Allocations.byStockRow(targets, a -> a.offerId, a -> a.warehouseId);
         LocalDateTime now = ledger.now();
         for (List<OrderAllocationRow> g : groups.values()) {
-            StockRow row = requireRow(g.get(0).offerId, g.get(0).warehouseId);
+            StockRow row = allocs.requireRow(g.getFirst().offerId, g.getFirst().warehouseId);
             ledger.apply(
                     row,
                     type,
@@ -459,7 +333,7 @@ class StockOrderService implements StockApi {
                     reason,
                     null);
             for (OrderAllocationRow a : g) {
-                transition(
+                allocs.transition(
                         a,
                         AllocationStatus.LOCKED,
                         AllocationStatus.RELEASED,
@@ -473,7 +347,7 @@ class StockOrderService implements StockApi {
     @Override
     @Transactional(readOnly = true)
     public LockStatusView getLockByOrder(String parentOrderNo) {
-        List<OrderAllocationRow> all = byParent(parentOrderNo);
+        List<OrderAllocationRow> all = allocs.byParent(parentOrderNo);
         boolean aborted = misc.activeTombstone(parentOrderNo, ledger.now()) > 0;
         String status;
         if (all.isEmpty()) {
@@ -489,7 +363,10 @@ class StockOrderService implements StockApi {
         }
         Map<Long, WarehouseRow> cache = warehouses.newCache();
         return new LockStatusView(
-                parentOrderNo, status, all.stream().map(a -> view(a, cache)).toList(), aborted);
+                parentOrderNo,
+                status,
+                all.stream().map(a -> allocs.view(a, cache)).toList(),
+                aborted);
     }
 
     // ---------------------------------------------------------------- 扣减、出库
@@ -516,14 +393,11 @@ class StockOrderService implements StockApi {
             }
             return; // 已扣减：幂等
         }
-        Map<String, List<OrderAllocationRow>> groups = locked.stream()
-                .collect(Collectors.groupingBy(
-                        a -> String.format("%020d:%020d", a.offerId, a.warehouseId),
-                        TreeMap::new,
-                        Collectors.toList()));
+        Map<Allocations.StockKey, List<OrderAllocationRow>> groups =
+                Allocations.byStockRow(locked, a -> a.offerId, a -> a.warehouseId);
         LocalDateTime now = ledger.now();
         for (List<OrderAllocationRow> g : groups.values()) {
-            StockRow row = requireRow(g.get(0).offerId, g.get(0).warehouseId);
+            StockRow row = allocs.requireRow(g.getFirst().offerId, g.getFirst().warehouseId);
             ledger.apply(
                     row,
                     StockBizType.DEDUCT,
@@ -535,7 +409,7 @@ class StockOrderService implements StockApi {
                     null,
                     null);
             for (OrderAllocationRow a : g) {
-                transition(
+                allocs.transition(
                         a,
                         AllocationStatus.LOCKED,
                         AllocationStatus.DEDUCTED,
@@ -591,7 +465,7 @@ class StockOrderService implements StockApi {
             if (qty.compareTo(remaining) > 0) {
                 throw new BizException(InventoryError.INV_SHIP_EXCEEDS);
             }
-            StockRow row = requireRow(open.get(0).offerId, line.warehouseId());
+            StockRow row = allocs.requireRow(open.getFirst().offerId, line.warehouseId());
             ledger.apply(
                     row,
                     StockBizType.SHIP,
@@ -613,7 +487,7 @@ class StockOrderService implements StockApi {
                                 .subtract(a.releasedQuantity)
                                 .signum()
                         == 0;
-                transition(
+                allocs.transition(
                         a,
                         AllocationStatus.DEDUCTED,
                         done ? AllocationStatus.SHIPPED : AllocationStatus.DEDUCTED,
@@ -624,191 +498,24 @@ class StockOrderService implements StockApi {
         }
     }
 
-    // ---------------------------------------------------------------- 回补、补发
+    // ---------------------------------------------------------------- 回补、补发（实现见 StockReturns）
 
     @Override
     @Transactional
     public BigDecimal releaseUnshipped(String bizNo, String orderNo) {
-        if (bizNo == null || bizNo.isBlank() || bizNo.length() > 64 || orderNo == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
-        }
-        List<OrderAllocationRow> all = allocations.selectList(new QueryWrapper<OrderAllocationRow>()
-                .eq("order_no", orderNo)
-                .eq("status", AllocationStatus.DEDUCTED.name())
-                .orderByAsc("id"));
-        BigDecimal total = BigDecimal.ZERO;
-        for (OrderAllocationRow a : all) {
-            BigDecimal qty = a.remainingCommitted();
-            if (qty.signum() <= 0 || logs.exists(StockBizType.RESTORE.name(), bizNo, a.itemId, a.warehouseId) > 0) {
-                continue;
-            }
-            StockRow row = ledger.lock(a.offerId, a.warehouseId);
-            if (row == null) {
-                throw new BizException(InventoryError.INV_ALLOCATION_STATE);
-            }
-            ledger.apply(
-                    row,
-                    StockBizType.RESTORE,
-                    bizNo,
-                    List.of(new StockLedger.Part(a.itemId, StockDelta.releaseCommitted(qty, true))),
-                    SYSTEM,
-                    "DISPUTE_LOST",
-                    null);
-            BigDecimal released = a.releasedQuantity.add(qty);
-            AllocationStatus to = a.shippedQuantity.signum() > 0 ? AllocationStatus.SHIPPED : AllocationStatus.RELEASED;
-            transition(a, AllocationStatus.DEDUCTED, to, a.shippedQuantity, released, ledger.now());
-            total = total.add(qty);
-        }
-        return total;
+        return returns.releaseUnshipped(bizNo, orderNo);
     }
 
     @Override
     @Transactional
     public void restore(RestoreCommand cmd) {
-        requireWholePositive(cmd.quantity());
-        StockBizType type = cmd.resellable() ? StockBizType.RESTORE : StockBizType.RESTORE_DEFECTIVE;
-        if (logs.exists(type.name(), cmd.aftersaleNo(), cmd.itemId(), cmd.warehouseId()) > 0) {
-            return; // 幂等
-        }
-        List<OrderAllocationRow> all = allocations.selectList(new QueryWrapper<OrderAllocationRow>()
-                .eq("order_no", cmd.orderNo())
-                .eq("item_id", cmd.itemId())
-                .orderByAsc("source_biz_no")
-                .orderByAsc("id"));
-        if (all.isEmpty()) {
-            throw new BizException(InventoryError.INV_ALLOCATION_NOT_FOUND);
-        }
-        BigDecimal qty = cmd.quantity().value();
-        OrderAllocationRow unshipped = all.stream()
-                .filter(a -> AllocationStatus.DEDUCTED.name().equals(a.status))
-                .filter(a -> a.warehouseId == cmd.warehouseId())
-                .filter(a -> a.remainingCommitted().compareTo(qty) >= 0)
-                .findFirst()
-                .orElse(null);
-        if (unshipped == null && all.stream().noneMatch(a -> a.shippedQuantity.signum() > 0)) {
-            // 没有出过库的货不能按退货入仓回补（否则凭空增加库存）
-            throw new BizException(InventoryError.INV_ALLOCATION_STATE);
-        }
-        OrderAllocationRow ref = all.get(0);
-        StockRow row = ledger.lock(ref.offerId, cmd.warehouseId());
-        if (row == null) {
-            // 退货仓没有该 offer 的库存行：先建（seller / product 取自分配）
-            warehouses.ofSeller(ref.sellerId, cmd.warehouseId());
-            row = ledger.createZeroRow(ref.sellerId, ref.offerId, ref.productId, cmd.warehouseId())
-                    .row();
-        }
-        StockDelta delta = unshipped != null
-                ? StockDelta.releaseCommitted(qty, cmd.resellable())
-                : StockDelta.returnInbound(qty, cmd.resellable());
-        ledger.apply(
-                row,
-                type,
-                cmd.aftersaleNo(),
-                List.of(new StockLedger.Part(cmd.itemId(), delta)),
-                SYSTEM,
-                unshipped != null ? "REFUND_BEFORE_SHIP" : "RETURN_INBOUND",
-                null);
-        if (unshipped != null) {
-            BigDecimal released = unshipped.releasedQuantity.add(qty);
-            boolean done = unshipped
-                            .quantity
-                            .subtract(unshipped.shippedQuantity)
-                            .subtract(released)
-                            .signum()
-                    == 0;
-            AllocationStatus to = !done
-                    ? AllocationStatus.DEDUCTED
-                    : unshipped.shippedQuantity.signum() > 0 ? AllocationStatus.SHIPPED : AllocationStatus.RELEASED;
-            transition(unshipped, AllocationStatus.DEDUCTED, to, unshipped.shippedQuantity, released, ledger.now());
-        }
+        returns.restore(cmd);
     }
 
     @Override
     @Transactional
     public List<AllocationView> deductForReship(ReshipDeductCommand cmd) {
-        if (cmd.aftersaleNo() == null
-                || cmd.aftersaleNo().isBlank()
-                || cmd.lines() == null
-                || cmd.lines().isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
-        }
-        Map<Long, WarehouseRow> cache = warehouses.newCache();
-        List<OrderAllocationRow> existing = allocations.selectList(new QueryWrapper<OrderAllocationRow>()
-                .eq("source_biz_no", cmd.aftersaleNo())
-                .orderByAsc("id"));
-        if (!existing.isEmpty()) {
-            return existing.stream().map(a -> view(a, cache)).toList();
-        }
-        cmd.lines().forEach(l -> requireWholePositive(l.quantity()));
-        List<RuleChainSourcing.Line> lines = cmd.lines().stream()
-                .map(l -> new RuleChainSourcing.Line(
-                        cmd.orderNo(),
-                        l.itemId(),
-                        false,
-                        null,
-                        l.offerId(),
-                        l.quantity().value(),
-                        null,
-                        null,
-                        null))
-                .toList();
-        ShipToDto to = cmd.shipTo();
-        SourcingEngine.Outcome out = engine.run(new SourcingEngine.Input(
-                cmd.sellerId(),
-                to == null ? null : to.postalCode(),
-                to == null ? null : to.state(),
-                lines,
-                true,
-                null));
-        RuleChainSourcing.Plan plan = out.plan();
-        if (!plan.goodsShortages().isEmpty()) {
-            throw new StockShortageException(plan.goodsShortages().stream()
-                    .map(StockOrderService::shortage)
-                    .toList());
-        }
-        lockRows(out, plan.allocations(), StockBizType.RESHIP_DEDUCT, cmd.aftersaleNo(), SYSTEM, null);
-        String parent = allocations
-                .selectList(new QueryWrapper<OrderAllocationRow>()
-                        .eq("order_no", cmd.orderNo())
-                        .eq("source_biz_no", "")
-                        .last("LIMIT 1"))
-                .stream()
-                .map(a -> a.parentOrderNo)
-                .findFirst()
-                .orElse(cmd.orderNo());
-        LocalDateTime now = ledger.now();
-        cache.putAll(out.warehouses());
-        Map<Long, ReshipLine> byItem = new HashMap<>();
-        cmd.lines().forEach(l -> byItem.put(l.itemId(), l));
-        List<OrderAllocationRow> created = new ArrayList<>();
-        for (RuleChainSourcing.Allocation al : plan.allocations()) {
-            ReshipLine l = byItem.get(al.line().itemId());
-            OrderAllocationRow a = newAllocation(
-                    parent,
-                    cmd.orderNo(),
-                    l.itemId(),
-                    "GOODS",
-                    null,
-                    cmd.sellerId(),
-                    l.offerId(),
-                    l.productId(),
-                    al.warehouseId(),
-                    l.quantity().value(),
-                    AllocationStatus.DEDUCTED,
-                    cmd.aftersaleNo(),
-                    now);
-            allocations.insert(a);
-            created.add(a);
-        }
-        writeLog(
-                cmd.aftersaleNo(),
-                cmd.sellerId(),
-                to == null ? null : to.postalCode(),
-                out,
-                plan,
-                resultJson("RESHIP", created, List.of(), false, plan.split(), plan.fallbackUsed()),
-                now);
-        return created.stream().map(a -> view(a, cache)).toList();
+        return returns.deductForReship(cmd);
     }
 
     // ---------------------------------------------------------------- 改派
@@ -816,173 +523,7 @@ class StockOrderService implements StockApi {
     @Override
     @Transactional
     public AllocationView reallocate(ReallocateCommand cmd) {
-        if (cmd.requestId() == null
-                || cmd.requestId().isBlank()
-                || cmd.requestId().length() > 64
-                || cmd.orderNo() == null
-                || cmd.orderNo().isBlank()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
-        }
-        Map<Long, WarehouseRow> cache = warehouses.newCache();
-        List<OrderAllocationRow> rows = allocations.selectList(new QueryWrapper<OrderAllocationRow>()
-                .eq("order_no", cmd.orderNo())
-                .eq("item_id", cmd.itemId())
-                .eq("source_biz_no", "")
-                .orderByAsc("id"));
-        if (rows.isEmpty()) {
-            throw new BizException(InventoryError.INV_ALLOCATION_NOT_FOUND);
-        }
-        if (logs.exists(StockBizType.REALLOCATE_IN.name(), cmd.requestId(), cmd.itemId(), cmd.toWarehouseId()) > 0) {
-            return rows.stream() // 幂等：同一 requestId 已改派
-                    .filter(a -> a.warehouseId == cmd.toWarehouseId())
-                    .findFirst()
-                    .map(a -> view(a, cache))
-                    .orElseThrow(() -> new BizException(InventoryError.INV_ALLOCATION_STATE));
-        }
-        OrderAllocationRow source = rows.stream()
-                .filter(a -> AllocationStatus.LOCKED.name().equals(a.status)
-                        || AllocationStatus.DEDUCTED.name().equals(a.status))
-                .filter(a -> a.warehouseId != cmd.toWarehouseId())
-                .filter(a -> a.remainingCommitted().signum() > 0)
-                .findFirst()
-                .orElseThrow(() -> new BizException(InventoryError.INV_ALLOCATION_STATE));
-        WarehouseRow target = warehouses.ofSeller(source.sellerId, cmd.toWarehouseId());
-        if (!"ACTIVE".equals(target.status)) {
-            throw new BizException(InventoryError.INV_ALLOCATION_STATE, "The target warehouse is not active.");
-        }
-        BigDecimal open = source.remainingCommitted();
-        BigDecimal qty = open;
-        if (cmd.quantity() != null) {
-            requireWholePositive(cmd.quantity());
-            qty = cmd.quantity().value();
-        }
-        if (qty.compareTo(open) > 0) {
-            throw new BizException(InventoryError.INV_QUANTITY_INVALID);
-        }
-        boolean deducted = AllocationStatus.DEDUCTED.name().equals(source.status);
-        // 两行按仓库 id 升序加锁（同一 offer），与选仓的 (offer_id, warehouse_id) 顺序一致
-        StockRow fromRow = null;
-        StockRow toRow = null;
-        for (long wh : new long[] {Math.min(source.warehouseId, target.id), Math.max(source.warehouseId, target.id)}) {
-            if (wh == source.warehouseId) {
-                fromRow = requireRow(source.offerId, wh);
-            } else {
-                toRow = ledger.lock(source.offerId, wh);
-            }
-        }
-        BigDecimal targetAllocatable =
-                toRow == null ? BigDecimal.ZERO : toRow.levels().allocatable(false);
-        if (toRow == null || targetAllocatable.compareTo(qty) < 0) {
-            throw new StockShortageException(List.of(new ShortageLine(
-                    source.itemId, source.itemType, source.offerId, new Quantity(qty), targetAllocatable)));
-        }
-        String operator = "staff:" + cmd.operatorId();
-        String reason = cmd.reason() == null ? null : truncate(cmd.reason(), 255);
-        ledger.apply(
-                fromRow,
-                StockBizType.REALLOCATE_OUT,
-                cmd.requestId(),
-                List.of(new StockLedger.Part(
-                        source.itemId, deducted ? StockDelta.releaseCommitted(qty, true) : StockDelta.unlock(qty))),
-                operator,
-                reason,
-                null);
-        ledger.apply(
-                toRow,
-                StockBizType.REALLOCATE_IN,
-                cmd.requestId(),
-                List.of(new StockLedger.Part(
-                        source.itemId, deducted ? StockDelta.reshipDeduct(qty) : StockDelta.lock(qty))),
-                operator,
-                reason,
-                null);
-        LocalDateTime now = ledger.now();
-        AllocationStatus from = AllocationStatus.valueOf(source.status);
-        BigDecimal released = source.releasedQuantity.add(qty);
-        boolean rest = source.quantity
-                        .subtract(source.shippedQuantity)
-                        .subtract(released)
-                        .signum()
-                > 0;
-        AllocationStatus after = rest
-                ? from
-                : source.shippedQuantity.signum() > 0 ? AllocationStatus.SHIPPED : AllocationStatus.REALLOCATED;
-        transition(source, from, after, source.shippedQuantity, released, now);
-
-        OrderAllocationRow dest = rows.stream()
-                .filter(a -> a.warehouseId.longValue() == target.id.longValue())
-                .findFirst()
-                .orElse(null);
-        if (dest == null) {
-            dest = newAllocation(
-                    source.parentOrderNo,
-                    source.orderNo,
-                    source.itemId,
-                    source.itemType,
-                    source.parentItemId,
-                    source.sellerId,
-                    source.offerId,
-                    source.productId,
-                    target.id,
-                    qty,
-                    from,
-                    "",
-                    now);
-            allocations.insert(dest);
-        } else {
-            boolean conflicting = (AllocationStatus.LOCKED.name().equals(dest.status) && deducted)
-                    || (AllocationStatus.DEDUCTED.name().equals(dest.status) && !deducted);
-            if (conflicting) {
-                throw new BizException(InventoryError.INV_ALLOCATION_STATE);
-            }
-            if (allocations.addQuantity(dest.id, dest.version, qty, from.name(), now) == 0) {
-                throw new BizException(InventoryError.INV_CONCURRENT_UPDATE);
-            }
-            dest.quantity = dest.quantity.add(qty);
-            dest.status = from.name();
-            dest.version = dest.version + 1;
-        }
-        ObjectNode result = JSON.createObjectNode();
-        result.put("type", "REALLOCATE");
-        result.put("orderNo", source.orderNo);
-        result.put("itemId", String.valueOf(source.itemId));
-        result.put("offerId", String.valueOf(source.offerId));
-        result.put("fromWarehouseId", String.valueOf(source.warehouseId));
-        result.put("toWarehouseId", String.valueOf(target.id));
-        result.put("quantity", SourcingEngine.plain(qty));
-        result.put("status", from.name());
-        result.put("split", false);
-        result.put("fallbackUsed", false);
-        ArrayNode trace = JSON.createArrayNode();
-        trace.addObject()
-                .put("ruleCode", "MANUAL_REALLOCATE")
-                .put("reason", reason == null ? "operator reallocation" : reason)
-                .putArray("keptWarehouseIds")
-                .add(String.valueOf(target.id));
-        sourcing.insertLog(
-                ids.nextId(),
-                cmd.requestId(),
-                source.sellerId,
-                "",
-                "",
-                "[]",
-                "[]",
-                trace.toString(),
-                result.toString(),
-                false,
-                false,
-                now);
-        events.publishEvent(new AllocationReallocated(
-                DomainEvent.newEventId(),
-                source.orderNo,
-                clock.instant(),
-                source.orderNo,
-                source.itemId,
-                source.warehouseId,
-                target.id,
-                qty));
-        cache.put(target.id, target);
-        return view(dest, cache);
+        return reallocator.reallocate(cmd);
     }
 
     // ---------------------------------------------------------------- 查询
@@ -996,7 +537,7 @@ class StockOrderService implements StockApi {
                         .eq("order_no", orderNo)
                         .orderByAsc("id"))
                 .stream()
-                .map(a -> view(a, cache))
+                .map(a -> allocs.view(a, cache))
                 .toList();
     }
 
@@ -1009,86 +550,5 @@ class StockOrderService implements StockApi {
         return stocks.totalsByOffer(offerIds).stream()
                 .map(t -> new LockedByUnpaidView(t.offerId, t.locked, t.available))
                 .toList();
-    }
-
-    // ---------------------------------------------------------------- 内部
-
-    private static OrderAllocationRow newAllocation(
-            String parent,
-            String orderNo,
-            long itemId,
-            String itemType,
-            Long parentItemId,
-            long sellerId,
-            long offerId,
-            long productId,
-            long warehouseId,
-            BigDecimal quantity,
-            AllocationStatus status,
-            String sourceBizNo,
-            LocalDateTime now) {
-        OrderAllocationRow a = new OrderAllocationRow();
-        a.parentOrderNo = parent;
-        a.orderNo = orderNo;
-        a.itemId = itemId;
-        a.itemType = itemType;
-        a.parentItemId = parentItemId;
-        a.sellerId = sellerId;
-        a.offerId = offerId;
-        a.productId = productId;
-        a.warehouseId = warehouseId;
-        a.quantity = quantity;
-        a.shippedQuantity = BigDecimal.ZERO;
-        a.releasedQuantity = BigDecimal.ZERO;
-        a.status = status.name();
-        a.sourceBizNo = sourceBizNo;
-        a.version = 0;
-        a.createdAt = now;
-        a.updatedAt = now;
-        return a;
-    }
-
-    private List<OrderAllocationRow> byParent(String parent) {
-        return allocations.selectList(new QueryWrapper<OrderAllocationRow>()
-                .eq("parent_order_no", parent)
-                .eq("source_biz_no", "")
-                .orderByAsc("id"));
-    }
-
-    private StockRow requireRow(long offerId, long warehouseId) {
-        StockRow row = ledger.lock(offerId, warehouseId);
-        if (row == null) {
-            throw new BizException(InventoryError.INV_STOCK_NOT_FOUND);
-        }
-        return row;
-    }
-
-    private void transition(
-            OrderAllocationRow a,
-            AllocationStatus from,
-            AllocationStatus to,
-            BigDecimal shipped,
-            BigDecimal released,
-            LocalDateTime now) {
-        AllocationStatus.valueOf(a.status).require(from);
-        if (allocations.transition(a.id, from.name(), a.version, to.name(), shipped, released, now) == 0) {
-            throw new BizException(InventoryError.INV_CONCURRENT_UPDATE);
-        }
-        a.status = to.name();
-        a.shippedQuantity = shipped;
-        a.releasedQuantity = released;
-        a.version = a.version + 1;
-    }
-
-    private AllocationView view(OrderAllocationRow a, Map<Long, WarehouseRow> cache) {
-        WarehouseRow w = warehouses.cached(cache, a.warehouseId);
-        return new AllocationView(
-                a.orderNo,
-                a.itemId,
-                a.itemType,
-                a.offerId,
-                new Quantity(AllocationStatus.LOCKED.name().equals(a.status) ? a.remainingCommitted() : a.quantity),
-                w == null ? null : Warehouses.brief(w),
-                a.status);
     }
 }

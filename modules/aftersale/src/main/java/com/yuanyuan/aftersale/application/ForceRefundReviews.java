@@ -3,6 +3,7 @@ package com.yuanyuan.aftersale.application;
 import com.yuanyuan.aftersale.api.AftersaleAdminApi.ForceRefundReviewView;
 import com.yuanyuan.aftersale.api.AftersaleType;
 import com.yuanyuan.aftersale.api.ItemApply;
+import com.yuanyuan.aftersale.domain.ForceRefundReviewStatus;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import java.math.BigDecimal;
@@ -10,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,11 +22,6 @@ import tools.jackson.core.type.TypeReference;
 /** 强制退款复核记录（表 aftersale_force_refund_review，迭代 4 #123）的读写。 */
 @Component
 class ForceRefundReviews {
-
-    static final String PENDING = "PENDING";
-    static final String APPROVED = "APPROVED";
-    static final String REJECTED = "REJECTED";
-    static final String AUTO_APPROVED = "AUTO_APPROVED";
 
     private final JdbcClient jdbc;
     private final AftersaleSupport s;
@@ -47,7 +44,7 @@ class ForceRefundReviews {
             Money amount,
             BigDecimal orderForcedTotal,
             Money threshold,
-            String status,
+            ForceRefundReviewStatus status,
             long requestedBy) {}
 
     /** 库里的一行（含 version）。 */
@@ -55,11 +52,12 @@ class ForceRefundReviews {
 
     void insert(NewReview r) {
         LocalDateTime now = s.nowUtc();
-        jdbc.sql(
-                        "INSERT INTO aftersale_force_refund_review (id, review_no, request_key, order_no, aftersale_type, items,"
-                                + " reason_code, description, case_no, amount, order_forced_total, threshold, currency, status,"
-                                + " requested_by, requested_at, version, created_at, updated_at)"
-                                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, 0, ?, ?)")
+        jdbc.sql("""
+                        INSERT INTO aftersale_force_refund_review (id, review_no, request_key, order_no, aftersale_type, items,
+                          reason_code, description, case_no, amount, order_forced_total, threshold, currency, status,
+                          requested_by, requested_at, version, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', ?, ?, ?, 0, ?, ?)
+                        """)
                 .params(
                         s.id(),
                         r.reviewNo(),
@@ -74,7 +72,7 @@ class ForceRefundReviews {
                         r.amount().amount(),
                         r.orderForcedTotal(),
                         r.threshold().amount(),
-                        r.status(),
+                        r.status().name(),
                         r.requestedBy(),
                         now,
                         now,
@@ -84,11 +82,11 @@ class ForceRefundReviews {
 
     /** 该订单已执行与待复核的强制退款累计。 */
     BigDecimal orderForcedTotal(String orderNo) {
-        BigDecimal v = jdbc.sql("SELECT COALESCE(SUM(amount), 0) FROM aftersale_force_refund_review WHERE order_no = ?"
-                        + " AND status IN ('PENDING', 'APPROVED', 'AUTO_APPROVED')")
-                .param(orderNo)
-                .query(BigDecimal.class)
-                .single();
+        // 驳回的不计；调用方已按订单加锁，读到的累计与本次登记原子
+        BigDecimal v = jdbc.sql("""
+                        SELECT COALESCE(SUM(amount), 0) FROM aftersale_force_refund_review
+                        WHERE order_no = ? AND status IN ('PENDING', 'APPROVED', 'AUTO_APPROVED')
+                        """).param(orderNo).query(BigDecimal.class).single();
         return v == null ? BigDecimal.ZERO : v;
     }
 
@@ -106,37 +104,36 @@ class ForceRefundReviews {
                 .optional();
     }
 
-    List<ForceRefundReviewView> list(String status) {
-        return jdbc
-                .sql("SELECT * FROM aftersale_force_refund_review WHERE status = ? ORDER BY requested_at DESC, id DESC"
-                        + " LIMIT 200")
-                .param(status)
-                .query(ForceRefundReviews::map)
-                .list()
-                .stream()
+    List<ForceRefundReviewView> list(ForceRefundReviewStatus status) {
+        return jdbc.sql("""
+                        SELECT * FROM aftersale_force_refund_review WHERE status = ?
+                        ORDER BY requested_at DESC, id DESC LIMIT 200
+                        """).param(status.name()).query(ForceRefundReviews::map).list().stream()
                 .map(Row::view)
                 .toList();
     }
 
     /** 复核结论：只从 PENDING 按版本迁移，影响 0 行即并发冲突。 */
-    int review(String reviewNo, int version, String status, long reviewerId, String remark) {
+    int review(String reviewNo, int version, ForceRefundReviewStatus status, long reviewerId, String remark) {
         LocalDateTime now = s.nowUtc();
-        return jdbc.sql("UPDATE aftersale_force_refund_review SET status = ?, reviewed_by = ?, reviewed_at = ?,"
-                        + " review_remark = ?, version = version + 1, updated_at = ?"
-                        + " WHERE review_no = ? AND status = 'PENDING' AND version = ?")
-                .params(status, reviewerId, now, AftersaleStore.truncate(remark, 255), now, reviewNo, version)
+        return jdbc.sql("""
+                        UPDATE aftersale_force_refund_review SET status = ?, reviewed_by = ?, reviewed_at = ?,
+                          review_remark = ?, version = version + 1, updated_at = ?
+                        WHERE review_no = ? AND status = 'PENDING' AND version = ?
+                        """)
+                .params(status.name(), reviewerId, now, AftersaleStore.truncate(remark, 255), now, reviewNo, version)
                 .update();
     }
 
     void bindAftersale(String reviewNo, String aftersaleNo) {
-        jdbc.sql("UPDATE aftersale_force_refund_review SET aftersale_no = ?, version = version + 1, updated_at = ?"
-                        + " WHERE review_no = ?")
-                .params(aftersaleNo, s.nowUtc(), reviewNo)
-                .update();
+        jdbc.sql("""
+                        UPDATE aftersale_force_refund_review SET aftersale_no = ?, version = version + 1, updated_at = ?
+                        WHERE review_no = ?
+                        """).params(aftersaleNo, s.nowUtc(), reviewNo).update();
     }
 
     private static Map<String, String> item(ItemApply i) {
-        Map<String, String> m = new java.util.LinkedHashMap<>();
+        Map<String, String> m = new LinkedHashMap<>();
         m.put("itemId", String.valueOf(i.itemId()));
         m.put("quantity", i.quantity() == null ? null : i.quantity().value().toPlainString());
         m.put("amount", i.amount() == null ? null : i.amount().amount().toPlainString());

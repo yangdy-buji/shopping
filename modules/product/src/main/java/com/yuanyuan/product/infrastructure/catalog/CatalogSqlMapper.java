@@ -24,8 +24,9 @@ public interface CatalogSqlMapper {
     @Select("SELECT frontend_category_id FROM frontend_category_rel WHERE category_id = #{categoryId}")
     List<Long> frontendCategoriesOf(@Param("categoryId") long categoryId);
 
-    @Insert("INSERT INTO product_detail (product_id, content, updated_at) VALUES (#{productId}, #{content}, #{now}) "
-            + "ON DUPLICATE KEY UPDATE content = VALUES(content), updated_at = VALUES(updated_at)")
+    @Insert("""
+            INSERT INTO product_detail (product_id, content, updated_at) VALUES (#{productId}, #{content}, #{now})
+            ON DUPLICATE KEY UPDATE content = VALUES(content), updated_at = VALUES(updated_at)""")
     int upsertDetail(
             @Param("productId") long productId, @Param("content") String content, @Param("now") LocalDateTime now);
 

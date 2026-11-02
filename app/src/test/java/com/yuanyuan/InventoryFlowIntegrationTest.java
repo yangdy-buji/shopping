@@ -641,7 +641,58 @@ class InventoryFlowIntegrationTest {
                 .isEqualByComparingTo("6");
     }
 
+    /**
+     * 回归（全面 review 缺陷）：拒付败诉释放未出库数量时，同一 (item, 仓) 的原单与补发分配汇总成一条流水一起释放；
+     * 原先逐条写流水，第二条被 (RESTORE, bizNo, itemId, warehouseId) 幂等检查跳过，committed 永远不回可售。
+     */
+    @Test
+    @Order(7)
+    void releaseUnshippedFreesOriginalAndReshipAllocationsOfTheSameItem() {
+        String no = manageApi.submitAdjustment(new StockManageApi.AdjustmentCommand(
+                "inv-release-unshipped",
+                SELLER,
+                WH,
+                "INBOUND",
+                List.of(new StockManageApi.AdjustmentLine(OFFER, BigDecimal.TEN, BigDecimal.ONE)),
+                null,
+                null,
+                null,
+                null,
+                1));
+        manageApi.confirmAdjustment(SELLER, no, 1);
+        Map<String, Object> before = levels(OFFER);
+        stockApi.sourceAndLock(new SourceAndLockCommand(
+                "P-RU1",
+                SELLER,
+                new StockApi.ShipToDto("10001", "NY", "US"),
+                List.of(line("O-RU1", 91, "GOODS", null, OFFER, 2))));
+        stockApi.deduct(new StockApi.DeductCommand("O-RU1"));
+        stockApi.deductForReship(new StockApi.ReshipDeductCommand(
+                "AS-RU1", "O-RU1", SELLER, List.of(new StockApi.ReshipLine(91, OFFER, PRODUCT, Quantity.of(1))), null));
+        assertThat((BigDecimal) levels(OFFER).get("committed"))
+                .isEqualByComparingTo(((BigDecimal) before.get("committed")).add(BigDecimal.valueOf(3)));
+
+        assertThat(stockApi.releaseUnshipped("CB-RU1", "O-RU1")).isEqualByComparingTo("3");
+        assertThat(stockApi.releaseUnshipped("CB-RU1", "O-RU1")).isEqualByComparingTo("0");
+
+        Map<String, Object> after = levels(OFFER);
+        assertThat((BigDecimal) after.get("available")).isEqualByComparingTo((BigDecimal) before.get("available"));
+        assertThat((BigDecimal) after.get("committed")).isEqualByComparingTo((BigDecimal) before.get("committed"));
+        assertThat(stockApi.getAllocations("O-RU1"))
+                .extracting(StockApi.AllocationView::status)
+                .containsOnly("RELEASED");
+        assertThat(count("SELECT COUNT(*) FROM stock_log WHERE biz_type = 'RESTORE' AND biz_no = 'CB-RU1'"))
+                .isEqualTo(1);
+    }
+
     // ---------------------------------------------------------------- 工具
+
+    Map<String, Object> levels(long offerId) {
+        return jdbc.sql("SELECT available, locked, committed FROM stock WHERE offer_id = ? AND warehouse_id = ?")
+                .params(offerId, WH)
+                .query()
+                .singleRow();
+    }
 
     static LockLine line(String orderNo, long itemId, String type, Long parent, long offerId, long qty) {
         return new LockLine(

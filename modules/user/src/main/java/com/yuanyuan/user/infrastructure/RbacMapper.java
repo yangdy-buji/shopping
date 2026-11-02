@@ -11,8 +11,9 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface RbacMapper {
 
-    @Insert("INSERT INTO permission (code, scope, name, `sensitive`) VALUES (#{code}, 'ADMIN', #{name}, #{sensitive}) "
-            + "ON DUPLICATE KEY UPDATE name = VALUES(name), `sensitive` = VALUES(`sensitive`)")
+    @Insert("""
+            INSERT INTO permission (code, scope, name, `sensitive`) VALUES (#{code}, 'ADMIN', #{name}, #{sensitive})
+            ON DUPLICATE KEY UPDATE name = VALUES(name), `sensitive` = VALUES(`sensitive`)""")
     int upsertPermission(@Param("code") String code, @Param("name") String name, @Param("sensitive") boolean sensitive);
 
     @Select("SELECT role_id FROM admin_account_role WHERE account_id = #{accountId}")

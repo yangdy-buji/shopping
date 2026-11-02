@@ -35,9 +35,16 @@ class StubSupportProvider implements SupportProvider {
         this.clock = clock;
     }
 
+    static final String CODE = "STUB";
+
     @Override
     public String code() {
-        return "STUB";
+        return CODE;
+    }
+
+    @Override
+    public boolean callsExternal() {
+        return false;
     }
 
     @Override

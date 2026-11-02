@@ -5,7 +5,9 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.CreateHandoverCommand;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.HandoverView;
 import com.yuanyuan.fulfillment.domain.DelayPolicy;
@@ -86,8 +88,8 @@ class WarehouseOps {
                 .eq("seller_id", cmd.sellerId())
                 .eq("warehouse_id", cmd.warehouseId())
                 .eq("carrier_code", cmd.carrierCode())
-                .eq("direction", "OUTBOUND")
-                .eq("status", "OUTBOUND")
+                .eq("direction", Direction.OUTBOUND.name())
+                .eq("status", PackageStatus.OUTBOUND.name())
                 .isNull("handover_batch_no")
                 .le("outbound_at", dayEnd));
         if (pending.isEmpty()) {
@@ -144,7 +146,7 @@ class WarehouseOps {
             handovers.update(
                     null,
                     new UpdateWrapper<HandoverBatchRow>()
-                            .setSql("package_count = package_count + " + attached)
+                            .setSql("package_count = package_count + {0}", attached)
                             .set(form.documentUrl() != null, "document_url", form.documentUrl())
                             .set(form.providerHandoverId() != null, "provider_handover_id", form.providerHandoverId())
                             .eq("id", batch.id));
@@ -189,7 +191,9 @@ class WarehouseOps {
             PDFMergerUtility merger = new PDFMergerUtility();
             for (String no : packageNos) {
                 PackageRow p = s.pkg(no);
-                if (p.sellerId != sellerId || p.labelUrl == null || "VOIDED".equals(p.status)) {
+                if (p.sellerId != sellerId
+                        || p.labelUrl == null
+                        || PackageStatus.VOIDED.name().equals(p.status)) {
                     throw new BizException(
                             FulfillmentError.FUL_PACKAGE_NOT_FOUND, "Package " + no + " has no printable label.");
                 }

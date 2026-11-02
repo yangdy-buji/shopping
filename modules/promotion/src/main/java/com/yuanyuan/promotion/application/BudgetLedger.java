@@ -4,6 +4,8 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.events.promotion.BudgetAlert;
 import com.yuanyuan.events.promotion.PromotionChanged;
+import com.yuanyuan.promotion.api.PromotionStatus;
+import com.yuanyuan.promotion.domain.BudgetRef;
 import com.yuanyuan.promotion.infrastructure.CouponTemplateMapper;
 import com.yuanyuan.promotion.infrastructure.CouponTemplateRow;
 import com.yuanyuan.promotion.infrastructure.PromoCodeMapper;
@@ -25,10 +27,6 @@ import org.springframework.stereotype.Component;
 @Component
 class BudgetLedger {
 
-    static final String PROMOTION = "PROMOTION";
-    static final String TEMPLATE = "COUPON_TEMPLATE";
-    static final String CODE = "PROMO_CODE";
-
     private final PromotionMapper promotions;
     private final CouponTemplateMapper templates;
     private final PromoCodeMapper codes;
@@ -49,7 +47,7 @@ class BudgetLedger {
     }
 
     /** 占用预算；返回 false 表示预算不足（调用方按锁定失败处理）。 */
-    boolean consume(String refType, long id, BigDecimal amount) {
+    boolean consume(BudgetRef refType, long id, BigDecimal amount) {
         if (amount.signum() <= 0) {
             return true;
         }
@@ -75,7 +73,7 @@ class BudgetLedger {
                                         clock.instant(),
                                         id,
                                         r.type,
-                                        "PAUSED",
+                                        PromotionStatus.PAUSED.name(),
                                         List.of(),
                                         List.of(),
                                         true,
@@ -84,7 +82,7 @@ class BudgetLedger {
                             }
                         });
             }
-            case TEMPLATE -> {
+            case COUPON_TEMPLATE -> {
                 if (templates.addUsed(id, amount, now) == 0) {
                     return false;
                 }
@@ -98,34 +96,32 @@ class BudgetLedger {
                         pct -> templates.raiseAlert(id, pct, now),
                         () -> templates.pause(id, now));
             }
-            case CODE -> {
+            case PROMO_CODE -> {
                 if (codes.addUsed(id, amount, now) == 0) {
                     return false;
                 }
                 PromoCodeRow c = codes.selectById(id);
                 alert(refType, id, c.budget, c.usedAmount, "USD", pct -> codes.raiseAlert(id, pct, now), () -> {});
             }
-            default -> throw new IllegalArgumentException(refType);
         }
         return true;
     }
 
     /** 关单释放时回减（退款不回减，设计“预算：退款不返还活动预算”）。 */
-    void giveBack(String refType, long id, BigDecimal amount) {
+    void giveBack(BudgetRef refType, long id, BigDecimal amount) {
         if (amount.signum() <= 0) {
             return;
         }
         LocalDateTime now = PromoSupport.ldt(clock.instant());
         switch (refType) {
             case PROMOTION -> promotions.subUsed(id, amount, now);
-            case TEMPLATE -> templates.subUsed(id, amount, now);
-            case CODE -> codes.subUsed(id, amount, now);
-            default -> throw new IllegalArgumentException(refType);
+            case COUPON_TEMPLATE -> templates.subUsed(id, amount, now);
+            case PROMO_CODE -> codes.subUsed(id, amount, now);
         }
     }
 
     private void alert(
-            String refType,
+            BudgetRef refType,
             long id,
             BigDecimal budget,
             BigDecimal used,
@@ -145,9 +141,9 @@ class BudgetLedger {
         Money b = PromoSupport.money(budget, currency);
         events.publishEvent(new BudgetAlert(
                 DomainEvent.newEventId(),
-                refType + ":" + id,
+                refType.name() + ":" + id,
                 clock.instant(),
-                refType,
+                refType.name(),
                 id,
                 b,
                 PromoSupport.money(used, currency),

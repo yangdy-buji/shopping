@@ -185,6 +185,11 @@ class CompensationService {
 
     // ---------------------------------------------------------------- 审批与发放
 
+    /**
+     * 审批（设计 §3.4 分级审批）：规则在 {@link CompensationOrder}（审批人 ≠ 发起人、额度足够、第 3 级两名不同复核人）。
+     * 并发：两名审批人同时操作时按 version 条件更新，后到者影响 0 行抛 COMMON_CONFLICT，不会重复发券；
+     * 通过即在同一事务内调营销发赔付券（幂等键 COMP:{赔付单号}），发券失败整单回滚、状态仍为待审批。
+     */
     void approve(String compensationNo, boolean approved, String comment, int approverMaxLevel, long operatorId) {
         CompensationRow r = require(compensationNo);
         CompensationOrder order = domain(r);

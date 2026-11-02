@@ -3,14 +3,12 @@ package com.yuanyuan.promotion.domain;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.pricing.core.Allocator;
-import com.yuanyuan.promotion.api.Bearer;
 import com.yuanyuan.promotion.api.CouponPurpose;
 import com.yuanyuan.promotion.api.CouponStatus;
 import com.yuanyuan.promotion.api.CouponType;
 import com.yuanyuan.promotion.api.PromoKind;
 import com.yuanyuan.promotion.api.PromotionCalcApi.AppliedPromo;
 import com.yuanyuan.promotion.api.PromotionCalcApi.CouponOption;
-import com.yuanyuan.promotion.api.PromotionCalcApi.FreightAllocation;
 import com.yuanyuan.promotion.api.PromotionCalcApi.FreightGroup;
 import com.yuanyuan.promotion.api.PromotionCalcApi.LineAllocation;
 import com.yuanyuan.promotion.api.PromotionCalcApi.Nudge;
@@ -91,17 +89,14 @@ public final class QuoteEngine {
     record ShipHit(PromotionRule rule, Map<String, Money> groupFreights, Money discount) {}
 
     public static QuoteResult quote(Input in) {
-        Currency cur = in.currency();
-        Money zero = Money.zero(cur);
+        Money zero = Money.zero(in.currency());
         List<QuoteLine> lines = in.lines() == null ? List.of() : in.lines();
         Selection sel = in.selection();
-        boolean full = in.mode() == QuoteMode.CONFIRM || in.mode() == QuoteMode.SUBMIT;
         Map<String, LineFacts> facts = in.facts() == null ? Map.of() : in.facts();
-
         Set<Long> sellers = new LinkedHashSet<>();
         lines.forEach(l -> sellers.add(l.sellerId()));
 
-        // 30 满减
+        // 30 满减：每个卖家取一个最优活动
         Map<Long, ThresholdHit> promoBySeller = new LinkedHashMap<>();
         for (Long seller : sellers) {
             ThresholdHit best = bestThreshold(in, lines, facts, seller);
@@ -110,7 +105,7 @@ public final class QuoteEngine {
             }
         }
 
-        // 40 商品券
+        // 40 商品券：门槛按满减后的金额判断；“不与满减同享”的券选中时该卖家满减失效
         List<CouponEval> goodsEvals = new ArrayList<>();
         for (CouponCandidate c : candidates(in)) {
             if (!c.shipping()) {
@@ -129,136 +124,44 @@ public final class QuoteEngine {
         List<AppliedPromo> applied = new ArrayList<>();
         Map<String, Money> afterDiscount = new LinkedHashMap<>();
         lines.forEach(l -> afterDiscount.put(l.lineKey(), l.amount()));
-        for (ThresholdHit h : promoBySeller.values()) {
-            List<BigDecimal> weights = new ArrayList<>();
-            for (String k : h.keys()) {
-                weights.add(amountOf(lines, k).amount());
-            }
-            List<Money> parts = Allocator.allocate(h.discount(), weights);
-            for (int i = 0; i < h.keys().size(); i++) {
-                String k = h.keys().get(i);
-                lineAllocs.add(new LineAllocation(
-                        k,
-                        PromoKind.ORDER_PROMO,
-                        REF_PROMOTION,
-                        h.rule().id(),
-                        parts.get(i),
-                        h.rule().bearer(),
-                        null));
-                afterDiscount.merge(k, parts.get(i), Money::minus);
-            }
-            applied.add(new AppliedPromo(
-                    PromoKind.ORDER_PROMO,
-                    REF_PROMOTION,
-                    h.rule().id(),
-                    h.rule().name(),
-                    h.discount(),
-                    h.rule().bearer()));
-        }
+        promoBySeller.values().forEach(h -> applyThreshold(h, lines, lineAllocs, afterDiscount, applied));
         if (goods != null) {
-            List<String> keys = new ArrayList<>(goods.weights().keySet());
-            List<BigDecimal> weights =
-                    keys.stream().map(k -> goods.weights().get(k).amount()).toList();
-            List<Money> parts = Allocator.allocate(goods.discount(), weights);
-            CouponCandidate c = goods.c();
-            for (int i = 0; i < keys.size(); i++) {
-                if (!parts.get(i).isZero()) {
-                    lineAllocs.add(new LineAllocation(
-                            keys.get(i),
-                            PromoKind.COUPON,
-                            c.refType(),
-                            c.refId(),
-                            parts.get(i),
-                            c.bearer(),
-                            c.purpose() == null ? CouponPurpose.MARKETING : c.purpose()));
-                    afterDiscount.merge(keys.get(i), parts.get(i), Money::minus);
-                }
-            }
-            applied.add(
-                    new AppliedPromo(PromoKind.COUPON, c.refType(), c.refId(), c.name(), goods.discount(), c.bearer()));
+            applyGoodsCoupon(goods, lineAllocs, afterDiscount, applied);
         }
 
-        // 55 运费优惠
-        List<FreightAllocation> freightAllocs = new ArrayList<>();
-        List<CouponEval> shipEvals = new ArrayList<>();
+        // 55 运费优惠：只在 CONFIRM / SUBMIT 计算，门槛按优惠后的商品金额
         List<Nudge> nudges = new ArrayList<>();
-        CouponEval shipping = null;
-        List<FreightGroup> freights = in.freights() == null ? List.of() : in.freights();
-        if (full && !freights.isEmpty()) {
-            Map<Long, ShipHit> freeShip = new LinkedHashMap<>();
-            for (Long seller : sellers) {
-                ShipHit hit = bestFreeShipping(in, lines, facts, freights, afterDiscount, seller, nudges);
-                if (hit != null) {
-                    freeShip.put(seller, hit);
-                }
-            }
-            for (CouponCandidate c : candidates(in)) {
-                if (c.shipping()) {
-                    shipEvals.add(evalShipping(in, lines, facts, freights, afterDiscount, c, freeShip, zero));
-                }
-            }
-            shipEvals.removeIf(Objects::isNull);
-            shipping = chooseShipping(in, sel, shipEvals);
-            for (Long seller : sellers) {
-                if (shipping != null && shipping.c().sellerId() == seller) {
-                    CouponCandidate c = shipping.c();
-                    allocateFreight(
-                            freightAllocs, shipping.weights(), shipping.discount(), c.refType(), c.refId(), c.bearer());
-                    applied.add(new AppliedPromo(
-                            PromoKind.SHIPPING_PROMO,
-                            c.refType(),
-                            c.refId(),
-                            c.name(),
-                            shipping.discount(),
-                            c.bearer()));
-                } else if (freeShip.containsKey(seller)) {
-                    ShipHit h = freeShip.get(seller);
-                    allocateFreight(
-                            freightAllocs,
-                            h.groupFreights(),
-                            h.discount(),
-                            REF_PROMOTION,
-                            h.rule().id(),
-                            h.rule().bearer());
-                    applied.add(new AppliedPromo(
-                            PromoKind.SHIPPING_PROMO,
-                            REF_PROMOTION,
-                            h.rule().id(),
-                            h.rule().name(),
-                            h.discount(),
-                            h.rule().bearer()));
-                }
-            }
-        }
+        ShippingPromoStage.Outcome ship = in.mode() == QuoteMode.CONFIRM || in.mode() == QuoteMode.SUBMIT
+                ? ShippingPromoStage.apply(in, lines, facts, sellers, afterDiscount, nudges, applied, zero)
+                : ShippingPromoStage.Outcome.NONE;
 
-        if (in.mode() != QuoteMode.DISPLAY) {
+        if (in.mode() == QuoteMode.DISPLAY) {
+            nudges.clear();
+        } else {
             for (Long seller : sellers) {
                 Nudge n = thresholdNudge(in, lines, facts, seller, promoBySeller.get(seller));
                 if (n != null) {
-                    nudges.add(0, n);
+                    nudges.addFirst(n);
                 }
             }
-        } else {
-            nudges.clear();
         }
 
         Money total = zero;
         for (AppliedPromo a : applied) {
             total = total.plus(a.amount());
         }
+        CouponEval shipping = ship.chosen();
         Selection chosen = new Selection(
-                goods == null || goods.c().couponId() == null ? null : goods.c().couponId(),
-                shipping == null || shipping.c().couponId() == null
-                        ? null
-                        : shipping.c().couponId(),
+                goods == null ? null : goods.c().couponId(),
+                shipping == null ? null : shipping.c().couponId(),
                 sel != null && sel.noCoupon(),
                 sel == null || sel.giftPicks() == null ? Map.of() : sel.giftPicks());
         return new QuoteResult(
                 applied,
                 lineAllocs,
-                freightAllocs,
+                ship.freightAllocations(),
                 options(goodsEvals),
-                options(shipEvals),
+                options(ship.evals()),
                 List.of(),
                 List.of(),
                 chosen,
@@ -267,6 +170,48 @@ public final class QuoteEngine {
                 total,
                 in.quoteId(),
                 digest(in, applied, goods, shipping));
+    }
+
+    /** 满减按参与行 ITEM_PRICE 用 Allocator 分摊（尾差归最后一行，专题“价格与金额一致性”§4.4）。 */
+    private static void applyThreshold(
+            ThresholdHit h,
+            List<QuoteLine> lines,
+            List<LineAllocation> lineAllocs,
+            Map<String, Money> afterDiscount,
+            List<AppliedPromo> applied) {
+        List<BigDecimal> weights =
+                h.keys().stream().map(k -> amountOf(lines, k).amount()).toList();
+        List<Money> parts = Allocator.allocate(h.discount(), weights);
+        PromotionRule r = h.rule();
+        for (int i = 0; i < h.keys().size(); i++) {
+            String k = h.keys().get(i);
+            lineAllocs.add(new LineAllocation(
+                    k, PromoKind.ORDER_PROMO, REF_PROMOTION, r.id(), parts.get(i), r.bearer(), null));
+            afterDiscount.merge(k, parts.get(i), Money::minus);
+        }
+        applied.add(new AppliedPromo(PromoKind.ORDER_PROMO, REF_PROMOTION, r.id(), r.name(), h.discount(), r.bearer()));
+    }
+
+    /** 商品券按适用行“ITEM_PRICE − 已分摊满减”分摊；分到 0 的行不记分摊。 */
+    private static void applyGoodsCoupon(
+            CouponEval goods,
+            List<LineAllocation> lineAllocs,
+            Map<String, Money> afterDiscount,
+            List<AppliedPromo> applied) {
+        List<String> keys = new ArrayList<>(goods.weights().keySet());
+        List<BigDecimal> weights =
+                keys.stream().map(k -> goods.weights().get(k).amount()).toList();
+        List<Money> parts = Allocator.allocate(goods.discount(), weights);
+        CouponCandidate c = goods.c();
+        CouponPurpose purpose = c.purpose() == null ? CouponPurpose.MARKETING : c.purpose();
+        for (int i = 0; i < keys.size(); i++) {
+            if (!parts.get(i).isZero()) {
+                lineAllocs.add(new LineAllocation(
+                        keys.get(i), PromoKind.COUPON, c.refType(), c.refId(), parts.get(i), c.bearer(), purpose));
+                afterDiscount.merge(keys.get(i), parts.get(i), Money::minus);
+            }
+        }
+        applied.add(new AppliedPromo(PromoKind.COUPON, c.refType(), c.refId(), c.name(), goods.discount(), c.bearer()));
     }
 
     // ---------------------------------------------------------------- 满减
@@ -364,8 +309,10 @@ public final class QuoteEngine {
                                 r.id(),
                                 shortfall,
                                 t.discount(),
-                                "Spend $" + shortfall.toPlainString() + " more to save $"
-                                        + t.discount().toPlainString());
+                                "Spend $%s more to save $%s"
+                                        .formatted(
+                                                shortfall.toPlainString(),
+                                                t.discount().toPlainString()));
                     }
                     break;
                 }
@@ -376,12 +323,12 @@ public final class QuoteEngine {
 
     // ---------------------------------------------------------------- 商品券
 
-    private static List<CouponCandidate> candidates(Input in) {
+    static List<CouponCandidate> candidates(Input in) {
         return in.coupons() == null ? List.of() : in.coupons();
     }
 
     /** 状态与有效期原因；null 表示状态可用。 */
-    private static UnusableReason stateReason(Input in, CouponCandidate c) {
+    static UnusableReason stateReason(Input in, CouponCandidate c) {
         if (c.status() == CouponStatus.LOCKED
                 && (in.ownOrderNo() == null || !Objects.equals(c.lockedOrderNo(), in.ownOrderNo()))) {
             return UnusableReason.LOCKED_BY_OTHER_ORDER;
@@ -497,7 +444,7 @@ public final class QuoteEngine {
         return best(evals);
     }
 
-    private static CouponEval best(List<CouponEval> evals) {
+    static CouponEval best(List<CouponEval> evals) {
         return evals.stream()
                 .filter(e -> e.usable() && e.gain().isPositive())
                 .min(Comparator.comparing((CouponEval e) -> e.gain().amount())
@@ -506,173 +453,6 @@ public final class QuoteEngine {
                         .thenComparing(e -> !e.c().claimed())
                         .thenComparing(e -> e.c().refId()))
                 .orElse(null);
-    }
-
-    // ---------------------------------------------------------------- 运费优惠
-
-    private static ShipHit bestFreeShipping(
-            Input in,
-            List<QuoteLine> lines,
-            Map<String, LineFacts> facts,
-            List<FreightGroup> freights,
-            Map<String, Money> afterDiscount,
-            long seller,
-            List<Nudge> nudges) {
-        ShipHit best = null;
-        Nudge nudge = null;
-        for (PromotionRule r : in.promotions()) {
-            if (r.type() != PromotionType.FREE_SHIPPING || r.sellerId() != seller || r.freeShippingRule() == null) {
-                continue;
-            }
-            Map<String, Money> groups = new LinkedHashMap<>();
-            Money freightSum = Money.zero(in.currency());
-            Set<String> methods = r.freeShippingRule().shippingMethods();
-            for (FreightGroup g : freights) {
-                if (g.sellerId() == seller
-                        && g.freight() != null
-                        && g.freight().isPositive()
-                        && (methods == null || methods.isEmpty() || methods.contains(g.shippingMethod()))) {
-                    groups.put(g.groupKey(), g.freight());
-                    freightSum = freightSum.plus(g.freight());
-                }
-            }
-            if (groups.isEmpty()) {
-                continue;
-            }
-            Money eligible = Money.zero(in.currency());
-            for (QuoteLine l : lines) {
-                if (l.sellerId() == seller
-                        && (r.includeSalePrice() || !l.salePrice())
-                        && ScopeMatcher.matches(r.scope(), l, facts.get(l.lineKey()))) {
-                    eligible = eligible.plus(afterDiscount.get(l.lineKey()));
-                }
-            }
-            Money threshold = r.freeShippingRule().threshold() == null
-                    ? Money.zero(in.currency())
-                    : r.freeShippingRule().threshold();
-            if (eligible.lessThan(threshold)) {
-                Money shortfall = threshold.minus(eligible);
-                if (nudge == null || shortfall.lessThan(nudge.shortfall())) {
-                    nudge = new Nudge(
-                            PromoKind.SHIPPING_PROMO,
-                            r.id(),
-                            shortfall,
-                            freightSum,
-                            "Spend $" + shortfall.toPlainString() + " more for free shipping");
-                }
-                continue;
-            }
-            if (insufficient(r.budgetRemaining(), freightSum)) {
-                continue;
-            }
-            ShipHit hit = new ShipHit(r, groups, freightSum);
-            if (best == null
-                    || hit.discount().greaterThan(best.discount())
-                    || (hit.discount().compareTo(best.discount()) == 0
-                            && (r.priority() > best.rule().priority()
-                                    || (r.priority() == best.rule().priority()
-                                            && r.id() < best.rule().id())))) {
-                best = hit;
-            }
-        }
-        if (best == null && nudge != null) {
-            nudges.add(nudge);
-        }
-        return best;
-    }
-
-    private static CouponEval evalShipping(
-            Input in,
-            List<QuoteLine> lines,
-            Map<String, LineFacts> facts,
-            List<FreightGroup> freights,
-            Map<String, Money> afterDiscount,
-            CouponCandidate c,
-            Map<Long, ShipHit> freeShip,
-            Money zero) {
-        UnusableReason state = stateReason(in, c);
-        if (state != null) {
-            return new CouponEval(c, false, state, null, zero, Map.of(), false, zero);
-        }
-        Money eligible = zero;
-        boolean any = false;
-        for (QuoteLine l : lines) {
-            if (l.sellerId() == c.sellerId() && ScopeMatcher.matches(c.scope(), l, facts.get(l.lineKey()))) {
-                eligible = eligible.plus(afterDiscount.get(l.lineKey()));
-                any = true;
-            }
-        }
-        Map<String, Money> groups = new LinkedHashMap<>();
-        Money freightSum = zero;
-        for (FreightGroup g : freights) {
-            if (g.sellerId() == c.sellerId()
-                    && g.freight() != null
-                    && g.freight().isPositive()) {
-                groups.put(g.groupKey(), g.freight());
-                freightSum = freightSum.plus(g.freight());
-            }
-        }
-        if (!any || groups.isEmpty()) {
-            return new CouponEval(c, false, UnusableReason.OUT_OF_SCOPE, null, zero, Map.of(), false, zero);
-        }
-        Money threshold = c.threshold() == null ? zero : c.threshold();
-        if (eligible.lessThan(threshold)) {
-            return new CouponEval(
-                    c, false, UnusableReason.THRESHOLD_NOT_MET, threshold.minus(eligible), zero, Map.of(), false, zero);
-        }
-        Money discount = c.faceValue() == null ? freightSum : c.faceValue().min(freightSum);
-        if (!discount.isPositive()) {
-            return new CouponEval(c, false, UnusableReason.THRESHOLD_NOT_MET, zero, zero, Map.of(), false, zero);
-        }
-        if (insufficient(c.budgetRemaining(), discount)) {
-            return null;
-        }
-        ShipHit promo = freeShip.get(c.sellerId());
-        Money gain = promo == null ? discount : discount.minus(promo.discount());
-        return new CouponEval(c, true, null, null, discount, groups, false, gain);
-    }
-
-    private static CouponEval chooseShipping(Input in, Selection sel, List<CouponEval> evals) {
-        CouponCandidate code = in.codeCandidate();
-        if (code != null && code.shipping()) {
-            CouponEval forced = evals.stream()
-                    .filter(e -> e.usable() && e.gain().isPositive() && e.c() == code)
-                    .findFirst()
-                    .orElse(null);
-            if (forced != null) {
-                return forced;
-            }
-        }
-        if (sel != null && sel.noCoupon()) {
-            return null;
-        }
-        if (sel != null && sel.shippingCouponId() != null) {
-            return evals.stream()
-                    .filter(e -> e.usable()
-                            && e.gain().isPositive()
-                            && sel.shippingCouponId().equals(e.c().couponId()))
-                    .findFirst()
-                    .orElse(null);
-        }
-        return best(evals);
-    }
-
-    private static void allocateFreight(
-            List<FreightAllocation> out,
-            Map<String, Money> groups,
-            Money discount,
-            String refType,
-            long refId,
-            Bearer bearer) {
-        List<String> keys = new ArrayList<>(groups.keySet());
-        List<BigDecimal> weights =
-                keys.stream().map(k -> groups.get(k).amount()).toList();
-        List<Money> parts = Allocator.allocate(discount, weights);
-        for (int i = 0; i < keys.size(); i++) {
-            if (!parts.get(i).isZero()) {
-                out.add(new FreightAllocation(keys.get(i), refType, refId, parts.get(i), bearer));
-            }
-        }
     }
 
     // ---------------------------------------------------------------- 通用
@@ -705,7 +485,7 @@ public final class QuoteEngine {
         throw new IllegalStateException("unknown line " + key);
     }
 
-    private static boolean insufficient(Money remaining, Money discount) {
+    static boolean insufficient(Money remaining, Money discount) {
         return remaining != null && remaining.lessThan(discount);
     }
 

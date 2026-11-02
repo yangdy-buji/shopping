@@ -6,12 +6,17 @@ import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.ClaimCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.CreateReturnLabelCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLabelView;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLineDto;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.TrackReturnCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.PackageStatus;
+import com.yuanyuan.fulfillment.api.TrackStatus;
+import com.yuanyuan.fulfillment.domain.ClaimStatus;
+import com.yuanyuan.fulfillment.domain.PackageVoidStatus;
 import com.yuanyuan.fulfillment.domain.ParcelEstimator;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
@@ -45,7 +50,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ReturnService {
 
     static final Duration LABEL_VALIDITY = Duration.ofDays(30);
-    static final Set<String> RETURN_LABEL_ACTIVE = Set.of("LABELED", "MANUAL", "OUTBOUND");
+    static final Set<String> RETURN_LABEL_ACTIVE =
+            FulfillmentStore.names(PackageStatus.LABELED, PackageStatus.MANUAL, PackageStatus.OUTBOUND);
 
     private final FulfillmentStore s;
     private final LabelPurchaser purchaser;
@@ -106,7 +112,7 @@ class ReturnService {
         ChannelLogisticsApi.PostalAddress warehouse = s.warehouseAddress(base.sellerId, cmd.returnWarehouseId());
         LabelPurchaser.Outcome o = purchaser.buy(new LabelPurchaser.Request(
                 base.sellerId,
-                "RETURN",
+                Direction.RETURN.name(),
                 cmd.aftersaleNo(),
                 key,
                 warehouse,
@@ -125,39 +131,43 @@ class ReturnService {
                     FulfillmentError.FUL_RETURN_LABEL_FAILED.defaultMessage(),
                     Map.of("reason", o.failure().name()));
         }
-        PackageRow saved = tx.execute(t -> {
-            PackageRow again = s.packages.selectOne(new QueryWrapper<PackageRow>().eq("idempotency_key", key));
-            if (again != null) {
-                return again;
-            }
-            Instant now = s.now();
-            PackageRow p = new PackageRow();
-            p.id = s.ids.nextId();
-            p.packageNo = "PK" + p.id;
-            p.direction = "RETURN";
-            p.bizNo = cmd.aftersaleNo();
-            p.orderNo = cmd.orderNo();
-            p.seq = 1;
-            p.sellerId = base.sellerId;
-            p.warehouseId = cmd.returnWarehouseId();
-            labels.fill(p, o, now);
-            p.chargeBuyer = cmd.chargeBuyer();
-            p.insuredValue = null;
-            p.destZip = warehouse.zip();
-            p.idempotencyKey = key;
-            s.packages.insert(p);
-            for (ReturnLineDto l : cmd.lines()) {
-                PackageItemRow pi = new PackageItemRow();
-                pi.id = s.ids.nextId();
-                pi.packageNo = p.packageNo;
-                pi.itemId = l.itemId();
-                pi.quantity = l.quantity().value();
-                s.packageItems.insert(pi);
-            }
-            labels.charged(p, null, cmd.aftersaleNo());
-            return p;
-        });
+        PackageRow saved = tx.execute(t -> saveReturnPackage(cmd, base.sellerId, warehouse.zip(), key, o));
         return view(saved);
+    }
+
+    /** 短事务写退货包裹与行并发 ShippingLabelCharged（PURCHASE，记到售后单）；并发重入时按幂等键返回已写的包裹。 */
+    private PackageRow saveReturnPackage(
+            CreateReturnLabelCommand cmd, long sellerId, String returnZip, String key, LabelPurchaser.Outcome o) {
+        PackageRow again = s.packages.selectOne(new QueryWrapper<PackageRow>().eq("idempotency_key", key));
+        if (again != null) {
+            return again;
+        }
+        Instant now = s.now();
+        PackageRow p = new PackageRow();
+        p.id = s.ids.nextId();
+        p.packageNo = "PK" + p.id;
+        p.direction = Direction.RETURN.name();
+        p.bizNo = cmd.aftersaleNo();
+        p.orderNo = cmd.orderNo();
+        p.seq = 1;
+        p.sellerId = sellerId;
+        p.warehouseId = cmd.returnWarehouseId();
+        labels.fill(p, o, now);
+        p.chargeBuyer = cmd.chargeBuyer();
+        p.insuredValue = null;
+        p.destZip = returnZip;
+        p.idempotencyKey = key;
+        s.packages.insert(p);
+        for (ReturnLineDto l : cmd.lines()) {
+            PackageItemRow pi = new PackageItemRow();
+            pi.id = s.ids.nextId();
+            pi.packageNo = p.packageNo;
+            pi.itemId = l.itemId();
+            pi.quantity = l.quantity().value();
+            s.packageItems.insert(pi);
+        }
+        labels.charged(p, null, cmd.aftersaleNo());
+        return p;
     }
 
     ReturnLabelView view(PackageRow p) {
@@ -190,7 +200,7 @@ class ReturnService {
         // TrackReturnCommand 不带订单号：订单与卖家取自同一售后单的退货面单；没有面单时 order_no 记售后单号、卖家按一期自营（变更 #53）
         PackageRow label = s.packages.selectOne(new QueryWrapper<PackageRow>()
                 .eq("biz_no", cmd.aftersaleNo())
-                .eq("direction", "RETURN")
+                .eq("direction", Direction.RETURN.name())
                 .last("LIMIT 1"));
         boolean reused = s.packages.selectCount(new QueryWrapper<PackageRow>()
                         .eq("carrier_code", carrier)
@@ -200,7 +210,7 @@ class ReturnService {
         PackageRow p = new PackageRow();
         p.id = s.ids.nextId();
         p.packageNo = "PK" + p.id;
-        p.direction = "RETURN";
+        p.direction = Direction.RETURN.name();
         p.bizNo = cmd.aftersaleNo();
         p.orderNo = label == null ? cmd.aftersaleNo() : label.orderNo;
         p.seq = label == null ? 1 : label.seq + 1;
@@ -213,12 +223,12 @@ class ReturnService {
         p.costAdjustment = BigDecimal.ZERO;
         p.signatureRequired = false;
         p.chargeBuyer = false;
-        p.claimStatus = "NONE";
+        p.claimStatus = ClaimStatus.NONE.name();
         p.currency = "USD";
-        p.status = "MANUAL";
-        p.voidStatus = "NONE";
+        p.status = PackageStatus.MANUAL.name();
+        p.voidStatus = PackageVoidStatus.NONE.name();
         p.voidAttempts = 0;
-        p.trackStatus = "PRE_TRANSIT";
+        p.trackStatus = TrackStatus.PRE_TRANSIT.name();
         p.signatureObtained = false;
         p.deliveryPhoto = false;
         p.trackingEditCount = 0;
@@ -231,7 +241,7 @@ class ReturnService {
         try {
             tx.executeWithoutResult(t -> {
                 s.packages.insert(p);
-                if (label != null && "LABELED".equals(label.status)) {
+                if (label != null && PackageStatus.LABELED.name().equals(label.status)) {
                     // 改为自寄：预付面单不再使用，作废退费
                     voids.request(label);
                 }
@@ -248,9 +258,9 @@ class ReturnService {
         tx.executeWithoutResult(t -> {
             for (PackageRow p : s.packages.selectList(new QueryWrapper<PackageRow>()
                     .eq("biz_no", aftersaleNo)
-                    .eq("direction", "RETURN")
-                    .eq("status", "LABELED"))) {
-                if ("PRE_TRANSIT".equals(p.trackStatus) && p.pickedUpAt == null) {
+                    .eq("direction", Direction.RETURN.name())
+                    .eq("status", PackageStatus.LABELED.name()))) {
+                if (TrackStatus.PRE_TRANSIT.name().equals(p.trackStatus) && p.pickedUpAt == null) {
                     voids.request(p);
                 }
             }
@@ -258,7 +268,9 @@ class ReturnService {
     }
 
     void recordClaim(ClaimCommand cmd) {
-        if (cmd == null || !Set.of("FILED", "PAID", "DENIED").contains(cmd.claimStatus())) {
+        if (cmd == null
+                || !FulfillmentStore.names(ClaimStatus.FILED, ClaimStatus.PAID, ClaimStatus.DENIED)
+                        .contains(cmd.claimStatus())) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "claimStatus must be FILED, PAID or DENIED.");
         }
         PackageRow p = s.pkg(cmd.packageNo());

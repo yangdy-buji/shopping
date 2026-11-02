@@ -8,9 +8,10 @@ import org.apache.ibatis.annotations.Param;
 /** 物流 webhook 收件箱：(provider, provider_event_id) 唯一，重复投递影响 0 行。 */
 @Mapper
 public interface LogisticsInboxMapper {
-    @Insert(
-            "INSERT IGNORE INTO logistics_webhook_inbox (id, provider, provider_event_id, event_type, payload_enc, status,"
-                    + " received_at) VALUES (#{id}, #{provider}, #{eventId}, #{type}, #{payload}, #{status}, #{now})")
+    @Insert("""
+            INSERT IGNORE INTO logistics_webhook_inbox (id, provider, provider_event_id, event_type, payload_enc, status,
+            received_at) VALUES (#{id}, #{provider}, #{eventId}, #{type}, #{payload}, #{status}, #{now})
+            """)
     int insertIgnore(
             @Param("id") long id,
             @Param("provider") String provider,

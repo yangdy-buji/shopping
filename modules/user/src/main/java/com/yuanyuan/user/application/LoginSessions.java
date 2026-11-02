@@ -1,6 +1,7 @@
 package com.yuanyuan.user.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.notification.api.NotificationSendApi;
@@ -148,13 +149,14 @@ class LoginSessions {
 
     void revokeAll(String accountType, long accountId) {
         store.deleteAll(accountType + ":" + accountId);
-        for (AuthSessionRow r : sessions.selectList(new QueryWrapper<AuthSessionRow>()
-                .eq("account_type", accountType)
-                .eq("account_id", accountId)
-                .isNull("revoked_at"))) {
-            r.revokedAt = now();
-            sessions.updateById(r);
-        }
+        // 一条语句标记全部未吊销的设备记录（原先逐行 select + updateById）
+        sessions.update(
+                null,
+                new UpdateWrapper<AuthSessionRow>()
+                        .eq("account_type", accountType)
+                        .eq("account_id", accountId)
+                        .isNull("revoked_at")
+                        .set("revoked_at", now()));
     }
 
     private void terminate(AuthSessionRow r) {
@@ -163,8 +165,12 @@ class LoginSessions {
                 store.delete(id);
             }
         }
-        r.revokedAt = now();
-        sessions.updateById(r);
+        sessions.update(
+                null,
+                new UpdateWrapper<AuthSessionRow>()
+                        .eq("id", r.id)
+                        .isNull("revoked_at")
+                        .set("revoked_at", now()));
     }
 
     private LocalDateTime now() {

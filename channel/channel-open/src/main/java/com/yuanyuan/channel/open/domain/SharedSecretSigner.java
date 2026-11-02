@@ -4,8 +4,10 @@ import com.yuanyuan.channel.open.api.ChannelOpenError;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.Hashes;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -35,17 +37,18 @@ public final class SharedSecretSigner {
         if (ts == null || sig == null) {
             throw invalid("missing signature headers");
         }
-        long seconds;
+        Instant signedAt;
         try {
-            seconds = Long.parseLong(ts.trim());
-        } catch (NumberFormatException e) {
+            signedAt = Instant.ofEpochSecond(Long.parseLong(ts.trim()));
+        } catch (NumberFormatException | DateTimeException e) {
+            // 非数字或超出 Instant 范围（如 17 位秒数）都按验签失败（400），不能冒成 500
             throw invalid("bad timestamp");
         }
-        if (Duration.between(Instant.ofEpochSecond(seconds), now).abs().compareTo(tolerance) > 0) {
+        if (Duration.between(signedAt, now).abs().compareTo(tolerance) > 0) {
             throw invalid("timestamp outside tolerance");
         }
         String expected = sign(ts.trim(), body);
-        if (!Hashes.constantTimeEquals(expected, sig.trim().toLowerCase())) {
+        if (!Hashes.constantTimeEquals(expected, sig.trim().toLowerCase(Locale.ROOT))) {
             throw invalid("signature mismatch");
         }
     }

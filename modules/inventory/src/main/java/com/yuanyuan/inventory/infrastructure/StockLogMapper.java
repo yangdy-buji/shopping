@@ -9,8 +9,10 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface StockLogMapper extends BaseMapper<StockLogRow> {
 
-    @Select("SELECT COUNT(*) FROM stock_log WHERE biz_type = #{bizType} AND biz_no = #{bizNo} AND item_id = #{itemId}"
-            + " AND warehouse_id = #{warehouseId}")
+    @Select("""
+            SELECT COUNT(*) FROM stock_log WHERE biz_type = #{bizType} AND biz_no = #{bizNo} AND item_id = #{itemId}
+            AND warehouse_id = #{warehouseId}
+            """)
     long exists(
             @Param("bizType") String bizType,
             @Param("bizNo") String bizNo,
