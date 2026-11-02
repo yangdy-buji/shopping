@@ -11,6 +11,7 @@ import com.yuanyuan.inventory.api.StockApi.RestoreCommand;
 import com.yuanyuan.inventory.api.StockApi.ShipToDto;
 import com.yuanyuan.inventory.api.StockShortageException;
 import com.yuanyuan.inventory.domain.AllocationStatus;
+import com.yuanyuan.inventory.domain.LineItemType;
 import com.yuanyuan.inventory.domain.RuleChainSourcing;
 import com.yuanyuan.inventory.domain.StockBizType;
 import com.yuanyuan.inventory.domain.StockDelta;
@@ -235,7 +236,7 @@ class StockReturns {
                     parent,
                     cmd.orderNo(),
                     l.itemId(),
-                    "GOODS",
+                    LineItemType.GOODS.name(),
                     null,
                     cmd.sellerId(),
                     l.offerId(),

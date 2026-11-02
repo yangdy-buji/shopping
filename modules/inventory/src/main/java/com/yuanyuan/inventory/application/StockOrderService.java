@@ -8,6 +8,7 @@ import com.yuanyuan.inventory.api.InventoryError;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.StockShortageException;
 import com.yuanyuan.inventory.domain.AllocationStatus;
+import com.yuanyuan.inventory.domain.LineItemType;
 import com.yuanyuan.inventory.domain.RuleChainSourcing;
 import com.yuanyuan.inventory.domain.StockBizType;
 import com.yuanyuan.inventory.domain.StockDelta;
@@ -101,7 +102,7 @@ class StockOrderService implements StockApi {
                 .map(l -> new RuleChainSourcing.Line(
                         l.orderNo(),
                         l.itemId(),
-                        "GIFT".equals(l.itemType()),
+                        LineItemType.GIFT.is(l.itemType()),
                         l.parentItemId(),
                         l.offerId(),
                         l.quantity().value(),
@@ -136,7 +137,7 @@ class StockOrderService implements StockApi {
                     parent,
                     l.orderNo(),
                     l.itemId(),
-                    l.gift() ? "GIFT" : "GOODS",
+                    LineItemType.of(l.gift()).name(),
                     l.parentItemId(),
                     cmd.sellerId(),
                     l.offerId(),
@@ -172,10 +173,10 @@ class StockOrderService implements StockApi {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
         for (LockLine l : cmd.lines()) {
-            if ("SERVICE".equals(l.itemType())) {
+            if (LineItemType.SERVICE.is(l.itemType())) {
                 throw new BizException(InventoryError.INV_SERVICE_NOT_STOCKED);
             }
-            if (!"GOODS".equals(l.itemType()) && !"GIFT".equals(l.itemType())) {
+            if (!LineItemType.GOODS.is(l.itemType()) && !LineItemType.GIFT.is(l.itemType())) {
                 throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "itemType must be GOODS or GIFT.");
             }
             requireWholePositive(l.quantity());
@@ -209,7 +210,7 @@ class StockOrderService implements StockApi {
     static ShortageLine shortage(RuleChainSourcing.Shortage s) {
         return new ShortageLine(
                 s.line().itemId(),
-                s.line().gift() ? "GIFT" : "GOODS",
+                LineItemType.of(s.line().gift()).name(),
                 s.line().offerId(),
                 new Quantity(s.line().quantity()),
                 s.allocatable());

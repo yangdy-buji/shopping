@@ -11,9 +11,11 @@ import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.inventory.api.InventoryError;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
+import com.yuanyuan.inventory.domain.LineItemType;
 import com.yuanyuan.inventory.domain.RuleChainSourcing;
 import com.yuanyuan.inventory.domain.ServiceAreas;
 import com.yuanyuan.inventory.domain.SourcingRuleCode;
+import com.yuanyuan.inventory.domain.WarehouseStatus;
 import com.yuanyuan.inventory.infrastructure.SourcingMapper;
 import com.yuanyuan.inventory.infrastructure.StockMapper;
 import com.yuanyuan.inventory.infrastructure.StockRow;
@@ -28,6 +30,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -37,6 +40,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,7 +58,8 @@ class WarehouseAdminService implements WarehouseAdminApi {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final Set<String> TYPES = Set.of("SELF_OPERATED", "THIRD_PARTY", "SELLER_SITE");
     static final Set<String> OPERATOR_TYPES = Set.of("PLATFORM", "SELLER");
-    static final Set<String> STATUSES = Set.of("ACTIVE", "SUSPENDED", "CLOSED");
+    static final Set<String> STATUSES =
+            Arrays.stream(WarehouseStatus.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
     static final Set<String> CAPABILITIES = Set.of("FOOD", "HAZMAT", "OVERSIZE", "TEMPERATURE_CONTROLLED");
     static final int MAX_PACKAGES_LIMIT = 3;
     /** 批量模拟最多重放的历史订单数。 */
@@ -143,7 +148,7 @@ class WarehouseAdminService implements WarehouseAdminApi {
         // 同一商家、同一运营方的第一个仓自动成为默认仓（每种 operatorType 须有一个默认仓）
         boolean makeDefault = cmd.isDefault() || warehouses.countDefaults(cmd.sellerId(), w.operatorType) == 0;
         w.isDefault = makeDefault;
-        w.status = "ACTIVE";
+        w.status = WarehouseStatus.ACTIVE.name();
         w.version = 0;
         w.deleted = false;
         w.createdAt = now;
@@ -171,7 +176,7 @@ class WarehouseAdminService implements WarehouseAdminApi {
             // 不能直接取消默认或把默认仓改成另一种运营方：先把另一个仓设为默认
             throw new BizException(InventoryError.INV_WAREHOUSE_DEFAULT_REQUIRED);
         }
-        if (cmd.isDefault() && !"ACTIVE".equals(current.status)) {
+        if (cmd.isDefault() && !WarehouseStatus.isActive(current.status)) {
             throw new BizException(
                     InventoryError.INV_WAREHOUSE_DEFAULT_REQUIRED, "A default warehouse must be active.");
         }
@@ -197,14 +202,14 @@ class WarehouseAdminService implements WarehouseAdminApi {
         if (status.equals(w.status)) {
             return;
         }
-        if (Boolean.TRUE.equals(w.isDefault) && !"ACTIVE".equals(status)) {
+        if (Boolean.TRUE.equals(w.isDefault) && !WarehouseStatus.isActive(status)) {
             throw new BizException(InventoryError.INV_WAREHOUSE_DEFAULT_REQUIRED);
         }
         if (warehouses.changeStatus(w.id, w.version, status, now()) == 0) {
             throw new BizException(InventoryError.INV_CONCURRENT_UPDATE);
         }
-        boolean wasActive = "ACTIVE".equals(w.status);
-        boolean nowActive = "ACTIVE".equals(status);
+        boolean wasActive = WarehouseStatus.isActive(w.status);
+        boolean nowActive = WarehouseStatus.isActive(status);
         if (wasActive != nowActive) {
             // offer 级有货只算启用仓（与 batchGetStock 同口径）：该仓有货的行若是 offer 唯一有货的启用仓，切换有货状态
             for (StockRow r : stocks.inStockRowsOf(warehouseId)) {
@@ -515,7 +520,7 @@ class WarehouseAdminService implements WarehouseAdminApi {
             }
             Map<Long, BigDecimal> qtyByOffer = new LinkedHashMap<>();
             for (JsonNode a : result.path("allocations")) {
-                if ("GIFT".equals(a.path("itemType").asString("GOODS"))) {
+                if (LineItemType.GIFT.is(a.path("itemType").asString(LineItemType.GOODS.name()))) {
                     continue;
                 }
                 qtyByOffer.merge(

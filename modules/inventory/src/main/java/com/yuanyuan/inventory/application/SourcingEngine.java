@@ -6,6 +6,7 @@ import com.yuanyuan.inventory.domain.RuleChainSourcing.RuleConfig;
 import com.yuanyuan.inventory.domain.RuleChainSourcing.Site;
 import com.yuanyuan.inventory.domain.ServiceAreas;
 import com.yuanyuan.inventory.domain.SourcingRuleCode;
+import com.yuanyuan.inventory.domain.WarehouseStatus;
 import com.yuanyuan.inventory.infrastructure.SourcingMapper;
 import com.yuanyuan.inventory.infrastructure.StockMapper;
 import com.yuanyuan.inventory.infrastructure.StockRow;
@@ -114,7 +115,7 @@ class SourcingEngine {
         }
         List<WarehouseRow> eligible = new ArrayList<>();
         for (WarehouseRow w : all) {
-            if (!"ACTIVE".equals(w.status)) {
+            if (!WarehouseStatus.isActive(w.status)) {
                 excluded.add(excludedEntry(w, "INACTIVE"));
             } else if (!ServiceAreas.covers(areas.get(w.id), in.zip(), state)) {
                 excluded.add(excludedEntry(w, "OUT_OF_SERVICE_AREA"));
