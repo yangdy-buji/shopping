@@ -1,0 +1,12 @@
+# 本仓库的 Grafana 仪表盘（随 otel-lgtm 启动加载；JSON 在 deploy/docker/grafana/dashboards，挂载到 /otel-lgtm/shop-dashboards）。
+apiVersion: 1
+
+providers:
+  - name: shop
+    folder: shop
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /otel-lgtm/shop-dashboards
+      foldersFromFilesStructure: false

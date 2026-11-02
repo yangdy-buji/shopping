@@ -1,0 +1,54 @@
+# 告警联系点与通知策略（迭代 4 用户决定 #2：先接通用 webhook，渠道稍后）。随 otel-lgtm 启动加载，环境变量在 compose.yaml 的 lgtm 服务设置：
+#   ALERT_WEBHOOK_URL   通用 webhook 地址（从仓库外的 secrets 文件读取；Slack / 企业 IM / 值班工具的入站 webhook 均可）
+#   ALERT_RECEIVER      通知策略使用的联系点：shop-webhook（配置了 webhook）| shop-mailpit（未配置时的默认：发到本环境 Mailpit）
+#   ALERT_EMAIL_TO      shop-mailpit 的收件人（本地 Mailpit 收件箱，不外发）
+# 未配置 webhook 时告警只到本环境 Mailpit（http://localhost:${MAILPIT_UI_PORT}），“告警可达”待用户提供渠道（docs/runbook/alerting.md）。
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: shop-webhook
+    receivers:
+      - uid: shop-webhook
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: ${ALERT_WEBHOOK_URL}
+          httpMethod: POST
+          maxAlerts: 20
+  - orgId: 1
+    name: shop-mailpit
+    receivers:
+      - uid: shop-mailpit
+        type: email
+        disableResolveMessage: false
+        settings:
+          addresses: ${ALERT_EMAIL_TO}
+          singleEmail: true
+
+policies:
+  - orgId: 1
+    receiver: ${ALERT_RECEIVER}
+    group_by: [alertname, severity]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+    routes:
+      # P1：15 分钟内响应，全天候（非功能与安全基线 §6）；未恢复每小时重复
+      - receiver: ${ALERT_RECEIVER}
+        object_matchers:
+          - [severity, =, P1]
+        group_wait: 10s
+        group_interval: 1m
+        repeat_interval: 1h
+      # P2：工作时间 1 小时内
+      - receiver: ${ALERT_RECEIVER}
+        object_matchers:
+          - [severity, =, P2]
+        repeat_interval: 4h
+      # P3：下一个工作日
+      - receiver: ${ALERT_RECEIVER}
+        object_matchers:
+          - [severity, =, P3]
+        group_interval: 30m
+        repeat_interval: 24h

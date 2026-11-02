@@ -8,7 +8,7 @@
 | staging | `shop-staging` | 9000 / 9001 | 每周四 18:00 UTC `deploy-staging` 工作流发布 main；也可手动触发并指定提交 |
 
 两个工作流都在这台机器的自托管 runner 上执行 `scripts/deploy-dev-local.sh`（staging 时 `DEPLOY_ENV=staging`），自动完成构建、迁移、重启与冒烟。
-两套环境同时运行约占 5.5 GiB 内存（Colima 分配 8 GiB），可观测性栈只在 dev 上启动。
+两套环境同时运行约占 5.5 GiB 内存（Colima 分配 8 GiB）。可观测性与告警（`OBS=1`，lgtm + alloy 约 1.3 GiB）dev 与 staging 都可启动，按需开启（迭代 4 起优先在 staging 做实，见 docs/runbook/alerting.md）。工作流默认不带 `OBS=1`：已启动的 lgtm / alloy 不会被普通部署停止。
 
 | 项 | 值 |
 | --- | --- |
