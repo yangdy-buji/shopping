@@ -13,4 +13,11 @@ class TemplateRendererTest {
                 .isEqualTo("Code 123456.\nBye $Ann\\");
         assertThat(TemplateRenderer.render(null, Map.of())).isEmpty();
     }
+
+    /** 回归：变量值里的字面量 \n（如商品标题）原样输出，只有模板本身的 \n 转换为换行。 */
+    @Test
+    void variableValuesAreNotNewlineConverted() {
+        assertThat(TemplateRenderer.render("Item: {{title}}", Map.of("title", "Cable 3ft \\n Pro")))
+                .isEqualTo("Item: Cable 3ft \\n Pro");
+    }
 }
