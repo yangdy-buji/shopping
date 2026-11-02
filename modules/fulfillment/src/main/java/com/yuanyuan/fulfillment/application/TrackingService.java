@@ -199,11 +199,34 @@ class TrackingService {
         }
     }
 
+    /** 一个新轨迹点对包裹的推进结果（写库后据此发事件）。 */
+    private record Step(
+            TrackStatus current,
+            TrackStatus next,
+            boolean firstScan,
+            boolean advances,
+            boolean recovered,
+            String riskFlag) {}
+
+    /**
+     * 处理一个新轨迹点：先按状态机写包裹（只向前；首扫写揽收时间；判丢件后又有正常轨迹转 RECOVERED；签收地不符标风控），
+     * 再按方向发事件。包裹行已由 {@link #apply} 加锁，同一包裹的轨迹串行处理。
+     */
     private PackageRow step(PackageRow p, Point pt) {
-        boolean outbound = "OUTBOUND".equals(p.direction);
+        Step r = persistStep(p, pt);
+        PackageRow after = s.pkg(p.packageNo);
+        if ("OUTBOUND".equals(p.direction)) {
+            return onOutbound(p, after, pt, r);
+        }
+        onReturn(p, pt, r);
+        return after;
+    }
+
+    private Step persistStep(PackageRow p, Point pt) {
         Instant at = pt.eventTime();
         TrackStatus current = TrackStatus.valueOf(p.trackStatus);
         TrackStatus next = TrackProgress.normalize(TrackStatus.valueOf(pt.stdStatus()), p.pickedUpAt != null);
+        // last_track_at 只随轨迹事件时间前进（乱序到达的旧点不回拨），丢件判定依赖它
         LocalDateTime last = p.lastTrackAt == null || FulfillmentStore.ldt(at).isAfter(p.lastTrackAt)
                 ? FulfillmentStore.ldt(at)
                 : p.lastTrackAt;
@@ -244,115 +267,127 @@ class TrackingService {
                             : null);
             if (riskFlag != null) {
                 u.set("risk_flag", riskFlag);
-                if (outbound) {
+                if ("OUTBOUND".equals(p.direction)) {
                     log.warn("RISK delivered zip differs from shipping zip: package={}", p.packageNo);
                 }
             }
         }
         s.packages.update(null, u);
-        PackageRow after = s.pkg(p.packageNo);
+        return new Step(current, next, firstScan, advances, recovered, riskFlag);
+    }
 
-        if (outbound) {
-            DeliveryOrderRow d = s.delivery(p.bizNo);
-            if (firstScan) {
-                if ("LABELED".equals(after.status)) {
-                    progress.shipPackage(p.packageNo, at);
-                    after = s.pkg(p.packageNo);
-                }
-                int n = s.deliveries.update(
-                        null,
-                        new UpdateWrapper<DeliveryOrderRow>()
-                                .set("first_pickup_at", FulfillmentStore.ldt(at))
-                                .set("pickup_check_status", "PICKED_UP")
-                                .set("updated_at", s.nowLdt())
-                                .eq("delivery_no", d.deliveryNo)
-                                .isNull("first_pickup_at"));
-                if (n == 1) {
-                    s.publish(new ShipmentPickedUp(
-                            DomainEvent.newEventId(),
-                            d.deliveryNo,
-                            s.now(),
-                            d.orderNo,
-                            d.deliveryNo,
-                            p.packageNo,
-                            d.deliveryBy,
-                            at));
-                }
+    /** 正向包裹：首扫发货（漏扫或 ship_trigger 为首次揽收）与 ShipmentPickedUp（每个发货单一次）、找回、签收 / 异常 / 退回 / 恢复事件。 */
+    private PackageRow onOutbound(PackageRow p, PackageRow after, Point pt, Step r) {
+        Instant at = pt.eventTime();
+        TrackStatus next = r.next();
+        DeliveryOrderRow d = s.delivery(p.bizNo);
+        if (r.firstScan()) {
+            if ("LABELED".equals(after.status)) {
+                progress.shipPackage(p.packageNo, at);
+                after = s.pkg(p.packageNo);
             }
-            if (recovered) {
-                s.publish(new PackageRecovered(
+            int n = s.deliveries.update(
+                    null,
+                    new UpdateWrapper<DeliveryOrderRow>()
+                            .set("first_pickup_at", FulfillmentStore.ldt(at))
+                            .set("pickup_check_status", "PICKED_UP")
+                            .set("updated_at", s.nowLdt())
+                            .eq("delivery_no", d.deliveryNo)
+                            .isNull("first_pickup_at"));
+            if (n == 1) {
+                s.publish(new ShipmentPickedUp(
                         DomainEvent.newEventId(),
-                        p.packageNo,
+                        d.deliveryNo,
                         s.now(),
                         d.orderNo,
                         d.deliveryNo,
                         p.packageNo,
-                        next.name(),
+                        d.deliveryBy,
                         at));
             }
-            if (advances) {
-                switch (next) {
-                    case DELIVERED -> {
-                        s.publish(new PackageDelivered(
-                                DomainEvent.newEventId(),
-                                p.packageNo,
-                                s.now(),
-                                d.orderNo,
-                                d.buyerId,
-                                d.deliveryNo,
-                                p.packageNo,
-                                s.packageItems(p.packageNo).stream()
-                                        .map(i -> i.itemId)
-                                        .toList(),
-                                at));
-                        progress.deliveryDeliveredCheck(d.deliveryNo, at);
-                    }
-                    case EXCEPTION ->
-                        s.publish(new LogisticsException(
-                                DomainEvent.newEventId(),
-                                p.packageNo,
-                                s.now(),
-                                d.orderNo,
-                                d.buyerId,
-                                d.deliveryNo,
-                                p.packageNo,
-                                pt.rawCode(),
-                                pt.description()));
-                    case RETURN_TO_SENDER ->
-                        s.publish(new PackageReturnedToSender(
-                                DomainEvent.newEventId(),
-                                p.packageNo,
-                                s.now(),
-                                d.orderNo,
-                                d.buyerId,
-                                d.deliveryNo,
-                                p.packageNo));
-                    default -> {}
-                }
-                if (current == TrackStatus.EXCEPTION && next != TrackStatus.EXCEPTION) {
-                    s.publish(new PackageTrackingRecovered(
-                            DomainEvent.newEventId(), p.packageNo, s.now(), d.orderNo, p.packageNo));
-                }
-            }
-        } else {
-            if (firstScan) {
-                s.publish(new ReturnShipmentScanned(
-                        DomainEvent.newEventId(), p.bizNo, s.now(), p.bizNo, p.carrierCode, p.trackingNo, at));
-            }
-            if (advances && next == TrackStatus.DELIVERED) {
-                s.publish(new ReturnShipmentSigned(
-                        DomainEvent.newEventId(),
-                        p.bizNo,
-                        s.now(),
-                        p.bizNo,
-                        p.packageNo,
-                        at,
-                        zip5(pt.zip()),
-                        riskFlag));
-                signReusedClaims(p, at, pt.zip());
-            }
+        }
+        if (r.recovered()) {
+            s.publish(new PackageRecovered(
+                    DomainEvent.newEventId(),
+                    p.packageNo,
+                    s.now(),
+                    d.orderNo,
+                    d.deliveryNo,
+                    p.packageNo,
+                    next.name(),
+                    at));
+        }
+        if (r.advances()) {
+            publishOutboundTransition(p, d, pt, r);
         }
         return after;
+    }
+
+    /** 正向包裹状态前进后的事件：签收（并检查发货单 / 子单是否全部签收）、异常、退回发件人；从异常恢复另发 PackageTrackingRecovered。 */
+    private void publishOutboundTransition(PackageRow p, DeliveryOrderRow d, Point pt, Step r) {
+        Instant at = pt.eventTime();
+        TrackStatus next = r.next();
+        switch (next) {
+            case DELIVERED -> {
+                s.publish(new PackageDelivered(
+                        DomainEvent.newEventId(),
+                        p.packageNo,
+                        s.now(),
+                        d.orderNo,
+                        d.buyerId,
+                        d.deliveryNo,
+                        p.packageNo,
+                        s.packageItems(p.packageNo).stream().map(i -> i.itemId).toList(),
+                        at));
+                progress.deliveryDeliveredCheck(d.deliveryNo, at);
+            }
+            case EXCEPTION ->
+                s.publish(new LogisticsException(
+                        DomainEvent.newEventId(),
+                        p.packageNo,
+                        s.now(),
+                        d.orderNo,
+                        d.buyerId,
+                        d.deliveryNo,
+                        p.packageNo,
+                        pt.rawCode(),
+                        pt.description()));
+            case RETURN_TO_SENDER ->
+                s.publish(new PackageReturnedToSender(
+                        DomainEvent.newEventId(),
+                        p.packageNo,
+                        s.now(),
+                        d.orderNo,
+                        d.buyerId,
+                        d.deliveryNo,
+                        p.packageNo));
+            default -> {}
+        }
+        if (r.current() == TrackStatus.EXCEPTION && next != TrackStatus.EXCEPTION) {
+            s.publish(new PackageTrackingRecovered(
+                    DomainEvent.newEventId(), p.packageNo, s.now(), d.orderNo, p.packageNo));
+        }
+    }
+
+    /** 退货包裹：首扫即退（ReturnShipmentScanned）、签收（ReturnShipmentSigned，含冒用同一运单号的售后单）。 */
+    private void onReturn(PackageRow p, Point pt, Step r) {
+        Instant at = pt.eventTime();
+        if (r.firstScan()) {
+            s.publish(new ReturnShipmentScanned(
+                    DomainEvent.newEventId(), p.bizNo, s.now(), p.bizNo, p.carrierCode, p.trackingNo, at));
+        }
+        if (r.advances() && r.next() == TrackStatus.DELIVERED) {
+            s.publish(new ReturnShipmentSigned(
+                    DomainEvent.newEventId(),
+                    p.bizNo,
+                    s.now(),
+                    p.bizNo,
+                    p.packageNo,
+                    at,
+                    zip5(pt.zip()),
+                    r.riskFlag()));
+            signReusedClaims(p, at, pt.zip());
+        }
     }
 
     /** 买家自寄填写了已被使用的运单号：该运单签收时，冒用方以 TRACKING_REUSED 风控标记发出签收（售后转人工）。 */
