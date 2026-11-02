@@ -162,6 +162,47 @@
         }
       }
     },
+    "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
+      "post": {
+        "tags": [
+          "buyer-tracking"
+        ],
+        "summary": "回复延迟通知（只能回复最新一次且未过截止；重复同一回复幂等）",
+        "operationId": "respond",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelayRespondRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelayNoticeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/orders/{orderNo}/cancel": {
       "post": {
         "tags": [
@@ -894,6 +935,74 @@
         }
       }
     },
+    "/api/buyer/v1/orders/{orderNo}/tracking": {
+      "get": {
+        "tags": [
+          "buyer-tracking"
+        ],
+        "summary": "子单的包裹与物流轨迹（逐包裹）",
+        "operationId": "tracking",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PackageTrackingResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/orders/{orderNo}/delay-notices": {
+      "get": {
+        "tags": [
+          "buyer-tracking"
+        ],
+        "summary": "发货延迟通知（FTC），含是否可回复",
+        "operationId": "delayNotices",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DelayNoticeResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/orders/parents/{parentOrderNo}/payment-result": {
       "get": {
         "tags": [
@@ -1442,6 +1551,62 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "DelayRespondRequest": {
+        "type": "object",
+        "properties": {
+          "deliveryNo": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "response": {
+            "type": "string"
+          }
+        }
+      },
+      "DelayNoticeResponse": {
+        "type": "object",
+        "properties": {
+          "deliveryNo": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "originalShipBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "newShipBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "consentRequired": {
+            "type": "boolean"
+          },
+          "consentDeadlineAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "response": {
+            "type": "string"
+          },
+          "respondedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "respondable": {
+            "type": "boolean"
           }
         }
       },
@@ -2628,6 +2793,74 @@
           "at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "PackageTrackingResponse": {
+        "type": "object",
+        "properties": {
+          "packageNo": {
+            "type": "string"
+          },
+          "carrierCode": {
+            "type": "string"
+          },
+          "carrierName": {
+            "type": "string"
+          },
+          "serviceLevel": {
+            "type": "string"
+          },
+          "trackingNo": {
+            "type": "string"
+          },
+          "trackingUrl": {
+            "type": "string"
+          },
+          "trackStatus": {
+            "type": "string"
+          },
+          "estimatedDelivery": {
+            "type": "string",
+            "format": "date"
+          },
+          "shippedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackingEventResponse"
+            }
+          }
+        }
+      },
+      "TrackingEventResponse": {
+        "type": "object",
+        "properties": {
+          "eventTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
           }
         }
       },

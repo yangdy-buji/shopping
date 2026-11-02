@@ -21,6 +21,7 @@ import { SubmissionsPage } from "./pages/listing/SubmissionsPage";
 import { SourcingRulesPage } from "./pages/warehouse/SourcingRulesPage";
 import { WarehousesPage } from "./pages/warehouse/WarehousesPage";
 import { FreightTemplatesPage } from "./pages/fulfillment/FreightTemplatesPage";
+import { ShippingCenterPage } from "./pages/fulfillment/ShippingCenterPage";
 import { LedgerPage } from "./pages/settlement/LedgerPage";
 
 export const router = createBrowserRouter([
@@ -35,6 +36,7 @@ export const router = createBrowserRouter([
       { path: "warehouses", element: <WarehousesPage /> },
       { path: "sourcing-rules", element: <SourcingRulesPage /> },
       { path: "fulfillment/freight-templates", element: <FreightTemplatesPage /> },
+      { path: "fulfillment/shipping", element: <ShippingCenterPage /> },
       { path: "prices", element: <PricesPage /> },
       { path: "categories", element: <CategoriesPage /> },
       { path: "offers", element: <OffersPage /> },
