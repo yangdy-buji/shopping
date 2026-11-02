@@ -56,3 +56,4 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 - `releaseUnshipped` 修复：按 (offer, 仓) 升序加锁；同一 (item, 仓) 的原单与补发分配汇总成一条 RESTORE 流水（原先第二条被幂等检查跳过、committed 不释放）
 - domain 枚举 `LineItemType`（GOODS / GIFT / SERVICE）、`WarehouseStatus`（ACTIVE / SUSPENDED / CLOSED）；库与契约仍为字符串
 - Mapper 多行 SQL 改文本块
+- `SourcingSimulator`：选仓模拟与选仓日志查询（从 `WarehouseAdminService` 拆出，委托保留只读事务）；`SourcingEngine.run`、`RuleChainSourcing.run`（`allocateGifts`）、`StockReallocator.reallocate`、`StockReturns.deductForReship` 拆为私有方法

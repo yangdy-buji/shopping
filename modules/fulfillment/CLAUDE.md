@@ -70,3 +70,5 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - `TrackingService.step` 拆为 `persistStep` / `onOutbound` / `publishOutboundTransition` / `onReturn`
 - 增量 setSql 与承运商筛选子查询改参数化；状态集合与包裹方向改用 api 枚举（`FulfillmentStore.names` / `outbound`）
 - 单测（application 包，Mockito + `StoreFixture`）：`LabelServiceTest`、`VoidServiceTest`、`FulfillmentJobRowsTest`
+- 状态字面量改用枚举：api 的 `DeliveryStatus` / `PackageStatus` / `TrackStatus` / `Direction` / `DelayConsent`，domain 新增 `FulfillmentOrderStatus`、`PackageVoidStatus`（含 REQUESTED）、`DelayNoticeStatus`、`PickupCheckStatus`、`ClaimStatus`；库里仍存字符串（`.name()` 写入与比较，集合用 `FulfillmentStore.names`）
+- 长方法拆分：`FulfillCreator.fulfill`、`DeliveryControl.reship` / `updateReceiver`、`SellerShipService.shipInTx`、`ShipmentProgress.shipPackage`、`ReturnService.createReturnLabel`、`DeliveryQueries.list`（并按页批量读明细与包裹）
