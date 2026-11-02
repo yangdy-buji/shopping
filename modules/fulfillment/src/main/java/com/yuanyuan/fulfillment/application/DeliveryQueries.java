@@ -136,7 +136,7 @@ class DeliveryQueries {
         for (DeliveryOrderRow d : ds) {
             boolean showEarly = Boolean.TRUE.equals(s.setting(d.sellerId).showTrackingBeforePickup);
             List<PackageRow> ps = s.packagesOf(d.deliveryNo).stream()
-                    .filter(p -> !"VOIDED".equals(p.status))
+                    .filter(p -> !PackageStatus.VOIDED.name().equals(p.status))
                     .toList();
             Map<String, List<PackageItemRow>> items =
                     s.packageItems(ps.stream().map(p -> p.packageNo).toList());
@@ -231,24 +231,34 @@ class DeliveryQueries {
         switch (tab) {
             case "PENDING_LABEL" ->
                 w.eq("delivery_by", "PLATFORM")
-                        .eq("status", "PENDING_LABEL")
+                        .eq("status", DeliveryStatus.PENDING_LABEL.name())
                         .isNull("label_fail_reason")
                         .isNull("aftersale_hold")
                         .eq("risk_hold", 0)
                         .isNull("dispute_hold");
             case "LABEL_FAILED" ->
                 w.eq("delivery_by", "PLATFORM")
-                        .eq("status", "PENDING_LABEL")
+                        .eq("status", DeliveryStatus.PENDING_LABEL.name())
                         .and(x -> x.isNotNull("label_fail_reason").or().isNotNull("aftersale_hold"));
-            case "LABELED" -> w.eq("status", "LABELED");
+            case "LABELED" -> w.eq("status", DeliveryStatus.LABELED.name());
             case "TO_HANDOVER" -> w.eq("delivery_by", "PLATFORM").inSql("delivery_no", OPEN_HANDOVER);
-            case "SHIPPED" -> w.eq("delivery_by", "PLATFORM").in("status", List.of("SHIPPED", "DELIVERED"));
+            case "SHIPPED" ->
+                w.eq("delivery_by", "PLATFORM")
+                        .in("status", FulfillmentStore.names(DeliveryStatus.SHIPPED, DeliveryStatus.DELIVERED));
             case "TO_SHIP" ->
-                w.eq("delivery_by", "SELLER").in("status", List.of("PENDING_SELLER_SHIP", "PARTIALLY_SHIPPED"));
+                w.eq("delivery_by", "SELLER")
+                        .in(
+                                "status",
+                                FulfillmentStore.names(
+                                        DeliveryStatus.PENDING_SELLER_SHIP, DeliveryStatus.PARTIALLY_SHIPPED));
             case "OVERDUE" -> w.eq("overdue_flag", 1).in("status", FulfillmentStore.UNSHIPPED);
             case "SHIPPED_NO_PICKUP" ->
-                w.eq("delivery_by", "SELLER").eq("status", "SHIPPED").isNull("first_pickup_at");
-            case "SELLER_SHIPPED" -> w.eq("delivery_by", "SELLER").in("status", List.of("SHIPPED", "DELIVERED"));
+                w.eq("delivery_by", "SELLER")
+                        .eq("status", DeliveryStatus.SHIPPED.name())
+                        .isNull("first_pickup_at");
+            case "SELLER_SHIPPED" ->
+                w.eq("delivery_by", "SELLER")
+                        .in("status", FulfillmentStore.names(DeliveryStatus.SHIPPED, DeliveryStatus.DELIVERED));
             case "RISK_HOLD" -> w.eq("risk_hold", 1).in("status", FulfillmentStore.UNSHIPPED);
             case "DISPUTE_HOLD" -> w.isNotNull("dispute_hold").in("status", FulfillmentStore.UNSHIPPED);
             case "RESHIP" -> w.eq("delivery_type", "RESHIP");
@@ -264,7 +274,7 @@ class DeliveryQueries {
                 .map(i -> i.title + " x" + i.quantity.stripTrailingZeros().toPlainString())
                 .collect(Collectors.joining("; "));
         List<PackageRow> ps = packages.stream()
-                .filter(p -> !"VOIDED".equals(p.status))
+                .filter(p -> !PackageStatus.VOIDED.name().equals(p.status))
                 .sorted(Comparator.comparing((PackageRow p) -> p.seq).reversed())
                 .toList();
         PackageRow latest = ps.isEmpty() ? null : ps.getFirst();
@@ -328,7 +338,7 @@ class DeliveryQueries {
             throw new BizException(FulfillmentError.FUL_SHIPPING_RULE_INVALID, "At least one rule is required.");
         }
         for (ShippingRuleDto r : rules) {
-            boolean ok = Set.of("OUTBOUND", "RETURN").contains(r.direction())
+            boolean ok = FulfillmentStore.names(Direction.values()).contains(r.direction())
                     && Set.of("FIXED", "CHEAPEST").contains(r.strategy())
                     && r.weightMinOz() != null
                     && r.weightMaxOz() != null
@@ -341,8 +351,8 @@ class DeliveryQueries {
                 throw new BizException(FulfillmentError.FUL_SHIPPING_RULE_INVALID);
             }
         }
-        for (String dir : List.of("OUTBOUND", "RETURN")) {
-            boolean any = rules.stream().anyMatch(r -> dir.equals(r.direction()) && r.enabled());
+        for (Direction dir : Direction.values()) {
+            boolean any = rules.stream().anyMatch(r -> dir.name().equals(r.direction()) && r.enabled());
             if (!any) {
                 throw new BizException(
                         FulfillmentError.FUL_SHIPPING_RULE_INVALID, "Each direction needs an enabled rule.");

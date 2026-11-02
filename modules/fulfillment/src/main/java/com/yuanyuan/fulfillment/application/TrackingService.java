@@ -20,7 +20,10 @@ import com.yuanyuan.events.fulfillment.ReturnShipmentScanned;
 import com.yuanyuan.events.fulfillment.ReturnShipmentSigned;
 import com.yuanyuan.events.fulfillment.ShipmentPickedUp;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
+import com.yuanyuan.fulfillment.api.Direction;
+import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.TrackStatus;
+import com.yuanyuan.fulfillment.domain.PickupCheckStatus;
 import com.yuanyuan.fulfillment.domain.TrackProgress;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.PackageRow;
@@ -250,12 +253,12 @@ class TrackingService {
                     .set("signature_obtained", pt.signatureObtained())
                     .set("delivery_photo", pt.deliveryPhotoAvailable());
         }
-        boolean recovered = "LOST".equals(p.status)
+        boolean recovered = PackageStatus.LOST.name().equals(p.status)
                 && advances
                 && next != TrackStatus.EXCEPTION
                 && next != TrackStatus.RETURN_TO_SENDER;
         if (recovered) {
-            u.set("status", "RECOVERED");
+            u.set("status", PackageStatus.RECOVERED.name());
         }
         String riskFlag = null;
         if (advances && next == TrackStatus.DELIVERED) {
@@ -282,7 +285,7 @@ class TrackingService {
         TrackStatus next = r.next();
         DeliveryOrderRow d = s.delivery(p.bizNo);
         if (r.firstScan()) {
-            if ("LABELED".equals(after.status)) {
+            if (PackageStatus.LABELED.name().equals(after.status)) {
                 progress.shipPackage(p.packageNo, at);
                 after = s.pkg(p.packageNo);
             }
@@ -290,7 +293,7 @@ class TrackingService {
                     null,
                     new UpdateWrapper<DeliveryOrderRow>()
                             .set("first_pickup_at", FulfillmentStore.ldt(at))
-                            .set("pickup_check_status", "PICKED_UP")
+                            .set("pickup_check_status", PickupCheckStatus.PICKED_UP.name())
                             .set("updated_at", s.nowLdt())
                             .eq("delivery_no", d.deliveryNo)
                             .isNull("first_pickup_at"));
@@ -394,13 +397,13 @@ class TrackingService {
     private void signReusedClaims(PackageRow owner, Instant at, String zip) {
         for (PackageRow claim : s.packages.selectList(new QueryWrapper<PackageRow>()
                 .eq("claimed_tracking_no", owner.trackingNo)
-                .eq("direction", "RETURN")
+                .eq("direction", Direction.RETURN.name())
                 .isNull("delivered_at"))) {
             s.packages.update(
                     null,
                     new UpdateWrapper<PackageRow>()
                             .set("delivered_at", FulfillmentStore.ldt(at))
-                            .set("track_status", "DELIVERED")
+                            .set("track_status", TrackStatus.DELIVERED.name())
                             .eq("package_no", claim.packageNo));
             s.publish(new ReturnShipmentSigned(
                     DomainEvent.newEventId(),
@@ -434,13 +437,20 @@ class TrackingService {
     int poll(int limit) {
         LocalDateTime staleBefore = s.ldt(s.now().minus(Duration.ofHours(24)));
         List<PackageRow> stale = s.packages.selectList(new QueryWrapper<PackageRow>()
-                .in("status", List.of("OUTBOUND", "LOST", "RECOVERED", "LABELED", "MANUAL"))
+                .in(
+                        "status",
+                        FulfillmentStore.names(
+                                PackageStatus.OUTBOUND,
+                                PackageStatus.LOST,
+                                PackageStatus.RECOVERED,
+                                PackageStatus.LABELED,
+                                PackageStatus.MANUAL))
                 .isNotNull("tracking_no")
-                .notIn("track_status", List.of("DELIVERED", "RETURN_TO_SENDER"))
+                .notIn("track_status", FulfillmentStore.names(TrackStatus.DELIVERED, TrackStatus.RETURN_TO_SENDER))
                 .and(w -> w.and(x -> x.isNull("last_track_at").lt("created_at", staleBefore))
                         .or()
                         .lt("last_track_at", staleBefore))
-                .and(w -> w.eq("direction", "RETURN").or().ne("status", "LABELED"))
+                .and(w -> w.eq("direction", Direction.RETURN.name()).or().ne("status", PackageStatus.LABELED.name()))
                 .orderByAsc("last_polled_at")
                 .orderByAsc("id")
                 .last("LIMIT %d".formatted(limit)));
@@ -506,9 +516,9 @@ class TrackingService {
         long cursor = 0;
         while (true) {
             List<PackageRow> page = s.packages.selectList(new QueryWrapper<PackageRow>()
-                    .eq("status", "OUTBOUND")
-                    .eq("direction", "OUTBOUND")
-                    .notIn("track_status", List.of("DELIVERED", "RETURN_TO_SENDER"))
+                    .eq("status", PackageStatus.OUTBOUND.name())
+                    .eq("direction", Direction.OUTBOUND.name())
+                    .notIn("track_status", FulfillmentStore.names(TrackStatus.DELIVERED, TrackStatus.RETURN_TO_SENDER))
                     .lt("outbound_at", quietSince)
                     .and(w -> w.isNull("last_track_at").or().lt("last_track_at", quietSince))
                     .gt("id", cursor)
@@ -552,13 +562,13 @@ class TrackingService {
             int u = s.packages.update(
                     null,
                     new UpdateWrapper<PackageRow>()
-                            .set("status", "LOST")
+                            .set("status", PackageStatus.LOST.name())
                             .set("lost_at", s.nowLdt())
                             .set("claim_deadline_at", s.ldt(now.plus(Duration.ofDays(claimWindow))))
                             .set("updated_at", s.nowLdt())
                             .setSql("version = version + 1")
                             .eq("package_no", p.packageNo)
-                            .eq("status", "OUTBOUND"));
+                            .eq("status", PackageStatus.OUTBOUND.name()));
             if (u == 0) {
                 return false;
             }
@@ -582,8 +592,8 @@ class TrackingService {
     /** 已打单超过 48 小时仍未出库：告警仓库漏发或面单丢失（每个包裹只告警一次）。 */
     int alertLabeledNotShipped(int limit) {
         List<PackageRow> stale = s.packages.selectList(new QueryWrapper<PackageRow>()
-                .eq("status", "LABELED")
-                .eq("direction", "OUTBOUND")
+                .eq("status", PackageStatus.LABELED.name())
+                .eq("direction", Direction.OUTBOUND.name())
                 .eq("stale_alerted", 0)
                 .lt("labeled_at", s.ldt(s.now().minus(Duration.ofHours(48))))
                 .last("LIMIT %d".formatted(limit)));

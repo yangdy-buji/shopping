@@ -13,10 +13,13 @@ import com.yuanyuan.events.fulfillment.PackageShipped;
 import com.yuanyuan.events.fulfillment.ReshipDeliveryShipped;
 import com.yuanyuan.events.fulfillment.ReturnToSenderReceived;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
+import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.OutboundResult;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ScanOutboundCommand;
+import com.yuanyuan.fulfillment.api.TrackStatus;
+import com.yuanyuan.fulfillment.domain.FulfillmentOrderStatus;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.FulfillmentOrderRow;
@@ -65,7 +68,7 @@ class ShipmentProgress {
         String tracking = cmd.trackingNo() == null ? "" : cmd.trackingNo().trim();
         PackageRow p = s.packages.selectOne(new QueryWrapper<PackageRow>()
                 .eq("tracking_no", tracking)
-                .eq("direction", "OUTBOUND")
+                .eq("direction", Direction.OUTBOUND.name())
                 .eq("seller_id", cmd.sellerId())
                 .orderByDesc("id")
                 .last("LIMIT 1 FOR UPDATE"));
@@ -73,12 +76,12 @@ class ShipmentProgress {
             throw new BizException(FulfillmentError.FUL_TRACKING_NOT_FOUND);
         }
         DeliveryOrderRow d = s.delivery(p.bizNo);
-        if ("RETURN_TO_SENDER".equals(p.trackStatus)) {
+        if (TrackStatus.RETURN_TO_SENDER.name().equals(p.trackStatus)) {
             returnedToWarehouse(p, d);
             return result(p, s.delivery(p.bizNo));
         }
-        if (!"LABELED".equals(p.status)) {
-            if ("VOIDED".equals(p.status)) {
+        if (!PackageStatus.LABELED.name().equals(p.status)) {
+            if (PackageStatus.VOIDED.name().equals(p.status)) {
                 throw new BizException(FulfillmentError.FUL_STATE_INVALID, "This label has been voided.");
             }
             return result(p, d);
@@ -126,12 +129,12 @@ class ShipmentProgress {
         int n = s.packages.update(
                 null,
                 new UpdateWrapper<PackageRow>()
-                        .set("status", "OUTBOUND")
+                        .set("status", PackageStatus.OUTBOUND.name())
                         .set("outbound_at", s.ldt(at))
                         .set("updated_at", s.nowLdt())
                         .setSql("version = version + 1")
                         .eq("package_no", packageNo)
-                        .eq("status", "LABELED"));
+                        .eq("status", PackageStatus.LABELED.name()));
         if (n == 0) {
             return false;
         }
@@ -157,12 +160,18 @@ class ShipmentProgress {
         s.deliveries.update(
                 null,
                 new UpdateWrapper<DeliveryOrderRow>()
-                        .set("status", all ? "SHIPPED" : "PARTIALLY_SHIPPED")
+                        .set("status", (all ? DeliveryStatus.SHIPPED : DeliveryStatus.PARTIALLY_SHIPPED).name())
                         .set(all, "shipped_at", atLdt)
                         .set("updated_at", s.nowLdt())
                         .setSql("version = version + 1")
                         .eq("delivery_no", d.deliveryNo)
-                        .in("status", List.of("PENDING_LABEL", "PENDING_SELLER_SHIP", "LABELED", "PARTIALLY_SHIPPED")));
+                        .in(
+                                "status",
+                                FulfillmentStore.names(
+                                        DeliveryStatus.PENDING_LABEL,
+                                        DeliveryStatus.PENDING_SELLER_SHIP,
+                                        DeliveryStatus.LABELED,
+                                        DeliveryStatus.PARTIALLY_SHIPPED)));
         FulfillmentOrderRow fo =
                 s.orders.selectOne(new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", d.fulfillmentNo));
         publishShipped(p, d, pis, items, all, at);
@@ -220,7 +229,8 @@ class ShipmentProgress {
                     d.buyerId,
                     d.deliveryNo,
                     s.packagesOf(d.deliveryNo).stream()
-                            .filter(x -> "OUTBOUND".equals(x.status) || packageNo.equals(x.packageNo))
+                            .filter(x ->
+                                    PackageStatus.OUTBOUND.name().equals(x.status) || packageNo.equals(x.packageNo))
                             .map(x -> x.trackingNo)
                             .filter(Objects::nonNull)
                             .toList()));
@@ -242,7 +252,9 @@ class ShipmentProgress {
         }
         boolean settled = normal.stream().allMatch(d -> FulfillmentStore.SETTLED.contains(d.status));
         List<DeliveryOrderRow> shipped = normal.stream()
-                .filter(d -> d.shippedAt != null && ("SHIPPED".equals(d.status) || "DELIVERED".equals(d.status)))
+                .filter(d -> d.shippedAt != null
+                        && (DeliveryStatus.SHIPPED.name().equals(d.status)
+                                || DeliveryStatus.DELIVERED.name().equals(d.status)))
                 .toList();
         if (settled && !shipped.isEmpty()) {
             Instant shippedAt = shipped.stream()
@@ -270,7 +282,7 @@ class ShipmentProgress {
                         true,
                         fo.deliveryBy));
             }
-            if (shipped.stream().allMatch(d -> "DELIVERED".equals(d.status))) {
+            if (shipped.stream().allMatch(d -> DeliveryStatus.DELIVERED.name().equals(d.status))) {
                 Instant deliveredAt = shipped.stream()
                         .map(d -> FulfillmentStore.instant(d.deliveredAt))
                         .filter(Objects::nonNull)
@@ -280,7 +292,7 @@ class ShipmentProgress {
                         null,
                         new UpdateWrapper<FulfillmentOrderRow>()
                                 .set("delivered_event_at", s.nowLdt())
-                                .set("status", "FULFILLED")
+                                .set("status", FulfillmentOrderStatus.FULFILLED.name())
                                 .set("fulfilled_at", s.nowLdt())
                                 .eq("id", fo.id)
                                 .isNotNull("shipped_event_at")
@@ -302,32 +314,32 @@ class ShipmentProgress {
             s.orders.update(
                     null,
                     new UpdateWrapper<FulfillmentOrderRow>()
-                            .set("status", "FULFILLED")
+                            .set("status", FulfillmentOrderStatus.FULFILLED.name())
                             .set("fulfilled_at", s.nowLdt())
                             .eq("id", fo.id)
-                            .ne("status", "FULFILLED"));
+                            .ne("status", FulfillmentOrderStatus.FULFILLED.name()));
         }
     }
 
     /** 包裹签收后：发货单下已发出的包裹全部签收且无未发数量 → DELIVERED。 */
     void deliveryDeliveredCheck(String deliveryNo, Instant at) {
         DeliveryOrderRow d = s.delivery(deliveryNo);
-        if (!"SHIPPED".equals(d.status)) {
+        if (!DeliveryStatus.SHIPPED.name().equals(d.status)) {
             return;
         }
         boolean all = s.packagesOf(deliveryNo).stream()
                 .filter(p -> CARRIED.contains(p.status))
-                .allMatch(p -> "DELIVERED".equals(p.trackStatus));
+                .allMatch(p -> TrackStatus.DELIVERED.name().equals(p.trackStatus));
         if (all) {
             s.deliveries.update(
                     null,
                     new UpdateWrapper<DeliveryOrderRow>()
-                            .set("status", "DELIVERED")
+                            .set("status", DeliveryStatus.DELIVERED.name())
                             .set("delivered_at", s.ldt(at))
                             .set("updated_at", s.nowLdt())
                             .setSql("version = version + 1")
                             .eq("delivery_no", deliveryNo)
-                            .eq("status", "SHIPPED"));
+                            .eq("status", DeliveryStatus.SHIPPED.name()));
             recompute(d.orderNo);
         }
     }

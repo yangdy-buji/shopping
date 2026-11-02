@@ -9,7 +9,9 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
+import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.BatchShipResult;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.CarrierOptionView;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ImportTrackingCommand;
@@ -20,6 +22,10 @@ import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipPackageInput;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipResult;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipRowError;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.UpdateTrackingCommand;
+import com.yuanyuan.fulfillment.api.TrackStatus;
+import com.yuanyuan.fulfillment.domain.ClaimStatus;
+import com.yuanyuan.fulfillment.domain.PackageVoidStatus;
+import com.yuanyuan.fulfillment.domain.PickupCheckStatus;
 import com.yuanyuan.fulfillment.infrastructure.CarrierRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.FulfillmentOrderRow;
@@ -157,10 +163,12 @@ class SellerShipService {
                 }
             }
         }
-        if ("INTERCEPTED".equals(d.status) || "CANCELLED".equals(d.status)) {
+        if (DeliveryStatus.INTERCEPTED.name().equals(d.status)
+                || DeliveryStatus.CANCELLED.name().equals(d.status)) {
             throw new BizException(FulfillmentError.FUL_ORDER_CLOSED);
         }
-        if (!"PENDING_SELLER_SHIP".equals(d.status) && !"PARTIALLY_SHIPPED".equals(d.status)) {
+        if (!DeliveryStatus.PENDING_SELLER_SHIP.name().equals(d.status)
+                && !DeliveryStatus.PARTIALLY_SHIPPED.name().equals(d.status)) {
             throw new BizException(FulfillmentError.FUL_STATE_INVALID);
         }
         if (d.aftersaleHold != null) {
@@ -254,7 +262,7 @@ class SellerShipService {
         PackageRow p = new PackageRow();
         p.id = s.ids.nextId();
         p.packageNo = "PK" + p.id;
-        p.direction = "OUTBOUND";
+        p.direction = Direction.OUTBOUND.name();
         p.bizNo = d.deliveryNo;
         p.orderNo = d.orderNo;
         p.seq = seq;
@@ -268,12 +276,12 @@ class SellerShipService {
         p.costAdjustment = BigDecimal.ZERO;
         p.signatureRequired = false;
         p.chargeBuyer = false;
-        p.claimStatus = "NONE";
+        p.claimStatus = ClaimStatus.NONE.name();
         p.currency = "USD";
-        p.status = "LABELED";
-        p.voidStatus = "NONE";
+        p.status = PackageStatus.LABELED.name();
+        p.voidStatus = PackageVoidStatus.NONE.name();
         p.voidAttempts = 0;
-        p.trackStatus = "PRE_TRANSIT";
+        p.trackStatus = TrackStatus.PRE_TRANSIT.name();
         p.signatureObtained = false;
         p.deliveryPhoto = false;
         p.staleAlerted = true;
@@ -417,17 +425,23 @@ class SellerShipService {
     int checkPickup(int limit) {
         Instant now = s.now();
         int n = 0;
-        n += stage(now.minus(Duration.ofHours(72)), "NONE", "REMINDED", "REMIND", limit);
-        n += stage(now.minus(Duration.ofHours(120)), "REMINDED", "SUSPECTED_FAKE", "SUSPECTED_FAKE", limit);
+        n += stage(
+                now.minus(Duration.ofHours(72)), PickupCheckStatus.NONE, PickupCheckStatus.REMINDED, "REMIND", limit);
+        n += stage(
+                now.minus(Duration.ofHours(120)),
+                PickupCheckStatus.REMINDED,
+                PickupCheckStatus.SUSPECTED_FAKE,
+                "SUSPECTED_FAKE",
+                limit);
         return n;
     }
 
-    private int stage(Instant shippedBefore, String from, String to, String stage, int limit) {
+    private int stage(Instant shippedBefore, PickupCheckStatus from, PickupCheckStatus to, String stage, int limit) {
         List<DeliveryOrderRow> due = s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
                 .eq("delivery_by", "SELLER")
-                .eq("pickup_check_status", from)
+                .eq("pickup_check_status", from.name())
                 .isNull("first_pickup_at")
-                .in("status", List.of("SHIPPED", "PARTIALLY_SHIPPED"))
+                .in("status", FulfillmentStore.names(DeliveryStatus.SHIPPED, DeliveryStatus.PARTIALLY_SHIPPED))
                 .isNotNull("shipped_at")
                 .lt("shipped_at", s.ldt(shippedBefore))
                 .last("LIMIT %d".formatted(limit)));
@@ -439,10 +453,10 @@ class SellerShipService {
                     int u = s.deliveries.update(
                             null,
                             new UpdateWrapper<DeliveryOrderRow>()
-                                    .set("pickup_check_status", to)
+                                    .set("pickup_check_status", to.name())
                                     .set("updated_at", s.nowLdt())
                                     .eq("delivery_no", d.deliveryNo)
-                                    .eq("pickup_check_status", from)
+                                    .eq("pickup_check_status", from.name())
                                     .isNull("first_pickup_at"));
                     if (u == 1) {
                         s.publish(new TrackingNotActivated(

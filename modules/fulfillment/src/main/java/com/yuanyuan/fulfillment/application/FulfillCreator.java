@@ -3,10 +3,15 @@ package com.yuanyuan.fulfillment.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.fulfillment.api.DelayConsent;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillmentLineDto;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillmentView;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.domain.DelayNoticeStatus;
+import com.yuanyuan.fulfillment.domain.FulfillmentOrderStatus;
+import com.yuanyuan.fulfillment.domain.PickupCheckStatus;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.FulfillmentItemMapper;
@@ -144,7 +149,7 @@ class FulfillCreator {
         fo.fulfillmentType = type;
         fo.periodNo = cmd.periodNo();
         fo.deliveryBy = deliveryBy;
-        fo.status = "IN_PROGRESS";
+        fo.status = FulfillmentOrderStatus.IN_PROGRESS.name();
         fo.version = 0;
         fo.createdAt = s.ldt(now);
         fo.updatedAt = fo.createdAt;
@@ -195,7 +200,9 @@ class FulfillCreator {
         d.deliveryType = "NORMAL";
         d.seq = 1;
         d.splitByReallocation = false;
-        d.status = "SELLER".equals(deliveryBy) ? "PENDING_SELLER_SHIP" : "PENDING_LABEL";
+        d.status = "SELLER".equals(deliveryBy)
+                ? DeliveryStatus.PENDING_SELLER_SHIP.name()
+                : DeliveryStatus.PENDING_LABEL.name();
         d.receiverSnapshot = receiver;
         d.receiverZip = cmd.shipTo().zip();
         d.receiverState =
@@ -212,12 +219,12 @@ class FulfillCreator {
         d.promisedShipBy = s.ldt(promised);
         d.currentShipBy = d.promisedShipBy;
         d.promisedDeliveryLatest = s.ldt(cmd.promisedDeliveryLatest());
-        d.delayNoticeStatus = "NONE";
+        d.delayNoticeStatus = DelayNoticeStatus.NONE.name();
         d.delaySeq = 0;
-        d.delayConsent = "NONE";
+        d.delayConsent = DelayConsent.NONE.name();
         d.shipReminded = false;
         d.overdueFlag = false;
-        d.pickupCheckStatus = "NONE";
+        d.pickupCheckStatus = PickupCheckStatus.NONE.name();
         d.version = 0;
         d.createdAt = s.ldt(now);
         d.updatedAt = d.createdAt;

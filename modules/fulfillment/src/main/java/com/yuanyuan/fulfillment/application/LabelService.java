@@ -8,12 +8,18 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.events.fulfillment.DeliveryLabeled;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
+import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto;
 import com.yuanyuan.fulfillment.api.LabelFailReason;
+import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.LabelOutcome;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackageInput;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackageLine;
+import com.yuanyuan.fulfillment.api.TrackStatus;
+import com.yuanyuan.fulfillment.domain.ClaimStatus;
 import com.yuanyuan.fulfillment.domain.LabelFailures;
+import com.yuanyuan.fulfillment.domain.PackageVoidStatus;
 import com.yuanyuan.fulfillment.domain.ParcelEstimator;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
@@ -106,7 +112,7 @@ class LabelService {
                 .map(r -> r.sellerId)
                 .toList();
         List<DeliveryOrderRow> due = s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
-                .eq("status", "PENDING_LABEL")
+                .eq("status", DeliveryStatus.PENDING_LABEL.name())
                 .le("auto_label_at", s.nowLdt())
                 .eq("delivery_by", "PLATFORM")
                 .eq("ship_mode", "CARRIER")
@@ -132,8 +138,8 @@ class LabelService {
 
     LabelOutcome label(String deliveryNo, List<PackageInput> overrides, boolean manual) {
         DeliveryOrderRow d = s.delivery(deliveryNo);
-        if (!"PENDING_LABEL".equals(d.status)) {
-            return new LabelOutcome(deliveryNo, "LABELED".equals(d.status), null, null, null);
+        if (!DeliveryStatus.PENDING_LABEL.name().equals(d.status)) {
+            return new LabelOutcome(deliveryNo, DeliveryStatus.LABELED.name().equals(d.status), null, null, null);
         }
         if (d.aftersaleHold != null) {
             return new LabelOutcome(deliveryNo, false, null, null, LabelFailReason.AFTERSALE_HOLD);
@@ -154,7 +160,7 @@ class LabelService {
                         .setSql("version = version + 1")
                         .eq("delivery_no", deliveryNo)
                         .eq("version", d.version)
-                        .eq("status", "PENDING_LABEL")
+                        .eq("status", DeliveryStatus.PENDING_LABEL.name())
                         .isNull("aftersale_hold")
                         .eq("risk_hold", 0)
                         .isNull("dispute_hold"));
@@ -230,7 +236,7 @@ class LabelService {
         }
         return new LabelPurchaser.Request(
                 d.sellerId,
-                "OUTBOUND",
+                Direction.OUTBOUND.name(),
                 d.deliveryNo,
                 key,
                 s.warehouseAddress(d.sellerId, d.warehouseId),
@@ -309,7 +315,7 @@ class LabelService {
             open.put(i.itemId, FulfillmentStore.remaining(i));
         }
         List<PackageRow> active = s.packagesOf(d.deliveryNo).stream()
-                .filter(p -> "LABELED".equals(p.status))
+                .filter(p -> PackageStatus.LABELED.name().equals(p.status))
                 .toList();
         for (List<PackageItemRow> list :
                 s.packageItems(active.stream().map(p -> p.packageNo).toList()).values()) {
@@ -373,7 +379,7 @@ class LabelService {
         PackageRow p = new PackageRow();
         p.id = s.ids.nextId();
         p.packageNo = "PK" + p.id;
-        p.direction = "OUTBOUND";
+        p.direction = Direction.OUTBOUND.name();
         p.bizNo = d.deliveryNo;
         p.orderNo = d.orderNo;
         p.seq = seq;
@@ -426,12 +432,12 @@ class LabelService {
         p.insuredValue = o.insuredValue();
         p.signatureRequired = o.signature();
         p.chargeBuyer = false;
-        p.claimStatus = "NONE";
+        p.claimStatus = ClaimStatus.NONE.name();
         p.currency = "USD";
-        p.status = "LABELED";
-        p.voidStatus = "NONE";
+        p.status = PackageStatus.LABELED.name();
+        p.voidStatus = PackageVoidStatus.NONE.name();
         p.voidAttempts = 0;
-        p.trackStatus = "PRE_TRANSIT";
+        p.trackStatus = TrackStatus.PRE_TRANSIT.name();
         p.signatureObtained = false;
         p.deliveryPhoto = false;
         p.trackingEditCount = 0;
@@ -466,14 +472,14 @@ class LabelService {
         Integer n = tx.execute(t -> s.deliveries.update(
                 null,
                 new UpdateWrapper<DeliveryOrderRow>()
-                        .set("status", "LABELED")
+                        .set("status", DeliveryStatus.LABELED.name())
                         .set("label_fail_reason", null)
                         .set("auto_label_at", null)
                         .set("updated_at", s.nowLdt())
                         .setSql("version = version + 1")
                         .eq("delivery_no", d.deliveryNo)
                         .eq("version", version)
-                        .eq("status", "PENDING_LABEL")));
+                        .eq("status", DeliveryStatus.PENDING_LABEL.name())));
         boolean ok = n != null && n == 1;
         return new LabelOutcome(d.deliveryNo, ok, packageNo, trackingNo, null);
     }

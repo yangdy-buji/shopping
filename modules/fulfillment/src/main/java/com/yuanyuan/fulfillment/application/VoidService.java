@@ -9,6 +9,8 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.PackageStatus;
+import com.yuanyuan.fulfillment.domain.PackageVoidStatus;
 import com.yuanyuan.fulfillment.infrastructure.PackageRow;
 import java.time.Duration;
 import java.util.List;
@@ -52,12 +54,16 @@ class VoidService {
         int n = s.packages.update(
                 null,
                 new UpdateWrapper<PackageRow>()
-                        .set("status", "VOIDED")
-                        .set("void_status", p.providerShipmentId == null ? "REFUNDED" : "REQUESTED")
+                        .set("status", PackageStatus.VOIDED.name())
+                        .set(
+                                "void_status",
+                                p.providerShipmentId == null
+                                        ? PackageVoidStatus.REFUNDED.name()
+                                        : PackageVoidStatus.REQUESTED.name())
                         .set("updated_at", s.nowLdt())
                         .setSql("version = version + 1")
                         .eq("package_no", p.packageNo)
-                        .eq("status", "LABELED"));
+                        .eq("status", PackageStatus.LABELED.name()));
         if (n == 1 && p.providerShipmentId != null) {
             afterCommit(p.packageNo);
         }
@@ -80,7 +86,7 @@ class VoidService {
     /** 向渠道提交作废（事务外调用渠道，结果用短事务回写）。失败留在 REQUESTED 由任务重试。 */
     void submit(String packageNo) {
         PackageRow p = s.packages.selectOne(new QueryWrapper<PackageRow>().eq("package_no", packageNo));
-        if (p == null || !"REQUESTED".equals(p.voidStatus)) {
+        if (p == null || !PackageVoidStatus.REQUESTED.name().equals(p.voidStatus)) {
             return;
         }
         String status;
@@ -103,7 +109,7 @@ class VoidService {
                             .eq("package_no", packageNo)));
             return;
         }
-        if ("REJECTED".equals(status)) {
+        if (PackageVoidStatus.REJECTED.name().equals(status)) {
             log.warn("ALERT label void rejected by carrier, check package whereabouts: package={}", packageNo);
         }
         String finalStatus = status;
@@ -115,8 +121,8 @@ class VoidService {
                             .set("updated_at", s.nowLdt())
                             .setSql("void_attempts = void_attempts + 1")
                             .eq("package_no", packageNo)
-                            .eq("void_status", "REQUESTED"));
-            if (n == 1 && "REFUNDED".equals(finalStatus)) {
+                            .eq("void_status", PackageVoidStatus.REQUESTED.name()));
+            if (n == 1 && PackageVoidStatus.REFUNDED.name().equals(finalStatus)) {
                 refunded(p);
             }
         });
@@ -127,7 +133,7 @@ class VoidService {
         PackageRow p = s.packages.selectOne(new QueryWrapper<PackageRow>()
                 .eq("provider_shipment_id", providerShipmentId)
                 .last("LIMIT 1"));
-        if (p == null || "REFUNDED".equals(p.voidStatus) || voidStatus.equals(p.voidStatus)) {
+        if (p == null || PackageVoidStatus.REFUNDED.name().equals(p.voidStatus) || voidStatus.equals(p.voidStatus)) {
             return;
         }
         // 条件更新（WHERE 读到的旧 void_status）：与 submit() 的同步回写或重复 webhook 并发时只有一方生效，
@@ -142,7 +148,7 @@ class VoidService {
         if (n == 0) {
             return;
         }
-        if ("REFUNDED".equals(voidStatus)) {
+        if (PackageVoidStatus.REFUNDED.name().equals(voidStatus)) {
             refunded(p);
         } else if ("REJECTED".equals(voidStatus)) {
             log.warn("ALERT label void rejected by carrier, check package whereabouts: package={}", p.packageNo);
@@ -169,7 +175,7 @@ class VoidService {
     /** 重试仍在 REQUESTED 的作废（超过 5 分钟、未超上限）。 */
     int retryPending() {
         List<PackageRow> pending = s.packages.selectList(new QueryWrapper<PackageRow>()
-                .eq("void_status", "REQUESTED")
+                .eq("void_status", PackageVoidStatus.REQUESTED.name())
                 .lt("updated_at", s.ldt(s.now().minus(Duration.ofMinutes(5))))
                 .lt("void_attempts", MAX_ATTEMPTS)
                 .last("LIMIT 200"));

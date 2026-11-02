@@ -17,6 +17,7 @@ import com.yuanyuan.fulfillment.api.DelayConsent;
 import com.yuanyuan.fulfillment.api.DelayResponse;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.RegisterShipByCommand;
+import com.yuanyuan.fulfillment.domain.DelayNoticeStatus;
 import com.yuanyuan.fulfillment.domain.DelayPolicy;
 import com.yuanyuan.fulfillment.infrastructure.DelayNoticeMapper;
 import com.yuanyuan.fulfillment.infrastructure.DelayNoticeRow;
@@ -81,7 +82,9 @@ class DelayService {
                 s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
                         .in("status", FulfillmentStore.UNSHIPPED)
                         .le("current_ship_by", s.ldt(now.plus(noticeLead())))
-                        .notIn("delay_notice_status", List.of("SENT", "CANCELLED"))
+                        .notIn(
+                                "delay_notice_status",
+                                FulfillmentStore.names(DelayNoticeStatus.SENT, DelayNoticeStatus.CANCELLED))
                         .orderByAsc("current_ship_by")
                         .last("LIMIT %d".formatted(limit))),
                 d -> d.deliveryNo,
@@ -96,7 +99,7 @@ class DelayService {
                 s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
                         .eq("delivery_by", "SELLER")
                         .in("status", FulfillmentStore.UNSHIPPED)
-                        .ne("delay_notice_status", "CANCELLED")
+                        .ne("delay_notice_status", DelayNoticeStatus.CANCELLED.name())
                         .le("promised_ship_by", s.ldt(now.minus(Duration.ofDays(cancelDays))))
                         .last("LIMIT %d".formatted(limit))),
                 d -> d.deliveryNo,
@@ -116,8 +119,8 @@ class DelayService {
         DeliveryOrderRow d = s.deliveryForUpdate(deliveryNo);
         Instant now = s.now();
         if (!FulfillmentStore.UNSHIPPED.contains(d.status)
-                || "SENT".equals(d.delayNoticeStatus)
-                || "CANCELLED".equals(d.delayNoticeStatus)
+                || DelayNoticeStatus.SENT.name().equals(d.delayNoticeStatus)
+                || DelayNoticeStatus.CANCELLED.name().equals(d.delayNoticeStatus)
                 || FulfillmentStore.instant(d.currentShipBy).isAfter(now.plus(noticeLead()))) {
             return false;
         }
@@ -149,7 +152,7 @@ class DelayService {
                 null,
                 new UpdateWrapper<DeliveryOrderRow>()
                         .set("delay_seq", seq)
-                        .set("delay_notice_status", "SENT")
+                        .set("delay_notice_status", DelayNoticeStatus.SENT.name())
                         .set("consent_deadline_at", s.ldt(deadline))
                         .set("current_ship_by", s.ldt(DelayPolicy.endOfDay(newShipBy)))
                         .set("registered_new_ship_by", null)
@@ -219,8 +222,8 @@ class DelayService {
             s.deliveries.update(
                     null,
                     new UpdateWrapper<DeliveryOrderRow>()
-                            .set("delay_consent", "DEEMED")
-                            .set("delay_notice_status", "BUYER_AGREED")
+                            .set("delay_consent", DelayConsent.DEEMED.name())
+                            .set("delay_notice_status", DelayNoticeStatus.BUYER_AGREED.name())
                             .set("updated_at", s.nowLdt())
                             .setSql("version = version + 1")
                             .eq("delivery_no", d.deliveryNo));
@@ -275,8 +278,8 @@ class DelayService {
             s.deliveries.update(
                     null,
                     new UpdateWrapper<DeliveryOrderRow>()
-                            .set("delay_consent", "EXPRESS")
-                            .set("delay_notice_status", "BUYER_AGREED")
+                            .set("delay_consent", DelayConsent.EXPRESS.name())
+                            .set("delay_notice_status", DelayNoticeStatus.BUYER_AGREED.name())
                             .set("updated_at", s.nowLdt())
                             .setSql("version = version + 1")
                             .eq("delivery_no", d.deliveryNo));
@@ -284,7 +287,7 @@ class DelayService {
             s.deliveries.update(
                     null,
                     new UpdateWrapper<DeliveryOrderRow>()
-                            .set("delay_consent", "DECLINED")
+                            .set("delay_consent", DelayConsent.DECLINED.name())
                             .eq("delivery_no", d.deliveryNo));
             cancel(s.delivery(d.deliveryNo), "BUYER_DECLINED");
         }
@@ -306,11 +309,11 @@ class DelayService {
         int u = s.deliveries.update(
                 null,
                 new UpdateWrapper<DeliveryOrderRow>()
-                        .set("delay_notice_status", "CANCELLED")
+                        .set("delay_notice_status", DelayNoticeStatus.CANCELLED.name())
                         .set("updated_at", s.nowLdt())
                         .setSql("version = version + 1")
                         .eq("delivery_no", d.deliveryNo)
-                        .ne("delay_notice_status", "CANCELLED"));
+                        .ne("delay_notice_status", DelayNoticeStatus.CANCELLED.name()));
         if (u == 0) {
             return;
         }
