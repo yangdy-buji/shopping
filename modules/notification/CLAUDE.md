@@ -30,4 +30,4 @@
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
 
 ## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #132）
-- `DisputeMailListener` 追加 DisputeEvidenceDue → 运营邮件 DISPUTE_EVIDENCE_DUE（V202612217104：映射 162、模板 262；收件人 shop.notification.ops-email）
+- `DisputeMailListener` 追加 DisputeEvidenceDue → 运营邮件 DISPUTE_EVIDENCE_DUE（V202612217404：映射 162、模板 262；收件人 shop.notification.ops-email）

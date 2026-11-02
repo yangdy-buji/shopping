@@ -58,6 +58,6 @@
 
 ## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #132、#133、#134）
 - `DisputeOpened` / `EarlyFraudWarningReceived` 追加 userId（`DisputeProcessor.buyer`：pay_order.payer_type = BUYER 的 user_id）
-- 举证截止提醒：`application/DisputeEvidenceReminder` + 任务 `payment.dispute-evidence-reminder`（每小时第 41 分）；pay_dispute 追加 evidence_reminded_at（V202612217103）；新事件 `DisputeEvidenceDue`
+- 举证截止提醒：`application/DisputeEvidenceReminder` + 任务 `payment.dispute-evidence-reminder`（每小时第 41 分）；pay_dispute 追加 evidence_reminded_at（V202612217403）；新事件 `DisputeEvidenceDue`
 - 证据草稿汇总不在本模块：管理后台 `POST /payment/disputes/{no}/evidence/assemble` 在 web-admin 聚合后调 `saveDisputeEvidence`（#134）
 - 测试 `application/PaymentJobsTest`；链路 app `DisputeChainIntegrationTest`
