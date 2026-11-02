@@ -13,6 +13,7 @@ import com.yuanyuan.product.api.VariantAttr;
 import com.yuanyuan.product.api.VariantOption;
 import com.yuanyuan.product.application.ProductSupport;
 import com.yuanyuan.product.application.catalog.CategoryService;
+import com.yuanyuan.product.application.catalog.FrontendCategoryService;
 import com.yuanyuan.product.application.catalog.ProductLibraryService;
 import com.yuanyuan.product.domain.offer.CapFlags;
 import com.yuanyuan.product.infrastructure.catalog.AttributeRow;
@@ -46,6 +47,7 @@ class ProductBuyerService implements ProductBuyerApi {
     private final OfferMapper offers;
     private final ProductLibraryService library;
     private final CategoryService catalog;
+    private final FrontendCategoryService frontendCategories;
     private final OfferInternalService internal;
     private final ProductSupport support;
 
@@ -55,6 +57,7 @@ class ProductBuyerService implements ProductBuyerApi {
             OfferMapper offers,
             ProductLibraryService library,
             CategoryService catalog,
+            FrontendCategoryService frontendCategories,
             OfferInternalService internal,
             ProductSupport support) {
         this.products = products;
@@ -62,6 +65,7 @@ class ProductBuyerService implements ProductBuyerApi {
         this.offers = offers;
         this.library = library;
         this.catalog = catalog;
+        this.frontendCategories = frontendCategories;
         this.internal = internal;
         this.support = support;
     }
@@ -181,7 +185,7 @@ class ProductBuyerService implements ProductBuyerApi {
 
     @Override
     public List<FrontendCategoryNode> getFrontendCategoryTree() {
-        return catalog.getFrontendCategoryTree();
+        return frontendCategories.getFrontendCategoryTree();
     }
 
     @Override

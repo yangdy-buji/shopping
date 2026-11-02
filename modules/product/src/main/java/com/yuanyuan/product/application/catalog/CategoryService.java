@@ -9,15 +9,12 @@ import com.yuanyuan.product.api.CatalogAdminApi.AttributeView;
 import com.yuanyuan.product.api.CatalogAdminApi.BrandView;
 import com.yuanyuan.product.api.CatalogAdminApi.CategoryAttrItem;
 import com.yuanyuan.product.api.CatalogAdminApi.CategoryNode;
-import com.yuanyuan.product.api.CatalogAdminApi.FrontendCategoryAdminNode;
 import com.yuanyuan.product.api.CatalogAdminApi.SaveAttributeCommand;
 import com.yuanyuan.product.api.CatalogAdminApi.SaveBrandCommand;
 import com.yuanyuan.product.api.CatalogAdminApi.SaveCategoryCommand;
-import com.yuanyuan.product.api.CatalogAdminApi.SaveFrontendCategoryCommand;
 import com.yuanyuan.product.api.InputType;
 import com.yuanyuan.product.api.OfferSellerApi.CategoryTemplateView;
 import com.yuanyuan.product.api.OfferSellerApi.TemplateAttr;
-import com.yuanyuan.product.api.ProductBuyerApi.FrontendCategoryNode;
 import com.yuanyuan.product.api.ProductError;
 import com.yuanyuan.product.api.RestrictedType;
 import com.yuanyuan.product.api.ReturnPolicy;
@@ -30,18 +27,14 @@ import com.yuanyuan.product.infrastructure.catalog.AttributeValueMapper;
 import com.yuanyuan.product.infrastructure.catalog.AttributeValueRow;
 import com.yuanyuan.product.infrastructure.catalog.BrandMapper;
 import com.yuanyuan.product.infrastructure.catalog.BrandRow;
-import com.yuanyuan.product.infrastructure.catalog.CatalogSqlMapper;
 import com.yuanyuan.product.infrastructure.catalog.CategoryAttributeMapper;
 import com.yuanyuan.product.infrastructure.catalog.CategoryAttributeRow;
 import com.yuanyuan.product.infrastructure.catalog.CategoryMapper;
 import com.yuanyuan.product.infrastructure.catalog.CategoryRow;
-import com.yuanyuan.product.infrastructure.catalog.FrontendCategoryMapper;
-import com.yuanyuan.product.infrastructure.catalog.FrontendCategoryRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductFamilyMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductFamilyRow;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -55,7 +48,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 
-/** 后台类目、属性与类目模板、品牌、前台类目。 */
+/** 后台类目、属性与类目模板、品牌（前台类目见 {@link FrontendCategoryService}）。 */
 @Service
 public class CategoryService {
 
@@ -66,9 +59,7 @@ public class CategoryService {
     private final AttributeValueMapper values;
     private final CategoryAttributeMapper templates;
     private final BrandMapper brands;
-    private final FrontendCategoryMapper frontend;
     private final ProductFamilyMapper families;
-    private final CatalogSqlMapper sql;
     private final ProductSupport support;
 
     CategoryService(
@@ -77,18 +68,14 @@ public class CategoryService {
             AttributeValueMapper values,
             CategoryAttributeMapper templates,
             BrandMapper brands,
-            FrontendCategoryMapper frontend,
             ProductFamilyMapper families,
-            CatalogSqlMapper sql,
             ProductSupport support) {
         this.categories = categories;
         this.attributes = attributes;
         this.values = values;
         this.templates = templates;
         this.brands = brands;
-        this.frontend = frontend;
         this.families = families;
-        this.sql = sql;
         this.support = support;
     }
 
@@ -497,119 +484,5 @@ public class CategoryService {
             brands.selectByIds(list).forEach(b -> out.put(b.id, b.name));
         }
         return out;
-    }
-
-    // ---------- 前台类目 ----------
-
-    @Transactional
-    public long saveFrontendCategory(SaveFrontendCategoryCommand cmd) {
-        ProductSupport.require(!ProductSupport.blank(cmd.name()), "Name is required.");
-        if (cmd.parentId() != 0) {
-            frontendCategory(cmd.parentId());
-        }
-        LocalDateTime now = support.now();
-        FrontendCategoryRow f;
-        if (cmd.frontendCategoryId() == null) {
-            f = new FrontendCategoryRow();
-            f.id = support.nextId();
-            f.createdAt = now;
-        } else {
-            f = frontendCategory(cmd.frontendCategoryId());
-        }
-        f.parentId = cmd.parentId();
-        f.name = cmd.name().trim();
-        f.icon = cmd.icon();
-        f.sort = cmd.sort();
-        f.status = cmd.enabled() ? "ENABLED" : "DISABLED";
-        f.updatedAt = now;
-        if (cmd.frontendCategoryId() == null) {
-            frontend.insert(f);
-        } else {
-            frontend.updateById(f);
-        }
-        return f.id;
-    }
-
-    @Transactional
-    public void bindFrontendCategory(long frontendCategoryId, List<Long> leafCategoryIds) {
-        frontendCategory(frontendCategoryId);
-        Set<Long> ids = new LinkedHashSet<>(leafCategoryIds == null ? List.of() : leafCategoryIds);
-        for (Long id : ids) {
-            if (!Boolean.TRUE.equals(category(id).isLeaf)) {
-                throw new BizException(ProductError.PRODUCT_CATEGORY_NOT_LEAF);
-            }
-        }
-        sql.clearFrontendBindings(frontendCategoryId);
-        ids.forEach(id -> sql.bindFrontend(frontendCategoryId, id));
-    }
-
-    private FrontendCategoryRow frontendCategory(long id) {
-        FrontendCategoryRow f = frontend.selectById(id);
-        if (f == null) {
-            throw new BizException(ProductError.PRODUCT_FRONTEND_CATEGORY_NOT_FOUND);
-        }
-        return f;
-    }
-
-    public List<FrontendCategoryAdminNode> getFrontendCategoryTreeForAdmin() {
-        Map<Long, List<Long>> bindings = bindings();
-        Map<Long, List<FrontendCategoryRow>> byParent = frontendRows(false);
-        return adminNodes(0L, byParent, bindings);
-    }
-
-    public List<FrontendCategoryNode> getFrontendCategoryTree() {
-        Map<Long, List<Long>> bindings = bindings();
-        Map<Long, List<FrontendCategoryRow>> byParent = frontendRows(true);
-        return buyerNodes(0L, byParent, bindings);
-    }
-
-    public List<Long> frontendCategoriesOf(long categoryId) {
-        return sql.frontendCategoriesOf(categoryId);
-    }
-
-    private Map<Long, List<FrontendCategoryRow>> frontendRows(boolean enabledOnly) {
-        return frontend
-                .selectList(new QueryWrapper<FrontendCategoryRow>().eq(enabledOnly, "status", "ENABLED"))
-                .stream()
-                .sorted(Comparator.comparing((FrontendCategoryRow r) -> r.sort).thenComparing(r -> r.id))
-                .collect(Collectors.groupingBy(r -> r.parentId));
-    }
-
-    private Map<Long, List<Long>> bindings() {
-        Map<Long, List<Long>> out = new HashMap<>();
-        for (Map<String, Object> m : sql.allFrontendBindings()) {
-            out.computeIfAbsent(((Number) m.get("fc")).longValue(), k -> new ArrayList<>())
-                    .add(((Number) m.get("c")).longValue());
-        }
-        return out;
-    }
-
-    private List<FrontendCategoryAdminNode> adminNodes(
-            long parent, Map<Long, List<FrontendCategoryRow>> byParent, Map<Long, List<Long>> b) {
-        return byParent.getOrDefault(parent, List.of()).stream()
-                .map(r -> new FrontendCategoryAdminNode(
-                        r.id,
-                        r.parentId,
-                        r.name,
-                        r.icon,
-                        r.sort,
-                        r.status,
-                        b.getOrDefault(r.id, List.of()),
-                        adminNodes(r.id, byParent, b)))
-                .toList();
-    }
-
-    private List<FrontendCategoryNode> buyerNodes(
-            long parent, Map<Long, List<FrontendCategoryRow>> byParent, Map<Long, List<Long>> b) {
-        return byParent.getOrDefault(parent, List.of()).stream()
-                .map(r -> new FrontendCategoryNode(
-                        r.id,
-                        r.name,
-                        r.icon,
-                        r.sort,
-                        b.getOrDefault(r.id, List.of()),
-                        buyerNodes(r.id, byParent, b),
-                        CatalogRules.slug(r.name, "c")))
-                .toList();
     }
 }
