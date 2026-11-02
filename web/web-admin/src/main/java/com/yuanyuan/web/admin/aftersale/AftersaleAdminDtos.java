@@ -395,9 +395,21 @@ final class AftersaleAdminDtos {
         return in.stream()
                 .map(i -> new ItemApply(
                         id(i.itemId()),
-                        i.quantity() == null || i.quantity().isBlank() ? null : Quantity.of(i.quantity()),
+                        quantity(i.quantity()),
                         i.amount() == null ? null : i.amount().toMoney()))
                 .toList();
+    }
+
+    /** 可选数量：空为 null（按整行）；非数字 400（曾直接 Quantity.of，非法输入落到 500）。 */
+    static Quantity quantity(String s) {
+        if (s == null || s.isBlank()) {
+            return null;
+        }
+        try {
+            return Quantity.of(s.trim());
+        } catch (RuntimeException e) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid quantity.");
+        }
     }
 
     static long id(String s) {
