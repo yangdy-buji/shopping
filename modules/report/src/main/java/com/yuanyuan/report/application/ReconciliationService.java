@@ -134,8 +134,7 @@ public class ReconciliationService implements ReconciliationApi {
         r.businessDay = day;
         r.consistencyDiffs = mapper.countConsistency(day);
         r.amountDiffs = mapper.countAmount(day);
-        r.taxRecalcDiffs = queries.taxRecalcDiffs(BusinessDay.start(day), BusinessDay.end(day))
-                .size();
+        r.taxRecalcDiffs = queries.countTaxRecalcDiffs(BusinessDay.start(day), BusinessDay.end(day));
         r.eventsIncomplete = queries.incompleteEvents(now.minus(EVENT_STALE));
         r.totalDiffs = r.consistencyDiffs + r.amountDiffs + r.taxRecalcDiffs + r.eventsIncomplete;
         r.zeroDiff = r.totalDiffs == 0;
@@ -151,7 +150,7 @@ public class ReconciliationService implements ReconciliationApi {
         if (rows.isEmpty()) {
             return new int[] {0, 0};
         }
-        LocalDate latest = rows.get(0).businessDay;
+        LocalDate latest = rows.getFirst().businessDay;
         int gap = (int) (day.toEpochDay() - latest.toEpochDay());
         int n = 0;
         LocalDate expected = latest;

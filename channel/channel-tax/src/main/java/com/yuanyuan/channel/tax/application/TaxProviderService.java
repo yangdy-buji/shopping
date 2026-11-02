@@ -59,6 +59,11 @@ public class TaxProviderService implements TaxProvider {
     static final String PROVIDER_FALLBACK = "FALLBACK";
     static final String PROVIDER_MIXED = "MIXED";
     static final String SHIPPING_PREFIX = "SHIPPING:";
+    /** tax_transaction.status：已提交为税务交易（PENDING → COMMITTED → REVERSED）。 */
+    private static final String COMMITTED = "COMMITTED";
+    /** tax_reversal.status：冲回已完成（PENDING → COMPLETED）。 */
+    private static final String COMPLETED = "COMPLETED";
+
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
 
     private final Optional<StripeTaxClient> stripe;
@@ -175,7 +180,7 @@ public class TaxProviderService implements TaxProvider {
         transactions.insertPending(ids.nextId(), calculationId, orderNo, PROVIDER_STRIPE, "USD", now());
         TaxTransactionRow row =
                 transactions.selectOne(new QueryWrapper<TaxTransactionRow>().eq("calculation_id", calculationId));
-        if ("COMMITTED".equals(row.status)) {
+        if (COMMITTED.equals(row.status)) {
             if (!orderNo.equals(row.orderNo)) {
                 log.warn(
                         "tax calculation already committed for another order: calculation={}, committed={}, requested={}",
@@ -220,31 +225,64 @@ public class TaxProviderService implements TaxProvider {
 
     @Override
     public void reverse(String orderNo, String refundNo, List<TaxReverseLine> lines) {
-        TaxReversalRow done = reversals.selectOne(new QueryWrapper<TaxReversalRow>().eq("refund_no", refundNo));
-        if (done != null && "COMPLETED".equals(done.status)) {
+        TaxReversalRow done = reversalOf(refundNo);
+        if (done != null && COMPLETED.equals(done.status)) {
             return;
         }
-        TaxTransactionRow txn = transactions.selectOne(new QueryWrapper<TaxTransactionRow>()
-                .eq("order_no", orderNo)
-                .eq("status", "COMMITTED")
-                .orderByDesc("created_at")
-                .last("LIMIT 1"));
+        TaxTransactionRow txn = latestCommitted(orderNo);
         if (txn == null) {
             // 尚未提交（提交失败待重试，或降级估算待补算）：抛出让调用方稍后重试
             throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "no committed tax transaction for order");
         }
         StripeTaxClient client = stripe.orElseThrow(TaxProviderService::unavailable);
+        Map<String, StripeTaxClient.TransactionLine> committed = committedLines(txn);
+        ReversalPlan plan = plan(lines, committed);
+        boolean full = isFullReversal(orderNo, txn, committed, plan);
 
-        Map<String, StripeTaxClient.TransactionLine> committed = new LinkedHashMap<>();
-        for (JsonNode n : json.readTree(txn.lineItems == null ? "[]" : txn.lineItems)) {
-            committed.put(
-                    n.path("reference").asString(""),
-                    new StripeTaxClient.TransactionLine(
-                            n.path("reference").asString(""),
-                            n.path("lineItemId").asString(""),
-                            Money.usd(n.path("amount").asString("0")),
-                            Money.usd(n.path("amountTax").asString("0"))));
+        // 先落 PENDING（refund_no 唯一，重放复用同一行），外部调用不包在数据库事务内；Stripe 以 reverse-{refundNo} 幂等
+        reversals.insertPending(
+                ids.nextId(),
+                refundNo,
+                orderNo,
+                txn.id,
+                full ? "FULL" : "PARTIAL",
+                plan.totalTaxable().amount(),
+                plan.totalTax().amount(),
+                "USD",
+                now());
+        TaxReversalRow row = reversalOf(refundNo);
+        String reversalId;
+        try {
+            reversalId = client.createReversal(
+                    txn.providerTxnId, refundNo, full, plan.lines(committed), plan.shipAmount(), plan.shipTax());
+        } catch (StripeApiException e) {
+            if (e.unavailable()) {
+                throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "tax reversal unavailable", e);
+            }
+            throw new BizException(
+                    TaxError.CHANNEL_TAX_REVERSE_INVALID, TaxError.CHANNEL_TAX_REVERSE_INVALID.defaultMessage(), e);
         }
+        reversals.markCompleted(row.id, row.version, reversalId, now());
+    }
+
+    /**
+     * 冲回明细：商品行按 lineRef 合并（须是已提交交易里的行），运费行（lineRef = SHIPPING:{子单号}）单独累计。
+     *
+     * @param byRef lineRef → [应税额, 税额]
+     */
+    record ReversalPlan(
+            Map<String, Money[]> byRef, Money shipAmount, Money shipTax, Money totalTaxable, Money totalTax) {
+
+        List<StripeTaxClient.ReversalLine> lines(Map<String, StripeTaxClient.TransactionLine> committed) {
+            List<StripeTaxClient.ReversalLine> out = new ArrayList<>();
+            byRef.forEach((ref, amounts) -> out.add(
+                    new StripeTaxClient.ReversalLine(committed.get(ref).lineItemId(), ref, amounts[0], amounts[1])));
+            return out;
+        }
+    }
+
+    private static ReversalPlan plan(
+            List<TaxReverseLine> lines, Map<String, StripeTaxClient.TransactionLine> committed) {
         Map<String, Money[]> byRef = new LinkedHashMap<>();
         Money shipAmount = Money.zero();
         Money shipTax = Money.zero();
@@ -266,44 +304,47 @@ public class TaxProviderService implements TaxProvider {
                         new Money[] {a[0].plus(b[0]), a[1].plus(b[1])});
             }
         }
+        return new ReversalPlan(byRef, shipAmount, shipTax, totalTaxable, totalTax);
+    }
+
+    /** 整笔冲回：此前无已完成的冲回，且本次覆盖已提交交易的每一行与运费的全部金额（Stripe 整笔冲回不传明细）。 */
+    private boolean isFullReversal(
+            String orderNo,
+            TaxTransactionRow txn,
+            Map<String, StripeTaxClient.TransactionLine> committed,
+            ReversalPlan plan) {
         boolean priorReversal = reversals.selectCount(new QueryWrapper<TaxReversalRow>()
                         .eq("order_no", orderNo)
-                        .eq("status", "COMPLETED"))
+                        .eq("status", COMPLETED))
                 > 0;
-        boolean full = !priorReversal
-                && byRef.size() == committed.size()
+        return !priorReversal
+                && plan.byRef().size() == committed.size()
                 && committed.values().stream().allMatch(c -> {
-                    Money[] r = byRef.get(c.reference());
+                    Money[] r = plan.byRef().get(c.reference());
                     return r[0].compareTo(c.amount()) == 0 && r[1].compareTo(c.amountTax()) == 0;
                 })
-                && shipAmount.compareTo(money(txn.shippingAmount)) == 0
-                && shipTax.compareTo(money(txn.shippingTax)) == 0;
-        List<StripeTaxClient.ReversalLine> reversalLines = new ArrayList<>();
-        byRef.forEach((ref, amounts) -> reversalLines.add(
-                new StripeTaxClient.ReversalLine(committed.get(ref).lineItemId(), ref, amounts[0], amounts[1])));
+                && plan.shipAmount().compareTo(money(txn.shippingAmount)) == 0
+                && plan.shipTax().compareTo(money(txn.shippingTax)) == 0;
+    }
 
-        reversals.insertPending(
-                ids.nextId(),
-                refundNo,
-                orderNo,
-                txn.id,
-                full ? "FULL" : "PARTIAL",
-                totalTaxable.amount(),
-                totalTax.amount(),
-                "USD",
-                now());
-        TaxReversalRow row = reversals.selectOne(new QueryWrapper<TaxReversalRow>().eq("refund_no", refundNo));
-        String reversalId;
-        try {
-            reversalId = client.createReversal(txn.providerTxnId, refundNo, full, reversalLines, shipAmount, shipTax);
-        } catch (StripeApiException e) {
-            if (e.unavailable()) {
-                throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "tax reversal unavailable", e);
-            }
-            throw new BizException(
-                    TaxError.CHANNEL_TAX_REVERSE_INVALID, TaxError.CHANNEL_TAX_REVERSE_INVALID.defaultMessage(), e);
+    /** 已提交交易保存的各行（commit 时写入 line_items JSON：reference、Stripe 行号、应税额、税额），按 reference 索引。 */
+    private Map<String, StripeTaxClient.TransactionLine> committedLines(TaxTransactionRow txn) {
+        Map<String, StripeTaxClient.TransactionLine> committed = new LinkedHashMap<>();
+        for (JsonNode n : json.readTree(txn.lineItems == null ? "[]" : txn.lineItems)) {
+            String ref = n.path("reference").asString("");
+            committed.put(
+                    ref,
+                    new StripeTaxClient.TransactionLine(
+                            ref,
+                            n.path("lineItemId").asString(""),
+                            Money.usd(n.path("amount").asString("0")),
+                            Money.usd(n.path("amountTax").asString("0"))));
         }
-        reversals.markCompleted(row.id, row.version, reversalId, now());
+        return committed;
+    }
+
+    private TaxReversalRow reversalOf(String reference) {
+        return reversals.selectOne(new QueryWrapper<TaxReversalRow>().eq("refund_no", reference));
     }
 
     /**
@@ -315,12 +356,12 @@ public class TaxProviderService implements TaxProvider {
     public TaxQuote adjust(String orderNo, String changeNo, TaxRequest newRequest) {
         TaxQuote q = quote(newRequest);
         String reference = "AC-" + changeNo;
-        TaxReversalRow done = reversals.selectOne(new QueryWrapper<TaxReversalRow>().eq("refund_no", reference));
+        TaxReversalRow done = reversalOf(reference);
         TaxTransactionRow txn = latestCommitted(orderNo);
-        if (done != null && "COMPLETED".equals(done.status)) {
+        if (done != null && COMPLETED.equals(done.status)) {
             // 重放：原交易已整笔冲回；补齐“标记冲回 / 提交新计算”中未完成的步骤
             TaxTransactionRow original = transactions.selectById(done.taxTransactionId);
-            if (original != null && "COMMITTED".equals(original.status)) {
+            if (original != null && COMMITTED.equals(original.status)) {
                 transactions.markReversed(original.id, now());
                 txn = latestCommitted(orderNo);
             }
@@ -340,13 +381,13 @@ public class TaxProviderService implements TaxProvider {
         // 整笔冲回：应税额与税额为原交易各行合计 + 运费（与 reverse 记录口径一致）
         Money taxable = money(txn.shippingAmount);
         Money taxTotal = money(txn.shippingTax);
-        for (JsonNode n : json.readTree(txn.lineItems == null ? "[]" : txn.lineItems)) {
-            taxable = taxable.plus(Money.usd(n.path("amount").asString("0")));
-            taxTotal = taxTotal.plus(Money.usd(n.path("amountTax").asString("0")));
+        for (StripeTaxClient.TransactionLine l : committedLines(txn).values()) {
+            taxable = taxable.plus(l.amount());
+            taxTotal = taxTotal.plus(l.amountTax());
         }
         reversals.insertPending(
                 ids.nextId(), reference, orderNo, txn.id, "FULL", taxable.amount(), taxTotal.amount(), "USD", now());
-        TaxReversalRow row = reversals.selectOne(new QueryWrapper<TaxReversalRow>().eq("refund_no", reference));
+        TaxReversalRow row = reversalOf(reference);
         String reversalId;
         try {
             reversalId = client.createReversal(txn.providerTxnId, reference, true, List.of(), null, null);
@@ -377,7 +418,7 @@ public class TaxProviderService implements TaxProvider {
     private TaxTransactionRow latestCommitted(String orderNo) {
         return transactions.selectOne(new QueryWrapper<TaxTransactionRow>()
                 .eq("order_no", orderNo)
-                .eq("status", "COMMITTED")
+                .eq("status", COMMITTED)
                 .orderByDesc("created_at")
                 .last("LIMIT 1"));
     }
