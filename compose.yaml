@@ -5,6 +5,7 @@
 #   docker compose --profile app --profile obs up -d --build   # 再加可观测性（Grafana + Tempo + Loki + Prometheus）
 #
 # 买家站 http://localhost:8000 ，管理后台 http://localhost:8001 ，Grafana http://localhost:3001
+# 域名方式（www / admin / open / hooks / static / media / ops.{base}，prod 必须、dev / staging 可选）：docs/runbook/domains.md
 #
 # 生产（Docker 主机，迁 AWS 前）：compose.yaml + deploy/compose.prod.yaml，项目 shop-prod，部署用 scripts/deploy-prod.sh
 # （docs/runbook/prod-docker.md）。
@@ -34,8 +35,13 @@ x-backend: &backend
     # 本机走 http，会话 Cookie 不加 Secure；AWS 阶段为 true
     SECURE_COOKIES: ${SECURE_COOKIES:-false}
     # 浏览器可达的站点地址：本机为 localhost 端口；生产为公网 https 域名（deploy/env/prod.env）
+    # 域名方式（SHOP_DOMAIN_MODE=1）下由 scripts/lib/deploy-common.sh derive_domains 推导（docs/runbook/domains.md）
     BUYER_BASE_URL: ${PUBLIC_BUYER_URL:-http://localhost:${BUYER_PORT:-8000}}
     ADMIN_BASE_URL: ${PUBLIC_ADMIN_URL:-http://localhost:${ADMIN_PORT:-8001}}
+    # 技能包、agent-skills.json、llms.txt 里的公网根地址（open.{base}）；为空取请求的根地址（localhost 端口方式）
+    OPEN_PUBLIC_BASE_URL: ${PUBLIC_OPEN_URL:-}
+    # 跳转类支付方式的回跳地址：一期只有卡与钱包、不需要；不推导（回跳页须带父单号，见 domains.md）
+    STRIPE_RETURN_URL: ${STRIPE_RETURN_URL:-}
     # 业务邮件：dev / staging 发到本环境 Mailpit；生产为 SES SMTP 端点，凭证从仓库外的 secrets 文件读取（docs/runbook/prod-docker.md）
     MAIL_HOST: ${MAIL_HOST:-mailpit}
     MAIL_PORT: ${MAIL_PORT:-1025}
@@ -48,6 +54,8 @@ x-backend: &backend
     # 对象存储：后端经内部地址访问 MinIO；预签名用浏览器可达的本机端口（签名包含 host）
     S3_ENDPOINT: http://minio:9000
     S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:${MINIO_HOST_PORT:-9100}}
+    # 公开商品图的访问前缀（域名方式为 static.{base}，网关只读反代 product/*）；为空 = S3_PUBLIC_ENDPOINT/桶
+    S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
     S3_BUCKET: shop-media
     S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minio-dev}
     S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio-dev-secret}
@@ -267,6 +275,8 @@ services:
       API_INTERNAL_URL: http://web:8080
       # canonical 与结构化数据的站点地址（ISR 再生成与动态页在运行时读取）
       SITE_URL: ${PUBLIC_BUYER_URL:-http://localhost:${BUYER_PORT:-8000}}
+      # 结算与支付页严格 CSP 额外放行的图片源（商品图：本机 MinIO 端口 / 域名方式 static.{base}）
+      CSP_IMG_SRC: ${CSP_IMG_SRC:-http://localhost:${MINIO_HOST_PORT:-9100}}
     depends_on:
       web:
         condition: service_healthy
@@ -278,22 +288,41 @@ services:
     build:
       context: frontend
       dockerfile: admin-web/Dockerfile
+    environment:
+      # CSP 额外放行：商品图（img-src）与预签名直传（connect-src）。本机为 MinIO 端口；域名方式为 static.{base} / media.{base}
+      CSP_IMG_SRC: ${CSP_IMG_SRC:-http://localhost:${MINIO_HOST_PORT:-9100}}
+      CSP_CONNECT_SRC: ${CSP_CONNECT_SRC:-http://localhost:${MINIO_HOST_PORT:-9100}}
     restart: unless-stopped
     profiles: [app]
 
-  # 网关：模拟 CloudFront / ALB 的同域路径转发（买家端前端架构 §1）
+  # 网关：模拟 CloudFront / ALB 的按域名与路径转发（买家端前端架构 §1）
   gateway:
     image: nginx:1.30.6-alpine
-    # 网关配置是模板：启动时 envsubst 生成 conf.d/default.conf，前端上游端口按本项目将运行的镜像取值（部署 / 回滚脚本按镜像
-    # ExposedPorts 设置并强制重建网关；admin-web 迭代 4 切片 2 起监听 8080，之前的镜像监听 80）
+    # 网关配置由模板拼装：启动时 render-gateway.sh 按下列变量生成 conf.d/default.conf（docs/runbook/domains.md）。前端上游端口按
+    # 本项目将运行的镜像取值（部署 / 回滚脚本按镜像 ExposedPorts 设置并强制重建网关；admin-web 迭代 4 切片 2 起监听 8080，之前 80）。
+    # 域名方式（SHOP_DOMAIN_MODE=1）的主机名与开关由 scripts/lib/deploy-common.sh derive_domains 推导，端口与证书目录在
+    # deploy/compose.domains.yaml（推导时自动追加到 COMPOSE_FILE）；缺省 = 只有旧端口方式，与之前完全相同
     environment:
       ADMIN_WEB_PORT: ${ADMIN_WEB_PORT:-8080}
-      # 网关前的可信 TLS 代理网段（生产）；dev / staging 无上游代理
-      GATEWAY_REALIP_FROM: ${GATEWAY_REALIP_FROM:-127.0.0.1}
       BUYER_WEB_PORT: ${BUYER_WEB_PORT:-3000}
-      NGINX_ENVSUBST_FILTER: ^(ADMIN_WEB_PORT|BUYER_WEB_PORT|GATEWAY_REALIP_FROM)$$
+      # 网关前的可信上游代理网段（逗号或空格分隔；生产）；dev / staging 无上游代理
+      GATEWAY_REALIP_FROM: ${GATEWAY_REALIP_FROM:-127.0.0.1}
+      GATEWAY_LEGACY_PORTS: ${GATEWAY_LEGACY_PORTS:-1}
+      GATEWAY_DOMAINS: ${GATEWAY_DOMAINS:-0}
+      GATEWAY_TLS: ${GATEWAY_TLS:-0}
+      GATEWAY_OPS_ALLOW: ${GATEWAY_OPS_ALLOW:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      SHOP_PUBLIC_PORT_SUFFIX: ${SHOP_PUBLIC_PORT_SUFFIX:-}
+      SHOP_HOST_WWW: ${SHOP_HOST_WWW:-}
+      SHOP_HOST_APEX: ${SHOP_HOST_APEX:-}
+      SHOP_HOST_ADMIN: ${SHOP_HOST_ADMIN:-}
+      SHOP_HOST_OPEN: ${SHOP_HOST_OPEN:-}
+      SHOP_HOST_HOOKS: ${SHOP_HOST_HOOKS:-}
+      SHOP_HOST_STATIC: ${SHOP_HOST_STATIC:-}
+      SHOP_HOST_MEDIA: ${SHOP_HOST_MEDIA:-}
+      SHOP_HOST_OPS: ${SHOP_HOST_OPS:-}
     volumes:
-      - ./deploy/docker/nginx/templates/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./deploy/docker/nginx/templates:/etc/nginx/shop-templates:ro
+      - ./deploy/docker/nginx/render-gateway.sh:/docker-entrypoint.d/40-shop-gateway.sh:ro
       - ./deploy/docker/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro
     ports:
       - "${BUYER_PORT:-8000}:8000"

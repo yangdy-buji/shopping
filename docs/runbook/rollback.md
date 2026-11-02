@@ -10,4 +10,4 @@
 
 ## admin-web 镜像端口与网关
 
-admin-web 镜像在迭代 4 切片 2 起改为非 root、监听 8080，之前的镜像监听 80。网关配置已改为模板（`deploy/docker/nginx/templates/gateway.conf.template`），上游端口取环境变量 `ADMIN_WEB_PORT` / `BUYER_WEB_PORT`：部署脚本、`deploy-prod.sh --rollback` 与 `rollback-drill.sh` 按将运行的镜像的 `ExposedPorts` 自动推导并强制重建网关，**不再需要**手工切换网关配置文件。手工回滚时按 [release.md 第 5 节](release.md#5-回滚) 第 2 步设置 `ADMIN_WEB_PORT` 后重建网关；不确定时 `curl -fs -o /dev/null http://localhost:{ADMIN_PORT}/` 核对。
+admin-web 镜像在迭代 4 切片 2 起改为非 root、监听 8080，之前的镜像监听 80。网关配置已改为模板（`deploy/docker/nginx/templates/`，启动时由 `render-gateway.sh` 拼装，见 [domains.md](domains.md)），上游端口取环境变量 `ADMIN_WEB_PORT` / `BUYER_WEB_PORT`：部署脚本、`deploy-prod.sh --rollback` 与 `rollback-drill.sh` 按将运行的镜像的 `ExposedPorts` 自动推导并强制重建网关，**不再需要**手工切换网关配置文件。手工回滚时按 [release.md 第 5 节](release.md#5-回滚) 第 2 步设置 `ADMIN_WEB_PORT` 后重建网关；不确定时 `curl -fs -o /dev/null http://localhost:{ADMIN_PORT}/` 核对。

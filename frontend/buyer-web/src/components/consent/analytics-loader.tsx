@@ -57,6 +57,8 @@ export function AnalyticsLoader({ measurementId }: { measurementId?: string }) {
       });
       w.gtag("js", new Date());
       w.gtag("config", measurementId, {
+        // host-only Cookie：_ga 只写在 www.{base}，不随请求带到 admin / open / hooks 等子域（缺省 auto 会写到 .{base}；docs/runbook/domains.md）
+        cookie_domain: "none",
         allow_google_signals: false,
         allow_ad_personalization_signals: false,
       });

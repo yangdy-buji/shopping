@@ -65,6 +65,8 @@ set -a
 . "$ENV_FILE"
 [ -n "$SECRETS_FILE" ] && [ -f "$SECRETS_FILE" ] && . "$SECRETS_FILE"
 set +a
+# 域名方式开启时网关重建须带上推导出的主机名（docs/runbook/domains.md）；演练冒烟仍走旧端口方式（staging 保留）
+derive_domains
 
 PROJECT=${COMPOSE_PROJECT_NAME:?环境文件缺少 COMPOSE_PROJECT_NAME}
 # 安全闸：compose.yaml 的默认项目名是 shop（dev）。所有 compose 命令显式带 -p，且拒绝 dev、staging 需确认

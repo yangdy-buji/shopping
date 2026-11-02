@@ -12,6 +12,7 @@
 | 版本记录 | `~/.config/yuanyuan/prod.releases`（每次成功部署的短 sha，回滚取 N−1） |
 | 备份 | `scripts/ops/mysql-backup.sh full` 每日、`binlog` 每 5 分钟；恢复演练 `scripts/ops/restore-drill.sh`（第 6 节） |
 | 告警 | Grafana（lgtm）邮件联系点 → `alert@voyageseekllc.com`，SMTP 从 secrets 读取（[alerting.md](alerting.md)） |
+| 域名 | `www` / 裸域 / `admin` / `open` / `hooks` / `static` / `media` / `ops` `.voyageseekllc.com`，按 `SHOP_BASE_DOMAIN` 推导；DNS 在 Cloudflare（[domains.md](domains.md)） |
 
 ## 1. 主机要求
 
@@ -24,15 +25,11 @@
 | 网络 | 对外只开 443（与 80 跳转）与 SSH；出站可达 api.stripe.com、api.easypost.com、SES SMTP（587）、github.com | 除网关外所有端口只绑 127.0.0.1 |
 | 其他 | git、curl、jq、python3、openssl、gzip、sha256sum（coreutils）或 shasum（perl） | 部署、冒烟、备份脚本依赖 |
 
-TLS：网关只绑 `127.0.0.1:10000 / 10001`（`GATEWAY_BIND`），由主机上的 TLS 反向代理（Caddy / nginx，或云负载均衡）终止 HTTPS 并转发。代理必须**保留 Host 头**并**覆盖** `X-Forwarded-Proto: https`（网关把它透传给后端，后端据此生成 https 重定向、OIDC 回调与 HSTS；对象存储预签名校验 Host）。Caddy 示例（自动签发证书）：
+TLS 与域名（[domains.md](domains.md)）：网关只渲染域名虚拟主机（`GATEWAY_LEGACY_PORTS=0`），直接作为 Cloudflare 源站监听 `0.0.0.0:80 / 443`（`deploy/compose.domains.yaml`），证书放在主机的 `GATEWAY_TLS_DIR`（缺省 `/etc/shop/tls`：`fullchain.pem` + `privkey.pem`，Cloudflare Origin 证书或 Let's Encrypt DNS-01），80 只做 301 跳转；Cloudflare SSL 模式 Full (strict)。网关信任 Cloudflare 网段的 X-Forwarded-For（`GATEWAY_REALIP_FROM`，`prod.env` 已列出），后端由此拿到真实客户端 IP。
 
-```caddyfile
-shop.example.com    { reverse_proxy 127.0.0.1:10000 { header_up X-Forwarded-Proto https } }
-admin.example.com   { reverse_proxy 127.0.0.1:10001 { header_up X-Forwarded-Proto https } }
-media.example.com   { reverse_proxy 127.0.0.1:29100 { header_up X-Forwarded-Proto https } }
-```
+若 TLS 改由主机上的反向代理或云负载均衡终止：`GATEWAY_TLS_DIR` 留空、设 `GATEWAY_TLS_OFFLOAD=1`、`GATEWAY_DOMAIN_BIND=127.0.0.1` 与非特权端口（如 `GATEWAY_HTTP_PORT=10080`），代理必须**保留 Host 头**（网关按 Host 选站点，对象存储预签名校验 Host）并**覆盖** `X-Forwarded-Proto: https`，`GATEWAY_REALIP_FROM` 改为代理的来源网段。
 
-管理后台域名建议在代理层按 IP 白名单限制（安全基线 §10）。
+管理后台域名建议在 Cloudflare WAF 按办公 IP 放行或用 Cloudflare Access（安全基线 §10）。
 
 ## 2. 端口
 
@@ -40,27 +37,28 @@ media.example.com   { reverse_proxy 127.0.0.1:29100 { header_up X-Forwarded-Prot
 
 | 用途 | dev | staging | prod | 绑定 |
 | --- | --- | --- | --- | --- |
-| 买家站 / 管理后台（网关） | 8000 / 8001 | 9000 / 9001 | 10000 / 10001 | prod 为 `GATEWAY_BIND`（默认 127.0.0.1） |
+| 买家站 / 管理后台（网关，旧端口方式） | 8000 / 8001 | 9000 / 9001 | 不开放（`GATEWAY_LEGACY_PORTS=0`） | 0.0.0.0 |
+| 网关域名方式（可选 / prod 必须） | 8088 / 8443 | 9080 / 9443 | 80 / 443 | prod 为 `GATEWAY_DOMAIN_BIND`（0.0.0.0）；dev / staging 127.0.0.1 |
 | MySQL | 3306 | 13306 | 23306 | 127.0.0.1 |
 | Redis | 6379 | 16379 | 26379 | 127.0.0.1 |
 | OpenSearch | 9200 | 19200 | 29200 | 127.0.0.1 |
-| MinIO API / 控制台 | 9100 / 9101 | 19100 / 19101 | 29100 / 29101 | 127.0.0.1（API 经 TLS 代理对外，见 `S3_PUBLIC_ENDPOINT`） |
-| Grafana | 3001 | 13001 | 23001 | 127.0.0.1（运维经 SSH 隧道访问） |
+| MinIO API / 控制台 | 9100 / 9101 | 19100 / 19101 | 29100 / 29101 | 127.0.0.1（对外经网关的 `static.{base}`（公开商品图）与 `media.{base}`（预签名）） |
+| Grafana | 3001 | 13001 | 23001 | 127.0.0.1（运维经 SSH 隧道访问；或经网关 `ops.{base}`，只允许内网来源、不建公网 DNS） |
 | Mailpit / stripe-mock / easypost-mock | 8025 / 12111 / 12112 | 18025 / 22111 / 22112 | 不启动 | — |
 
 ## 3. 首次部署
 
 1. **主机准备**：安装 Docker 与上表工具；`git clone` 仓库到部署用户目录；设置 `vm.max_map_count`；建备份目录 `sudo install -d -o $USER -m 700 /var/backups/shop-prod`。
 2. **自托管 runner**：按 [self-hosted-runner.md](self-hosted-runner.md) 的注册步骤在生产主机安装 runner，名称 `shop-prod-1`，`--labels shop-prod`（不要加 `dev-local`）；仓库 Settings → Environments 新建 `production`，配置 Required reviewers（至少 1 人），Deployment branches 选 `main`。
-3. **TLS 代理与 DNS**：三个域名（买家站、管理后台、媒体）指向主机，按第 1 节配置代理。
+3. **DNS 与证书**：按 [domains.md](domains.md) 第 5 节在 Cloudflare 建 `@`、`www`、`admin`、`open`、`hooks`、`static`、`media` 记录（橙云）并设 Full (strict)；源站证书放到 `/etc/shop/tls/`（`GATEWAY_TLS_DIR`）。基础域名不是 `voyageseekllc.com` 时改 `prod.env` 的 `SHOP_BASE_DOMAIN`。
 4. **填写 secrets**：按第 4 节在 `~/.config/yuanyuan/prod.secrets` 写入第三方密钥与主机配置（`chmod 600`）。内部随机密钥不用填，首次部署自动生成。
 5. **预检**：`scripts/deploy-prod.sh --check`。缺项会全部列出并以退出码 3 拒绝；Grafana SMTP 未配置只警告。
 6. **部署**：GitHub Actions → `deploy-prod` → Run workflow，填完整 sha（`git rev-parse origin/main`）与确认词 `shop-prod`，审批人批准后执行。也可在主机上手动：`git switch --detach <sha> && scripts/deploy-prod.sh --sha <sha>`。
 7. **立即离线备份 secrets 文件**（含 `SHOP_DATA_KEY`：丢失则加密字段（收货地址等）无法解密，数据库备份也无法恢复出可用数据）：放到密码管理器 / 离线介质，与数据库备份分开保存。
 8. **初始化**：管理后台用 `BOOTSTRAP_ADMIN_EMAIL` 与 secrets 中的 `BOOTSTRAP_ADMIN_PASSWORD` 首次登录并绑定 TOTP、改密码；按 [data-init.md](data-init.md) 初始化类目、运费模板等。
-9. **外部回调**：Stripe Dashboard（live）添加 webhook 端点 `https://<买家站域名>/webhooks/stripe`，事件：`payment_intent.succeeded / payment_failed / processing / requires_action / canceled`、`charge.refund.updated`、`refund.created / updated / failed`、`charge.dispute.created / updated / closed / funds_withdrawn / funds_reinstated`、`radar.early_fraud_warning.created`，把签名密钥 `whsec_…` 写入 secrets 后重新部署；EasyPost（production key）创建 webhook `https://<买家站域名>/webhooks/logistics/easypost`，`webhook_secret` 用 secrets 中的 `EASYPOST_WEBHOOK_SECRET`（见第 4 节）。
+9. **外部回调**（地址清单见 [domains.md](domains.md) 第 6 节，含 Google OAuth 回调）：Stripe Dashboard（live）添加 webhook 端点 `https://hooks.{base}/webhooks/stripe`，事件：`payment_intent.succeeded / payment_failed / processing / requires_action / canceled`、`charge.refund.updated`、`refund.created / updated / failed`、`charge.dispute.created / updated / closed / funds_withdrawn / funds_reinstated`、`radar.early_fraud_warning.created`，把签名密钥 `whsec_…` 写入 secrets 后重新部署；EasyPost（production key）创建 webhook `https://hooks.{base}/webhooks/logistics/easypost`，`webhook_secret` 用 secrets 中的 `EASYPOST_WEBHOOK_SECRET`（见第 4 节）。
 10. **备份定时任务**（第 6 节）与**告警可达验证**（[alerting.md](alerting.md#告警可达外部条件)）。
-11. 公网只读冒烟：`scripts/ops/smoke.sh --buyer https://<买家站> --admin https://<管理后台>`。
+11. 公网只读冒烟：`scripts/ops/smoke.sh --buyer https://www.{base} --admin https://admin.{base} --open https://open.{base}`。
 
 之后每次发布按 [release.md](release.md) 第 3–4 节；回滚 `scripts/deploy-prod.sh --rollback <N−1>`（第 5 节）。
 
@@ -72,8 +70,8 @@ media.example.com   { reverse_proxy 127.0.0.1:29100 { header_up X-Forwarded-Prot
 
 | 键 | 必需 | 说明 |
 | --- | --- | --- |
-| `PUBLIC_BUYER_URL` / `PUBLIC_ADMIN_URL` | 是 | 买家站 / 管理后台公网地址（`https://…`）；也可写在 `prod.env` |
-| `S3_PUBLIC_ENDPOINT` | 是 | 浏览器直传图片的对象存储地址（`https://media.…`，TLS 代理转发到 MinIO） |
+| `PUBLIC_BUYER_URL` / `PUBLIC_ADMIN_URL` / `PUBLIC_OPEN_URL`、`S3_PUBLIC_BASE_URL` / `S3_PUBLIC_ENDPOINT` | 否（推导） | 按 `SHOP_BASE_DOMAIN` 推导为 `https://www / admin / open / static / media.{base}`（[domains.md](domains.md)）；只在需要覆盖时填写，须为 `https://…` |
+| 证书目录 `GATEWAY_TLS_DIR` | 是 | 主机上的目录（`prod.env` 缺省 `/etc/shop/tls`），`fullchain.pem` + `privkey.pem`；预检检查覆盖全部主机名与 30 天内过期。TLS 在网关前终止时改设 `GATEWAY_TLS_OFFLOAD=1` |
 | `BOOTSTRAP_ADMIN_EMAIL` | 是 | 第一个管理员的真实邮箱（不能是 example 域名） |
 | `STRIPE_API_KEY` | 是 | `sk_live_…` 或受限密钥 `rk_live_…`（推荐受限密钥，只开 PaymentIntents、Refunds、Disputes、Tax 读写） |
 | `STRIPE_PUBLISHABLE_KEY` | 是 | `pk_live_…`，构建买家站镜像时写入（因此生产买家站镜像名为 `shop-buyer-web-prod`） |
@@ -81,7 +79,7 @@ media.example.com   { reverse_proxy 127.0.0.1:29100 { header_up X-Forwarded-Prot
 | `EASYPOST_API_KEY` | 是 | EasyPost Production key（拒绝测试 key `EZTK…` 与模拟占位值；不以 `EZAK` 开头时警告请人工确认） |
 | `EASYPOST_WEBHOOK_SECRET` | 是 | 创建 EasyPost webhook 时设置的 `webhook_secret`（由我方生成：`openssl rand -hex 32`，同时填到 EasyPost 与这里） |
 | `MAIL_HOST` / `MAIL_USERNAME` / `MAIL_PASSWORD` | 是 | 业务邮件（验证码、订单通知）SMTP：SES `email-smtp.<region>.amazonaws.com`，587 + STARTTLS（`prod.env`）；没有它买家无法用验证码登录 |
-| `MAIL_FROM` | 是 | 发件人，SES 已验证的域名或地址，如 `'Shop <no-reply@example.com>'` |
+| `MAIL_FROM` | 否（推导） | 缺省 `VoyageSeek <system@{base}>`（SES 须已验证该域名，DNS 记录见 [domains.md](domains.md) 第 8 节）；覆盖时写成 `'Shop <no-reply@example.com>'` |
 | `GF_SMTP_HOST` / `GF_SMTP_USER` / `GF_SMTP_PASSWORD` / `GF_SMTP_FROM` | 强烈建议 | 告警邮件 SMTP（`host:port`）；可与业务邮件共用 SES 凭证。缺失时部署警告不阻断，生产告警邮件无法投递 |
 | `GF_SMTP_STARTTLS` | 否 | `MandatoryStartTLS`（587 推荐）/ `OpportunisticStartTLS`（缺省）/ `NoStartTLS` |
 | `ALERT_WEBHOOK_URL` | 否 | 通用 webhook，配置后告警同时发邮件与 webhook |
@@ -113,9 +111,9 @@ scripts/deploy-prod.sh --rollback <N−1 短 sha>      # 回滚应用（只换�
 set -a; . deploy/env/prod.env; set +a; docker compose --profile app --profile obs ps    # 手动 compose 操作先读 env 文件（带上 COMPOSE_FILE）
 ```
 
-部署脚本流程：内部密钥补齐 → 预检（拒绝 / 警告）→ `docker compose config -q` → 迁移前向兼容检查（`scripts/ops/check-migrations.py`，相对 `prod.releases` 中上次部署的提交；首次部署跳过）→ 构建镜像（标签 = 短 sha；买家站为 `shop-buyer-web-prod`）→ 起 MySQL / Redis / OpenSearch / MinIO（模拟服务不启动）→ 建报表只读账号 → 迁移 → lgtm / alloy（强制重建以加载告警配置）→ web / worker / 前端 → 网关（按 admin-web / buyer-web 镜像的 ExposedPorts 设置上游端口，强制重建）→ 本机网关只读冒烟 → 记录版本、清理旧镜像。冒烟失败时退出码 1，并打印 `scripts/deploy-prod.sh --rollback <上一版本>`。
+部署脚本流程：内部密钥补齐 → 预检（拒绝 / 警告）→ `docker compose config -q` → 迁移前向兼容检查（`scripts/ops/check-migrations.py`，相对 `prod.releases` 中上次部署的提交；首次部署跳过）→ 构建镜像（标签 = 短 sha；买家站为 `shop-buyer-web-prod`）→ 起 MySQL / Redis / OpenSearch / MinIO（模拟服务不启动）→ 建报表只读账号 → 迁移 → lgtm / alloy（强制重建以加载告警配置）→ web / worker / 前端 → 网关（按 admin-web / buyer-web 镜像的 ExposedPorts 设置上游端口，强制重建）→ 本机网关只读冒烟（`curl --connect-to` 直连本机 443，按 `www` / `admin` / `open` 主机名走虚拟主机） → 记录版本、清理旧镜像。冒烟失败时退出码 1，并打印 `scripts/deploy-prod.sh --rollback <上一版本>`。
 
-预检规则（拒绝部署）：上节必需项为空或格式不符；`STRIPE_*` 不是 live 前缀；EasyPost 测试 key / 占位值；`MAIL_HOST=mailpit` 或本地默认发件人；并强制 `EASYPOST_ACCEPT_TEST_EVENTS=false`、`SECURE_COOKIES=true`、`ADDRESS_VERIFIER=easypost`、`STRIPE_BASE_URL` / `EASYPOST_BASE_URL` 为真实端点、`OPENSEARCH_REPLICAS=0`、`SWAGGER_UI_ENABLED` 未开启。警告（不阻断）：Grafana SMTP 未配置（醒目框）、无 webhook、无 Google 登录、数据卷已存在但 24 小时内没有全量备份。
+预检规则（拒绝部署）：`SHOP_DOMAIN_MODE` 不是 1 或 `GATEWAY_LEGACY_PORTS` 不是 0；证书目录缺失 / 证书不覆盖全部主机名（未设 `GATEWAY_TLS_OFFLOAD=1` 时）；上节必需项为空或格式不符；`STRIPE_*` 不是 live 前缀；EasyPost 测试 key / 占位值；`MAIL_HOST=mailpit` 或本地默认发件人；并强制 `EASYPOST_ACCEPT_TEST_EVENTS=false`、`SECURE_COOKIES=true`、`ADDRESS_VERIFIER=easypost`、`STRIPE_BASE_URL` / `EASYPOST_BASE_URL` 为真实端点、`OPENSEARCH_REPLICAS=0`、`SWAGGER_UI_ENABLED` 未开启。警告（不阻断）：Grafana SMTP 未配置（醒目框）、无 webhook、无 Google 登录、数据卷已存在但 24 小时内没有全量备份。
 
 ## 6. 备份与恢复
 
@@ -162,12 +160,12 @@ set -a; . deploy/env/prod.env; set +a; docker compose --profile app --profile ob
 
 | 基线（§10） | Docker 阶段 | 差距 |
 | --- | --- | --- |
-| 传输 TLS 1.2+ | 主机 TLS 代理终止；容器间走 Docker 内部网络（明文） | 同主机内可接受；AWS 阶段 RDS / OpenSearch 走 TLS |
+| 传输 TLS 1.2+ | Cloudflare 边缘 + 网关（TLS 1.2 / 1.3，Full (strict)）；容器间走 Docker 内部网络（明文） | 同主机内可接受；AWS 阶段 RDS / OpenSearch 走 TLS |
 | 密钥不进代码与镜像 | secrets 文件 600、仓库外；买家站镜像只含可发布密钥 `pk_live_`（公开值） | 无 Secrets Manager 与自动轮换 |
 | 数据库不暴露公网 | MySQL / Redis / OpenSearch / MinIO 控制台只绑 127.0.0.1，运维经 SSH 隧道 | OpenSearch 关闭安全插件（仅本机可达） |
 | 静态加密 | 应用层加密敏感字段（`SHOP_DATA_KEY`）；磁盘加密取决于主机（建议云盘加密 / LUKS） | 待主机确定 |
-| 管理后台 MFA、IP 白名单 | 应用强制 TOTP；IP 白名单在 TLS 代理配置 | — |
-| WAF、Bot Control | 无 | AWS 阶段 WAF；Docker 阶段可在代理层做基础限流 |
+| 管理后台 MFA、IP 白名单 | 应用强制 TOTP；IP 白名单在 Cloudflare WAF / Access（`admin.{base}`） | — |
+| WAF、Bot Control | Cloudflare（免费版托管规则与 Bot Fight Mode；`hooks.{base}` 须豁免 Bot 拦截） | AWS 阶段 WAF |
 | 人工访问 SSO + MFA | SSH 密钥 + 主机账号 | AWS 阶段 SSM |
 
 ## 8. 迁 AWS 时的替换点
@@ -185,4 +183,4 @@ set -a; . deploy/env/prod.env; set +a; docker compose --profile app --profile ob
 | `prod.secrets` | Secrets Manager / Parameter Store（总纲约定） | 部署脚本的预检逻辑改为检查参数存在 |
 | `deploy-prod.sh` + 自托管 runner `shop-prod` | CI 构建推 ECR + `aws ecs run-task`（migrate）+ `update-service` | 工作流 `deploy-prod.yml` 换步骤，保留输入校验、environment 审批、迁移检查与冒烟 |
 | lgtm + alloy（Grafana 告警邮件） | Amazon Managed Prometheus / Grafana（规则原样）或 CloudWatch | 联系点与 SMTP 配置迁到托管 Grafana |
-| 主机 TLS 代理 | ALB / CloudFront + ACM 证书 | 网关 nginx 由 ALB 路径规则取代（`X-Forwarded-Proto` 由 ALB 设置） |
+| 网关域名虚拟主机 + Cloudflare 源站证书 | CloudFront（www / static）+ ALB（admin / open / hooks 按 Host 与路径规则）+ ACM 证书；DNS 可留在 Cloudflare（CNAME 到 CloudFront / ALB） | 网关 nginx 由 ALB / CloudFront 规则取代，路径隔离照 `domains.conf.template` 搬过去；`media.{base}` 下线（预签名直接指向 S3）；`S3_PUBLIC_BASE_URL` 改为 CloudFront 域名 |

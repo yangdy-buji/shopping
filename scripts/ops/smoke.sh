@@ -3,11 +3,15 @@
 # 默认只读（不登录、不写数据）；--order 额外走一遍测试下单（只用于非生产，或生产开启测试下单开关后由值班手动执行）。
 #
 #   scripts/ops/smoke.sh --buyer http://localhost:9000 --admin http://localhost:9001
-#   scripts/ops/smoke.sh --buyer https://www.example.com --admin https://admin.example.com
+#   scripts/ops/smoke.sh --buyer https://www.example.com --admin https://admin.example.com --open https://open.example.com
+#   scripts/ops/smoke.sh --buyer https://www.example.com --admin https://admin.example.com --open https://open.example.com \
+#     --connect-to 127.0.0.1:443 --insecure      # 本机直连网关、按域名走虚拟主机（DNS 未生效 / 部署脚本本机冒烟）
 #   scripts/ops/smoke.sh --buyer http://localhost:9000 --order --mailpit http://localhost:18025   # 非生产：OTP 从 Mailpit 读取
 #
 # 只读检查：后端就绪（/healthz）、首页 HTML、类目与首页接口、搜索、商品详情（取搜索第一条）、游客购物车计数、
-# Agent 发现入口、管理后台首页、管理接口默认拒绝（401 / 403）、安全响应头。
+# Agent 发现入口（--open 指定开放平台地址时在那里检查；域名方式下买家站不再提供，docs/runbook/domains.md）、
+# 管理后台首页、管理接口默认拒绝（401 / 403）、安全响应头。
+# --connect-to HOST:PORT：所有请求都连到该地址（curl --connect-to，Host / SNI 仍是 URL 里的域名）；--insecure：不校验证书。
 # --order：游客 OTP 登录（新邮箱，Mailpit 取码）→ 新增地址 → 加购搜索到的第一件可售商品 → 进入结算 → 提交 → 取消该单。
 #   支付确认令牌是假值（渠道拒绝），订单停在待付款后被取消，不扣款。只支持 OTP 经 Mailpit 的非生产环境；生产的真实
 #   下单验证按 docs/runbook/release.md 由运营用真实卡小额下单并退款（非功能与安全基线 §7）。
@@ -16,17 +20,23 @@ set -uo pipefail
 
 BUYER=""
 ADMIN=""
+OPEN=""
+CONNECT_TO=""
+INSECURE=0
 MAILPIT=""
 ORDER=0
 KEYWORD=${SMOKE_KEYWORD:-}
 TIMEOUT=${SMOKE_TIMEOUT:-15}
 RETRIES=${SMOKE_RETRIES:-1}
 
-usage() { sed -n '2,16p' "$0"; exit 2; }
+usage() { sed -n '2,20p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --buyer) BUYER=${2%/}; shift 2 ;;
     --admin) ADMIN=${2%/}; shift 2 ;;
+    --open) OPEN=${2%/}; shift 2 ;;
+    --connect-to) CONNECT_TO=$2; shift 2 ;;
+    --insecure) INSECURE=1; shift ;;
     --mailpit) MAILPIT=${2%/}; shift 2 ;;
     --order) ORDER=1; shift ;;
     --keyword) KEYWORD=$2; shift 2 ;;
@@ -52,6 +62,8 @@ bad() { FAIL=$((FAIL + 1)); printf '  [FAIL] %s\n' "$1"; }
 http() {
   local method=$1 url=$2 body=${3:-} xsrf
   local args=(-s -o "$WORK/body" -w '%{http_code}' -m "$TIMEOUT" -A "$UA" -b "$JAR" -c "$JAR" -X "$method" -D "$WORK/headers")
+  [ -n "$CONNECT_TO" ] && args+=(--connect-to "::$CONNECT_TO")
+  [ "$INSECURE" = 1 ] && args+=(-k)
   if [ "$method" != "GET" ]; then
     xsrf=$(awk '$6 == "XSRF-TOKEN" {print $7}' "$JAR" 2>/dev/null | tail -n 1)
     args+=(-H "Content-Type: application/json" -H "X-XSRF-TOKEN: ${xsrf}")
@@ -73,7 +85,7 @@ expect() {
   return 1
 }
 
-echo "==> 只读冒烟：买家站 $BUYER${ADMIN:+，管理后台 $ADMIN}"
+echo "==> 只读冒烟：买家站 $BUYER${ADMIN:+，管理后台 $ADMIN}${OPEN:+，开放平台 $OPEN}${CONNECT_TO:+（连接 $CONNECT_TO）}"
 expect "后端就绪 /healthz" 200 GET "$BUYER/healthz"
 if expect "买家站首页" 200 GET "$BUYER/"; then
   grep -qi '<html' "$WORK/body" && ok "首页是 HTML" || bad "首页不是 HTML"
@@ -95,7 +107,12 @@ else
   echo "  [SKIP] 商品详情：搜索没有结果（空环境或索引未建，设 --keyword 指定关键词）"
 fi
 expect "游客购物车计数" 200 GET "$BUYER/api/buyer/v1/cart/count"
-expect "Agent 发现入口" 200 GET "$BUYER/.well-known/agent-skills.json"
+expect "Agent 发现入口" 200 GET "${OPEN:-$BUYER}/.well-known/agent-skills.json"
+if [ -n "$OPEN" ]; then
+  # 域名方式的路径隔离：回调与开放接口不在买家站上
+  expect "买家站不暴露 /webhooks/" 404 GET "$BUYER/webhooks/stripe"
+  expect "买家站不暴露 Agent 发现入口" 404 GET "$BUYER/.well-known/agent-skills.json"
+fi
 expect "买家接口未登录访问订单被拒" "401|403" GET "$BUYER/api/buyer/v1/orders"
 
 if [ -n "$ADMIN" ]; then

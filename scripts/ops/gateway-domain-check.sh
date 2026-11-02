@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+# 网关域名虚拟主机的本机回归检查（docs/runbook/domains.md“本机验证”）。改动 deploy/docker/nginx/ 下的模板、渲染脚本或
+# deploy/compose.domains.yaml 后运行。用回显 nginx 代替 web / buyer-web / admin-web / minio / lgtm，只起网关与回显容器
+# （临时 compose 项目 {前缀}-stg / -prod / -plain，结束删除；不动 shop / shop-staging），不需要数据库与应用镜像。
+#
+#   scripts/ops/gateway-domain-check.sh --certs ~/.config/yuanyuan/certs/voyageseekllc.com [--prefix gwcheck]
+#
+# 证书目录用 scripts/ops/gen-local-certs.sh 生成（须在 Docker 能挂载的路径下，Colima 默认只共享 $HOME）。宿主机端口 19400 / 19401
+# （旧端口）、19480 / 19443（域名）须空闲。请求用 curl --resolve 指到 127.0.0.1，不改 /etc/hosts。
+# 结果写到 target/gateway-check/results.md。退出码：0 全部通过；1 有失败；2 参数错误。
+set -uo pipefail
+cd "$(dirname "$0")/../.." || exit 2
+CERTS=""
+PREFIX=gwcheck
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --certs) CERTS=${2:-}; shift 2 ;;
+    --prefix) PREFIX=${2:-}; shift 2 ;;
+    *) sed -n '2,10p' "$0"; exit 2 ;;
+  esac
+done
+[ -s "$CERTS/fullchain.pem" ] && [ -s "$CERTS/ca.pem" ] || { echo "--certs 须为 gen-local-certs.sh 的输出目录" >&2; exit 2; }
+case "$PREFIX" in shop|shop-staging|shop-prod|"") echo "--prefix 不能是 shop / shop-staging / shop-prod" >&2; exit 2 ;; esac
+W=target/gateway-check
+mkdir -p "$W"
+cat > "$W/echo.conf" <<'CONF'
+# 回显上游：返回 服务名（容器 hostname）、端口、Host、方法、URI 与网关转发的头
+server {
+    listen 8080;
+    listen 8081;
+    listen 3000;
+    listen 9000;
+    default_type text/plain;
+    location / {
+        return 200 "svc=$hostname port=$server_port host=$http_host method=$request_method uri=$request_uri xff=$http_x_forwarded_for proto=$http_x_forwarded_proto auth=$http_authorization cookie=$http_cookie\n";
+    }
+}
+CONF
+cat > "$W/echo-override.yaml" <<'YAML'
+# 回显上游替换：用回显 nginx 代替 web / buyer-web / admin-web / minio / lgtm，只验证网关路由；不启动数据库等依赖
+x-echo: &echo
+  image: nginx:1.30.6-alpine
+  entrypoint: ["nginx", "-g", "daemon off;"]
+  command: !reset []
+  environment: !reset {}
+  healthcheck: { disable: true }
+  depends_on: !reset []
+  volumes: !override
+    - ./target/gateway-check/echo.conf:/etc/nginx/conf.d/default.conf:ro
+  ports: !reset []
+  mem_limit: 64m
+  restart: "no"
+services:
+  web: { <<: *echo, hostname: web }
+  buyer-web: { <<: *echo, hostname: buyer-web }
+  admin-web: { <<: *echo, hostname: admin-web }
+  minio: { <<: *echo, hostname: minio }
+  lgtm: { <<: *echo, hostname: lgtm }
+  gateway:
+    depends_on: !reset []
+    restart: "no"
+YAML
+OUT=$W/results.md
+: > "$OUT"
+: > "$OUT.log"
+PASS=0
+FAIL=0
+
+check() { # check 名称 期望状态 期望正文/Location 正则 curl 参数…
+  local name=$1 want=$2 re=$3; shift 3
+  local res code body
+  res=$(curl -s -m 5 -o $W/body -D $W/hdr -w '%{http_code}' "$@" 2>/dev/null) || true
+  code=${res:-000}
+  body=$( { grep -i '^location:' $W/hdr; cat $W/body; } 2>/dev/null | tr -d '\r' | head -c 300 | tr '\n' ' ')
+  if [[ $code =~ ^($want)$ ]] && [[ -z $re || $body =~ $re ]]; then
+    PASS=$((PASS + 1)); printf '| %s | %s | 通过 |\n' "$name" "$code" >> "$OUT"
+  else
+    FAIL=$((FAIL + 1)); printf '| %s | %s（期望 %s）%s | **失败** |\n' "$name" "$code" "$want" "${body:0:160}" >> "$OUT"
+  fi
+}
+
+up() { # up 项目名：用当前环境变量起网关与回显上游
+  docker compose -p "$1" -f compose.yaml -f deploy/compose.domains.yaml -f $W/echo-override.yaml \
+    --profile app --profile obs up -d --no-build --force-recreate --remove-orphans web buyer-web admin-web minio lgtm gateway >/dev/null 2>&1
+  sleep 2
+  docker logs "$1-gateway-1" 2>&1 | grep -E '40-shop-gateway|emerg' | sed 's/^/    /' >> "$OUT.log"
+}
+down() { docker compose -p "$1" -f compose.yaml -f deploy/compose.domains.yaml -f $W/echo-override.yaml --profile app --profile obs down -v --remove-orphans >/dev/null 2>&1; }
+
+base_env() {
+  unset SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS \
+    PUBLIC_BUYER_URL PUBLIC_ADMIN_URL PUBLIC_OPEN_URL PUBLIC_HOOKS_URL S3_PUBLIC_BASE_URL S3_PUBLIC_ENDPOINT GRAFANA_ROOT_URL \
+    MAIL_FROM CSP_IMG_SRC CSP_CONNECT_SRC GATEWAY_TLS_DIR GATEWAY_OPS_ALLOW
+  export COMPOSE_FILE=compose.yaml BUYER_PORT=19400 ADMIN_PORT=19401 GATEWAY_DOMAIN_BIND=127.0.0.1 GATEWAY_HTTP_PORT=19480 GATEWAY_HTTPS_PORT=19443
+}
+
+# shellcheck source=../lib/deploy-common.sh
+. scripts/lib/deploy-common.sh
+
+# ---------------------------------------------------------------- A：staging 形态（环境子域 + 自签 TLS + 旧端口保留）
+P=$PREFIX-stg
+base_env
+export SHOP_DOMAIN_MODE=1 SHOP_ENV_SUBDOMAIN=staging SHOP_PUBLIC_PORT=19443 GATEWAY_TLS_DIR=$CERTS GATEWAY_LEGACY_PORTS=1
+derive_domains
+{ echo "## A. staging 形态：SHOP_ENV_SUBDOMAIN=staging，自签 TLS，旧端口保留"; echo; print_domains | sed 's/^/    /'; echo; } >> "$OUT"
+docker compose -p $P -f compose.yaml -f deploy/compose.domains.yaml -f $W/echo-override.yaml --profile app --profile obs config \
+  | grep -E 'SHOP_HOST_|GATEWAY_|BUYER_BASE_URL|ADMIN_BASE_URL|OPEN_PUBLIC_BASE_URL|S3_PUBLIC|SITE_URL|GF_SERVER_ROOT_URL|MAIL_FROM|CSP_|published|target: /etc/nginx/tls' \
+  | sed 's/^ */    /' | sort -u > $W/config-A.txt
+up $P
+echo '| 检查 | 结果 | 结论 |' >> "$OUT"; echo '| --- | --- | --- |' >> "$OUT"
+S=www.staging.voyageseekllc.com
+R=(--cacert "$CERTS/ca.pem")
+rs() { echo "--resolve $1:19443:127.0.0.1 --resolve $1:19480:127.0.0.1"; }
+# shellcheck disable=SC2046
+{
+check "www 首页 → buyer-web（自签证书校验通过）" 200 'svc=buyer-web .*host=www.staging.voyageseekllc.com:19443 .*proto=https' "${R[@]}" $(rs $S) "https://$S:19443/"
+check "www /api/buyer → web" 200 'svc=web port=8080 .*uri=/api/buyer/v1/catalog/home' "${R[@]}" $(rs $S) "https://$S:19443/api/buyer/v1/catalog/home"
+check "www /healthz → web 管理端口 readiness" 200 'svc=web port=8081 .*uri=/actuator/health/readiness' "${R[@]}" $(rs $S) "https://$S:19443/healthz"
+check "www /webhooks/stripe 404" 404 '' "${R[@]}" $(rs $S) -X POST "https://$S:19443/webhooks/stripe"
+check "www /open/listing/v1/spec 404" 404 '' "${R[@]}" $(rs $S) "https://$S:19443/open/listing/v1/spec"
+check "www /.well-known/agent-skills.json 404" 404 '' "${R[@]}" $(rs $S) "https://$S:19443/.well-known/agent-skills.json"
+check "www /llms.txt 404" 404 '' "${R[@]}" $(rs $S) "https://$S:19443/llms.txt"
+check "www /api/admin 404" 404 '' "${R[@]}" $(rs $S) "https://$S:19443/api/admin/v1/orders"
+check "www 伪造 X-Forwarded-For 被覆盖" 200 'xff=192\.168\.|xff=172\.|xff=10\.' "${R[@]}" $(rs $S) -H 'X-Forwarded-For: 6.6.6.6' "https://$S:19443/api/buyer/v1/x"
+check "裸域 staging.{base} 301 → www（保留路径与查询串）" 301 "[Ll]ocation: https://www.staging.voyageseekllc.com:19443/p/a\?x=1" "${R[@]}" $(rs staging.voyageseekllc.com) "https://staging.voyageseekllc.com:19443/p/a?x=1"
+check "http 80 → https 301" 301 "[Ll]ocation: https://www.staging.voyageseekllc.com:19443/cart" $(rs $S) "http://$S:19480/cart"
+check "admin 首页 → admin-web" 200 'svc=admin-web port=8080' "${R[@]}" $(rs admin.staging.voyageseekllc.com) "https://admin.staging.voyageseekllc.com:19443/"
+check "admin /api/admin → web" 200 'svc=web .*uri=/api/admin/v1/orders' "${R[@]}" $(rs admin.staging.voyageseekllc.com) "https://admin.staging.voyageseekllc.com:19443/api/admin/v1/orders"
+check "admin /api/buyer 404" 404 '' "${R[@]}" $(rs admin.staging.voyageseekllc.com) "https://admin.staging.voyageseekllc.com:19443/api/buyer/v1/cart"
+check "admin /webhooks 404" 404 '' "${R[@]}" $(rs admin.staging.voyageseekllc.com) "https://admin.staging.voyageseekllc.com:19443/webhooks/stripe"
+O=open.staging.voyageseekllc.com
+check "open /open/listing/v1/spec → web" 200 'svc=web .*uri=/open/listing/v1/spec' "${R[@]}" $(rs $O) "https://$O:19443/open/listing/v1/spec"
+check "open /skills/listing/v1/… → web" 200 'svc=web .*uri=/skills/listing/v1/SKILL.md' "${R[@]}" $(rs $O) "https://$O:19443/skills/listing/v1/SKILL.md"
+check "open /.well-known/agent-skills.json → web" 200 'svc=web' "${R[@]}" $(rs $O) "https://$O:19443/.well-known/agent-skills.json"
+check "open /llms.txt → web" 200 'svc=web' "${R[@]}" $(rs $O) "https://$O:19443/llms.txt"
+check "open /v3/api-docs/open → web" 200 'svc=web' "${R[@]}" $(rs $O) "https://$O:19443/v3/api-docs/open"
+check "open /v3/api-docs（汇总）404" 404 '' "${R[@]}" $(rs $O) "https://$O:19443/v3/api-docs"
+check "open /api/buyer 404" 404 '' "${R[@]}" $(rs $O) "https://$O:19443/api/buyer/v1/cart"
+check "open / 404" 404 '' "${R[@]}" $(rs $O) "https://$O:19443/"
+H=hooks.staging.voyageseekllc.com
+check "hooks /webhooks/stripe → web" 200 'svc=web .*method=POST uri=/webhooks/stripe' "${R[@]}" $(rs $H) -X POST "https://$H:19443/webhooks/stripe"
+check "hooks /webhooks/logistics/easypost → web" 200 'svc=web' "${R[@]}" $(rs $H) -X POST "https://$H:19443/webhooks/logistics/easypost"
+check "hooks /api/buyer 404" 404 '' "${R[@]}" $(rs $H) "https://$H:19443/api/buyer/v1/catalog/home"
+check "hooks / 404" 404 '' "${R[@]}" $(rs $H) "https://$H:19443/"
+ST=static.staging.voyageseekllc.com
+check "static /product/… → minio /shop-media/product/…（不转发 Cookie / Authorization）" 200 'svc=minio port=9000 host=minio:9000 method=GET uri=/shop-media/product/a/b.jpg .*auth= cookie= ' "${R[@]}" $(rs $ST) -H 'Authorization: AWS4 x' -H 'Cookie: SHOP_SID=1' "https://$ST:19443/product/a/b.jpg"
+check "static /aftersale/…（私有前缀）404" 404 '' "${R[@]}" $(rs $ST) "https://$ST:19443/aftersale/x.jpg"
+check "static /shop-media/aftersale/… 404" 404 '' "${R[@]}" $(rs $ST) "https://$ST:19443/shop-media/aftersale/x.jpg?X-Amz-Signature=abc"
+check "static PUT /product/… 403" 403 '' "${R[@]}" $(rs $ST) -X PUT --data x "https://$ST:19443/product/a.jpg"
+M=media.staging.voyageseekllc.com
+check "media 带签名 PUT → minio（Host 与 URI 原样）" 200 "svc=minio .*host=$M:19443 method=PUT uri=/shop-media/aftersale/k.jpg\?X-Amz-Signature=abc" "${R[@]}" $(rs $M) -X PUT --data x "https://$M:19443/shop-media/aftersale/k.jpg?X-Amz-Signature=abc"
+check "media 无签名 GET 403" 403 '' "${R[@]}" $(rs $M) "https://$M:19443/shop-media/aftersale/k.jpg"
+check "media CORS 预检 OPTIONS → minio" 200 'svc=minio .*method=OPTIONS' "${R[@]}" $(rs $M) -X OPTIONS -H 'Origin: https://admin.staging.voyageseekllc.com' "https://$M:19443/shop-media/product/k.jpg"
+check "media 桶外路径 404" 404 '' "${R[@]}" $(rs $M) "https://$M:19443/other/k?X-Amz-Signature=abc"
+check "ops → lgtm（本机来源在白名单）" 200 'svc=lgtm port=3000 host=ops.staging.voyageseekllc.com:19443' "${R[@]}" $(rs ops.staging.voyageseekllc.com) "https://ops.staging.voyageseekllc.com:19443/"
+check "未知 Host（TLS 握手拒绝）" 000 '' -k --resolve unknown.example.com:19443:127.0.0.1 "https://unknown.example.com:19443/"
+check "直接用 IP 访问 https（握手拒绝）" 000 '' -k "https://127.0.0.1:19443/"
+check "未知 Host 访问 80（444 无响应）" 000 '' --resolve unknown.example.com:19480:127.0.0.1 "http://unknown.example.com:19480/"
+check "prod 主机名不在 staging 网关上（握手拒绝）" 000 '' -k --resolve www.voyageseekllc.com:19443:127.0.0.1 "https://www.voyageseekllc.com:19443/"
+check "旧端口 8000 /webhooks → web（兼容）" 200 'svc=web .*uri=/webhooks/stripe' -X POST http://127.0.0.1:19400/webhooks/stripe
+check "旧端口 8000 /.well-known → web（兼容）" 200 'svc=web' http://127.0.0.1:19400/.well-known/agent-skills.json
+check "旧端口 8001 /api/admin → web（兼容）" 200 'svc=web .*uri=/api/admin/v1/x' http://127.0.0.1:19401/api/admin/v1/x
+check "TLS 1.1 被拒绝" 000 '' "${R[@]}" $(rs $S) --tlsv1.1 --tls-max 1.1 "https://$S:19443/"
+}
+echo >> "$OUT"
+down $P
+
+# ---------------------------------------------------------------- B：prod 形态（无环境子域、旧端口关闭、ops 白名单拒绝）
+P=$PREFIX-prod
+base_env
+export SHOP_DOMAIN_MODE=1 SHOP_ENV_SUBDOMAIN='' SHOP_PUBLIC_PORT=19443 GATEWAY_TLS_DIR=$CERTS GATEWAY_LEGACY_PORTS=0 GATEWAY_OPS_ALLOW=10.255.255.255/32
+derive_domains
+{ echo "## B. prod 形态：无环境子域，旧端口关闭，ops 白名单不含本机来源"; echo; print_domains | sed 's/^/    /'; echo; } >> "$OUT"
+up $P
+echo '| 检查 | 结果 | 结论 |' >> "$OUT"; echo '| --- | --- | --- |' >> "$OUT"
+S=www.voyageseekllc.com
+# shellcheck disable=SC2046
+{
+check "www 首页 → buyer-web" 200 'svc=buyer-web .*host=www.voyageseekllc.com:19443' "${R[@]}" $(rs $S) "https://$S:19443/"
+check "裸域 301 → www" 301 '[Ll]ocation: https://www.voyageseekllc.com:19443/' "${R[@]}" $(rs voyageseekllc.com) "https://voyageseekllc.com:19443/"
+check "裸域 http 80 → https 裸域（再 301 到 www）" 301 '[Ll]ocation: https://voyageseekllc.com:19443/' $(rs voyageseekllc.com) "http://voyageseekllc.com:19480/"
+check "hooks /api/buyer 404" 404 '' "${R[@]}" $(rs hooks.voyageseekllc.com) "https://hooks.voyageseekllc.com:19443/api/buyer/v1/catalog/home"
+check "ops 来源不在白名单 403" 403 '' "${R[@]}" $(rs ops.voyageseekllc.com) "https://ops.voyageseekllc.com:19443/"
+check "旧端口已关闭（8000 无监听）" 000 '' http://127.0.0.1:19400/healthz
+check "smoke.sh 用的 --connect-to 方式（healthz）" 200 'svc=web port=8081' -k --connect-to ::127.0.0.1:19443 "https://$S/healthz"
+}
+echo >> "$OUT"
+down $P
+
+# ---------------------------------------------------------------- C：不终止 TLS（上游代理 / 负载均衡终止），透传 X-Forwarded-Proto
+P=$PREFIX-plain
+base_env
+export SHOP_DOMAIN_MODE=1 SHOP_ENV_SUBDOMAIN=staging SHOP_PUBLIC_SCHEME=https SHOP_PUBLIC_PORT='' GATEWAY_LEGACY_PORTS=0
+derive_domains
+{ echo "## C. 网关不终止 TLS（GATEWAY_TLS_DIR 为空，上游代理终止）"; echo; print_domains | sed 's/^/    /'; echo; } >> "$OUT"
+up $P
+echo '| 检查 | 结果 | 结论 |' >> "$OUT"; echo '| --- | --- | --- |' >> "$OUT"
+S=www.staging.voyageseekllc.com
+# shellcheck disable=SC2046
+{
+check "www 经 80 → buyer-web" 200 'svc=buyer-web .*host=www.staging.voyageseekllc.com:19480' $(rs $S) "http://$S:19480/"
+check "裸域 301 用上游给的协议（X-Forwarded-Proto: https）" 301 '[Ll]ocation: https://www.staging.voyageseekllc.com/x' $(rs staging.voyageseekllc.com) -H 'X-Forwarded-Proto: https' "http://staging.voyageseekllc.com:19480/x"
+check "443 未监听" 000 '' -k $(rs $S) "https://$S:19443/"
+check "未知 Host 444" 000 '' --resolve unknown.example.com:19480:127.0.0.1 "http://unknown.example.com:19480/"
+}
+echo >> "$OUT"
+down $P
+unset SHOP_PUBLIC_SCHEME
+
+# ---------------------------------------------------------------- D：配置错误时网关拒绝启动
+{ echo "## D. 配置错误时网关拒绝启动（不生成半套配置）"; echo; } >> "$OUT"
+for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段"; do
+  args=(-e GATEWAY_LEGACY_PORTS=0 -e GATEWAY_DOMAINS=1 -e SHOP_HOST_WWW=www.a.test -e SHOP_HOST_APEX=a.test -e SHOP_HOST_ADMIN=admin.a.test
+    -e SHOP_HOST_OPEN=open.a.test -e SHOP_HOST_HOOKS=hooks.a.test -e SHOP_HOST_STATIC=static.a.test -e SHOP_HOST_MEDIA=media.a.test -e SHOP_HOST_OPS=ops.a.test)
+  case "$case" in
+    "GATEWAY_TLS=1 缺证书") args+=(-e GATEWAY_TLS=1) ;;
+    "主机名重复") args+=(-e SHOP_HOST_OPS=admin.a.test) ;;
+    "非法网段") args+=(-e 'GATEWAY_REALIP_FROM=1.2.3.4;include /etc/passwd') ;;
+  esac
+  msg=$(docker run --rm "${args[@]}" -v "$PWD/deploy/docker/nginx/templates:/etc/nginx/shop-templates:ro" \
+    -v "$PWD/deploy/docker/nginx/render-gateway.sh:/docker-entrypoint.d/40-shop-gateway.sh:ro" \
+    -v "$PWD/deploy/docker/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro" nginx:1.30.6-alpine nginx -t 2>&1 | grep '40-shop-gateway:' | tail -n 1)
+  if [ -n "$msg" ] && ! echo "$msg" | grep -q '已生成'; then PASS=$((PASS + 1)); echo "- ${case}：拒绝启动，\`${msg}\`" >> "$OUT"
+  else FAIL=$((FAIL + 1)); echo "- ${case}：**未拒绝** ${msg}" >> "$OUT"; fi
+done
+echo >> "$OUT"
+echo "合计：通过 ${PASS}，失败 ${FAIL}" >> "$OUT"
+cat "$OUT"
+[ "$FAIL" = 0 ]

@@ -1,65 +1,33 @@
-# 买家站（8000）：/api/buyer、/open、/webhooks → 后端 web；其余 → buyer-web（Next.js）
-# 管理后台（8001）：/api/admin → 后端 web；其余 → admin-web（静态资源）
-# 对应 AWS 上 CloudFront / ALB 的路径转发（买家端前端架构 §1）。
+# 网关公共部分（http 级）。网关配置由 deploy/docker/nginx/render-gateway.sh 在容器启动时按环境变量拼装为 conf.d/default.conf：
+#   本文件（总是）+ legacy.conf.template（GATEWAY_LEGACY_PORTS=1：旧的端口方式 8000 / 8001，dev / staging 缺省开启）
+#   + domains.conf.template（GATEWAY_DOMAINS=1：按 server_name 分虚拟主机，docs/runbook/domains.md）
+#   + domains-tls.conf.template（GATEWAY_DOMAINS=1 且 GATEWAY_TLS=1：监听 443、80 跳 443）
+# 对应 AWS 上 CloudFront / ALB 的按域名与路径转发（买家端前端架构 §1）。
 #
 # 上游地址用变量 + Docker 内置 DNS（127.0.0.11）按需解析：部署会重建 web / buyer-web 等容器，IP 可能变化；
-# 写死主机名时 nginx 只在启动时解析一次，网关不重启就会一直转发到旧 IP（502）。
+# 写死主机名时 nginx 只在启动时解析一次，网关不重启就会一直转发到旧 IP（502）；lgtm 只在 obs profile 下运行，写死时网关起不来。
 #
-# 模板（nginx 官方镜像启动时 envsubst → /etc/nginx/conf.d/default.conf）：前端上游端口随镜像版本变化（admin-web 迭代 4 切片 2 起
-# 由 80 改为 8080），由每个 compose 项目的环境变量 ADMIN_WEB_PORT / BUYER_WEB_PORT 提供，部署与回滚脚本按将要运行的镜像的
-# ExposedPorts 推导（scripts/lib/deploy-common.sh frontend_port）。只替换这两个变量与 GATEWAY_REALIP_FROM（compose.yaml 的 NGINX_ENVSUBST_FILTER），
-# nginx 自身的 $变量不受影响。
+# 只替换渲染脚本列出的变量（前端上游端口 ADMIN_WEB_PORT / BUYER_WEB_PORT 随镜像版本变化，由部署与回滚脚本按镜像 ExposedPorts
+# 推导，scripts/lib/deploy-common.sh frontend_port；主机名 SHOP_HOST_* 由 derive_domains 推导），nginx 自身的 $变量不受影响。
 
 resolver 127.0.0.11 valid=10s ipv6=off;
-# 来源 IP（迭代 4 #120 与 #158 合并）：只信任上游 TLS 代理的 X-Forwarded-For（GATEWAY_REALIP_FROM，生产为宿主机代理经 Docker
-# 端口映射到达时的网桥网段；dev / staging 无上游代理，默认 127.0.0.1 即不采信任何客户端头），还原后的 $remote_addr 由 proxy.inc
-# 覆盖写入 X-Forwarded-For，后端 TrustedProxyFilter 再只采信网关
-set_real_ip_from ${GATEWAY_REALIP_FROM};
+# 来源 IP（迭代 4 #120 与 #158 合并）：只信任上游代理的 X-Forwarded-For。GATEWAY_REALIP_FROM 可写多个网段（逗号或空格分隔），
+# 渲染脚本逐个生成 set_real_ip_from：生产为宿主机代理经 Docker 端口映射到达时的网桥网段，网关直接作为 Cloudflare 源站时再加
+# Cloudflare 的网段（deploy/env/prod.env、docs/runbook/domains.md）；dev / staging 无上游代理，默认 127.0.0.1 即不采信任何客户端头。
+# 还原后的 $remote_addr 由 proxy.inc 覆盖写入 X-Forwarded-For，后端 TrustedProxyFilter 再只采信网关
+${GW_REALIP_LINES}
 real_ip_header X-Forwarded-For;
 real_ip_recursive on;
-# 生产网关在 TLS 反向代理之后（只绑 127.0.0.1，deploy/compose.prod.yaml）：透传代理设置的 X-Forwarded-Proto，后端据此识别 https
-# （forward-headers-strategy=framework：重定向地址、OIDC 回调、HSTS）。没有上游代理（dev / staging 直连）时取本连接的 $scheme
+# 网关在上游 TLS 代理之后时：透传代理设置的 X-Forwarded-Proto，后端据此识别 https（重定向地址、OIDC 回调、HSTS）。
+# 没有上游代理（dev / staging 直连，或网关自己终止 TLS）时取本连接的 $scheme
 map $http_x_forwarded_proto $shop_forwarded_proto {
     default $http_x_forwarded_proto;
     ""      $scheme;
 }
+# Grafana（ops 虚拟主机）实时推送用 WebSocket
+map $http_upgrade $shop_connection_upgrade {
+    default upgrade;
+    ""      "";
+}
 # 不在 Server 头暴露 nginx 版本（迭代 4 ZAP 基线扫描 10036）
 server_tokens off;
-
-server {
-    listen 8000;
-    client_max_body_size 10m;
-    set $web       web:8080;
-    set $web_mgmt  web:8081;
-    set $buyer_web buyer-web:${BUYER_WEB_PORT};
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header Referrer-Policy strict-origin-when-cross-origin always;
-
-    location /api/buyer/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    # 部署冒烟与外部拨测：后端就绪探针（只暴露 readiness，不暴露其他 actuator 端点）
-    location = /healthz  { proxy_pass http://$web_mgmt/actuator/health/readiness; }
-    location /open/      { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    location /webhooks/  { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    # 发品协议技能包与 Agent 发现入口（dev 上与 open.<平台域名> 同一路径，由 web-open 提供；设计变更 #58）
-    location /skills/                      { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    location = /.well-known/agent-skills.json { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    location = /llms.txt                   { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    # 开放接口的 OpenAPI（技能包与 agent-skills.json 引用；设计“公网访问与发布”：开发者文档与 OpenAPI 公开）。
-    # 只精确转发 open 分组，buyer / admin 分组与 /v3/api-docs 汇总不经网关暴露
-    location = /v3/api-docs/open           { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    location /           { proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
-}
-
-server {
-    listen 8001;
-    client_max_body_size 10m;
-    set $web       web:8080;
-    set $admin_web admin-web:${ADMIN_WEB_PORT};
-    add_header Strict-Transport-Security "max-age=31536000" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header X-Frame-Options DENY always;
-
-    location /api/admin/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    location /           { proxy_pass http://$admin_web; include /etc/nginx/conf.d/proxy.inc; }
-}

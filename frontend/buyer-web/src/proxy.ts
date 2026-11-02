@@ -16,13 +16,23 @@ export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), pay
 /** 类目页：CDN 缓存 60 秒（缓存键不含 Cookie；页面不读会话）。 */
 const CDN_60S_ROUTES = ["/c"];
 
-export function buildPaymentCsp(nonce: string): string {
+/**
+ * 结算与支付页额外放行的图片源（商品图）：运行时环境变量 CSP_IMG_SRC（本机为 MinIO 端口，域名方式为 static.{base}；
+ * docs/runbook/domains.md）。只接受空格分隔的 http(s) 源，其他字符一律丢弃，避免注入 CSP 指令。
+ */
+export function cspImgSources(raw: string | undefined = process.env.CSP_IMG_SRC): string[] {
+  return (raw ?? "")
+    .split(/\s+/)
+    .filter((s) => /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(s));
+}
+
+export function buildPaymentCsp(nonce: string, imgSources: string[] = cspImgSources()): string {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://js.stripe.com`,
     "frame-src https://js.stripe.com https://hooks.stripe.com",
     "connect-src 'self' https://api.stripe.com",
-    "img-src 'self' data: https://*.stripe.com",
+    ["img-src 'self' data: https://*.stripe.com", ...imgSources].join(" "),
     "style-src 'self' 'unsafe-inline'",
     "frame-ancestors 'none'",
     "base-uri 'self'",

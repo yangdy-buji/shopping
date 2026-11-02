@@ -192,6 +192,10 @@ class AccountFlowIntegrationTest {
         String userId = body(ok).get("userId").asString();
         assertThat(phone.cookies.getCookieStore().getCookies())
                 .anyMatch(c -> c.getName().equals("SHOP_SID") && c.isHttpOnly());
+        // 域名配置化（上线前收尾 E）：会话、设备与 XSRF Cookie 都是 host-only（不带 Domain），www 与 admin 等子域互不共享
+        assertThat(ok.headers().allValues("Set-Cookie"))
+                .isNotEmpty()
+                .noneMatch(h -> h.toLowerCase(java.util.Locale.ROOT).contains("domain="));
 
         // 库中：邮箱小写、验证码只存哈希、三条同意记录、失败计次落库
         assertThat(jdbc.sql("SELECT email FROM `user` WHERE id = ?")
@@ -277,6 +281,9 @@ class AccountFlowIntegrationTest {
         assertThat(body(enrolled).get("session").get("permissions").toString()).contains("*");
         assertThat(admin.cookies.getCookieStore().getCookies())
                 .anyMatch(c -> c.getName().equals("SHOP_ADMIN_SID"));
+        assertThat(enrolled.headers().allValues("Set-Cookie"))
+                .isNotEmpty()
+                .noneMatch(h -> h.toLowerCase(java.util.Locale.ROOT).contains("domain="));
         assertThat(admin.get("/api/admin/v1/session").statusCode()).isEqualTo(200);
 
         // 错误密码与错误验证码统一提示

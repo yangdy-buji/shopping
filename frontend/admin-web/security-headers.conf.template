@@ -1,9 +1,14 @@
 # 管理后台静态资源的安全响应头（非功能与安全基线 §10；买家端前端架构“全站 HSTS、X-Content-Type-Options、Referrer-Policy、frame-ancestors 'none'”）。
 # nginx 的 add_header 在 location 内只要出现一次就不再继承 server 级配置，因此每个 location 都 include 本文件（迭代 4 安全自查 S-02）。
 # HSTS 只在 HTTPS 上生效（浏览器忽略 HTTP 响应里的该头）；TLS 终止在 CloudFront / ALB 或网关，这里统一下发。
+#
+# 模板：容器启动时由 nginx 官方镜像的 envsubst 生成 /etc/nginx/snippets/security-headers.conf（只替换 CSP_ 开头的变量）。
+# CSP_IMG_SRC：商品图所在源（本机 MinIO 端口 / 域名方式 static.{base}）；CSP_CONNECT_SRC：预签名直传的源（本机 MinIO 端口 /
+# media.{base}）。由 compose.yaml 按环境提供（域名方式由 scripts/lib/deploy-common.sh derive_domains 推导；docs/runbook/domains.md），
+# 为空时只允许同源。
 add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 add_header X-Frame-Options DENY always;
 add_header X-Content-Type-Options nosniff always;
 add_header Referrer-Policy no-referrer always;
 add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
-add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
+add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${CSP_IMG_SRC}; connect-src 'self' ${CSP_CONNECT_SRC}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;

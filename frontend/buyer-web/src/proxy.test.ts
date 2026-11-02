@@ -1,6 +1,6 @@
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildPaymentCsp, proxy } from "./proxy";
+import { buildPaymentCsp, cspImgSources, proxy } from "./proxy";
 
 function run(path: string) {
   return proxy(new NextRequest(new URL(path, "https://shop.example.com"))) as NextResponse;
@@ -105,5 +105,29 @@ describe("proxy 安全响应头", () => {
 
   it("CSP 违规上报到后端", () => {
     expect(buildPaymentCsp("n")).toContain("report-uri /api/buyer/v1/csp-reports");
+  });
+
+  it("支付页 img-src 追加运行时配置的商品图源，非法值丢弃", () => {
+    expect(cspImgSources("https://static.voyageseekllc.com  http://localhost:9100")).toEqual([
+      "https://static.voyageseekllc.com",
+      "http://localhost:9100",
+    ]);
+    expect(cspImgSources("https://a.example.com; script-src *  javascript:alert(1) https://b.example.com/path")).toEqual([]);
+    expect(cspImgSources(undefined)).toEqual([]);
+    expect(buildPaymentCsp("n", ["https://static.voyageseekllc.com"])).toContain(
+      "img-src 'self' data: https://*.stripe.com https://static.voyageseekllc.com;",
+    );
+    expect(buildPaymentCsp("n", [])).toContain("img-src 'self' data: https://*.stripe.com;");
+  });
+
+  it("支付页 CSP 默认读取环境变量 CSP_IMG_SRC", () => {
+    const prev = process.env.CSP_IMG_SRC;
+    process.env.CSP_IMG_SRC = "https://static.example.com";
+    try {
+      expect(run("/checkout").headers.get("Content-Security-Policy")).toContain("https://static.example.com");
+    } finally {
+      if (prev === undefined) delete process.env.CSP_IMG_SRC;
+      else process.env.CSP_IMG_SRC = prev;
+    }
   });
 });

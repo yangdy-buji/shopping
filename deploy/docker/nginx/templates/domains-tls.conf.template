@@ -1,0 +1,21 @@
+# 域名方式 + 网关终止 TLS（GATEWAY_TLS=1；证书目录 GATEWAY_TLS_DIR 挂到 /etc/nginx/tls，内含 fullchain.pem 与 privkey.pem）。
+# 本机：scripts/ops/gen-local-certs.sh 生成的自签证书；预发 / 线上：Cloudflare Origin 证书（SSL 模式 Full (strict)）或
+# Let's Encrypt（DNS-01）。见 docs/runbook/domains.md“证书”。
+ssl_certificate     /etc/nginx/tls/fullchain.pem;
+ssl_certificate_key /etc/nginx/tls/privkey.pem;
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_prefer_server_ciphers off;
+ssl_session_cache shared:shop_tls:10m;
+ssl_session_timeout 1d;
+http2 on;
+
+# 80：已知主机名 301 到 https（保留路径与查询串），其余不响应
+server {
+    listen 80 default_server;
+    return 444;
+}
+server {
+    listen 80;
+    server_name ${GW_ALL_HOSTS};
+    return 301 https://$host${SHOP_PUBLIC_PORT_SUFFIX}$request_uri;
+}

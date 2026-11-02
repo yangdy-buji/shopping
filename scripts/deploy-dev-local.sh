@@ -6,6 +6,7 @@
 #   scripts/deploy-dev-local.sh                       # 部署当前检出的提交到 dev（通常先 git switch main && git pull）
 #   OBS=1 scripts/deploy-dev-local.sh                 # 同时启动可观测性与告警（Grafana；staging 同样可用，端口见 env 文件）
 #   DEPLOY_ENV=staging scripts/deploy-dev-local.sh    # 部署到 staging（端口 9000 / 9001，独立数据）
+#   SHOP_DOMAIN_MODE=1 DEPLOY_ENV=staging scripts/deploy-dev-local.sh   # 另开域名方式 www.staging.{base} 等（docs/runbook/domains.md）
 #
 # 环境差异只在 deploy/env/{dev,staging}.env（compose 项目名、端口、SHOP_ENV），不放密钥。
 # 生产不用本脚本：scripts/deploy-prod.sh（只手动触发，deploy-prod 工作流；docs/runbook/prod-docker.md）。
@@ -67,6 +68,10 @@ set +a
 # 告警（docs/runbook/alerting.md）：邮件发到 ALERT_EMAIL_TO（默认 alert@voyageseekllc.com）；secrets 文件配置了 GF_SMTP_HOST 等时
 # 经外部 SMTP 外发，否则投递到本环境 Mailpit；配置了 ALERT_WEBHOOK_URL 时同时发 webhook。地址与凭证视同密钥，只放在 secrets 文件
 configure_alerting
+# 域名方式（可选，SHOP_DOMAIN_MODE=1；docs/runbook/domains.md）：推导主机名与公网地址，网关追加域名虚拟主机。
+# 缺省不开启：dev / staging 保持 localhost 端口方式，冒烟与 easypost-mock 回调依赖的旧端口始终保留（GATEWAY_LEGACY_PORTS=1）
+derive_domains
+print_domains
 
 TAG=$(git rev-parse --short HEAD)
 if [ -n "$(git status --porcelain)" ]; then

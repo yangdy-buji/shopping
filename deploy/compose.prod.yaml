@@ -5,7 +5,8 @@
 # 与 dev / staging 的差异：
 #   - 模拟服务不启动：stripe-mock、easypost-mock、mailpit 只挂在从不启用的 profile dev-mocks 上，后端不再依赖它们；
 #     外部服务指向真实 Stripe / EasyPost / SES SMTP，密钥只来自仓库外的 ~/.config/yuanyuan/prod.secrets；
-#   - 网关只绑定 GATEWAY_BIND（默认 127.0.0.1），公网经主机上的 TLS 反向代理（或云负载均衡）进入；
+#   - 网关只有域名虚拟主机（www / admin / open / hooks / static / media / ops），直接作为 Cloudflare 源站监听 80 / 443（证书在主机上），
+#     或在 TLS 代理 / 负载均衡之后（GATEWAY_TLS_OFFLOAD=1）；端口在 deploy/compose.domains.yaml（docs/runbook/domains.md）；
 #   - MySQL 显式开启 binlog 并设置保留期（RPO，scripts/ops/mysql-backup.sh）、InnoDB 缓冲池与内存上限；
 #   - 每个服务设内存上限与日志轮转（json-file 50m × 5），避免单机磁盘与内存被占满；
 #   - 报表只读例外使用只授 SELECT 的独立账号 shop_report（部署脚本创建，密码在 secrets 文件）。
@@ -98,10 +99,9 @@ services:
     logging: *prod-logging
 
   gateway:
-    # 只绑定 GATEWAY_BIND（默认 127.0.0.1）：TLS 由主机上的反向代理终止，并须覆盖 X-Forwarded-Proto（网关透传给后端）
-    ports: !override
-      - "${GATEWAY_BIND:-127.0.0.1}:${BUYER_PORT}:8000"
-      - "${GATEWAY_BIND:-127.0.0.1}:${ADMIN_PORT}:8001"
+    # 生产只有域名虚拟主机（GATEWAY_LEGACY_PORTS=0）：旧端口 8000 / 8001 不映射；80 / 443 与证书目录由 deploy/compose.domains.yaml
+    # 提供（derive_domains 追加到 COMPOSE_FILE，docs/runbook/domains.md）
+    ports: !reset []
     mem_limit: ${GATEWAY_MEM_LIMIT:-128m}
     logging: *prod-logging
 

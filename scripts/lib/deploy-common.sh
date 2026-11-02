@@ -29,7 +29,7 @@ configure_alerting() {
   fi
 }
 
-# 前端镜像监听的端口，网关模板据此转发（deploy/docker/nginx/templates/gateway.conf.template）。取镜像 ExposedPorts 中最大的 tcp 端口：
+# 前端镜像监听的端口，网关模板据此转发（deploy/docker/nginx/templates/，render-gateway.sh 拼装）。取镜像 ExposedPorts 中最大的 tcp 端口：
 # admin-web 新镜像同时带基础镜像 nginx 继承的 80 与自己声明的 8080（实际监听 8080），旧镜像只有 80；buyer-web 只有 3000。
 # 用法：frontend_port 镜像 缺省端口。镜像不在本机或未声明端口时输出缺省端口
 frontend_port() {
@@ -86,4 +86,81 @@ cleanup_images() {
         done
   done
   docker image prune -f >/dev/null 2>&1 || true
+}
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 域名（docs/runbook/domains.md；迭代 4 上线前收尾 E）。推导只在这里实现一处：部署、回滚与演练脚本在读取 env 与 secrets 之后调用。
+#   SHOP_DOMAIN_MODE=1   开启域名方式（prod 必须；staging 可选；dev 缺省 0 = 保持 localhost 端口方式，不推导任何值）
+#   SHOP_BASE_DOMAIN     基础域名，缺省 voyageseekllc.com
+#   SHOP_ENV_SUBDOMAIN   环境子域（staging → www.staging.{base} 等）；prod 为空
+#   SHOP_HOST_WWW / APEX / ADMIN / OPEN / HOOKS / STATIC / MEDIA / OPS   逐项覆盖（缺省按上面两项推导）
+#   SHOP_PUBLIC_SCHEME   浏览器看到的协议，缺省 https（Cloudflare 或网关 TLS）；本机不配证书试验时可设 http
+#   SHOP_PUBLIC_PORT     浏览器看到的端口，缺省空（443 / 80）；本机多环境同机时如 9443
+# 推导结果（已设置的值一律保留，可逐项覆盖）：PUBLIC_BUYER_URL、PUBLIC_ADMIN_URL、PUBLIC_OPEN_URL、PUBLIC_HOOKS_URL、
+#   S3_PUBLIC_BASE_URL（static：公开商品图）、S3_PUBLIC_ENDPOINT（media：预签名直传与签名读取）、GRAFANA_ROOT_URL（ops）、
+#   MAIL_FROM（system@{base}）、CSP_IMG_SRC / CSP_CONNECT_SRC（两个前端 CSP 放行的图片源 / 直传源）；网关开关 GATEWAY_DOMAINS=1、
+#   GATEWAY_TLS（GATEWAY_TLS_DIR 非空时为 1）；并把 deploy/compose.domains.yaml（网关 80 / 443 端口与证书目录）追加到 COMPOSE_FILE。
+# 返回 2 表示配置不合法（调用方 set -e 时直接退出）
+derive_domains() {
+  if [ "${SHOP_DOMAIN_MODE:-0}" != "1" ]; then
+    export GATEWAY_DOMAINS=0 GATEWAY_TLS=0
+    return 0
+  fi
+  local base=${SHOP_BASE_DOMAIN:-voyageseekllc.com} suffix scheme port=""
+  base=${base%.}
+  if ! [[ $base =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]]; then
+    echo "SHOP_BASE_DOMAIN 不是合法的小写域名：${base}" >&2
+    return 2
+  fi
+  suffix=$base
+  if [ -n "${SHOP_ENV_SUBDOMAIN:-}" ]; then
+    if ! [[ $SHOP_ENV_SUBDOMAIN =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]]; then
+      echo "SHOP_ENV_SUBDOMAIN 不是合法的子域标签：${SHOP_ENV_SUBDOMAIN}" >&2
+      return 2
+    fi
+    suffix=$SHOP_ENV_SUBDOMAIN.$base
+  fi
+  scheme=${SHOP_PUBLIC_SCHEME:-https}
+  case "$scheme" in http|https) ;; *) echo "SHOP_PUBLIC_SCHEME 只能是 http 或 https：${scheme}" >&2; return 2 ;; esac
+  case "$scheme:${SHOP_PUBLIC_PORT:-}" in
+    *: | https:443 | http:80) ;;
+    *) port=":${SHOP_PUBLIC_PORT}" ;;
+  esac
+  export SHOP_BASE_DOMAIN=$base SHOP_PUBLIC_SCHEME=$scheme SHOP_PUBLIC_PORT_SUFFIX=$port
+  export SHOP_HOST_WWW=${SHOP_HOST_WWW:-www.$suffix}
+  export SHOP_HOST_APEX=${SHOP_HOST_APEX:-$suffix}
+  export SHOP_HOST_ADMIN=${SHOP_HOST_ADMIN:-admin.$suffix}
+  export SHOP_HOST_OPEN=${SHOP_HOST_OPEN:-open.$suffix}
+  export SHOP_HOST_HOOKS=${SHOP_HOST_HOOKS:-hooks.$suffix}
+  export SHOP_HOST_STATIC=${SHOP_HOST_STATIC:-static.$suffix}
+  export SHOP_HOST_MEDIA=${SHOP_HOST_MEDIA:-media.$suffix}
+  export SHOP_HOST_OPS=${SHOP_HOST_OPS:-ops.$suffix}
+  export PUBLIC_BUYER_URL=${PUBLIC_BUYER_URL:-$scheme://$SHOP_HOST_WWW$port}
+  export PUBLIC_ADMIN_URL=${PUBLIC_ADMIN_URL:-$scheme://$SHOP_HOST_ADMIN$port}
+  export PUBLIC_OPEN_URL=${PUBLIC_OPEN_URL:-$scheme://$SHOP_HOST_OPEN$port}
+  export PUBLIC_HOOKS_URL=${PUBLIC_HOOKS_URL:-$scheme://$SHOP_HOST_HOOKS$port}
+  export S3_PUBLIC_BASE_URL=${S3_PUBLIC_BASE_URL:-$scheme://$SHOP_HOST_STATIC$port}
+  export S3_PUBLIC_ENDPOINT=${S3_PUBLIC_ENDPOINT:-$scheme://$SHOP_HOST_MEDIA$port}
+  export GRAFANA_ROOT_URL=${GRAFANA_ROOT_URL:-$scheme://$SHOP_HOST_OPS$port}
+  # 发信地址用基础域名（staging 也用：SES 只验证一个发信域；退信域 bounce.{base} 是 SES 的 MAIL FROM 设置，见 domains.md）
+  export MAIL_FROM=${MAIL_FROM:-VoyageSeek <system@$base>}
+  export CSP_IMG_SRC=${CSP_IMG_SRC:-$S3_PUBLIC_BASE_URL}
+  export CSP_CONNECT_SRC=${CSP_CONNECT_SRC:-$S3_PUBLIC_ENDPOINT}
+  export GATEWAY_DOMAINS=1
+  if [ -n "${GATEWAY_TLS_DIR:-}" ]; then export GATEWAY_TLS=1; else export GATEWAY_TLS=0; fi
+  case ":${COMPOSE_FILE:-compose.yaml}:" in
+    *:deploy/compose.domains.yaml:*) ;;
+    *) export COMPOSE_FILE="${COMPOSE_FILE:-compose.yaml}:deploy/compose.domains.yaml" ;;
+  esac
+}
+
+# 打印本环境的域名与地址（部署日志；核对 SwitchHosts 与 Cloudflare 记录用）
+print_domains() {
+  if [ "${GATEWAY_DOMAINS:-0}" != "1" ]; then
+    echo "域名方式未开启（SHOP_DOMAIN_MODE≠1）：localhost 端口方式"
+    return 0
+  fi
+  echo "域名（基础域名 ${SHOP_BASE_DOMAIN}${SHOP_ENV_SUBDOMAIN:+，环境子域 ${SHOP_ENV_SUBDOMAIN}}；网关 TLS $([ "${GATEWAY_TLS:-0}" = 1 ] && echo 开启 || echo 关闭)）："
+  echo "  买家站 ${PUBLIC_BUYER_URL}（裸域 ${SHOP_HOST_APEX} 301 到 www）  管理后台 ${PUBLIC_ADMIN_URL}"
+  echo "  开放平台 ${PUBLIC_OPEN_URL}  回调 ${PUBLIC_HOOKS_URL}  静态 ${S3_PUBLIC_BASE_URL}  直传 ${S3_PUBLIC_ENDPOINT}  运维 ${GRAFANA_ROOT_URL}"
 }

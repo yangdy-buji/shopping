@@ -35,18 +35,19 @@
 - [ ] 当月错误预算消耗 > 50% 时，已在 staging 完成主链路回归（非功能与安全基线 §3）
 - [ ] 新功能默认关闭开关（`feature_flag`），上线后按计划打开
 - [ ] 环境配置无遗漏：生产 `EASYPOST_ACCEPT_TEST_EVENTS=false`、`SECURE_COOKIES=true`、`SWAGGER_UI_ENABLED` 未开启、Stripe / EasyPost / SES 为 live 密钥（外部条件）
+- [ ] 域名与证书：生产 `SHOP_DOMAIN_MODE=1`、`GATEWAY_LEGACY_PORTS=0`（预检强制），源站证书 30 天内不过期（预检告警）；改动网关模板的发布先在本机跑 `scripts/ops/gateway-domain-check.sh`（[domains.md](domains.md) 第 7 节）
 - [ ] 值班知晓发布时间；告警正常（Grafana `shop` 文件夹无未处理 firing）
 
 ## 4. 发布步骤
 
-生产（AWS 就绪前为一台 Docker 主机，compose 项目 `shop-prod`）：第 1–4 步由 `scripts/deploy-prod.sh --sha <sha>` 一次完成，只经 `deploy-prod` 工作流手动触发（输入完整 sha 与确认词 `shop-prod`，GitHub environment `production` 人工审批），部署前自动做预检（缺 live 密钥拒绝）与相对上次生产部署的迁移前向兼容检查，部署后本机网关只读冒烟，失败时输出回滚命令；细节见 [prod-docker.md](prod-docker.md)。
+生产（AWS 就绪前为一台 Docker 主机，compose 项目 `shop-prod`）：第 1–4 步由 `scripts/deploy-prod.sh --sha <sha>` 一次完成，只经 `deploy-prod` 工作流手动触发（输入完整 sha 与确认词 `shop-prod`，GitHub environment `production` 人工审批），部署前自动做预检（缺 live 密钥拒绝）与相对上次生产部署的迁移前向兼容检查，部署后本机网关只读冒烟（直连本机 443、按 `www` / `admin` / `open` 主机名走虚拟主机），失败时输出回滚命令；细节见 [prod-docker.md](prod-docker.md)、域名见 [domains.md](domains.md)。
 
 | 步骤 | Compose（dev / staging） | ECS |
 | --- | --- | --- |
 | 1. 构建镜像（标签 = sha） | `scripts/deploy-dev-local.sh` 内完成（dev 合并自动，staging 每周四或手动 `deploy-staging` 工作流） | CI 构建并推 ECR |
 | 2. 迁移（一次性任务，先于应用） | `docker compose -p {project} --profile app run --rm migrate` | `aws ecs run-task`（migrate 任务定义，SPRING_PROFILES_ACTIVE=migrate），等待退出码 0 |
 | 3. 滚动更新应用 | `up -d --no-build web worker buyer-web admin-web`，网关强制重建（网关配置是模板，前端上游端口 `ADMIN_WEB_PORT` / `BUYER_WEB_PORT` 由部署脚本按将运行的镜像推导） | 更新 web / worker / buyer-web 服务到新任务定义（最小健康 100%、最大 200%，ALB 健康检查通过后切流） |
-| 4. 冒烟 | `scripts/ops/smoke.sh --buyer {买家站} --admin {管理后台}` | 同左（生产地址） |
+| 4. 冒烟 | `scripts/ops/smoke.sh --buyer {买家站} --admin {管理后台}`（域名方式再加 `--open {开放平台}`：在 open 上检查 Agent 发现入口，并确认买家站不暴露回调与发现入口） | 同左（生产地址 `https://www / admin / open.{base}`） |
 | 5. 观察 30 分钟 | Grafana `shop / 交易健康`：5xx、p95、支付成功率、事件积压 | 同左 |
 
 迁移失败：应用未更新，旧版本继续服务；修复迁移后重新发布（Flyway 失败的迁移需 `repair` 前先确认库状态，MySQL DDL 不可回滚，部分执行的需手工补齐）。
@@ -61,7 +62,7 @@
 | --- | --- | --- |
 | 0. 最快止血 | 关闭对应功能开关（管理后台“系统设置 / 功能开关”，30 秒内生效） | 同左 |
 | 1. 确定 N−1 | `tail -n 2 ~/.config/yuanyuan/{env}.releases`（无记录时 `docker image ls shop-app`） | 服务的上一个任务定义修订 |
-| 2. 切回 N−1（不执行迁移） | 生产：`scripts/deploy-prod.sh --rollback {N−1}`。dev / staging：先 `set -a; . deploy/env/{env}.env; . ~/.config/yuanyuan/{env}.secrets; set +a`，再 `export SHOP_IMAGE=shop-app:{N−1} BUYER_WEB_IMAGE=shop-buyer-web:{N−1} ADMIN_WEB_IMAGE=shop-admin-web:{N−1}`，`export ADMIN_WEB_PORT=$(docker image inspect -f '{{range $p, $_ := .Config.ExposedPorts}}{{$p}} {{end}}' $ADMIN_WEB_IMAGE \| tr ' ' '\n' \| sed -n 's\|/tcp$\|\|p' \| sort -n \| tail -n 1)`（admin-web 迭代 4 切片 2 之前监听 80，之后 8080），然后 `docker compose -p {project} --profile app up -d --no-build --no-deps web worker buyer-web admin-web` 与 `… up -d --no-build --no-deps --force-recreate gateway` | `aws ecs update-service --task-definition {上一修订}`（web、worker、buyer-web） |
+| 2. 切回 N−1（不执行迁移） | 生产：`scripts/deploy-prod.sh --rollback {N−1}`。dev / staging：先 `set -a; . deploy/env/{env}.env; . ~/.config/yuanyuan/{env}.secrets; set +a`（开启了域名方式时再 `. scripts/lib/deploy-common.sh; derive_domains`，网关重建才带上主机名与证书目录），再 `export SHOP_IMAGE=shop-app:{N−1} BUYER_WEB_IMAGE=shop-buyer-web:{N−1} ADMIN_WEB_IMAGE=shop-admin-web:{N−1}`，`export ADMIN_WEB_PORT=$(docker image inspect -f '{{range $p, $_ := .Config.ExposedPorts}}{{$p}} {{end}}' $ADMIN_WEB_IMAGE \| tr ' ' '\n' \| sed -n 's\|/tcp$\|\|p' \| sort -n \| tail -n 1)`（admin-web 迭代 4 切片 2 之前监听 80，之后 8080），然后 `docker compose -p {project} --profile app up -d --no-build --no-deps web worker buyer-web admin-web` 与 `… up -d --no-build --no-deps --force-recreate gateway` | `aws ecs update-service --task-definition {上一修订}`（web、worker、buyer-web） |
 | 3. 冒烟 | `scripts/ops/smoke.sh …` | 同左 |
 | 4. 记录 | 值班频道说明回滚原因；3 个工作日内复盘（[oncall.md](oncall.md#4-事故记录与复盘)） | 同左 |
 
@@ -102,7 +103,7 @@ scripts/ops/rollback-drill.sh --env staging --to "$(git rev-parse --short HEAD)"
 
 staging 回滚演练发现：回滚到 `0a15ce5` 后管理后台 502。原因是 N−1 的 admin-web 镜像监听 80，而 dev / staging 共用的单文件网关配置已改为转发 `admin-web:8080`（切片 2），共用文件无法随版本切换。处理（迭代 4 #157）：
 
-- 网关配置改为模板 `deploy/docker/nginx/templates/gateway.conf.template`，由 nginx 官方镜像启动时 envsubst 生成；只替换 `ADMIN_WEB_PORT` / `BUYER_WEB_PORT`（`NGINX_ENVSUBST_FILTER`），nginx 自身的 `$变量` 不受影响；每个 compose 项目独立取值，缺省 8080 / 3000。
+- 网关配置改为模板（`deploy/docker/nginx/templates/`），容器启动时由 `deploy/docker/nginx/render-gateway.sh` 拼装（上线前收尾 E 起：公共部分 + 旧端口方式 + 可选的域名虚拟主机与 TLS，见 [domains.md](domains.md) 第 4 节）；只替换列出的变量（`ADMIN_WEB_PORT` / `BUYER_WEB_PORT`、主机名等），nginx 自身的 `$变量` 不受影响；每个 compose 项目独立取值，前端端口缺省 8080 / 3000。
 - 部署脚本（`deploy-dev-local.sh`、`deploy-prod.sh` 含 `--rollback`）与 `rollback-drill.sh` 每次切换版本都按将运行的 admin-web / buyer-web 镜像的 `ExposedPorts` 推导端口（取最大值：新 admin-web 镜像同时带基础镜像继承的 80 与声明的 8080）并强制重建网关；前滚时同样重新推导。
 - `rollback-drill.sh` 回滚之后任一步失败时先自动前滚恢复到 N 并冒烟，再以原退出码退出，同时打印手动前滚命令；`--no-roll-forward` 时只打印命令。
 

@@ -15,9 +15,16 @@ FROM nginx:1.30.6-alpine
 # 以非 root 运行（trivy AVD-DS-0002，迭代 4 安全自查）：监听 8080，pid 与临时目录改到 nginx 用户可写的位置；升级系统包（基础镜像的 brotli、curl 有已修复的高危漏洞）
 RUN apk upgrade --no-cache \
     && sed -i -e '/^user /d' -e 's,^pid .*;,pid /tmp/nginx.pid;,' /etc/nginx/nginx.conf \
-    && chown -R nginx:nginx /var/cache/nginx /usr/share/nginx/html
+    && mkdir -p /etc/nginx/snippets \
+    && chown -R nginx:nginx /var/cache/nginx /usr/share/nginx/html /etc/nginx/snippets
 COPY admin-web/nginx.conf /etc/nginx/conf.d/default.conf
-COPY admin-web/security-headers.conf /etc/nginx/snippets/security-headers.conf
+# 安全响应头是模板：启动时 envsubst 生成 /etc/nginx/snippets/security-headers.conf（CSP 放行的图片 / 直传源按环境变量，
+# 域名配置化 docs/runbook/domains.md）；输出目录归 nginx 用户，变量缺省为空 = 只允许同源
+COPY admin-web/security-headers.conf.template /etc/nginx/templates/security-headers.conf.template
+ENV NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx/snippets \
+    NGINX_ENVSUBST_FILTER=^CSP_ \
+    CSP_IMG_SRC="" \
+    CSP_CONNECT_SRC=""
 COPY --from=build --chown=nginx:nginx /src/admin-web/dist /usr/share/nginx/html
 USER nginx
 EXPOSE 8080
