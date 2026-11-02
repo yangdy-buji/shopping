@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentQueryResult;
+import com.yuanyuan.channel.payment.api.ChannelPaymentError;
+import com.yuanyuan.channel.payment.api.ChannelStatus;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
@@ -62,12 +65,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
@@ -134,6 +139,14 @@ class PaymentFlowIntegrationTest {
         @Bean
         PaymentEvents paymentEvents() {
             return new PaymentEvents();
+        }
+
+        /** 渠道状态注入（stripe-mock 无状态）：默认全部委托真实的 channel-payment。 */
+        @Bean
+        @Primary
+        ChannelPaymentOverrides channelOverrides(
+                @Qualifier("channelPaymentService") com.yuanyuan.channel.payment.api.ChannelPaymentApi real) {
+            return new ChannelPaymentOverrides(real);
         }
     }
 
@@ -202,6 +215,9 @@ class PaymentFlowIntegrationTest {
 
     @Autowired
     PaymentEvents events;
+
+    @Autowired
+    ChannelPaymentOverrides channel;
 
     @Autowired
     org.springframework.data.redis.core.StringRedisTemplate redis;
@@ -788,6 +804,188 @@ class PaymentFlowIntegrationTest {
                         java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(1),
                         java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(10)))
                 .isZero();
+    }
+
+    // ---------------------------------------------------------------- review 跟进 B：放弃的 3DS（变更 iteration-4 #180、#181）
+
+    @Test
+    @Order(9)
+    void abandonedThreeDsIsCanceledAfterTheDeadlineWindowSoTheOrderCanClose() throws Exception {
+        resetFailureCounters();
+        channel.reset();
+        try {
+            // A：确认已提交、requires_action 事件已到（本地 PROCESSING），买家关掉 3DS 页面；渠道一直停在 requires_action
+            String a = parent();
+            PaymentStartView sa = start(a, "21.00");
+            String piA = channelPaymentId(sa.txnNo());
+            submitted(sa.txnNo(), "PROCESSING", Duration.ofMinutes(1));
+            channel.queries.put(piA, query(piA, ChannelStatus.REQUIRES_ACTION, null));
+            // 截止前（买家可能仍在完成 3DS）：不取消，PAYING
+            assertThat(payments.tryClose(a, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+            assertThat(channel.canceled).doesNotContain(piA);
+            // 截止已过但仍在交易两次顺延的窗口内（< 10 分钟）：仍 PAYING
+            expireAgo(a, Duration.ofMinutes(5));
+            assertThat(payments.tryClose(a, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+            // 两次顺延后（截止 + 10 分钟）：调渠道取消，取消成功按关单处理
+            expireAgo(a, Duration.ofMinutes(11));
+            assertThat(payments.tryClose(a, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.CLOSABLE);
+            assertThat(channel.canceled).contains(piA);
+            assertThat(txnStatus(sa.txnNo())).isEqualTo("CANCELED");
+            assertThat(payOrderStatus(a)).isEqualTo("CLOSED");
+
+            // B：requires_action 事件未到（本地仍 CREATED、已提交确认）：查询推进到 PROCESSING，同样到期后取消
+            String b = parent();
+            PaymentStartView sb = start(b, "22.00");
+            String piB = channelPaymentId(sb.txnNo());
+            submitted(sb.txnNo(), "CREATED", Duration.ofMinutes(1));
+            channel.queries.put(piB, query(piB, ChannelStatus.REQUIRES_ACTION, null));
+            assertThat(payments.tryClose(b, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+            assertThat(txnStatus(sb.txnNo())).isEqualTo("PROCESSING");
+            expireAgo(b, Duration.ofMinutes(11));
+            assertThat(payments.tryClose(b, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.CLOSABLE);
+            assertThat(txnStatus(sb.txnNo())).isEqualTo("CANCELED");
+
+            // C：本地 PROCESSING、渠道已回到 requires_payment_method（失败事件丢失）：没有进行中的买家动作，立即取消
+            String c = parent();
+            PaymentStartView sc = start(c, "23.00");
+            String piC = channelPaymentId(sc.txnNo());
+            submitted(sc.txnNo(), "PROCESSING", Duration.ofMinutes(1));
+            channel.queries.put(piC, query(piC, ChannelStatus.REQUIRES_PAYMENT_METHOD, null));
+            assertThat(payments.tryClose(c, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.CLOSABLE);
+            assertThat(txnStatus(sc.txnNo())).isEqualTo("CANCELED");
+
+            // D：渠道真正处理中（processing）：不取消，等渠道结果
+            String d = parent();
+            PaymentStartView sd = start(d, "24.00");
+            String piD = channelPaymentId(sd.txnNo());
+            submitted(sd.txnNo(), "PROCESSING", Duration.ofMinutes(1));
+            channel.queries.put(piD, query(piD, ChannelStatus.PROCESSING, null));
+            expireAgo(d, Duration.ofMinutes(30));
+            assertThat(payments.tryClose(d, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+            assertThat(channel.canceled).doesNotContain(piD);
+
+            // E：取消与到账竞态——取消时 3DS 恰好完成（渠道报状态不允许）：按已支付推进，PaySucceeded 只发一次，返回 PAYING
+            String e = parent();
+            PaymentStartView se = start(e, "25.00");
+            String piE = channelPaymentId(se.txnNo());
+            submitted(se.txnNo(), "PROCESSING", Duration.ofMinutes(1));
+            channel.queries.put(piE, query(piE, ChannelStatus.REQUIRES_ACTION, null));
+            channel.cancels.put(
+                    piE,
+                    ChannelPaymentOverrides.failWith(
+                            new BizException(ChannelPaymentError.CHANNEL_PAYMENT_STATE),
+                            () -> channel.queries.put(piE, query(piE, ChannelStatus.SUCCEEDED, Money.usd("25.00")))));
+            expireAgo(e, Duration.ofMinutes(11));
+            assertThat(payments.tryClose(e, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+            assertThat(payOrderStatus(e)).isEqualTo("PAID");
+            assertThat(txnStatus(se.txnNo())).isEqualTo("SUCCEEDED");
+            assertThat(events.of(PaySucceeded.class, e)).singleElement();
+            assertThat(payments.tryClose(e, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+            assertThat(events.of(PaySucceeded.class, e)).hasSize(1);
+        } finally {
+            channel.reset();
+        }
+    }
+
+    @Test
+    @Order(10)
+    void staleInProgressAttemptIsReplacedSoTheBuyerCanPayWithAnotherCard() throws Exception {
+        resetFailureCounters();
+        channel.reset();
+        try {
+            // 渠道回到 requires_payment_method（上次确认失败但事件丢失）：取消旧尝试、新建尝试，不再一直 PAY_IN_PROGRESS
+            String a = parent();
+            PaymentStartView first = start(a, "31.00");
+            String pi1 = channelPaymentId(first.txnNo());
+            submitted(first.txnNo(), "PROCESSING", Duration.ofSeconds(10));
+            channel.queries.put(pi1, query(pi1, ChannelStatus.REQUIRES_PAYMENT_METHOD, null));
+            PaymentStartView second = start(a, "31.00");
+            assertThat(second.txnNo()).isNotEqualTo(first.txnNo());
+            assertThat(txnStatus(first.txnNo())).isEqualTo("CANCELED");
+            assertThat(channel.canceled).contains(pi1);
+
+            // requires_action 且刚提交确认（买家可能正在另一个窗口做 3DS）：不打断，PAY_IN_PROGRESS
+            String b = parent();
+            PaymentStartView sb = start(b, "32.00");
+            String piB = channelPaymentId(sb.txnNo());
+            submitted(sb.txnNo(), "PROCESSING", Duration.ofMinutes(1));
+            channel.queries.put(piB, query(piB, ChannelStatus.REQUIRES_ACTION, null));
+            assertThatThrownBy(() -> start(b, "32.00"))
+                    .extracting(x -> ((BizException) x).code())
+                    .isEqualTo("PAY_IN_PROGRESS");
+            // 超过陈旧阈值（5 分钟）：取消后换卡重付
+            submitted(sb.txnNo(), "PROCESSING", Duration.ofMinutes(6));
+            PaymentStartView sb2 = start(b, "32.00");
+            assertThat(sb2.txnNo()).isNotEqualTo(sb.txnNo());
+            assertThat(txnStatus(sb.txnNo())).isEqualTo("CANCELED");
+
+            // 取消时恰好已成功：按已支付推进，PAY_ALREADY_PAID，不新建尝试
+            String c = parent();
+            PaymentStartView sc = start(c, "33.00");
+            String piC = channelPaymentId(sc.txnNo());
+            submitted(sc.txnNo(), "PROCESSING", Duration.ofMinutes(6));
+            channel.queries.put(piC, query(piC, ChannelStatus.REQUIRES_ACTION, null));
+            channel.cancels.put(
+                    piC,
+                    ChannelPaymentOverrides.failWith(
+                            new BizException(ChannelPaymentError.CHANNEL_PAYMENT_STATE),
+                            () -> channel.queries.put(piC, query(piC, ChannelStatus.SUCCEEDED, Money.usd("33.00")))));
+            assertThatThrownBy(() -> start(c, "33.00"))
+                    .extracting(x -> ((BizException) x).code())
+                    .isEqualTo("PAY_ALREADY_PAID");
+            assertThat(txnCount(c)).isEqualTo(1);
+            assertThat(payOrderStatus(c)).isEqualTo("PAID");
+            assertThat(events.of(PaySucceeded.class, c)).singleElement();
+
+            // 取消时渠道不可用：旧尝试仍处理中，PAY_IN_PROGRESS（不新建，避免两笔都扣款）
+            String d = parent();
+            PaymentStartView sd = start(d, "34.00");
+            String piD = channelPaymentId(sd.txnNo());
+            submitted(sd.txnNo(), "PROCESSING", Duration.ofMinutes(6));
+            channel.queries.put(piD, query(piD, ChannelStatus.REQUIRES_ACTION, null));
+            channel.cancels.put(
+                    piD,
+                    ChannelPaymentOverrides.failWith(
+                            new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE), null));
+            assertThatThrownBy(() -> start(d, "34.00"))
+                    .extracting(x -> ((BizException) x).code())
+                    .isEqualTo("PAY_IN_PROGRESS");
+            assertThat(txnCount(d)).isEqualTo(1);
+        } finally {
+            channel.reset();
+        }
+    }
+
+    /** 模拟已提交确认：尝试状态与确认提交时间（距今 ago）。 */
+    void submitted(String txnNo, String status, Duration ago) {
+        jdbc.sql("UPDATE pay_transaction SET status = ?, confirm_submitted_at = ?, updated_at = ?,"
+                        + " version = version + 1 WHERE txn_no = ?")
+                .params(status, utcAgo(ago), utcAgo(ago), txnNo)
+                .update();
+    }
+
+    /** 把支付单截止时间改到 ago 之前（交易已按截止调 tryClose 并顺延）。 */
+    void expireAgo(String parent, Duration ago) {
+        jdbc.sql("UPDATE pay_order SET expire_at = ? WHERE parent_order_no = ?")
+                .params(utcAgo(ago), parent)
+                .update();
+    }
+
+    long txnCount(String parent) {
+        return jdbc.sql("SELECT COUNT(*) FROM pay_transaction t JOIN pay_order o ON o.pay_no = t.pay_no"
+                        + " WHERE o.parent_order_no = ?")
+                .param(parent)
+                .query(Long.class)
+                .single();
+    }
+
+    static java.time.LocalDateTime utcAgo(Duration ago) {
+        return java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minus(ago).truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    static ChannelPaymentQueryResult query(String pi, ChannelStatus status, Money received) {
+        return new ChannelPaymentQueryResult(
+                pi, status, received, received, received == null ? null : "ch_" + uuid(), null, null, null, null);
     }
 
     // ---------------------------------------------------------------- helpers

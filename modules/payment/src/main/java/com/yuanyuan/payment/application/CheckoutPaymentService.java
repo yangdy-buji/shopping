@@ -4,6 +4,7 @@ import com.yuanyuan.channel.payment.api.CaptureMode;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelConfirmCommand;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelCreatePaymentCommand;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentQueryResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.PaymentMethodPreview;
 import com.yuanyuan.channel.payment.api.ChannelPaymentError;
@@ -31,6 +32,7 @@ import com.yuanyuan.payment.infrastructure.PayTransactionRow;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +52,8 @@ class CheckoutPaymentService {
     static final String PROVIDER = "stripe";
     private static final Duration LOCK_TTL = Duration.ofSeconds(30);
     private static final Duration CONFIRM_GRACE = Duration.ofMinutes(1);
+    /** 3DS 停在 requires_action 超过多久（自确认提交起）视为买家放弃，再次发起支付时可取消并换卡重付。 */
+    static final Duration STALE_ACTION = Duration.ofMinutes(5);
 
     private final PaySupport s;
     private final PayOrderMapper orders;
@@ -139,19 +143,14 @@ class CheckoutPaymentService {
     private PaymentStartView startLocked(String payNo, PaymentMethodType method, StartPaymentCommand cmd) {
         PayOrderRow order = orders.findByPayNo(payNo);
         List<PayTransactionRow> all = txns.listByPayNo(payNo);
-        // 处理中不重入：先刷新状态，仍处理中提示“上一笔支付处理中”
+        // 处理中不重入：先按渠道状态刷新；已没有进行中买家动作的陈旧尝试取消（见 settleInProgress），其余仍处理中提示“上一笔支付处理中”
         for (PayTransactionRow t : all) {
-            if ("PROCESSING".equals(t.status) && t.channelPaymentId != null) {
-                refresh(t);
+            if (confirmSubmitted(t) && t.channelPaymentId != null) {
+                settleInProgress(t);
             }
         }
         all = txns.listByPayNo(payNo);
-        if (all.stream().anyMatch(t -> "SUCCEEDED".equals(t.status))) {
-            throw new BizException(PaymentError.PAY_ALREADY_PAID);
-        }
-        if (all.stream().anyMatch(t -> "PROCESSING".equals(t.status))) {
-            throw new BizException(PaymentError.PAY_IN_PROGRESS);
-        }
+        assertNoneInFlight(all);
         // 复用优先：同一 provider、金额一致、可继续确认（CREATED 或非风控失败）的尝试返回原前端动作
         for (PayTransactionRow t : all) {
             if (reusable(t, order.amount) && t.clientSecretEnc != null) {
@@ -166,6 +165,9 @@ class CheckoutPaymentService {
                 results.cancel(t.txnNo);
             }
         }
+        // 取消被拒（刚成功）时 cancelQuietly 已按渠道状态推进：再核对一次，避免在已成功 / 处理中的尝试旁再建一笔
+        all = txns.listByPayNo(payNo);
+        assertNoneInFlight(all);
         PayTransactionRow t = newTxn(order, method, all.size() + 1, cmd);
         Money amount = PaymentMappings.money(order.amount, order.currency);
         ChannelPaymentResult res;
@@ -378,6 +380,52 @@ class CheckoutPaymentService {
         } catch (BizException e) {
             log.warn("query payment {} failed: {}", t.txnNo, e.code());
         }
+    }
+
+    private static void assertNoneInFlight(List<PayTransactionRow> all) {
+        if (all.stream().anyMatch(t -> "SUCCEEDED".equals(t.status))) {
+            throw new BizException(PaymentError.PAY_ALREADY_PAID);
+        }
+        if (all.stream().anyMatch(t -> "PROCESSING".equals(t.status))) {
+            throw new BizException(PaymentError.PAY_IN_PROGRESS);
+        }
+    }
+
+    /** 已提交确认、结果未定（PROCESSING，或 requires_action 事件未到仍为 CREATED）。 */
+    private static boolean confirmSubmitted(PayTransactionRow t) {
+        return "PROCESSING".equals(t.status) || "CREATED".equals(t.status) && t.confirmSubmittedAt != null;
+    }
+
+    /**
+     * 再次发起支付时处理上一笔进行中的尝试（review 跟进 B，变更 iteration-4 #181；Stripe 建议放弃的 PaymentIntent 取消后重新收款）：
+     * 渠道已回到 requires_payment_method（确认失败而事件丢失、或确认未到达渠道）→ 没有进行中的买家动作，立即取消；
+     * 停在 requires_action（3DS）且确认提交已超过 {@link #STALE_ACTION} → 视为买家放弃（关掉了验证页），取消；
+     * 刚提交的 3DS 不打断（多窗口 / 双击时不能把正在进行的验证取消）。取消被拒（刚成功）由 cancelQuietly 刷新推进，调用方随后复查。
+     */
+    private void settleInProgress(PayTransactionRow t) {
+        ChannelPaymentQueryResult q;
+        try {
+            q = channels.queryPayment(t.provider, t.channelPaymentId);
+            results.apply(t.txnNo, q);
+        } catch (BizException e) {
+            log.warn("query payment {} failed: {}", t.txnNo, e.code());
+            return;
+        }
+        PayTransactionRow cur = txns.findByTxnNo(t.txnNo);
+        boolean stale = switch (q.status()) {
+            case REQUIRES_PAYMENT_METHOD -> true;
+            case REQUIRES_ACTION -> submittedBefore(cur, s.now().minus(STALE_ACTION));
+            default -> false;
+        };
+        if (stale && confirmSubmitted(cur)) {
+            log.info("pay txn {} is stale ({}), canceling so the buyer can pay again", t.txnNo, q.status());
+            cancelQuietly(cur);
+        }
+    }
+
+    private static boolean submittedBefore(PayTransactionRow t, Instant before) {
+        LocalDateTime at = t.confirmSubmittedAt != null ? t.confirmSubmittedAt : t.updatedAt;
+        return at != null && PaymentMappings.instant(at).isBefore(before);
     }
 
     private void cancelQuietly(PayTransactionRow t) {
