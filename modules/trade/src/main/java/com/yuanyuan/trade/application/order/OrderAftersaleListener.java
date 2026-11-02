@@ -79,7 +79,8 @@ class OrderAftersaleListener {
                 // 售后终态：行汇总回到按已退金额 / 件数的结果（一次读取全部行，不逐行回查）
                 for (OrderItemRow i : orders.itemsOf(e.orderNo())) {
                     if (e.itemIds().contains(i.itemId)) {
-                        progress.setItemAftersale(e.orderNo(), List.of(i.itemId), byAmounts(i).name(), now);
+                        progress.setItemAftersale(
+                                e.orderNo(), List.of(i.itemId), byAmounts(i).name(), now);
                     }
                 }
             } else {
@@ -139,7 +140,8 @@ class OrderAftersaleListener {
                 : e.items().stream().map(RefundedItem::itemId).collect(Collectors.toSet());
         for (OrderItemRow i : orders.itemsOf(o.orderNo)) {
             if (!AftersaleSummary.IN_PROGRESS.name().equals(i.aftersaleStatus) || refundedIds.contains(i.itemId)) {
-                progress.setItemAftersale(o.orderNo, List.of(i.itemId), byAmounts(i).name(), now);
+                progress.setItemAftersale(
+                        o.orderNo, List.of(i.itemId), byAmounts(i).name(), now);
             }
         }
         syncOrderSummary(o.orderNo, now);

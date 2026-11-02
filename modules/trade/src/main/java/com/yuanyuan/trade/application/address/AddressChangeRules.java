@@ -1,0 +1,69 @@
+package com.yuanyuan.trade.application.address;
+
+import com.yuanyuan.channel.tax.api.TaxProvider;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.trade.api.ReceiverSnapshot;
+import com.yuanyuan.trade.api.TradeError;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+/** 改地址的纯函数规则（从 {@link AddressChangeService} 拆出）：幂等键、风控请求号、试算原因码 → 错误码、地址转换。 */
+final class AddressChangeRules {
+
+    private AddressChangeRules() {}
+
+    /** 幂等键落库（request_id ≤ 80）：过长的客户端键取 SHA-256。 */
+    static String requestKey(String raw) {
+        if (raw.length() <= 80) {
+            return raw;
+        }
+        return "H:" + Hashes.sha256Hex(raw);
+    }
+
+    /** 风控 requestId（≤ 64）：按幂等键确定性生成，同一请求重试不重复计频。 */
+    static String riskRequestId(String requestId) {
+        return "addr:" + UUID.nameUUIDFromBytes(requestId.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static BizException rejection(AddressChangePlanner.Plan plan) {
+        return switch (plan.reasonCode()) {
+            case "LIMIT_REACHED" -> new BizException(TradeError.TRADE_ADDRESS_CHANGE_LIMIT);
+            case "FEE_INCREASED" ->
+                new BizException(
+                        TradeError.TRADE_ADDRESS_FEE_INCREASED,
+                        TradeError.TRADE_ADDRESS_FEE_INCREASED.defaultMessage(),
+                        plan.details());
+            case "UNDELIVERABLE" -> new BizException(TradeError.TRADE_ADDRESS_UNDELIVERABLE);
+            case "OUTBOUND" -> new BizException(TradeError.TRADE_ADDRESS_LOCKED);
+            case "DISPUTE_HOLD" -> new BizException(TradeError.TRADE_DISPUTE_HOLD);
+            default ->
+                new BizException(
+                        TradeError.TRADE_ACTION_NOT_ALLOWED, "The shipping address can't be changed for this order.");
+        };
+    }
+
+    static BizException failure(String reason) {
+        if ("VERSION_MISMATCH".equals(reason)) {
+            return new BizException(TradeError.TRADE_ADDRESS_VERSION_CONFLICT);
+        }
+        if ("UNDELIVERABLE".equals(reason)) {
+            return new BizException(TradeError.TRADE_ADDRESS_UNDELIVERABLE);
+        }
+        return new BizException(TradeError.TRADE_ADDRESS_LOCKED);
+    }
+
+    static TaxProvider.TaxAddress taxAddress(ReceiverSnapshot r) {
+        return new TaxProvider.TaxAddress(
+                r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country() == null ? "US" : r.country());
+    }
+
+    /** 收件地址转换（与建履约单同口径）。 */
+    static FulfillmentApi.PostalAddressDto address(ReceiverSnapshot r) {
+        return r == null
+                ? null
+                : new FulfillmentApi.PostalAddressDto(
+                        r.name(), null, r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country(), r.phone());
+    }
+}
