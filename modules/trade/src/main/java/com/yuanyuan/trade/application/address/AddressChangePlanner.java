@@ -12,6 +12,7 @@ import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.application.address.AddressChangeService.FeeEntry;
 import com.yuanyuan.trade.application.order.OrderLines;
+import com.yuanyuan.trade.application.tax.GroupTaxes;
 import com.yuanyuan.trade.application.tax.TaxRecalcService;
 import com.yuanyuan.trade.domain.AddressChangeMath;
 import com.yuanyuan.trade.domain.OrderSnapshots;
@@ -124,7 +125,7 @@ class AddressChangePlanner {
                     .findFirst()
                     .orElse(null);
             AddressChangeMath.Diff d = AddressChangeMath.diff(
-                    before.get(o.orderNo), freight.get(o.orderNo).amount(), newTax(g), newFee(g));
+                    before.get(o.orderNo), freight.get(o.orderNo).amount(), GroupTaxes.tax(g), GroupTaxes.fee(g));
             if (d.increased()) {
                 // 一期只退不补：任一子单费用上涨整单拒绝，details 告诉买家哪张子单涨了多少
                 Map<String, Object> details = new LinkedHashMap<>();
@@ -200,31 +201,6 @@ class AddressChangePlanner {
         }
         return tax.quote(
                 taxRequests.request(p.parentOrderNo, AddressChangeRules.taxAddress(neu), taxBase, "CONFIRM", only));
-    }
-
-    /** 子单新税额 = 运费税 + 各行税。 */
-    static BigDecimal newTax(TaxProvider.GroupTax g) {
-        if (g == null) {
-            return BigDecimal.ZERO;
-        }
-        BigDecimal v = g.freightTax() == null ? BigDecimal.ZERO : g.freightTax().amount();
-        if (g.taxByLine() != null) {
-            for (Money m : g.taxByLine().values()) {
-                v = v.add(m.amount());
-            }
-        }
-        return v;
-    }
-
-    /** 子单新州规定费用（如 CO 零售配送费）之和。 */
-    static BigDecimal newFee(TaxProvider.GroupTax g) {
-        BigDecimal v = BigDecimal.ZERO;
-        if (g != null && g.regulatoryFees() != null) {
-            for (Money m : g.regulatoryFees().values()) {
-                v = v.add(m.amount());
-            }
-        }
-        return v;
     }
 
     private static FeeEntry feeEntry(String orderNo, AddressChangeMath.Diff d) {

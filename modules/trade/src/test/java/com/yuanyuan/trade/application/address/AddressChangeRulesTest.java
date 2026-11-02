@@ -7,6 +7,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.TradeError;
+import com.yuanyuan.trade.application.tax.GroupTaxes;
 import java.math.BigDecimal;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -74,8 +75,8 @@ class AddressChangeRulesTest {
 
     @Test
     void groupTaxIsFreightTaxPlusLineTaxAndFeesAreSummed() {
-        assertThat(AddressChangePlanner.newTax(null)).isEqualByComparingTo("0");
-        assertThat(AddressChangePlanner.newFee(null)).isEqualByComparingTo("0");
+        assertThat(GroupTaxes.tax(null)).isEqualByComparingTo("0");
+        assertThat(GroupTaxes.fee(null)).isEqualByComparingTo("0");
         TaxProvider.GroupTax g = new TaxProvider.GroupTax(
                 "S1",
                 "calc",
@@ -84,10 +85,10 @@ class AddressChangeRulesTest {
                 Map.of("CO_RDF", Money.usd(new BigDecimal("0.28"))),
                 false,
                 null);
-        assertThat(AddressChangePlanner.newTax(g)).isEqualByComparingTo("1.75");
-        assertThat(AddressChangePlanner.newFee(g)).isEqualByComparingTo("0.28");
+        assertThat(GroupTaxes.tax(g)).isEqualByComparingTo("1.75");
+        assertThat(GroupTaxes.fee(g)).isEqualByComparingTo("0.28");
         TaxProvider.GroupTax bare = new TaxProvider.GroupTax("S1", "calc", null, null, null, true, null);
-        assertThat(AddressChangePlanner.newTax(bare)).isEqualByComparingTo("0");
-        assertThat(AddressChangePlanner.newFee(bare)).isEqualByComparingTo("0");
+        assertThat(GroupTaxes.tax(bare)).isEqualByComparingTo("0");
+        assertThat(GroupTaxes.fee(bare)).isEqualByComparingTo("0");
     }
 }
