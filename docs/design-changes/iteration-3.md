@@ -135,7 +135,7 @@
 | 73 | 优惠码输错限流 | Redis 按账号与“设备 + IP”计数（同一身份同一错码一小时只计一次：结算页每次重算都会带着会话里的错码再校验），每小时 10 个不同的错码后 quote 返回提示、redeemCode 抛 PROMO_CODE_CHALLENGE_REQUIRED；人机验证经 RiskApi.verifyChallenge（迭代 2 恒 false，所以在窗口内一律拒绝） | 迭代 2 未接人机验证（#72） | 营销“防薅羊毛” | 待回写 |
 | 74 | 详情页预估到手价 | PriceCalcApi.display 改为逐个 offer 单件计价（之前多个 offer 一次计价会互相凑单），用到的券映射为 CouponHint（已领 claimed = true；可领未领的模板 claimed = false，estimated = true） | 设计 DISPLAY“单件即可满足门槛” | 价格与金额一致性 §3 | 待回写 |
 | 75 | 优惠码兑换前的来源标识 | 结算阶段优惠码券的分摊 refType = PROMO_CODE、sourceId = 码 id（尚无券 id），提交 lock 时生成绑定下单人的券（CODE，LOCKED），占用记 ref_id = 券 id、code_id = 码 id；退款冲回按两者匹配；关单释放时券作废、redeemed_count 回减，并退回该码券计入的每人限领计数与模板发放量（同一买家可再次下单用码）；“我的券”兑换失败整体回滚（不留券、不加兑换次数） | 设计“lock 时兑换并生成绑定券” | 营销“防薅羊毛·不可转让” | 待回写 |
-| 76 | 权限点授权迁移 | V202612082003 给预置角色“自营运营”追加 promotion:manage 与 promotion:issue（管理员为 *）；客服的赔付券由客服切片按 cs:compensation 调用 | #33 协调人决定 | 用户“权限点” | 请用户复核 |
+| 76 | 权限点授权迁移 | V202612084203 给预置角色“自营运营”追加 promotion:manage 与 promotion:issue（管理员为 *）；客服的赔付券由客服切片按 cs:compensation 调用 | #33 协调人决定 | 用户“权限点” | 请用户复核 |
 
 ### 切片 5 客服
 
@@ -159,13 +159,12 @@
 | 135 | 赔付发起的限制 | 工单内发起须为买家工单且工单可执行 COMPENSATE（未结案、非等待买家）；单笔上限 $10,000；管理后台发起的固定为 GOODWILL 来源，sourceNo = requestId（幂等）；同一买家 30 天安抚累计含本笔、不含驳回与取消 | 设计未给上限与累计口径 | 客服 §3.4 | 请用户复核 |
 | 136 | 改人工打款的判定 | 先经营销 listCoupons 确认券 AVAILABLE 且未过期，再 voidCoupon（营销作废允许 EXPIRED → VOIDED，不能只靠作废结果判断）；作废失败（并发锁定 / 已用）→ CS_COMPENSATION_SWITCH_DENIED；已改过的重复请求幂等返回 | 营销没有按券 id 查询的接口；不改营销契约 | 客服 §3.4 | 待回写 |
 | 137 | 配置接口 | saveQueue、saveSlaPolicy 实现为 upsert；saveApprovalRules 按类型整体替换（两种出资方同一套）。管理后台本迭代只读展示审批阈值，不开放修改（阈值修改的双人复核流程未建） | 设计要求双人复核 | 客服 §4、§7 | 已决定 |
-| 76 | 权限点授权迁移 | V202612084203 给预置角色“自营运营”追加 promotion:manage 与 promotion:issue（管理员为 *）；客服的赔付券由客服切片按 cs:compensation 调用 | #33 协调人决定 | 用户“权限点” | 请用户复核 |
 
 ### 切片 6 退出演示
 
 | # | 事项 | 实现 | 理由 | 回写位置 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| 140 | 事件发布登记的序列化列长度 | EVENT_PUBLICATION.serialized_event 由 VARCHAR(4000)（Modulith 默认）放宽为 MEDIUMTEXT（V202612086001，前向兼容） | 全链路测试复现：水壶 × 1 + 滤芯 × 2 + 满减 + 券的订单，OrderPaid（逐行金额明细带出资方与用途、行摘要）序列化超过 4000 字符，PaySucceeded 推进事务登记事件时 Data truncation 整体回滚，订单停在待支付，发布登记重投同样失败——钱已收、订单不推进。行数稍多的订单都会触发 | 工程与交付规范（事件发布登记表） | 已修复（fix 提交）；请协调人确认 dev / staging 上是否已有因此卡在待支付的订单（日志关键字 Data too long for column 'serialized_event'） |
+| 140 | 事件发布登记的序列化列长度 | EVENT_PUBLICATION.serialized_event 由 VARCHAR(4000)（Modulith 默认）放宽为 MEDIUMTEXT（V202612086001，前向兼容） | 全链路测试复现：水壶 × 1 + 滤芯 × 2 + 满减 + 券的订单，OrderPaid（逐行金额明细带出资方与用途、行摘要）序列化超过 4000 字符，PaySucceeded 推进事务登记事件时 Data truncation 整体回滚，订单停在待支付，发布登记重投同样失败——钱已收、订单不推进。行数稍多的订单都会触发 | 总纲“事件发布登记”表结构（docs/design 快照已同步） | 已修复（fix 提交），待回写主文档；请协调人确认 dev / staging 上是否已有因此卡在待支付的订单（日志关键字 Data too long for column 'serialized_event'） |
 | 141 | stripe-mock 付款风控计数的演示处理 | 演示脚本开始前经 `docker exec shop-redis-1 redis-cli --scan` 只删除 pay:fail:* 与 pay:block:* 键（键名格式校验后 DEL，不 FLUSH，会话也在该 Redis）；`--keep-risk-counters` 跳过；不设 dev 专用阈值。E2E 文件头说明同样处理；全链路测试每个类不超过 3 单 | 迭代 2 #104 已决定不为 stripe-mock 开后门；计数在 1 小时 / 24 小时后自然过期，清理只影响 dev | 迭代 3 计划“已知风险” | 已决定 |
 | 142 | 自动打单冷静期的演示与测试处理 | 冷静期在建发货单时写入 auto_label_at（支付 + 冷静期），所以须在下单前调整：演示 `--fast-label` 经管理后台 PUT /fulfillment/settings 调为 1 分钟、finally 按读到的原值恢复（同迭代 2 --fast-timeout）；全链路测试调为 0 并直接调用 worker 任务 FulfillmentJobs.autoLabel。场景 B 在调短之前执行，用默认 30 分钟冷静期验证一键取消 | 不真实等待 30 分钟；交易侧 trade.cancel.cooling-period 不动（#88 两处配置） | — | 已决定 |
 | 143 | 退款滥用判定把冷静期取消计入退款率 | 同一买家先在冷静期内取消一单（全额退款）再下一单并退货：退款率 ≥ 0.3 → MEDIUM，不再首扫即退；再加一笔退款且累计 ≥ $200 → 退款率 ≥ 0.5 列入滥用名单，后续退货转人工审核。演示与测试改为每个场景一个新买家 | 用户模块按 AftersaleRefunded 计退款（#85），未区分未发货取消与退货；设计“退款率”口径未说明是否包含发货前取消 | 用户“风控”；售后“退款滥用” | 请用户确认：发货前取消（BUYER_CANCEL_IN_COOLING / BUYER_CANCEL_REQUEST）是否应排除在退款率之外 |

@@ -696,7 +696,15 @@ class FulfillmentReturnChainIntegrationTest {
     void consistencyCheckFindsNoViolationsAndLedgerBalances() throws Exception {
         assertThat(orders).hasSize(3);
         assertNoStuckEventListeners();
-        assertThat(consistency.run(LocalDate.now(LA))).isEmpty();
+        // 巡检范围是当日（洛杉矶）有变化的已付款子单：先确认三张子单都在范围内，“零命中”才有意义
+        LocalDate today = LocalDate.now(LA);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM trade_order WHERE paid_at IS NOT NULL AND updated_at >= ? AND updated_at < ?",
+                        java.sql.Timestamp.from(today.atStartOfDay(LA).toInstant()),
+                        java.sql.Timestamp.from(
+                                today.plusDays(1).atStartOfDay(LA).toInstant())))
+                .isGreaterThanOrEqualTo(3);
+        assertThat(consistency.run(today)).isEmpty();
         assertThat(count("SELECT COUNT(*) FROM trade_consistency_diff")).isZero();
         // 当日分录发生额：借贷不平时接口返回 500 SETTLE_LEDGER_UNBALANCED
         JsonNode summary =
