@@ -38,7 +38,20 @@ class ArchitectureRulesTest {
                 .anyMatch(d -> d.startsWith("channel-tax 只被 trade"))
                 .anyMatch(d -> d.startsWith("事件只能由所属的发布模块构造"))
                 .anyMatch(d -> d.startsWith("事件契约库只依赖"))
-                .anyMatch(d -> d.startsWith("Stripe SDK 只在 channel-payment"));
+                .anyMatch(d -> d.startsWith("Stripe SDK 只在 channel-payment"))
+                .anyMatch(d -> d.startsWith("只有报表模块的只读包能创建数据源"))
+                .anyMatch(d -> d.startsWith("报表只读数据源与跨模块只读查询只被 report 模块使用"));
+    }
+
+    @Test
+    void readOnlyDataSourceRuleFlagsOnlyOtherModules() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        ArchRule rule = ArchitectureRules.forRoot("fixture.arch").stream()
+                .filter(r -> r.getDescription().startsWith("只有报表模块的只读包能创建数据源"))
+                .findFirst()
+                .orElseThrow();
+        String report = rule.evaluate(fixture).getFailureReport().toString();
+        assertThat(report).contains("SneakyReportReader").doesNotContain("readonly.ReadOnlyDb.<init>");
     }
 
     @Test

@@ -2659,6 +2659,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/reports/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 每日对账差异汇总（businessDay 缺省为前一业务日）：巡检差异、金额差异、税务补算差异、事件未完成数与连续零差异天数 */
+        get: operations["reconciliation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/reports/finance/{type}.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 导出 CSV（type：sales-tax / daily-revenue / ledger-balances；记审计 report:finance:export；响应头 X-Content-SHA256 为文件摘要） */
+        get: operations["export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/reports/finance/sales-tax": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按州销售税（州 × 月或日；granularity = MONTH / DAY，默认 MONTH） */
+        get: operations["salesTax"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/reports/finance/ledger-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 账本科目余额（期初、本期借贷、期末；balanced = false 表示借贷不平，CSV 导出会失败） */
+        get: operations["ledgerBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/reports/finance/daily-revenue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按日收入与退款（每个业务日一行；账本为准，订单侧交叉核对） */
+        get: operations["dailyRevenue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/promotion/stats": {
         parameters: {
             query?: never;
@@ -4848,6 +4933,150 @@ export interface components {
             createdBy?: string;
             /** Format: date-time */
             createdAt?: string;
+        };
+        ReportAmountDiff: {
+            checkCode?: string;
+            parentOrderNo?: string;
+            refNo?: string;
+            expected?: components["schemas"]["ReportMoney"];
+            actual?: components["schemas"]["ReportMoney"];
+            difference?: components["schemas"]["ReportMoney"];
+            status?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ReportConsistencyDiff: {
+            /** Format: int32 */
+            checkNo?: number;
+            orderNo?: string;
+            status?: string;
+            snapshot?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ReportDaySummary: {
+            /** Format: date */
+            businessDay?: string;
+            /** Format: int32 */
+            consistencyDiffs?: number;
+            /** Format: int32 */
+            amountDiffs?: number;
+            /** Format: int32 */
+            taxRecalcDiffs?: number;
+            /** Format: int32 */
+            eventsIncomplete?: number;
+            /** Format: int32 */
+            totalDiffs?: number;
+            zeroDiff?: boolean;
+            /** Format: date-time */
+            computedAt?: string;
+        };
+        ReportMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        ReportReconciliation: {
+            /** Format: date */
+            businessDay?: string;
+            snapshot?: boolean;
+            summary?: components["schemas"]["ReportDaySummary"];
+            /** Format: int32 */
+            zeroDiffStreak?: number;
+            /** Format: date */
+            streakSince?: string;
+            consistencyDiffs?: components["schemas"]["ReportConsistencyDiff"][];
+            amountDiffs?: components["schemas"]["ReportAmountDiff"][];
+            taxRecalcDiffs?: components["schemas"]["ReportTaxRecalcDiff"][];
+            recent?: components["schemas"]["ReportDaySummary"][];
+        };
+        ReportTaxRecalcDiff: {
+            orderNo?: string;
+            shipToState?: string;
+            status?: string;
+            estimated?: components["schemas"]["ReportMoney"];
+            recalculated?: components["schemas"]["ReportMoney"];
+            difference?: components["schemas"]["ReportMoney"];
+        };
+        ReportCrossCheck: {
+            item?: string;
+            orderSide?: components["schemas"]["ReportMoney"];
+            ledgerSide?: components["schemas"]["ReportMoney"];
+            difference?: components["schemas"]["ReportMoney"];
+            matched?: boolean;
+        };
+        ReportSalesTax: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            granularity?: string;
+            rows?: components["schemas"]["ReportSalesTaxRow"][];
+            checks?: components["schemas"]["ReportCrossCheck"][];
+        };
+        ReportSalesTaxRow: {
+            period?: string;
+            state?: string;
+            /** Format: int32 */
+            orders?: number;
+            taxableSales?: components["schemas"]["ReportMoney"];
+            exemptSales?: components["schemas"]["ReportMoney"];
+            taxCollected?: components["schemas"]["ReportMoney"];
+            regulatoryFee?: components["schemas"]["ReportMoney"];
+            taxRefunded?: components["schemas"]["ReportMoney"];
+            regulatoryFeeRefunded?: components["schemas"]["ReportMoney"];
+            netTax?: components["schemas"]["ReportMoney"];
+            /** Format: int32 */
+            estimatedOrders?: number;
+            /** Format: int32 */
+            recalcPending?: number;
+            recalcDifference?: components["schemas"]["ReportMoney"];
+        };
+        ReportLedgerBalance: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            rows?: components["schemas"]["ReportLedgerRow"][];
+            totalDebit?: components["schemas"]["ReportMoney"];
+            totalCredit?: components["schemas"]["ReportMoney"];
+            closingTotal?: components["schemas"]["ReportMoney"];
+            balanced?: boolean;
+        };
+        ReportLedgerRow: {
+            accountCode?: string;
+            accountName?: string;
+            opening?: components["schemas"]["ReportMoney"];
+            debit?: components["schemas"]["ReportMoney"];
+            credit?: components["schemas"]["ReportMoney"];
+            closing?: components["schemas"]["ReportMoney"];
+        };
+        ReportDailyRevenue: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            rows?: components["schemas"]["ReportDailyRevenueRow"][];
+            checks?: components["schemas"]["ReportCrossCheck"][];
+        };
+        ReportDailyRevenueRow: {
+            /** Format: date */
+            businessDay?: string;
+            /** Format: int32 */
+            paidOrders?: number;
+            itemSales?: components["schemas"]["ReportMoney"];
+            discounts?: components["schemas"]["ReportMoney"];
+            freight?: components["schemas"]["ReportMoney"];
+            taxCollected?: components["schemas"]["ReportMoney"];
+            orderPayAmount?: components["schemas"]["ReportMoney"];
+            deferredBooked?: components["schemas"]["ReportMoney"];
+            revenueRecognized?: components["schemas"]["ReportMoney"];
+            refundDeferred?: components["schemas"]["ReportMoney"];
+            refundRevenue?: components["schemas"]["ReportMoney"];
+            refundTax?: components["schemas"]["ReportMoney"];
+            refundPaid?: components["schemas"]["ReportMoney"];
+            netRevenue?: components["schemas"]["ReportMoney"];
+            deferredOpening?: components["schemas"]["ReportMoney"];
+            deferredClosing?: components["schemas"]["ReportMoney"];
         };
         LimitItem: {
             id?: string;
@@ -10482,6 +10711,124 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RiskConfigItem"][];
+                };
+            };
+        };
+    };
+    reconciliation: {
+        parameters: {
+            query?: {
+                businessDay?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportReconciliation"];
+                };
+            };
+        };
+    };
+    export: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                granularity?: string;
+            };
+            header?: never;
+            path: {
+                type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    salesTax: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                granularity?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportSalesTax"];
+                };
+            };
+        };
+    };
+    ledgerBalances: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportLedgerBalance"];
+                };
+            };
+        };
+    };
+    dailyRevenue: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportDailyRevenue"];
                 };
             };
         };

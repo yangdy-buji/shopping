@@ -193,3 +193,7 @@ channel-logistics:
   - logistics_webhook_inbox
   - logistics_outbound_call
   - carrier_mapping
+report:
+  - consistency_diff
+  - amount_check_diff
+  - recon_daily_summary

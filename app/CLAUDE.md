@@ -48,6 +48,8 @@
 - `SecuritySelfCheckIntegrationTest`（迭代 4 切片 2 渗透自查回归，MySQL + Redis + Mailpit；三个 webhook 与工具侧栏密钥配置为空）：空密钥 webhook 一律 400 / 侧栏 401；接口安全头（HTTPS 时 HSTS）；CSRF 豁免只精确匹配侧栏路径；管理员 TOTP 重放 401、预置会话 id 不被采用且登录换新会话、同一邮箱超过 10 次 429；买家越权访问他人地址 / 服务单 / 订单 / 售后 404；以上过程日志无邮箱、电话、街道明文（OutputCapture）。清单与结论见 `docs/security/iteration-4-selfcheck.md`
 - `AftersaleFlowIntegrationTest` 追加（迭代 4）：拒付暂停中的售后单收到 DisputeClosed 后解除并重新发起退款
 
+- 迭代 4 切片 1：`report/infrastructure/readonly/ReportReadOnlyIntegrationTest`（MySQL + Redis）：报表只读数据源上 UPDATE / INSERT 失败、服务端会话只读、主数据源可写；按交易 / 支付 / 售后 / 履约 / 结算表结构落库一致与不一致两组订单 → 钱货巡检只命中组合 2、10 且重跑幂等、金额巡检只报不一致父单（COLLECT_FLOW、LEDGER_RECEIPT）且幂等、按州销售税与按日收入的口径与交叉核对（缺账暴露为差额）、账本科目余额与 CSV、对账汇总快照。`FulfillmentReturnChainIntegrationTest` 追加：报表模块巡检与金额巡检零差异、对账汇总零差异、管理后台财务报表交叉核对全部一致、CSV 下载（审计、摘要头）、参数校验 400 / 404、对账接口。`TradeFlowIntegrationTest` 的禁止组合巡检改用报表模块服务与 consistency_diff。`ArchitectureRulesTest` 追加只读数据源两条规则的反例（fixture.arch.trade.infrastructure.SneakyReportReader）
+
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。
