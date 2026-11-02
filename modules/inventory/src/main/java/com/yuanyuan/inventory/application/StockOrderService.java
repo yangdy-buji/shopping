@@ -628,6 +628,42 @@ class StockOrderService implements StockApi {
 
     @Override
     @Transactional
+    public BigDecimal releaseUnshipped(String bizNo, String orderNo) {
+        if (bizNo == null || bizNo.isBlank() || bizNo.length() > 64 || orderNo == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        List<OrderAllocationRow> all = allocations.selectList(new QueryWrapper<OrderAllocationRow>()
+                .eq("order_no", orderNo)
+                .eq("status", AllocationStatus.DEDUCTED.name())
+                .orderByAsc("id"));
+        BigDecimal total = BigDecimal.ZERO;
+        for (OrderAllocationRow a : all) {
+            BigDecimal qty = a.remainingCommitted();
+            if (qty.signum() <= 0 || logs.exists(StockBizType.RESTORE.name(), bizNo, a.itemId, a.warehouseId) > 0) {
+                continue;
+            }
+            StockRow row = ledger.lock(a.offerId, a.warehouseId);
+            if (row == null) {
+                throw new BizException(InventoryError.INV_ALLOCATION_STATE);
+            }
+            ledger.apply(
+                    row,
+                    StockBizType.RESTORE,
+                    bizNo,
+                    List.of(new StockLedger.Part(a.itemId, StockDelta.releaseCommitted(qty, true))),
+                    SYSTEM,
+                    "DISPUTE_LOST",
+                    null);
+            BigDecimal released = a.releasedQuantity.add(qty);
+            AllocationStatus to = a.shippedQuantity.signum() > 0 ? AllocationStatus.SHIPPED : AllocationStatus.RELEASED;
+            transition(a, AllocationStatus.DEDUCTED, to, a.shippedQuantity, released, ledger.now());
+            total = total.add(qty);
+        }
+        return total;
+    }
+
+    @Override
+    @Transactional
     public void restore(RestoreCommand cmd) {
         requireWholePositive(cmd.quantity());
         StockBizType type = cmd.resellable() ? StockBizType.RESTORE : StockBizType.RESTORE_DEFECTIVE;

@@ -59,3 +59,7 @@
 
 ## 迭代 4 上线前收尾 A（变更 iteration-4 #123）
 - `/api/admin/v1/aftersales/on-behalf`（force）改调 `requestForceRefund`：响应 `AfsResult` 追加 reviewNo / reviewStatus（PENDING 时 aftersaleNo 为空）；`GET /aftersales/force-refund-reviews?status=`（AfsForceRefundReview，reviewable = 待复核且非本人发起）、`POST /aftersales/force-refund-reviews/{no}/review`（{approved, remark}），均需 aftersale:force_refund；审计 aftersale:force-refund:request / aftersale:force-refund / aftersale:force-refund:review（被拒的复核也记）
+
+## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #134）
+- `POST /api/admin/v1/payment/disputes/{no}/evidence/assemble`（payment:dispute）：`payment/DisputeEvidenceAssembler` 聚合交易（父单下子单与行、收货快照）、履约（正向包裹、签收证明）、客服（工单摘要）、退款政策链接（法律页面开关开启时）→ Stripe 证据字段；默认只补空字段，overwrite = true 覆盖；返回 filledFields 与 unavailable；审计 payment:dispute:evidence_assemble 只记字段名。草稿含收件人姓名、邮箱、完整收货地址（Stripe 物流证据需要），不含电话
+- 测试 `payment/DisputeEvidenceAssemblerTest`

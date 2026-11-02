@@ -180,6 +180,10 @@ public class OrderViews {
         if (OrderStatus.WAIT_PAY.name().equals(o.status)) {
             return "Complete payment by the deadline or the order will be canceled.";
         }
+        if (CloseReason.DISPUTE_LOST.name().equals(o.closeReason)) {
+            // 拒付败诉 / 接受：钱已由发卡行退回买家，不再发货（变更 iteration-4 #130）
+            return "Canceled. The payment was returned through your card issuer.";
+        }
         if ("FULL".equals(o.refundStatus)) {
             return "Refunded";
         }

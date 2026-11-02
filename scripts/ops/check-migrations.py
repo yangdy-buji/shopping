@@ -77,6 +77,16 @@ def check_sql(name: str, sql: str) -> list[str]:
     return problems
 
 
+def version_of(path: str):
+    m = re.match(r"V(\d+)__", path.rsplit("/", 1)[-1])
+    return int(m.group(1)) if m else None
+
+
+def max_version(listing: str):
+    versions = [v for v in (version_of(line.strip()) for line in listing.splitlines()) if v is not None]
+    return max(versions) if versions else None
+
+
 def main() -> int:
     base = sys.argv[1] if len(sys.argv) > 1 else "origin/main"
     try:
@@ -87,6 +97,8 @@ def main() -> int:
         return 1
     problems: list[str] = []
     checked = 0
+    # 版本必须高于目标分支当前的最大版本：并行分支先后合并时，晚合并的低版本迁移会被 Flyway 拒绝（outOfOrder 关闭）
+    base_max = max_version(git("ls-tree", "--name-only", base, "db/migration/"))
     for line in diff.splitlines():
         status, *paths = line.split("\t")
         path = paths[-1]
@@ -96,6 +108,9 @@ def main() -> int:
             problems.append(f"{path}: 已合并的迁移文件不能修改、重命名或删除（新建一个更高版本的迁移）")
             continue
         checked += 1
+        v = version_of(path)
+        if v is not None and base_max is not None and v <= base_max:
+            problems.append(f"{path}: 版本 {v} 不高于 {base} 上已有的最大版本 {base_max}，请改号为更高版本")
         problems += check_sql(path, (REPO / path).read_text())
     for p in problems:
         print(f"  [FAIL] {p}")

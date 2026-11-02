@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 指标 | 应用 `/actuator/prometheus`（管理端口 8081） | Micrometer：HTTP（按 SLO 阈值分桶）、JVM、Hikari、任务心跳、事件积压、依赖健康、业务计数。OTel 代理只导出链路（`OTEL_METRICS_EXPORTER=none`） |
 | 采集 | `deploy/docker/alloy/config.alloy` | alloy 发现本 compose 项目（`SHOP_COMPOSE_PROJECT`）的 web / worker 容器，每 15 秒抓取，remote write 到 lgtm 内的 Prometheus；`job` = web / worker |
-| 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，22 条，PromQL；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
+| 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，24 条，PromQL；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
 | 联系点与通知策略 | `deploy/docker/grafana/provisioning/alerting/shop-contact-points.yaml` | `shop-webhook`（通用 webhook）与 `shop-mailpit`（本环境 Mailpit）；按 severity 分路由与重复间隔 |
 | 看板 | `deploy/docker/grafana/dashboards/*.json` | `shop / 交易健康`（业务漏斗、下单与支付、错误率、p95、事件与任务心跳）、`shop / 应用资源`（依赖健康、JVM、CPU、连接池、重启） |
 
@@ -62,6 +62,8 @@ webhook 负载为 Grafana 标准 webhook JSON（`status`、`alerts[].labels.aler
 | shop-consistency-diff | P2 | 钱货巡检有未处理差异（`trade_consistency_open`，迁到报表模块后为 `report_consistency_open`） | [对账与巡检](incidents.md#对账与巡检差异) |
 | shop-reconcile-diff | P2 | 金额一致性巡检（`report_amount_check_open`）或每日对账汇总（`report_recon_total_diffs`）有未处理差异（报表模块，切片 1） | 同上 |
 | shop-refund-failed | P2 | 30 分钟内有退款失败 | [退款失败](incidents.md#退款失败) |
+| shop-dispute-surge | P2 | 24 小时拒付率（正式拒付开立数 / 支付成功数）> 0.75%（Stripe 预警线）且开立 ≥ 3 笔；或 24 小时开立 ≥ 10 笔（不论比率） | [拒付激增](incidents.md#拒付激增) |
+| shop-dispute-rate-critical | P1 | 24 小时拒付率 > 0.9%（Visa VDMP 预警线）且开立 ≥ 5 笔 | 同上 |
 | shop-webhook-signature | P2 | 某 webhook 10 分钟内 400 / 401 > 10%（且 ≥ 3 次） | [验签失败](incidents.md#webhook-验签失败) |
 | shop-label-failure-rate | P2 | 1 小时打单失败率 > 10%（且失败 ≥ 3） | [EasyPost](incidents.md#easypost-故障) |
 | shop-tax-fallback | P2 | Stripe Tax 开启时 10 分钟内出现备用税率估算 | [税务降级](incidents.md#税务降级) |
@@ -70,7 +72,7 @@ webhook 负载为 Grafana 标准 webhook JSON（`status`、`alerts[].labels.aler
 | shop-restart-loop | P2 | 30 分钟内重启 ≥ 2 次（疑似 OOM） | 同上 |
 | shop-db-pool-pending | P3 | 有请求等待数据库连接，持续 5 分钟 | [数据库故障](incidents.md#数据库故障) |
 
-拒付激增的规则随支付加固切片的拒付指标一起补充（见 [incidents](incidents.md#拒付激增)）。
+拒付率口径：卡组织与 Stripe 按自然月、以当月拒付数 / 当月交易数计；告警用 24 小时滑动窗口的开立数 / 支付成功数近似，目的是尽早发现激增，月度拒付率以 Stripe Dashboard 为准。表达式已用 promtool 单元测试验证（1% → P2、0.5% → 不告警、低量 10 笔 → 两条均告警、高量 10 笔 / 2400 笔 → 只 P2）。
 
 ## 指标清单（应用侧）
 
@@ -84,6 +86,7 @@ webhook 负载为 Grafana 标准 webhook JSON（`status`、`alerts[].labels.aler
 | `shop_orders_created_total`、`shop_orders_created_amount_total{currency}`、`shop_orders_closed_total` | `BusinessEventMetrics`（领域事件，提交后计数） | 金额仅用于看板 |
 | `shop_payments_total{outcome,reason,class}` | 同上 | class = ok / business（卡拒绝、风控）/ technical |
 | `shop_refunds_total{outcome,permanent}` | 同上 | |
+| `shop_disputes_opened_total{reason}`、`shop_disputes_closed_total{outcome}`、`shop_early_fraud_warnings_total` | 同上（DisputeOpened / DisputeClosed / EarlyFraudWarningReceived） | 只计正式拒付（发卡行问询不发事件不计）；reason 为 Stripe 拒付原因（未知记 other）；outcome = WON / LOST / ACCEPTED，败诉 = LOST + ACCEPTED |
 | `shop_label_attempts_total{outcome,reason,mode}` | 履约 `LabelService` | outcome = success / failed / superseded |
 | `shop_tax_fallback_total{stripe_enabled}` | `channel-tax` `TaxProviderService` | stripe_enabled = false 表示开关关闭的预期降级，不告警 |
 | `trade_consistency_open{check}`、`trade_consistency_violations_total{check}` | 交易钱货巡检 | 切片 1 合并后迁为 `report_consistency_open{check}` |

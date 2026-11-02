@@ -254,6 +254,114 @@ class RiskIntegrationTest {
         assertThat(risk.verifyChallenge(requestId, "token", ip)).isFalse();
     }
 
+    @Autowired
+    org.springframework.context.ApplicationEventPublisher publisher;
+
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
+
+    static RiskAssessRequest payAs(long buyerId) {
+        return new RiskAssessRequest(
+                rid(),
+                RiskScene.CONFIRM_PAYMENT,
+                "BUYER",
+                String.valueOf(buyerId),
+                null,
+                null,
+                "198.51.100.9",
+                null,
+                null,
+                Map.of());
+    }
+
+    /** 拒付风控打标（变更 iteration-4 #133）：DisputeOpened / EarlyFraudWarningReceived 按账号记风险事件，付款确认判定加分。 */
+    @Test
+    void chargebackHistoryRaisesPaymentRisk() {
+        long blocked = 9_100_000_001L;
+        long single = 9_100_000_002L;
+        long sameOrder = 9_100_000_003L;
+        com.yuanyuan.common.Money m = com.yuanyuan.common.Money.usd("10.00");
+        var d1 = new com.yuanyuan.events.payment.DisputeOpened(
+                rid(), "DPR1", java.time.Instant.now(), "DPR1", "PAYR1", "POR1", "TR1", m, "fraudulent", null, blocked);
+        var w1 = new com.yuanyuan.events.payment.EarlyFraudWarningReceived(
+                rid(),
+                "issfr_r2",
+                java.time.Instant.now(),
+                "PAYR2",
+                "POR2",
+                "TR2",
+                "issfr_r2",
+                "made_with_stolen_card",
+                blocked);
+        var d2 = new com.yuanyuan.events.payment.DisputeOpened(
+                rid(), "DPR3", java.time.Instant.now(), "DPR3", "PAYR3", "POR3", "TR3", m, "fraudulent", null, single);
+        var w3 = new com.yuanyuan.events.payment.EarlyFraudWarningReceived(
+                rid(),
+                "issfr_r4",
+                java.time.Instant.now(),
+                "PAYR4",
+                "POR4",
+                "TR4",
+                "issfr_r4",
+                "made_with_stolen_card",
+                sameOrder);
+        var d4 = new com.yuanyuan.events.payment.DisputeOpened(
+                rid(),
+                "DPR4",
+                java.time.Instant.now(),
+                "DPR4",
+                "PAYR4",
+                "POR4",
+                "TR4",
+                m,
+                "fraudulent",
+                null,
+                sameOrder);
+        // 无 userId（旧构造 / 非买家付款）不记
+        var anonymous = new com.yuanyuan.events.payment.DisputeOpened(
+                rid(), "DPR5", java.time.Instant.now(), "DPR5", "PAYR5", "POR5", "TR5", m, "fraudulent", null);
+        tx.executeWithoutResult(st -> List.of(d1, w1, d2, w3, d4, anonymous, d1).forEach(publisher::publishEvent));
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(
+                                jdbc.sql("SELECT COUNT(*) FROM chargeback_risk_event WHERE user_id IN (?, ?, ?)")
+                                        .params(blocked, single, sameOrder)
+                                        .query(Long.class)
+                                        .single())
+                        .isEqualTo(5L));
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM chargeback_risk_event WHERE ref_no = 'DPR5'")
+                        .query(Long.class)
+                        .single())
+                .isZero();
+
+        // 拒付 60 + 另一笔预警 35 = 95 ≥ 75 → BLOCK
+        RiskAssessment b = risk.assess(payAs(blocked));
+        assertThat(b.verdict()).isEqualTo(RiskVerdict.BLOCK);
+        assertThat(b.reasonCodes()).contains("CHARGEBACK_HISTORY");
+        assertThat(b.score()).isEqualTo(100);
+        // 一次拒付 60 分：放行，但风险分与原因码可见
+        RiskAssessment s1 = risk.assess(payAs(single));
+        assertThat(s1.verdict()).isEqualTo(RiskVerdict.ALLOW);
+        assertThat(s1.score()).isEqualTo(60);
+        assertThat(s1.reasonCodes()).contains("CHARGEBACK_HISTORY");
+        // 同一父单的预警与拒付只按较重者计 60 分
+        assertThat(risk.assess(payAs(sameOrder)).score()).isEqualTo(60);
+        // 只影响付款确认：下单场景不加分
+        assertThat(risk.assess(new RiskAssessRequest(
+                                rid(),
+                                RiskScene.SUBMIT_ORDER,
+                                "BUYER",
+                                String.valueOf(blocked),
+                                null,
+                                null,
+                                "198.51.100.10",
+                                null,
+                                null,
+                                Map.of()))
+                        .reasonCodes())
+                .doesNotContain("CHARGEBACK_HISTORY");
+    }
+
     @Test
     void redisStallDegradesToAllowWithinTimeout() throws Exception {
         riskAdmin.updateConfig(

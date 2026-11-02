@@ -53,5 +53,11 @@
 - `PaymentAdminApi`（拒付部分）→ `application.DisputeAdminService`：列表、详情（支付事实、证据草稿、提交记录）、指派、证据草稿（Stripe 文本字段白名单）、提交证据（渠道调用在事务外，`pay_dispute_evidence` 记 SENT / FAILED）、接受拒付发起与复核（复核人 ≠ 发起人，复核通过调渠道 close）；审计由 web-admin 记录
 - 错误码追加 PAY_DISPUTE_NOT_FOUND / STATE / REVIEW_REQUIRED / EVIDENCE_INVALID
 - 表：pay_dispute（追加 parent_order_no、channel_status、inquiry、accept_requested_at）、pay_dispute_evidence、pay_fraud_warning（V202612215001）
-- 未实现：EvidenceAssembler 自动汇总与 DisputeEvidenceJob（#43，待用户确认）
+- EvidenceAssembler 与 DisputeEvidenceJob：迭代 4 收尾 B 实现为 web-admin 汇总 + 截止前 3 天提醒（#132、#134，见下）
 - 测试：`domain/DisputeRulesTest`、`application/DisputeServicesTest`；链路 app `DisputeChainIntegrationTest`
+
+## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #132、#133、#134）
+- `DisputeOpened` / `EarlyFraudWarningReceived` 追加 userId（`DisputeProcessor.buyer`：pay_order.payer_type = BUYER 的 user_id）
+- 举证截止提醒：`application/DisputeEvidenceReminder` + 任务 `payment.dispute-evidence-reminder`（每小时第 41 分）；pay_dispute 追加 evidence_reminded_at（V202612217403）；新事件 `DisputeEvidenceDue`
+- 证据草稿汇总不在本模块：管理后台 `POST /payment/disputes/{no}/evidence/assemble` 在 web-admin 聚合后调 `saveDisputeEvidence`（#134）
+- 测试 `application/PaymentJobsTest`；链路 app `DisputeChainIntegrationTest`

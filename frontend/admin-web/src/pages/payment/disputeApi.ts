@@ -5,6 +5,18 @@ type S = AdminComponents["schemas"];
 export type DisputeRow = S["DisputeRow"];
 export type DisputeDetail = S["DisputeDetail"];
 export type DisputePage = S["PageResultDisputeRow"];
+export type DisputeAssembleResult = S["DisputeAssembleResult"];
+
+/** 生成证据草稿时取不到的来源（由运营按需补充）。 */
+export const UNAVAILABLE_LABELS: Record<string, string> = {
+  order: "订单",
+  shipping: "物流",
+  support: "客服工单",
+  shipping_address: "收货地址",
+  refund_policy_url: "退款政策链接（政策页未开放）",
+  customer_purchase_ip: "下单 IP",
+  billing_address: "账单地址",
+};
 
 const base = "/api/admin/v1/payment/disputes";
 
@@ -53,6 +65,12 @@ export const disputeApi = {
     request<DisputeRow>(`${base}/${encodeURIComponent(no)}`, { method: "PUT", body }),
   saveEvidence: (no: string, fields: Record<string, string>) =>
     request<DisputeDetail>(`${base}/${encodeURIComponent(no)}/evidence`, { method: "PUT", body: { fields } }),
+  /** 生成证据草稿：汇总订单、收货、物流与签收、客服工单与退款政策；默认只补空字段，overwrite 覆盖同名字段。 */
+  assembleEvidence: (no: string, overwrite = false) =>
+    request<DisputeAssembleResult>(`${base}/${encodeURIComponent(no)}/evidence/assemble`, {
+      method: "POST",
+      body: { overwrite },
+    }),
   submitEvidence: (no: string) =>
     request<DisputeDetail>(`${base}/${encodeURIComponent(no)}/evidence/submit`, { method: "POST" }),
   requestAccept: (no: string, remark?: string) =>

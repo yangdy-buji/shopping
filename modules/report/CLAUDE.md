@@ -42,3 +42,6 @@
 - 只读包之外不访问其他模块的表；只读包内不写任何表、不加锁（不得出现 INSERT / UPDATE / DELETE / FOR UPDATE 等）
 - 不访问其他模块的内部包；不得直接访问外部系统；不得调用接口模块（web-*）
 - 快照与日志不放个人信息（收货信息只取州）
+
+## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #135）
+- 组合 4：已付款子单关闭时按“退款账本已退 + 拒付扣回（trade_order_dispute 中 LOST / ACCEPTED 的拆分金额）≥ 实付”判定；`ConsistencyRules.Facts` 追加 disputeLost（保留旧构造器），只读白名单登记 trade_order_dispute，巡检快照追加 disputeLost
