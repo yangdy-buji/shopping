@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,18 @@ export function AccountOverview() {
         <a href="/coupons" className="underline">
           Coupon center
         </a>
+      </section>
+      <section aria-labelledby="cs-h" className="space-y-2">
+        <h2 id="cs-h" className="text-lg font-semibold">
+          Customer service
+        </h2>
+        <Link href="/account/cases" className="underline">
+          Your support requests
+        </Link>{" "}
+        ·{" "}
+        <Link href="/account/cases/new" className="underline">
+          Contact us
+        </Link>
       </section>
       <section aria-labelledby="dev-h" className="space-y-3">
         <h2 id="dev-h" className="text-lg font-semibold">

@@ -70,7 +70,10 @@ export const MENU: MenuNode[] = [
     key: "cs",
     label: "客服",
     icon: <CustomerServiceOutlined />,
-    children: [{ key: "cases", label: "客服队列", path: "/cs/cases", permission: "cs:case" }],
+    children: [
+      { key: "cases", label: "客服队列", path: "/cs/cases", permission: "cs:case" },
+      { key: "compensations", label: "赔付单", path: "/cs/compensations", permission: "cs:compensation" },
+    ],
   },
   {
     key: "finance-risk",

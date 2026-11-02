@@ -182,6 +182,9 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
             Cancel order
           </Button>
         )}
+        <Button asChild variant="ghost">
+          <a href={`/account/cases/new?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>Contact customer service</a>
+        </Button>
       </div>
     </div>
   );
