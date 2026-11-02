@@ -2024,6 +2024,86 @@ class AftersaleFlowIntegrationTest {
                 true);
     }
 
+    /**
+     * 回归（review-reverse）：同一订单两个不同 requestId 的强制退款并发发起时，累计判定须按订单串行。
+     * 修复前两边都读到“已执行 + 待复核 = 0”，300 与 250 各自不超过阈值，双双 AUTO_APPROVED，双人复核被绕过。
+     */
+    @Test
+    @Order(45)
+    void concurrentForceRefundsOnOneOrderCannotBypassTheReviewThreshold() throws Exception {
+        long user = nextUser();
+        long c = nextItem();
+        long d = nextItem();
+        Seeded o = seed(
+                user,
+                "SHIPPED",
+                daysAgo(6),
+                daysAgo(3),
+                "0",
+                new Line(c, "GOODS", 1, "300.00", "0"),
+                new Line(d, "GOODS", 1, "250.00", "0"));
+        java.util.concurrent.CountDownLatch firstDone = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch secondStarted = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<AftersaleAdminApi.ForceRefundResult> second =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<Throwable> secondError =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        Thread other = new Thread(() -> {
+            try {
+                firstDone.await();
+                secondStarted.countDown();
+                second.set(admin.requestForceRefund(force(o, d, rid(), 12L)));
+            } catch (Throwable t) {
+                secondError.set(t);
+            }
+        });
+        other.start();
+        // 第一笔在未提交的事务里完成判定与执行，期间第二笔开始；第一笔提交后第二笔才能继续
+        AftersaleAdminApi.ForceRefundResult first = tx.execute(st -> {
+            AftersaleAdminApi.ForceRefundResult r = admin.requestForceRefund(force(o, c, rid(), 9L));
+            firstDone.countDown();
+            try {
+                secondStarted.await();
+                Thread.sleep(800);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return r;
+        });
+        other.join(60_000);
+        assertThat(secondError.get()).isNull();
+        assertThat(first.review().status()).isEqualTo("AUTO_APPROVED");
+        assertThat(second.get().review().status()).isEqualTo("PENDING");
+        assertThat(second.get().review().orderForcedTotal()).isEqualTo(Money.usd("300.00"));
+        assertThat(second.get().aftersale()).isNull();
+    }
+
+    /** 回归（review-reverse）：说明与复核备注可空（列可空），修复前截断空值抛 NPE（接口 500）。 */
+    @Test
+    @Order(46)
+    void forceRefundAcceptsEmptyDescriptionAndReviewRemark() {
+        long user = nextUser();
+        long big = nextItem();
+        Seeded o = seed(user, "SHIPPED", daysAgo(6), daysAgo(3), "0", new Line(big, "GOODS", 1, "640.00", "0"));
+        AftersaleAdminApi.ForceRefundResult pending =
+                admin.requestForceRefund(new AftersaleAdminApi.PlatformAftersaleCommand(
+                        rid(),
+                        9L,
+                        o.orderNo(),
+                        AftersaleType.REFUND_ONLY_SHIPPED,
+                        List.of(item(big, 1)),
+                        "OTHER",
+                        null,
+                        null,
+                        true));
+        assertThat(pending.review().status()).isEqualTo("PENDING");
+        assertThat(pending.review().description()).isNull();
+        AftersaleAdminApi.ForceRefundResult rejected = admin.reviewForceRefund(
+                new AftersaleAdminApi.ForceRefundReviewCommand(pending.review().reviewNo(), 10L, false, null));
+        assertThat(rejected.review().status()).isEqualTo("REJECTED");
+        assertThat(rejected.review().reviewRemark()).isNull();
+    }
+
     @org.springframework.boot.test.web.server.LocalServerPort
     int port;
 

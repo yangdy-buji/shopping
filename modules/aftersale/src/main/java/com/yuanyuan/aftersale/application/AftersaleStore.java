@@ -233,7 +233,8 @@ class AftersaleStore {
         log.warn("illegal_transition aftersale={} status={} event={}", a.no(), a.o.status, what);
     }
 
+    /** 按列宽截断；空值原样返回（说明、备注等列可空）。 */
     static String truncate(String v, int max) {
-        return v.length() <= max ? v : v.substring(0, max);
+        return v == null || v.length() <= max ? v : v.substring(0, max);
     }
 }

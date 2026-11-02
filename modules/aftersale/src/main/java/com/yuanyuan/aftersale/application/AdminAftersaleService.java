@@ -30,6 +30,9 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
 
     static final String THRESHOLD_KEY = "aftersale.force-refund-review-threshold";
 
+    /** aftersale_request 中按订单串行强制退款的锚点键前缀（订单号最长 32，远小于键长 128）。 */
+    static final String FORCE_ORDER_LOCK_PREFIX = "FORCE_ORDER_LOCK:";
+
     private static final Set<String> REVIEW_STATUSES = Set.of(
             ForceRefundReviews.PENDING,
             ForceRefundReviews.APPROVED,
@@ -85,6 +88,9 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
             throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "force refund command required");
         }
         String key = AftersaleStore.truncate("FORCE:" + platformKey(cmd), 160);
+        // 按订单串行：“已执行 + 待复核”累计的读取与本次登记必须原子，否则并发的拆单请求各自读到旧累计、都不超过阈值而绕过双人复核。
+        // 锚点行放在本模块的幂等登记表（先 INSERT IGNORE 建行再 FOR UPDATE，避免对不存在的行加间隙锁死锁）。
+        lockOrderForForceRefund(cmd.orderNo());
         Optional<ForceRefundReviews.Row> existing = reviews.byKey(key);
         if (existing.isPresent()) {
             return result(existing.get().view());
@@ -165,6 +171,16 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
             throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "invalid status");
         }
         return reviews.list(st);
+    }
+
+    /** 强制退款按订单加锁（锁随事务结束释放）；锚点键不与写接口幂等键重叠。 */
+    private void lockOrderForForceRefund(String orderNo) {
+        if (orderNo == null || orderNo.isBlank()) {
+            throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND);
+        }
+        String anchor = FORCE_ORDER_LOCK_PREFIX + orderNo;
+        store.misc.registerRequest(anchor, null, s.nowUtc());
+        store.misc.lockRequest(anchor);
     }
 
     private ForceRefundResult result(ForceRefundReviewView v) {
