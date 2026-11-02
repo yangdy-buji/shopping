@@ -59,6 +59,7 @@ class ReadOnlyDbTest {
     void poolIsLazyAndClosable() {
         ReadOnlyDb db = new ReadOnlyDb(ReadOnlyDb.config(main(), "", null, null, 2));
         assertThat(db.jdbc()).isNotNull();
+        assertThat(db.dataSource().isReadOnly()).isTrue();
         db.destroy();
         assertThat(CrossModuleQueries.endOfDay(null)).isNull();
         assertThat(CrossModuleQueries.endOfDay(java.time.LocalDate.of(2026, 12, 10)))

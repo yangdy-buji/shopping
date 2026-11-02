@@ -24,6 +24,8 @@ import { WarehousesPage } from "./pages/warehouse/WarehousesPage";
 import { FreightTemplatesPage } from "./pages/fulfillment/FreightTemplatesPage";
 import { ShippingCenterPage } from "./pages/fulfillment/ShippingCenterPage";
 import { LedgerPage } from "./pages/settlement/LedgerPage";
+import { FinanceReportsPage } from "./pages/settlement/FinanceReportsPage";
+import { ReconciliationPage } from "./pages/settlement/ReconciliationPage";
 import { PromotionsPage } from "./pages/promotion/PromotionsPage";
 import { CaseDetailPage } from "./pages/cs/CaseDetailPage";
 import { CasesPage } from "./pages/cs/CasesPage";
@@ -61,6 +63,8 @@ export const router = createBrowserRouter([
       { path: "listing/submissions", element: <SubmissionsPage /> },
       { path: "listing/submissions/:submissionNo", element: <SubmissionDetailPage /> },
       { path: "settlement/ledger", element: <LedgerPage /> },
+      { path: "settlement/reports", element: <FinanceReportsPage /> },
+      { path: "settlement/reconciliation", element: <ReconciliationPage /> },
       { path: "403", element: <ForbiddenPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

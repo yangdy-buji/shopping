@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -30,6 +31,7 @@ public class ReadOnlyDb implements DisposableBean {
     private final HikariDataSource dataSource;
     private final JdbcClient jdbc;
 
+    @Autowired
     ReadOnlyDb(
             ObjectProvider<JdbcConnectionDetails> main,
             @Value("${shop.report.readonly-datasource.url:}") String url,
@@ -71,6 +73,11 @@ public class ReadOnlyDb implements DisposableBean {
     /** 只读查询入口（仅本包使用；“写操作在只读连接上失败”的集成测试在同名包下调用）。 */
     JdbcClient jdbc() {
         return jdbc;
+    }
+
+    /** 底层连接池（仅本包与同名包下的测试使用，用于断言连接只读）。 */
+    HikariDataSource dataSource() {
+        return dataSource;
     }
 
     @Override

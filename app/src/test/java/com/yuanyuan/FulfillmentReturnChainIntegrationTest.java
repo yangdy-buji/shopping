@@ -19,9 +19,11 @@ import com.yuanyuan.fulfillment.application.FulfillmentJobs;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.promotion.api.PromotionCalcApi;
+import com.yuanyuan.report.application.AmountCheckService;
+import com.yuanyuan.report.application.ConsistencyCheckService;
+import com.yuanyuan.report.application.ReconciliationService;
 import com.yuanyuan.settlement.api.LedgerQueryApi;
 import com.yuanyuan.trade.api.TradeInternalApi;
-import com.yuanyuan.trade.application.order.ConsistencyCheckService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.CookieManager;
@@ -188,6 +190,12 @@ class FulfillmentReturnChainIntegrationTest {
 
     @Autowired
     ConsistencyCheckService consistency;
+
+    @Autowired
+    AmountCheckService amountCheck;
+
+    @Autowired
+    ReconciliationService reconciliation;
 
     final JsonMapper json = JsonMapper.builder().build();
     final HttpClient raw = HttpClient.newHttpClient();
@@ -706,7 +714,12 @@ class FulfillmentReturnChainIntegrationTest {
                                 today.plusDays(1).atStartOfDay(LA).toInstant(), java.time.ZoneOffset.UTC)))
                 .isGreaterThanOrEqualTo(3);
         assertThat(consistency.run(today)).isEmpty();
-        assertThat(count("SELECT COUNT(*) FROM trade_consistency_diff")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM consistency_diff")).isZero();
+        // 迭代 4：金额一致性巡检（父单应付 / 支付 / 渠道流水 / 账本；退款 = 交易退款账本 − 扣减项 / 退款单 / 渠道流水 / 账本）在真实链路上零差异
+        assertThat(amountCheck.run(today)).isEmpty();
+        assertThat(count("SELECT COUNT(*) FROM amount_check_diff")).isZero();
+        var snapshot = reconciliation.snapshot(today);
+        assertThat(snapshot.zeroDiff()).as(snapshot.toString()).isTrue();
         // 当日分录发生额：借贷不平时接口返回 500 SETTLE_LEDGER_UNBALANCED
         JsonNode summary =
                 adminOk("GET", "/api/admin/v1/settlement/ledger/daily-summary?businessDay=" + LocalDate.now(LA), null);
@@ -718,6 +731,51 @@ class FulfillmentReturnChainIntegrationTest {
             credit = credit.add(money(b, "credit"));
         }
         assertThat(debit).isEqualByComparingTo(credit);
+        financeReportsAndReconciliationViaAdmin(today);
+    }
+
+    /** 迭代 4 切片 1：财务报表、CSV 导出（审计）与每日对账汇总经管理后台接口，口径与账本交叉核对一致。 */
+    void financeReportsAndReconciliationViaAdmin(LocalDate today) throws Exception {
+        String range = "from=" + today + "&to=" + today;
+        JsonNode tax = adminOk("GET", "/api/admin/v1/reports/finance/sales-tax?granularity=DAY&" + range, null);
+        assertThat(tax.get("rows").size()).isPositive();
+        for (JsonNode c : tax.get("checks")) {
+            assertThat(c.get("matched").asBoolean()).as(c.toString()).isTrue();
+        }
+        JsonNode revenue = adminOk("GET", "/api/admin/v1/reports/finance/daily-revenue?" + range, null);
+        for (JsonNode c : revenue.get("checks")) {
+            assertThat(c.get("matched").asBoolean()).as(c.toString()).isTrue();
+        }
+        JsonNode day = revenue.get("rows").get(0);
+        assertThat(money(day, "revenueRecognized")).isPositive();
+        assertThat(money(day, "refundPaid")).isPositive();
+        JsonNode ledger = adminOk("GET", "/api/admin/v1/reports/finance/ledger-balances?" + range, null);
+        assertThat(ledger.get("balanced").asBoolean()).isTrue();
+        HttpResponse<String> csv =
+                admin.send("GET", "/api/admin/v1/reports/finance/ledger-balances.csv?" + range, null, false);
+        assertThat(csv.statusCode()).as(csv.body()).isEqualTo(200);
+        assertThat(csv.headers().firstValue("Content-Type").orElse("")).startsWith("text/csv");
+        assertThat(csv.headers().firstValue("X-Content-SHA256").orElse("")).hasSize(64);
+        assertThat(csv.body()).startsWith("account_code,account_name,opening,debit,credit,closing,currency");
+        assertThat(count("SELECT COUNT(*) FROM operation_log WHERE action = 'report:finance:export'"))
+                .isEqualTo(1);
+        assertThat(admin.send("GET", "/api/admin/v1/reports/finance/unknown.csv?" + range, null, false)
+                        .statusCode())
+                .isEqualTo(404);
+        assertThat(admin.send("GET", "/api/admin/v1/reports/finance/daily-revenue?from=bad&to=" + today, null, false)
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(admin.send("GET", "/api/admin/v1/reports/finance/sales-tax?granularity=WEEK&" + range, null, false)
+                        .statusCode())
+                .isEqualTo(400);
+        JsonNode recon = adminOk("GET", "/api/admin/v1/reports/reconciliation?businessDay=" + today, null);
+        assertThat(recon.get("snapshot").asBoolean()).isTrue();
+        assertThat(recon.get("summary").get("zeroDiff").asBoolean()).isTrue();
+        assertThat(recon.get("zeroDiffStreak").asInt()).isEqualTo(1);
+        assertThat(adminOk("GET", "/api/admin/v1/reports/reconciliation", null)
+                        .get("businessDay")
+                        .asString())
+                .isEqualTo(today.minusDays(1).toString());
     }
 
     @AfterAll

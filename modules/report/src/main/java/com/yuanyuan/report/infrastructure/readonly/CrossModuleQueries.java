@@ -416,7 +416,8 @@ public class CrossModuleQueries {
     /** 事件发布登记中 olderThan 之前发布、仍未完成的条数。 */
     public int incompleteEvents(Instant olderThan) {
         return jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE completion_date IS NULL AND publication_date < ?")
-                .param(utc(olderThan))
+                // TIMESTAMP 列由 Spring Modulith 以 java.sql.Timestamp 写入，按同一类型比较（驱动做同样的时区换算）
+                .param(java.sql.Timestamp.from(olderThan))
                 .query(Long.class)
                 .single()
                 .intValue();
