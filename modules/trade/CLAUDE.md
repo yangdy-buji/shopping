@@ -68,8 +68,8 @@
 - `PriceCalcApi.display` 逐个 offer 单件计价并给出 CouponHint
 
 ## 测试
-- 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`domain/Iteration3DomainTest`（改地址差额、迭代 3 可执行操作；禁止组合测试随巡检迁到 report 的 ConsistencyRulesTest）、`application/order/OrderProgressRulesTest`（完成截止时间、取消原因、售后汇总、组件校验、税务冲回行）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`、`application/limit/CounterReconcileJobsTest`、`application/tax/TaxRecalcJobTest`、`application/checkout/CouponSelectionTest`（选券槽位、模式切换、券候选文案、Selection 映射、详情页券提示）
-- 集成：app 的 `TradeFlowIntegrationTest`（含税务补算与计数校正，Order 13 / 14；迭代 3 切片 4 Order 20–24）、`TradeChainIntegrationTest`（不用替身的退出标准全链路）
+- 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`domain/Iteration3DomainTest`（改地址差额、迭代 3 可执行操作、次数上限文案随配置；禁止组合测试随巡检迁到 report 的 ConsistencyRulesTest）、`application/address/AddressChangeRulesTest`、`application/checkout/OrderSnapshotFactoryTest`、`application/order/OrderProgressRulesTest`（完成截止时间、取消原因、售后汇总、组件校验、税务冲回行）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`、`application/limit/CounterReconcileJobsTest`、`application/tax/TaxRecalcJobTest`、`application/checkout/CouponSelectionTest`（选券槽位、模式切换、券候选文案、Selection 映射、详情页券提示）
+- 集成：app 的 `TradeFlowIntegrationTest`（含税务补算与计数校正，Order 13 / 14；迭代 3 切片 4 Order 20–24；review 追加 Order 25 并发退款账本）、`TradeChainIntegrationTest`（不用替身的退出标准全链路）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、product（batchGetOfferSnapshot、getEffectivePrices）、inventory（previewSourcing / sourceAndLock / unlock / deduct / batchGetStock / getAllocations）、promotion（quote / lock / dropGift / checkIdentityOnPay）、fulfillment（calculateFreight / estimateDelivery；迭代 3：fulfill、verifyAddress、checkAddressModifiable、updateReceiver、listDeliveries / listPackages）、payment（startPayment / preparePaymentMethod / confirmPayment / tryClose / refund）、user（addressForOrder、getBuyer、listAddresses、RiskApi.assess、AuditApi.record）、channel-tax（TaxProvider，ArchUnit 规定只有 trade 能调）。另依赖纯 Java 库 shop-pricing-core（非 Modulith 模块）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
@@ -90,3 +90,17 @@
 - `application/order/DisputeLossCloser`：DisputeClosed LOST / ACCEPTED → 整笔扣回（DisputeSplit 份额 + 已退 ≥ 实付）、WAIT_SHIP 未出库、无进行中售后、正向发货单无出库件的子单：同步 `FulfillmentApi.interceptDelivery`（幂等键 DL + 雪花号）→ `StockApi.releaseUnshipped`（拒付号:子单号）→ `OrderProgressMapper.closeDisputeLost` → OrderClosed(DISPUTE_LOST, wasPaid = true)；其余记订单日志 DISPUTE_LOST_MANUAL 转人工
 - `CloseReason.DISPUTE_LOST`、`OrderTrigger.DISPUTE_LOST`；refund_status = CHARGEBACK（`OrderRefundStatus` 追加），退款账本与 refunded_amount 不变（拒付扣回金额记在 trade_order_dispute）；买家副标题说明经发卡行退回
 - 测试 `application/order/DisputeLossCloserTest`；链路 app `DisputeChainIntegrationTest` 场景 A
+
+## 2026-11-02 全面 review（分支 refactor/review-trade）
+- 缺陷修复：`RefundLedger.record` 先 `OrderProgressMapper.lockOrder`（SELECT … FOR UPDATE 子单行）再做幂等、组件校验与 refunded_amount 回写，同一子单并发退款串行化；
+  `RefundSucceeded(PAID_AFTER_CLOSED)` 改经 `RefundLedger` 记账（按 (bizNo, 子单) 幂等，再投递不再撞唯一键）；MODIFY_ADDRESS 次数上限文案随 trade.address-change.max
+- 拆分（行为不变）：
+  - 改地址：`AddressChangeService`（编排、落库、退款）+ `AddressChangePlanner`（试算：可改判定、运费按重量分摊、按父单重算税、预计送达）+ `AddressChangeRules`（幂等键、风控请求号、原因码 → 错误码、地址转换）
+  - 落单：`OrderPlacementService`（资源预占 reserveLimits / lockPromotion / lockStock 与写单编排）+ `OrderRows`（父单 / 子单 / 订单行组装）+ `OrderSnapshotFactory`（下单快照、承诺发货时间）
+  - 结算：`CheckoutCalculator`（计算编排）+ `CheckoutViews`（警告、分组、可执行操作、券候选、金额分解、变化提示）；`CheckoutApplicationService.submit` 拆出 verifySubmit / placeOrAbort；`CheckoutService.createSession` 按来源拆 fromCart / buyNow
+  - 支付推进 `OrderPaymentListener.handlePaid` 拆出 advanceOrders / publishPaid；税务补算 `TaxRecalcService.recalcParent` 拆出 requeueExpired / commitQuoted
+- 共用：`application/tax/GroupTaxes`（GroupTax 的税 / 州规定费用汇总，补算与改地址共用）、`domain/OfferDisplay`（offer 展示标题与规格，购物车 / 结算 / 订单行共用）
+- 枚举：内部 `domain/PayStatus`（parent_order.pay_status）；订单日志的状态迁移事件与操作人用 `OrderTrigger` / `OperatorType`（非迁移事件 CREATE、DISPUTE_OPENED、DISPUTE_CLOSED、EFW_MANUAL_REVIEW、DISPUTE_LOST_MANUAL 仍为字符串）；
+  `TradeSqlMapper.countedQuantity` 收 `CountDimension`，SQL 内 `<choose>` 选列（不再 `${column}`）
+- Mapper SQL 与 Lua 脚本为文本块
+- 测试：`application/address/AddressChangeRulesTest`、`application/checkout/OrderSnapshotFactoryTest`；app `TradeFlowIntegrationTest` Order 25（并发退款账本）与 Order 8 追加（关单后到账退款再投递幂等）
