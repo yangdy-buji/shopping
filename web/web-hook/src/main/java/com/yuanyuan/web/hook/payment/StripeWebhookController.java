@@ -1,13 +1,10 @@
 package com.yuanyuan.web.hook.payment;
 
 import com.yuanyuan.channel.payment.api.PaymentWebhookApi;
+import com.yuanyuan.web.hook.WebhookRequests;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Locale;
-import java.util.Map;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,15 +31,7 @@ class StripeWebhookController {
     @PostMapping(path = "/webhooks/stripe")
     Ack stripe(@RequestBody(required = false) byte[] body, HttpServletRequest request) {
         PaymentWebhookApi.WebhookAck ack =
-                webhooks.receive("stripe", headers(request), body == null ? new byte[0] : body);
+                webhooks.receive("stripe", WebhookRequests.headers(request), WebhookRequests.body(body));
         return new Ack(true, ack.status());
-    }
-
-    static Map<String, String> headers(HttpServletRequest request) {
-        Map<String, String> h = new LinkedHashMap<>();
-        for (String name : Collections.list(request.getHeaderNames())) {
-            h.put(name.toLowerCase(Locale.ROOT), request.getHeader(name));
-        }
-        return h;
     }
 }
