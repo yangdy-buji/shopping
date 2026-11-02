@@ -193,6 +193,9 @@ class DisputeChainIntegrationTest {
     @Autowired
     ChainEvents events;
 
+    @Autowired
+    com.yuanyuan.channel.payment.api.ChannelPaymentApi channelPayments;
+
     final JsonMapper json = JsonMapper.builder().build();
     final String tag = UUID.randomUUID().toString().substring(0, 6);
     Browser admin;
@@ -335,7 +338,7 @@ class DisputeChainIntegrationTest {
         assertThat(cancel.statusCode()).isGreaterThanOrEqualTo(400);
 
         // 账本：拒付开立 = 借 DISPUTE_HOLD、DISPUTE_FEE
-        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+        await().atMost(Duration.ofSeconds(20)).ignoreExceptions().untilAsserted(() -> {
             JsonNode js =
                     adminOk("GET", "/api/admin/v1/settlement/ledger/journals?bizType=DISPUTE&bizNo=" + disputeNo, null);
             assertThat(posting(js, "DISPUTE_HOLD", "D")).isEqualByComparingTo(money(a.cents()));
@@ -427,7 +430,7 @@ class DisputeChainIntegrationTest {
                 .singleRow();
         BigDecimal taxSide =
                 ((BigDecimal) order.get("tax_amount")).add((BigDecimal) order.get("regulatory_fee_amount"));
-        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+        await().atMost(Duration.ofSeconds(20)).ignoreExceptions().untilAsserted(() -> {
             JsonNode js =
                     adminOk("GET", "/api/admin/v1/settlement/ledger/journals?bizType=DISPUTE&bizNo=" + disputeNo, null);
             assertThat(posting(js, "DISPUTE_HOLD", "C")).isEqualByComparingTo(money(a.cents()));
@@ -435,7 +438,7 @@ class DisputeChainIntegrationTest {
             assertThat(posting(js, "DISPUTE_LOSS", "D"))
                     .isEqualByComparingTo(money(a.cents()).subtract(taxSide));
         });
-        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+        await().atMost(Duration.ofSeconds(20)).ignoreExceptions().untilAsserted(() -> {
             Map<String, Object> td = jdbc.sql(
                             "SELECT status, amount, tax_amount FROM trade_order_dispute WHERE order_no = ? AND dispute_no = ?")
                     .params(a.orderNo(), disputeNo)
@@ -581,7 +584,7 @@ class DisputeChainIntegrationTest {
                             assertThat(e.orderNo()).isEqualTo(e1.orderNo());
                             assertThat(e.reason()).isEqualTo("EARLY_FRAUD_WARNING");
                         }));
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+        await().atMost(Duration.ofSeconds(30)).ignoreExceptions().untilAsserted(() -> {
             Map<String, Object> as = jdbc.sql("SELECT status, system_trigger FROM aftersale_order WHERE order_no = ?")
                     .param(e1.orderNo())
                     .query()
@@ -631,6 +634,31 @@ class DisputeChainIntegrationTest {
 
     @Test
     @Order(4)
+    void channelDisputeCallsMatchStripeMock() {
+        // 渠道层调用形态（stripe-mock 按 OpenAPI 校验参数）：查询、暂存证据（submit = false）、接受拒付
+        var q = channelPayments.queryDispute("stripe", "dp_" + tag + "q");
+        assertThat(q.channelDisputeId()).isNotBlank();
+        assertThat(q.amount()).isNotNull();
+        var saved = channelPayments.submitDisputeEvidence(
+                new com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeEvidenceCommand(
+                        "stripe",
+                        "dp_" + tag + "q",
+                        "DE" + tag,
+                        Map.of(
+                                "uncategorized_text",
+                                "note",
+                                "shipping_tracking_number",
+                                "1Z999",
+                                "not_a_field",
+                                "dropped"),
+                        false));
+        assertThat(saved.status()).isNotBlank();
+        assertThat(channelPayments.acceptDispute("stripe", "dp_" + tag + "q").channelDisputeId())
+                .isNotBlank();
+    }
+
+    @Test
+    @Order(5)
     void disputeHoldClearsAndLedgerBalances() throws Exception {
         JsonNode balances = adminOk("GET", "/api/admin/v1/settlement/ledger/balances?accountPrefix=DISPUTE_HOLD", null);
         BigDecimal total = BigDecimal.ZERO;
