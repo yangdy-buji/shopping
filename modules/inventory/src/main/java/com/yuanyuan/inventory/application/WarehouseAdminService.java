@@ -3,15 +3,11 @@ package com.yuanyuan.inventory.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
-import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
-import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.inventory.api.InventoryError;
-import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
-import com.yuanyuan.inventory.domain.LineItemType;
 import com.yuanyuan.inventory.domain.RuleChainSourcing;
 import com.yuanyuan.inventory.domain.ServiceAreas;
 import com.yuanyuan.inventory.domain.SourcingRuleCode;
@@ -21,11 +17,8 @@ import com.yuanyuan.inventory.infrastructure.StockMapper;
 import com.yuanyuan.inventory.infrastructure.StockRow;
 import com.yuanyuan.inventory.infrastructure.WarehouseMapper;
 import com.yuanyuan.inventory.infrastructure.WarehouseRow;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.DateTimeException;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -62,17 +55,15 @@ class WarehouseAdminService implements WarehouseAdminApi {
             Arrays.stream(WarehouseStatus.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
     static final Set<String> CAPABILITIES = Set.of("FOOD", "HAZMAT", "OVERSIZE", "TEMPERATURE_CONTROLLED");
     static final int MAX_PACKAGES_LIMIT = 3;
-    /** 批量模拟最多重放的历史订单数。 */
-    static final int HISTORY_SAMPLE_LIMIT = 500;
 
     private static final Pattern CODE = Pattern.compile("[A-Z0-9][A-Z0-9_-]{1,31}");
     private static final Pattern STATE = Pattern.compile("[A-Z]{2}");
-    private static final Pattern ZIP = Pattern.compile("\\d{5}(-\\d{4})?");
+    static final Pattern ZIP = Pattern.compile("\\d{5}(-\\d{4})?");
 
     private final WarehouseMapper warehouses;
     private final SourcingMapper sourcing;
     private final SourcingEngine engine;
-    private final StockOrderService orders;
+    private final SourcingSimulator simulator;
     private final StockMapper stocks;
     private final ApplicationEventPublisher events;
     private final IdGenerator ids;
@@ -82,7 +73,7 @@ class WarehouseAdminService implements WarehouseAdminApi {
             WarehouseMapper warehouses,
             SourcingMapper sourcing,
             SourcingEngine engine,
-            StockOrderService orders,
+            SourcingSimulator simulator,
             StockMapper stocks,
             ApplicationEventPublisher events,
             IdGenerator ids,
@@ -92,7 +83,7 @@ class WarehouseAdminService implements WarehouseAdminApi {
         this.warehouses = warehouses;
         this.sourcing = sourcing;
         this.engine = engine;
-        this.orders = orders;
+        this.simulator = simulator;
         this.ids = ids;
         this.clock = clock;
     }
@@ -477,128 +468,18 @@ class WarehouseAdminService implements WarehouseAdminApi {
         }
     }
 
-    // ---------------------------------------------------------------- 模拟
+    // ---------------------------------------------------------------- 模拟与选仓日志（实现见 SourcingSimulator）
 
     @Override
     @Transactional(readOnly = true)
     public SimulationResult simulate(SimulateCommand cmd) {
-        List<RuleChainSourcing.RuleConfig> rules =
-                cmd.rulesOverride() == null || cmd.rulesOverride().isEmpty() ? null : parseRules(cmd.rulesOverride());
-        if (cmd.historyDays() != null) {
-            return simulateHistory(cmd.sellerId(), cmd.historyDays(), rules);
-        }
-        if (cmd.shipToZip() == null
-                || !ZIP.matcher(cmd.shipToZip().trim()).matches()
-                || cmd.lines() == null
-                || cmd.lines().isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "shipToZip and lines are required.");
-        }
-        cmd.lines().forEach(l -> StockOrderService.requireWholePositive(l.quantity()));
-        SourcingEngine.Outcome out =
-                orders.preview(cmd.sellerId(), cmd.shipToZip().trim(), cmd.lines(), rules);
-        StockApi.PreviewSourcingResult preview = orders.previewResult(cmd.lines(), out);
-        List<RuleDecisionView> trace = out.plan().trace().stream()
-                .map(d -> new RuleDecisionView(d.ruleCode(), d.keptWarehouseIds(), d.reason()))
-                .toList();
-        return new SimulationResult(trace, preview.allocations(), null, null, 1);
+        return simulator.simulate(cmd);
     }
-
-    private SimulationResult simulateHistory(long sellerId, int days, List<RuleChainSourcing.RuleConfig> rules) {
-        if (days < 1 || days > 90) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "historyDays must be between 1 and 90.");
-        }
-        LocalDateTime to = now();
-        LocalDateTime from = to.minusDays(days);
-        int sample = 0;
-        int splits = 0;
-        BigDecimal zoneSum = BigDecimal.ZERO;
-        int packages = 0;
-        for (SourcingMapper.LogRow log : sourcing.logs(sellerId, null, from, to, HISTORY_SAMPLE_LIMIT, 0)) {
-            JsonNode result = JSON.readTree(log.result);
-            if (!"ORDER".equals(result.path("type").asString("ORDER"))) {
-                continue; // 只重放订单选仓，不含补发与改派
-            }
-            Map<Long, BigDecimal> qtyByOffer = new LinkedHashMap<>();
-            for (JsonNode a : result.path("allocations")) {
-                if (LineItemType.GIFT.is(a.path("itemType").asString(LineItemType.GOODS.name()))) {
-                    continue;
-                }
-                qtyByOffer.merge(
-                        Long.parseLong(a.path("offerId").asString()),
-                        new BigDecimal(a.path("quantity").asString()),
-                        BigDecimal::add);
-            }
-            if (qtyByOffer.isEmpty() || log.shipToZip == null || log.shipToZip.isBlank()) {
-                continue;
-            }
-            List<StockApi.PreviewLine> lines = new ArrayList<>();
-            qtyByOffer.forEach((o, q) -> lines.add(new StockApi.PreviewLine(o, new Quantity(q), null)));
-            SourcingEngine.Outcome out = orders.preview(sellerId, log.shipToZip, lines, rules);
-            sample++;
-            if (out.plan().split()) {
-                splits++;
-            }
-            for (Long wh : out.plan().warehouseIds()) {
-                zoneSum = zoneSum.add(BigDecimal.valueOf(out.zones().getOrDefault(wh, 9)));
-                packages++;
-            }
-        }
-        BigDecimal splitRate = sample == 0
-                ? BigDecimal.ZERO
-                : BigDecimal.valueOf(splits).divide(BigDecimal.valueOf(sample), 4, RoundingMode.HALF_UP);
-        BigDecimal avgZone =
-                packages == 0 ? BigDecimal.ZERO : zoneSum.divide(BigDecimal.valueOf(packages), 2, RoundingMode.HALF_UP);
-        return new SimulationResult(List.of(), List.of(), splitRate, avgZone, sample);
-    }
-
-    // ---------------------------------------------------------------- 选仓日志
 
     @Override
     @Transactional(readOnly = true)
     public PageResult<SourcingLogView> sourcingLogs(SourcingLogQuery q) {
-        PageQuery page = q.page() == null ? new PageQuery(1, 20) : q.page();
-        String bizNo =
-                q.bizNo() == null || q.bizNo().isBlank() ? null : q.bizNo().trim();
-        LocalDateTime from = utc(q.from());
-        LocalDateTime to = utc(q.to());
-        long total = sourcing.countLogs(q.sellerId(), bizNo, from, to);
-        List<SourcingLogView> items = sourcing.logs(q.sellerId(), bizNo, from, to, page.size(), page.offset()).stream()
-                .map(WarehouseAdminService::logView)
-                .toList();
-        return PageResult.of(items, total, page);
-    }
-
-    static SourcingLogView logView(SourcingMapper.LogRow r) {
-        List<RuleDecisionView> trace = new ArrayList<>();
-        for (JsonNode t : JSON.readTree(r.ruleTrace == null ? "[]" : r.ruleTrace)) {
-            List<Long> kept = new ArrayList<>();
-            for (JsonNode k : t.path("keptWarehouseIds")) {
-                kept.add(Long.parseLong(k.asString()));
-            }
-            trace.add(new RuleDecisionView(
-                    t.path("ruleCode").asString(), kept, t.path("reason").asString(null)));
-        }
-        return new SourcingLogView(
-                r.bizNo,
-                r.shipToZip,
-                listOfMaps(r.candidates),
-                listOfMaps(r.excluded),
-                trace,
-                r.result == null ? Map.of() : JSON.readValue(r.result, new TypeReference<Map<String, Object>>() {}),
-                Boolean.TRUE.equals(r.split),
-                Boolean.TRUE.equals(r.fallbackUsed),
-                r.createdAt == null ? null : r.createdAt.toInstant(ZoneOffset.UTC));
-    }
-
-    private static List<Map<String, Object>> listOfMaps(String json) {
-        if (json == null || json.isBlank()) {
-            return List.of();
-        }
-        return JSON.readValue(json, new TypeReference<List<Map<String, Object>>>() {});
-    }
-
-    private static LocalDateTime utc(Instant i) {
-        return i == null ? null : LocalDateTime.ofInstant(i, ZoneOffset.UTC);
+        return simulator.sourcingLogs(q);
     }
 
     private LocalDateTime now() {

@@ -216,6 +216,23 @@ class StockReturns {
                     .toList());
         }
         allocs.applyPlan(out, plan.allocations(), StockBizType.RESHIP_DEDUCT, cmd.aftersaleNo());
+        LocalDateTime now = ledger.now();
+        cache.putAll(out.warehouses());
+        List<OrderAllocationRow> created = insertReshipAllocations(cmd, plan, now);
+        logWriter.write(
+                cmd.aftersaleNo(),
+                cmd.sellerId(),
+                to == null ? null : to.postalCode(),
+                out,
+                plan,
+                SourcingLogWriter.resultJson("RESHIP", created, List.of(), false, plan.split(), plan.fallbackUsed()),
+                now);
+        return created.stream().map(a -> allocs.view(a, cache)).toList();
+    }
+
+    /** 补发分配：直接为 DEDUCTED，source_biz_no = 售后单号（与原单分配区分，幂等键），父单号沿用原单分配。 */
+    private List<OrderAllocationRow> insertReshipAllocations(
+            ReshipDeductCommand cmd, RuleChainSourcing.Plan plan, LocalDateTime now) {
         String parent = allocations
                 .selectList(new QueryWrapper<OrderAllocationRow>()
                         .eq("order_no", cmd.orderNo())
@@ -225,8 +242,6 @@ class StockReturns {
                 .map(a -> a.parentOrderNo)
                 .findFirst()
                 .orElse(cmd.orderNo());
-        LocalDateTime now = ledger.now();
-        cache.putAll(out.warehouses());
         Map<Long, ReshipLine> byItem = new HashMap<>();
         cmd.lines().forEach(l -> byItem.put(l.itemId(), l));
         List<OrderAllocationRow> created = new ArrayList<>();
@@ -249,14 +264,6 @@ class StockReturns {
             allocations.insert(a);
             created.add(a);
         }
-        logWriter.write(
-                cmd.aftersaleNo(),
-                cmd.sellerId(),
-                to == null ? null : to.postalCode(),
-                out,
-                plan,
-                SourcingLogWriter.resultJson("RESHIP", created, List.of(), false, plan.split(), plan.fallbackUsed()),
-                now);
-        return created.stream().map(a -> allocs.view(a, cache)).toList();
+        return created;
     }
 }
