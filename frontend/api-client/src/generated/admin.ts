@@ -1802,6 +1802,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/cs/tool-sidebar/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 外部客服工具侧栏（签名请求；body：ticket_id、customer_email、buyer_token、order_no） */
+        post: operations["sidebar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/compensations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 赔付单列表（来源、出资方、状态、买家、订单、时间） */
+        get: operations["listCompensations"];
+        put?: never;
+        /** 发起赔付（工单内安抚赔付；按金额阈值自动通过或进入审批，第 1 级通过即发赔付券；requestId 幂等） */
+        post: operations["createCompensation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/compensations/{no}/payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记人工打款凭证号（财务；收款账户线下核实，不入库） */
+        post: operations["payout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/compensations/{no}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 审批或驳回（审批人不得为发起人；第 3 级两名复核人不得相同；通过后赔付券立即发放） */
+        post: operations["approve_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 转派到其他队列（清空处理人） */
+        post: operations["transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 状态流转（ASSIGNED / WAIT_REQUESTER / WAIT_INTERNAL / CLOSED；结案与重开用专门接口） */
+        post: operations["status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 结案（resolutionCode：ANSWERED / ORDER_CHANGED / VIA_AFTERSALE / COMPENSATED / REJECTED / DUPLICATE） */
+        post: operations["resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重开（结案 7 天内） */
+        post: operations["reopen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 内部备注（visibleTo = INTERNAL）或回复请求方（REQUESTER / ALL：记首次响应并发邮件提醒，邮件不含回复正文） */
+        post: operations["note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 关联订单 / 售后单（订单须属于工单的买家） */
+        post: operations["link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 认领或分派（assigneeId 为空即认领给自己）；也用于把等待中的工单恢复为处理中 */
+        post: operations["assign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cms/home/floors": {
         parameters: {
             query?: never;
@@ -2123,7 +2311,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 同意（可按行改金额、追加退运费；退货时定退货方式与退货仓；补发时决定是否须寄回） */
-        post: operations["approve_2"];
+        post: operations["approve_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2342,7 +2530,7 @@ export interface paths {
             cookie?: never;
         };
         /** 索引状态 */
-        get: operations["status"];
+        get: operations["status_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2810,6 +2998,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/cs/compensations/{no}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 赔付单详情 */
+        get: operations["getCompensation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/compensation-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 赔付审批阈值（只读；修改需双人复核，随后续迭代） */
+        get: operations["rules_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 统一队列（按处理时限剩余时间排序；sla = BREACHING 即将超时 / BREACHED 已超时；默认不含已关闭） */
+        get: operations["queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工单详情（时间线、赔付、可执行动作）与侧栏（订单、物流、售后、赔付摘要，个人信息脱敏）；每次查看记审计 */
+        get: operations["detail_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cms/home/preview": {
         parameters: {
             query?: never;
@@ -2852,7 +3108,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后详情（含内部备注、风控标记与退款拆分） */
-        get: operations["detail_1"];
+        get: operations["detail_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3901,6 +4157,168 @@ export interface components {
             /** Format: date */
             newShipBy?: string;
             reason?: string;
+        };
+        CsCaseItem: {
+            caseNo?: string;
+            type?: string;
+            subType?: string;
+            subject?: string;
+            status?: string;
+            priority?: string;
+            channel?: string;
+            orderNo?: string;
+            aftersaleNo?: string;
+            assigneeId?: string;
+            /** Format: date-time */
+            slaFirstResponseAt?: string;
+            /** Format: date-time */
+            slaResolveAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        CsCompensationItem: {
+            compensationNo?: string;
+            sourceType?: string;
+            sourceNo?: string;
+            type?: string;
+            bearer?: string;
+            caseNo?: string;
+            aftersaleNo?: string;
+            orderNo?: string;
+            userId?: string;
+            amount?: components["schemas"]["CsMoney"];
+            payoutMethod?: string;
+            status?: string;
+            /** Format: int32 */
+            approvalLevel?: number;
+            createdBy?: string;
+            approvedBy?: string;
+            secondApprovedBy?: string;
+            couponId?: string;
+            /** Format: date-time */
+            paidAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        CsMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        CsSidebar: {
+            caseSummary?: components["schemas"]["CsCaseItem"];
+            buyerId?: string;
+            buyerEmailMasked?: string;
+            orderNo?: string;
+            aftersaleNo?: string;
+            orders?: components["schemas"]["CsSidebarOrder"][];
+            aftersales?: components["schemas"]["CsSidebarAftersale"][];
+            compensations?: components["schemas"]["CsCompensationItem"][];
+            recentEvents?: components["schemas"]["CsTimelineItem"][];
+            unavailable?: string[];
+        };
+        CsSidebarAftersale: {
+            aftersaleNo?: string;
+            orderNo?: string;
+            type?: string;
+            status?: string;
+            reasonCode?: string;
+            applyAmount?: components["schemas"]["CsMoney"];
+            refundTotal?: components["schemas"]["CsMoney"];
+            refundStatus?: string;
+            firstItemTitle?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            nodeDeadlineAt?: string;
+        };
+        CsSidebarOrder: {
+            orderNo?: string;
+            parentOrderNo?: string;
+            status?: string;
+            statusText?: string;
+            payAmount?: components["schemas"]["CsMoney"];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            paidAt?: string;
+            receiverNameMasked?: string;
+            receiverPhoneMasked?: string;
+            receiverState?: string;
+            receiverZip3?: string;
+            itemTitles?: string[];
+            packages?: components["schemas"]["CsSidebarPackage"][];
+        };
+        CsSidebarPackage: {
+            packageNo?: string;
+            direction?: string;
+            carrierCode?: string;
+            trackingNo?: string;
+            status?: string;
+            trackStatus?: string;
+            latestEvent?: string;
+            /** Format: date-time */
+            outboundAt?: string;
+            /** Format: date-time */
+            deliveredAt?: string;
+            deliveredZip3?: string;
+            signatureObtained?: boolean;
+            deliveryPhotoAvailable?: boolean;
+        };
+        CsTimelineItem: {
+            eventType?: string;
+            actorType?: string;
+            actorId?: string;
+            content?: string;
+            conversationRef?: string;
+            visibleTo?: string;
+            /** Format: date-time */
+            at?: string;
+        };
+        CsCompensationRequest: {
+            requestId?: string;
+            caseNo?: string;
+            orderNo?: string;
+            userId?: string;
+            type?: string;
+            bearer?: string;
+            amount?: components["schemas"]["CsMoney"];
+            payoutMethod?: string;
+            reason?: string;
+        };
+        CsNoResponse: {
+            no?: string;
+        };
+        CsPayoutRequest: {
+            payoutRef?: string;
+        };
+        CsApproveRequest: {
+            approved?: boolean;
+            comment?: string;
+        };
+        CsTransferRequest: {
+            targetQueue?: string;
+            reason?: string;
+        };
+        CsStatusRequest: {
+            target?: string;
+        };
+        CsResolveRequest: {
+            resolutionCode?: string;
+            summary?: string;
+        };
+        CsReasonRequest: {
+            reason?: string;
+        };
+        CsNoteRequest: {
+            content?: string;
+            visibleTo?: string;
+        };
+        CsLinkRequest: {
+            orderNo?: string;
+            aftersaleNo?: string;
+        };
+        CsAssignRequest: {
+            assigneeId?: string;
         };
         VersionRequest: {
             /** Format: int32 */
@@ -5130,6 +5548,45 @@ export interface components {
             name?: string;
             trackingRegex?: string;
             requireNameAndUrl?: boolean;
+        };
+        CsCompensationPage: {
+            items?: components["schemas"]["CsCompensationItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        CsApprovalRuleItem: {
+            type?: string;
+            /** Format: int32 */
+            level?: number;
+            maxAmount?: components["schemas"]["CsMoney"];
+            approverRole?: string;
+        };
+        CsCasePage: {
+            items?: components["schemas"]["CsCaseItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        CsCaseDetail: {
+            summary?: components["schemas"]["CsCaseItem"];
+            requesterType?: string;
+            requesterId?: string;
+            sellerId?: string;
+            resolutionCode?: string;
+            resolutionSummary?: string;
+            legalHold?: boolean;
+            timeline?: components["schemas"]["CsTimelineItem"][];
+            compensations?: components["schemas"]["CsCompensationItem"][];
+            externalConversations?: string[];
+            actions?: string[];
+            sidebar?: components["schemas"]["CsSidebar"];
         };
         BannerView: {
             image?: string;
@@ -8474,6 +8931,302 @@ export interface operations {
             };
         };
     };
+    sidebar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsSidebar"];
+                };
+            };
+        };
+    };
+    listCompensations: {
+        parameters: {
+            query?: {
+                status?: string;
+                sourceType?: string;
+                bearer?: string;
+                userId?: string;
+                orderNo?: string;
+                createdFrom?: string;
+                createdTo?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsCompensationPage"];
+                };
+            };
+        };
+    };
+    createCompensation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsCompensationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsNoResponse"];
+                };
+            };
+        };
+    };
+    payout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsPayoutRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    approve_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reopen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CsReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CsAssignRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_3: {
         parameters: {
             query?: {
@@ -9006,7 +9759,7 @@ export interface operations {
             };
         };
     };
-    approve_2: {
+    approve_3: {
         parameters: {
             query?: never;
             header?: {
@@ -9324,7 +10077,7 @@ export interface operations {
             };
         };
     };
-    status: {
+    status_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -9996,6 +10749,100 @@ export interface operations {
             };
         };
     };
+    getCompensation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsCompensationItem"];
+                };
+            };
+        };
+    };
+    rules_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsApprovalRuleItem"][];
+                };
+            };
+        };
+    };
+    queue: {
+        parameters: {
+            query?: {
+                queue?: string;
+                types?: string[];
+                statuses?: string[];
+                assigneeId?: string;
+                mine?: boolean;
+                sla?: string;
+                keyword?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsCasePage"];
+                };
+            };
+        };
+    };
+    detail_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsCaseDetail"];
+                };
+            };
+        };
+    };
     preview_2: {
         parameters: {
             query?: {
@@ -10047,7 +10894,7 @@ export interface operations {
             };
         };
     };
-    detail_1: {
+    detail_2: {
         parameters: {
             query?: never;
             header?: never;

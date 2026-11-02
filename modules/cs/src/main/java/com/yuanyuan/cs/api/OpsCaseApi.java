@@ -33,6 +33,18 @@ public interface OpsCaseApi {
     /** 结案 7 天内可重开。 */
     void reopen(String caseNo, String reason, long operatorId);
 
+    /**
+     * 关联订单 / 售后单（工单内补录；订单号非空时校验订单属于工单请求方，并带出 sellerId）。迭代 3 切片 5 追加（default，变更 #128）。
+     */
+    default void linkOrder(String caseNo, String orderNo, String aftersaleNo, long operatorId) {
+        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
+    }
+
+    /** 审批阈值（赔付单页展示）。迭代 3 切片 5 追加（default，变更 #128）。 */
+    default List<ApprovalRuleDto> listApprovalRules() {
+        throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
+    }
+
     /** 投诉判定：下架同步调用商品 banOffers，赔付建单后走审批，建议罚款随 ComplaintRuled 发出（二期）。 */
     void ruleComplaint(RuleComplaintCommand cmd);
 

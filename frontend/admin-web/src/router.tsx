@@ -25,6 +25,9 @@ import { FreightTemplatesPage } from "./pages/fulfillment/FreightTemplatesPage";
 import { ShippingCenterPage } from "./pages/fulfillment/ShippingCenterPage";
 import { LedgerPage } from "./pages/settlement/LedgerPage";
 import { PromotionsPage } from "./pages/promotion/PromotionsPage";
+import { CaseDetailPage } from "./pages/cs/CaseDetailPage";
+import { CasesPage } from "./pages/cs/CasesPage";
+import { CompensationsPage } from "./pages/cs/CompensationsPage";
 
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
@@ -51,6 +54,9 @@ export const router = createBrowserRouter([
       { path: "system/open-api-keys", element: <ApiKeysPage /> },
       { path: "risk", element: <RiskPage /> },
       { path: "orders", element: <OrdersPage /> },
+      { path: "cs/cases", element: <CasesPage /> },
+      { path: "cs/cases/:caseNo", element: <CaseDetailPage /> },
+      { path: "cs/compensations", element: <CompensationsPage /> },
       { path: "aftersales", element: <AftersalePage /> },
       { path: "listing/submissions", element: <SubmissionsPage /> },
       { path: "listing/submissions/:submissionNo", element: <SubmissionDetailPage /> },

@@ -58,6 +58,8 @@ x-backend: &backend
     STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_123}
     # webhook 签名密钥：stripe-mock 阶段由部署脚本首次生成（演示脚本用它自签 webhook）；真实测试环境用 stripe listen / Dashboard 给出的 whsec_…
     STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    # 外部客服工具桩的共享密钥：由部署脚本首次生成（存在仓库外的 secrets 文件）；未配置时客服 webhook 与工具侧栏一律拒绝
+    SUPPORT_TOOL_STUB_SECRET: ${SUPPORT_TOOL_STUB_SECRET:-}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}

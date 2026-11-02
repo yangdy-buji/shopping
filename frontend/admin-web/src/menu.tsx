@@ -74,6 +74,7 @@ export const MENU: MenuNode[] = [
     children: [
       { key: "aftersales", label: "售后处理", path: "/aftersales", permission: "aftersale:handle|aftersale:inspect" },
       { key: "cases", label: "客服队列", path: "/cs/cases", permission: "cs:case" },
+      { key: "compensations", label: "赔付单", path: "/cs/compensations", permission: "cs:compensation" },
     ],
   },
   {

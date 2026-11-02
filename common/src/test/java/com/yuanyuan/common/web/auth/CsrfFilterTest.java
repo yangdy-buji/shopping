@@ -56,6 +56,20 @@ class CsrfFilterTest {
     }
 
     @Test
+    void supportToolSidebarIsSignedNotCsrf() throws Exception {
+        assertThat(run("POST", "/api/admin/v1/cs/tool-sidebar/stub", null, null).getStatus())
+                .isEqualTo(200);
+        // 只豁免这一条路径：其他 /api/admin 写接口与看似相近的路径仍校验
+        assertThat(run("POST", "/api/admin/v1/cs/cases/CS1/notes", null, null).getStatus())
+                .isEqualTo(403);
+        assertThat(run("POST", "/api/admin/v1/cs/tool-sidebar/stub/extra", null, null)
+                        .getStatus())
+                .isEqualTo(403);
+        assertThat(run("POST", "/api/admin/v1/cs/compensations", null, null).getStatus())
+                .isEqualTo(403);
+    }
+
+    @Test
     void ignoresOpenApiAndWebhooks() throws Exception {
         assertThat(run("POST", "/open/listing/v1/x", null, null).getStatus()).isEqualTo(200);
         assertThat(run("POST", "/webhooks/stripe", null, null).getStatus()).isEqualTo(200);

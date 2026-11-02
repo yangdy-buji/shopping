@@ -234,8 +234,14 @@ class AftersaleFlowIntegrationTest {
     @Autowired
     AftersaleTestDoubles.Stock stock;
 
-    @Autowired
-    PendingI3StubsAftersale.RecordingCsCases cases;
+    /** 客服已是真实实现（切片 5）：转客服的系统工单从 cs_case 读取。 */
+    record OpenedCase(String sourceType, String aftersaleNo) {}
+
+    List<OpenedCase> openedCases() {
+        return jdbc.sql("SELECT source_type, aftersale_no FROM cs_case WHERE channel = 'SYSTEM'")
+                .query((rs, i) -> new OpenedCase(rs.getString(1), rs.getString(2)))
+                .list();
+    }
 
     @Autowired
     Events events;
@@ -710,7 +716,7 @@ class AftersaleFlowIntegrationTest {
                     v.aftersaleNo(),
                     List.of(new InterceptLineOutcome(a, Quantity.ONE, Quantity.ZERO, false, "OUTBOUND"))));
             awaitStatus(v.aftersaleNo(), AftersaleStatus.CLOSED);
-            assertThat(cases.opened).anySatisfy(c -> {
+            assertThat(openedCases()).anySatisfy(c -> {
                 assertThat(c.sourceType()).isEqualTo("INTERCEPT_FAILED");
                 assertThat(c.aftersaleNo()).isEqualTo(v.aftersaleNo());
             });
@@ -1119,7 +1125,7 @@ class AftersaleFlowIntegrationTest {
                 Map.of(),
                 null));
         assertThat(rejected.status()).isEqualTo(AftersaleStatus.REJECTED);
-        assertThat(cases.opened).anySatisfy(x -> assertThat(x.aftersaleNo()).isEqualTo(m.aftersaleNo()));
+        assertThat(openedCases()).anySatisfy(x -> assertThat(x.aftersaleNo()).isEqualTo(m.aftersaleNo()));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(
                         () -> assertThat(risk.refundRisk(user).abuseListed()).isTrue());
@@ -1384,7 +1390,7 @@ class AftersaleFlowIntegrationTest {
                 rid(), user, signed.orderNo(), List.of(item(b, 1)), true, null, List.of()));
         assertThat(review.status()).isEqualTo(AftersaleStatus.WAIT_SELLER_AUDIT);
         assertThat(row(review.aftersaleNo()).get("sub_node")).isEqualTo("INR_REVIEW");
-        assertThat(cases.opened).anySatisfy(c -> {
+        assertThat(openedCases()).anySatisfy(c -> {
             assertThat(c.sourceType()).isEqualTo("NOT_RECEIVED_REVIEW");
             assertThat(c.aftersaleNo()).isEqualTo(review.aftersaleNo());
         });
@@ -1518,7 +1524,7 @@ class AftersaleFlowIntegrationTest {
                 "DELIVERED",
                 Instant.now()));
         await().atMost(Duration.ofSeconds(20))
-                .untilAsserted(() -> assertThat(cases.opened)
+                .untilAsserted(() -> assertThat(openedCases())
                         .anySatisfy(c -> assertThat(c.sourceType()).isEqualTo("PACKAGE_RECOVERED")));
         runJob("compensate");
     }

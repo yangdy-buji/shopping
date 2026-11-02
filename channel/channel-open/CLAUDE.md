@@ -1,6 +1,6 @@
 # channel-open — 第三方渠道（客服工具等）
 
-> 迭代 0 骨架，随功能开发补全。规格以设计文档为准：`docs/design/01-总纲/`。
+> 迭代 3 切片 5 实现通用适配与桩（用户决定 #3）。规格以设计文档为准：`docs/design/01-总纲/`；协议见 `docs/design-changes/iteration-3.md` #133。
 
 ## 职责
 第三方渠道（客服工具等）。详见设计分页：13-客服；专题 01-系统交互。
@@ -16,6 +16,13 @@
 - `SupportWebhookApi`（只被 web-hook 调用）：`receive(provider, headers, body)` 验签 → open_webhook_inbox → 同事务发布 `ChannelTicketEvent`
 - `ChannelOpenError`（CHANNEL_OPEN_*）
 - 事件（shop-events `events.channel.open`）：`ChannelTicketEvent`（只带邮箱哈希与买家令牌，cs 唯一消费方）
+
+## 实现（迭代 3 切片 5）
+- `domain.SupportProvider`（适配器 SPI：验签与标准化、出站调用）、`domain.SharedSecretSigner`（`x-support-timestamp` + `x-support-signature` = hex(HMAC-SHA256(secret, ts + "." + body))，时间窗 ±5 分钟，密钥为空一律拒绝）
+- `infrastructure.StubSupportProvider`（provider = STUB，密钥 `shop.channel.support.stub.secret` / 环境变量 SUPPORT_TOOL_STUB_SECRET；fetchTicket 返回空，写操作不访问外部）
+- `application.SupportToolService`（按 provider 路由，未知 CHANNEL_OPEN_PROVIDER_UNKNOWN；每次调用记 support_tool_call_log，字段不含个人信息）、`application.SupportWebhookService`（验签 → open_webhook_inbox 密文、(provider, channel_event_id) 去重 → 同事务发布 ChannelTicketEvent，邮箱只放哈希）
+- 选定 Gorgias / Zendesk 后：新增一个 SupportProvider 实现（厂商签名、负载映射、REST 调用），cs 与接口层不变
+- 测试：`infrastructure/StubSupportProviderTest`；集成见 app 的 `CsFlowIntegrationTest`
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）。只被 cs 与 web-hook 调用（ArchUnit 守护）。监听其他模块的事件只依赖 shop-events，不算模块依赖。

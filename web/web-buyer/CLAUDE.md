@@ -28,6 +28,8 @@
 - 售后（迭代 3 切片 3，`aftersale/AftersaleController`，响应 record 以 Afs 前缀命名）：`/aftersales/eligibility?orderNo=&itemId=`、`POST /aftersales`（申请）、`/aftersales/not-received`、`GET /aftersales`、`/aftersales/{no}`、`/{no}/cancel`、`/{no}/modify`、`/{no}/return-shipment`、`/{no}/return-label`、`/{no}/escalate`、`/aftersales/evidence-uploads`（预签名 PUT）；幂等键 Idempotency-Key 或请求体 requestId；付款后取消仍走 `/orders/{orderNo}/cancel`
 - 营销（迭代 3 切片 2，`promotion/CouponController`）：`/coupons/claimable?offerId=`（游客可看）、`/coupons/claim`、`/coupons/redeem`（requestId 或 Idempotency-Key）、`/coupons?tab=`、`/promotions/tags?offerIds=`；结算页组件树增加 `coupon` 组件（`CheckoutPageAssembler.Coupon`：候选、选券模式、APPLY_COUPON / REMOVE_COUPON / SET_COUPON_MODE）
 
+- 客服（迭代 3 切片 5，`cs/CaseController`，均需登录）：`/cs/cases`（POST 站内咨询 / GET 我的服务单）、`/cs/cases/{caseNo}`（只含对买家可见的记录，不暴露处理人）、`/cs/cases/{caseNo}/replies`、`/withdraw`、`/rating`、`/cs/compensations`、`/cs/compensations/{no}/switch-to-manual`、`/cs/contact-token`（买家令牌，#127）；写接口 requestId 或 Idempotency-Key。发起投诉随迭代 5
+
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 

@@ -159,6 +159,18 @@ promotion:
 channel-tax:
   - tax_transaction
   - tax_reversal
+cs:
+  - cs_case
+  - cs_external_binding
+  - cs_contact
+  - cs_case_event
+  - compensation_order
+  - compensation_approval_rule
+  - cs_queue
+  - sla_policy
+channel-open:
+  - open_webhook_inbox
+  - support_tool_call_log
 aftersale:
   - aftersale_order
   - aftersale_item

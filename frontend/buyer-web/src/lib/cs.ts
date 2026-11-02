@@ -1,0 +1,62 @@
+import { request, newIdempotencyKey, formatMoney, type BuyerComponents } from "@yuanyuan/api-client";
+
+type S = BuyerComponents["schemas"];
+export type CaseItem = S["CaseItem"];
+export type CasePage = S["CasePage"];
+export type CaseDetail = S["CaseDetail"];
+export type CaseMessage = S["CaseMessage"];
+export type CaseCompensation = S["CaseCompensation"];
+
+const BUYER = "/api/buyer/v1/cs";
+
+/** 联系客服与我的服务单（同域 /api/buyer；写接口带 requestId 幂等键，网络重试不重复提交）。 */
+export const csApi = {
+  create: (body: { subType: string; orderNo?: string; subject: string; content: string }, requestId: string = newIdempotencyKey()) =>
+    request<CaseItem>(`${BUYER}/cases`, { method: "POST", body: { ...body, requestId } }),
+  list: (page = 1) => request<CasePage>(`${BUYER}/cases?page=${page}&size=20`),
+  detail: (caseNo: string) => request<CaseDetail>(`${BUYER}/cases/${encodeURIComponent(caseNo)}`),
+  reply: (caseNo: string, content: string, requestId: string = newIdempotencyKey()) =>
+    request<void>(`${BUYER}/cases/${encodeURIComponent(caseNo)}/replies`, { method: "POST", body: { content, requestId } }),
+  withdraw: (caseNo: string, requestId: string = newIdempotencyKey()) =>
+    request<void>(`${BUYER}/cases/${encodeURIComponent(caseNo)}/withdraw`, { method: "POST", body: { requestId } }),
+  rate: (caseNo: string, score: number, comment?: string) =>
+    request<void>(`${BUYER}/cases/${encodeURIComponent(caseNo)}/rating`, { method: "POST", body: { score, comment } }),
+  compensations: () => request<CaseCompensation[]>(`${BUYER}/compensations`),
+  switchToManual: (no: string, requestId: string = newIdempotencyKey()) =>
+    request<void>(`${BUYER}/compensations/${encodeURIComponent(no)}/switch-to-manual`, { method: "POST", body: { requestId } }),
+};
+
+/** 咨询类型（与后端 BuyerCaseApi 子类型一致）。 */
+export const INQUIRY_TYPES: { value: string; label: string }[] = [
+  { value: "ORDER_STATUS", label: "Order status or delivery" },
+  { value: "AFTERSALE", label: "Return or refund" },
+  { value: "PRE_SALE", label: "Question about a product" },
+  { value: "ACCOUNT", label: "Account" },
+  { value: "OTHER", label: "Something else" },
+];
+
+/** 工单状态 → 买家文案（内部状态合并为 Open / Waiting for you / Resolved / Closed）。 */
+export function caseStatusText(status?: string): string {
+  switch (status) {
+    case "WAIT_REQUESTER":
+      return "Waiting for your reply";
+    case "RESOLVED":
+      return "Resolved";
+    case "CLOSED":
+      return "Closed";
+    default:
+      return "Open";
+  }
+}
+
+export function compensationText(c: CaseCompensation): string {
+  const amount = c.amount?.amount ? formatMoney({ amount: c.amount.amount, currency: c.amount.currency ?? "USD" }) : "";
+  const method = c.payoutMethod === "COUPON" ? "service credit coupon" : "manual payout";
+  const status =
+    c.status === "PAID" ? "issued" : c.status === "PENDING_PAYOUT" || c.status === "APPROVED" ? "being processed" : c.status === "REJECTED" ? "declined" : "under review";
+  return `${amount} ${method} — ${status}`;
+}
+
+export function dateText(iso?: string): string {
+  return iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/Los_Angeles" }) : "";
+}

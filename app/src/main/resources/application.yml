@@ -163,6 +163,12 @@ shop:
         base-url: ${STRIPE_TAX_BASE_URL:${STRIPE_BASE_URL:https://api.stripe.com}}
         timeout: PT3S
         retries: 1
+    support:
+      # 外部客服工具（channel-open，用户决定 #3：Gorgias / Zendesk 未选定，一期只有通用桩 STUB）。
+      # 桩的 webhook 与侧栏请求按共享密钥 HMAC 验签（x-support-timestamp + x-support-signature，时间窗 5 分钟）；密钥为空时一律拒绝
+      stub:
+        secret: ${SUPPORT_TOOL_STUB_SECRET:}
+        tolerance-seconds: 300
   oidc:
     google:
       client-id: ${GOOGLE_CLIENT_ID:}

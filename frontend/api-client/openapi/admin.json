@@ -4552,6 +4552,481 @@
         }
       }
     },
+    "/api/admin/v1/cs/tool-sidebar/{provider}": {
+      "post": {
+        "tags": [
+          "admin-cs-tool"
+        ],
+        "summary": "外部客服工具侧栏（签名请求；body：ticket_id、customer_email、buyer_token、order_no）",
+        "operationId": "sidebar",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string",
+                "format": "byte"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsSidebar"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/compensations": {
+      "get": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "赔付单列表（来源、出资方、状态、买家、订单、时间）",
+        "operationId": "listCompensations",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sourceType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bearer",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "createdTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsCompensationPage"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "发起赔付（工单内安抚赔付；按金额阈值自动通过或进入审批，第 1 级通过即发赔付券；requestId 幂等）",
+        "operationId": "createCompensation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsCompensationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsNoResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/compensations/{no}/payout": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "登记人工打款凭证号（财务；收款账户线下核实，不入库）",
+        "operationId": "payout",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsPayoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/compensations/{no}/approve": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "审批或驳回（审批人不得为发起人；第 3 级两名复核人不得相同；通过后赔付券立即发放）",
+        "operationId": "approve_2",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/transfer": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "转派到其他队列（清空处理人）",
+        "operationId": "transfer",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/status": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "状态流转（ASSIGNED / WAIT_REQUESTER / WAIT_INTERNAL / CLOSED；结案与重开用专门接口）",
+        "operationId": "status",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/resolve": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "结案（resolutionCode：ANSWERED / ORDER_CHANGED / VIA_AFTERSALE / COMPENSATED / REJECTED / DUPLICATE）",
+        "operationId": "resolve",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsResolveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/reopen": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "重开（结案 7 天内）",
+        "operationId": "reopen",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsReasonRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/notes": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "内部备注（visibleTo = INTERNAL）或回复请求方（REQUESTER / ALL：记首次响应并发邮件提醒，邮件不含回复正文）",
+        "operationId": "note",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsNoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/link": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "关联订单 / 售后单（订单须属于工单的买家）",
+        "operationId": "link",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/assign": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "认领或分派（assigneeId 为空即认领给自己）；也用于把等待中的工单恢复为处理中",
+        "operationId": "assign",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsAssignRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/admin/v1/cms/home/floors": {
       "get": {
         "tags": [
@@ -5275,7 +5750,7 @@
           "admin-aftersale"
         ],
         "summary": "同意（可按行改金额、追加退运费；退货时定退货方式与退货仓；补发时决定是否须寄回）",
-        "operationId": "approve_2",
+        "operationId": "approve_3",
         "parameters": [
           {
             "name": "aftersaleNo",
@@ -5861,7 +6336,7 @@
           "admin-search-index"
         ],
         "summary": "索引状态",
-        "operationId": "status",
+        "operationId": "status_1",
         "responses": {
           "200": {
             "description": "OK",
@@ -7316,6 +7791,198 @@
         }
       }
     },
+    "/api/admin/v1/cs/compensations/{no}": {
+      "get": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "赔付单详情",
+        "operationId": "getCompensation",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsCompensationItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/compensation-rules": {
+      "get": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "赔付审批阈值（只读；修改需双人复核，随后续迭代）",
+        "operationId": "rules_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CsApprovalRuleItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases": {
+      "get": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "统一队列（按处理时限剩余时间排序；sla = BREACHING 即将超时 / BREACHED 已超时；默认不含已关闭）",
+        "operationId": "queue",
+        "parameters": [
+          {
+            "name": "queue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "statuses",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "assigneeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "sla",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsCasePage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}": {
+      "get": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "工单详情（时间线、赔付、可执行动作）与侧栏（订单、物流、售后、赔付摘要，个人信息脱敏）；每次查看记审计",
+        "operationId": "detail_1",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsCaseDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/cms/home/preview": {
       "get": {
         "tags": [
@@ -7446,7 +8113,7 @@
           "admin-aftersale"
         ],
         "summary": "售后详情（含内部备注、风控标记与退款拆分）",
-        "operationId": "detail_1",
+        "operationId": "detail_2",
         "parameters": [
           {
             "name": "aftersaleNo",
@@ -10761,6 +11428,468 @@
             "format": "date"
           },
           "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "CsCaseItem": {
+        "type": "object",
+        "properties": {
+          "caseNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "subType": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "assigneeId": {
+            "type": "string"
+          },
+          "slaFirstResponseAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "slaResolveAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CsCompensationItem": {
+        "type": "object",
+        "properties": {
+          "compensationNo": {
+            "type": "string"
+          },
+          "sourceType": {
+            "type": "string"
+          },
+          "sourceNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "bearer": {
+            "type": "string"
+          },
+          "caseNo": {
+            "type": "string"
+          },
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/CsMoney"
+          },
+          "payoutMethod": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "approvalLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "secondApprovedBy": {
+            "type": "string"
+          },
+          "couponId": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CsMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "CsSidebar": {
+        "type": "object",
+        "properties": {
+          "caseSummary": {
+            "$ref": "#/components/schemas/CsCaseItem"
+          },
+          "buyerId": {
+            "type": "string"
+          },
+          "buyerEmailMasked": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsSidebarOrder"
+            }
+          },
+          "aftersales": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsSidebarAftersale"
+            }
+          },
+          "compensations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsCompensationItem"
+            }
+          },
+          "recentEvents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsTimelineItem"
+            }
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CsSidebarAftersale": {
+        "type": "object",
+        "properties": {
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "applyAmount": {
+            "$ref": "#/components/schemas/CsMoney"
+          },
+          "refundTotal": {
+            "$ref": "#/components/schemas/CsMoney"
+          },
+          "refundStatus": {
+            "type": "string"
+          },
+          "firstItemTitle": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nodeDeadlineAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CsSidebarOrder": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "payAmount": {
+            "$ref": "#/components/schemas/CsMoney"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receiverNameMasked": {
+            "type": "string"
+          },
+          "receiverPhoneMasked": {
+            "type": "string"
+          },
+          "receiverState": {
+            "type": "string"
+          },
+          "receiverZip3": {
+            "type": "string"
+          },
+          "itemTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsSidebarPackage"
+            }
+          }
+        }
+      },
+      "CsSidebarPackage": {
+        "type": "object",
+        "properties": {
+          "packageNo": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "carrierCode": {
+            "type": "string"
+          },
+          "trackingNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trackStatus": {
+            "type": "string"
+          },
+          "latestEvent": {
+            "type": "string"
+          },
+          "outboundAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveredZip3": {
+            "type": "string"
+          },
+          "signatureObtained": {
+            "type": "boolean"
+          },
+          "deliveryPhotoAvailable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CsTimelineItem": {
+        "type": "object",
+        "properties": {
+          "eventType": {
+            "type": "string"
+          },
+          "actorType": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "conversationRef": {
+            "type": "string"
+          },
+          "visibleTo": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CsCompensationRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "caseNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "bearer": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/CsMoney"
+          },
+          "payoutMethod": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "CsNoResponse": {
+        "type": "object",
+        "properties": {
+          "no": {
+            "type": "string"
+          }
+        }
+      },
+      "CsPayoutRequest": {
+        "type": "object",
+        "properties": {
+          "payoutRef": {
+            "type": "string"
+          }
+        }
+      },
+      "CsApproveRequest": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "comment": {
+            "type": "string"
+          }
+        }
+      },
+      "CsTransferRequest": {
+        "type": "object",
+        "properties": {
+          "targetQueue": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "CsStatusRequest": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          }
+        }
+      },
+      "CsResolveRequest": {
+        "type": "object",
+        "properties": {
+          "resolutionCode": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "CsReasonRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "CsNoteRequest": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "visibleTo": {
+            "type": "string"
+          }
+        }
+      },
+      "CsLinkRequest": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "aftersaleNo": {
+            "type": "string"
+          }
+        }
+      },
+      "CsAssignRequest": {
+        "type": "object",
+        "properties": {
+          "assigneeId": {
             "type": "string"
           }
         }
@@ -14255,6 +15384,123 @@
           },
           "requireNameAndUrl": {
             "type": "boolean"
+          }
+        }
+      },
+      "CsCompensationPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsCompensationItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CsApprovalRuleItem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxAmount": {
+            "$ref": "#/components/schemas/CsMoney"
+          },
+          "approverRole": {
+            "type": "string"
+          }
+        }
+      },
+      "CsCasePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsCaseItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CsCaseDetail": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/CsCaseItem"
+          },
+          "requesterType": {
+            "type": "string"
+          },
+          "requesterId": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "resolutionCode": {
+            "type": "string"
+          },
+          "resolutionSummary": {
+            "type": "string"
+          },
+          "legalHold": {
+            "type": "boolean"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsTimelineItem"
+            }
+          },
+          "compensations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsCompensationItem"
+            }
+          },
+          "externalConversations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sidebar": {
+            "$ref": "#/components/schemas/CsSidebar"
           }
         }
       },

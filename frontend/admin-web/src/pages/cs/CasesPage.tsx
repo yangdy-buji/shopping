@@ -1,0 +1,92 @@
+import { useQuery } from "@tanstack/react-query";
+import { Button, Card, Checkbox, Form, Input, Select, Table, Tag } from "antd";
+import { useState } from "react";
+import { Link } from "react-router";
+import { CASE_STATUS, CASE_TYPE, csApi, slaState, time, type CaseFilter, type CaseItem } from "./csApi";
+
+/**
+ * 客服队列（管理后台 #24 统一队列）：按处理时限剩余时间排序（后端排序），按状态、类型、时限、我的工单与关键字（工单号、订单号、售后单号、主题）筛选。
+ */
+export function CasesPage() {
+  const [filter, setFilter] = useState<CaseFilter>({});
+  const [page, setPage] = useState(1);
+  const cases = useQuery({ queryKey: ["cs-cases", filter, page], queryFn: () => csApi.cases(filter, page) });
+  return (
+    <Card title="客服队列">
+      <Form
+        layout="inline"
+        style={{ marginBottom: 16 }}
+        onFinish={(v: CaseFilter) => {
+          setPage(1);
+          setFilter({ ...v });
+        }}
+      >
+        <Form.Item name="statuses" label="状态">
+          <Select
+            allowClear
+            aria-label="状态"
+            style={{ width: 120 }}
+            options={Object.entries(CASE_STATUS).map(([value, s]) => ({ value, label: s.label }))}
+          />
+        </Form.Item>
+        <Form.Item name="types" label="类型">
+          <Select
+            allowClear
+            aria-label="类型"
+            style={{ width: 120 }}
+            options={Object.entries(CASE_TYPE).map(([value, label]) => ({ value, label }))}
+          />
+        </Form.Item>
+        <Form.Item name="sla" label="时限">
+          <Select
+            allowClear
+            aria-label="时限"
+            style={{ width: 120 }}
+            options={[
+              { value: "BREACHING", label: "即将超时" },
+              { value: "BREACHED", label: "已超时" },
+            ]}
+          />
+        </Form.Item>
+        <Form.Item name="keyword" label="关键字">
+          <Input allowClear aria-label="关键字" placeholder="工单号 / 订单号 / 主题" />
+        </Form.Item>
+        <Form.Item name="mine" valuePropName="checked">
+          <Checkbox>只看我的</Checkbox>
+        </Form.Item>
+        <Button type="primary" htmlType="submit">
+          查询
+        </Button>
+      </Form>
+      <Table<CaseItem>
+        rowKey="caseNo"
+        loading={cases.isPending}
+        dataSource={cases.data?.items}
+        pagination={{ current: page, pageSize: 20, total: cases.data?.total, onChange: setPage }}
+        columns={[
+          { title: "工单号", dataIndex: "caseNo", render: (v: string) => <Link to={`/cs/cases/${v}`}>{v}</Link> },
+          { title: "类型", dataIndex: "type", render: (v: string) => CASE_TYPE[v] ?? v },
+          { title: "主题", dataIndex: "subject" },
+          { title: "渠道", dataIndex: "channel" },
+          { title: "优先级", dataIndex: "priority" },
+          {
+            title: "状态",
+            dataIndex: "status",
+            render: (v: string) => <Tag color={CASE_STATUS[v]?.color}>{CASE_STATUS[v]?.label ?? v}</Tag>,
+          },
+          {
+            title: "时限",
+            key: "sla",
+            render: (_: unknown, r: CaseItem) => {
+              const s = slaState(r);
+              return <Tag color={s.color}>{s.label}</Tag>;
+            },
+          },
+          { title: "订单", dataIndex: "orderNo" },
+          { title: "处理人", dataIndex: "assigneeId", render: (v?: string) => v ?? "未分派" },
+          { title: "创建时间", dataIndex: "createdAt", render: time },
+        ]}
+      />
+    </Card>
+  );
+}

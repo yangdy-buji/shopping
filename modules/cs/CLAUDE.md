@@ -1,6 +1,6 @@
 # cs — 客服
 
-> 迭代 0 骨架，随功能开发补全。规格以设计文档为准：`docs/design/01-总纲/`。
+> 迭代 3 切片 5 实现（站内工单基础、赔付审批与发券、外部客服工具通用适配）。规格以设计文档为准：`docs/design/01-总纲/`；偏差见 `docs/design-changes/iteration-3.md` #120–#137。
 
 ## 职责
 客服。详见设计分页：13-客服（咨询、投诉与纠纷）。
@@ -22,9 +22,19 @@
 - `CsError`（CS_）
 - 事件（shop-events `events.cs`）：`CaseCreated`、`CaseResolved`、`ComplaintRuled`（`Disposition`）、`CompensationApproved`、`CompensationPaid`
 - 订阅（设计）：ChannelTicketEvent（channel-open）、AftersaleStatusChanged（二期 DISPUTE_LINK）、ShipmentDelayed（服务承诺赔付，一期关闭）
+- 切片 5 追加：`BuyerCaseApi.contactToken`（买家令牌，#127）、`OpsCaseApi.linkOrder` / `listApprovalRules`（#128）、`CsError.CS_FEATURE_UNAVAILABLE`（#121）、事件 `CaseReplied`（#125）
+
+## 实现（迭代 3 切片 5）
+- `domain`：`CaseTransitions`（§2 迁移表，不放宽；`pathTo` 供撤回 / 外部关闭走合法路径）、`CaseActionPolicy`（详情 actions 与写操作校验共用：坐席 ASSIGN / TRANSFER / NOTE / REPLY / WAIT_* / RESOLVE / CLOSE / REOPEN / COMPENSATE / LINK_ORDER，买家 REPLY / WITHDRAW / RATE，结案后 7 天窗口）、`CompensationOrder`（审批人规则、第 1 级自批、第 3 级双人复核、发券 / 打款 / 改人工打款）、`ApprovalPolicy`（阈值含边界、30 天安抚累计 > $100 升一级）、`BuyerToken`（HMAC 令牌）
+- `application`：`CaseService`（建单 INSERT IGNORE 按 request_id 幂等、时间线、处理时限基础字段、结案 / 重开 / 撤回 / 评价、CaseCreated / CaseReplied / CaseResolved）、`CompensationService`（uk_source 幂等建单、审批、同事务调营销 issueCompensationCoupon、CompensationApproved / CompensationPaid 每单一次）、`BuyerCaseService` / `OpsCaseService` / `CsInternalService`（openSystemCase、createFromArbitration）/ `CsIntegrationService`（onTicketEvent、侧栏上下文，事务提交后 updateTicketFields 回写工单号）、`TicketEventListener`（ChannelTicketEvent，eventId 去重）、`CaseAutoCloseJob`（worker，`cs.case-auto-close`）
+- 投诉判定、举报与侵权通知未实现（迭代 5，抛 CS_FEATURE_UNAVAILABLE）；CaseSlaJob 超时升级与自动分派属削减线 4
+
+## 测试
+- 单测：`domain/CaseStateTest`（迁移表、SLA 暂停、合法路径、动作与窗口）、`domain/CompensationRulesTest`（阈值边界 20.00 / 20.01 / 200.00 / 200.01、30 天升级、审批人规则、改人工打款、买家令牌）、`application/CsApplicationTest`（赔付建单校验、改人工打款拒绝分支、自动关单任务）
+- 集成：app 的 `CsFlowIntegrationTest`
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、trade、fulfillment、user、product、promotion、channel-open（外部客服工具，设计变更 C2）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、trade、fulfillment、user、product、promotion、channel-open（外部客服工具，设计变更 C2）。实际调用：交易 BuyerOrderApi（订单归属、最近订单）、营销 PromotionAdminApi（issueCompensationCoupon / voidCoupon / listCoupons）、channel-open SupportToolApi。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 登记在 `db/table-owners.yml`（module: cs）。

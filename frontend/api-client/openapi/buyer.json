@@ -366,6 +366,288 @@
         }
       }
     },
+    "/api/buyer/v1/cs/contact-token": {
+      "post": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "联系客服令牌（打开外部客服工具时带上；只含买家与订单号，24 小时有效）",
+        "operationId": "contactToken",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseContactToken"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cs/compensations/{no}/switch-to-manual": {
+      "post": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "未使用的赔付券改为人工打款（券已用、锁定或过期时 CS_COMPENSATION_SWITCH_DENIED）",
+        "operationId": "switchToManual",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseRequestIdRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cs/cases": {
+      "get": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "我的服务单",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "statuses",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasePage"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "提交咨询（站内表单；orderNo 可选，须是本人订单；幂等键 requestId 或 Idempotency-Key）",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cs/cases/{caseNo}/withdraw": {
+      "post": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "撤回",
+        "operationId": "withdraw",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseRequestIdRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cs/cases/{caseNo}/replies": {
+      "post": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "补充说明（结案 7 天内回复即重开）",
+        "operationId": "reply",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseReplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cs/cases/{caseNo}/rating": {
+      "post": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "满意度评价（结案后 7 天内，1–5 分）",
+        "operationId": "rate",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseRateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/buyer/v1/coupons/redeem": {
       "post": {
         "tags": [
@@ -454,7 +736,7 @@
           "buyer-checkout"
         ],
         "summary": "创建结算会话（FROM_CART 带勾选的购物车行，BUY_NOW 带商品与数量）并首算",
-        "operationId": "create",
+        "operationId": "create_1",
         "requestBody": {
           "content": {
             "application/json": {
@@ -791,7 +1073,7 @@
           "buyer-aftersale"
         ],
         "summary": "我的售后单",
-        "operationId": "list",
+        "operationId": "list_1",
         "parameters": [
           {
             "name": "status",
@@ -1138,7 +1420,7 @@
           "buyer-address"
         ],
         "summary": "地址列表（默认地址在前）",
-        "operationId": "list_1",
+        "operationId": "list_2",
         "responses": {
           "200": {
             "description": "OK",
@@ -1160,7 +1442,7 @@
           "buyer-address"
         ],
         "summary": "新增地址（最多 20 个；第一个自动设为默认）",
-        "operationId": "create_1",
+        "operationId": "create_2",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1374,7 +1656,7 @@
           "buyer-order"
         ],
         "summary": "订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片）",
-        "operationId": "list_2",
+        "operationId": "list_3",
         "parameters": [
           {
             "name": "tab",
@@ -1581,6 +1863,61 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/AddressChangePreviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cs/compensations": {
+      "get": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "我的赔付",
+        "operationId": "compensations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CaseCompensation"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cs/cases/{caseNo}": {
+      "get": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "服务单详情（只含对买家可见的记录）",
+        "operationId": "detail_2",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDetail"
                 }
               }
             }
@@ -1928,7 +2265,7 @@
           "buyer-cart"
         ],
         "summary": "购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车",
-        "operationId": "list_3",
+        "operationId": "list_4",
         "responses": {
           "200": {
             "description": "OK",
@@ -2099,7 +2436,7 @@
           "buyer-aftersale"
         ],
         "summary": "售后详情（进度时间线、退货方式与标签、退款金额）",
-        "operationId": "detail_2",
+        "operationId": "detail_3",
         "parameters": [
           {
             "name": "aftersaleNo",
@@ -2454,6 +2791,99 @@
             "$ref": "#/components/schemas/TradeMoney"
           },
           "refundNo": {
+            "type": "string"
+          }
+        }
+      },
+      "CaseContactToken": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CaseRequestIdRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          }
+        }
+      },
+      "CaseCreateRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "subType": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      },
+      "CaseItem": {
+        "type": "object",
+        "properties": {
+          "caseNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "subType": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CaseReplyRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      },
+      "CaseRateRequest": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "comment": {
             "type": "string"
           }
         }
@@ -4037,6 +4467,114 @@
           },
           "taxDiff": {
             "$ref": "#/components/schemas/TradeMoney"
+          }
+        }
+      },
+      "CaseCompensation": {
+        "type": "object",
+        "properties": {
+          "compensationNo": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/CaseMoney"
+          },
+          "payoutMethod": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "switchable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CaseMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "CasePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CaseDetail": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/CaseItem"
+          },
+          "resolutionCode": {
+            "type": "string"
+          },
+          "resolutionSummary": {
+            "type": "string"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseMessage"
+            }
+          },
+          "compensations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseCompensation"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CaseMessage": {
+        "type": "object",
+        "properties": {
+          "eventType": {
+            "type": "string"
+          },
+          "fromSupport": {
+            "type": "boolean"
+          },
+          "content": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

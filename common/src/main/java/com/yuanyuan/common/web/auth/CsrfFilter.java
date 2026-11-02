@@ -16,6 +16,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * 没有该 Cookie 时在响应中下发（SameSite=Lax、非 HttpOnly，前端 api-client 读取后放进请求头）。
  * /open（API Key）与 /webhooks（渠道签名）不走会话，也不校验 CSRF。
  * OIDC 回调（/api/buyer/v1/auth/{provider}/callback）不校验：Apple 以跨站 form_post 回调，OAuth 的 state 校验即其 CSRF 防护。
+ * 外部客服工具侧栏（/api/admin/v1/cs/tool-sidebar/{provider}）不校验：服务端到服务端的签名请求（共享密钥 HMAC + 时间窗），不带 Cookie 会话，CSRF 不适用。
  * 校验失败时同样下发令牌 Cookie，前端重试一次即可（api-client 自动处理）。
  * 可被 CDN 缓存的公开导购接口（/api/buyer/v1/catalog/ 下的安全方法）不下发令牌：缓存的响应不能带 Set-Cookie
  * （买家端前端架构 §2“CDN 缓存键不含 Cookie”）。
@@ -28,6 +29,9 @@ public class CsrfFilter extends OncePerRequestFilter {
 
     private static final java.util.regex.Pattern OIDC_CALLBACK =
             java.util.regex.Pattern.compile("^/api/buyer/v1/auth/[a-z]+/callback$");
+
+    private static final java.util.regex.Pattern SUPPORT_TOOL_SIDEBAR =
+            java.util.regex.Pattern.compile("^/api/admin/v1/cs/tool-sidebar/[A-Za-z0-9_-]+$");
 
     /** 公开、可缓存的导购接口前缀（首页楼层、类目树、搜索）。 */
     public static final String PUBLIC_CACHEABLE_PREFIX = "/api/buyer/v1/catalog/";
@@ -42,7 +46,8 @@ public class CsrfFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String p = request.getRequestURI();
         return !(p.startsWith("/api/buyer/") || p.startsWith("/api/admin/"))
-                || OIDC_CALLBACK.matcher(p).matches();
+                || OIDC_CALLBACK.matcher(p).matches()
+                || SUPPORT_TOOL_SIDEBAR.matcher(p).matches();
     }
 
     @Override

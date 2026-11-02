@@ -1,0 +1,64 @@
+package com.yuanyuan.channel.open.domain;
+
+import com.yuanyuan.channel.open.api.ChannelOpenError;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.crypto.Hashes;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+
+/**
+ * 共享密钥 HMAC 验签（API 与鉴权规范 §10：外部客服工具“厂商提供的签名或共享密钥，时间窗 + 事件 ID 去重”）：
+ * 请求头 {@code x-support-timestamp}（Unix 秒）与 {@code x-support-signature} = hex(HMAC-SHA256(secret, timestamp + "." + body))；
+ * 时间戳与当前时间相差超过容忍窗口即拒绝（防重放，事件 ID 去重由收件箱完成）。密钥为空时一律拒绝。
+ */
+public final class SharedSecretSigner {
+
+    public static final String TIMESTAMP_HEADER = "x-support-timestamp";
+    public static final String SIGNATURE_HEADER = "x-support-signature";
+
+    private final byte[] secret;
+    private final Duration tolerance;
+
+    public SharedSecretSigner(String secret, Duration tolerance) {
+        this.secret = secret == null || secret.isBlank() ? null : secret.getBytes(StandardCharsets.UTF_8);
+        this.tolerance = tolerance;
+    }
+
+    public void verify(Map<String, String> headers, byte[] body, Instant now) {
+        if (secret == null) {
+            throw invalid("support tool secret not configured");
+        }
+        String ts = headers == null ? null : headers.get(TIMESTAMP_HEADER);
+        String sig = headers == null ? null : headers.get(SIGNATURE_HEADER);
+        if (ts == null || sig == null) {
+            throw invalid("missing signature headers");
+        }
+        long seconds;
+        try {
+            seconds = Long.parseLong(ts.trim());
+        } catch (NumberFormatException e) {
+            throw invalid("bad timestamp");
+        }
+        if (Duration.between(Instant.ofEpochSecond(seconds), now).abs().compareTo(tolerance) > 0) {
+            throw invalid("timestamp outside tolerance");
+        }
+        String expected = sign(ts.trim(), body);
+        if (!Hashes.constantTimeEquals(expected, sig.trim().toLowerCase())) {
+            throw invalid("signature mismatch");
+        }
+    }
+
+    public String sign(String timestamp, byte[] body) {
+        if (secret == null) {
+            throw invalid("support tool secret not configured");
+        }
+        return Hashes.hmacSha256Hex(
+                secret, timestamp + "." + new String(body == null ? new byte[0] : body, StandardCharsets.UTF_8));
+    }
+
+    private static BizException invalid(String why) {
+        return new BizException(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "Invalid signature: " + why);
+    }
+}
