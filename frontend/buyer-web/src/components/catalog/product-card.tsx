@@ -24,6 +24,10 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
               src={item.mainImage}
               alt={item.title ?? ""}
               loading={priority ? "eager" : "lazy"}
+              fetchPriority={priority ? "high" : "auto"}
+              decoding="async"
+              width={600}
+              height={600}
               className="h-full w-full object-contain"
             />
           )}

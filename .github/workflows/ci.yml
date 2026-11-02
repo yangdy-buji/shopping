@@ -199,7 +199,9 @@ jobs:
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
-      - name: E2E 冒烟与无障碍（Playwright + axe）
+      # 冒烟模式：playwright.config 同时起后端桩（e2e/support/mock-api.mjs）与 next start；同意层、GPC、GA4 门控、法律页面、
+      # axe（首页、类目、搜索、详情、购物车、结算、订单、法律页面；serious / critical 阻断）在这里真跑，需要真实后端的用例跳过（见 e2e-nightly）
+      - name: E2E 冒烟、合规与无障碍（Playwright + axe）
         working-directory: frontend/buyer-web
         run: |
           npx playwright install --with-deps chromium
@@ -209,3 +211,14 @@ jobs:
         with:
           name: playwright-report
           path: frontend/buyer-web/playwright-report/
+      # Lighthouse CI（lighthouserc.json）：无障碍分 ≥ 0.95 与关键无障碍审计为 error（阻断）；性能分、LCP、CLS、TBT 先为 warn，
+      # 基线稳定后改为 error（策略见 docs/design-changes/iteration-4.md #89）。报告存为制品，不上传第三方存储
+      - name: Lighthouse CI（Core Web Vitals 与无障碍）
+        working-directory: frontend/buyer-web
+        run: npx lhci autorun
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: lighthouse-reports
+          path: frontend/buyer-web/.lighthouseci/reports/
+          if-no-files-found: ignore

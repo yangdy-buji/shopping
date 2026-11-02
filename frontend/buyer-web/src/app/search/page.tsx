@@ -32,6 +32,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           result={result}
           criteria={criteria}
           basePath="/search"
+          list={{ id: "search_results", name: "Search results" }}
           hidden={category ? { category } : {}}
           categoryLink={(id) => `/search?${new URLSearchParams({ ...(criteria.q ? { q: criteria.q } : {}), category: id })}`}
         />
