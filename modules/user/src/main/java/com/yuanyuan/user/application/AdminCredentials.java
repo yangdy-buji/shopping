@@ -168,8 +168,16 @@ class AdminCredentials {
     }
 
     private AdminLoginResult loggedIn(AdminAccountRow a) {
-        accounts.update(
-                null, new UpdateWrapper<AdminAccountRow>().eq("id", a.id).set("last_login_at", now()));
+        // 以 ACTIVE 为条件：比对期间账号被停用（其会话已被清除）则不再建立新会话
+        int touched = accounts.update(
+                null,
+                new UpdateWrapper<AdminAccountRow>()
+                        .eq("id", a.id)
+                        .eq("status", "ACTIVE")
+                        .set("last_login_at", now()));
+        if (touched == 0) {
+            throw new BizException(UserError.AUTH_LOGIN_FAILED);
+        }
         return new AdminLoginResult(
                 "LOGGED_IN",
                 a.id,

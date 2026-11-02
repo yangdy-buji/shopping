@@ -95,6 +95,18 @@ class AdminCredentialsTest {
     }
 
     @Test
+    void loginFailsWhenAccountWasDisabledDuringPasswordCheck() {
+        when(accounts.selectOne(any())).thenReturn(active());
+        doReturn(0).when(accounts).update(isNull(), any());
+        String code = Totp.code(secret, Totp.stepAt(NOW.getEpochSecond()));
+
+        assertThatThrownBy(() ->
+                        credentials.login(new AdminLoginCommand("ops@example.com", "pw-1234567890", code, "1.2.3.4")))
+                .extracting("code")
+                .isEqualTo("AUTH_LOGIN_FAILED");
+    }
+
+    @Test
     void changePasswordIsConditionalOnTheHashThatWasVerified() {
         when(accounts.selectById(7L)).thenReturn(active());
         ArgumentCaptor<UpdateWrapper<AdminAccountRow>> captor = captor();
