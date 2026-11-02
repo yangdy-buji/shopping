@@ -36,4 +36,28 @@ class LogisticsChannelConfiguration {
                 .build();
         return new EasyPostAddressVerifier(http);
     }
+
+    /**
+     * EasyPost 物流供应商（取号面单、作废、轨迹、webhook）。dev / staging 指向 easypost-mock；api-key 为空时调用即报渠道不可用，webhook-secret 为空时一律拒绝。
+     * label-fetch-base-url：服务端下载面单（合并打印）时把面单地址的 host 换成内部可达地址（compose 中为 http://easypost-mock:12112）。
+     * 超时：连接 3 秒、读取 10 秒（非功能与安全基线 §4，面单购买允许较长）。
+     */
+    @Bean
+    EasyPostLogisticsProvider easyPostLogisticsProvider(
+            @Value("${shop.channel.easypost.base-url:https://api.easypost.com}") String baseUrl,
+            @Value("${shop.channel.easypost.api-key:}") String apiKey,
+            @Value("${shop.channel.easypost.webhook-secret:}") String webhookSecret,
+            @Value("${shop.channel.easypost.label-fetch-base-url:}") String labelFetchBaseUrl,
+            CarrierMappingMapper mappings) {
+        JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
+        rf.setReadTimeout(Duration.ofSeconds(10));
+        RestClient http = RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestFactory(rf)
+                .defaultHeaders(h -> h.setBasicAuth(apiKey.isBlank() ? "missing" : apiKey, ""))
+                .defaultHeader(HttpHeaders.ACCEPT, "application/json")
+                .build();
+        return new EasyPostLogisticsProvider(http, webhookSecret, labelFetchBaseUrl, mappings);
+    }
 }

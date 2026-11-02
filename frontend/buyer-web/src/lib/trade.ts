@@ -13,6 +13,8 @@ export type OrderDetail = S["OrderDetailResponse"];
 export type PaymentResult = S["PaymentResultResponse"];
 export type SpecOptions = S["SpecOptionsResponse"];
 export type TradeMoney = S["TradeMoney"];
+export type AddressChangePreview = S["AddressChangePreviewResponse"];
+export type AddressChangeResult = S["AddressChangeResponse"];
 
 /** 购物车或结算页的一个操作（type 与后端 CartAction / CheckoutAction 的判别值一致；id 与数量为字符串）。 */
 export type Action = { type: string } & Record<string, unknown>;
@@ -61,6 +63,18 @@ export const tradeApi = {
       method: "POST",
       body: { paymentMethod: { methodType: "CARD", confirmationRef } },
       idempotencyKey: newIdempotencyKey(),
+    }),
+  /** 付款后改收货地址试算（父单维度）。 */
+  previewAddressChange: (parentOrderNo: string, addressId: string) =>
+    request<AddressChangePreview>(
+      `${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/address-change/preview?addressId=${encodeURIComponent(addressId)}`,
+    ),
+  /** 确认改地址：带试算返回的地址版本；Idempotency-Key 防重复提交。 */
+  changeAddress: (parentOrderNo: string, addressId: string, expectedVersion: number, idempotencyKey: string = newIdempotencyKey()) =>
+    request<AddressChangeResult>(`${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/address-change`, {
+      method: "POST",
+      body: { addressId, expectedVersion },
+      idempotencyKey,
     }),
   paymentResult: (parentOrderNo: string) =>
     request<PaymentResult>(`${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/payment-result`),

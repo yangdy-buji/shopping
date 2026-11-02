@@ -1,0 +1,86 @@
+package com.yuanyuan.trade.application.order;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.trade.api.ReceiverSnapshot;
+import com.yuanyuan.trade.domain.OrderSnapshots;
+import com.yuanyuan.trade.infrastructure.OrderItemRow;
+import com.yuanyuan.trade.infrastructure.ParentOrderRow;
+import com.yuanyuan.trade.infrastructure.TradeJson;
+import com.yuanyuan.trade.infrastructure.TradeOrderRow;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 交易 → 履约的建单命令与收件地址（变更 iteration-3 #10、#11）：收件信息、行、重量与危险品等级都取自下单快照，履约不回查交易。
+ * 含明文个人信息的对象只在进程内传递，不写日志（record 的 toString 已掩码）。
+ */
+final class FulfillCommands {
+
+    static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
+
+    private FulfillCommands() {}
+
+    static FulfillmentApi.FulfillCommand of(
+            ParentOrderRow p, TradeOrderRow o, List<OrderItemRow> items, Instant paidAt) {
+        ReceiverSnapshot r = TradeJson.read(o.receiverSnapshot, ReceiverSnapshot.class);
+        List<FulfillmentApi.FulfillmentLineDto> lines = items.stream()
+                .map(i -> {
+                    OrderSnapshots.OfferSnapshot os =
+                            TradeJson.read(i.offerSnapshot, OrderSnapshots.OfferSnapshot.class);
+                    return new FulfillmentApi.FulfillmentLineDto(
+                            i.itemId,
+                            i.offerId,
+                            i.productId,
+                            i.itemType,
+                            i.parentItemId,
+                            i.title,
+                            new Quantity(i.quantity),
+                            Money.usd(i.payAmount),
+                            os == null ? null : os.weightLb(),
+                            os == null ? null : os.hazmatClass(),
+                            TradeJson.readStringMap(i.extAttrs));
+                })
+                .toList();
+        Map<String, String> ext = new LinkedHashMap<>(TradeJson.readStringMap(p.extAttrs));
+        ext.putAll(TradeJson.readStringMap(o.extAttrs));
+        return new FulfillmentApi.FulfillCommand(
+                o.orderNo,
+                o.parentOrderNo,
+                0,
+                o.sellerId,
+                o.userId,
+                o.fulfillmentType,
+                o.deliveryBy == null ? "PLATFORM" : o.deliveryBy,
+                lines,
+                r == null ? null : r.email(),
+                r == null ? null : r.phone(),
+                address(r),
+                o.addressVersion == null ? 1 : o.addressVersion,
+                paidAt,
+                o.promisedShipBy == null ? null : o.promisedShipBy.toInstant(ZoneOffset.UTC),
+                endOfDay(o.promisedDeliveryTo),
+                ext);
+    }
+
+    static FulfillmentApi.PostalAddressDto address(ReceiverSnapshot r) {
+        if (r == null) {
+            return null;
+        }
+        return new FulfillmentApi.PostalAddressDto(
+                r.name(), null, r.line1(), r.line2(), r.city(), r.state(), r.zip(), r.country(), r.phone());
+    }
+
+    /** 买家业务日（America/Los_Angeles）的日末。 */
+    static Instant endOfDay(LocalDate d) {
+        return d == null
+                ? null
+                : d.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant().minusMillis(1);
+    }
+}

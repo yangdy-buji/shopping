@@ -25,7 +25,7 @@
 - 实现 notification 的 `RecipientResolver`（`application/UserRecipientResolver`，迭代 2 切片 4）：买家未注销返回账号邮箱，员工 ACTIVE 返回登录邮箱；phone 为空、locale en-US
 - 事件（shop-events `events.user`）：`UserRegistered`
 - `CustomerLifecycleApi`（迭代 3 切片 2 最小实现，变更 iteration-3 #67）：`application/CustomerLifecycleService` 订阅 OrderPaid，customer_lifecycle 单条 upsert 转 ACTIVE、首单时间取较早者、已付单数只增不减；get / batchGet 无记录按 NEW；沉睡扫描与 CustomerLifecycleChanged 推后
-- 授权迁移 V202612082003：自营运营追加 promotion:manage、promotion:issue
+- 授权迁移 V202612084203：自营运营追加 promotion:manage、promotion:issue
 
 关键规则：验证码明文只出现在邮件中，库中存 HMAC；验证码校验不在外层事务内（失败计次必须落库）；登录态是服务端会话（会话在接口模块建立，本模块只记录 auth_session 并按 Spring Session 主体索引删除会话）。
 风控规则：黑名单与身份键一律经 `domain/RiskValues` 规范化后取 HMAC（写入与判定同一套，ADDRESS 复用 AddressNormalizer）；库中不存原值，展示用脱敏值。

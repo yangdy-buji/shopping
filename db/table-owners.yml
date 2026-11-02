@@ -98,6 +98,9 @@ trade:
   - order_amount_detail
   - order_refund_detail
   - order_log
+  - auto_complete_hold
+  - order_address_change
+  - trade_consistency_diff
   - submit_saga
   - purchase_limit
   - purchase_record
@@ -109,6 +112,23 @@ fulfillment:
   - freight_template_rule
   - transit_time
   - carrier_holiday
+  - fulfillment_order
+  - fulfillment_item
+  - delivery_order
+  - delivery_item
+  - package
+  - package_item
+  - tracking_event
+  - carrier
+  - ship_from_address
+  - packaging_preset
+  - shipping_rule
+  - handover_batch
+  - fulfillment_setting
+  - delivery_delay_notice
+  - delivery_intercept
+  - delivery_receiver_change
+  - label_print_batch
 payment:
   - pay_order
   - pay_transaction
@@ -121,6 +141,7 @@ channel-payment:
 settlement:
   - ledger_journal
   - ledger_posting
+  - ledger_revenue_recognition
 promotion:
   - promotion_order_lock
   - promotion
@@ -136,3 +157,7 @@ promotion:
 channel-tax:
   - tax_transaction
   - tax_reversal
+channel-logistics:
+  - logistics_webhook_inbox
+  - logistics_outbound_call
+  - carrier_mapping

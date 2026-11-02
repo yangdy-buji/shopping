@@ -1,0 +1,61 @@
+package com.yuanyuan.fulfillment.infrastructure;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+/** delivery_order 行（public 字段，列名下划线自动映射）。 */
+@TableName("delivery_order")
+public class DeliveryOrderRow {
+    @TableId(type = IdType.INPUT)
+    public Long id;
+
+    public String deliveryNo;
+    public String fulfillmentNo;
+    public String orderNo;
+    public String parentOrderNo;
+    public Long sellerId;
+    public Long buyerId;
+    public Long warehouseId;
+    public Long shipFromAddressId;
+    public String shipMode;
+    public String deliveryBy;
+    public String deliveryType;
+    public Integer seq;
+    public String sourceBizNo;
+    public Boolean splitByReallocation;
+    public String aftersaleHold;
+    public String status;
+    public byte[] receiverSnapshot;
+    public String receiverZip;
+    public String receiverState;
+    public String receiverCity;
+    public Integer addressVersion;
+    public Boolean addressChanged;
+    public Boolean riskHold;
+    public LocalDateTime autoLabelAt;
+    public Integer labelAttempts;
+    public String labelFailReason;
+    public String shipRemark;
+    public LocalDateTime promisedShipBy;
+    public LocalDateTime currentShipBy;
+    public LocalDateTime promisedDeliveryLatest;
+    public String delayNoticeStatus;
+    public Integer delaySeq;
+    public String delayConsent;
+    public LocalDateTime consentDeadlineAt;
+    public LocalDate registeredNewShipBy;
+    public Boolean shipReminded;
+    public Boolean overdueFlag;
+    public LocalDateTime firstPickupAt;
+    public String pickupCheckStatus;
+    public Long shippedBy;
+    public LocalDateTime interceptedAt;
+    public LocalDateTime shippedAt;
+    public LocalDateTime deliveredAt;
+    public Integer version;
+    public LocalDateTime createdAt;
+    public LocalDateTime updatedAt;
+}

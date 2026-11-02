@@ -31,6 +31,10 @@ export type OrderRow = S["OrderRow"];
 export type OrderPage = S["OrderPage"];
 export type OrderDetail = S["OrderDetail"];
 export type OrderLogItem = S["OrderLogItem"];
+export type AddressChangePreview = S["AddressChangePreviewJson"];
+export type AddressChangeResult = S["AddressChangeResultJson"];
+export type ReceiverInput = S["ReceiverRequest"];
+export type RevenueRecognition = S["RevenueRecognitionJson"];
 export type LimitItem = S["LimitItem"];
 export type LimitRequest = S["LimitRequest"];
 
@@ -50,6 +54,26 @@ export const tradeAdminApi = {
   limits: (scope: string, scopeId: string) => request<LimitItem[]>(`/api/admin/v1/purchase-limits?${qs({ scope, scopeId })}`),
   saveLimit: (body: LimitRequest) =>
     request<S["LimitIdResponse"]>("/api/admin/v1/purchase-limits", { method: "POST", body, idempotencyKey: newIdempotencyKey() }),
+  // 迭代 3 运营操作（trade:order:operate；按钮按详情 actions 展示）
+  forceClose: (orderNo: string, reason: string) =>
+    request<void>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}/force-close`, { method: "POST", body: { reason } }),
+  cancelByOps: (orderNo: string, reason: string) =>
+    request<void>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}/cancel`, { method: "POST", body: { reason } }),
+  complete: (orderNo: string, reason: string) =>
+    request<void>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}/complete`, { method: "POST", body: { reason } }),
+  postpone: (orderNo: string, days: number, reason: string) =>
+    request<void>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}/postpone-completion`, { method: "POST", body: { days, reason } }),
+  previewAddressChange: (parentOrderNo: string, receiver: ReceiverInput) =>
+    request<AddressChangePreview>(`/api/admin/v1/orders/parents/${encodeURIComponent(parentOrderNo)}/address-change/preview`, {
+      method: "POST",
+      body: { receiver },
+    }),
+  changeAddress: (parentOrderNo: string, receiver: ReceiverInput, expectedVersion: number, reason: string, idempotencyKey: string) =>
+    request<AddressChangeResult>(`/api/admin/v1/orders/parents/${encodeURIComponent(parentOrderNo)}/address-change`, {
+      method: "POST",
+      body: { receiver, expectedVersion, reason },
+      idempotencyKey,
+    }),
 };
 
 export interface SubmissionFilter {
@@ -136,6 +160,8 @@ export const adminApi = {
     request<CreatedApiKey>(`/api/admin/v1/system/open-api-keys/${keyId}/rotate`, { method: "POST", body: { overlapHours } }),
 
   // 资金与结算 · 账本（settlement:read，只读）
+  revenueRecognition: (orderNo: string) =>
+    request<RevenueRecognition>(`/api/admin/v1/settlement/ledger/revenue-recognition?${qs({ orderNo })}`),
   ledgerJournals: (bizNo: string, bizType?: string) =>
     request<LedgerJournal[]>(`/api/admin/v1/settlement/ledger/journals?${qs({ bizNo, bizType })}`),
   ledgerBalances: (accountPrefix?: string, asOf?: string) =>

@@ -162,12 +162,53 @@
         }
       }
     },
+    "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
+      "post": {
+        "tags": [
+          "buyer-tracking"
+        ],
+        "summary": "回复延迟通知（只能回复最新一次且未过截止；重复同一回复幂等）",
+        "operationId": "respond",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelayRespondRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelayNoticeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/orders/{orderNo}/cancel": {
       "post": {
         "tags": [
           "buyer-order"
         ],
-        "summary": "取消待支付订单（按父单关闭全部子单；支付处理中 TRADE_PAYMENT_IN_PROGRESS）",
+        "summary": "取消订单：待支付按父单关闭全部子单（支付处理中 TRADE_PAYMENT_IN_PROGRESS）；已付款未出库的子单发起取消请求（冷静期内一键取消，之后申请取消，售后拦截后退款；已出库 TRADE_CANCEL_NOT_ALLOWED）",
         "operationId": "cancel",
         "parameters": [
           {
@@ -237,6 +278,55 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/SubmitResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/address-change": {
+      "post": {
+        "tags": [
+          "buyer-order"
+        ],
+        "summary": "付款后改收货地址（Idempotency-Key 幂等；版本冲突 TRADE_ADDRESS_VERSION_CONFLICT；差额退款结果异步）",
+        "operationId": "changeAddress",
+        "parameters": [
+          {
+            "name": "parentOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressChangeResponse"
                 }
               }
             }
@@ -1013,6 +1103,74 @@
         }
       }
     },
+    "/api/buyer/v1/orders/{orderNo}/tracking": {
+      "get": {
+        "tags": [
+          "buyer-tracking"
+        ],
+        "summary": "子单的包裹与物流轨迹（逐包裹）",
+        "operationId": "tracking",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PackageTrackingResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/orders/{orderNo}/delay-notices": {
+      "get": {
+        "tags": [
+          "buyer-tracking"
+        ],
+        "summary": "发货延迟通知（FTC），含是否可回复",
+        "operationId": "delayNotices",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DelayNoticeResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/orders/parents/{parentOrderNo}/payment-result": {
       "get": {
         "tags": [
@@ -1037,6 +1195,45 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/PaymentResultResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/address-change/preview": {
+      "get": {
+        "tags": [
+          "buyer-order"
+        ],
+        "summary": "付款后改收货地址试算（父单维度：是否可改、按子单运费与税差额、应退差额、新的预计送达）",
+        "operationId": "previewAddressChange",
+        "parameters": [
+          {
+            "name": "parentOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "addressId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressChangePreviewResponse"
                 }
               }
             }
@@ -1650,6 +1847,62 @@
           }
         }
       },
+      "DelayRespondRequest": {
+        "type": "object",
+        "properties": {
+          "deliveryNo": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "response": {
+            "type": "string"
+          }
+        }
+      },
+      "DelayNoticeResponse": {
+        "type": "object",
+        "properties": {
+          "deliveryNo": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "originalShipBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "newShipBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "consentRequired": {
+            "type": "boolean"
+          },
+          "consentDeadlineAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "response": {
+            "type": "string"
+          },
+          "respondedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "respondable": {
+            "type": "boolean"
+          }
+        }
+      },
       "CancelRequest": {
         "type": "object",
         "properties": {
@@ -1720,6 +1973,39 @@
             "type": "string"
           },
           "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "AddressChangeRequest": {
+        "type": "object",
+        "properties": {
+          "addressId": {
+            "type": "string"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "challengeToken": {
+            "type": "string"
+          }
+        }
+      },
+      "AddressChangeResponse": {
+        "type": "object",
+        "properties": {
+          "changeNo": {
+            "type": "string"
+          },
+          "addressVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refundAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "refundNo": {
             "type": "string"
           }
         }
@@ -2947,6 +3233,74 @@
           }
         }
       },
+      "PackageTrackingResponse": {
+        "type": "object",
+        "properties": {
+          "packageNo": {
+            "type": "string"
+          },
+          "carrierCode": {
+            "type": "string"
+          },
+          "carrierName": {
+            "type": "string"
+          },
+          "serviceLevel": {
+            "type": "string"
+          },
+          "trackingNo": {
+            "type": "string"
+          },
+          "trackingUrl": {
+            "type": "string"
+          },
+          "trackStatus": {
+            "type": "string"
+          },
+          "estimatedDelivery": {
+            "type": "string",
+            "format": "date"
+          },
+          "shippedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackingEventResponse"
+            }
+          }
+        }
+      },
+      "TrackingEventResponse": {
+        "type": "object",
+        "properties": {
+          "eventTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
       "PaymentResultResponse": {
         "type": "object",
         "properties": {
@@ -2971,6 +3325,51 @@
             "items": {
               "$ref": "#/components/schemas/OrderDetailResponse"
             }
+          }
+        }
+      },
+      "AddressChangePreviewResponse": {
+        "type": "object",
+        "properties": {
+          "modifiable": {
+            "type": "boolean"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "diffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeDiffResponse"
+            }
+          },
+          "refundAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "newLatestDelivery": {
+            "type": "string"
+          },
+          "addressVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "remainingChanges": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FeeDiffResponse": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "freightDiff": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "taxDiff": {
+            "$ref": "#/components/schemas/TradeMoney"
           }
         }
       },

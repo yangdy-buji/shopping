@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { groupByParent, STATUS_TEXT, tradeApi, type OrderDetail, type OrderPage } from "@/lib/trade";
+import { ShipmentTracking } from "./tracking-view";
+import { AddressChangePanel } from "./address-change";
 import { MoneyText } from "./parts";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
 
@@ -100,6 +102,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [changingAddress, setChangingAddress] = useState(false);
   const router = useRouter();
 
   const load = () => tradeApi.order(orderNo).then(setOrder, setError);
@@ -113,13 +116,19 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const action = (code: string) => order.actions?.find((a) => a.code === code);
   const pay = action("PAY");
   const cancel = action("CANCEL");
+  const cancelAfterPay = action("CANCEL_AFTER_PAY");
+  const modifyAddress = action("MODIFY_ADDRESS");
   const p = order.price;
 
-  const doCancel = async () => {
+  const doCancel = async (paid: boolean) => {
     try {
       await tradeApi.cancel(orderNo);
       await load();
-      setNotice("Your order was canceled.");
+      setNotice(
+        paid
+          ? "We've received your cancellation request. If the order hasn't shipped, you'll get a full refund."
+          : "Your order was canceled.",
+      );
     } catch (e) {
       setNotice(e instanceof ApiError ? e.message : "We couldn't cancel this order.");
     }
@@ -149,6 +158,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           </p>
         </section>
       )}
+      <ShipmentTracking orderNo={orderNo} />
       <section aria-label="Items" className="space-y-2">
         {(order.lines ?? []).map((l) => (
           <div key={l.itemId} className="flex justify-between border-t border-line pt-2 text-sm">
@@ -178,11 +188,35 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           <Button onClick={() => router.push(`/pay?parent=${encodeURIComponent(order.parentOrderNo ?? "")}`)}>Pay now</Button>
         )}
         {cancel?.enabled && (
-          <Button variant="secondary" onClick={doCancel}>
+          <Button variant="secondary" onClick={() => doCancel(false)}>
             Cancel order
           </Button>
         )}
+        {cancelAfterPay?.enabled && (
+          <Button variant="secondary" onClick={() => doCancel(true)}>
+            Cancel order
+          </Button>
+        )}
+        {modifyAddress?.enabled && !changingAddress && (
+          <Button variant="secondary" onClick={() => setChangingAddress(true)}>
+            Change address
+          </Button>
+        )}
       </div>
+      {modifyAddress && !modifyAddress.enabled && modifyAddress.reason && (
+        <p className="text-sm text-ink-muted">{modifyAddress.reason}</p>
+      )}
+      {changingAddress && (
+        <AddressChangePanel
+          parentOrderNo={order.parentOrderNo ?? ""}
+          onClose={() => setChangingAddress(false)}
+          onDone={async (message) => {
+            setChangingAddress(false);
+            setNotice(message);
+            await load();
+          }}
+        />
+      )}
     </div>
   );
 }
