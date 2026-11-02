@@ -1,0 +1,220 @@
+package com.yuanyuan.trade.application.checkout;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.pricing.core.ItemType;
+import com.yuanyuan.pricing.core.PriceLine;
+import com.yuanyuan.pricing.core.PriceResult;
+import com.yuanyuan.pricing.core.SplitGroup;
+import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
+import com.yuanyuan.trade.api.CheckoutSource;
+import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.api.ReceiverSnapshot;
+import com.yuanyuan.trade.domain.BuiltinFlow;
+import com.yuanyuan.trade.domain.CheckoutSession;
+import com.yuanyuan.trade.domain.TradePriceContext;
+import com.yuanyuan.trade.domain.TradePricingFacts;
+import com.yuanyuan.trade.infrastructure.OrderItemRow;
+import com.yuanyuan.trade.infrastructure.ParentOrderRow;
+import com.yuanyuan.trade.infrastructure.TradeJson;
+import com.yuanyuan.trade.infrastructure.TradeOrderRow;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * 落单的行对象组装（从 {@link OrderPlacementService} 拆出的纯函数）：父单、子单、订单行。金额一律取计价结果（PriceResult），不在这里重新计算；
+ * id 由调用方预先生成后传入。
+ */
+final class OrderRows {
+
+    private OrderRows() {}
+
+    static List<Long> cartItemIds(CheckoutSession s) {
+        return s.input().lines().stream()
+                .map(CheckoutSession.LineInput::cartItemId)
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    /** 父单：金额汇总取计价结果的合计（合计只来自明细之和，与子单之和一致）；风控身份（地址 / 设备哈希）供待付款配额回减与已付统计。 */
+    static ParentOrderRow parent(
+            long id,
+            CheckoutSession s,
+            PriceResult r,
+            String parentOrderNo,
+            String submitToken,
+            String addressHash,
+            String deviceHash,
+            Instant payDeadline,
+            LocalDateTime nowDb) {
+        ParentOrderRow p = new ParentOrderRow();
+        p.id = id;
+        p.parentOrderNo = parentOrderNo;
+        p.userId = s.userId();
+        p.source = s.source() == CheckoutSource.BUY_NOW ? "BUY_NOW" : "CART";
+        p.bizType = "NORMAL";
+        List<Long> cartItemIds = cartItemIds(s);
+        p.cartItemIds = cartItemIds.isEmpty() ? null : TradeJson.write(cartItemIds);
+        p.currency = "USD";
+        PriceResult.Totals t = r.totals();
+        p.totalItemAmount = t.item().amount();
+        p.totalDiscount = t.discount().plus(t.shippingDiscount()).amount();
+        p.totalFreight = t.freight().amount();
+        p.totalTax = t.tax().amount();
+        p.totalRegulatoryFee = t.regulatoryFee().amount();
+        p.totalPayAmount = t.pay().amount();
+        p.taxEstimated = r.taxEstimated();
+        p.payStatus = "UNPAID";
+        p.payDeadline = LocalDateTime.ofInstant(payDeadline, ZoneOffset.UTC);
+        p.closeRetryCount = 0;
+        p.submitToken = submitToken;
+        Map<String, String> identity = new LinkedHashMap<>();
+        if (addressHash != null) {
+            identity.put("addressHash", addressHash);
+        }
+        if (deviceHash != null) {
+            identity.put("deviceHash", deviceHash);
+        }
+        p.riskIdentity = TradeJson.write(identity);
+        p.addressChangeCount = 0;
+        p.giftOrder = "true".equals(s.input().orderAttrs().get("plat.gift_order"));
+        p.extAttrs = s.input().orderAttrs().isEmpty()
+                ? null
+                : TradeJson.write(s.input().orderAttrs());
+        p.createdAt = nowDb;
+        p.updatedAt = nowDb;
+        p.version = 0;
+        return p;
+    }
+
+    /** 子单：一个拆单分组一张，金额取分组计价结果；流程与阶段来自内置流程，承诺送达 / 发货取 SPLIT 步骤的预计送达。 */
+    static TradeOrderRow order(
+            long id,
+            CheckoutSession s,
+            TradePriceContext ctx,
+            SplitGroup g,
+            PriceResult.GroupResult gr,
+            String orderNo,
+            String parentOrderNo,
+            ReceiverSnapshot receiver,
+            LocalDateTime nowDb) {
+        TradeOrderRow o = new TradeOrderRow();
+        o.id = id;
+        o.orderNo = orderNo;
+        o.parentOrderNo = parentOrderNo;
+        o.userId = s.userId();
+        o.sellerId = g.sellerId();
+        OfferSnapshotView first = g.lineKeys().stream()
+                .map(k -> ctx.line(k)
+                        .map(pl -> ctx.facts().offers.get(pl.offerId()))
+                        .orElse(null))
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+        o.shopId = first == null ? g.sellerId() : first.shopId();
+        o.orderType = "NORMAL";
+        o.fulfillmentType = g.fulfillmentType() == null ? "PHYSICAL" : g.fulfillmentType();
+        o.billingMode = "ONE_TIME";
+        o.splitKey = g.groupKey();
+        o.warehouseId = g.warehouseId();
+        o.deliveryBy = g.deliveryBy();
+        o.shipMode = "PHYSICAL".equals(o.fulfillmentType) ? "CARRIER" : null;
+        o.shippingMethod = g.shippingMethod();
+        o.status = OrderStatus.WAIT_PAY.name();
+        o.flowCode = BuiltinFlow.FLOW_CODE;
+        o.orderFlowType = BuiltinFlow.orderFlowType(o.fulfillmentType, o.deliveryBy);
+        o.flowVersion = BuiltinFlow.FLOW_VERSION;
+        o.stage = BuiltinFlow.stageOf(OrderStatus.WAIT_PAY);
+        o.stageEnteredAt = nowDb;
+        o.currency = "USD";
+        Money zero = Money.zero();
+        o.itemAmount = (gr == null ? zero : gr.itemAmount()).amount();
+        o.discountAmount = (gr == null ? zero : gr.discount()).amount();
+        o.freightAmount = (gr == null ? zero : gr.freight()).amount();
+        o.shippingDiscountAmount = (gr == null ? zero : gr.shippingDiscount()).amount();
+        o.taxAmount = (gr == null ? zero : gr.tax()).amount();
+        o.regulatoryFeeAmount = (gr == null ? zero : gr.regulatoryFee()).amount();
+        o.payAmount = (gr == null ? zero : gr.payAmount()).amount();
+        o.refundedAmount = BigDecimal.ZERO;
+        o.taxEstimated = ctx.taxResult()
+                .map(tr -> tr.groups().stream().anyMatch(gt -> gt.groupKey().equals(g.groupKey()) && gt.estimated()))
+                .orElse(false);
+        o.receiverSnapshot = receiver == null ? null : TradeJson.write(receiver);
+        o.addressVersion = 1;
+        o.aftersaleStatus = "NONE";
+        o.refundStatus = "NONE";
+        TradePricingFacts.Estimate est = ctx.facts().estimates.get(g.groupKey());
+        if (est != null) {
+            o.promisedDeliveryFrom = est.earliest();
+            o.promisedDeliveryTo = est.latest();
+            if (est.shipBy() != null) {
+                o.promisedShipBy = OrderSnapshotFactory.promisedShipBy(est.shipBy());
+            }
+        }
+        Map<String, String> groupAttrs = s.input().groupAttrs().get(g.groupKey());
+        o.extAttrs = groupAttrs == null || groupAttrs.isEmpty() ? null : TradeJson.write(groupAttrs);
+        o.createdAt = nowDb;
+        o.updatedAt = nowDb;
+        o.version = 0;
+        return o;
+    }
+
+    /** 订单行：单价与金额取计价行结果，商品 / offer / 售后政策快照在下单时冻结。 */
+    static OrderItemRow item(
+            long itemId,
+            Long parentItemId,
+            CheckoutSession s,
+            TradePriceContext ctx,
+            PriceLine pl,
+            PriceResult.LineResult lr,
+            String key,
+            String orderNo,
+            Map<Long, String> brands,
+            LocalDateTime nowDb) {
+        OfferSnapshotView os = ctx.facts().offers.get(pl.offerId());
+        OrderItemRow it = new OrderItemRow();
+        it.itemId = itemId;
+        it.orderNo = orderNo;
+        it.sellerId = pl.sellerId();
+        it.productId = pl.productId();
+        it.offerId = pl.offerId();
+        it.itemType = pl.itemType().name();
+        it.parentItemId = parentItemId;
+        it.serviceMode = pl.serviceMode();
+        it.giftPromotionId = pl.giftPromotionId();
+        it.giftLineKey = pl.itemType() == ItemType.GIFT ? key : null;
+        it.planId = pl.planId() == null ? 0L : pl.planId();
+        it.lineKey = key;
+        it.cartItemId =
+                s.input().line(key).map(CheckoutSession.LineInput::cartItemId).orElse(null);
+        it.title = os == null ? "Item %d".formatted(pl.offerId()) : CheckoutCalculator.title(os);
+        it.image = os == null ? null : os.image();
+        it.saleAttrs = os == null ? null : TradeJson.write(CheckoutCalculator.saleAttrs(os));
+        it.productSnapshot = OrderSnapshotFactory.productSnapshot(os, pl, brands);
+        it.offerSnapshot = OrderSnapshotFactory.offerSnapshot(os, pl);
+        it.afterSalePolicy = OrderSnapshotFactory.afterSalePolicy(os);
+        it.taxCode = pl.taxCode();
+        it.unitPrice = lr.unitPrice().amount();
+        it.regularPrice = lr.regularPrice().amount();
+        it.priceSource = lr.priceSource() == null ? "LIST" : lr.priceSource();
+        it.priceVersion = lr.priceVersion();
+        it.quantity = pl.quantity().value();
+        it.itemAmount = lr.itemAmount().amount();
+        it.discountAmount = lr.discountAmount().amount();
+        it.taxAmount = lr.taxAmount().amount();
+        it.payAmount = lr.payAmount().amount();
+        it.refundedAmount = BigDecimal.ZERO;
+        it.refundedQuantity = BigDecimal.ZERO;
+        it.currency = "USD";
+        it.aftersaleStatus = "NONE";
+        it.createdAt = nowDb;
+        it.updatedAt = nowDb;
+        it.version = 0;
+        return it;
+    }
+}
