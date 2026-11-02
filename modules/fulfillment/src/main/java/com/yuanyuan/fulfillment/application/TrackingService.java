@@ -31,6 +31,8 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -457,55 +459,83 @@ class TrackingService {
         int claimWindow = s.config.getInt("fulfillment.claim-window-days", 60);
         Instant now = s.now();
         LocalDateTime quietSince = s.ldt(now.minus(Duration.ofDays(days)));
-        List<PackageRow> candidates = s.packages.selectList(new QueryWrapper<PackageRow>()
-                .eq("status", "OUTBOUND")
-                .eq("direction", "OUTBOUND")
-                .notIn("track_status", List.of("DELIVERED", "RETURN_TO_SENDER"))
-                .lt("outbound_at", quietSince)
-                .and(w -> w.isNull("last_track_at").or().lt("last_track_at", quietSince))
-                .last("LIMIT " + limit));
-        int n = 0;
-        for (PackageRow p : candidates) {
-            DeliveryOrderRow d = s.delivery(p.bizNo);
-            Instant base = d.promisedDeliveryLatest != null
-                    ? FulfillmentStore.instant(d.promisedDeliveryLatest)
-                    : FulfillmentStore.instant(p.outboundAt).plus(Duration.ofDays(7));
-            if (now.isBefore(base.plus(Duration.ofDays(days)))) {
-                continue;
+        // 按 id 游标分页扫完全部候选：承诺送达还没到期的包裹会被跳过，若只取一页，它们会长期占满 LIMIT，
+        // 真正超期的包裹永远判不到（全面 review 缺陷）。每页批量读发货单，避免逐包裹查询。
+        AtomicInteger lost = new AtomicInteger();
+        long cursor = 0;
+        while (true) {
+            List<PackageRow> page = s.packages.selectList(new QueryWrapper<PackageRow>()
+                    .eq("status", "OUTBOUND")
+                    .eq("direction", "OUTBOUND")
+                    .notIn("track_status", List.of("DELIVERED", "RETURN_TO_SENDER"))
+                    .lt("outbound_at", quietSince)
+                    .and(w -> w.isNull("last_track_at").or().lt("last_track_at", quietSince))
+                    .gt("id", cursor)
+                    .orderByAsc("id")
+                    .last("LIMIT %d".formatted(limit)));
+            if (page.isEmpty()) {
+                return lost.get();
             }
-            Boolean done = tx.execute(t -> {
-                int u = s.packages.update(
-                        null,
-                        new UpdateWrapper<PackageRow>()
-                                .set("status", "LOST")
-                                .set("lost_at", s.nowLdt())
-                                .set("claim_deadline_at", s.ldt(now.plus(Duration.ofDays(claimWindow))))
-                                .set("updated_at", s.nowLdt())
-                                .setSql("version = version + 1")
-                                .eq("package_no", p.packageNo)
-                                .eq("status", "OUTBOUND"));
-                if (u == 0) {
-                    return false;
+            Map<String, DeliveryOrderRow> deliveries = s.deliveriesByNo(
+                    page.stream().map(p -> p.bizNo).distinct().toList());
+            List<PackageRow> due = page.stream()
+                    .filter(p -> lostDue(p, deliveries.get(p.bizNo), now, days))
+                    .toList();
+            FulfillmentStore.eachIsolated(FulfillmentJobs.PACKAGE_LOST, due, p -> p.packageNo, p -> {
+                if (markLost(p, deliveries.get(p.bizNo), now, claimWindow)) {
+                    lost.incrementAndGet();
                 }
-                s.publish(new PackageLost(
-                        DomainEvent.newEventId(),
-                        p.packageNo,
-                        now,
-                        d.orderNo,
-                        d.buyerId,
-                        d.deliveryNo,
-                        p.packageNo,
-                        s.packageItems(p.packageNo).stream()
-                                .map(i -> new LineQuantity(i.itemId, new Quantity(i.quantity)))
-                                .toList(),
-                        FulfillmentStore.instant(p.lastTrackAt == null ? p.outboundAt : p.lastTrackAt)));
-                return true;
             });
-            if (Boolean.TRUE.equals(done)) {
-                n++;
+            if (page.size() < limit) {
+                return lost.get();
             }
+            cursor = page.getLast().id;
         }
-        return n;
+    }
+
+    /** 超过承诺送达上限（没有承诺按出库 + 最长时效 7 天）+ N 天；发货单缺失的包裹跳过并告警。 */
+    private static boolean lostDue(PackageRow p, DeliveryOrderRow d, Instant now, int days) {
+        if (d == null) {
+            log.warn("package-lost skipped a package without delivery: package={}", p.packageNo);
+            return false;
+        }
+        Instant base = d.promisedDeliveryLatest != null
+                ? FulfillmentStore.instant(d.promisedDeliveryLatest)
+                : FulfillmentStore.instant(p.outboundAt).plus(Duration.ofDays(7));
+        return !now.isBefore(base.plus(Duration.ofDays(days)));
+    }
+
+    /** 条件更新 OUTBOUND → LOST（并发的轨迹推进先到则放弃，返回 false）并发 PackageLost。 */
+    private boolean markLost(PackageRow p, DeliveryOrderRow d, Instant now, int claimWindow) {
+        Boolean done = tx.execute(t -> {
+            int u = s.packages.update(
+                    null,
+                    new UpdateWrapper<PackageRow>()
+                            .set("status", "LOST")
+                            .set("lost_at", s.nowLdt())
+                            .set("claim_deadline_at", s.ldt(now.plus(Duration.ofDays(claimWindow))))
+                            .set("updated_at", s.nowLdt())
+                            .setSql("version = version + 1")
+                            .eq("package_no", p.packageNo)
+                            .eq("status", "OUTBOUND"));
+            if (u == 0) {
+                return false;
+            }
+            s.publish(new PackageLost(
+                    DomainEvent.newEventId(),
+                    p.packageNo,
+                    now,
+                    d.orderNo,
+                    d.buyerId,
+                    d.deliveryNo,
+                    p.packageNo,
+                    s.packageItems(p.packageNo).stream()
+                            .map(i -> new LineQuantity(i.itemId, new Quantity(i.quantity)))
+                            .toList(),
+                    FulfillmentStore.instant(p.lastTrackAt == null ? p.outboundAt : p.lastTrackAt)));
+            return true;
+        });
+        return Boolean.TRUE.equals(done);
     }
 
     /** 已打单超过 48 小时仍未出库：告警仓库漏发或面单丢失（每个包裹只告警一次）。 */
@@ -515,7 +545,7 @@ class TrackingService {
                 .eq("direction", "OUTBOUND")
                 .eq("stale_alerted", 0)
                 .lt("labeled_at", s.ldt(s.now().minus(Duration.ofHours(48))))
-                .last("LIMIT " + limit));
+                .last("LIMIT %d".formatted(limit)));
         for (PackageRow p : stale) {
             log.warn("ALERT labeled but not shipped for 48h: package={} delivery={}", p.packageNo, p.bizNo);
             s.packages.update(

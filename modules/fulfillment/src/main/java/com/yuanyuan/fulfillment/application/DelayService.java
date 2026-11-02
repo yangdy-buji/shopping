@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -65,7 +66,7 @@ class DelayService {
                 .eq("ship_reminded", 0)
                 .le("current_ship_by", s.ldt(now.plus(Duration.ofHours(24))))
                 .gt("current_ship_by", s.ldt(now))
-                .last("LIMIT " + limit))) {
+                .last("LIMIT %d".formatted(limit)))) {
             log.warn("ALERT ship-by due within 24h: delivery={} deliveryBy={}", d.deliveryNo, d.deliveryBy);
             s.deliveries.update(
                     null,
@@ -73,28 +74,34 @@ class DelayService {
                             .set("ship_reminded", 1)
                             .eq("delivery_no", d.deliveryNo));
         }
-        int sent = 0;
-        for (DeliveryOrderRow d : s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
-                .in("status", FulfillmentStore.UNSHIPPED)
-                .le("current_ship_by", s.ldt(now.plus(noticeLead())))
-                .notIn("delay_notice_status", List.of("SENT", "CANCELLED"))
-                .orderByAsc("current_ship_by")
-                .last("LIMIT " + limit))) {
-            Boolean ok = tx.execute(t -> sendNotice(d.deliveryNo));
-            if (Boolean.TRUE.equals(ok)) {
-                sent++;
-            }
-        }
+        // 逐条隔离：一张发货单出错不能挡住其后的 FTC 延迟通知（通知迟发即违反“期限前通知”）
+        AtomicInteger sent = new AtomicInteger();
+        FulfillmentStore.eachIsolated(
+                FulfillmentJobs.SHIP_OVERDUE,
+                s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
+                        .in("status", FulfillmentStore.UNSHIPPED)
+                        .le("current_ship_by", s.ldt(now.plus(noticeLead())))
+                        .notIn("delay_notice_status", List.of("SENT", "CANCELLED"))
+                        .orderByAsc("current_ship_by")
+                        .last("LIMIT %d".formatted(limit))),
+                d -> d.deliveryNo,
+                d -> {
+                    if (Boolean.TRUE.equals(tx.execute(t -> sendNotice(d.deliveryNo)))) {
+                        sent.incrementAndGet();
+                    }
+                });
         int cancelDays = s.config.getInt("fulfillment.seller-overdue-cancel-days", 5);
-        for (DeliveryOrderRow d : s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
-                .eq("delivery_by", "SELLER")
-                .in("status", FulfillmentStore.UNSHIPPED)
-                .ne("delay_notice_status", "CANCELLED")
-                .le("promised_ship_by", s.ldt(now.minus(Duration.ofDays(cancelDays))))
-                .last("LIMIT " + limit))) {
-            tx.executeWithoutResult(t -> cancel(s.deliveryForUpdate(d.deliveryNo), "SELLER_OVERDUE"));
-        }
-        return sent;
+        FulfillmentStore.eachIsolated(
+                FulfillmentJobs.SHIP_OVERDUE,
+                s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
+                        .eq("delivery_by", "SELLER")
+                        .in("status", FulfillmentStore.UNSHIPPED)
+                        .ne("delay_notice_status", "CANCELLED")
+                        .le("promised_ship_by", s.ldt(now.minus(Duration.ofDays(cancelDays))))
+                        .last("LIMIT %d".formatted(limit))),
+                d -> d.deliveryNo,
+                d -> tx.executeWithoutResult(t -> cancel(s.deliveryForUpdate(d.deliveryNo), "SELLER_OVERDUE")));
+        return sent.get();
     }
 
     /**
@@ -183,10 +190,12 @@ class DelayService {
                 .isNull("response")
                 .le("consent_deadline_at", s.nowLdt())
                 .orderByAsc("consent_deadline_at")
-                .last("LIMIT " + limit));
-        for (DelayNoticeRow n : due) {
-            tx.executeWithoutResult(t -> resolve(n));
-        }
+                .last("LIMIT %d".formatted(limit)));
+        FulfillmentStore.eachIsolated(
+                FulfillmentJobs.DELAY_CONSENT,
+                due,
+                n -> n.deliveryNo + "#" + n.seq,
+                n -> tx.executeWithoutResult(t -> resolve(n)));
         return due.size();
     }
 

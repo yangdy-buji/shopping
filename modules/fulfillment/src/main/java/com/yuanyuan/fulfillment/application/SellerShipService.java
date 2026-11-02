@@ -419,9 +419,8 @@ class SellerShipService {
                 .in("status", List.of("SHIPPED", "PARTIALLY_SHIPPED"))
                 .isNotNull("shipped_at")
                 .lt("shipped_at", s.ldt(shippedBefore))
-                .last("LIMIT " + limit));
-        for (DeliveryOrderRow d : due) {
-            tx.executeWithoutResult(t -> {
+                .last("LIMIT %d".formatted(limit)));
+        FulfillmentStore.eachIsolated(FulfillmentJobs.PICKUP_CHECK, due, d -> d.deliveryNo, d -> tx.executeWithoutResult(t -> {
                 int u = s.deliveries.update(
                         null,
                         new UpdateWrapper<DeliveryOrderRow>()
@@ -442,8 +441,7 @@ class SellerShipService {
                             stage,
                             FulfillmentStore.instant(d.shippedAt)));
                 }
-            });
-        }
+            }));
         return due.size();
     }
 }

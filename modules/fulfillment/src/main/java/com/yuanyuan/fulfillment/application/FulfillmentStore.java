@@ -44,6 +44,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
@@ -55,6 +59,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 class FulfillmentStore {
+
+    private static final Logger log = LoggerFactory.getLogger(FulfillmentStore.class);
 
     static final String PROVIDER = "easypost";
     static final Set<String> UNSHIPPED = Set.of("PENDING_LABEL", "PENDING_SELLER_SHIP", "LABELED", "PARTIALLY_SHIPPED");
@@ -143,6 +149,23 @@ class FulfillmentStore {
         publisher.publishEvent(e);
     }
 
+    /**
+     * 定时任务逐条处理：单条失败只记告警日志（只含单号，不含个人信息）并继续下一条，返回成功条数。
+     * 扫表任务若整批中断，同一条坏数据每次都排在批次前面，后面的行永远处理不到、心跳也不记。
+     */
+    static <T> int eachIsolated(String job, List<T> rows, Function<T, String> key, Consumer<T> action) {
+        int ok = 0;
+        for (T row : rows) {
+            try {
+                action.accept(row);
+                ok++;
+            } catch (RuntimeException e) {
+                log.warn("{} skipped a row after error: key={} error={}", job, key.apply(row), e.toString());
+            }
+        }
+        return ok;
+    }
+
     // ---------------- 读取 ----------------
 
     DeliveryOrderRow delivery(String deliveryNo) {
@@ -169,6 +192,18 @@ class FulfillmentStore {
             throw new BizException(FulfillmentError.FUL_DELIVERY_NOT_FOUND);
         }
         return d;
+    }
+
+    /** 按发货单号批量读取（定时任务每页一次，避免逐行查询）。 */
+    Map<String, DeliveryOrderRow> deliveriesByNo(Collection<String> deliveryNos) {
+        Map<String, DeliveryOrderRow> out = new LinkedHashMap<>();
+        if (deliveryNos.isEmpty()) {
+            return out;
+        }
+        deliveries
+                .selectList(new QueryWrapper<DeliveryOrderRow>().in("delivery_no", deliveryNos))
+                .forEach(d -> out.put(d.deliveryNo, d));
+        return out;
     }
 
     List<DeliveryOrderRow> deliveriesOf(String orderNo) {
