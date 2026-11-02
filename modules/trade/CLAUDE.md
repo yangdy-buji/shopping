@@ -55,7 +55,7 @@
 - `PriceCalcApi.display` 逐个 offer 单件计价并给出 CouponHint
 
 ## 测试
-- 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`、`application/limit/CounterReconcileJobsTest`、`application/tax/TaxRecalcJobTest`
+- 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`、`application/limit/CounterReconcileJobsTest`、`application/tax/TaxRecalcJobTest`、`application/checkout/CouponSelectionTest`（选券槽位、模式切换、券候选文案、Selection 映射、详情页券提示）
 - 集成：app 的 `TradeFlowIntegrationTest`（含税务补算与计数校正，Order 13 / 14）、`TradeChainIntegrationTest`（不用替身的退出标准全链路）
 
 ## 依赖的模块

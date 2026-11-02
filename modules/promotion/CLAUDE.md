@@ -37,7 +37,7 @@
 - `application.PromotionAdminService`（PromotionAdminApi）：活动与券模板 CRUD（requestId 入口幂等、带资须设预算、状态迁移条件更新、视图按时间展示 SCHEDULED / ENDED）、发券批次（名单异步 / 单张同步，`IssueBatchRunner`）、赔付券（默认模板 id = 1，幂等键 COMP:{赔付单号}）、优惠码（通用码 / 一次性码批量去易混字符）、作废、统计
 - 定时任务（worker）：`CouponExpiryJob`（promotion.coupon-expiry，每小时置过期 + 3 天内到期提醒 CouponExpiring）、`IssueBatchJob`（promotion.issue-batches，每分钟执行待发批次）
 - 事件：PromotionChanged（运营改状态、预算用尽暂停）、CouponIssued（领取、发放、兑换、赔付；提交订单时兑换的码券不发）、CouponExpiring、BudgetAlert（80% / 100%）、CouponReturned；GiftQuotaExhausted 随买赠
-- 测试：`domain/QuoteEngineTest`（叠加与互斥用例库、专题示例分摊尾差、运费优惠）、`application/PromotionApplicationTest`（规则校验、预算告警、到期任务、发券批次、降级）；集成见 app `PromotionIntegrationTest` 与 `TradeChainIntegrationTest#thresholdPromotionAndCouponOrderAmountsMatchDetailsAndCouponIsUsed`
+- 测试：`domain/QuoteEngineTest`（叠加与互斥用例库、专题示例分摊尾差、运费优惠）、`application/PromotionApplicationTest`（规则校验、预算告警、到期任务、发券批次、降级）、`application/PromotionOrderListenerTest`（整单退完判定与分摊冲回）；集成见 app `PromotionIntegrationTest` 与 `TradeChainIntegrationTest#thresholdPromotionAndCouponOrderAmountsMatchDetailsAndCouponIsUsed`
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、product（getProductsForIndex 补类目路径与品牌、batchGetOfferSnapshot）、user（RiskApi.identityKeys / verifyChallenge、CustomerLifecycleApi）。另依赖纯 Java 库 shop-pricing-core（Allocator）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
