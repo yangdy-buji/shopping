@@ -239,7 +239,7 @@ services:
       OTEL_SERVICE_NAME: shop-worker
       # 给非堆（类元数据、线程栈、OTel 代理）留出空间，避免逼近容器上限被 OOM 杀掉
       JAVA_OPTS: -XX:MaxRAMPercentage=65 -Duser.timezone=UTC -Dfile.encoding=UTF-8
-    mem_limit: ${WORKER_MEM_LIMIT:-1024m}
+    mem_limit: ${WORKER_MEM_LIMIT:-1152m}
 
   buyer-web:
     image: ${BUYER_WEB_IMAGE:-shop-buyer-web:local}
