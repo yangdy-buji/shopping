@@ -1,0 +1,188 @@
+# 生产环境（Docker 主机）
+
+依据：用户决定（2026-11-02）“环境先基于 docker 搭建，我正在申请 aws 资源”，告警渠道用邮箱 alert@voyageseekllc.com；迭代 4 用户决定 #1（与环境无关，生产目标定下后只补部署层）；工程与交付规范 §4 / §5；非功能与安全基线 §2（规格）、§9（备份恢复）、§10（安全基线）。
+
+生产与 dev / staging 用同一份 `compose.yaml`，差异只在两处：`deploy/env/prod.env`（项目名、端口、内存、外部端点，不放密钥）与 `deploy/compose.prod.yaml`（结构差异：模拟服务不启动、网关只绑本机、binlog、内存上限、日志轮转、报表只读账号）。可以部署到任意一台装了 Docker 的 Linux 主机；迁 AWS 时只替换部署层（第 8 节）。
+
+| 项 | 值 |
+| --- | --- |
+| compose 项目 | `shop-prod`（`COMPOSE_FILE=compose.yaml:deploy/compose.prod.yaml`，由 env 文件设置） |
+| 部署 | `scripts/deploy-prod.sh`；GitHub 工作流 `deploy-prod`（只手动触发，`environment: production` 人工审批，在生产主机的自托管 runner `shop-prod` 上执行） |
+| 密钥 | 生产主机 `~/.config/yuanyuan/prod.secrets`（权限 600，仓库外；第 4 节） |
+| 版本记录 | `~/.config/yuanyuan/prod.releases`（每次成功部署的短 sha，回滚取 N−1） |
+| 备份 | `scripts/ops/mysql-backup.sh full` 每日、`binlog` 每 5 分钟；恢复演练 `scripts/ops/restore-drill.sh`（第 6 节） |
+| 告警 | Grafana（lgtm）邮件联系点 → `alert@voyageseekllc.com`，SMTP 从 secrets 读取（[alerting.md](alerting.md)） |
+
+## 1. 主机要求
+
+| 项 | 要求 | 说明 |
+| --- | --- | --- |
+| 系统 | Linux x86_64 或 arm64（Ubuntu 24.04 / Amazon Linux 2023 等），Docker Engine 27+ 与 Compose v2.24+（`!override` / `!reset`） | 镜像在主机上按提交构建，无需镜像仓库 |
+| CPU / 内存 | 4 vCPU / 16 GB 起 | 容器上限合计约 13.5 GB：MySQL 3 GB（缓冲池 2 GB）、OpenSearch 2 GB、web 2 GB、worker 2 GB、lgtm 2 GB、buyer-web 1 GB、Redis / MinIO 各 512 MB、其余约 0.6 GB；构建镜像时另需约 3 GB |
+| 磁盘 | SSD 100 GB 起（数据卷）+ 备份盘（或单独挂载）`/var/backups/shop-prod` | Docker 日志已限 50 MB × 5 / 容器；binlog 保留 15 天 |
+| 内核参数 | `vm.max_map_count=262144`（OpenSearch） | `sysctl -w` 并写入 `/etc/sysctl.d/` |
+| 网络 | 对外只开 443（与 80 跳转）与 SSH；出站可达 api.stripe.com、api.easypost.com、SES SMTP（587）、github.com | 除网关外所有端口只绑 127.0.0.1 |
+| 其他 | git、curl、jq、python3、openssl、gzip、shasum（coreutils） | 部署、冒烟、备份脚本依赖 |
+
+TLS：网关只绑 `127.0.0.1:10000 / 10001`（`GATEWAY_BIND`），由主机上的 TLS 反向代理（Caddy / nginx，或云负载均衡）终止 HTTPS 并转发。代理必须**保留 Host 头**并**覆盖** `X-Forwarded-Proto: https`（网关把它透传给后端，后端据此生成 https 重定向、OIDC 回调与 HSTS；对象存储预签名校验 Host）。Caddy 示例（自动签发证书）：
+
+```caddyfile
+shop.example.com    { reverse_proxy 127.0.0.1:10000 { header_up X-Forwarded-Proto https } }
+admin.example.com   { reverse_proxy 127.0.0.1:10001 { header_up X-Forwarded-Proto https } }
+media.example.com   { reverse_proxy 127.0.0.1:29100 { header_up X-Forwarded-Proto https } }
+```
+
+管理后台域名建议在代理层按 IP 白名单限制（安全基线 §10）。
+
+## 2. 端口
+
+与 dev（8000 系）、staging（9000 系）不冲突，可与它们同机演练：
+
+| 用途 | dev | staging | prod | 绑定 |
+| --- | --- | --- | --- | --- |
+| 买家站 / 管理后台（网关） | 8000 / 8001 | 9000 / 9001 | 10000 / 10001 | prod 为 `GATEWAY_BIND`（默认 127.0.0.1） |
+| MySQL | 3306 | 13306 | 23306 | 127.0.0.1 |
+| Redis | 6379 | 16379 | 26379 | 127.0.0.1 |
+| OpenSearch | 9200 | 19200 | 29200 | 127.0.0.1 |
+| MinIO API / 控制台 | 9100 / 9101 | 19100 / 19101 | 29100 / 29101 | 127.0.0.1（API 经 TLS 代理对外，见 `S3_PUBLIC_ENDPOINT`） |
+| Grafana | 3001 | 13001 | 23001 | 127.0.0.1（运维经 SSH 隧道访问） |
+| Mailpit / stripe-mock / easypost-mock | 8025 / 12111 / 12112 | 18025 / 22111 / 22112 | 不启动 | — |
+
+## 3. 首次部署
+
+1. **主机准备**：安装 Docker 与上表工具；`git clone` 仓库到部署用户目录；设置 `vm.max_map_count`；建备份目录 `sudo install -d -o $USER -m 700 /var/backups/shop-prod`。
+2. **自托管 runner**：按 [self-hosted-runner.md](self-hosted-runner.md) 的注册步骤在生产主机安装 runner，名称 `shop-prod-1`，`--labels shop-prod`（不要加 `dev-local`）；仓库 Settings → Environments 新建 `production`，配置 Required reviewers（至少 1 人），Deployment branches 选 `main`。
+3. **TLS 代理与 DNS**：三个域名（买家站、管理后台、媒体）指向主机，按第 1 节配置代理。
+4. **填写 secrets**：按第 4 节在 `~/.config/yuanyuan/prod.secrets` 写入第三方密钥与主机配置（`chmod 600`）。内部随机密钥不用填，首次部署自动生成。
+5. **预检**：`scripts/deploy-prod.sh --check`。缺项会全部列出并以退出码 3 拒绝；Grafana SMTP 未配置只警告。
+6. **部署**：GitHub Actions → `deploy-prod` → Run workflow，填完整 sha（`git rev-parse origin/main`）与确认词 `shop-prod`，审批人批准后执行。也可在主机上手动：`git switch --detach <sha> && scripts/deploy-prod.sh --sha <sha>`。
+7. **立即离线备份 secrets 文件**（含 `SHOP_DATA_KEY`：丢失则加密字段（收货地址等）无法解密，数据库备份也无法恢复出可用数据）：放到密码管理器 / 离线介质，与数据库备份分开保存。
+8. **初始化**：管理后台用 `BOOTSTRAP_ADMIN_EMAIL` 与 secrets 中的 `BOOTSTRAP_ADMIN_PASSWORD` 首次登录并绑定 TOTP、改密码；按 [data-init.md](data-init.md) 初始化类目、运费模板等。
+9. **外部回调**：Stripe Dashboard（live）添加 webhook 端点 `https://<买家站域名>/webhooks/stripe`，事件：`payment_intent.succeeded / payment_failed / processing / requires_action / canceled`、`charge.refund.updated`、`refund.created / updated / failed`、`charge.dispute.created / updated / closed / funds_withdrawn / funds_reinstated`、`radar.early_fraud_warning.created`，把签名密钥 `whsec_…` 写入 secrets 后重新部署；EasyPost（production key）创建 webhook `https://<买家站域名>/webhooks/logistics/easypost`，`webhook_secret` 用 secrets 中的 `EASYPOST_WEBHOOK_SECRET`（见第 4 节）。
+10. **备份定时任务**（第 6 节）与**告警可达验证**（[alerting.md](alerting.md#告警可达外部条件)）。
+11. 公网只读冒烟：`scripts/ops/smoke.sh --buyer https://<买家站> --admin https://<管理后台>`。
+
+之后每次发布按 [release.md](release.md) 第 3–4 节；回滚 `scripts/deploy-prod.sh --rollback <N−1>`（第 5 节）。
+
+## 4. 密钥清单（`~/.config/yuanyuan/prod.secrets`）
+
+格式：每行 `KEY=值`（含空格的值加单引号）。部署脚本在 `prod.env` 之后读取，可覆盖其中的值。下表“必需”项缺失或格式不对时 `deploy-prod.sh` 拒绝部署并列出缺项。
+
+**用户提供（第三方 / 主机）**
+
+| 键 | 必需 | 说明 |
+| --- | --- | --- |
+| `PUBLIC_BUYER_URL` / `PUBLIC_ADMIN_URL` | 是 | 买家站 / 管理后台公网地址（`https://…`）；也可写在 `prod.env` |
+| `S3_PUBLIC_ENDPOINT` | 是 | 浏览器直传图片的对象存储地址（`https://media.…`，TLS 代理转发到 MinIO） |
+| `BOOTSTRAP_ADMIN_EMAIL` | 是 | 第一个管理员的真实邮箱（不能是 example 域名） |
+| `STRIPE_API_KEY` | 是 | `sk_live_…` 或受限密钥 `rk_live_…`（推荐受限密钥，只开 PaymentIntents、Refunds、Disputes、Tax 读写） |
+| `STRIPE_PUBLISHABLE_KEY` | 是 | `pk_live_…`，构建买家站镜像时写入（因此生产买家站镜像名为 `shop-buyer-web-prod`） |
+| `STRIPE_WEBHOOK_SECRET` | 是 | Dashboard 生产 webhook 端点的 `whsec_…` |
+| `EASYPOST_API_KEY` | 是 | EasyPost Production key（拒绝测试 key `EZTK…` 与模拟占位值；不以 `EZAK` 开头时警告请人工确认） |
+| `EASYPOST_WEBHOOK_SECRET` | 是 | 创建 EasyPost webhook 时设置的 `webhook_secret`（由我方生成：`openssl rand -hex 32`，同时填到 EasyPost 与这里） |
+| `MAIL_HOST` / `MAIL_USERNAME` / `MAIL_PASSWORD` | 是 | 业务邮件（验证码、订单通知）SMTP：SES `email-smtp.<region>.amazonaws.com`，587 + STARTTLS（`prod.env`）；没有它买家无法用验证码登录 |
+| `MAIL_FROM` | 是 | 发件人，SES 已验证的域名或地址，如 `'Shop <no-reply@example.com>'` |
+| `GF_SMTP_HOST` / `GF_SMTP_USER` / `GF_SMTP_PASSWORD` / `GF_SMTP_FROM` | 强烈建议 | 告警邮件 SMTP（`host:port`）；可与业务邮件共用 SES 凭证。缺失时部署警告不阻断，生产告警邮件无法投递 |
+| `GF_SMTP_STARTTLS` | 否 | `MandatoryStartTLS`（587 推荐）/ `OpportunisticStartTLS`（缺省）/ `NoStartTLS` |
+| `ALERT_WEBHOOK_URL` | 否 | 通用 webhook，配置后告警同时发邮件与 webhook |
+| `ALERT_EMAIL_TO` | 否 | 覆盖告警收件人（缺省 `alert@voyageseekllc.com`） |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`、`APPLE_*` | 否 | 第三方登录；未配置时只有邮箱验证码 |
+| `STRIPE_TAX_API_KEY` | 否 | 缺省复用 `STRIPE_API_KEY`；是否调用另受功能开关 `tax.stripe` 控制 |
+| `BACKUP_UPLOAD_CMD` | 建议 | 备份上传钩子（含凭证时放这里），见第 6 节 |
+
+**部署脚本首次部署时自动生成（内部随机密钥，只追加不覆盖）**
+
+| 键 | 用途 |
+| --- | --- |
+| `SHOP_DATA_KEY` | 应用层字段加密（收货地址等）。**必须离线备份**；不可轮换为新值（旧数据将无法解密） |
+| `SHOP_HMAC_KEY` | 签名与令牌 HMAC |
+| `DB_PASSWORD` / `DB_ROOT_PASSWORD` | MySQL 应用账号 / root（只在数据卷首次创建前生成；卷已存在而缺少时拒绝部署，须从离线备份恢复 secrets） |
+| `REPORT_DB_PASSWORD` | 报表只读账号 `shop_report`（`GRANT SELECT ON shop.*`，部署脚本每次幂等创建并同步密码；迭代 4 #20） |
+| `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | 对象存储 |
+| `SUPPORT_TOOL_STUB_SECRET` | 客服工具通用桩共享密钥（选定 Gorgias / Zendesk 后改为对应工具的密钥） |
+| `BOOTSTRAP_ADMIN_PASSWORD` | 初始管理员密码（首次登录后修改并绑定 TOTP） |
+
+**不适用于生产的 dev / staging 做法**：dev / staging 部署脚本会自动生成 `STRIPE_WEBHOOK_SECRET`（供演示脚本给 stripe-mock 场景自签）与 `EASYPOST_WEBHOOK_SECRET`（easypost-mock 自签轨迹 webhook）。生产不自动生成这两项：Stripe 的签名密钥只能来自 Dashboard 的生产端点；EasyPost 的 `webhook_secret` 虽由我方生成，但必须与 EasyPost 侧创建 webhook 时填写的值一致，自动生成会造成两边不一致、所有轨迹回调验签失败。会话不需要单独密钥（服务端会话存 Redis，Cookie 只有随机会话 id）。
+
+## 5. 部署、回滚与校验命令
+
+```bash
+scripts/deploy-prod.sh --check                     # 预检（不写 secrets、不起容器；可在任意机器上用演练 secrets 目录跑：SHOP_SECRETS_DIR=…）
+scripts/deploy-prod.sh --sha <40 位 sha>            # 部署（检出的提交必须就是该 sha 且工作区干净）
+scripts/deploy-prod.sh --rollback <N−1 短 sha>      # 回滚应用（只换镜像，不迁移、不回滚数据库）；N−1：tail -n 2 ~/.config/yuanyuan/prod.releases
+set -a; . deploy/env/prod.env; set +a; docker compose --profile app --profile obs ps    # 手动 compose 操作先读 env 文件（带上 COMPOSE_FILE）
+```
+
+部署脚本流程：内部密钥补齐 → 预检（拒绝 / 警告）→ `docker compose config -q` → 迁移前向兼容检查（`scripts/ops/check-migrations.py`，相对 `prod.releases` 中上次部署的提交；首次部署跳过）→ 构建镜像（标签 = 短 sha；买家站为 `shop-buyer-web-prod`）→ 起 MySQL / Redis / OpenSearch / MinIO（模拟服务不启动）→ 建报表只读账号 → 迁移 → lgtm / alloy（强制重建以加载告警配置）→ web / worker / 前端 → 网关（按 admin-web / buyer-web 镜像的 ExposedPorts 设置上游端口，强制重建）→ 本机网关只读冒烟 → 记录版本、清理旧镜像。冒烟失败时退出码 1，并打印 `scripts/deploy-prod.sh --rollback <上一版本>`。
+
+预检规则（拒绝部署）：上节必需项为空或格式不符；`STRIPE_*` 不是 live 前缀；EasyPost 测试 key / 占位值；`MAIL_HOST=mailpit` 或本地默认发件人；并强制 `EASYPOST_ACCEPT_TEST_EVENTS=false`、`SECURE_COOKIES=true`、`ADDRESS_VERIFIER=easypost`、`STRIPE_BASE_URL` / `EASYPOST_BASE_URL` 为真实端点、`OPENSEARCH_REPLICAS=0`、`SWAGGER_UI_ENABLED` 未开启。警告（不阻断）：Grafana SMTP 未配置（醒目框）、无 webhook、无 Google 登录、数据卷已存在但 24 小时内没有全量备份。
+
+## 6. 备份与恢复
+
+设计（非功能与安全基线 §9）：MySQL RPO ≤ 5 分钟、RTO ≤ 2 小时，备份保留 14 天，上线前演练一次、之后每季度一次。Docker 阶段的对应做法：
+
+| 数据 | 做法 | RPO / RTO |
+| --- | --- | --- |
+| MySQL 全量 | `scripts/ops/mysql-backup.sh full --env prod` 每日一次：`mysqldump --single-transaction --source-data=2 --routines --triggers --events --hex-blob`，gzip，`.sha256`，保留 `BACKUP_RETENTION_DAYS`（14）天 | — |
+| MySQL binlog | MySQL 显式开 binlog（ROW），保留 15 天（`MYSQL_BINLOG_EXPIRE_SECONDS`，≥ 全量保留 + 1 天）；`mysql-backup.sh binlog --env prod` 每 5 分钟 `FLUSH BINARY LOGS` 并复制已关闭的 binlog 到 `{BACKUP_DIR}/binlog/` | 有异地上传时 RPO ≤ 5 分钟（主机整体损坏也可恢复）；只有本机副本时只防误操作 / 单卷损坏 |
+| 异地 | `BACKUP_UPLOAD_CMD`（secrets 文件）对每个新文件调用一次：如 `aws s3 cp --only-show-errors --sse AES256 {} s3://<桶>/shop-prod/`（S3 兼容存储加 `--endpoint-url`），或 `rclone copy {} remote:shop-prod/`；桶开版本控制与生命周期（≥ 14 天） | 钩子失败时脚本退出 1（cron 邮件 / 日志可见），本地副本保留 |
+| 恢复 | `scripts/ops/restore-drill.sh --backup <全量> [--binlog-dir <binlog 目录>] [--until "UTC 时间"]`：恢复到临时容器、逐表核对行数；真实恢复在核对后把数据导回（或切换到恢复出的实例） | 本地演练数据量下 10 秒级；生产数据量的耗时待生产主机演练（RTO 主要取决于下载与导入时间） |
+| Redis | 不备份：只存会话、结算会话、限流与风控计数等可重建数据；丢失的影响是用户重新登录、重新进入结算（设计 §9 原文） | — |
+| OpenSearch | 不备份：worker 每日全量重建，丢失后启动即自动重建索引 | ≤ 1 小时 |
+| MinIO（商品图片、面单等） | **未覆盖**：设计是 S3 版本控制 + 跨区复制，Docker 阶段建议 `mc mirror --overwrite` 每日同步到 S3 兼容存储（与上传钩子同一个桶的另一前缀），或尽早把 `S3_ENDPOINT` 指向真实 S3 | 待用户确认（设计变更 #155） |
+| secrets 文件 | 首次部署后离线备份（第 3 节第 7 步），变更后重新备份；**数据库备份没有它无法使用**（加密字段） | — |
+
+定时任务（生产主机部署用户的 crontab；时间为 UTC，避开业务高峰 = 太平洋时间凌晨）：
+
+```cron
+30 10 * * *  cd ~/shopping && scripts/ops/mysql-backup.sh full   --env prod >> /var/backups/shop-prod/backup.log 2>&1
+*/5 * * * *  cd ~/shopping && scripts/ops/mysql-backup.sh binlog --env prod >> /var/backups/shop-prod/backup.log 2>&1
+```
+
+恢复步骤（数据事故）：先止血（功能开关 / 维护）→ 用 `restore-drill.sh --keep --until "<事故前 UTC 时间>"` 恢复到临时容器并核对 → 按影响范围选择：人工修数（从临时容器导出受影响表 / 行，推荐）或整库替换（停 web / worker → 用临时容器的 `mysqldump` 导入生产库 → 起应用 → 冒烟）。不直接在生产库上重放 binlog。
+
+时间点恢复需要 `mysqlbinlog`，官方 `mysql:8.4.13` 镜像是 minimal 版不含它：恢复演练脚本使用 `deploy/docker/mysql-tools`（同版本镜像，只从官方签名的 `mysql-community-client` RPM 取出 `mysqlbinlog`），缺失时自动构建（需要访问 repo.mysql.com）。
+
+### 本地备份 + 恢复演练记录（2026-11-02）
+
+源库：临时 compose 项目 `i4drill-gw` 的 MySQL（主分支镜像 `ab4ff20` 迁移到 `202612216001`，174 张表、7,284 行，含为演练加的 `drill_restore_check` 5,003 行，值含引号、括号、反斜杠、中文与二进制）。
+
+| 步骤 | 命令 | 结果 |
+| --- | --- | --- |
+| 全量备份 | `mysql-backup.sh full --project i4drill-gw --dir target/i4prod/backups` | 92 KB，1 秒；记录 binlog 位置 `binlog.000002:484234`；`.sha256` 生成 |
+| 备份后写入 | 新增 2 行、更新 1 行、删除 1 行、新建表 `drill_after_backup` 并写 3 行 | — |
+| binlog 复制 | `mysql-backup.sh binlog …`（`BACKUP_UPLOAD_CMD='cp {} target/i4prod/upload/'` 模拟上传） | 复制并“上传”2 个已关闭 binlog，当前写入 `binlog.000003` |
+| 恢复（只全量） | `restore-drill.sh --backup … --name i4prod-restore-full` | sha256 通过；174 张表逐表 `COUNT(*)` 与转储一致（7,284 行），Flyway `202612216001`；总耗时 13 秒 |
+| 时间点恢复（全量 + binlog） | `restore-drill.sh --backup … --binlog-dir … --compare-live i4drill-gw` | 从 `binlog.000002:484234` 重放；175 张表（新增 `drill_after_backup`），7,288 行；与源库逐表行数完全一致、Flyway 一致；9 秒 |
+| 截止时间恢复 | 同上加 `--until "2026-11-02 12:36:10"`（备份后写入发生在 12:36:20） | 恢复结果与全量一致（7,284 行），截止时间生效 |
+
+临时容器与 compose 项目已删除。生产主机上的首次演练（真实数据量、异地副本下载）在上线前由协调人执行并补记录。
+
+## 7. 安全基线对照（Docker 阶段）
+
+| 基线（§10） | Docker 阶段 | 差距 |
+| --- | --- | --- |
+| 传输 TLS 1.2+ | 主机 TLS 代理终止；容器间走 Docker 内部网络（明文） | 同主机内可接受；AWS 阶段 RDS / OpenSearch 走 TLS |
+| 密钥不进代码与镜像 | secrets 文件 600、仓库外；买家站镜像只含可发布密钥 `pk_live_`（公开值） | 无 Secrets Manager 与自动轮换 |
+| 数据库不暴露公网 | MySQL / Redis / OpenSearch / MinIO 控制台只绑 127.0.0.1，运维经 SSH 隧道 | OpenSearch 关闭安全插件（仅本机可达） |
+| 静态加密 | 应用层加密敏感字段（`SHOP_DATA_KEY`）；磁盘加密取决于主机（建议云盘加密 / LUKS） | 待主机确定 |
+| 管理后台 MFA、IP 白名单 | 应用强制 TOTP；IP 白名单在 TLS 代理配置 | — |
+| WAF、Bot Control | 无 | AWS 阶段 WAF；Docker 阶段可在代理层做基础限流 |
+| 人工访问 SSO + MFA | SSH 密钥 + 主机账号 | AWS 阶段 SSM |
+
+## 8. 迁 AWS 时的替换点
+
+脚本、告警规则、冒烟、回滚演练、数据初始化与环境无关，保留；替换的只有部署层：
+
+| Docker 阶段 | AWS | 改动 |
+| --- | --- | --- |
+| `deploy/compose.prod.yaml` + `deploy/env/prod.env` | ECS 任务定义（web / worker / buyer-web / migrate）、ALB、CloudFront | 环境变量按 prod.env 搬到任务定义；`OPENSEARCH_REPLICAS=1`（多节点） |
+| MySQL 容器 + `mysql-backup.sh` + binlog 复制 | RDS Multi-AZ，自动备份 14 天 + PITR，每周快照跨区复制 | 去掉备份 cron；恢复演练改为 RDS PITR 到新实例（`restore-drill.sh` 的逐表校验 SQL 可复用：`--compare-live` 换成连接新实例） |
+| Redis 容器 | ElastiCache | `REDIS_HOST` |
+| OpenSearch 容器 | OpenSearch Service（TLS + 认证） | `OPENSEARCH_URL` |
+| MinIO | S3 + CloudFront | `S3_ENDPOINT` 留空、任务角色凭证、`S3_PUBLIC_BASE_URL` |
+| SES SMTP 凭证（secrets） | SES（任务角色或 SMTP 凭证存 Secrets Manager） | — |
+| `prod.secrets` | Secrets Manager / Parameter Store（总纲约定） | 部署脚本的预检逻辑改为检查参数存在 |
+| `deploy-prod.sh` + 自托管 runner `shop-prod` | CI 构建推 ECR + `aws ecs run-task`（migrate）+ `update-service` | 工作流 `deploy-prod.yml` 换步骤，保留输入校验、environment 审批、迁移检查与冒烟 |
+| lgtm + alloy（Grafana 告警邮件） | Amazon Managed Prometheus / Grafana（规则原样）或 CloudWatch | 联系点与 SMTP 配置迁到托管 Grafana |
+| 主机 TLS 代理 | ALB / CloudFront + ACM 证书 | 网关 nginx 由 ALB 路径规则取代（`X-Forwarded-Proto` 由 ALB 设置） |

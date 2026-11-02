@@ -36,6 +36,10 @@ GitHub 上查看：仓库 Settings → Actions → Runners；或 `gh api repos/y
 - 本机 8000、8001 端口留给 dev 网关，9000、9001 留给 staging 网关。
 - 机器休眠或关机期间的合并不会部署，开机后可在 Actions 页面对 `deploy-dev` 点 “Re-run”，或手动执行 `scripts/deploy-dev-local.sh`。
 
+## 生产 runner（另一台主机）
+
+生产 Docker 主机（[prod-docker.md](prod-docker.md)）单独注册一个 runner：名称 `shop-prod-1`，`--labels shop-prod`（不加 `dev-local`），注册命令同下文“升级与重装”。只有 `deploy-prod` 工作流使用 `shop-prod` 标签，且只能手动触发、经 GitHub environment `production` 人工审批；本开发机上的 runner 永远不会执行生产部署。
+
 ## 安全约束
 
 - 只给私有仓库使用；只有 `deploy-dev`、`deploy-staging` 工作流使用 `dev-local` 标签，触发条件只有 push 到 main、定时与手动触发，不在 pull_request 上运行（避免未评审的代码在本机执行）。
