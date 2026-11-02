@@ -106,7 +106,8 @@ class AccountFlowIntegrationTest {
             return send("POST", path, body, true);
         }
 
-        HttpResponse<String> send(String method, String path, String body, boolean withCsrf) throws Exception {
+        HttpResponse<String> send(String method, String path, String body, boolean withCsrf, String... headers)
+                throws Exception {
             if (xsrf() == null) {
                 get("/api/buyer/v1/auth/providers");
             }
@@ -120,6 +121,9 @@ class AccountFlowIntegrationTest {
                                     : HttpRequest.BodyPublishers.ofString(body));
             if (withCsrf) {
                 b.header("X-XSRF-TOKEN", xsrf());
+            }
+            for (int i = 0; i + 1 < headers.length; i += 2) {
+                b.header(headers[i], headers[i + 1]);
             }
             return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
         }
@@ -331,6 +335,173 @@ class AccountFlowIntegrationTest {
                 Class.forName("com.yuanyuan.user.domain.Totp").getMethod("code", String.class, long.class);
         long step = java.time.Instant.now().getEpochSecond() / 30 + offset;
         return (String) m.invoke(null, secret, step);
+    }
+
+    @Autowired
+    com.yuanyuan.config.application.DbFeatureFlags featureFlags;
+
+    @Autowired
+    com.yuanyuan.config.application.DbSysConfig sysConfig;
+
+    /**
+     * 迭代 4 切片 4：买家站运行时设置（法律页面开关默认关闭、GA4 默认关闭、不下发 XSRF Cookie）→ 游客 Cookie 同意留证（不变不追加）
+     * → Sec-GPC 强制退出出售 / 共享 → 游客退出请求（无需登录）与访问请求须登录 → 登录买家删除请求（登录即验证、45 天、回执邮件、幂等）
+     * → 同意合并到账号取更严格的一方 → 我的请求列表。
+     */
+    @Test
+    void privacyChoicesConsentGpcAndRightsRequests() throws Exception {
+        Browser guest = new Browser();
+        HttpResponse<String> settings = guest.get("/api/buyer/v1/site/settings");
+        assertThat(settings.statusCode()).isEqualTo(200);
+        assertThat(body(settings).get("legalPages").asBoolean()).isFalse();
+        assertThat(body(settings).get("ga4MeasurementId").isNull()).isTrue();
+        assertThat(settings.headers().firstValue("Cache-Control").orElse("")).contains("public");
+        assertThat(settings.headers().allValues("Set-Cookie")).isEmpty();
+
+        // 开启开关并配置 GA4 衡量 ID 后可读；非法 ID 不下发
+        jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = 'site.legal-pages'")
+                .update();
+        setGa4Id("G-TEST1234");
+        featureFlags.invalidate();
+        sysConfig.invalidate();
+        settings = guest.get("/api/buyer/v1/site/settings");
+        assertThat(body(settings).get("legalPages").asBoolean()).isTrue();
+        assertThat(body(settings).get("ga4MeasurementId").asString()).isEqualTo("G-TEST1234");
+        setGa4Id("<script>");
+        sysConfig.invalidate();
+        assertThat(body(guest.get("/api/buyer/v1/site/settings"))
+                        .get("ga4MeasurementId")
+                        .isNull())
+                .isTrue();
+        jdbc.sql("UPDATE feature_flag SET enabled = 0 WHERE flag_key = 'site.legal-pages'")
+                .update();
+        setGa4Id("");
+        featureFlags.invalidate();
+        sysConfig.invalidate();
+
+        // 游客横幅：接受分析、拒绝广告 → 三条证据；重复保存不追加
+        String visitor = "v-" + java.util.UUID.randomUUID();
+        String consent = "{\"visitorId\":\"" + visitor
+                + "\",\"analytics\":true,\"advertising\":false,\"textVersion\":\"cookie-v1\"}";
+        HttpResponse<String> saved = guest.post("/api/buyer/v1/privacy/consents", consent);
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        assertThat(body(saved).get("analytics").asBoolean()).isTrue();
+        assertThat(body(saved).get("gpc").asBoolean()).isFalse();
+        guest.post("/api/buyer/v1/privacy/consents", consent);
+        assertThat(countConsent("VISITOR", visitor, null)).isEqualTo(3);
+        assertThat(state("VISITOR", visitor, "ANALYTICS")).isEqualTo("GRANTED");
+
+        // Sec-GPC：请求体同意广告也记为拒绝，来源 GPC
+        HttpResponse<String> gpc = guest.send(
+                "POST",
+                "/api/buyer/v1/privacy/consents",
+                "{\"visitorId\":\"" + visitor
+                        + "\",\"analytics\":true,\"advertising\":true,\"textVersion\":\"cookie-v1\"}",
+                true,
+                "Sec-GPC",
+                "1");
+        assertThat(body(gpc).get("advertising").asBoolean()).isFalse();
+        assertThat(body(gpc).get("gpc").asBoolean()).isTrue();
+        assertThat(state("VISITOR", visitor, "SALE_SHARING")).isEqualTo("DENIED");
+        // 横幅接受广告 → GRANTED（变化才追加）
+        guest.post(
+                "/api/buyer/v1/privacy/consents",
+                "{\"visitorId\":\"" + visitor
+                        + "\",\"analytics\":true,\"advertising\":true,\"textVersion\":\"cookie-v1\"}");
+        assertThat(state("VISITOR", visitor, "ADVERTISING")).isEqualTo("GRANTED");
+
+        // 游客：访问请求须登录；退出请求直接完成并写同意
+        HttpResponse<String> access = guest.post(
+                "/api/buyer/v1/privacy/requests",
+                "{\"requestId\":\"g-acc-" + visitor + "\",\"type\":\"ACCESS\",\"visitorId\":\"" + visitor + "\"}");
+        assertThat(access.statusCode()).isEqualTo(401);
+        assertThat(body(access).get("code").asString()).isEqualTo("USER_PRIVACY_SIGN_IN_REQUIRED");
+        HttpResponse<String> optOut = guest.post(
+                "/api/buyer/v1/privacy/requests",
+                "{\"requestId\":\"g-opt-" + visitor + "\",\"type\":\"OPT_OUT_SALE\",\"visitorId\":\"" + visitor
+                        + "\",\"jurisdiction\":\"ca\"}");
+        assertThat(optOut.statusCode()).as(optOut.body()).isEqualTo(200);
+        assertThat(body(optOut).get("status").asString()).isEqualTo("COMPLETED");
+        assertThat(state("VISITOR", visitor, "ADVERTISING")).isEqualTo("DENIED");
+        assertThat(jdbc.sql("SELECT jurisdiction FROM privacy_request WHERE request_id = ?")
+                        .param("g-opt-" + visitor)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("CA");
+        assertThat(guest.post(
+                                "/api/buyer/v1/privacy/requests",
+                                "{\"requestId\":\"g-bad\",\"type\":\"OPT_OUT_SALE\",\"visitorId\":\"x\"}")
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(guest.post("/api/buyer/v1/privacy/requests", "{\"requestId\":\"g-bad2\",\"type\":\"NOPE\"}")
+                        .statusCode())
+                .isEqualTo(400);
+
+        // 登录买家：删除请求登录即验证、45 天期限、回执邮件、同一 requestId 幂等
+        String email = "privacy.flow@example.test";
+        loginBuyer(guest, email);
+        String del = "{\"requestId\":\"u-del-" + visitor + "\",\"type\":\"DELETE\"}";
+        HttpResponse<String> deleted = guest.post("/api/buyer/v1/privacy/requests", del);
+        assertThat(deleted.statusCode()).as(deleted.body()).isEqualTo(200);
+        String requestNo = body(deleted).get("requestNo").asString();
+        assertThat(body(deleted).get("status").asString()).isEqualTo("IN_PROGRESS");
+        assertThat(body(guest.post("/api/buyer/v1/privacy/requests", del))
+                        .get("requestNo")
+                        .asString())
+                .isEqualTo(requestNo);
+        assertThat(mail.last(email).subject()).contains(requestNo);
+        assertThat(mail.last(email).textBody()).contains("delete");
+        assertThat(jdbc.sql("SELECT TIMESTAMPDIFF(DAY, received_at, due_at) FROM privacy_request WHERE request_no = ?")
+                        .param(requestNo)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(45);
+        assertThat(jdbc.sql("SELECT verification_status FROM privacy_request WHERE request_no = ?")
+                        .param(requestNo)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("VERIFIED");
+
+        // 登录后保存同意：账号与访客都留证，访客的拒绝合并到账号（取更严格）
+        String userId = jdbc.sql("SELECT id FROM `user` WHERE email = ?")
+                .param(email)
+                .query(Long.class)
+                .single()
+                .toString();
+        guest.post(
+                "/api/buyer/v1/privacy/consents",
+                "{\"visitorId\":\"" + visitor
+                        + "\",\"analytics\":false,\"advertising\":false,\"textVersion\":\"cookie-v1\"}");
+        assertThat(state("USER", userId, "ANALYTICS")).isEqualTo("DENIED");
+        assertThat(state("USER", userId, "SALE_SHARING")).isEqualTo("DENIED");
+
+        HttpResponse<String> mine = guest.get("/api/buyer/v1/privacy/requests");
+        assertThat(mine.statusCode()).isEqualTo(200);
+        assertThat(body(mine).get(0).get("requestNo").asString()).isEqualTo(requestNo);
+        // 退出登录后不能看列表
+        assertThat(new Browser().get("/api/buyer/v1/privacy/requests").statusCode())
+                .isEqualTo(401);
+    }
+
+    void setGa4Id(String value) {
+        jdbc.sql("UPDATE sys_config SET config_value = ? WHERE config_key = ?")
+                .params(value, "web.ga4.measurement-id")
+                .update();
+    }
+
+    int countConsent(String type, String subject, String purpose) {
+        return jdbc.sql("SELECT COUNT(*) FROM consent_record WHERE subject_type = ? AND subject_id = ?"
+                        + (purpose == null ? "" : " AND purpose = '" + purpose + "'"))
+                .params(type, subject)
+                .query(Integer.class)
+                .single();
+    }
+
+    String state(String type, String subject, String purpose) {
+        return jdbc.sql("SELECT status FROM consent_state WHERE subject_type = ? AND subject_id = ? AND purpose = ?")
+                .params(type, subject, purpose)
+                .query(String.class)
+                .single();
     }
 
     static String match(String text, String regex) {
