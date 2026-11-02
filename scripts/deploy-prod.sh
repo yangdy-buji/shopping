@@ -105,6 +105,9 @@ if [ -f "$SECRETS_FILE" ]; then
   set +a
 fi
 configure_alerting
+# 域名（docs/runbook/domains.md）：主机名、公网地址、static / media、Grafana root_url、发信地址按 SHOP_BASE_DOMAIN 推导，
+# secrets / env 中已写的值优先；网关只渲染域名虚拟主机（prod.env GATEWAY_LEGACY_PORTS=0）
+derive_domains || exit 3
 
 # ---------------------------------------------------------------------------------------------------------------------
 # 2. 预检：缺少 live 密钥 / 主机配置或配置不合规时拒绝部署并列出缺项
@@ -120,9 +123,46 @@ must_equal() { # must_equal KEY 期望值 说明
   [ "${!1:-}" = "$2" ] || MISSING+=("${1}：须为 ${2}（${3}），当前为 '${!1:-}'")
 }
 
-need PUBLIC_BUYER_URL "买家站公网地址（https://…）" '^https://[^/]+'
-need PUBLIC_ADMIN_URL "管理后台公网地址（https://…）" '^https://[^/]+'
-need S3_PUBLIC_ENDPOINT "对象存储公网地址（浏览器直传图片，https://…）" '^https://[^/]+'
+must_equal SHOP_DOMAIN_MODE 1 "生产按域名分站点，docs/runbook/domains.md"
+must_equal GATEWAY_LEGACY_PORTS 0 "旧端口方式不看 Host、全部路径都暴露，生产不开"
+need PUBLIC_BUYER_URL "买家站公网地址（https://…，缺省按 SHOP_BASE_DOMAIN 推导）" '^https://[^/]+'
+need PUBLIC_ADMIN_URL "管理后台公网地址（https://…，缺省推导）" '^https://[^/]+'
+need PUBLIC_OPEN_URL "开放平台公网地址（https://…，缺省推导）" '^https://[^/]+'
+need S3_PUBLIC_ENDPOINT "预签名直传地址（https://media.…，缺省推导）" '^https://[^/]+'
+need S3_PUBLIC_BASE_URL "公开商品图地址（https://static.…，缺省推导）" '^https://[^/]+'
+# 网关证书：GATEWAY_TLS_DIR（fullchain.pem + privkey.pem，Cloudflare Origin 证书或 Let's Encrypt）；TLS 由网关前的代理 / 负载均衡
+# 终止时显式设 GATEWAY_TLS_OFFLOAD=1（此时网关域名端口应只绑 127.0.0.1 或内网）
+check_gateway_tls() {
+  local dir=${GATEWAY_TLS_DIR:-} cert end
+  if [ -z "$dir" ]; then
+    if [ "${GATEWAY_TLS_OFFLOAD:-0}" = "1" ]; then
+      [ "${GATEWAY_DOMAIN_BIND:-127.0.0.1}" = "0.0.0.0" ] \
+        && WARNINGS+=("GATEWAY_TLS_OFFLOAD=1 但 GATEWAY_DOMAIN_BIND=0.0.0.0：网关的明文 80 端口对公网开放，确认前面有安全组只放行代理")
+    else
+      MISSING+=("GATEWAY_TLS_DIR：网关证书目录（fullchain.pem + privkey.pem；或设 GATEWAY_TLS_OFFLOAD=1 表示 TLS 在网关前终止）")
+    fi
+    return 0
+  fi
+  cert=$dir/fullchain.pem
+  if [ ! -r "$cert" ] || [ ! -r "$dir/privkey.pem" ]; then
+    MISSING+=("GATEWAY_TLS_DIR：${dir} 下缺少可读的 fullchain.pem / privkey.pem")
+    return 0
+  fi
+  local h
+  if openssl x509 -help 2>&1 | grep -q -- '-checkhost'; then
+    for h in "$SHOP_HOST_WWW" "$SHOP_HOST_APEX" "$SHOP_HOST_ADMIN" "$SHOP_HOST_OPEN" "$SHOP_HOST_HOOKS" "$SHOP_HOST_STATIC" "$SHOP_HOST_MEDIA"; do
+      openssl x509 -in "$cert" -noout -checkhost "$h" 2>/dev/null | grep -q 'does match' \
+        || MISSING+=("GATEWAY_TLS_DIR：证书不包含主机名 ${h}")
+    done
+  else
+    WARNINGS+=("本机 openssl 不支持 -checkhost（LibreSSL）：未核对证书是否覆盖全部主机名")
+  fi
+  if ! openssl x509 -in "$cert" -noout -checkend $((30 * 86400)) >/dev/null 2>&1; then
+    end=$(openssl x509 -in "$cert" -noout -enddate 2>/dev/null | cut -d= -f2)
+    WARNINGS+=("网关证书 30 天内过期（${end}）：尽快续期")
+  fi
+}
+check_gateway_tls
 need BOOTSTRAP_ADMIN_EMAIL "初始管理员邮箱（真实可收信的员工邮箱）" '^[^@[:space:]]+@[^@[:space:]]+\.[a-zA-Z]+$'
 [[ ${BOOTSTRAP_ADMIN_EMAIL:-} == *@example.* ]] && MISSING+=("BOOTSTRAP_ADMIN_EMAIL：不能是 example 域名")
 need STRIPE_API_KEY "Stripe live 密钥（sk_live_… 或受限密钥 rk_live_…）" '^(sk|rk)_live_[A-Za-z0-9]+'
@@ -241,17 +281,32 @@ rollback_hint() {
   echo "查看日志：COMPOSE_PROJECT_NAME=${PROJECT} COMPOSE_FILE=${COMPOSE_FILE} docker compose --profile app logs --tail=200 web worker buyer-web gateway" >&2
 }
 
+# 本机冒烟直接连网关的域名端口，按真实主机名走虚拟主机（curl --connect-to；证书可能是只被 Cloudflare 信任的 Origin 证书，
+# 所以本机冒烟不校验证书，公网冒烟再校验）。网关自己终止 TLS 时走 https / GATEWAY_HTTPS_PORT，否则 http / GATEWAY_HTTP_PORT
+local_gateway() {
+  local addr=${GATEWAY_DOMAIN_BIND:-127.0.0.1}
+  [ "$addr" = "0.0.0.0" ] && addr=127.0.0.1
+  if [ "${GATEWAY_TLS:-0}" = "1" ]; then
+    LOCAL_SCHEME=https LOCAL_CONNECT=$addr:${GATEWAY_HTTPS_PORT:-443}
+  else
+    LOCAL_SCHEME=http LOCAL_CONNECT=$addr:${GATEWAY_HTTP_PORT:-80}
+  fi
+}
+
 wait_healthz() {
+  local_gateway
   for _ in $(seq 1 60); do
-    curl -fs -m 5 "http://127.0.0.1:${BUYER_PORT}/healthz" >/dev/null && return 0
+    curl -fsk -m 5 --connect-to "::${LOCAL_CONNECT}" "${LOCAL_SCHEME}://${SHOP_HOST_WWW}/healthz" >/dev/null && return 0
     sleep 5
   done
   return 1
 }
 
 smoke() {
-  echo "==> 只读冒烟（本机网关 127.0.0.1:${BUYER_PORT} / ${ADMIN_PORT}）"
-  scripts/ops/smoke.sh --buyer "http://127.0.0.1:${BUYER_PORT}" --admin "http://127.0.0.1:${ADMIN_PORT}" --retries 5
+  local_gateway
+  echo "==> 只读冒烟（本机网关 ${LOCAL_CONNECT}，按域名 ${SHOP_HOST_WWW} / ${SHOP_HOST_ADMIN} / ${SHOP_HOST_OPEN}）"
+  scripts/ops/smoke.sh --buyer "${LOCAL_SCHEME}://${SHOP_HOST_WWW}" --admin "${LOCAL_SCHEME}://${SHOP_HOST_ADMIN}" \
+    --open "${LOCAL_SCHEME}://${SHOP_HOST_OPEN}" --connect-to "$LOCAL_CONNECT" --insecure --retries 5
 }
 
 restart_app() { # restart_app [--no-deps]
@@ -324,7 +379,7 @@ restart_app
 if wait_healthz && smoke; then
   record_release "$TAG"
   cleanup_images
-  echo "部署完成：${PROJECT} ${TAG}。再对公网地址跑一次只读冒烟：scripts/ops/smoke.sh --buyer ${PUBLIC_BUYER_URL} --admin ${PUBLIC_ADMIN_URL}"
+  echo "部署完成：${PROJECT} ${TAG}。再对公网地址跑一次只读冒烟：scripts/ops/smoke.sh --buyer ${PUBLIC_BUYER_URL} --admin ${PUBLIC_ADMIN_URL} --open ${PUBLIC_OPEN_URL}"
   echo "观察 30 分钟（Grafana shop / 交易健康），见 docs/runbook/release.md 第 4 节"
   exit 0
 fi

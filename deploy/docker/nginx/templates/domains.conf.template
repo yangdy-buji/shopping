@@ -1,0 +1,160 @@
+# 域名方式（GATEWAY_DOMAINS=1；docs/runbook/domains.md）：按 server_name 分虚拟主机，每个只暴露对应路径，其余 404。
+# 主机名由 scripts/lib/deploy-common.sh derive_domains 推导（SHOP_BASE_DOMAIN、SHOP_ENV_SUBDOMAIN，可逐项覆盖 SHOP_HOST_*）。
+# 监听：未配置证书时 80（TLS 在上游代理 / 负载均衡终止，或本机 http 试验）；配置证书（GATEWAY_TLS=1）时 443 ssl，
+# 80 只做跳转（domains-tls.conf.template）。未知 Host（含直接用 IP 访问）一律不响应（444 / TLS 握手拒绝），不回落到任何站点。
+
+server {
+    listen ${GW_LISTEN} default_server;
+    ${GW_DEFAULT_BODY}
+}
+
+# 裸域 → www（301，保留路径与查询串）
+server {
+    listen ${GW_LISTEN};
+    server_name ${SHOP_HOST_APEX};
+    return 301 $shop_forwarded_proto://${SHOP_HOST_WWW}${SHOP_PUBLIC_PORT_SUFFIX}$request_uri;
+}
+
+# 买家站：Next.js 页面 + 同源 /api/buyer；不暴露回调（hooks）、开放接口与技能包（open）
+server {
+    listen ${GW_LISTEN};
+    server_name ${SHOP_HOST_WWW};
+    client_max_body_size 10m;
+    set $web       web:8080;
+    set $web_mgmt  web:8081;
+    set $buyer_web buyer-web:${BUYER_WEB_PORT};
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    location /api/buyer/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    # 部署冒烟与外部拨测：后端就绪探针（只暴露 readiness）
+    location = /healthz  { proxy_pass http://$web_mgmt/actuator/health/readiness; }
+    location /api/       { return 404; }
+    location /webhooks/  { return 404; }
+    location /open/      { return 404; }
+    location /skills/    { return 404; }
+    location /v3/        { return 404; }
+    location = /.well-known/agent-skills.json { return 404; }
+    location = /llms.txt { return 404; }
+    location /           { proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
+}
+
+# 管理后台：静态资源 + 同源 /api/admin（含客服工具侧栏 /api/admin/v1/cs/tool-sidebar/*）
+server {
+    listen ${GW_LISTEN};
+    server_name ${SHOP_HOST_ADMIN};
+    client_max_body_size 10m;
+    set $web       web:8080;
+    set $admin_web admin-web:${ADMIN_WEB_PORT};
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+
+    location /api/admin/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location /api/       { return 404; }
+    location /webhooks/  { return 404; }
+    location /open/      { return 404; }
+    location /skills/    { return 404; }
+    location /v3/        { return 404; }
+    location /           { proxy_pass http://$admin_web; include /etc/nginx/conf.d/proxy.inc; }
+}
+
+# 开放平台：发品协议 /open/*（MCP 上线后同在 /open/ 下）、技能包、Agent 发现入口、llms.txt、开放接口 OpenAPI
+server {
+    listen ${GW_LISTEN};
+    server_name ${SHOP_HOST_OPEN};
+    client_max_body_size 10m;
+    set $web web:8080;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+
+    location /open/                           { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location /skills/                         { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location = /.well-known/agent-skills.json { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location = /llms.txt                      { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    # 只精确转发 open 分组，buyer / admin 分组与 /v3/api-docs 汇总不暴露
+    location = /v3/api-docs/open              { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location /                                { return 404; }
+}
+
+# 外部回调：Stripe、EasyPost、客服工具（各自验签；Cloudflare 上建议不开代理或为本主机关闭 Bot 拦截，见 domains.md）
+server {
+    listen ${GW_LISTEN};
+    server_name ${SHOP_HOST_HOOKS};
+    client_max_body_size 10m;
+    set $web web:8080;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+
+    location /webhooks/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location /          { return 404; }
+}
+
+# 静态资源：只读反代对象存储的公开前缀 product/*（S3_PUBLIC_BASE_URL；桶策略也只允许匿名读 product/*，迭代 4 #121）。
+# 私有前缀（售后凭证等）不经此域；不转发 Cookie / Authorization，带签名的请求也到不了 product/ 以外的键
+server {
+    listen ${GW_LISTEN};
+    server_name ${SHOP_HOST_STATIC};
+    set $minio minio:9000;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+
+    location /product/ {
+        limit_except GET HEAD { deny all; }
+        proxy_pass http://$minio/${GATEWAY_S3_BUCKET}$request_uri;
+        proxy_set_header Host $minio;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+        proxy_hide_header Set-Cookie;
+        proxy_http_version 1.1;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Cache-Control "public, max-age=86400" always;
+    }
+    location / { return 404; }
+}
+
+# 预签名直传与签名读取（S3_PUBLIC_ENDPOINT）：管理后台上传商品图、买家上传售后凭证、后台 / 买家查看售后凭证的短时签名 GET。
+# 只转发带 SigV4 查询签名（X-Amz-Signature）的请求与 CORS 预检，桶外路径 404；签名包含 Host，原样透传 Host 与请求 URI
+server {
+    listen ${GW_LISTEN};
+    server_name ${SHOP_HOST_MEDIA};
+    client_max_body_size 20m;
+    set $minio minio:9000;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+
+    location /${GATEWAY_S3_BUCKET}/ {
+        set $shop_media_deny 1;
+        if ($args ~ "(^|&)X-Amz-Signature=") { set $shop_media_deny 0; }
+        if ($request_method = OPTIONS) { set $shop_media_deny 0; }
+        if ($shop_media_deny) { return 403; }
+        proxy_pass http://$minio;
+        proxy_set_header Host $http_host;
+        proxy_set_header Cookie "";
+        proxy_hide_header Set-Cookie;
+        proxy_http_version 1.1;
+        proxy_request_buffering off;
+        proxy_buffering off;
+    }
+    location / { return 404; }
+}
+
+# 运维：Grafana（只允许 GATEWAY_OPS_ALLOW 中的来源，缺省本机与内网网段；不要在公网 DNS 发布此主机名）
+server {
+    listen ${GW_LISTEN};
+    server_name ${SHOP_HOST_OPS};
+    set $lgtm lgtm:3000;
+    ${GW_OPS_ALLOW_LINES}
+    add_header X-Content-Type-Options nosniff always;
+
+    location / {
+        proxy_pass http://$lgtm;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $shop_forwarded_proto;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $shop_connection_upgrade;
+        proxy_http_version 1.1;
+    }
+}

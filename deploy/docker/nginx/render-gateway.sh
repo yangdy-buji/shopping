@@ -1,0 +1,90 @@
+#!/bin/sh
+# 网关配置拼装（nginx 官方镜像启动时执行 /docker-entrypoint.d/*.sh；compose.yaml 把本文件挂成 40-shop-gateway.sh）。
+# envsubst 不能分支与循环：可选 TLS、旧端口兼容开关、多个 realip 网段、ops 来源白名单在这里按环境变量生成，
+# 再把 /etc/nginx/shop-templates 下的模板拼成 /etc/nginx/conf.d/default.conf（docs/runbook/domains.md）。
+#
+# 环境变量（compose.yaml gateway.environment；主机名与开关由 scripts/lib/deploy-common.sh derive_domains 推导）：
+#   GATEWAY_LEGACY_PORTS  1（缺省）= 渲染旧端口方式 8000 / 8001；prod 为 0
+#   GATEWAY_DOMAINS       1 = 渲染域名虚拟主机（需要全部 SHOP_HOST_*）
+#   GATEWAY_TLS           1 = 域名虚拟主机监听 443 ssl、80 跳转（需要 /etc/nginx/tls/fullchain.pem 与 privkey.pem）
+#   GATEWAY_REALIP_FROM   可信上游网段，逗号或空格分隔
+#   GATEWAY_OPS_ALLOW     ops 主机允许的来源网段，逗号或空格分隔
+#   GATEWAY_S3_BUCKET     对象存储桶（缺省 shop-media）
+#   BUYER_WEB_PORT / ADMIN_WEB_PORT、SHOP_PUBLIC_PORT_SUFFIX
+# 配置不合法时退出非 0（容器启动失败，部署冒烟会暴露），不生成半套配置。
+set -eu
+
+T=${GATEWAY_TEMPLATE_DIR:-/etc/nginx/shop-templates}
+OUT=${GATEWAY_OUTPUT:-/etc/nginx/conf.d/default.conf}
+ME=40-shop-gateway
+
+fail() { echo "$ME: $*" >&2; exit 1; }
+
+LEGACY=${GATEWAY_LEGACY_PORTS:-1}
+DOMAINS=${GATEWAY_DOMAINS:-0}
+TLS=${GATEWAY_TLS:-0}
+export BUYER_WEB_PORT=${BUYER_WEB_PORT:-3000}
+export ADMIN_WEB_PORT=${ADMIN_WEB_PORT:-8080}
+export GATEWAY_S3_BUCKET=${GATEWAY_S3_BUCKET:-shop-media}
+export SHOP_PUBLIC_PORT_SUFFIX=${SHOP_PUBLIC_PORT_SUFFIX:-}
+
+case "$BUYER_WEB_PORT$ADMIN_WEB_PORT" in *[!0-9]*) fail "前端上游端口须为数字" ;; esac
+case "$GATEWAY_S3_BUCKET" in *[!a-z0-9.-]*|"") fail "GATEWAY_S3_BUCKET 不合法：$GATEWAY_S3_BUCKET" ;; esac
+case "$SHOP_PUBLIC_PORT_SUFFIX" in ""|:[0-9]*) ;; *) fail "SHOP_PUBLIC_PORT_SUFFIX 须为空或 :端口" ;; esac
+case "$SHOP_PUBLIC_PORT_SUFFIX" in :*[!0-9]*) fail "SHOP_PUBLIC_PORT_SUFFIX 须为空或 :端口" ;; esac
+[ "$LEGACY" = 1 ] || [ "$DOMAINS" = 1 ] || fail "GATEWAY_LEGACY_PORTS 与 GATEWAY_DOMAINS 至少开启一个"
+
+# 网段列表 → 每个一行指令（只允许 IPv4 / IPv6 地址与前缀长度字符，防止配置注入）
+cidr_lines() { # cidr_lines 指令 列表
+  directive=$1
+  for c in $(echo "$2" | tr ',' ' '); do
+    case "$c" in *[!0-9a-fA-F.:/]*) fail "网段不合法：$c" ;; esac
+    printf '%s %s;\n' "$directive" "$c"
+  done
+}
+GW_REALIP_LINES=$(cidr_lines set_real_ip_from "${GATEWAY_REALIP_FROM:-127.0.0.1}")
+[ -n "$GW_REALIP_LINES" ] || GW_REALIP_LINES="set_real_ip_from 127.0.0.1;"
+export GW_REALIP_LINES
+
+render() { # render 模板文件：只替换列出的变量
+  envsubst '${GW_REALIP_LINES} ${BUYER_WEB_PORT} ${ADMIN_WEB_PORT} ${GW_LISTEN} ${GW_DEFAULT_BODY} ${GW_OPS_ALLOW_LINES}
+    ${GW_ALL_HOSTS} ${GATEWAY_S3_BUCKET} ${SHOP_PUBLIC_PORT_SUFFIX} ${SHOP_HOST_WWW} ${SHOP_HOST_APEX} ${SHOP_HOST_ADMIN}
+    ${SHOP_HOST_OPEN} ${SHOP_HOST_HOOKS} ${SHOP_HOST_STATIC} ${SHOP_HOST_MEDIA} ${SHOP_HOST_OPS}' < "$T/$1"
+}
+
+if [ "$DOMAINS" = 1 ]; then
+  hosts=""
+  for v in SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS; do
+    eval "h=\${$v:-}"
+    [ -n "$h" ] || fail "域名方式缺少 $v（由 scripts/lib/deploy-common.sh derive_domains 推导）"
+    case "$h" in *[!a-z0-9.-]*) fail "$v 不是合法的小写主机名：$h" ;; esac
+    hosts="$hosts $h"
+  done
+  export GW_ALL_HOSTS="${hosts# }"
+  # 各主机名必须互不相同（同名 server_name 只会命中第一个，路径隔离失效）
+  dup=$(echo "$GW_ALL_HOSTS" | tr ' ' '\n' | sort | uniq -d)
+  [ -z "$dup" ] || fail "主机名重复：$dup"
+  ops_allow=$(cidr_lines allow "${GATEWAY_OPS_ALLOW:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}")
+  GW_OPS_ALLOW_LINES=$(printf '%s\n    deny all;' "$ops_allow" | sed '2,$s/^allow/    allow/')
+  export GW_OPS_ALLOW_LINES
+  if [ "$TLS" = 1 ]; then
+    [ -s /etc/nginx/tls/fullchain.pem ] && [ -s /etc/nginx/tls/privkey.pem ] \
+      || fail "GATEWAY_TLS=1 但证书目录（GATEWAY_TLS_DIR → /etc/nginx/tls）缺少 fullchain.pem / privkey.pem"
+    export GW_LISTEN="443 ssl" GW_DEFAULT_BODY="ssl_reject_handshake on;"
+  else
+    export GW_LISTEN="80" GW_DEFAULT_BODY="return 444;"
+  fi
+fi
+
+tmp=$(mktemp)
+{
+  render gateway.conf.template
+  if [ "$LEGACY" = 1 ]; then render legacy.conf.template; fi
+  if [ "$DOMAINS" = 1 ]; then
+    render domains.conf.template
+    if [ "$TLS" = 1 ]; then render domains-tls.conf.template; fi
+  fi
+} > "$tmp"
+mv "$tmp" "$OUT"
+chmod 644 "$OUT"
+echo "$ME: 已生成 $OUT（旧端口方式 $LEGACY，域名方式 $DOMAINS，TLS $TLS）"

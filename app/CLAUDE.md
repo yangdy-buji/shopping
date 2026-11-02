@@ -10,7 +10,7 @@
 - `local`：本地开发叠加，启动时迁移、可读日志、开启 Swagger UI
 
 ## 装配
-- `SessionConfiguration`：Spring Session（Redis indexed）按路径选择 Cookie：/api/admin → `SHOP_ADMIN_SID`，其余 → `SHOP_SID`
+- `SessionConfiguration`：Spring Session（Redis indexed）按路径选择 Cookie：/api/admin → `SHOP_ADMIN_SID`，其余 → `SHOP_SID`（host-only，不设 Domain：www 与 admin 等子域互不共享，docs/runbook/domains.md）
 - `app/id`：雪花 id worker 租约（`id_worker_lease`）
 - `app/ops`（迭代 4 切片 3，运维指标；docs/runbook/alerting.md）：`JobScheduleMetrics`（worker 启动后按 `@Scheduled` + `@SchedulerLock` 登记心跳周期）、`EventPublicationMetrics`（worker，事件发布登记积压）、`DependencyHealthMetrics`（db / redis / opensearch 健康检查转 `shop_dependency_up`）、`BusinessEventMetrics`（领域事件计数：下单、关单、支付结果、退款结果，普通同步监听、提交后计数）
 
@@ -54,6 +54,7 @@
 
 - 迭代 4 上线前收尾 A（变更 iteration-4 #120–#123）：`RiskIntegrationTest#spoofedForwardedHeadersCannotChangeTheClientIp`（伪造左侧 X-Forwarded-For 与 Forwarded 不改变识别的 IP；测试客户端在回环 = 可信代理，单值 X-Forwarded-For 即客户端）；`ListingProtocolIntegrationTest` 追加经可信网关时基址按 X-Forwarded-Host / Proto 推导；`ListingCatalogIntegrationTest#evidenceObjectsArePrivateAndReadableOnlyThroughShortLivedSignedUrls`（MinIO：匿名读凭证 403、商品图片 200、签名 GET 200、旧整桶公开策略被启动时收紧）；`AftersaleFlowIntegrationTest#cancellationBeforeShipmentDoesNotCountTowardsRefundRate`（先冷静期取消再退货仍首扫即退、发货后退款照常计入）、`#forceRefundAboveThresholdNeedsASecondReviewer`（累计超阈值待复核、拆单不绕过、本人不能复核、通过执行、驳回、旧入口拒绝）、`#forceRefundReviewOverHttpIsAuditedAndRejectsSelfReview`（真实 HTTP 两名管理员、403、审计）
 - 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #130–#136）：`DisputeChainIntegrationTest` 场景 A 追加用户风控打标（chargeback_risk_event）、举证截止前 3 天提醒（worker 任务经 createBean 调用两次只发一封运营邮件）、生成证据草稿（只补空字段 / 覆盖模式、审计）、败诉后未出库子单取消（发货单 INTERCEPTED、库存回可售与分配 RELEASED、子单 CLOSED / DISPUTE_LOST / refund_status CHARGEBACK、退款账本不动、合同负债冲到 DISPUTE_LOSS 余额为 0、买家详情、该子单巡检零差异）；`RiskIntegrationTest#chargebackHistoryRaisesPaymentRisk`（拒付 + 预警 BLOCK、单次拒付放行加分、同父单只计一次、只影响付款确认、无 userId 不记、重放不重复）；`app/ops/OpsMetricsTest` 追加拒付计数指标
+- 迭代 4 上线前收尾 E（域名配置化，变更 iteration-4 #170–#179）：`AccountFlowIntegrationTest` 买家登录与员工登录的 `Set-Cookie` 均不含 `Domain`（host-only）。网关域名虚拟主机的回归在 `scripts/ops/gateway-domain-check.sh`（Docker，回显上游），推导逻辑单测 `scripts/test_deploy_domains.py`
 
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。

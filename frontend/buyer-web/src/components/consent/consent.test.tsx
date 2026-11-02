@@ -159,7 +159,7 @@ describe("GA4 加载器", () => {
     await waitFor(() => expect(document.querySelector(`script[src^="${GTAG_SRC}"]`)).not.toBeNull());
     const dl = ((window as unknown as W).dataLayer ?? []).map((a) => Array.from(a as ArrayLike<unknown>));
     expect(dl[0]).toEqual(["consent", "default", { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "denied" }]);
-    expect(dl.find((a) => a[0] === "config")?.[2]).toEqual({ allow_google_signals: false, allow_ad_personalization_signals: false });
+    expect(dl.find((a) => a[0] === "config")?.[2]).toEqual({ cookie_domain: "none", allow_google_signals: false, allow_ad_personalization_signals: false });
     expect(dl.some((a) => a[0] === "consent" && a[1] === "update" && (a[2] as { analytics_storage: string }).analytics_storage === "granted")).toBe(true);
     expect(dl.some((a) => a[0] === "event" && a[1] === "purchase")).toBe(true);
     expect(window.sessionStorage.getItem("yy_ga_queue")).toBeNull();

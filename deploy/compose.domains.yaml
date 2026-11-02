@@ -1,0 +1,15 @@
+# 域名方式的网关端口与证书目录（docs/runbook/domains.md）。不要手动加到 COMPOSE_FILE：scripts/lib/deploy-common.sh derive_domains
+# 在 SHOP_DOMAIN_MODE=1 时自动追加（同时推导主机名与公网地址；手动 compose 操作先 source env 与 secrets，再 source 公共函数并调用
+# derive_domains）。
+#
+#   GATEWAY_DOMAIN_BIND   绑定地址：prod 网关直接作为 Cloudflare 源站时 0.0.0.0；前面另有 TLS 代理 / 负载均衡或本机试验时 127.0.0.1
+#   GATEWAY_HTTP_PORT     宿主机 HTTP 端口（缺省 80；TLS 开启时只做跳转）
+#   GATEWAY_HTTPS_PORT    宿主机 HTTPS 端口（缺省 443；未配置证书时不监听）
+#   GATEWAY_TLS_DIR       仓库外的证书目录（fullchain.pem + privkey.pem）；为空 = 不终止 TLS，挂载仓库内的空目录
+services:
+  gateway:
+    ports:
+      - "${GATEWAY_DOMAIN_BIND:-127.0.0.1}:${GATEWAY_HTTP_PORT:-80}:80"
+      - "${GATEWAY_DOMAIN_BIND:-127.0.0.1}:${GATEWAY_HTTPS_PORT:-443}:443"
+    volumes:
+      - ${GATEWAY_TLS_DIR:-./deploy/docker/nginx/tls-none}:/etc/nginx/tls:ro
