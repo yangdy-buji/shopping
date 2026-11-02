@@ -146,6 +146,9 @@ public final class RefundMath {
 
     /** 退完该行剩余件数且金额等于行余额时各组件取剩余余额，否则按比例向零取整（RefundCalculator.split）。 */
     public static List<ComponentAmount> splitLine(LineFacts l, Quantity qty, Money amount) {
+        if (qty.isZero() && amount.isZero()) {
+            return List.of(); // 未退回的赠品：不计入任何组件
+        }
         if (l.components().isEmpty()) {
             if (!amount.isZero()) {
                 throw new IllegalStateException("line " + l.itemId() + " has no amount components");
