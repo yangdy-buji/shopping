@@ -33,3 +33,7 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不写业务表、不含业务规则；密钥只在本模块读取
+
+## 全面 review（2026-11-02，分支 refactor/review-reverse）
+- `SharedSecretSigner`：超出 Instant 范围的时间戳按验签失败（400，此前 500）；签名比对小写化用 Locale.ROOT；测试 `domain/SharedSecretSignerTest`
+- `SupportProvider.callsExternal()`（default true，桩为 false）决定调用日志记 STUBBED / OK，路由层不再硬编码 STUB

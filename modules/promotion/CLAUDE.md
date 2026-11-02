@@ -48,3 +48,9 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
+
+## 全面 review（2026-11-02，分支 refactor/review-reverse）
+- 拆分：`PromotionAdminService` 保留活动与券模板 CRUD 并作 PromotionAdminApi 门面（事务边界在门面），发券 / 赔付券 / 作废 / 券列表在 `CouponDistributionAdmin`，优惠码在 `PromoCodeAdmin`，统计在 `PromotionStats`；规则引擎计算顺序 55（运费优惠）在 `domain.ShippingPromoStage`，`QuoteEngine.quote()` 的满减 / 商品券分摊提为 `applyThreshold` / `applyGoodsCoupon`
+- 枚举：`domain.BudgetRef`（枚举名即 BudgetAlert.refType）、`domain.UsageStatus`、`domain.OrderLockStatus`；券状态用 api `CouponStatus`
+- 缺陷修复：`CouponIssuer` 写券撞唯一键时冲回模板发放量（领券 / 赔付券 / 批次并发撞键后被捕获回查，此前 issued_count 多计）；回归 `application/CouponIssuerTest`
+- DISPLAY 试算中新客判定一次计算只查一次
