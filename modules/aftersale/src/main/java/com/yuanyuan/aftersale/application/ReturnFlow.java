@@ -1,0 +1,474 @@
+package com.yuanyuan.aftersale.application;
+
+import com.yuanyuan.aftersale.api.AftersaleAction;
+import com.yuanyuan.aftersale.api.AftersaleError;
+import com.yuanyuan.aftersale.api.AftersaleStatus;
+import com.yuanyuan.aftersale.api.AftersaleType;
+import com.yuanyuan.aftersale.api.GiftHandling;
+import com.yuanyuan.aftersale.api.GiftResult;
+import com.yuanyuan.aftersale.api.InspectResult;
+import com.yuanyuan.aftersale.api.ReturnMethod;
+import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
+import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
+import com.yuanyuan.aftersale.application.OrderFactsService.OrderContext;
+import com.yuanyuan.aftersale.domain.AftersaleTransitions;
+import com.yuanyuan.aftersale.domain.TimeoutRules;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ReturnShipmentRow;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.cs.api.Priority;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.CreateReturnLabelCommand;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLabelView;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLineDto;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.TrackReturnCommand;
+import com.yuanyuan.inventory.api.StockApi;
+import com.yuanyuan.inventory.api.StockApi.AllocationView;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+
+/**
+ * 退货（设计“退货物流”“验收”）：退货仓与预付面单、买家自寄、首扫（命中首扫即退立即退款，到仓补验收）、签收（3 个工作日自动验收）、
+ * 到仓验收（非原物转客服；按行调低、赠品是否退回、可售 / 残次回补后退款，补发单回补后进入补发中）。从 AftersaleFlow 拆出。
+ */
+@Component
+class ReturnFlow {
+
+    private final AftersaleSupport s;
+    private final AftersaleStore store;
+    private final TimeoutConfigs timeouts;
+    private final RefundFlow refund;
+    private final FulfillmentApi fulfillment;
+    private final StockApi stock;
+    private final ReshipFlow reships;
+    private final AftersaleCloser closer;
+
+    ReturnFlow(
+            AftersaleSupport s,
+            AftersaleStore store,
+            TimeoutConfigs timeouts,
+            RefundFlow refund,
+            FulfillmentApi fulfillment,
+            StockApi stock,
+            ReshipFlow reships,
+            AftersaleCloser closer) {
+        this.s = s;
+        this.store = store;
+        this.timeouts = timeouts;
+        this.refund = refund;
+        this.fulfillment = fulfillment;
+        this.stock = stock;
+        this.reships = reships;
+        this.closer = closer;
+    }
+
+    void moveToWaitReturn(Agg a, Actor actor, String content) {
+        Instant deadline =
+                timeouts.deadline(a.o.type, AftersaleStatus.WAIT_BUYER_RETURN.name(), TimeoutRules.ANY, s.now());
+        store.move(a, AftersaleStatus.WAIT_BUYER_RETURN, null, deadline, actor, AftersaleAction.APPROVE, content);
+        if (a.shipment != null) {
+            a.shipment.shipBy = AftersaleSupport.utc(deadline);
+            a.shipment.updatedAt = s.nowUtc();
+            store.misc.updateShipment(a.shipment);
+            a.shipment.version++;
+        }
+        ReturnMethod m = a.o.returnMethod == null ? null : ReturnMethod.valueOf(a.o.returnMethod);
+        if (m == ReturnMethod.PREPAID_LABEL || m == ReturnMethod.QR_CODE) {
+            String no = a.no();
+            s.afterCommit("return label " + no, () -> ensureLabel(no));
+        }
+    }
+
+    /** 退货仓：按原发货仓（一期无单独退货规则，变更 #87）；写地址快照（仓编码、邮编、州）与退货物流行。 */
+    void setupReturn(Agg a, ReturnMethod method, Long warehouseId, boolean chargeLabel, OrderContext ctx) {
+        OrderRow o = a.o;
+        Long wid = warehouseId;
+        Map<String, Object> address = new LinkedHashMap<>();
+        for (AllocationView v : stock.getAllocations(o.orderNo)) {
+            if (wid == null || wid == v.warehouse().id()) {
+                wid = v.warehouse().id();
+                address.put("warehouseId", v.warehouse().id());
+                address.put("code", v.warehouse().code());
+                address.put("postalCode", v.warehouse().postalCode());
+                address.put("state", v.warehouse().state());
+                break;
+            }
+        }
+        if (wid == null) {
+            throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "no return warehouse");
+        }
+        o.returnMethod = method.name();
+        o.returnWarehouseId = wid;
+        o.returnAddressSnapshot = address.isEmpty() ? null : AftersaleSupport.json(address);
+        ReturnShipmentRow r = store.misc.shipment(o.aftersaleNo);
+        if (r == null) {
+            r = new ReturnShipmentRow();
+            r.id = s.id();
+            r.aftersaleNo = o.aftersaleNo;
+            r.method = method.name();
+            r.chargeBuyer = chargeLabel;
+            r.currency = "USD";
+            r.createdAt = s.nowUtc();
+            r.updatedAt = r.createdAt;
+            store.misc.insertShipment(r);
+            r.version = 0;
+            r.labelVoided = false;
+        }
+        a.shipment = r;
+    }
+
+    /** 生成预付面单（幂等：已有面单直接返回）；面单费按责任计入从退款扣除的面单费或卖家承担运费。独立事务。 */
+    ReturnShipmentRow ensureLabel(String no) {
+        return s.txNew(st -> {
+            Agg a = store.lock(no);
+            ReturnShipmentRow r = a.shipment;
+            if (r == null || r.labelUrl != null || Boolean.TRUE.equals(r.labelVoided)) {
+                return r;
+            }
+            ReturnMethod m = ReturnMethod.valueOf(r.method);
+            boolean waiting = a.status() == AftersaleStatus.WAIT_BUYER_RETURN;
+            if (!waiting || (m != ReturnMethod.PREPAID_LABEL && m != ReturnMethod.QR_CODE)) {
+                return r;
+            }
+            List<ReturnLineDto> lines = a.items.stream()
+                    .filter(i -> i.quantity.signum() > 0)
+                    .map(i -> new ReturnLineDto(i.itemId, new Quantity(i.quantity)))
+                    .toList();
+            boolean charge = Boolean.TRUE.equals(r.chargeBuyer);
+            ReturnLabelView v = fulfillment.createReturnLabel(
+                    new CreateReturnLabelCommand(no, a.o.orderNo, a.o.returnWarehouseId, lines, charge));
+            r.packageNo = v.packageNo();
+            r.carrierCode = v.carrierCode();
+            r.trackingNo = v.trackingNo();
+            r.labelUrl = v.labelUrl();
+            r.qrCodeUrl = v.qrCodeUrl();
+            r.labelFee = v.fee() == null ? BigDecimal.ZERO : v.fee().amount();
+            r.labelExpiresAt = AftersaleSupport.utc(v.expiresAt());
+            r.updatedAt = s.nowUtc();
+            store.misc.updateShipment(r);
+            r.version++;
+            if (charge) {
+                a.o.returnLabelFee = r.labelFee;
+            } else {
+                a.o.sellerBorneFreight = AftersaleSupport.moneyOrZero(a.o.sellerBorneFreight)
+                        .plus(Money.usd(r.labelFee))
+                        .amount();
+            }
+            store.save(a.o);
+            return r;
+        });
+    }
+
+    // ================================================================ 退货
+
+    /** 买家自寄：填写运单（运费自理）→ 退货在途；作废未使用的预付面单；订阅轨迹。 */
+    void submitReturn(Agg a, String carrierCode, String trackingNo, Actor actor) {
+        AftersaleTransitions.require(a.status(), AftersaleStatus.WAIT_BUYER_RETURN);
+        if (trackingNo == null || trackingNo.isBlank() || carrierCode == null || carrierCode.isBlank()) {
+            throw new BizException(AftersaleError.AFTERSALE_TRACKING_INVALID);
+        }
+        ReturnShipmentRow used = store.misc.shipmentByTracking(carrierCode, trackingNo);
+        if (used != null && !used.aftersaleNo.equals(a.no())) {
+            throw new BizException(AftersaleError.AFTERSALE_TRACKING_INVALID);
+        }
+        ReturnShipmentRow r = a.shipment;
+        if (r == null) {
+            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID);
+        }
+        boolean hadLabel = r.labelUrl != null && !Boolean.TRUE.equals(r.labelVoided);
+        if (hadLabel) {
+            fulfillment.voidReturnLabel(a.no());
+            r.labelVoided = true;
+            if (Boolean.TRUE.equals(r.chargeBuyer)) {
+                a.o.returnLabelFee = BigDecimal.ZERO;
+            }
+        }
+        Instant now = s.now();
+        r.method = ReturnMethod.BUYER_SELF.name();
+        r.carrierCode = carrierCode.trim();
+        r.trackingNo = trackingNo.trim();
+        r.shippedAt = AftersaleSupport.utc(now);
+        Instant inTransit = timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_RECEIVE.name(), "IN_TRANSIT", now);
+        r.inTransitDeadlineAt = AftersaleSupport.utc(inTransit);
+        r.updatedAt = s.nowUtc();
+        store.misc.updateShipment(r);
+        r.version++;
+        a.o.returnMethod = ReturnMethod.BUYER_SELF.name();
+        store.move(
+                a,
+                AftersaleStatus.WAIT_SELLER_RECEIVE,
+                "IN_TRANSIT",
+                inTransit,
+                actor,
+                AftersaleAction.SUBMIT_RETURN,
+                r.carrierCode + " " + r.trackingNo);
+        String no = a.no();
+        String carrier = r.carrierCode;
+        String tracking = r.trackingNo;
+        s.afterCommit(
+                "track return " + no, () -> fulfillment.trackReturn(new TrackReturnCommand(no, carrier, tracking)));
+    }
+
+    /**
+     * 退货首扫（ReturnShipmentScanned）：待买家退货 → 退货在途；命中首扫即退（风险低、非滥用、无风控标记、金额不超过阈值）立即退款，到仓后补验收。
+     *
+     * @param fastRefund 由调用方按买家风险预判
+     */
+    void onReturnScanned(Agg a, Instant scannedAt, boolean fastRefund) {
+        ReturnShipmentRow r = a.shipment;
+        if (r == null) {
+            return;
+        }
+        if (r.shippedAt == null) {
+            r.shippedAt = AftersaleSupport.utc(scannedAt);
+        }
+        if (a.status() == AftersaleStatus.WAIT_BUYER_RETURN) {
+            Instant inTransit =
+                    timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_RECEIVE.name(), "IN_TRANSIT", scannedAt);
+            r.inTransitDeadlineAt = AftersaleSupport.utc(inTransit);
+            r.updatedAt = s.nowUtc();
+            store.misc.updateShipment(r);
+            r.version++;
+            store.move(
+                    a,
+                    AftersaleStatus.WAIT_SELLER_RECEIVE,
+                    "IN_TRANSIT",
+                    inTransit,
+                    Actor.SYSTEM,
+                    AftersaleAction.RETURN_SCANNED,
+                    r.carrierCode + " " + r.trackingNo);
+        } else if (a.status() == AftersaleStatus.WAIT_SELLER_RECEIVE) {
+            r.updatedAt = s.nowUtc();
+            store.misc.updateShipment(r);
+            r.version++;
+        } else {
+            store.warnIllegal("ReturnShipmentScanned", a);
+            return;
+        }
+        if (fastRefund && AftersaleType.RETURN_REFUND.name().equals(a.o.type) && a.o.riskFlag == null) {
+            a.o.refundOnScan = true;
+            refund.start(a, Actor.SYSTEM, AftersaleAction.RETURN_SCANNED, "Refund on first carrier scan");
+        }
+    }
+
+    /** 退货签收（ReturnShipmentSigned）：记签收与邮编，节点改为“待验收”（3 个工作日自动验收）；有风控标记时关闭自动验收。 */
+    void onReturnSigned(Agg a, Instant signedAt, String signedZip, String riskFlag) {
+        ReturnShipmentRow r = a.shipment;
+        if (r == null) {
+            return;
+        }
+        r.signedAt = AftersaleSupport.utc(signedAt);
+        r.signedZip = signedZip;
+        if (r.shippedAt == null) {
+            r.shippedAt = r.signedAt;
+        }
+        r.updatedAt = s.nowUtc();
+        store.misc.updateShipment(r);
+        r.version++;
+        if (riskFlag != null) {
+            a.o.riskFlag = riskFlag;
+        }
+        if (a.status() == AftersaleStatus.WAIT_BUYER_RETURN) {
+            Instant d = timeouts.deadline(
+                    a.o.type, AftersaleStatus.WAIT_SELLER_RECEIVE.name(), TimeoutRules.RECEIVED, signedAt);
+            store.move(
+                    a,
+                    AftersaleStatus.WAIT_SELLER_RECEIVE,
+                    TimeoutRules.RECEIVED,
+                    d,
+                    Actor.SYSTEM,
+                    AftersaleAction.RETURN_SIGNED,
+                    signedZip);
+        } else if (a.status() == AftersaleStatus.WAIT_SELLER_RECEIVE) {
+            Instant d = timeouts.deadline(
+                    a.o.type, AftersaleStatus.WAIT_SELLER_RECEIVE.name(), TimeoutRules.RECEIVED, signedAt);
+            store.touchNode(a, TimeoutRules.RECEIVED, d);
+            store.log(a.no(), Actor.SYSTEM, AftersaleAction.RETURN_SIGNED, null, null, signedZip, null, true);
+        } else {
+            store.save(a.o);
+            store.log(a.no(), Actor.SYSTEM, AftersaleAction.RETURN_SIGNED, null, null, signedZip, null, true);
+        }
+        if (riskFlag != null) {
+            store.log(a.no(), Actor.SYSTEM, AftersaleAction.RISK_FLAGGED, null, null, riskFlag, null, false);
+        }
+    }
+
+    /** 验收参数。 */
+    record InspectInput(
+            InspectResult result,
+            String remark,
+            List<String> evidenceKeys,
+            List<Long> restockItemIds,
+            Map<Long, Boolean> giftReturned,
+            Map<Long, Money> inspectedAmounts,
+            Actor actor) {}
+
+    /**
+     * 到仓验收：MISMATCH → 已拒绝并转客服（首扫已退的由客服追回）；其余按行调低金额、确认赠品是否退回、标记回补（可售 / 残次）后退款，
+     * 补发单回补原件后进入补发中。首扫即退的单在退款中或已退款时补验收，只记录结果与回补。
+     */
+    void inspect(Agg a, InspectInput in) {
+        OrderRow o = a.o;
+        ReturnShipmentRow r = a.shipment;
+        boolean waiting = a.status() == AftersaleStatus.WAIT_SELLER_RECEIVE;
+        boolean postRefund = Boolean.TRUE.equals(o.refundOnScan)
+                && (a.status() == AftersaleStatus.REFUNDING || a.status() == AftersaleStatus.REFUNDED)
+                && r != null
+                && r.inspectResult == null;
+        if (!waiting && !postRefund) {
+            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID);
+        }
+        if (in.result() == null) {
+            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "result required");
+        }
+        if (r == null) {
+            r = new ReturnShipmentRow();
+            r.id = s.id();
+            r.aftersaleNo = o.aftersaleNo;
+            r.method = o.returnMethod == null ? ReturnMethod.BUYER_SELF.name() : o.returnMethod;
+            r.currency = "USD";
+            r.chargeBuyer = false;
+            r.createdAt = s.nowUtc();
+            r.updatedAt = r.createdAt;
+            store.misc.insertShipment(r);
+            r.version = 0;
+            r.labelVoided = false;
+            a.shipment = r;
+        }
+        r.inspectResult = in.result().name();
+        r.inspectRemark = in.remark() == null ? null : AftersaleStore.truncate(in.remark(), 1000);
+        r.inspectorId = in.actor().id();
+        r.inspectedAt = s.nowUtc();
+        if (r.signedAt == null) {
+            r.signedAt = r.inspectedAt;
+        }
+        r.updatedAt = s.nowUtc();
+        store.misc.updateShipment(r);
+        r.version++;
+        long logId = store.logId(
+                o.aftersaleNo,
+                in.actor(),
+                AftersaleAction.INSPECT,
+                in.result() + (in.remark() == null ? "" : ": " + in.remark()),
+                null,
+                true);
+        if (in.evidenceKeys() != null) {
+            for (String k : in.evidenceKeys()) {
+                store.addEvidence(o.aftersaleNo, logId, in.actor(), k);
+            }
+        }
+
+        if (in.result() == InspectResult.MISMATCH) {
+            if (waiting) {
+                Instant d = timeouts.deadline(o.type, AftersaleStatus.REJECTED.name(), TimeoutRules.ANY, s.now());
+                store.move(
+                        a,
+                        AftersaleStatus.REJECTED,
+                        null,
+                        d,
+                        in.actor(),
+                        AftersaleAction.REJECT,
+                        "Returned item doesn't match",
+                        InspectResult.MISMATCH.name());
+            } else {
+                s.publisher.publishEvent(store.statusChanged(a, o.status, InspectResult.MISMATCH.name()));
+            }
+            closer.openCase(
+                    a,
+                    "AFTERSALE_TRANSFER",
+                    postRefund ? "Mismatch after refund, recover funds" : "Return mismatch",
+                    postRefund ? Priority.P1 : Priority.P2);
+            return;
+        }
+
+        // 赠品
+        for (GiftRow g : a.gifts) {
+            if (!GiftResult.PENDING.name().equals(g.result)) {
+                continue;
+            }
+            boolean returned = GiftHandling.RETURN.name().equals(g.handling)
+                    && in.giftReturned() != null
+                    && Boolean.TRUE.equals(in.giftReturned().get(g.giftItemId));
+            if (postRefund) {
+                // 已退款：不能再扣，只记结果
+                g.result = returned ? GiftResult.RETURNED.name() : GiftResult.DEDUCTED.name();
+            } else if (returned) {
+                g.result = GiftResult.RETURNED.name();
+            } else {
+                g.handling = GiftHandling.KEEP_DEDUCT.name();
+            }
+            store.lines.updateGift(g.id, g.handling, g.result, s.nowUtc());
+            if (!returned) {
+                store.log(
+                        o.aftersaleNo,
+                        in.actor(),
+                        AftersaleAction.GIFT_DEDUCTED,
+                        null,
+                        null,
+                        "Gift " + g.giftItemId + " not returned",
+                        Money.usd(g.deductValue),
+                        true);
+            }
+        }
+        // 回补标记与调低金额
+        Set<Long> resellable = in.restockItemIds() == null ? null : new HashSet<>(in.restockItemIds());
+        for (ItemRow it : a.items) {
+            boolean giftKept = false;
+            for (GiftRow g : a.gifts) {
+                if (g.giftItemId.equals(it.itemId)
+                        && !GiftHandling.RETURN.name().equals(g.handling)) {
+                    giftKept = true;
+                }
+            }
+            if (giftKept) {
+                continue;
+            }
+            boolean sellable =
+                    resellable != null ? resellable.contains(it.itemId) : in.result() == InspectResult.RESELLABLE;
+            it.restock = true;
+            it.restockCondition = sellable ? "RESELLABLE" : "DEFECTIVE";
+            Money lowered =
+                    in.inspectedAmounts() == null ? null : in.inspectedAmounts().get(it.itemId);
+            if (lowered != null && !postRefund) {
+                Money approved = Money.usd(it.approvedAmount != null ? it.approvedAmount : it.applyAmount);
+                if (lowered.isNegative() || lowered.greaterThan(approved)) {
+                    throw new BizException(AftersaleError.AFTERSALE_AMOUNT_EXCEEDED, "item " + it.itemId);
+                }
+                it.inspectedAmount = lowered.amount();
+            }
+            it.updatedAt = s.nowUtc();
+            store.lines.updateItem(it);
+        }
+        if (postRefund) {
+            if (a.status() == AftersaleStatus.REFUNDED) {
+                refund.restock(a);
+            }
+            return;
+        }
+        if (AftersaleType.RESHIP.name().equals(o.type)) {
+            refund.restock(a);
+            store.move(
+                    a,
+                    AftersaleStatus.RESHIPPING,
+                    null,
+                    null,
+                    in.actor(),
+                    AftersaleAction.RESHIP_APPROVED,
+                    null,
+                    in.result().name());
+            reships.scheduleReship(o.aftersaleNo);
+            return;
+        }
+        refund.start(a, in.actor(), AftersaleAction.INSPECT, in.result().name());
+    }
+}

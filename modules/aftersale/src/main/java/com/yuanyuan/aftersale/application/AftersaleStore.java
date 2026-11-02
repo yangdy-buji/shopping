@@ -4,10 +4,13 @@ import com.yuanyuan.aftersale.api.ActorType;
 import com.yuanyuan.aftersale.api.AftersaleAction;
 import com.yuanyuan.aftersale.api.AftersaleError;
 import com.yuanyuan.aftersale.api.AftersaleStatus;
+import com.yuanyuan.aftersale.api.GiftHandling;
+import com.yuanyuan.aftersale.api.GiftResult;
 import com.yuanyuan.aftersale.domain.AftersaleTransitions;
 import com.yuanyuan.aftersale.infrastructure.AftersaleLineMapper;
 import com.yuanyuan.aftersale.infrastructure.AftersaleMiscMapper;
 import com.yuanyuan.aftersale.infrastructure.AftersaleOrderMapper;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.EvidenceRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.LogRow;
@@ -227,6 +230,33 @@ class AftersaleStore {
         r.createdAt = s.nowUtc();
         misc.insertLog(r);
         return r.id;
+    }
+
+    /** 买家不寄回任何东西时（仅退款、免退货），须退赠品按保留并扣款处理。 */
+    void keepAllGifts(Agg a) {
+        for (GiftRow g : a.gifts) {
+            if (GiftResult.PENDING.name().equals(g.result)
+                    && GiftHandling.RETURN.name().equals(g.handling)) {
+                g.handling = GiftHandling.KEEP_DEDUCT.name();
+                lines.updateGift(g.id, g.handling, g.result, s.nowUtc());
+            }
+        }
+    }
+
+    /** 凭证文件登记（关联到时间线日志）；mime 按扩展名推断，空键忽略。 */
+    void addEvidence(String no, Long logId, Actor actor, String key) {
+        if (key == null || key.isBlank()) {
+            return;
+        }
+        EvidenceRow e = new EvidenceRow();
+        e.id = s.id();
+        e.aftersaleNo = no;
+        e.logId = logId;
+        e.uploaderType = actor.type().name();
+        e.fileKey = truncate(key, 255);
+        e.mimeType = key.endsWith(".mp4") ? "video/mp4" : key.endsWith(".png") ? "image/png" : "image/jpeg";
+        e.createdAt = s.nowUtc();
+        misc.insertEvidence(e);
     }
 
     void warnIllegal(String what, Agg a) {

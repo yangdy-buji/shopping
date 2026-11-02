@@ -5,10 +5,10 @@ import com.yuanyuan.aftersale.api.AftersaleType;
 import com.yuanyuan.aftersale.api.Initiator;
 import com.yuanyuan.aftersale.api.SystemTrigger;
 import com.yuanyuan.aftersale.application.AftersaleFlow.CreateSpec;
-import com.yuanyuan.aftersale.application.AftersaleFlow.InterceptOutcome;
 import com.yuanyuan.aftersale.application.AftersaleFlow.LineSpec;
 import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
 import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
+import com.yuanyuan.aftersale.application.InterceptFlow.InterceptOutcome;
 import com.yuanyuan.aftersale.application.OrderFactsService.OrderContext;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.BuyerRisk;
@@ -184,7 +184,7 @@ class AftersaleEventListener {
             return;
         }
         Agg a = store.lock(e.aftersaleNo());
-        flow.applyIntercept(
+        flow.intercepts.applyIntercept(
                 a,
                 e.lines().stream()
                         .map(l -> new InterceptOutcome(l.itemId(), l.intercepted(), l.success(), l.reason()))
@@ -207,7 +207,7 @@ class AftersaleEventListener {
                     .refundTotal();
             fast = ReturnPolicyEngine.fastRefund(risk, total, a.o.riskFlag, s.policy());
         }
-        flow.onReturnScanned(a, e.scannedAt() == null ? s.now() : e.scannedAt(), fast);
+        flow.returns.onReturnScanned(a, e.scannedAt() == null ? s.now() : e.scannedAt(), fast);
     }
 
     @ApplicationModuleListener
@@ -216,7 +216,7 @@ class AftersaleEventListener {
             return;
         }
         Agg a = store.lock(e.aftersaleNo());
-        flow.onReturnSigned(a, e.signedAt() == null ? s.now() : e.signedAt(), e.signedZip(), e.riskFlag());
+        flow.returns.onReturnSigned(a, e.signedAt() == null ? s.now() : e.signedAt(), e.signedZip(), e.riskFlag());
     }
 
     @ApplicationModuleListener
@@ -224,7 +224,7 @@ class AftersaleEventListener {
         if (store.orders.find(e.aftersaleNo()) == null || !guard.firstTime(e.eventId(), "aftersale.reshipShipped")) {
             return;
         }
-        flow.onReshipShipped(store.lock(e.aftersaleNo()), e.deliveryNo());
+        flow.reships.onReshipShipped(store.lock(e.aftersaleNo()), e.deliveryNo());
     }
 
     /** 退回发件人到仓：建系统仅退款（商品金额与税，原运费不退），按到仓回补；买家已有进行中的单则并入（跳过已锁定的行）。 */
@@ -266,14 +266,14 @@ class AftersaleEventListener {
             }
             Agg a = store.lock(o.aftersaleNo);
             if (a.status() == AftersaleStatus.WAIT_SELLER_AUDIT) {
-                flow.close(
+                flow.closer.close(
                         a,
                         "PACKAGE_RECOVERED",
                         Actor.SYSTEM,
                         com.yuanyuan.aftersale.api.AftersaleAction.CLOSE,
                         "Package was found");
             } else if (a.status() != AftersaleStatus.CLOSED) {
-                flow.openCase(a, "PACKAGE_RECOVERED", "Lost package was found after resolution", Priority.P2);
+                flow.closer.openCase(a, "PACKAGE_RECOVERED", "Lost package was found after resolution", Priority.P2);
             }
         }
     }

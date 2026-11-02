@@ -151,7 +151,7 @@ class AftersaleApplications {
     /** 路由：未发货仅退款先拦截；政策内自动同意；政策外待审核（一期客服）。 */
     void route(Agg a, Decision d, boolean policyIn, Actor actor) {
         if (a.status() == AftersaleStatus.INTERCEPTING) {
-            flow.intercept(a);
+            flow.intercepts.intercept(a);
             return;
         }
         String hits = d == null ? "" : String.join(",", d.ruleHits());
@@ -332,7 +332,7 @@ class AftersaleApplications {
                 actor,
                 null,
                 null));
-        flow.intercept(a);
+        flow.intercepts.intercept(a);
         return a.no();
     }
 }

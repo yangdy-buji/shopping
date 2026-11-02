@@ -4,9 +4,9 @@ import com.yuanyuan.aftersale.api.AftersaleAction;
 import com.yuanyuan.aftersale.api.AftersaleStatus;
 import com.yuanyuan.aftersale.api.InspectResult;
 import com.yuanyuan.aftersale.api.ReturnMethod;
-import com.yuanyuan.aftersale.application.AftersaleFlow.InspectInput;
 import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
 import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
+import com.yuanyuan.aftersale.application.ReturnFlow.InspectInput;
 import com.yuanyuan.aftersale.domain.AftersaleTransitions;
 import com.yuanyuan.aftersale.domain.TimeoutRules.Rule;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
@@ -91,7 +91,8 @@ class AftersaleTimeoutService {
             }
             String action = rule.get().action();
             switch (action) {
-                case "CLOSE" -> flow.close(a, "TIMEOUT", Actor.SYSTEM, AftersaleAction.TIMEOUT, "Closed on timeout");
+                case "CLOSE" ->
+                    flow.closer.close(a, "TIMEOUT", Actor.SYSTEM, AftersaleAction.TIMEOUT, "Closed on timeout");
                 case "AUTO_APPROVE" -> {
                     if (status != AftersaleStatus.WAIT_SELLER_AUDIT) {
                         return transfer(a, "AFTERSALE_TRANSFER");
@@ -116,7 +117,7 @@ class AftersaleTimeoutService {
                         gifts.put(g.giftItemId, true);
                     }
                     // 未人工验收：退款，货按残次入库待复核（不直接回补可售，变更 #91）
-                    flow.inspect(
+                    flow.returns.inspect(
                             a,
                             new InspectInput(
                                     InspectResult.RESELLABLE,
@@ -136,7 +137,7 @@ class AftersaleTimeoutService {
                 default -> { // ALERT：告警并升级客服组长，不自动同意
                     log.error("aftersale {} overdue at {} ({})", no, status, a.o.subNode);
                     store.log(no, Actor.SYSTEM, AftersaleAction.TIMEOUT, null, null, "Overdue, escalated", null, false);
-                    flow.openCase(a, "AFTERSALE_TRANSFER", "Aftersale review overdue", Priority.P2);
+                    flow.closer.openCase(a, "AFTERSALE_TRANSFER", "Aftersale review overdue", Priority.P2);
                     store.touchNode(a, a.o.subNode, null);
                     return "ALERT";
                 }
@@ -155,7 +156,8 @@ class AftersaleTimeoutService {
                 "Transferred to customer service",
                 null,
                 false);
-        flow.openCase(a, sourceType, "Aftersale needs attention: " + a.status() + " " + a.o.subNode, Priority.P2);
+        flow.closer.openCase(
+                a, sourceType, "Aftersale needs attention: " + a.status() + " " + a.o.subNode, Priority.P2);
         store.touchNode(a, a.o.subNode, null);
         return "TRANSFER_TO_CS";
     }
@@ -174,7 +176,7 @@ class AftersaleTimeoutService {
         }
         for (String no : store.orders.pendingReships(before, 50)) {
             try {
-                flow.reship(no);
+                flow.reships.reship(no);
                 n++;
             } catch (RuntimeException e) {
                 log.error("aftersale {} reship failed: {}", no, e.toString());
