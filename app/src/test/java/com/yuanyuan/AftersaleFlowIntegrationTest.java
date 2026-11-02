@@ -1039,6 +1039,92 @@ class AftersaleFlowIntegrationTest {
                 .hasFieldOrPropertyWithValue("code", "AFTERSALE_STATE_INVALID");
     }
 
+    /**
+     * 退款率口径（迭代 3 #143 → 迭代 4 #122，参考亚马逊）：发货前取消不计入退款率，也不留在分母里。
+     * 同一买家先在冷静期取消一笔大额订单，再下一单并退货：仍是 LOW、仍享首扫即退；发货后的退款照常计入。
+     */
+    @Test
+    @Order(12)
+    void cancellationBeforeShipmentDoesNotCountTowardsRefundRate() {
+        long user = nextUser();
+        long big = nextItem();
+        Seeded cancelled = seed(user, "WAIT_SHIP", null, null, "0", new Line(big, "GOODS", 1, "300.00", "18.00"));
+        paid(cancelled, "318.00");
+        publish(new OrderCancelRequested(
+                DomainEvent.newEventId(),
+                cancelled.orderNo(),
+                Instant.now(),
+                cancelled.orderNo(),
+                cancelled.parentOrderNo(),
+                user,
+                1L,
+                List.of(big),
+                "BUYER_CANCEL_IN_COOLING",
+                "CR-" + big));
+        String cancelNo = aftersaleOfOrder(cancelled.orderNo());
+        awaitStatus(cancelNo, AftersaleStatus.REFUNDING);
+        refundSucceeds(cancelNo);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(riskKind(cancelNo)).isEqualTo("CANCEL"));
+        // 取消不进分子、并从分母扣除：没有任何发货后退款时退款率为 0
+        assertThat(risk.refundRisk(user).level()).isEqualTo("LOW");
+        assertThat(risk.refundRisk(user).refundRate()).isEqualByComparingTo("0");
+
+        long a = nextItem();
+        Seeded o = seed(user, "SHIPPED", daysAgo(6), daysAgo(3), "0", new Line(a, "GOODS", 1, "50.00", "6.00"));
+        paid(o, "56.00");
+        AftersaleView v = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                rid(),
+                user,
+                o.orderNo(),
+                AftersaleType.RETURN_REFUND,
+                List.of(item(a, 1)),
+                List.of(),
+                "NO_LONGER_NEEDED",
+                null,
+                List.of(),
+                ReturnMethod.PREPAID_LABEL));
+        assertThat(v.status()).isEqualTo(AftersaleStatus.WAIT_BUYER_RETURN);
+        publish(new ReturnShipmentScanned(
+                DomainEvent.newEventId(),
+                v.aftersaleNo(),
+                Instant.now(),
+                v.aftersaleNo(),
+                "USPS",
+                "9400" + a,
+                Instant.now()));
+        // 仍享首扫即退（旧口径下退款率 318 / 374 ≥ 0.3 → MEDIUM，不再首扫即退）
+        awaitStatus(v.aftersaleNo(), AftersaleStatus.REFUNDING);
+        assertThat(row(v.aftersaleNo()).get("refund_on_scan")).isIn(true, 1, (byte) 1);
+        refundSucceeds(v.aftersaleNo());
+        // 发货后的退款照常计入：分子 = 本次退款，分母 = 实付 374 − 取消 318 = 56
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(riskKind(v.aftersaleNo())).isEqualTo("REFUND"));
+        BigDecimal refunded = refundTotal(v.aftersaleNo());
+        assertThat(risk.refundRisk(user).refundRate())
+                .isEqualByComparingTo(refunded.divide(new BigDecimal("56.00"), 4, java.math.RoundingMode.HALF_UP));
+        assertThat(risk.refundRisk(user).level()).isEqualTo("MEDIUM");
+    }
+
+    /**
+     * 风控分母：PAID 计数流水（正常由 OrderPaid 写入；本类的订单直接落库，发 OrderPaid 会让交易的履约启动监听读到不完整的快照，
+     * 这里按 RefundRiskService.on(OrderPaid) 的写法直接写一条）。
+     */
+    void paid(Seeded o, String amount) {
+        jdbc.sql("INSERT INTO refund_risk_event (id, user_id, kind, biz_no, amount, currency, occurred_at)"
+                        + " VALUES (?, ?, 'PAID', ?, ?, 'USD', UTC_TIMESTAMP(3) - INTERVAL 10 DAY)")
+                .params(IDS.incrementAndGet(), o.userId(), o.orderNo(), new BigDecimal(amount))
+                .update();
+    }
+
+    String riskKind(String bizNo) {
+        return jdbc.sql("SELECT kind FROM refund_risk_event WHERE biz_no = ? AND kind IN ('REFUND', 'CANCEL')")
+                .param(bizNo)
+                .query(String.class)
+                .optional()
+                .orElse(null);
+    }
+
     @Test
     @Order(11)
     void returnlessLowValueAndMismatchAndBuyerCancelVoidsLabel() {
