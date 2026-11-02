@@ -169,6 +169,13 @@ public interface OrderProgressMapper {
             + " WHERE order_no = #{no} AND status = 'WAIT_SHIP' AND outbound_at IS NULL")
     int closeDisputeLost(@Param("no") String orderNo, @Param("now") LocalDateTime now);
 
+    /**
+     * 退款账本写入前锁住子单行（行已存在，是记录锁而不是间隙锁）：同一子单的多笔退款串行化，
+     * 保证“组件累计 ≤ 原值”的校验与 refunded_amount 回写读到彼此已提交的账本（READ COMMITTED 下否则会丢失更新）。
+     */
+    @Select("SELECT order_no FROM trade_order WHERE order_no = #{no} FOR UPDATE")
+    String lockOrder(@Param("no") String orderNo);
+
     /** 某组件累计已退（带符号）。 */
     @Select("SELECT COALESCE(SUM(amount), 0) FROM order_refund_detail WHERE order_no = #{no} AND item_id = #{itemId}"
             + " AND component = #{component} AND source_id = #{sourceId}")

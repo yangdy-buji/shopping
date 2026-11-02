@@ -42,6 +42,11 @@ public class RefundLedger {
      */
     public boolean record(
             String orderNo, String bizType, String bizNo, String refundNo, List<Entry> entries, LocalDateTime now) {
+        // 先锁子单行再做幂等判断与余额校验：并发的两笔退款（不同 bizNo）否则都按旧账本通过校验，
+        // 后提交的 syncRefunded 再以旧合计覆盖 refunded_amount（丢失更新）
+        if (progress.lockOrder(orderNo) == null) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
         if (progress.countRefundRows(bizNo, orderNo) > 0) {
             return false;
         }

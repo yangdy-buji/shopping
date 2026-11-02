@@ -1778,6 +1778,52 @@ class TradeFlowIntegrationTest {
                 .update();
     }
 
+    @Autowired
+    com.yuanyuan.trade.application.order.RefundLedger refundLedger;
+
+    /**
+     * 同一子单的两笔退款并发写账本（review 修复）：A 写完未提交时 B 开始写。B 必须等 A 提交后再校验与回写，
+     * refunded_amount = 账本合计（未加子单行锁时 B 以旧合计覆盖，丢失 A 的已退金额）。
+     */
+    @Test
+    @Order(25)
+    void concurrentRefundsOnOneOrderAreSerializedByTheLedger() throws Exception {
+        String orderNo = paidOrder(addressId, OFFER_B);
+        long itemId = jdbc.sql("SELECT item_id FROM order_item WHERE order_no = ? AND item_type = 'GOODS'")
+                .param(orderNo)
+                .query(Long.class)
+                .single();
+        java.util.function.Function<String, List<com.yuanyuan.trade.application.order.RefundLedger.Entry>> entry =
+                amount -> List.of(new com.yuanyuan.trade.application.order.RefundLedger.Entry(
+                        itemId, "ITEM_PRICE", "", null, new BigDecimal(amount), BigDecimal.ZERO));
+        java.util.concurrent.CountDownLatch aWritten = new java.util.concurrent.CountDownLatch(1);
+        java.time.LocalDateTime now = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
+        Thread a = Thread.ofPlatform()
+                .start(() -> tx.executeWithoutResult(s -> {
+                    refundLedger.record(orderNo, "AFTERSALE", "AS-A-" + orderNo, "RA", entry.apply("1.00"), now);
+                    aWritten.countDown();
+                    try {
+                        Thread.sleep(800); // A 持有未提交的写入，B 此时开始
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+        assertThat(aWritten.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        tx.executeWithoutResult(
+                s -> refundLedger.record(orderNo, "AFTERSALE", "AS-B-" + orderNo, "RB", entry.apply("2.00"), now));
+        a.join();
+        assertThat(jdbc.sql("SELECT refunded_amount FROM trade_order WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("3.00");
+        assertThat(jdbc.sql("SELECT refund_status FROM trade_order WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("PARTIAL");
+    }
+
     Map<String, Object> recalcRow(String orderNo) {
         return jdbc.sql("SELECT * FROM order_tax_recalc WHERE order_no = ?")
                 .param(orderNo)
