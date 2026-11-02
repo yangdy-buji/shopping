@@ -3400,6 +3400,46 @@
         }
       }
     },
+    "/api/admin/v1/payment/disputes/{disputeNo}/evidence/assemble": {
+      "post": {
+        "tags": [
+          "admin-payment-dispute"
+        ],
+        "summary": "生成证据草稿：汇总订单与行、收货信息、物流轨迹与签收证明、客服工单摘要、退款政策（只补空字段，overwrite = true 覆盖）；运营核对后再提交",
+        "operationId": "assembleEvidence",
+        "parameters": [
+          {
+            "name": "disputeNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeAssembleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeAssembleResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/payment/disputes/{disputeNo}/accept": {
       "post": {
         "tags": [
@@ -11199,6 +11239,34 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PriceItemResultItem"
+            }
+          }
+        }
+      },
+      "DisputeAssembleRequest": {
+        "type": "object",
+        "properties": {
+          "overwrite": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DisputeAssembleResult": {
+        "type": "object",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/DisputeDetail"
+          },
+          "filledFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
