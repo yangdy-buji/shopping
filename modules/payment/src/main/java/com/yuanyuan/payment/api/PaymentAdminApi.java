@@ -32,7 +32,7 @@ public interface PaymentAdminApi {
      */
     DisputeDetailView saveDisputeEvidence(String disputeNo, Map<String, String> fields, long operatorId);
 
-    /** 把当前草稿提交给渠道（之后不可再改）；渠道失败记 FAILED 提交记录并抛 PAY_CHANNEL_UNAVAILABLE。 */
+    /** 把当前草稿提交给渠道（之后不可再改）；渠道失败记 FAILED 提交记录并抛 PAY_CHANNEL_UNAVAILABLE（已有错误码）。 */
     DisputeDetailView submitDisputeEvidence(String disputeNo, long operatorId);
 
     /** 发起接受拒付（不抗辩），等待另一人复核。 */
