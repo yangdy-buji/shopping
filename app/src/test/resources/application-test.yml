@@ -29,3 +29,7 @@ shop:
       # 测试专用的 webhook 签名密钥（不是秘密），测试用它自签录制样本
       webhook-secret: whsec_test_local_only
       max-network-retries: 0
+    support:
+      stub:
+        # 测试专用的共享密钥（不是秘密）
+        secret: support_test_local_only
