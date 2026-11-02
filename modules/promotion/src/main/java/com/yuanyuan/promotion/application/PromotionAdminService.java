@@ -13,9 +13,7 @@ import com.yuanyuan.common.idempotency.IdempotencyStore;
 import com.yuanyuan.events.promotion.PromotionChanged;
 import com.yuanyuan.promotion.api.Bearer;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
-import com.yuanyuan.promotion.api.CodeKind;
 import com.yuanyuan.promotion.api.CouponPurpose;
-import com.yuanyuan.promotion.api.CouponSource;
 import com.yuanyuan.promotion.api.CouponType;
 import com.yuanyuan.promotion.api.CouponValidity;
 import com.yuanyuan.promotion.api.Distribution;
@@ -29,32 +27,20 @@ import com.yuanyuan.promotion.api.TemplateStatus;
 import com.yuanyuan.promotion.api.ThresholdRules;
 import com.yuanyuan.promotion.api.Tier;
 import com.yuanyuan.promotion.api.ValidityType;
-import com.yuanyuan.promotion.infrastructure.CouponIssueBatchMapper;
-import com.yuanyuan.promotion.infrastructure.CouponIssueBatchRow;
-import com.yuanyuan.promotion.infrastructure.CouponMapper;
-import com.yuanyuan.promotion.infrastructure.CouponRow;
 import com.yuanyuan.promotion.infrastructure.CouponTemplateMapper;
 import com.yuanyuan.promotion.infrastructure.CouponTemplateRow;
-import com.yuanyuan.promotion.infrastructure.PromoCodeMapper;
-import com.yuanyuan.promotion.infrastructure.PromoCodeRow;
 import com.yuanyuan.promotion.infrastructure.PromotionMapper;
 import com.yuanyuan.promotion.infrastructure.PromotionRow;
-import com.yuanyuan.promotion.infrastructure.PromotionUsageMapper;
-import com.yuanyuan.promotion.infrastructure.PromotionUsageRow;
 import java.math.BigDecimal;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -66,53 +52,31 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PromotionAdminService implements PromotionAdminApi {
 
-    /** 一次性码字符集：去掉 0 / O / 1 / I 等易混字符。 */
-    static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-    static final int ONE_TIME_CODE_LENGTH = 12;
-    static final int MAX_CODES_PER_BATCH = 10_000;
-    static final long DEFAULT_COMPENSATION_TEMPLATE = 1L;
-    static final int MAX_LIST_ISSUE = 10_000;
-
-    private static final SecureRandom RANDOM = new SecureRandom();
-
     private final PromotionMapper promotions;
     private final CouponTemplateMapper templates;
-    private final CouponMapper coupons;
-    private final PromoCodeMapper codes;
-    private final PromotionUsageMapper usages;
-    private final CouponIssueBatchMapper batches;
-    private final CouponIssuer issuer;
-    private final IssueBatchRunner runner;
-    private final BuyerCouponService buyerCoupons;
+    private final CouponDistributionAdmin distribution;
+    private final PromoCodeAdmin promoCodes;
+    private final PromotionStats stats;
     private final IdempotencyStore idempotency;
     private final IdGenerator ids;
-    private final org.springframework.context.ApplicationEventPublisher events;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     PromotionAdminService(
             PromotionMapper promotions,
             CouponTemplateMapper templates,
-            CouponMapper coupons,
-            PromoCodeMapper codes,
-            PromotionUsageMapper usages,
-            CouponIssueBatchMapper batches,
-            CouponIssuer issuer,
-            IssueBatchRunner runner,
-            BuyerCouponService buyerCoupons,
+            CouponDistributionAdmin distribution,
+            PromoCodeAdmin promoCodes,
+            PromotionStats stats,
             IdempotencyStore idempotency,
             IdGenerator ids,
-            org.springframework.context.ApplicationEventPublisher events,
+            ApplicationEventPublisher events,
             Clock clock) {
         this.promotions = promotions;
         this.templates = templates;
-        this.coupons = coupons;
-        this.codes = codes;
-        this.usages = usages;
-        this.batches = batches;
-        this.issuer = issuer;
-        this.runner = runner;
-        this.buyerCoupons = buyerCoupons;
+        this.distribution = distribution;
+        this.promoCodes = promoCodes;
+        this.stats = stats;
         this.idempotency = idempotency;
         this.ids = ids;
         this.events = events;
@@ -597,6 +561,11 @@ public class PromotionAdminService implements PromotionAdminApi {
     }
 
     CouponTemplateRow templateOf(Long sellerId, Long id) {
+        return templateOf(templates, sellerId, id);
+    }
+
+    /** 按卖家取券模板（不属于该卖家视为不存在）；发券与优惠码协作类共用。 */
+    static CouponTemplateRow templateOf(CouponTemplateMapper templates, Long sellerId, Long id) {
         CouponTemplateRow t = id == null ? null : templates.selectById(id);
         if (t == null || (sellerId != null && !sellerId.equals(t.sellerId))) {
             throw new BizException(PromotionError.PROMO_TEMPLATE_NOT_FOUND);
@@ -604,387 +573,62 @@ public class PromotionAdminService implements PromotionAdminApi {
         return t;
     }
 
-    // ---------------------------------------------------------------- 发券
+    // ---------------------------------------------------------------- 发券、优惠码、统计（委托协作类，事务边界在本门面）
 
     @Override
     @Transactional
     public IssueBatchView issue(IssueCommand cmd) {
-        if (cmd.batchNo() == null || cmd.batchNo().isBlank() || cmd.batchNo().length() > 64) {
-            throw invalid("batchNo", "batchNo is required.");
-        }
-        CouponIssueBatchRow existing = batches.selectById(cmd.batchNo());
-        if (existing != null) {
-            return batchView(existing);
-        }
-        CouponTemplateRow t = templateOf(cmd.sellerId(), cmd.templateId());
-        if (!TemplateStatus.ACTIVE.name().equals(t.status)
-                || CouponPurpose.COMPENSATION.name().equals(t.purpose)) {
-            throw new BizException(PromotionError.PROMO_NOT_CLAIMABLE, "Activate the coupon before issuing it.");
-        }
-        List<Long> buyers;
-        String targetType;
-        String caseNo = null;
-        switch (cmd.target()) {
-            case IssueTarget.BuyerList l -> {
-                buyers = l.buyerIds() == null
-                        ? List.of()
-                        : l.buyerIds().stream().distinct().toList();
-                targetType = "BUYER_LIST";
-            }
-            case IssueTarget.Single s -> {
-                buyers = s.buyerId() == null ? List.of() : List.of(s.buyerId());
-                targetType = "SINGLE";
-                caseNo = s.caseNo();
-            }
-            case IssueTarget.Segment s -> throw invalid("target", "Audience segments are not available yet.");
-            case IssueTarget.UploadedFile f ->
-                throw invalid("target", "File upload is not available yet; paste buyer IDs.");
-        }
-        if (buyers.isEmpty() || buyers.size() > MAX_LIST_ISSUE) {
-            throw invalid("target", "Provide 1 to 10,000 buyer IDs.");
-        }
-        LocalDateTime now = now();
-        CouponIssueBatchRow b = new CouponIssueBatchRow();
-        b.batchNo = cmd.batchNo();
-        b.sellerId = t.sellerId;
-        b.templateId = t.id;
-        b.targetType = targetType;
-        b.buyerIds = PromoSupport.write(buyers);
-        b.caseNo = caseNo;
-        b.notify = cmd.notifyByEmail();
-        b.planned = buyers.size();
-        b.status = "PENDING";
-        b.operatorId = cmd.operatorId() == null ? 0L : cmd.operatorId();
-        b.createdAt = now;
-        b.updatedAt = now;
-        batches.insertIgnore(b);
-        if ("SINGLE".equals(targetType)) {
-            // 客服单张补发同步执行，结果即时可见
-            runner.run(b.batchNo);
-        }
-        return batchView(batches.selectById(cmd.batchNo()));
+        return distribution.issue(cmd);
     }
 
     @Override
     public IssueBatchView getIssueBatch(Long sellerId, String batchNo) {
-        CouponIssueBatchRow b = batches.selectById(batchNo);
-        if (b == null || (sellerId != null && !sellerId.equals(b.sellerId))) {
-            throw new BizException(PromotionError.PROMO_TEMPLATE_NOT_FOUND, "Issue batch not found.");
-        }
-        return batchView(b);
-    }
-
-    static IssueBatchView batchView(CouponIssueBatchRow b) {
-        return new IssueBatchView(b.batchNo, b.planned, b.issued, b.skipped, b.status);
+        return distribution.getIssueBatch(sellerId, batchNo);
     }
 
     @Override
     @Transactional
     public BuyerCouponApi.CouponView issueCompensationCoupon(CompensationCouponCommand cmd) {
-        if (cmd.compensationNo() == null || cmd.compensationNo().isBlank() || cmd.buyerId() == null) {
-            throw invalid("compensationNo", "compensationNo and buyerId are required.");
-        }
-        if (cmd.amount() == null || !cmd.amount().isPositive()) {
-            throw invalid("amount", "The compensation amount must be positive.");
-        }
-        String batchNo = "COMP:" + cmd.compensationNo();
-        CouponRow existing = coupons.selectOne(
-                new QueryWrapper<CouponRow>().eq("issue_batch_no", batchNo).eq("buyer_id", cmd.buyerId()));
-        long templateId = cmd.templateId() == null ? DEFAULT_COMPENSATION_TEMPLATE : cmd.templateId();
-        CouponTemplateRow t = templates.selectById(templateId);
-        if (t == null || !CouponPurpose.COMPENSATION.name().equals(t.purpose)) {
-            throw new BizException(PromotionError.PROMO_TEMPLATE_NOT_FOUND, "Compensation coupon template not found.");
-        }
-        if (existing != null) {
-            return buyerCoupons.view(existing, t);
-        }
-        int days = cmd.validDays() > 0 ? cmd.validDays() : 365;
-        try {
-            CouponRow c = issuer.issue(new CouponIssuer.Spec(
-                    t,
-                    cmd.buyerId(),
-                    CouponSource.COMPENSATION,
-                    null,
-                    batchNo,
-                    null,
-                    cmd.amount().amount(),
-                    days,
-                    null,
-                    null,
-                    false,
-                    true));
-            return buyerCoupons.view(c, t);
-        } catch (DuplicateKeyException e) {
-            CouponRow again = coupons.selectOne(
-                    new QueryWrapper<CouponRow>().eq("issue_batch_no", batchNo).eq("buyer_id", cmd.buyerId()));
-            return buyerCoupons.view(again, t);
-        }
-    }
-
-    // ---------------------------------------------------------------- 优惠码
-
-    @Override
-    @Transactional
-    public CodeBatchView generateCodes(GenerateCodesCommand cmd) {
-        if (cmd.batchNo() == null || cmd.batchNo().isBlank() || cmd.batchNo().length() > 32) {
-            throw invalid("batchNo", "batchNo is required (up to 32 characters).");
-        }
-        CouponTemplateRow t = templateOf(cmd.sellerId(), cmd.templateId());
-        if (!Distribution.CODE.name().equals(t.distribution)) {
-            throw invalid("templateId", "Choose a coupon distributed by promo code.");
-        }
-        long existing = codes.selectCount(new QueryWrapper<PromoCodeRow>().eq("batch_no", cmd.batchNo()));
-        if (existing > 0) {
-            return new CodeBatchView(cmd.batchNo(), (int) existing, downloadUrl(cmd.batchNo()));
-        }
-        LocalDateTime now = now();
-        if (cmd.kind() == CodeKind.PUBLIC) {
-            String code = PromoCodeService.normalize(cmd.publicCode());
-            if (!code.matches("[A-Z0-9_-]{4,32}")) {
-                throw invalid("publicCode", "Use 4 to 32 letters, digits, '-' or '_'.");
-            }
-            if (cmd.maxRedemptions() == null || cmd.maxRedemptions() <= 0) {
-                throw invalid("maxRedemptions", "Set a redemption limit for a public code.");
-            }
-            if (Bearer.PLATFORM.name().equals(t.bearer)
-                    && (cmd.budget() == null || !cmd.budget().isPositive())) {
-                throw new BizException(PromotionError.PROMO_BUDGET_REQUIRED);
-            }
-            try {
-                codes.insert(codeRow(t, code, CodeKind.PUBLIC, cmd, cmd.maxRedemptions(), now));
-            } catch (DuplicateKeyException e) {
-                throw invalid("publicCode", "This code already exists.");
-            }
-            return new CodeBatchView(cmd.batchNo(), 1, downloadUrl(cmd.batchNo()));
-        }
-        int count = cmd.count() == null ? 0 : cmd.count();
-        if (count <= 0 || count > MAX_CODES_PER_BATCH) {
-            throw invalid("count", "Generate 1 to 10,000 codes.");
-        }
-        Set<String> batch = new HashSet<>();
-        while (batch.size() < count) {
-            batch.add(randomCode());
-        }
-        for (String code : batch) {
-            String c = code;
-            for (int attempt = 0; ; attempt++) {
-                try {
-                    codes.insert(codeRow(t, c, CodeKind.ONE_TIME, cmd, 1, now));
-                    break;
-                } catch (DuplicateKeyException e) {
-                    if (attempt >= 5) {
-                        throw e;
-                    }
-                    c = randomCode();
-                }
-            }
-        }
-        return new CodeBatchView(cmd.batchNo(), count, downloadUrl(cmd.batchNo()));
-    }
-
-    private PromoCodeRow codeRow(
-            CouponTemplateRow t, String code, CodeKind kind, GenerateCodesCommand cmd, int max, LocalDateTime now) {
-        PromoCodeRow r = new PromoCodeRow();
-        r.id = ids.nextId();
-        r.templateId = t.id;
-        r.sellerId = t.sellerId;
-        r.code = code;
-        r.kind = kind.name();
-        r.batchNo = cmd.batchNo();
-        r.maxRedemptions = max;
-        r.redeemedCount = 0;
-        r.budget = kind == CodeKind.PUBLIC ? PromoSupport.amount(cmd.budget()) : null;
-        r.usedAmount = BigDecimal.ZERO;
-        r.alerted = 0;
-        r.status = "ACTIVE";
-        r.createdBy = cmd.operatorId() == null ? 0L : cmd.operatorId();
-        r.version = 0;
-        r.createdAt = now;
-        r.updatedAt = now;
-        return r;
-    }
-
-    static String randomCode() {
-        StringBuilder sb = new StringBuilder(ONE_TIME_CODE_LENGTH);
-        for (int i = 0; i < ONE_TIME_CODE_LENGTH; i++) {
-            sb.append(CODE_ALPHABET.charAt(RANDOM.nextInt(CODE_ALPHABET.length())));
-        }
-        return sb.toString();
-    }
-
-    static String downloadUrl(String batchNo) {
-        return "/api/admin/v1/promotion/code-batches/" + batchNo + "/codes.csv";
-    }
-
-    @Override
-    @Transactional
-    public void disableCode(Long sellerId, Long codeId, Long operatorId) {
-        PromoCodeRow r = codeId == null ? null : codes.selectById(codeId);
-        if (r == null || (sellerId != null && !sellerId.equals(r.sellerId))) {
-            throw new BizException(PromotionError.PROMO_CODE_INVALID, "Promo code not found.");
-        }
-        codes.disable(codeId, now());
-    }
-
-    @Override
-    public PageResult<PromoCodeView> listCodes(Long sellerId, Long templateId, PageQuery page) {
-        QueryWrapper<PromoCodeRow> w = new QueryWrapper<PromoCodeRow>()
-                .eq(sellerId != null, "seller_id", sellerId)
-                .eq(templateId != null, "template_id", templateId);
-        long total = codes.selectCount(w);
-        List<PromoCodeView> items =
-                codes.selectList(w.orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset())).stream()
-                        .map(r -> new PromoCodeView(
-                                r.id,
-                                r.templateId,
-                                r.code,
-                                CodeKind.valueOf(r.kind),
-                                r.batchNo,
-                                r.maxRedemptions,
-                                r.redeemedCount,
-                                PromoSupport.money(r.budget, "USD"),
-                                PromoSupport.money(r.usedAmount, "USD"),
-                                r.status))
-                        .toList();
-        return PageResult.of(items, total, page);
-    }
-
-    @Override
-    public List<String> listBatchCodes(Long sellerId, String batchNo) {
-        return codes
-                .selectList(new QueryWrapper<PromoCodeRow>()
-                        .select("code")
-                        .eq("batch_no", batchNo)
-                        .eq(sellerId != null, "seller_id", sellerId)
-                        .orderByAsc("id")
-                        .last("LIMIT " + MAX_CODES_PER_BATCH))
-                .stream()
-                .map(r -> r.code)
-                .toList();
+        return distribution.issueCompensationCoupon(cmd);
     }
 
     @Override
     @Transactional
     public void voidCoupon(Long sellerId, Long couponId, String reason, Long operatorId) {
-        CouponRow c = couponId == null ? null : coupons.selectById(couponId);
-        if (c == null || (sellerId != null && !sellerId.equals(c.sellerId))) {
-            throw new BizException(PromotionError.PROMO_COUPON_NOT_FOUND);
-        }
-        if ("VOIDED".equals(c.status)) {
-            return;
-        }
-        String why = reason == null || reason.isBlank() ? "VOIDED_BY_OPS" : reason.trim();
-        if (coupons.voidCoupon(couponId, why.length() > 255 ? why.substring(0, 255) : why, now()) == 0) {
-            throw new BizException(PromotionError.PROMO_COUPON_STATE);
-        }
+        distribution.voidCoupon(sellerId, couponId, reason, operatorId);
     }
 
     @Override
     public PageResult<BuyerCouponApi.CouponView> listCoupons(
             Long sellerId, Long buyerId, Long templateId, PageQuery page) {
-        QueryWrapper<CouponRow> w = new QueryWrapper<CouponRow>()
-                .eq(sellerId != null, "seller_id", sellerId)
-                .eq(buyerId != null, "buyer_id", buyerId)
-                .eq(templateId != null, "template_id", templateId);
-        long total = coupons.selectCount(w);
-        List<CouponRow> rows =
-                coupons.selectList(w.orderByDesc("id").last("LIMIT " + page.size() + " OFFSET " + page.offset()));
-        Map<Long, CouponTemplateRow> tpl = new java.util.HashMap<>();
-        Set<Long> tids = rows.stream().map(r -> r.templateId).collect(Collectors.toSet());
-        if (!tids.isEmpty()) {
-            templates.selectByIds(tids).forEach(t -> tpl.put(t.id, t));
-        }
-        List<BuyerCouponApi.CouponView> items = rows.stream()
-                .filter(r -> tpl.containsKey(r.templateId))
-                .map(r -> buyerCoupons.view(r, tpl.get(r.templateId)))
-                .toList();
-        return PageResult.of(items, total, page);
+        return distribution.listCoupons(sellerId, buyerId, templateId, page);
     }
 
-    // ---------------------------------------------------------------- 统计
+    @Override
+    @Transactional
+    public CodeBatchView generateCodes(GenerateCodesCommand cmd) {
+        return promoCodes.generateCodes(cmd);
+    }
+
+    @Override
+    @Transactional
+    public void disableCode(Long sellerId, Long codeId, Long operatorId) {
+        promoCodes.disableCode(sellerId, codeId, operatorId);
+    }
+
+    @Override
+    public PageResult<PromoCodeView> listCodes(Long sellerId, Long templateId, PageQuery page) {
+        return promoCodes.listCodes(sellerId, templateId, page);
+    }
+
+    @Override
+    public List<String> listBatchCodes(Long sellerId, String batchNo) {
+        return promoCodes.listBatchCodes(sellerId, batchNo);
+    }
 
     @Override
     public PromotionStatsView stats(StatsQuery q) {
-        Money zero = Money.zero();
-        QueryWrapper<PromotionUsageRow> w = new QueryWrapper<PromotionUsageRow>()
-                .in("status", List.of("USED", "RETURNED"))
-                .eq(q.sellerId() != null, "seller_id", q.sellerId());
-        int issued = 0;
-        int used = 0;
-        Money budgetUsed = zero;
-        String refType = q.refType() == null ? "PROMOTION" : q.refType();
-        switch (refType) {
-            case "PROMOTION" -> {
-                w.eq("ref_type", "PROMOTION").eq(q.refId() != null, "ref_id", q.refId());
-                if (q.refId() != null) {
-                    PromotionRow r = promotions.selectById(q.refId());
-                    budgetUsed = r == null ? zero : PromoSupport.money(r.usedAmount, r.currency);
-                }
-            }
-            case "COUPON_TEMPLATE" -> {
-                w.eq("ref_type", "COUPON").eq(q.refId() != null, "template_id", q.refId());
-                if (q.refId() != null) {
-                    CouponTemplateRow t = templates.selectById(q.refId());
-                    if (t != null) {
-                        issued = t.issuedCount;
-                        budgetUsed = PromoSupport.money(t.usedAmount, t.currency);
-                        used = Math.toIntExact(coupons.selectCount(new QueryWrapper<CouponRow>()
-                                .eq("template_id", t.id)
-                                .eq("status", "USED")));
-                    }
-                }
-            }
-            case "PROMO_CODE" -> {
-                w.eq("ref_type", "COUPON").eq(q.refId() != null, "code_id", q.refId());
-                if (q.refId() != null) {
-                    PromoCodeRow c = codes.selectById(q.refId());
-                    if (c != null) {
-                        issued = c.redeemedCount;
-                        budgetUsed = PromoSupport.money(c.usedAmount, "USD");
-                    }
-                }
-            }
-            default -> throw invalid("refType", "refType must be PROMOTION, COUPON_TEMPLATE or PROMO_CODE.");
-        }
-        // 赔付券成本记为赔付，不进营销统计
-        w.and(x -> x.isNull("purpose").or().ne("purpose", "COMPENSATION"));
-        ZoneId la = BuyerCouponService.BUSINESS_ZONE;
-        if (q.from() != null) {
-            w.ge("created_at", PromoSupport.ldt(q.from().atStartOfDay(la).toInstant()));
-        }
-        if (q.to() != null) {
-            w.lt(
-                    "created_at",
-                    PromoSupport.ldt(q.to().plusDays(1).atStartOfDay(la).toInstant()));
-        }
-        List<PromotionUsageRow> rows = usages.selectList(w);
-        Money discount = zero;
-        Money refunded = zero;
-        Set<String> orders = new HashSet<>();
-        for (PromotionUsageRow u : rows) {
-            discount = discount.plus(PromoSupport.money(u.amount, u.currency));
-            refunded = refunded.plus(PromoSupport.money(u.refundedAmount, u.currency));
-            orders.add(u.parentOrderNo);
-        }
-        if (!"COUPON_TEMPLATE".equals(refType)) {
-            used = orders.size();
-        }
-        BigDecimal refundRate = discount.isZero()
-                ? BigDecimal.ZERO
-                : refunded.amount().divide(discount.amount(), 4, java.math.RoundingMode.HALF_UP);
-        return new PromotionStatsView(
-                orders.size(),
-                discount,
-                discount.minus(refunded),
-                zero,
-                zero,
-                refundRate,
-                issued,
-                used,
-                budgetUsed,
-                0,
-                0,
-                zero);
+        return stats.stats(q);
     }
 
     // ---------------------------------------------------------------- 共用
@@ -1024,16 +668,5 @@ public class PromotionAdminService implements PromotionAdminApi {
 
     private LocalDateTime now() {
         return PromoSupport.ldt(clock.instant());
-    }
-
-    static List<Long> parseBuyers(String json) {
-        if (json == null) {
-            return List.of();
-        }
-        List<Long> out = new ArrayList<>();
-        for (Object o : PromoSupport.JSON.readValue(json, List.class)) {
-            out.add(((Number) o).longValue());
-        }
-        return out;
     }
 }

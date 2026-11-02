@@ -319,10 +319,10 @@ class PromotionApplicationTest {
                 () -> PromotionAdminService.validateTemplate(
                         tpl(CouponType.AMOUNT_OFF, "5", null, null, null, rel, null, mk, c, null)),
                 PromotionError.PROMO_BUDGET_REQUIRED);
-        assertThat(PromotionAdminService.randomCode()).matches("[A-HJ-NP-Z2-9]{12}");
-        assertThat(PromotionAdminService.downloadUrl("B1")).endsWith("/B1/codes.csv");
-        assertThat(PromotionAdminService.parseBuyers("[1,2]")).containsExactly(1L, 2L);
-        assertThat(PromotionAdminService.parseBuyers(null)).isEmpty();
+        assertThat(PromoCodeAdmin.randomCode()).matches("[A-HJ-NP-Z2-9]{12}");
+        assertThat(PromoCodeAdmin.downloadUrl("B1")).endsWith("/B1/codes.csv");
+        assertThat(CouponDistributionAdmin.parseBuyers("[1,2]")).containsExactly(1L, 2L);
+        assertThat(CouponDistributionAdmin.parseBuyers(null)).isEmpty();
     }
 
     @Test
