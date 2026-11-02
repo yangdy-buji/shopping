@@ -137,7 +137,7 @@
 | 73 | 优惠码输错限流 | Redis 按账号与“设备 + IP”计数（同一身份同一错码一小时只计一次：结算页每次重算都会带着会话里的错码再校验），每小时 10 个不同的错码后 quote 返回提示、redeemCode 抛 PROMO_CODE_CHALLENGE_REQUIRED；人机验证经 RiskApi.verifyChallenge（迭代 2 恒 false，所以在窗口内一律拒绝） | 迭代 2 未接人机验证（#72） | 营销“防薅羊毛” | 已回写（实现细化节） |
 | 74 | 详情页预估到手价 | PriceCalcApi.display 改为逐个 offer 单件计价（之前多个 offer 一次计价会互相凑单），用到的券映射为 CouponHint（已领 claimed = true；可领未领的模板 claimed = false，estimated = true） | 设计 DISPLAY“单件即可满足门槛” | 价格与金额一致性 §3 | 已回写（实现细化节） |
 | 75 | 优惠码兑换前的来源标识 | 结算阶段优惠码券的分摊 refType = PROMO_CODE、sourceId = 码 id（尚无券 id），提交 lock 时生成绑定下单人的券（CODE，LOCKED），占用记 ref_id = 券 id、code_id = 码 id；退款冲回按两者匹配；关单释放时券作废、redeemed_count 回减，并退回该码券计入的每人限领计数与模板发放量（同一买家可再次下单用码）；“我的券”兑换失败整体回滚（不留券、不加兑换次数） | 设计“lock 时兑换并生成绑定券” | 营销“防薅羊毛·不可转让” | 已回写（实现细化节） |
-| 76 | 权限点授权迁移 | V202612082003 给预置角色“自营运营”追加 promotion:manage 与 promotion:issue（管理员为 *）；客服的赔付券由客服切片按 cs:compensation 调用 | #33 协调人决定 | 用户“权限点” | 已回写（实现细化节）；请用户复核 |
+| 76 | 权限点授权迁移 | V202612084203 给预置角色“自营运营”追加 promotion:manage 与 promotion:issue（管理员为 *）；客服的赔付券由客服切片按 cs:compensation 调用 | #33 协调人决定 | 用户“权限点” | 已回写（实现细化节）；请用户复核 |
 
 ### 切片 5 客服
 
@@ -161,4 +161,3 @@
 | 135 | 赔付发起的限制 | 工单内发起须为买家工单且工单可执行 COMPENSATE（未结案、非等待买家）；单笔上限 $10,000；管理后台发起的固定为 GOODWILL 来源，sourceNo = requestId（幂等）；同一买家 30 天安抚累计含本笔、不含驳回与取消 | 设计未给上限与累计口径 | 客服 §3.4 | 已回写（实现细化节）；请用户复核 |
 | 136 | 改人工打款的判定 | 先经营销 listCoupons 确认券 AVAILABLE 且未过期，再 voidCoupon（营销作废允许 EXPIRED → VOIDED，不能只靠作废结果判断）；作废失败（并发锁定 / 已用）→ CS_COMPENSATION_SWITCH_DENIED；已改过的重复请求幂等返回 | 营销没有按券 id 查询的接口；不改营销契约 | 客服 §3.4 | 已回写（实现细化节） |
 | 137 | 配置接口 | saveQueue、saveSlaPolicy 实现为 upsert；saveApprovalRules 按类型整体替换（两种出资方同一套）。管理后台本迭代只读展示审批阈值，不开放修改（阈值修改的双人复核流程未建） | 设计要求双人复核 | 客服 §4、§7 | 已回写（实现细化节） |
-| 76 | 权限点授权迁移 | V202612084203 给预置角色“自营运营”追加 promotion:manage 与 promotion:issue（管理员为 *）；客服的赔付券由客服切片按 cs:compensation 调用 | #33 协调人决定 | 用户“权限点” | 已回写（实现细化节）；请用户复核 |
