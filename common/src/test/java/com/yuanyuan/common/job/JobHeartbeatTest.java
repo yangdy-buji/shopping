@@ -46,6 +46,21 @@ class JobHeartbeatTest {
     }
 
     @Test
+    void trackingStartSurvivesGarbageCollection() throws InterruptedException {
+        // Gauge 只弱引用被观测对象：开始跟踪时间若没有强引用，GC 后变成 NaN（本地告警验证时发现）
+        heartbeat.expect("gc.job", Duration.ofMinutes(1));
+        for (int i = 0; i < 5; i++) {
+            System.gc();
+            Thread.sleep(20);
+        }
+        assertThat(registry.get(JobHeartbeat.SINCE_METRIC)
+                        .tag("job", "gc.job")
+                        .gauge()
+                        .value())
+                .isEqualTo(clock.instant().getEpochSecond());
+    }
+
+    @Test
     void ignoresNonPositivePeriods() {
         heartbeat.expect("a", null);
         heartbeat.expect("b", Duration.ZERO);

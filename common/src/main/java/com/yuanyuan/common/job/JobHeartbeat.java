@@ -26,6 +26,7 @@ public class JobHeartbeat {
     private final Clock clock;
     private final ConcurrentHashMap<String, AtomicLong> lastSuccess = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, AtomicLong> periods = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, AtomicLong> trackingSince = new ConcurrentHashMap<>();
 
     public JobHeartbeat(MeterRegistry registry) {
         this(registry, Clock.systemUTC());
@@ -59,7 +60,9 @@ public class JobHeartbeat {
             return;
         }
         periods.computeIfAbsent(job, j -> {
-                    AtomicLong since = new AtomicLong(clock.instant().getEpochSecond());
+                    // Gauge 只弱引用被观测对象：必须由本类强引用，否则 GC 后指标变成 NaN
+                    AtomicLong since = trackingSince.computeIfAbsent(
+                            j, k -> new AtomicLong(clock.instant().getEpochSecond()));
                     Gauge.builder(SINCE_METRIC, since, AtomicLong::get)
                             .tag("job", j)
                             .description("Epoch seconds since the job has been tracked by this process")

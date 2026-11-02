@@ -125,8 +125,12 @@ if [ "$ORDER" = "1" ]; then
         [ -n "$code" ] && break
         sleep 2
       done
-      if [ -n "$code" ] && [ "$(http POST "$BUYER/api/buyer/v1/auth/otp/verify" \
-        "{\"challengeId\":\"$challenge\",\"email\":\"$email\",\"code\":\"$code\"}")" = 200 ]; then
+      verified=000
+      if [ -n "$code" ]; then
+        verified=$(http POST "$BUYER/api/buyer/v1/auth/otp/verify" \
+          "{\"challengeId\":\"$challenge\",\"email\":\"$email\",\"code\":\"$code\"}")
+      fi
+      if [ "$verified" = 200 ]; then
         ok "OTP 登录（Mailpit 取码）"
         expect "新增收货地址" "200|201" POST "$BUYER/api/buyer/v1/addresses" \
           "{\"address\":{\"receiverName\":\"Smoke Test\",\"phone\":\"+13035550100\",\"country\":\"US\",\"region\":\"CO\",\"city\":\"Denver\",\"line1\":\"$((1000 + RANDOM % 8000)) Glenarm Pl\",\"postalCode\":\"80202\"},\"verified\":false,\"isDefault\":true}"
@@ -145,7 +149,7 @@ if [ "$ORDER" = "1" ]; then
           fi
         fi
       else
-        bad "OTP 登录失败（验证码未到达 Mailpit 或校验失败）"
+        bad "OTP 登录失败（验证码 ${code:-未到达 Mailpit}，校验 ${verified}）"
       fi
     else
       bad "发送验证码失败：$(cat "$WORK/status") $(head -c 200 "$WORK/body")"
