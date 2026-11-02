@@ -2430,8 +2430,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 客服代客创建；force = 强制退款（跳过审核，需 aftersale:force_refund） */
+        /** 客服代客创建；force = 强制退款（跳过审核，需 aftersale:force_refund）：同一订单强制退款累计超过复核阈值（默认 $500）时只登记待复核，返回 reviewNo 与 reviewStatus = PENDING，另一名员工复核通过后才执行 */
         post: operations["onBehalf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/aftersales/force-refund-reviews/{reviewNo}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复核强制退款（双人复核：复核人须有 aftersale:force_refund 且不是发起人；approved = true 执行退款，false 驳回） */
+        post: operations["reviewForceRefund"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3314,6 +3331,23 @@ export interface paths {
         };
         /** 售后详情（含内部备注、风控标记与退款拆分） */
         get: operations["detail_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/aftersales/force-refund-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 强制退款复核记录（status：PENDING 默认 / APPROVED / REJECTED / AUTO_APPROVED）；reviewable = 当前员工可复核（非发起人） */
+        get: operations["forceRefundReviews"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4626,6 +4660,8 @@ export interface components {
             /** Format: date-time */
             nodeDeadlineAt?: string;
             actions?: string[];
+            reviewNo?: string;
+            reviewStatus?: string;
         };
         AfsRejectRequest: {
             reason?: string;
@@ -4713,6 +4749,10 @@ export interface components {
             description?: string;
             caseNo?: string;
             force?: boolean;
+        };
+        AfsForceRefundReviewRequest: {
+            approved?: boolean;
+            remark?: string;
         };
         AfsRefundAbuseRequest: {
             status?: string;
@@ -6201,6 +6241,28 @@ export interface components {
             signedAt?: string;
             inspectResult?: string;
             inspectRemark?: string;
+        };
+        AfsForceRefundReview: {
+            reviewNo?: string;
+            orderNo?: string;
+            type?: string;
+            items?: components["schemas"]["AfsItemInput"][];
+            reasonCode?: string;
+            description?: string;
+            caseNo?: string;
+            amount?: components["schemas"]["AfsMoney"];
+            orderForcedTotal?: components["schemas"]["AfsMoney"];
+            threshold?: components["schemas"]["AfsMoney"];
+            status?: string;
+            requestedBy?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            reviewedBy?: string;
+            /** Format: date-time */
+            reviewedAt?: string;
+            reviewRemark?: string;
+            aftersaleNo?: string;
+            reviewable?: boolean;
         };
     };
     responses: never;
@@ -10409,6 +10471,32 @@ export interface operations {
             };
         };
     };
+    reviewForceRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsForceRefundReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
     refundAbuse: {
         parameters: {
             query?: never;
@@ -11645,6 +11733,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AfsDetail"];
+                };
+            };
+        };
+    };
+    forceRefundReviews: {
+        parameters: {
+            query?: {
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsForceRefundReview"][];
                 };
             };
         };

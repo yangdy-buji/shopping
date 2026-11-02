@@ -249,6 +249,20 @@ class AftersaleApplications {
         return OrderFactsService.policy(ctx.item(lines.get(0).itemId()));
     }
 
+    /**
+     * 申请金额估算（强制退款复核阈值用，迭代 4 #123）：逐行取指定金额，未指定按件上限（与 plan 的合计同口径），不采信调用方的总额。
+     * 订单或行不存在照常抛错。
+     */
+    Money requestedAmount(String orderNo, List<ItemApply> items) {
+        OrderContext ctx = facts.load(orderNo, "", false);
+        Money total = Money.zero();
+        for (LineSpec l : lines(ctx, items, false)) {
+            total = total.plus(
+                    l.amount() != null ? l.amount() : RefundMath.quantityCap(ctx.line(l.itemId()), l.quantity()));
+        }
+        return total;
+    }
+
     /** 申请行：买家只能按 GOODS 行申请（赠品随主商品带入）；数量为空取剩余全部。 */
     List<LineSpec> lines(OrderContext ctx, List<ItemApply> items, boolean byBuyer) {
         if (items == null || items.isEmpty()) {

@@ -1913,4 +1913,243 @@ class AftersaleFlowIntegrationTest {
                         new AftersaleAdminApi.TimeoutConfigCommand(9L, null, AftersaleStatus.REJECTED, 10, "EXPLODE")))
                 .isInstanceOf(BizException.class);
     }
+    /**
+     * 强制退款双人复核（迭代 3 #96 → 迭代 4 #123）：同一订单强制退款累计（含本次）超过 $500 只登记待复核；发起人不能复核；
+     * 另一名员工通过后才执行；驳回不执行；旧入口 createOnBehalf(force) 超过阈值直接拒绝；拆单不能绕过阈值。
+     */
+    @Test
+    @Order(43)
+    void forceRefundAboveThresholdNeedsASecondReviewer() {
+        long user = nextUser();
+        long c = nextItem();
+        long d = nextItem();
+        long e = nextItem();
+        Seeded o = seed(
+                user,
+                "SHIPPED",
+                daysAgo(6),
+                daysAgo(3),
+                "0",
+                new Line(c, "GOODS", 1, "300.00", "0"),
+                new Line(d, "GOODS", 1, "250.00", "0"),
+                new Line(e, "GOODS", 1, "100.00", "0"));
+        // 300：未超过阈值，直接执行并留 AUTO_APPROVED 记录
+        AftersaleAdminApi.ForceRefundResult first = admin.requestForceRefund(force(o, c, rid(), 9L));
+        assertThat(first.review().status()).isEqualTo("AUTO_APPROVED");
+        assertThat(first.review().amount()).isEqualTo(Money.usd("300.00"));
+        assertThat(first.aftersale().status()).isEqualTo(AftersaleStatus.REFUNDING);
+        assertThat(first.review().aftersaleNo()).isEqualTo(first.aftersale().aftersaleNo());
+
+        // 再 250：累计 550 > 500（拆单不能绕过）→ 待复核，不建售后单
+        String rid = rid();
+        AftersaleAdminApi.ForceRefundResult pending = admin.requestForceRefund(force(o, d, rid, 9L));
+        assertThat(pending.review().status()).isEqualTo("PENDING");
+        assertThat(pending.aftersale()).isNull();
+        assertThat(pending.review().orderForcedTotal()).isEqualTo(Money.usd("300.00"));
+        assertThat(pending.review().threshold()).isEqualTo(Money.usd("500.00"));
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_item_lock WHERE item_id = ?")
+                        .param(d)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        // 幂等：同一发起人 + requestId 返回同一条
+        assertThat(admin.requestForceRefund(force(o, d, rid, 9L)).review().reviewNo())
+                .isEqualTo(pending.review().reviewNo());
+        // 旧入口超过阈值直接拒绝，不留记录
+        assertThatThrownBy(() -> admin.createOnBehalf(force(o, d, rid(), 9L)))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_REVIEW_REQUIRED");
+        assertThat(admin.listForceRefundReviews(null))
+                .extracting(AftersaleAdminApi.ForceRefundReviewView::reviewNo)
+                .contains(pending.review().reviewNo());
+        // 发起人不能复核
+        assertThatThrownBy(() -> admin.reviewForceRefund(new AftersaleAdminApi.ForceRefundReviewCommand(
+                        pending.review().reviewNo(), 9L, true, "self")))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_SELF_REVIEW");
+        // 另一人复核通过 → 以发起人的申请执行
+        AftersaleAdminApi.ForceRefundResult approved = admin.reviewForceRefund(
+                new AftersaleAdminApi.ForceRefundReviewCommand(pending.review().reviewNo(), 10L, true, "verified"));
+        assertThat(approved.review().status()).isEqualTo("APPROVED");
+        assertThat(approved.review().reviewedBy()).isEqualTo(10L);
+        assertThat(approved.aftersale().status()).isEqualTo(AftersaleStatus.REFUNDING);
+        assertThat(refundTotal(approved.aftersale().aftersaleNo())).isEqualByComparingTo("250.00");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_log WHERE aftersale_no = ? AND actor_id = 10"
+                                + " AND content LIKE 'Force refund second review approved%'")
+                        .param(approved.aftersale().aftersaleNo())
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        // 已处理的不能再复核
+        assertThatThrownBy(() -> admin.reviewForceRefund(new AftersaleAdminApi.ForceRefundReviewCommand(
+                        pending.review().reviewNo(), 11L, false, "late")))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_STATE_INVALID");
+
+        // 再 100：累计 650 → 待复核 → 驳回，不执行
+        AftersaleAdminApi.ForceRefundResult third = admin.requestForceRefund(force(o, e, rid(), 9L));
+        assertThat(third.review().status()).isEqualTo("PENDING");
+        AftersaleAdminApi.ForceRefundResult rejected = admin.reviewForceRefund(
+                new AftersaleAdminApi.ForceRefundReviewCommand(third.review().reviewNo(), 10L, false, "no basis"));
+        assertThat(rejected.review().status()).isEqualTo("REJECTED");
+        assertThat(rejected.review().reviewRemark()).isEqualTo("no basis");
+        assertThat(rejected.aftersale()).isNull();
+        assertThat(admin.listForceRefundReviews("REJECTED"))
+                .extracting(AftersaleAdminApi.ForceRefundReviewView::reviewNo)
+                .contains(third.review().reviewNo());
+        assertThatThrownBy(() -> admin.listForceRefundReviews("BOGUS")).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> admin.reviewForceRefund(
+                        new AftersaleAdminApi.ForceRefundReviewCommand("FR-NONE", 10L, true, null)))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_FOUND");
+        assertThatThrownBy(() -> admin.requestForceRefund(new AftersaleAdminApi.PlatformAftersaleCommand(
+                        rid(),
+                        9L,
+                        o.orderNo(),
+                        AftersaleType.REFUND_ONLY_SHIPPED,
+                        List.of(item(e, 1)),
+                        "OTHER",
+                        null,
+                        null,
+                        false)))
+                .isInstanceOf(BizException.class);
+    }
+
+    static AftersaleAdminApi.PlatformAftersaleCommand force(Seeded o, long itemId, String requestId, long operator) {
+        return new AftersaleAdminApi.PlatformAftersaleCommand(
+                requestId,
+                operator,
+                o.orderNo(),
+                AftersaleType.REFUND_ONLY_SHIPPED,
+                List.of(item(itemId, 1)),
+                "OTHER",
+                "supervisor ruling",
+                "CS-FR",
+                true);
+    }
+
+    @org.springframework.boot.test.web.server.LocalServerPort
+    int port;
+
+    /** 后台接口（真实 HTTP）：发起 → 本人复核 403 → 另一名有 aftersale:force_refund 的员工复核通过；两步都记审计。 */
+    @Test
+    @Order(44)
+    void forceRefundReviewOverHttpIsAuditedAndRejectsSelfReview() throws Exception {
+        long user = nextUser();
+        long big = nextItem();
+        Seeded o = seed(user, "SHIPPED", daysAgo(6), daysAgo(3), "0", new Line(big, "GOODS", 1, "620.00", "0"));
+        AdminClient first = AdminClient.login(port, "admin@example.test", "Test-Admin-Password-1");
+        tools.jackson.databind.JsonNode created = first.ok(
+                "POST",
+                "/api/admin/v1/system/accounts",
+                "{\"loginEmail\":\"cs.lead@example.test\",\"name\":\"CS Lead\",\"roleIds\":[\"1\"]}");
+        AdminClient second = AdminClient.login(
+                port, "cs.lead@example.test", created.get("initialPassword").asString());
+
+        tools.jackson.databind.JsonNode requested = first.ok(
+                "POST",
+                "/api/admin/v1/aftersales/on-behalf",
+                "{\"orderNo\":\"" + o.orderNo() + "\",\"type\":\"REFUND_ONLY_SHIPPED\",\"items\":[{\"itemId\":\"" + big
+                        + "\",\"quantity\":\"1\"}],\"reasonCode\":\"OTHER\",\"description\":\"ruling\",\"force\":true}");
+        String reviewNo = requested.get("reviewNo").asString();
+        assertThat(requested.get("reviewStatus").asString()).isEqualTo("PENDING");
+        assertThat(requested.get("aftersaleNo").isNull()).isTrue();
+
+        tools.jackson.databind.JsonNode mine = first.ok("GET", "/api/admin/v1/aftersales/force-refund-reviews", null);
+        assertThat(mine.toString()).contains(reviewNo).contains("\"amount\":\"620.00\"");
+        assertThat(find(mine, reviewNo).get("reviewable").asBoolean()).isFalse(); // 发起人
+        assertThat(find(
+                                second.ok("GET", "/api/admin/v1/aftersales/force-refund-reviews?status=PENDING", null),
+                                reviewNo)
+                        .get("reviewable")
+                        .asBoolean())
+                .isTrue();
+
+        java.net.http.HttpResponse<String> self = first.send(
+                "POST", "/api/admin/v1/aftersales/force-refund-reviews/" + reviewNo + "/review", "{\"approved\":true}");
+        assertThat(self.statusCode()).as(self.body()).isEqualTo(403);
+        assertThat(self.body()).contains("AFTERSALE_SELF_REVIEW");
+        java.net.http.HttpResponse<String> missing =
+                second.send("POST", "/api/admin/v1/aftersales/force-refund-reviews/" + reviewNo + "/review", "{}");
+        assertThat(missing.statusCode()).isEqualTo(400);
+
+        tools.jackson.databind.JsonNode done = second.ok(
+                "POST",
+                "/api/admin/v1/aftersales/force-refund-reviews/" + reviewNo + "/review",
+                "{\"approved\":true,\"remark\":\"evidence checked\"}");
+        assertThat(done.get("reviewStatus").asString()).isEqualTo("APPROVED");
+        assertThat(done.get("status").asString()).isEqualTo("REFUNDING");
+        assertThat(jdbc.sql("SELECT action FROM operation_log WHERE target_id = ? ORDER BY id")
+                        .param(reviewNo)
+                        .query(String.class)
+                        .list())
+                .containsExactly(
+                        "aftersale:force-refund:request",
+                        "aftersale:force-refund:review",
+                        "aftersale:force-refund:review");
+    }
+
+    static tools.jackson.databind.JsonNode find(tools.jackson.databind.JsonNode list, String reviewNo) {
+        for (tools.jackson.databind.JsonNode n : list) {
+            if (reviewNo.equals(n.get("reviewNo").asString())) {
+                return n;
+            }
+        }
+        throw new AssertionError("review " + reviewNo + " not listed: " + list);
+    }
+
+    /** 员工浏览器：Cookie + XSRF 双提交，登录时首次绑定 TOTP。 */
+    static final class AdminClient {
+        final int port;
+        final java.net.CookieManager cookies = new java.net.CookieManager(null, java.net.CookiePolicy.ACCEPT_ALL);
+        final java.net.http.HttpClient http =
+                java.net.http.HttpClient.newBuilder().cookieHandler(cookies).build();
+        static final tools.jackson.databind.json.JsonMapper JSON =
+                tools.jackson.databind.json.JsonMapper.builder().build();
+
+        AdminClient(int port) {
+            this.port = port;
+        }
+
+        static AdminClient login(int port, String email, String password) throws Exception {
+            AdminClient c = new AdminClient(port);
+            c.send("GET", "/api/admin/v1/session", null);
+            tools.jackson.databind.JsonNode first = JSON.readTree(c.send(
+                            "POST",
+                            "/api/admin/v1/auth/login",
+                            "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}")
+                    .body());
+            java.net.http.HttpResponse<String> enrolled = c.send(
+                    "POST",
+                    "/api/admin/v1/auth/mfa/enroll",
+                    "{\"enrollToken\":\"" + first.get("enrollToken").asString() + "\",\"totp\":\""
+                            + AccountFlowIntegrationTest.totp(
+                                    first.get("totpSecret").asString(), 0) + "\"}");
+            assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
+            return c;
+        }
+
+        java.net.http.HttpResponse<String> send(String method, String path, String body) throws Exception {
+            java.net.http.HttpRequest.Builder b = java.net.http.HttpRequest.newBuilder(
+                            java.net.URI.create("http://localhost:" + port + path))
+                    .header("Content-Type", "application/json")
+                    .method(
+                            method,
+                            body == null
+                                    ? java.net.http.HttpRequest.BodyPublishers.noBody()
+                                    : java.net.http.HttpRequest.BodyPublishers.ofString(body));
+            cookies.getCookieStore().getCookies().stream()
+                    .filter(k -> k.getName().equals("XSRF-TOKEN"))
+                    .findFirst()
+                    .ifPresent(k -> b.header("X-XSRF-TOKEN", k.getValue()));
+            if (!"GET".equals(method)) {
+                b.header("Idempotency-Key", UUID.randomUUID().toString());
+            }
+            return http.send(b.build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+        }
+
+        tools.jackson.databind.JsonNode ok(String method, String path, String body) throws Exception {
+            java.net.http.HttpResponse<String> r = send(method, path, body);
+            assertThat(r.statusCode())
+                    .as(method + " " + path + " → " + r.body())
+                    .isBetween(200, 299);
+            return JSON.readTree(r.body());
+        }
+    }
 }

@@ -6061,7 +6061,7 @@
         "tags": [
           "admin-aftersale"
         ],
-        "summary": "客服代客创建；force = 强制退款（跳过审核，需 aftersale:force_refund）",
+        "summary": "客服代客创建；force = 强制退款（跳过审核，需 aftersale:force_refund）：同一订单强制退款累计超过复核阈值（默认 $500）时只登记待复核，返回 reviewNo 与 reviewStatus = PENDING，另一名员工复核通过后才执行",
         "operationId": "onBehalf",
         "parameters": [
           {
@@ -6078,6 +6078,47 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AfsOnBehalfRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/force-refund-reviews/{reviewNo}/review": {
+      "post": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "复核强制退款（双人复核：复核人须有 aftersale:force_refund 且不是发起人；approved = true 执行退款，false 驳回）",
+        "operationId": "reviewForceRefund",
+        "parameters": [
+          {
+            "name": "reviewNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfsForceRefundReviewRequest"
               }
             }
           },
@@ -8649,6 +8690,40 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/AfsDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/force-refund-reviews": {
+      "get": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "强制退款复核记录（status：PENDING 默认 / APPROVED / REJECTED / AUTO_APPROVED）；reviewable = 当前员工可复核（非发起人）",
+        "operationId": "forceRefundReviews",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AfsForceRefundReview"
+                  }
                 }
               }
             }
@@ -12708,6 +12783,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "reviewNo": {
+            "type": "string"
+          },
+          "reviewStatus": {
+            "type": "string"
           }
         }
       },
@@ -12980,6 +13061,17 @@
           },
           "force": {
             "type": "boolean"
+          }
+        }
+      },
+      "AfsForceRefundReviewRequest": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "remark": {
+            "type": "string"
           }
         }
       },
@@ -17212,6 +17304,70 @@
           },
           "inspectRemark": {
             "type": "string"
+          }
+        }
+      },
+      "AfsForceRefundReview": {
+        "type": "object",
+        "properties": {
+          "reviewNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsItemInput"
+            }
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "caseNo": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "orderForcedTotal": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "threshold": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "status": {
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedBy": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewRemark": {
+            "type": "string"
+          },
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "reviewable": {
+            "type": "boolean"
           }
         }
       }

@@ -190,6 +190,7 @@ aftersale:
   - aftersale_reason
   - aftersale_timeout_config
   - aftersale_request
+  - aftersale_force_refund_review
 channel-logistics:
   - logistics_webhook_inbox
   - logistics_outbound_call
