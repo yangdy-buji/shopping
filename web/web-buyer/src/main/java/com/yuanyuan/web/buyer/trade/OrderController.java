@@ -11,7 +11,6 @@ import com.yuanyuan.payment.api.TxnStatus;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.BuyerOrderTab;
 import com.yuanyuan.trade.api.CheckoutApi;
-import com.yuanyuan.trade.api.OrderDetailView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -152,6 +151,34 @@ class OrderController {
                 r.changeNo(), r.addressVersion(), OrderResponses.TradeMoney.of(r.refundAmount()), r.refundNo());
     }
 
+    static final int SUB_ORDER_PAGE_SIZE = 50;
+    static final int SUB_ORDER_MAX_PAGES = 20;
+
+    /**
+     * 父单下的子单号。BuyerOrderApi 没有按父单列子单的接口，只能翻买家订单列表（按创建时间倒序，同一父单的子单同时创建、相邻）：
+     * 找到后遇到第一条其他父单的卡片即停。曾只看第 1 页 50 条，买家在该父单之后又下过 50 张以上子单时，结果页的子单为空。
+     * 最多翻 {@link #SUB_ORDER_MAX_PAGES} 页，防止无界扫描。
+     */
+    List<String> subOrderNos(long userId, String parentOrderNo) {
+        List<String> found = new ArrayList<>();
+        for (int page = 1; page <= SUB_ORDER_MAX_PAGES; page++) {
+            List<BuyerOrderApi.OrderCardView> items = orders.list(
+                            userId, BuyerOrderTab.ALL, new PageQuery(page, SUB_ORDER_PAGE_SIZE))
+                    .items();
+            for (BuyerOrderApi.OrderCardView c : items) {
+                if (parentOrderNo.equals(c.parentOrderNo())) {
+                    found.add(c.orderNo());
+                } else if (!found.isEmpty()) {
+                    return found;
+                }
+            }
+            if (items.size() < SUB_ORDER_PAGE_SIZE) {
+                break;
+            }
+        }
+        return found;
+    }
+
     private static long id(String s) {
         try {
             return Long.parseLong(s.trim());
@@ -214,14 +241,9 @@ class OrderController {
                 failReason = e.code();
             }
         }
-        List<OrderResponses.OrderDetailResponse> subs = new ArrayList<>();
-        for (BuyerOrderApi.OrderCardView c :
-                orders.list(userId, BuyerOrderTab.ALL, new PageQuery(1, 50)).items()) {
-            if (parentOrderNo.equals(c.parentOrderNo())) {
-                OrderDetailView d = orders.detail(userId, c.orderNo());
-                subs.add(OrderResponses.OrderDetailResponse.of(d));
-            }
-        }
+        List<OrderResponses.OrderDetailResponse> subs = subOrderNos(userId, parentOrderNo).stream()
+                .map(no -> OrderResponses.OrderDetailResponse.of(orders.detail(userId, no)))
+                .toList();
         return new OrderResponses.PaymentResultResponse(
                 status, parentOrderNo, OrderResponses.TradeMoney.of(p.amount()), p.payDeadline(), failReason, subs);
     }
