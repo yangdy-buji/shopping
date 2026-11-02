@@ -169,13 +169,14 @@ class DisputeServicesTest {
     }
 
     @Test
-    void closedBeforeCreatedWithoutFundsStillBooksLossAndOpensFirst() {
+    void closedBeforeCreatedWithoutFundsStillBooksLossAndPublishesOnlyClosed() {
         row.inquiry = true; // 新建行
         when(disputes.insertIgnore(any())).thenReturn(1);
         when(disputes.countOpenByTxn("TXN1")).thenReturn(0);
         assertThat(processor.onDispute(dispute("DISPUTE_CLOSED", "lost", List.of())))
                 .isEqualTo(DisputeProcessor.Outcome.CLOSED);
-        assertThat(published.stream().filter(DisputeOpened.class::isInstance)).hasSize(1);
+        // 只发 DisputeClosed：同事务两个事件的消费顺序不保证，避免 Closed 先处理后 Opened 留下解不掉的暂停
+        assertThat(published.stream().filter(DisputeOpened.class::isInstance)).isEmpty();
         assertThat(published.stream().filter(PayFlowRecorded.class::isInstance))
                 .singleElement()
                 .satisfies(f -> assertThat(((PayFlowRecorded) f).type()).isEqualTo("DISPUTE"));

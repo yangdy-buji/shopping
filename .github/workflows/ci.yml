@@ -124,6 +124,8 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           trivyignores: .trivyignore
+          # 与本地 scripts/security/trivy-scan.sh 同一 trivy 版本，避免 action 内置版本带入新规则使门禁意外变红
+          version: v0.67.2
           skip-dirs: infra
           skip-files: compose.yaml
           exit-code: '1'
@@ -167,6 +169,8 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           trivyignores: .trivyignore
+          # 与本地 scripts/security/trivy-scan.sh 同一 trivy 版本，避免 action 内置版本带入新规则使门禁意外变红
+          version: v0.67.2
           exit-code: '1'
 
   contract:

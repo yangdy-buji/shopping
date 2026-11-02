@@ -40,22 +40,27 @@ class DisputeHoldListener {
         if (!guard.firstTime(e.eventId(), "fulfillment.disputeOpened")) {
             return;
         }
+        int held = hold(e.parentOrderNo(), e.disputeNo());
+        log.warn("dispute hold: dispute={} parent={} deliveries={}", e.disputeNo(), e.parentOrderNo(), held);
+    }
+
+    private int hold(String parentOrderNo, String disputeNo) {
         int held = 0;
-        for (DeliveryOrderRow d : deliveries(e.parentOrderNo())) {
+        for (DeliveryOrderRow d : deliveries(parentOrderNo)) {
             if (!FulfillmentStore.UNSHIPPED.contains(d.status) || d.disputeHold != null) {
                 continue;
             }
             held += s.deliveries.update(
                     null,
                     new UpdateWrapper<DeliveryOrderRow>()
-                            .set("dispute_hold", e.disputeNo())
+                            .set("dispute_hold", disputeNo)
                             .set("updated_at", s.nowLdt())
                             .setSql("version = version + 1")
                             .eq("delivery_no", d.deliveryNo)
                             .in("status", FulfillmentStore.UNSHIPPED)
                             .isNull("dispute_hold"));
         }
-        log.warn("dispute hold: dispute={} parent={} deliveries={}", e.disputeNo(), e.parentOrderNo(), held);
+        return held;
     }
 
     @ApplicationModuleListener
@@ -64,8 +69,10 @@ class DisputeHoldListener {
             return;
         }
         if (!"WON".equals(e.outcome())) {
+            // 败诉 / 接受：未出库的发货单保持（或补上，如支付首次看到即已结案、未发 DisputeOpened）暂停
+            hold(e.parentOrderNo(), e.disputeNo());
             long still = deliveries(e.parentOrderNo()).stream()
-                    .filter(d -> e.disputeNo().equals(d.disputeHold) && FulfillmentStore.UNSHIPPED.contains(d.status))
+                    .filter(d -> FulfillmentStore.UNSHIPPED.contains(d.status) && d.disputeHold != null)
                     .count();
             if (still > 0) {
                 log.error(

@@ -25,7 +25,8 @@ import org.springframework.stereotype.Component;
  * 事件重复、乱序（如 closed 先于 created 到达）都只生效一次：
  *
  * <ul>
- *   <li>正式拒付（非 warning_* 问询）首次出现：记 pay_dispute、该笔交易 refund_hold = 1、发 DisputeOpened（问询转正式拒付时同样）
+ *   <li>正式拒付（非 warning_* 问询）首次出现：记 pay_dispute、该笔交易 refund_hold = 1、发 DisputeOpened（问询转正式拒付时同样）；
+ *       首次看到时已结案（closed 先于 created 到达）只发 DisputeClosed，不发 DisputeOpened（两者同事务发布时消费顺序不保证）
  *   <li>余额交易（扣款 / 返还 / 拒付费）逐笔记 pay_flow：扣款 DISPUTE（channel_ref = 拒付号，-1）、返还 DISPUTE_REVERSAL（+1）、
  *       拒付费 FEE（channel_ref = 余额交易号，付出 -1 / 退回 +1）；唯一键保证重放不重复，每条发 PayFlowRecorded（refBizType = DISPUTE）
  *   <li>结案：won → WON；lost → LOST（已复核接受的记 ACCEPTED），败诉 / 接受累加 dispute_lost_amount；同一交易无其他进行中的拒付才解除 refund_hold；
@@ -149,9 +150,14 @@ class DisputeProcessor {
         DisputeRow r = disputes.lockByChannel(d.provider(), d.channelDisputeId());
 
         Outcome outcome = created ? Outcome.RECORDED : Outcome.UPDATED;
-        // 1) 正式拒付首次出现：暂停退款并发 DisputeOpened
+        // 1) 正式拒付首次出现：暂停退款并发 DisputeOpened。首次看到时已结案（closed 先于 created 到达）只发 DisputeClosed：
+        //    同一事务发布的两个事件在各消费方异步处理、顺序不保证，Closed 先于 Opened 被处理会让暂停无法解除
         boolean opened = false;
-        if (Boolean.TRUE.equals(r.inquiry) && !inquiry) {
+        boolean alreadyFinal = DisputeRules.isFinal(DisputeRules.target(channelStatus, r.acceptApprovedBy != null));
+        if (Boolean.TRUE.equals(r.inquiry) && !inquiry && alreadyFinal) {
+            r.inquiry = false;
+            log.warn("dispute first seen already closed: dispute={} status={}", r.disputeNo, channelStatus);
+        } else if (Boolean.TRUE.equals(r.inquiry) && !inquiry) {
             r.inquiry = false;
             opened = true;
             txns.setRefundHold(t.txnNo, 1, now);

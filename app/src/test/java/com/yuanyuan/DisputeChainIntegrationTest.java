@@ -415,14 +415,17 @@ class DisputeChainIntegrationTest {
                     assertThat(e.disputeNo()).isEqualTo(disputeNo);
                     assertThat(e.outcome()).isEqualTo("LOST");
                 }));
-        assertThat(refundHold(a.parent())).isZero();
-        assertThat(jdbc.sql(
-                                "SELECT t.dispute_lost_amount FROM pay_transaction t JOIN pay_order o ON o.pay_no = t.pay_no"
-                                        + " WHERE o.parent_order_no = ? AND t.status = 'SUCCEEDED'")
-                        .param(a.parent())
-                        .query(BigDecimal.class)
-                        .single())
-                .isEqualByComparingTo(money(a.cents()));
+        // 测试监听器在发布时（支付事务提交前）收到事件：按提交后的数据等待
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(refundHold(a.parent())).isZero();
+            assertThat(jdbc.sql(
+                                    "SELECT t.dispute_lost_amount FROM pay_transaction t JOIN pay_order o ON o.pay_no = t.pay_no"
+                                            + " WHERE o.parent_order_no = ? AND t.status = 'SUCCEEDED'")
+                            .param(a.parent())
+                            .query(BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo(money(a.cents()));
+        });
         Map<String, Object> order = jdbc.sql(
                         "SELECT tax_amount, regulatory_fee_amount FROM trade_order WHERE order_no = ?")
                 .param(a.orderNo())
@@ -543,7 +546,9 @@ class DisputeChainIntegrationTest {
                     assertThat(e.disputeNo()).isEqualTo(disputeNo);
                     assertThat(e.outcome()).isEqualTo("WON");
                 }));
-        assertThat(flows(c.parent())).containsEntry("DISPUTE_REVERSAL:1", money(c.cents()));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(flows(c.parent())).containsEntry("DISPUTE_REVERSAL:1", money(c.cents())));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(
                         () -> assertThat(jdbc.sql("SELECT dispute_hold FROM delivery_order WHERE delivery_no = ?")
@@ -741,11 +746,17 @@ class DisputeChainIntegrationTest {
         return sum;
     }
 
+    /** 测试监听器在发布时（支付事务提交前）就收到事件，按提交后的行等待。 */
     String disputeNo(String channelDisputeId) {
-        return jdbc.sql("SELECT dispute_no FROM pay_dispute WHERE channel_dispute_id = ?")
-                .param(channelDisputeId)
-                .query(String.class)
-                .single();
+        return await().atMost(Duration.ofSeconds(20))
+                .until(
+                        () -> jdbc.sql(
+                                        "SELECT dispute_no FROM pay_dispute WHERE channel_dispute_id = ? AND inquiry = 0")
+                                .param(channelDisputeId)
+                                .query(String.class)
+                                .optional()
+                                .orElse(null),
+                        n -> n != null);
     }
 
     int refundHold(String parent) {

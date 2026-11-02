@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
  *   <li>DisputeClosed：解除暂停；败诉或接受时按拒付金额用 pricing-core DisputeSplit 按子单实付比例拆分（与结算冲回同口径）回写台账，
  *       再按行调 TaxProvider.reverse（幂等键 = 拒付号-序号：tax_reversal.refund_no 唯一，一个拒付涉及多张子单时逐张提交，变更 #47）
  *   <li>EarlyFraudWarningReceived：子单待发货且未出库 → 发 OrderCancelRequested(EARLY_FRAUD_WARNING)，售后建系统单先拦截后退款；
- *       已出库 / 已发货，或该子单已有进行中的拒付（钱已被扣回，退款会重复退钱）→ 订单日志 EFW_MANUAL_REVIEW 并告警，由运营人工复核
+ *       已出库 / 已发货、该子单已有进行中的拒付（钱已被扣回，退款会重复退钱）或进行中的售后 → 订单日志 EFW_MANUAL_REVIEW 并告警，由运营人工复核
  *       （退款仍只由售后发起；变更 iteration-4 #49）
  * </ul>
  * 税务冲回与台账写入分开：渠道失败抛出由事件发布登记重试，guard 只在冲回成功后才记消费（冲回本身按幂等键去重）。
@@ -87,8 +87,9 @@ class OrderDisputeListener {
         for (TradeOrderRow o : paidOrders(e.parentOrderNo())) {
             if (disputes.open(o.orderNo, e.disputeNo(), o.parentOrderNo, currency(o), now) == 1) {
                 orders.log(o.orderNo, o.status, o.status, "DISPUTE_OPENED", "SYSTEM", null, e.disputeNo(), now);
+                completion.pause(o.orderNo, AutoCompleteHoldReason.DISPUTE, e.disputeNo(), "SYSTEM");
             }
-            completion.pause(o.orderNo, AutoCompleteHoldReason.DISPUTE, e.disputeNo(), "SYSTEM");
+            // 已有该拒付的台账行（关闭事件先到并已结案）：不再写暂停，避免留下解不掉的 DISPUTE 暂停
         }
     }
 
@@ -141,7 +142,8 @@ class OrderDisputeListener {
                 continue;
             }
             // 已有进行中的拒付：钱已由拒付扣回，再退款会重复退钱（售后也拒绝建单），转人工
-            String requestNo = disputes.countOpen(o.orderNo) > 0
+            // 已有进行中的售后：售后会拒绝再建系统单，留下没有售后单的取消请求，转人工
+            String requestNo = disputes.countOpen(o.orderNo) > 0 || "IN_PROGRESS".equals(o.aftersaleStatus)
                     ? null
                     : cancels.requestSystemCancel(
                             o, CancelRequestReason.EARLY_FRAUD_WARNING, "early fraud warning " + e.warningId());
