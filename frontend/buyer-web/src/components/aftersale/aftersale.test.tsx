@@ -108,7 +108,7 @@ describe("lib/aftersale", () => {
     expect(progressIndex("WAIT_SELLER_AUDIT")).toBe(0);
     expect(cancelLabel(new Date(Date.now() + 60_000).toISOString())).toBe("Cancel order");
     expect(cancelLabel("2020-01-01T00:00:00Z")).toBe("Request cancellation");
-    expect(cancelLabel(null)).toBe("Request cancellation");
+    expect(cancelLabel(null)).toBe("Cancel order");
   });
 
   it("凭证上传：预签名后直传", async () => {
@@ -146,6 +146,15 @@ describe("订单详情的售后入口", () => {
 
     serve(
       { path: "/api/buyer/v1/orders/S1", body: orderDetail({ status: "WAIT_SHIP", statusText: "Ordered", actions: [{ code: "CANCEL_AFTER_PAY", enabled: true }] }) },
+      { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", status: 204 },
+    );
+    render(<OrderDetailView orderNo="S1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel order" }));
+    expect(await screen.findByText(/We've received your cancellation request/)).toBeTruthy();
+    cleanup();
+
+    serve(
+      { path: "/api/buyer/v1/orders/S1", body: orderDetail({ status: "WAIT_SHIP", statusText: "Ordered", actions: [{ code: "CANCEL_AFTER_PAY", enabled: true, deadline: "2020-01-01T00:00:00Z" }] }) },
       { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", status: 409, body: { code: "TRADE_CANCEL_NOT_ALLOWED", message: "This order can't be canceled." } },
     );
     render(<OrderDetailView orderNo="S1" />);
