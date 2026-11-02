@@ -10,7 +10,8 @@ import org.apache.ibatis.annotations.Select;
 public interface OfferPriceMapper extends BaseMapper<OfferPriceRow> {
 
     /** 有标准价或限时价的 offer（每日快照的扫描范围），按 offer_id 游标翻页。 */
-    @Select("SELECT DISTINCT offer_id FROM offer_price WHERE price_type IN ('REGULAR', 'SALE')"
-            + " AND status <> 'CANCELED' AND offer_id > #{after} ORDER BY offer_id LIMIT #{limit}")
+    @Select("""
+            SELECT DISTINCT offer_id FROM offer_price WHERE price_type IN ('REGULAR', 'SALE')
+            AND status <> 'CANCELED' AND offer_id > #{after} ORDER BY offer_id LIMIT #{limit}""")
     List<Long> pricedOfferIds(@Param("after") long after, @Param("limit") int limit);
 }

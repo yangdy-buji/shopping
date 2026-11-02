@@ -59,9 +59,9 @@ class ChargebackRiskService {
 
     private void record(long userId, String kind, String refNo, String parentOrderNo, Instant at) {
         LocalDateTime now = utc(clock.instant());
-        int n = jdbc.sql(
-                        "INSERT IGNORE INTO chargeback_risk_event (id, user_id, kind, ref_no, parent_order_no, occurred_at,"
-                                + " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        int n = jdbc.sql("""
+            INSERT IGNORE INTO chargeback_risk_event (id, user_id, kind, ref_no, parent_order_no, occurred_at,
+            created_at) VALUES (?, ?, ?, ?, ?, ?, ?)""")
                 .params(ids.nextId(), userId, kind, refNo, parentOrderNo, at == null ? now : utc(at), now)
                 .update();
         if (n == 1) {

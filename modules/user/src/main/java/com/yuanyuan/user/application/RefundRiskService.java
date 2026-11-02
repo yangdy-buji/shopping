@@ -87,13 +87,11 @@ class RefundRiskService {
     /** 客服解除或手工列入（审计由调用方记）。 */
     void setManual(long buyerId, String status, Long operatorId, String reason) {
         LocalDateTime now = utc(clock.instant());
-        jdbc.sql(
-                        "INSERT INTO refund_risk (user_id, manual_status, manual_reason, manual_by, manual_at, created_at, updated_at)"
-                                + " VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE manual_status = VALUES(manual_status),"
-                                + " manual_reason = VALUES(manual_reason), manual_by = VALUES(manual_by), manual_at = VALUES(manual_at),"
-                                + " updated_at = VALUES(updated_at)")
-                .params(buyerId, status, reason, operatorId, now, now, now)
-                .update();
+        jdbc.sql("""
+                        INSERT INTO refund_risk (user_id, manual_status, manual_reason, manual_by, manual_at, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE manual_status = VALUES(manual_status),
+                        manual_reason = VALUES(manual_reason), manual_by = VALUES(manual_by), manual_at = VALUES(manual_at),
+                        updated_at = VALUES(updated_at)""").params(buyerId, status, reason, operatorId, now, now, now).update();
     }
 
     @ApplicationModuleListener
@@ -131,8 +129,9 @@ class RefundRiskService {
     }
 
     private void record(long userId, String kind, String bizNo, BigDecimal amount, Instant at) {
-        jdbc.sql("INSERT IGNORE INTO refund_risk_event (id, user_id, kind, biz_no, amount, currency, occurred_at)"
-                        + " VALUES (?, ?, ?, ?, ?, 'USD', ?)")
+        jdbc.sql("""
+            INSERT IGNORE INTO refund_risk_event (id, user_id, kind, biz_no, amount, currency, occurred_at)
+            VALUES (?, ?, ?, ?, ?, 'USD', ?)""")
                 .params(ids.nextId(), userId, kind, bizNo, amount, utc(at == null ? clock.instant() : at))
                 .update();
     }
