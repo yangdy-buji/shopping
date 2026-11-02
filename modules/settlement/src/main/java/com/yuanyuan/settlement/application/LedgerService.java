@@ -100,7 +100,14 @@ class LedgerService implements LedgerQueryApi {
             if (post(PostingRules.forOrderPaid(e))) {
                 Money deferred = PostingRules.deferredOf(e);
                 recognitions.insert(
-                        e.bizNo(), e.sellerId(), deferred.currency().getCurrencyCode(), deferred.amount(), now());
+                        e.bizNo(),
+                        e.sellerId(),
+                        e.parentOrderNo(),
+                        deferred.currency().getCurrencyCode(),
+                        deferred.amount(),
+                        e.payAmount().amount(),
+                        PostingRules.taxOf(e).amount(),
+                        now());
             }
         } catch (BizException ex) {
             // 明细与实付不一致：消费失败、告警，事件留在发布登记中待人工处理
