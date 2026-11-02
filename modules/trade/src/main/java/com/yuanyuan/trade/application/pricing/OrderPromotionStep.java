@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
  * 30 ORDER_PROMOTION：CONFIRM / SUBMIT 先按“卖家 + 配送方 + 配送方式”批量调履约 calculateFreight（一次调用），运费按重量分摊到其下各分组
  * （多仓不重复收费，shop-pricing-core Allocator），不在配送范围记 UNDELIVERABLE；再调营销 quote 一次（freights = 各分组基础运费），
  * 选中的赠品在收货地不可配送时带 unavailableGiftOfferIds 重新试算一次。结果映射为 pricing-core 的 PromotionQuote 写入上下文，
- * 满减 / 券 / 运费优惠的落账由纯计算步骤完成。迭代 2 营销为空实现。
+ * 满减 / 券 / 运费优惠的落账由纯计算步骤完成。营销规则由营销模块实现（迭代 3）；买家选券经 Selection 传入（AUTO 为空）。
  */
 @Component
 public class OrderPromotionStep implements PriceStep {
@@ -70,6 +70,7 @@ public class OrderPromotionStep implements PriceStep {
             q = promotion.quote(req);
         }
         t.facts().quoteRequest = req;
+        t.facts().quoteResult = q;
         ctx.setPromotionQuote(map(q, ctx.currency()));
         if (q.promoCode() != null) {
             t.facts()
@@ -192,7 +193,7 @@ public class OrderPromotionStep implements PriceStep {
                     l.productId(),
                     l.offerId(),
                     o == null ? null : o.categoryId(),
-                    null,
+                    null, // 品牌与类目路径由营销按 productId 自行补齐（变更 iteration-3 #62）
                     l.itemType() == ItemType.SERVICE ? LineType.SERVICE : LineType.GOODS,
                     l.parentLineKey(),
                     l.fulfillmentType(),
@@ -213,12 +214,30 @@ public class OrderPromotionStep implements PriceStep {
                 t.at(),
                 lines,
                 freights,
-                null,
+                selection(t.input()),
                 t.input().promoCode(),
                 shipTo,
                 new PromotionCalcApi.ClientContext(
                         t.input().deviceId(), t.input().clientIp()),
                 noStock);
+    }
+
+    /** 槽位置空但处于 MANUAL 时传 0（没有 id 为 0 的券）：该槽位不用券、也不自动选回（专题 §4.3 REMOVE_COUPON）。 */
+    static final long NO_COUPON = 0L;
+
+    /** 选券模式 → 营销 Selection：AUTO 为空（营销自动选优）；NONE 不用券；MANUAL 按两个槽位。 */
+    static PromotionCalcApi.Selection selection(com.yuanyuan.trade.domain.TradePricingInput in) {
+        if (in == null || in.couponMode() == null || in.couponMode() == com.yuanyuan.trade.api.CouponMode.AUTO) {
+            return null;
+        }
+        if (in.couponMode() == com.yuanyuan.trade.api.CouponMode.NONE) {
+            return new PromotionCalcApi.Selection(null, null, true, java.util.Map.of());
+        }
+        return new PromotionCalcApi.Selection(
+                in.itemCouponId() == null ? NO_COUPON : in.itemCouponId(),
+                in.shippingCouponId() == null ? NO_COUPON : in.shippingCouponId(),
+                false,
+                java.util.Map.of());
     }
 
     static QuoteMode quoteMode(PricingMode m) {

@@ -33,6 +33,7 @@ user:
   - risk_config
   - refund_risk
   - refund_risk_event
+  - customer_lifecycle
 merchant:
   - seller
   - shop
@@ -145,6 +146,16 @@ settlement:
   - ledger_revenue_recognition
 promotion:
   - promotion_order_lock
+  - promotion
+  - coupon_template
+  - coupon
+  - coupon_claim_identity
+  - new_buyer_quota
+  - promo_code
+  - promotion_usage
+  - coupon_issue_batch
+  - promotion_order_item
+  - promotion_refund
 channel-tax:
   - tax_transaction
   - tax_reversal

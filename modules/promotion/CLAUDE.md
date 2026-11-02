@@ -1,6 +1,6 @@
 # promotion — 营销
 
-> 迭代 2 切片 2：空实现与优惠码 SPI 桩；真实规则随迭代 3。规格以设计文档为准：`docs/design/01-总纲/`。
+> 迭代 3 切片 2：满减、商品券、运费券、满额包邮与优惠码真实规则（买赠推后）。规格以设计文档为准：`docs/design/01-总纲/`。
 
 ## 职责
 营销。详见设计分页：10-营销与优惠；专题 13-赠品。
@@ -26,19 +26,24 @@
 - 规则 record：`ScopeRule`、`Tier`、`ThresholdRules`、`FreeShippingRule`、`GiftRule`、`GiftOption`、`CouponValidity`、`AudienceRule`；枚举 `PromotionType`、`PromotionStatus`、`Distribution`、`CouponSource`、`CouponStatus`、`ValidityType`、`GiftTrigger`、`CouponTab`、`TemplateStatus`、`CodeKind`
 - `PromotionError` 追加 10 个码（PROMO_PROMOTION_NOT_FOUND、PROMO_TEMPLATE_EXHAUSTED、PROMO_BUDGET_REQUIRED、PROMO_RULE_INVALID 等）
 - 事件（shop-events `events.promotion`）：`PromotionChanged`、`CouponIssued`、`CouponExpiring`、`BudgetAlert`、`GiftQuotaExhausted`、`CouponReturned`
-- 订阅（设计）：OrderPaid、OrderClosed、AftersaleRefunded；新客判定依赖 user.api `CustomerLifecycleApi`（实现归属待定，缺省按非新客，变更 #29）
+- 订阅：OrderPaid、OrderClosed、AftersaleRefunded；新客判定依赖 user.api `CustomerLifecycleApi`（切片 2 在用户模块最小实现，取不到按非新客，变更 #29、#67）
+- 切片 2 追加（default，变更 #70）：`PromotionAdminApi.listCodes` / `listBatchCodes` / `listCoupons` 与 `PromoCodeView`
 
-## 实现（迭代 2 切片 2；`docs/design-changes/iteration-2.md` #56、#57）
-- `application.NoopPromotionCalcService`：quote 无优惠（promotionVersionDigest 固定 noop-v1）；lock 按父单号 INSERT IGNORE 登记 LOCKED，expectedDiscount ≠ 0 抛 PROMO_QUOTE_CHANGED，墓碑未过期抛 PROMO_ORDER_ABORTED；markUsed 条件更新 LOCKED → USED；release 未锁定也写 RELEASED + 墓碑（7 天，读时判定）；getUsage NONE / LOCKED / USED / RELEASED
-- 优惠码扩展点 `domain.PromoCodeValidator`（模块内部），桩 `application.UnsupportedPromoCodeValidator` 一律无效
-- 测试：`NoopPromotionCalcServiceTest`；集成见 app `TaxPromotionIntegrationTest`
-- 后续（迭代 3 切片 2）：按上述契约实现真实满减 / 券 / 包邮 / 优惠码规则
+## 实现（迭代 3 切片 2；`docs/design-changes/iteration-3.md` #60–#76，迭代 2 的 #56、#57 演进）
+- 规则引擎 `domain.QuoteEngine`（纯函数）：30 满减（按卖家取命中最高一档、优惠最大者，Allocator 按 ITEM_PRICE 分摊）→ 40 商品券（门槛与百分比按满减后金额，按“ITEM_PRICE − 已分摊满减”分摊；“不与满减同享”的券与满减比较取优）→ 55 运费优惠（同卖家满包邮与运费券二选一取优，按分组运费分摊）；一单 1 张商品券 + 1 张运费券；自动选优平局规则固定（增益 → validTo → 已领 → id）；DISPLAY 只算满减与券预估（含可领未领模板），CART 不算运费优惠；`promotionVersionDigest` 只由命中活动 / 模板的 id + version 决定。范围匹配 `domain.ScopeMatcher`（排除优先，包含取并集，父类目经商品 getProductsForIndex 补路径与品牌）
+- `application.PromotionCalcService`（PromotionCalcApi）：quote 装载生效活动（ACTIVE 且在起止内，读时判定）、买家券、优惠码候选（`PromoCodeService`）；lock 先查父单头（LOCKED / USED 重放直接返回，墓碑未过期 PROMO_ORDER_ABORTED）→ 重算比对 expectedDiscount（PROMO_QUOTE_CHANGED）→ INSERT IGNORE 父单头 → 逐项写 promotion_usage 并条件更新预算（`BudgetLedger`）、券 AVAILABLE → LOCKED、优惠码兑换并生成绑定券、新客名额，任一失败 PROMO_LOCK_FAILED（随交易事务回滚）；markUsed / release 逆向迁移券、预算、优惠码、新客名额；checkIdentityOnPay 按支付方式身份复核每人限领与新客名额；onRefund 按售后单号幂等累加已退分摊，整父单 GOODS 行退完时按模板返还券并发 CouponReturned
+- `application.PromotionOrderListener`：OrderPaid（markUsed + 记有占用父单的订单行）、未付 OrderClosed（release）、AftersaleRefunded（自行判定是否整单退完 → onRefund）
+- `application.BuyerCouponService`（BuyerCouponApi + PromotionQueryApi）：可领券（领券中心 / 商品页按范围过滤）、领取（requestId 幂等、每人限领按账号与设备 `coupon_claim_identity`、总量条件扣减）、兑换优惠码（立即生成可用券）、我的券三个页签、活动标签
+- `application.PromotionAdminService`（PromotionAdminApi）：活动与券模板 CRUD（requestId 入口幂等、带资须设预算、状态迁移条件更新、视图按时间展示 SCHEDULED / ENDED）、发券批次（名单异步 / 单张同步，`IssueBatchRunner`）、赔付券（默认模板 id = 1，幂等键 COMP:{赔付单号}）、优惠码（通用码 / 一次性码批量去易混字符）、作废、统计
+- 定时任务（worker）：`CouponExpiryJob`（promotion.coupon-expiry，每小时置过期 + 3 天内到期提醒 CouponExpiring）、`IssueBatchJob`（promotion.issue-batches，每分钟执行待发批次）
+- 事件：PromotionChanged（运营改状态、预算用尽暂停）、CouponIssued（领取、发放、兑换、赔付；提交订单时兑换的码券不发）、CouponExpiring、BudgetAlert（80% / 100%）、CouponReturned；GiftQuotaExhausted 随买赠
+- 测试：`domain/QuoteEngineTest`（叠加与互斥用例库、专题示例分摊尾差、运费优惠）、`application/PromotionApplicationTest`（规则校验、预算告警、到期任务、发券批次、降级）、`application/PromotionOrderListenerTest`（整单退完判定与分摊冲回）；集成见 app `PromotionIntegrationTest` 与 `TradeChainIntegrationTest#thresholdPromotionAndCouponOrderAmountsMatchDetailsAndCouponIsUsed`
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、product、user。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、product（getProductsForIndex 补类目路径与品牌、batchGetOfferSnapshot）、user（RiskApi.identityKeys / verifyChallenge、CustomerLifecycleApi）。另依赖纯 Java 库 shop-pricing-core（Allocator）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
-登记在 `db/table-owners.yml`（module: promotion）：promotion_order_lock（迭代 2）。
+登记在 `db/table-owners.yml`（module: promotion）：promotion_order_lock（迭代 2）；迭代 3：promotion、coupon_template、coupon、coupon_claim_identity、new_buyer_quota、promo_code、promotion_usage、coupon_issue_batch、promotion_order_item、promotion_refund（V202612084201）。
 
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join

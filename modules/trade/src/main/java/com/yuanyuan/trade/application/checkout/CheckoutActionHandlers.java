@@ -1,12 +1,18 @@
 package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
+import com.yuanyuan.promotion.api.BuyerCouponApi;
+import com.yuanyuan.promotion.api.CouponStatus;
+import com.yuanyuan.promotion.api.CouponTab;
+import com.yuanyuan.promotion.api.CouponType;
 import com.yuanyuan.trade.api.CheckoutAction;
 import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.api.CheckoutApi.PriceChange;
+import com.yuanyuan.trade.api.CouponMode;
 import com.yuanyuan.trade.application.FieldWhitelist;
 import com.yuanyuan.trade.application.pricing.OfferCheckStep;
 import com.yuanyuan.trade.domain.CheckoutSession.Input;
@@ -20,7 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
-/** 迭代 2 支持的结算页操作处理器（券、赠品、服务、时段返回 CHECKOUT_ACTION_UNSUPPORTED，见 {@link CheckoutService}）。 */
+/** 结算页操作处理器（赠品、服务、时段返回 CHECKOUT_ACTION_UNSUPPORTED，见 {@link CheckoutService}；选券随迭代 3 切片 2）。 */
 final class CheckoutActionHandlers {
 
     private CheckoutActionHandlers() {}
@@ -250,6 +256,133 @@ final class CheckoutActionHandlers {
                 }
             }
             return Outcome.of(in.withShipping(a.groupKey(), a.method()));
+        }
+    }
+
+    /**
+     * 选券的槽位判定（专题 §4.3 APPLY_COUPON：校验券属于本人且未用，按券类型放入商品券或运费券槽位）。券类型取自营销“我的券”
+     * （CheckoutOptionView 没有类型字段，不改 trade api，变更 iteration-3 #65）；从 AUTO 切到 MANUAL 时另一槽位沿用上次自动选中的券。
+     */
+    static final class CouponSlots {
+        private final BuyerCouponApi coupons;
+
+        CouponSlots(BuyerCouponApi coupons) {
+            this.coupons = coupons;
+        }
+
+        Map<Long, CouponType> owned(long userId) {
+            Map<Long, CouponType> out = new LinkedHashMap<>();
+            for (BuyerCouponApi.CouponView c : coupons.myCoupons(
+                            userId, CouponTab.AVAILABLE, new PageQuery(1, PageQuery.MAX_SIZE))
+                    .items()) {
+                if (c.status() == CouponStatus.AVAILABLE) {
+                    out.put(c.couponId(), c.type());
+                }
+            }
+            return out;
+        }
+
+        /** [商品券, 运费券]：MANUAL 取会话槽位，AUTO 取上次计算中选中的券。 */
+        static Long[] current(Input in, CheckoutActionHandler.Context ctx, Map<Long, CouponType> owned) {
+            if (in.couponMode() == CouponMode.MANUAL) {
+                return new Long[] {in.itemCouponId(), in.shippingCouponId()};
+            }
+            Long[] out = new Long[2];
+            if (in.couponMode() == CouponMode.NONE
+                    || ctx.last() == null
+                    || ctx.last().couponOptions() == null) {
+                return out;
+            }
+            for (CheckoutApi.CouponOptionView o : ctx.last().couponOptions()) {
+                CouponType t = owned.get(o.couponId());
+                if (o.selected() && t != null) {
+                    out[t == CouponType.SHIPPING_OFF ? 1 : 0] = o.couponId();
+                }
+            }
+            return out;
+        }
+    }
+
+    /** APPLY_COUPON（PRICE）：放入对应槽位，couponMode 置 MANUAL。 */
+    @Component
+    static class ApplyCoupon implements CheckoutActionHandler<CheckoutAction.ApplyCoupon> {
+        private final CouponSlots slots;
+
+        ApplyCoupon(BuyerCouponApi coupons) {
+            this.slots = new CouponSlots(coupons);
+        }
+
+        public Class<CheckoutAction.ApplyCoupon> actionType() {
+            return CheckoutAction.ApplyCoupon.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.ApplyCoupon a) {
+            return RecalcScope.PRICE;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.ApplyCoupon a, Context ctx) {
+            Map<Long, CouponType> owned = slots.owned(ctx.userId());
+            CouponType type = owned.get(a.couponId());
+            if (type == null) {
+                throw new Invalid("This coupon isn't available.");
+            }
+            Long[] cur = CouponSlots.current(in, ctx, owned);
+            if (type == CouponType.SHIPPING_OFF) {
+                cur[1] = a.couponId();
+            } else {
+                cur[0] = a.couponId();
+            }
+            return Outcome.of(in.withCoupons(CouponMode.MANUAL, cur[0], cur[1]));
+        }
+    }
+
+    /** REMOVE_COUPON（PRICE）：清空对应槽位并保持 MANUAL，之后重算不再自动选回。 */
+    @Component
+    static class RemoveCoupon implements CheckoutActionHandler<CheckoutAction.RemoveCoupon> {
+        private final CouponSlots slots;
+
+        RemoveCoupon(BuyerCouponApi coupons) {
+            this.slots = new CouponSlots(coupons);
+        }
+
+        public Class<CheckoutAction.RemoveCoupon> actionType() {
+            return CheckoutAction.RemoveCoupon.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.RemoveCoupon a) {
+            return RecalcScope.PRICE;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.RemoveCoupon a, Context ctx) {
+            Map<Long, CouponType> owned = in.couponMode() == CouponMode.MANUAL ? Map.of() : slots.owned(ctx.userId());
+            Long[] cur = CouponSlots.current(in, ctx, owned);
+            if (Long.valueOf(a.couponId()).equals(cur[0])) {
+                cur[0] = null;
+            } else if (Long.valueOf(a.couponId()).equals(cur[1])) {
+                cur[1] = null;
+            } else {
+                throw new Invalid("This coupon isn't applied to your order.");
+            }
+            return Outcome.of(in.withCoupons(CouponMode.MANUAL, cur[0], cur[1]));
+        }
+    }
+
+    /** SET_COUPON_MODE（PRICE）：AUTO（自动选最优）或 NONE（不用券），清空槽位。 */
+    @Component
+    static class SetCouponMode implements CheckoutActionHandler<CheckoutAction.SetCouponMode> {
+        public Class<CheckoutAction.SetCouponMode> actionType() {
+            return CheckoutAction.SetCouponMode.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.SetCouponMode a) {
+            return RecalcScope.PRICE;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.SetCouponMode a, Context ctx) {
+            if (a.mode() == null || a.mode() == CouponMode.MANUAL) {
+                throw new Invalid("Choose automatic coupons or no coupon.");
+            }
+            return Outcome.of(in.withCoupons(a.mode(), null, null));
         }
     }
 

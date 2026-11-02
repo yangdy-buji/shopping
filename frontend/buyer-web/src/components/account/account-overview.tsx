@@ -29,6 +29,18 @@ export function AccountOverview() {
           Manage your addresses
         </a>
       </section>
+      <section aria-labelledby="coupon-h" className="space-y-2">
+        <h2 id="coupon-h" className="text-lg font-semibold">
+          Coupons
+        </h2>
+        <a href="/account/coupons" className="underline">
+          View your coupons
+        </a>{" "}
+        ·{" "}
+        <a href="/coupons" className="underline">
+          Coupon center
+        </a>
+      </section>
       <section aria-labelledby="dev-h" className="space-y-3">
         <h2 id="dev-h" className="text-lg font-semibold">
           Signed-in devices

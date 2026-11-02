@@ -107,6 +107,162 @@
         }
       }
     },
+    "/api/admin/v1/promotion/templates/{id}": {
+      "get": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "券模板详情",
+        "operationId": "getTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoTemplateItem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "修改券模板（草稿或已暂停）",
+        "operationId": "updateTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoIdResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/promotion/promotions/{id}": {
+      "get": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "活动详情",
+        "operationId": "getPromotion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionItem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "修改活动（草稿或已暂停）",
+        "operationId": "updatePromotion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoIdResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/product-library/products/{productId}": {
       "get": {
         "tags": [
@@ -1736,6 +1892,462 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/promotion/templates": {
+      "get": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "券模板列表（含运费券 SHIPPING_OFF 与赔付券模板）",
+        "operationId": "listTemplates",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "distribution",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultPromoTemplateItem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "新建券模板（草稿）",
+        "operationId": "createTemplate",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoIdResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/promotion/templates/{id}/status": {
+      "post": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "券模板上线 / 暂停 / 结束",
+        "operationId": "changeTemplateStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/promotion/promotions": {
+      "get": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "活动列表（满减 ORDER_THRESHOLD / 包邮 FREE_SHIPPING；status 按起止时间展示 SCHEDULED / ENDED）",
+        "operationId": "listPromotions",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultPromotionItem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "新建活动（草稿；带资 PLATFORM 必须设预算；幂等键 requestId 或 Idempotency-Key）",
+        "operationId": "createPromotion",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoIdResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/promotion/promotions/{id}/status": {
+      "post": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "上线（ACTIVE；开始时间在未来时展示为 SCHEDULED）/ 暂停（PAUSED）/ 结束（ENDED）",
+        "operationId": "changePromotionStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/promotion/issues": {
+      "post": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "发券：名单批量（异步，返回批次状态）或客服单张补发（同步）；幂等键 batchNo",
+        "operationId": "issue",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoIssueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoIssueBatchItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/promotion/coupons/{couponId}/void": {
+      "post": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "作废券（已使用或锁定中 PROMO_COUPON_STATE）",
+        "operationId": "voidCoupon",
+        "parameters": [
+          {
+            "name": "couponId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoVoidRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/promotion/codes": {
+      "get": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "模板下的优惠码",
+        "operationId": "listCodes",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultPromoCodeItem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "生成一次性码（ONE_TIME，批量）或创建通用码（PUBLIC）；幂等键 batchNo",
+        "operationId": "generateCodes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoGenerateCodesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoCodeBatchItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/promotion/codes/{codeId}/disable": {
+      "post": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "停用优惠码",
+        "operationId": "disableCode",
+        "parameters": [
+          {
+            "name": "codeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -5387,6 +5999,184 @@
         }
       }
     },
+    "/api/admin/v1/promotion/stats": {
+      "get": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "营销数据：refType = PROMOTION / COUPON_TEMPLATE / PROMO_CODE，日期按业务日（洛杉矶）",
+        "operationId": "stats",
+        "parameters": [
+          {
+            "name": "refType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoStatsItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/promotion/issues/{batchNo}": {
+      "get": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "发券批次状态",
+        "operationId": "getIssue",
+        "parameters": [
+          {
+            "name": "batchNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoIssueBatchItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/promotion/coupons": {
+      "get": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "按买家或模板查券",
+        "operationId": "coupons",
+        "parameters": [
+          {
+            "name": "buyerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "templateId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultPromoCouponItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/promotion/code-batches/{batchNo}/codes.csv": {
+      "get": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "一次性码批次下载（CSV）",
+        "operationId": "downloadCodes",
+        "parameters": [
+          {
+            "name": "batchNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/product-reviews/submissions": {
       "get": {
         "tags": [
@@ -6757,6 +7547,208 @@
         "required": [
           "value"
         ]
+      },
+      "PromoMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "PromoScope": {
+        "type": "object",
+        "properties": {
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "brandIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "offerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludeProductIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludeOfferIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "includeServices": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PromoTemplateRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "faceValue": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "percentOff": {
+            "type": "string"
+          },
+          "maxDiscount": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "threshold": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/PromoScope"
+          },
+          "validityType": {
+            "type": "string"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalQuantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "perUserLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distribution": {
+            "type": "string"
+          },
+          "newBuyerOnly": {
+            "type": "boolean"
+          },
+          "stackWithThreshold": {
+            "type": "boolean"
+          },
+          "returnOnRefund": {
+            "type": "boolean"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "bearer": {
+            "type": "string"
+          },
+          "termsVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "PromoIdResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "PromoTier": {
+        "type": "object",
+        "properties": {
+          "threshold": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/PromoMoney"
+          }
+        }
+      },
+      "PromotionRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/PromoScope"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromoTier"
+            }
+          },
+          "freeShippingThreshold": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "shippingMethods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "includeSalePrice": {
+            "type": "boolean"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "bearer": {
+            "type": "string"
+          },
+          "termsVersion": {
+            "type": "string"
+          }
+        }
       },
       "AgeRestriction": {
         "type": "object",
@@ -8259,6 +9251,114 @@
         "type": "object",
         "properties": {
           "id": {
+            "type": "string"
+          }
+        }
+      },
+      "PromoStatusRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "PromoIssueRequest": {
+        "type": "object",
+        "properties": {
+          "batchNo": {
+            "type": "string"
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "buyerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "buyerId": {
+            "type": "string"
+          },
+          "caseNo": {
+            "type": "string"
+          },
+          "notifyByEmail": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PromoIssueBatchItem": {
+        "type": "object",
+        "properties": {
+          "batchNo": {
+            "type": "string"
+          },
+          "planned": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "issued": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "PromoVoidRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PromoGenerateCodesRequest": {
+        "type": "object",
+        "properties": {
+          "batchNo": {
+            "type": "string"
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "publicCode": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxRedemptions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/PromoMoney"
+          }
+        }
+      },
+      "PromoCodeBatchItem": {
+        "type": "object",
+        "properties": {
+          "batchNo": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "downloadUrl": {
             "type": "string"
           }
         }
@@ -10686,6 +11786,352 @@
           },
           "hot": {
             "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "PageResultPromoTemplateItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromoTemplateItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PromoTemplateItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "faceValue": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "percentOff": {
+            "type": "string"
+          },
+          "maxDiscount": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "threshold": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/PromoScope"
+          },
+          "validityType": {
+            "type": "string"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalQuantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "issuedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "perUserLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distribution": {
+            "type": "string"
+          },
+          "newBuyerOnly": {
+            "type": "boolean"
+          },
+          "stackWithThreshold": {
+            "type": "boolean"
+          },
+          "returnOnRefund": {
+            "type": "boolean"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "usedAmount": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "bearer": {
+            "type": "string"
+          },
+          "termsVersion": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PromoStatsItem": {
+        "type": "object",
+        "properties": {
+          "ordersUsed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "discountTotal": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "netDiscount": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "refundRate": {
+            "type": "string"
+          },
+          "issued": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "budgetUsed": {
+            "$ref": "#/components/schemas/PromoMoney"
+          }
+        }
+      },
+      "PageResultPromotionItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromotionItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PromotionItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/PromoScope"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromoTier"
+            }
+          },
+          "freeShippingThreshold": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "shippingMethods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "includeSalePrice": {
+            "type": "boolean"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "budgetUsed": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "bearer": {
+            "type": "string"
+          },
+          "termsVersion": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PageResultPromoCouponItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromoCouponItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PromoCouponItem": {
+        "type": "object",
+        "properties": {
+          "couponId": {
+            "type": "string"
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "faceValue": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "usedOrderNo": {
+            "type": "string"
+          }
+        }
+      },
+      "PageResultPromoCodeItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromoCodeItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PromoCodeItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "batchNo": {
+            "type": "string"
+          },
+          "maxRedemptions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "redeemedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/PromoMoney"
+          },
+          "usedAmount": {
+            "$ref": "#/components/schemas/PromoMoney"
           },
           "status": {
             "type": "string"

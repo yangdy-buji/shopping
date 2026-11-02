@@ -24,6 +24,7 @@ import { WarehousesPage } from "./pages/warehouse/WarehousesPage";
 import { FreightTemplatesPage } from "./pages/fulfillment/FreightTemplatesPage";
 import { ShippingCenterPage } from "./pages/fulfillment/ShippingCenterPage";
 import { LedgerPage } from "./pages/settlement/LedgerPage";
+import { PromotionsPage } from "./pages/promotion/PromotionsPage";
 
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
@@ -43,6 +44,7 @@ export const router = createBrowserRouter([
       { path: "offers", element: <OffersPage /> },
       { path: "product-reviews", element: <ReviewPage /> },
       { path: "cms/home", element: <HomeConfigPage /> },
+      { path: "promotion", element: <PromotionsPage /> },
       { path: "system/accounts", element: <AccountsPage /> },
       { path: "system/roles", element: <RolesPage /> },
       { path: "system/audit", element: <AuditPage /> },

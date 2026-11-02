@@ -70,6 +70,8 @@ public final class PageSupport {
                         inputs.put("addressId", new PageView.ParamSpec("STRING", null, null, null, true));
                     case "APPLY_PROMO_CODE" ->
                         inputs.put("code", new PageView.ParamSpec("STRING", null, 32, null, true));
+                    case "SET_COUPON_MODE" ->
+                        inputs.put("mode", new PageView.ParamSpec("ENUM", null, null, List.of("AUTO", "NONE"), true));
                     case "SET_FIELD" -> {
                         fixed.clear();
                         fixed.put("path", targetKey);

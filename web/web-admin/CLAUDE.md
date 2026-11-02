@@ -33,9 +33,11 @@
 - `/api/admin/v1/settlement/ledger`（settlement:read，只读）：`journals?bizNo=&bizType=`、`balances?accountPrefix=&asOf=`、`daily-summary?businessDay=`、`revenue-recognition?orderNo=`（迭代 3：子单收入确认核对，无凭证 404）；金额 `MoneyJson`（amount 字符串）
 - `/api/admin/v1/settlement/tax-recalc`（`TaxRecalcAdminController`，settlement:read，只读；迭代 2 切片 5）：降级估算税的补算记录（status、orderNo 子单或父单、state、paidFrom / paidTo、分页）与 `summary`（笔数、待补算、已重算，估算 / 重算 / 差异合计）；数据来自交易 TaxRecalcQueryApi
 - `/api/admin/v1/aftersales`（`aftersale/AftersaleAdminController`，aftersale:handle，验收另开放 aftersale:inspect；迭代 3 切片 3）：队列与列表（queue）、详情、`{no}/refund-preview`、`approve`、`reject`、`negotiate`、`inspect`、`seller-refunds`、`on-behalf`（force 需 aftersale:force_refund）、`{no}/retry-refund`、`{no}/replay-timeout`、`timeout-configs`（GET / PUT system:config）、`buyers/{id}/refund-risk`、`buyers/{id}/refund-abuse`；写操作与 AuditApi 同一事务（TransactionTemplate），响应 record 以 Afs 前缀命名
+- `/api/admin/v1/promotion`（`promotion/PromotionAdminController`，迭代 3 切片 2）：`promotions`（列表 / 详情 / 新建 / 修改 / `{id}/status`）、`templates`（同上）、`issues`（发券，promotion:issue）、`coupons`（查询）与 `coupons/{id}/void`（promotion:issue）、`codes`（生成 / 列表 / `{id}/disable`）、`code-batches/{batchNo}/codes.csv`、`stats`；其余为 promotion:manage。写操作与审计同一事务（promotion:*）；DTO 以 Promo 前缀命名（`PromotionAdminDtos`）
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 测试
+- 单测：`promotion/PromotionAdminControllerTest`
 - 集成：订单查询与限购设置见 app 的 `TradeFlowIntegrationTest#purchaseLimitBlocksSubmitAndAdminSeesOrders`；税务补算差异见 `TradeFlowIntegrationTest#estimatedTaxIsRecalculatedWhenEngineIsBackAndDifferenceIsReported`；账本与建仓、商品、运费模板的真实链路见 `TradeChainIntegrationTest`
 
 ## 依赖的模块

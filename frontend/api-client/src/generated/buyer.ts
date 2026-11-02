@@ -124,6 +124,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/coupons/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 兑换优惠码为可用券（输错过多 PROMO_CODE_CHALLENGE_REQUIRED，无效 PROMO_CODE_INVALID） */
+        post: operations["redeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/coupons/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 领券（幂等键 requestId 或 Idempotency-Key；超每人限领 PROMO_CLAIM_LIMIT，领完 PROMO_TEMPLATE_EXHAUSTED） */
+        post: operations["claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/checkout/sessions": {
         parameters: {
             query?: never;
@@ -483,6 +517,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/promotions/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 活动标签（详情页、列表页；offerIds 逗号分隔，最多 500） */
+        get: operations["tags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/product-families/{familyId}": {
         parameters: {
             query?: never;
@@ -611,6 +662,40 @@ export interface paths {
         };
         /** 付款后改收货地址试算（父单维度：是否可改、按子单运费与税差额、应退差额、新的预计送达） */
         get: operations["previewAddressChange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/coupons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的券：AVAILABLE / USED / EXPIRED */
+        get: operations["mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/coupons/claimable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可领的券（offerId 为空为领券中心，否则为商品页该商品可用的券） */
+        get: operations["claimable"];
         put?: never;
         post?: never;
         delete?: never;
@@ -988,6 +1073,40 @@ export interface components {
             refundAmount?: components["schemas"]["TradeMoney"];
             refundNo?: string;
         };
+        CouponRedeemRequest: {
+            code?: string;
+            requestId?: string;
+            challengeToken?: string;
+        };
+        BuyerCouponItem: {
+            couponId?: string;
+            templateId?: string;
+            name?: string;
+            type?: string;
+            purpose?: string;
+            source?: string;
+            faceValue?: components["schemas"]["CouponMoney"];
+            percentOff?: string;
+            maxDiscount?: components["schemas"]["CouponMoney"];
+            threshold?: components["schemas"]["CouponMoney"];
+            scopeText?: string;
+            /** Format: date-time */
+            validFrom?: string;
+            /** Format: date-time */
+            validTo?: string;
+            status?: string;
+            usedOrderNo?: string;
+            termsVersion?: string;
+            expiringSoon?: boolean;
+        };
+        CouponMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        CouponClaimRequest: {
+            templateId?: string;
+            requestId?: string;
+        };
         BuyNowLineRequest: {
             offerId?: string;
             quantity?: string;
@@ -1217,6 +1336,12 @@ export interface components {
             perOrderMax?: string;
             perBuyerMax?: string;
             remaining?: string;
+        };
+        PromotionTagItem: {
+            promotionId?: string;
+            type?: string;
+            text?: string;
+            termsVersion?: string;
         };
         Attr: {
             code?: string;
@@ -1476,6 +1601,27 @@ export interface components {
             orderNo?: string;
             freightDiff?: components["schemas"]["TradeMoney"];
             taxDiff?: components["schemas"]["TradeMoney"];
+        };
+        PageResultBuyerCouponItem: {
+            items?: components["schemas"]["BuyerCouponItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        ClaimableCouponItem: {
+            templateId?: string;
+            name?: string;
+            type?: string;
+            faceValue?: components["schemas"]["CouponMoney"];
+            percentOff?: string;
+            maxDiscount?: components["schemas"]["CouponMoney"];
+            threshold?: components["schemas"]["CouponMoney"];
+            validityText?: string;
+            termsVersion?: string;
+            claimed?: boolean;
         };
         SubmitResultResponse: {
             status?: string;
@@ -1946,6 +2092,58 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    redeem: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouponRedeemRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerCouponItem"];
+                };
+            };
+        };
+    };
+    claim: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouponClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerCouponItem"];
+                };
             };
         };
     };
@@ -2504,6 +2702,30 @@ export interface operations {
             };
         };
     };
+    tags: {
+        parameters: {
+            query: {
+                offerIds: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: components["schemas"]["PromotionTagItem"][];
+                    };
+                };
+            };
+        };
+    };
     detail: {
         parameters: {
             query?: {
@@ -2684,6 +2906,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AddressChangePreviewResponse"];
+                };
+            };
+        };
+    };
+    mine: {
+        parameters: {
+            query?: {
+                tab?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultBuyerCouponItem"];
+                };
+            };
+        };
+    };
+    claimable: {
+        parameters: {
+            query?: {
+                offerId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ClaimableCouponItem"][];
                 };
             };
         };

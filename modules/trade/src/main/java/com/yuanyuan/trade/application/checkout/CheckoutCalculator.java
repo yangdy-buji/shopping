@@ -18,6 +18,7 @@ import com.yuanyuan.product.api.VariantAttr;
 import com.yuanyuan.trade.api.ActionPermission;
 import com.yuanyuan.trade.api.CheckoutApi.CheckoutLineView;
 import com.yuanyuan.trade.api.CheckoutApi.CheckoutResult;
+import com.yuanyuan.trade.api.CheckoutApi.CouponOptionView;
 import com.yuanyuan.trade.api.CheckoutApi.DeliveryEstimateView;
 import com.yuanyuan.trade.api.CheckoutApi.PriceChange;
 import com.yuanyuan.trade.api.CheckoutApi.PromoCodeView;
@@ -162,7 +163,10 @@ public class CheckoutCalculator {
                 input.promoCodes().isEmpty() ? null : input.promoCodes().getLast(),
                 s.deviceId(),
                 clientIp,
-                reuse);
+                reuse,
+                input.couponMode(),
+                input.itemCouponId(),
+                input.shippingCouponId());
         return pricing.price(mode, s.userId(), lines, in);
     }
 
@@ -396,8 +400,25 @@ public class CheckoutCalculator {
                 "SET_FIELD", "orderAttrs.plat.gift_order", true, null, Map.of("valueType", "BOOL")));
         actions.add(new ActionPermission(
                 "SET_FIELD", "orderAttrs.plat.gift_message", true, null, Map.of("maxLength", 240)));
-        for (String coupon : List.of("APPLY_COUPON", "SELECT_GIFT", "TOGGLE_SERVICE", "HOLD_SLOT")) {
-            actions.add(new ActionPermission(coupon, "*", false, "Not available yet.", Map.of()));
+        List<CouponOptionView> couponOptions = couponOptions(facts.quoteResult);
+        for (CouponOptionView o : couponOptions) {
+            if (o.selected()) {
+                actions.add(new ActionPermission("REMOVE_COUPON", String.valueOf(o.couponId()), true, null, Map.of()));
+            } else {
+                actions.add(new ActionPermission(
+                        "APPLY_COUPON", String.valueOf(o.couponId()), o.usable(), o.unusableReason(), Map.of()));
+            }
+        }
+        actions.add(new ActionPermission(
+                "SET_COUPON_MODE",
+                "coupon",
+                true,
+                null,
+                Map.of(
+                        "mode",
+                        input.couponMode() == null ? "AUTO" : input.couponMode().name())));
+        for (String unsupported : List.of("SELECT_GIFT", "TOGGLE_SERVICE", "HOLD_SLOT")) {
+            actions.add(new ActionPermission(unsupported, "*", false, "Not available yet.", Map.of()));
         }
 
         PriceBreakdownView price = breakdown(r, ctx);
@@ -423,13 +444,62 @@ public class CheckoutCalculator {
                 receiver,
                 groups,
                 price,
-                List.of(),
+                couponOptions,
                 promoCodes,
                 warnings,
                 challenge,
                 requestSeq,
                 changes,
                 actions);
+    }
+
+    /** 营销券候选（商品券在前、运费券在后）；优惠码兑换前的虚拟券不列出（在优惠码组件展示）。 */
+    static List<CouponOptionView> couponOptions(com.yuanyuan.promotion.api.PromotionCalcApi.QuoteResult q) {
+        List<CouponOptionView> out = new ArrayList<>();
+        if (q == null) {
+            return out;
+        }
+        com.yuanyuan.promotion.api.PromotionCalcApi.Selection chosen = q.chosen();
+        List<com.yuanyuan.promotion.api.PromotionCalcApi.CouponOption> all = new ArrayList<>();
+        if (q.couponOptions() != null) {
+            all.addAll(q.couponOptions());
+        }
+        if (q.shippingCouponOptions() != null) {
+            all.addAll(q.shippingCouponOptions());
+        }
+        for (com.yuanyuan.promotion.api.PromotionCalcApi.CouponOption o : all) {
+            if (o.couponId() == null) {
+                continue;
+            }
+            boolean selected = chosen != null
+                    && (o.couponId().equals(chosen.couponId()) || o.couponId().equals(chosen.shippingCouponId()));
+            out.add(new CouponOptionView(
+                    o.couponId(),
+                    o.name(),
+                    o.expectedDiscount() == null ? Money.zero() : o.expectedDiscount(),
+                    selected,
+                    o.usable(),
+                    unusableText(o)));
+        }
+        return out;
+    }
+
+    static String unusableText(com.yuanyuan.promotion.api.PromotionCalcApi.CouponOption o) {
+        if (o.reason() == null) {
+            return null;
+        }
+        return switch (o.reason()) {
+            case THRESHOLD_NOT_MET ->
+                o.shortfall() != null && o.shortfall().isPositive()
+                        ? "Spend $" + o.shortfall().toPlainString() + " more to use this coupon."
+                        : "Your order doesn't meet the minimum spend.";
+            case OUT_OF_SCOPE -> "Not valid for items in your order.";
+            case NOT_STACKABLE_WITH_PROMOTION ->
+                "Can't be combined with the current promotion; using it replaces that discount.";
+            case NOT_STARTED -> "This coupon isn't active yet.";
+            case EXPIRED -> "This coupon has expired.";
+            case LOCKED_BY_OTHER_ORDER -> "This coupon is being used by another order.";
+        };
     }
 
     static PriceBreakdownView breakdown(PriceResult r, TradePriceContext ctx) {

@@ -366,6 +366,88 @@
         }
       }
     },
+    "/api/buyer/v1/coupons/redeem": {
+      "post": {
+        "tags": [
+          "buyer-coupon"
+        ],
+        "summary": "兑换优惠码为可用券（输错过多 PROMO_CODE_CHALLENGE_REQUIRED，无效 PROMO_CODE_INVALID）",
+        "operationId": "redeem",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CouponRedeemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerCouponItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/coupons/claim": {
+      "post": {
+        "tags": [
+          "buyer-coupon"
+        ],
+        "summary": "领券（幂等键 requestId 或 Idempotency-Key；超每人限领 PROMO_CLAIM_LIMIT，领完 PROMO_TEMPLATE_EXHAUSTED）",
+        "operationId": "claim",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CouponClaimRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerCouponItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/checkout/sessions": {
       "post": {
         "tags": [
@@ -1171,6 +1253,43 @@
         }
       }
     },
+    "/api/buyer/v1/promotions/tags": {
+      "get": {
+        "tags": [
+          "buyer-coupon"
+        ],
+        "summary": "活动标签（详情页、列表页；offerIds 逗号分隔，最多 500）",
+        "operationId": "tags",
+        "parameters": [
+          {
+            "name": "offerIds",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PromotionTagItem"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/product-families/{familyId}": {
       "get": {
         "tags": [
@@ -1462,6 +1581,92 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/AddressChangePreviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/coupons": {
+      "get": {
+        "tags": [
+          "buyer-coupon"
+        ],
+        "summary": "我的券：AVAILABLE / USED / EXPIRED",
+        "operationId": "mine",
+        "parameters": [
+          {
+            "name": "tab",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "AVAILABLE"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultBuyerCouponItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/coupons/claimable": {
+      "get": {
+        "tags": [
+          "buyer-coupon"
+        ],
+        "summary": "可领的券（offerId 为空为领券中心，否则为商品页该商品可用的券）",
+        "operationId": "claimable",
+        "parameters": [
+          {
+            "name": "offerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ClaimableCouponItem"
+                  }
                 }
               }
             }
@@ -2253,6 +2458,100 @@
           }
         }
       },
+      "CouponRedeemRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "challengeToken": {
+            "type": "string"
+          }
+        }
+      },
+      "BuyerCouponItem": {
+        "type": "object",
+        "properties": {
+          "couponId": {
+            "type": "string"
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "faceValue": {
+            "$ref": "#/components/schemas/CouponMoney"
+          },
+          "percentOff": {
+            "type": "string"
+          },
+          "maxDiscount": {
+            "$ref": "#/components/schemas/CouponMoney"
+          },
+          "threshold": {
+            "$ref": "#/components/schemas/CouponMoney"
+          },
+          "scopeText": {
+            "type": "string"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "usedOrderNo": {
+            "type": "string"
+          },
+          "termsVersion": {
+            "type": "string"
+          },
+          "expiringSoon": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CouponMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "CouponClaimRequest": {
+        "type": "object",
+        "properties": {
+          "templateId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        }
+      },
       "BuyNowLineRequest": {
         "type": "object",
         "properties": {
@@ -2941,6 +3240,23 @@
             "type": "string"
           },
           "remaining": {
+            "type": "string"
+          }
+        }
+      },
+      "PromotionTagItem": {
+        "type": "object",
+        "properties": {
+          "promotionId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "termsVersion": {
             "type": "string"
           }
         }
@@ -3721,6 +4037,64 @@
           },
           "taxDiff": {
             "$ref": "#/components/schemas/TradeMoney"
+          }
+        }
+      },
+      "PageResultBuyerCouponItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BuyerCouponItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ClaimableCouponItem": {
+        "type": "object",
+        "properties": {
+          "templateId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "faceValue": {
+            "$ref": "#/components/schemas/CouponMoney"
+          },
+          "percentOff": {
+            "type": "string"
+          },
+          "maxDiscount": {
+            "$ref": "#/components/schemas/CouponMoney"
+          },
+          "threshold": {
+            "$ref": "#/components/schemas/CouponMoney"
+          },
+          "validityText": {
+            "type": "string"
+          },
+          "termsVersion": {
+            "type": "string"
+          },
+          "claimed": {
+            "type": "boolean"
           }
         }
       },
