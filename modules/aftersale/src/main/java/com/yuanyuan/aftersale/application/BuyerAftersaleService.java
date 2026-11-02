@@ -1,0 +1,502 @@
+package com.yuanyuan.aftersale.application;
+
+import com.yuanyuan.aftersale.api.AftersaleAction;
+import com.yuanyuan.aftersale.api.AftersaleBuyerApi;
+import com.yuanyuan.aftersale.api.AftersaleDetailView;
+import com.yuanyuan.aftersale.api.AftersaleError;
+import com.yuanyuan.aftersale.api.AftersaleListQuery;
+import com.yuanyuan.aftersale.api.AftersaleStatus;
+import com.yuanyuan.aftersale.api.AftersaleSummaryView;
+import com.yuanyuan.aftersale.api.AftersaleType;
+import com.yuanyuan.aftersale.api.AftersaleView;
+import com.yuanyuan.aftersale.api.Initiator;
+import com.yuanyuan.aftersale.api.ItemApply;
+import com.yuanyuan.aftersale.api.ReturnLabelView;
+import com.yuanyuan.aftersale.api.ReturnMethod;
+import com.yuanyuan.aftersale.application.AftersaleApplications.ApplyInput;
+import com.yuanyuan.aftersale.application.AftersaleApplications.Plan;
+import com.yuanyuan.aftersale.application.AftersaleFlow.CreateSpec;
+import com.yuanyuan.aftersale.application.AftersaleFlow.LineSpec;
+import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
+import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
+import com.yuanyuan.aftersale.application.OrderFactsService.OrderContext;
+import com.yuanyuan.aftersale.domain.AftersaleActionPolicy;
+import com.yuanyuan.aftersale.domain.RefundMath;
+import com.yuanyuan.aftersale.domain.RefundMath.LineFacts;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.BuyerRisk;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.InrOutcome;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.LineTiming;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.PolicyConfig;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.PolicySnapshot;
+import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.ReasonDef;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.cs.api.Priority;
+import com.yuanyuan.fulfillment.api.Direction;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.PackageView;
+import com.yuanyuan.pricing.core.ItemType;
+import com.yuanyuan.promotion.api.PromotionCalcApi.GiftReturnItem;
+import com.yuanyuan.trade.api.TradeInternalApi.ItemForAftersale;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 买家端售后（AftersaleBuyerApi）。 */
+@Service
+class BuyerAftersaleService implements AftersaleBuyerApi {
+
+    private static final Logger log = LoggerFactory.getLogger(BuyerAftersaleService.class);
+
+    private final AftersaleSupport s;
+    private final AftersaleStore store;
+    private final AftersaleFlow flow;
+    private final AftersaleApplications apps;
+    private final OrderFactsService facts;
+    private final ReasonCatalog reasons;
+    private final AftersaleViews views;
+    private final FulfillmentApi fulfillment;
+
+    BuyerAftersaleService(
+            AftersaleSupport s,
+            AftersaleStore store,
+            AftersaleFlow flow,
+            AftersaleApplications apps,
+            OrderFactsService facts,
+            ReasonCatalog reasons,
+            AftersaleViews views,
+            FulfillmentApi fulfillment) {
+        this.s = s;
+        this.store = store;
+        this.flow = flow;
+        this.apps = apps;
+        this.facts = facts;
+        this.reasons = reasons;
+        this.views = views;
+        this.fulfillment = fulfillment;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public EligibilityView checkEligibility(EligibilityQuery q) {
+        OrderContext ctx = facts.load(q.orderNo(), "", false);
+        if (ctx.order().userId() != q.buyerId()) {
+            throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND);
+        }
+        ItemForAftersale it = ctx.item(q.itemId());
+        LineFacts line = ctx.line(q.itemId());
+        PolicyConfig cfg = s.policy();
+        PolicySnapshot policy = OrderFactsService.policy(it);
+        LineTiming timing = ctx.timing(q.itemId());
+        Instant now = s.now();
+        BuyerRisk risk = apps.risk(ctx.order().userId());
+        List<AftersaleType> types = new ArrayList<>(ReturnPolicyEngine.allowedTypes(policy, timing, cfg, now));
+        String notAllowed = null;
+        if (it.itemType() != ItemType.GOODS) {
+            notAllowed = "This item is returned together with the item it came with.";
+        } else if (!line.remainingQty().isPositive()) {
+            notAllowed = "This item has already been refunded.";
+        } else if (store.lines.itemLockOwner(q.itemId()) != null) {
+            notAllowed = "There is already an open request for this item.";
+        } else if (types.isEmpty()) {
+            notAllowed = "The return window for this item has closed.";
+        }
+        Instant returnDeadline = ReturnPolicyEngine.returnDeadline(policy, timing, cfg);
+        if (types.contains(AftersaleType.RETURN_REFUND)
+                && (policy.nonReturnable() || (returnDeadline != null && now.isAfter(returnDeadline)))) {
+            // 无理由退货已过期或不可退：仍可按质量问题申请（卖家责任原因）
+            log.debug("item {} past no-reason window", q.itemId());
+        }
+        if (notAllowed != null) {
+            types = List.of();
+        }
+        EnumSet<AftersaleType> set = types.isEmpty() ? EnumSet.noneOf(AftersaleType.class) : EnumSet.copyOf(types);
+        List<ReasonOption> options = reasons.selectable(set, it.itemType().name()).stream()
+                .filter(d -> !(d.responsibility() == com.yuanyuan.aftersale.api.Responsibility.BUYER
+                        && timing.shipped()
+                        && (policy.nonReturnable() || (returnDeadline != null && now.isAfter(returnDeadline)))))
+                .map(d -> new ReasonOption(d.code(), d.name(), d.responsibility(), d.requireEvidence()))
+                .toList();
+        Money balance = line.balance();
+        List<ReturnMethod> methods = new ArrayList<>();
+        if (set.contains(AftersaleType.RETURN_REFUND)) {
+            boolean returnless = !risk.abuseListed()
+                    && (!balance.greaterThan(cfg.returnlessThreshold())
+                            || cfg.labelFeeEstimate().greaterThan(balance));
+            if (returnless) {
+                methods.add(ReturnMethod.RETURNLESS);
+            } else {
+                methods.add(ReturnMethod.PREPAID_LABEL);
+                methods.add(ReturnMethod.QR_CODE);
+                methods.add(ReturnMethod.BUYER_SELF);
+            }
+        }
+        List<GiftToReturnView> gifts = new ArrayList<>();
+        if (notAllowed == null && timing.shipped()) {
+            ItemRow probe = new ItemRow();
+            probe.itemId = it.itemId();
+            probe.itemType = ItemType.GOODS.name();
+            probe.quantity = line.remainingQty().value();
+            for (GiftReturnItem g : flow.giftsToReturn(ctx, List.of(probe))) {
+                for (ItemForAftersale gi : ctx.items().values()) {
+                    if (gi.itemType() == ItemType.GIFT
+                            && (g.giftLineKey().equals(gi.giftLineKey())
+                                    || g.giftLineKey().equals(String.valueOf(gi.itemId())))) {
+                        gifts.add(new GiftToReturnView(
+                                gi.itemId(),
+                                gi.offerId(),
+                                gi.title(),
+                                g.qtyToReturn() == null ? gi.quantity() : g.qtyToReturn(),
+                                g.deductIfNotReturned() == null ? Money.zero() : g.deductIfNotReturned()));
+                    }
+                }
+            }
+        }
+        Instant deadline = timing.shipped()
+                ? (returnDeadline != null && !now.isAfter(returnDeadline)
+                        ? returnDeadline
+                        : ReturnPolicyEngine.qualityDeadline(timing, cfg))
+                : null;
+        return new EligibilityView(
+                types,
+                options,
+                line.remainingQty(),
+                balance,
+                deadline,
+                notAllowed,
+                methods,
+                policy.freeReturn() ? Money.zero() : cfg.labelFeeEstimate(),
+                notAllowed == null && !risk.abuseListed(),
+                gifts,
+                List.of());
+    }
+
+    @Override
+    @Transactional
+    public AftersaleView apply(ApplyAftersaleCommand cmd) {
+        String no = apps.idempotent(
+                key("APPLY", cmd.buyerId(), cmd.requestId()),
+                () -> apps.apply(new ApplyInput(
+                                cmd.buyerId(),
+                                cmd.orderNo(),
+                                cmd.type(),
+                                cmd.items(),
+                                cmd.giftChoices(),
+                                cmd.reasonCode(),
+                                cmd.description(),
+                                cmd.evidenceFileKeys(),
+                                cmd.returnMethod(),
+                                Initiator.BUYER,
+                                Actor.buyer(cmd.buyerId()),
+                                false,
+                                null))
+                        .no());
+        return views.buyerView(store.get(no));
+    }
+
+    @Override
+    @Transactional
+    public AftersaleView reportNotReceived(ReportNotReceivedCommand cmd) {
+        String no = apps.idempotent(key("INR", cmd.buyerId(), cmd.requestId()), () -> notReceived(cmd));
+        return views.buyerView(store.get(no));
+    }
+
+    private String notReceived(ReportNotReceivedCommand cmd) {
+        OrderContext ctx = facts.load(cmd.orderNo(), "", false);
+        if (ctx.order().userId() != cmd.buyerId()) {
+            throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND);
+        }
+        List<ItemApply> items = cmd.items();
+        if (items == null || items.isEmpty()) {
+            items = new ArrayList<>();
+            for (ItemForAftersale it : ctx.items().values()) {
+                if (it.itemType() == ItemType.GOODS && it.shippedAt() != null) {
+                    items.add(new ItemApply(it.itemId(), null, null));
+                }
+            }
+        }
+        // 丢件系统单在等买家选择：按选择处理
+        for (ItemApply i : items) {
+            String owner = store.lines.itemLockOwner(i.itemId());
+            if (owner != null) {
+                Agg lost = store.lock(owner);
+                if (lost.o.userId == cmd.buyerId()
+                        && lost.status() == AftersaleStatus.WAIT_SELLER_AUDIT
+                        && "LOST_CHOICE".equals(lost.o.subNode)) {
+                    resolveLost(lost, cmd.preferReship(), Actor.buyer(cmd.buyerId()));
+                    return lost.no();
+                }
+                throw new BizException(AftersaleError.AFTERSALE_ITEM_LOCKED);
+            }
+        }
+        List<LineSpec> lines = apps.lines(ctx, items, true);
+        PolicyConfig cfg = s.policy();
+        Instant now = s.now();
+        Money amount = Money.zero();
+        for (LineSpec l : lines) {
+            ItemForAftersale it = ctx.item(l.itemId());
+            if (it.shippedAt() == null) {
+                throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "not shipped");
+            }
+            Instant opens = ReturnPolicyEngine.inrOpensAt(
+                    ctx.timing(l.itemId()), ctx.order().promisedDeliveryLatest(), cfg);
+            if (opens != null && now.isBefore(opens)) {
+                throw new BizException(AftersaleError.AFTERSALE_NOT_RECEIVED_TOO_EARLY);
+            }
+            amount = amount.plus(RefundMath.quantityCap(ctx.line(l.itemId()), l.quantity()));
+        }
+        BuyerRisk risk = apps.risk(ctx.order().userId());
+        boolean proof = deliveryProof(cmd.orderNo(), lines);
+        InrOutcome outcome = ReturnPolicyEngine.judgeInr(proof, risk, amount, cfg);
+        ReasonDef reason = reasons.require("NOT_RECEIVED");
+        AftersaleType type = cmd.preferReship() ? AftersaleType.RESHIP : AftersaleType.REFUND_ONLY_SHIPPED;
+        if (type == AftersaleType.RESHIP) {
+            List<LineSpec> zero = new ArrayList<>();
+            for (LineSpec l : lines) {
+                zero.add(new LineSpec(l.itemId(), l.quantity(), Money.zero()));
+            }
+            lines = zero;
+        }
+        boolean auto = outcome == InrOutcome.AUTO;
+        Agg a = flow.create(new CreateSpec(
+                ctx,
+                type,
+                Initiator.BUYER,
+                null,
+                reason,
+                cmd.description(),
+                cmd.evidenceFileKeys(),
+                lines,
+                List.of(),
+                false,
+                auto,
+                Actor.buyer(cmd.buyerId()),
+                null,
+                null));
+        if (auto) {
+            flow.approve(
+                    a,
+                    null,
+                    Money.zero(),
+                    null,
+                    null,
+                    false,
+                    false,
+                    Actor.SYSTEM,
+                    "Not received: no delivery proof, low risk");
+        } else {
+            Instant d = flow.timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_AUDIT.name(), "INR_REVIEW", now);
+            store.touchNode(a, "INR_REVIEW", d);
+            flow.openCase(a, "NOT_RECEIVED_REVIEW", "Package not received, needs review", Priority.P2);
+        }
+        return a.no();
+    }
+
+    /** 丢件后买家选择：补发（RESHIP，金额 0）或退款。 */
+    void resolveLost(Agg a, boolean reship, Actor actor) {
+        if (reship) {
+            a.o.type = AftersaleType.RESHIP.name();
+            Map<Long, Money> zero = new HashMap<>();
+            for (ItemRow it : a.items) {
+                zero.put(it.itemId, Money.zero());
+                it.applyAmount = BigDecimal.ZERO;
+                store.lines.updateItem(it);
+            }
+            a.o.applyAmount = BigDecimal.ZERO;
+            flow.approve(a, zero, Money.zero(), null, null, false, false, actor, "Customer chose a replacement");
+        } else {
+            flow.approve(a, null, Money.zero(), null, null, false, false, actor, "Customer chose a refund");
+        }
+    }
+
+    /** 签收证明：已签收包裹有签名或承运商投递照片；履约查询不可用时按“有证明”处理（转客服核实）。 */
+    private boolean deliveryProof(String orderNo, List<LineSpec> lines) {
+        try {
+            List<PackageView> packages = fulfillment.listPackages(orderNo);
+            for (PackageView p : packages) {
+                if (p.direction() != Direction.OUTBOUND || p.deliveredAt() == null) {
+                    continue;
+                }
+                boolean covers = p.items() == null
+                        || p.items().isEmpty()
+                        || p.items().stream().anyMatch(i -> lines.stream().anyMatch(l -> l.itemId() == i.itemId()));
+                if (covers && (p.signatureObtained() || p.deliveryPhotoAvailable())) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (RuntimeException e) {
+            log.warn("delivery proof unavailable for {}: {}", orderNo, e.toString());
+            return true;
+        }
+    }
+
+    @Override
+    @Transactional
+    public AftersaleView cancel(CancelAftersaleCommand cmd) {
+        Agg a = owned(cmd.buyerId(), cmd.aftersaleNo(), true);
+        if (a.status() == AftersaleStatus.CLOSED && "CANCELLED".equals(a.o.closeReason)) {
+            return views.buyerView(a);
+        }
+        AftersaleActionPolicy.require(AftersaleViews.buyerActions(a), AftersaleActionPolicy.CANCEL);
+        flow.close(a, "CANCELLED", Actor.buyer(cmd.buyerId()), AftersaleAction.CANCEL, null);
+        return views.buyerView(a);
+    }
+
+    @Override
+    @Transactional
+    public AftersaleView modify(ModifyAftersaleCommand cmd) {
+        Agg a = owned(cmd.buyerId(), cmd.aftersaleNo(), true);
+        String key = key("MODIFY", cmd.buyerId(), cmd.requestId());
+        if (key != null && store.misc.registerRequest(AftersaleStore.truncate(key, 128), a.no(), s.nowUtc()) == 0) {
+            return views.buyerView(a);
+        }
+        AftersaleActionPolicy.require(AftersaleViews.buyerActions(a), AftersaleActionPolicy.MODIFY);
+        OrderContext ctx = facts.load(a.o.orderNo, a.no(), false);
+        AftersaleType type = AftersaleType.valueOf(a.o.type);
+        ReasonDef reason = reasons.require(cmd.reasonCode() == null ? a.o.reasonCode : cmd.reasonCode());
+        List<ItemApply> items = cmd.items() == null || cmd.items().isEmpty()
+                ? a.items.stream()
+                        .filter(i -> ItemType.GOODS.name().equals(i.itemType))
+                        .map(i -> new ItemApply(i.itemId, new Quantity(i.quantity), null))
+                        .toList()
+                : cmd.items();
+        // 释放本单旧行锁后再判定（本单自身的锁不算“进行中”）
+        List<LineSpec> lines = apps.lines(ctx, items, true);
+        Plan plan = apps.plan(
+                ctx,
+                type,
+                reason,
+                lines,
+                cmd.evidenceFileKeys(),
+                apps.risk(a.o.userId),
+                true,
+                a.o.returnMethod == null ? null : ReturnMethod.valueOf(a.o.returnMethod));
+        CreateSpec spec = new CreateSpec(
+                ctx,
+                type,
+                Initiator.valueOf(a.o.initiator),
+                null,
+                reason,
+                cmd.description() == null ? a.o.description : cmd.description(),
+                cmd.evidenceFileKeys(),
+                lines,
+                cmd.giftChoices(),
+                true,
+                plan.decision().policyIn(),
+                Actor.buyer(cmd.buyerId()),
+                null,
+                null);
+        flow.replaceItems(a, spec);
+        Actor buyer = Actor.buyer(cmd.buyerId());
+        Instant d =
+                flow.timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_AUDIT.name(), "POLICY_REVIEW", s.now());
+        if (a.status() == AftersaleStatus.REJECTED) {
+            a.o.resubmitCount = a.o.resubmitCount + 1;
+            store.move(a, AftersaleStatus.WAIT_SELLER_AUDIT, "POLICY_REVIEW", d, buyer, AftersaleAction.MODIFY, null);
+        } else {
+            a.o.subNode = "POLICY_REVIEW";
+            a.o.nodeDeadlineAt = AftersaleSupport.utc(d);
+            store.save(a.o);
+        }
+        if (plan.decision().policyIn()) {
+            apps.route(a, plan.decision(), true, buyer);
+        }
+        return views.buyerView(a);
+    }
+
+    @Override
+    @Transactional
+    public AftersaleView submitReturnShipment(SubmitReturnShipmentCommand cmd) {
+        Agg a = owned(cmd.buyerId(), cmd.aftersaleNo(), true);
+        if (a.status() == AftersaleStatus.WAIT_SELLER_RECEIVE
+                && a.shipment != null
+                && cmd.trackingNo() != null
+                && cmd.trackingNo().trim().equals(a.shipment.trackingNo)) {
+            return views.buyerView(a); // 幂等：aftersaleNo + trackingNo
+        }
+        AftersaleActionPolicy.require(AftersaleViews.buyerActions(a), AftersaleActionPolicy.SUBMIT_RETURN);
+        flow.submitReturn(a, cmd.carrierCode(), cmd.trackingNo(), Actor.buyer(cmd.buyerId()));
+        return views.buyerView(a);
+    }
+
+    @Override
+    public ReturnLabelView getReturnLabel(long buyerId, String aftersaleNo) {
+        Agg a = owned(buyerId, aftersaleNo, false);
+        if (a.shipment == null) {
+            return null;
+        }
+        if (a.shipment.labelUrl == null && a.status() == AftersaleStatus.WAIT_BUYER_RETURN) {
+            return AftersaleViews.label(flow.ensureLabel(aftersaleNo));
+        }
+        return AftersaleViews.label(a.shipment);
+    }
+
+    @Override
+    @Transactional
+    public String escalate(EscalateCommand cmd) {
+        Agg a = owned(cmd.buyerId(), cmd.aftersaleNo(), true);
+        if (a.o.caseNo != null) {
+            return a.o.caseNo;
+        }
+        AftersaleActionPolicy.require(AftersaleViews.buyerActions(a), AftersaleActionPolicy.ESCALATE);
+        store.log(
+                a.no(),
+                Actor.buyer(cmd.buyerId()),
+                AftersaleAction.TRANSFERRED_TO_CS,
+                null,
+                null,
+                cmd.reason(),
+                null,
+                true);
+        return flow.openCase(
+                a, "AFTERSALE_ESCALATION", cmd.reason() == null ? "Customer escalation" : cmd.reason(), Priority.P3);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResult<AftersaleSummaryView> list(long buyerId, AftersaleListQuery q) {
+        return AftersaleQueries.search(store, views, buyerId, null, q, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AftersaleDetailView detail(long buyerId, String aftersaleNo) {
+        return views.detail(owned(buyerId, aftersaleNo, false), false);
+    }
+
+    private Agg owned(long buyerId, String no, boolean lock) {
+        Agg a = lock ? lockOrNull(no) : store.find(no);
+        if (a == null || a.o.userId != buyerId) {
+            throw new BizException(AftersaleError.AFTERSALE_NOT_FOUND);
+        }
+        return a;
+    }
+
+    private Agg lockOrNull(String no) {
+        OrderRow o = store.orders.find(no);
+        return o == null ? null : store.lock(no);
+    }
+
+    static String key(String op, long actorId, String requestId) {
+        return requestId == null || requestId.isBlank() ? null : op + ":" + actorId + ":" + requestId;
+    }
+
+    static PageQuery page(AftersaleListQuery q) {
+        return q == null || q.page() == null ? new PageQuery(1, 20) : q.page();
+    }
+}

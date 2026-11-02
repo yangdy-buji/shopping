@@ -1262,6 +1262,62 @@
         }
       }
     },
+    "/api/admin/v1/aftersales/timeout-configs": {
+      "get": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "售后超时配置（按类型、节点）",
+        "operationId": "timeoutConfigs",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AfsTimeoutConfig"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "修改售后超时配置（即时生效，记审计）",
+        "operationId": "updateTimeoutConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfsTimeoutConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AfsTimeoutConfig"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/system/roles": {
       "get": {
         "tags": [
@@ -4964,6 +5020,434 @@
         }
       }
     },
+    "/api/admin/v1/aftersales/{aftersaleNo}/retry-refund": {
+      "post": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "退款失败重试（转调支付新建渠道尝试；未发出的重新发出）",
+        "operationId": "retryRefund",
+        "parameters": [
+          {
+            "name": "aftersaleNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/{aftersaleNo}/replay-timeout": {
+      "post": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "按单号重放超时处理（系统设置“定时任务大盘”）",
+        "operationId": "replayTimeout",
+        "parameters": [
+          {
+            "name": "aftersaleNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/{aftersaleNo}/reject": {
+      "post": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "拒绝（须填理由；买家可修改重提或联系客服）",
+        "operationId": "reject_1",
+        "parameters": [
+          {
+            "name": "aftersaleNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfsRejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/{aftersaleNo}/refund-preview": {
+      "post": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "退款试算（只读）：按件上限、行可退余额、运费余额、支付单可退与组件拆分；超限在 violation 中说明",
+        "operationId": "preview_1",
+        "parameters": [
+          {
+            "name": "aftersaleNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfsPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/{aftersaleNo}/negotiate": {
+      "post": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "协商留言或提出新金额（不改变状态；internalNote 只内部可见）",
+        "operationId": "negotiate",
+        "parameters": [
+          {
+            "name": "aftersaleNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfsNegotiateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/{aftersaleNo}/inspect": {
+      "post": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "到仓验收（分级、按行调低金额、赠品是否退回、回补可售的行）；MISMATCH 视为拒绝并转客服",
+        "operationId": "inspect",
+        "parameters": [
+          {
+            "name": "aftersaleNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfsInspectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/{aftersaleNo}/approve": {
+      "post": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "同意（可按行改金额、追加退运费；退货时定退货方式与退货仓；补发时决定是否须寄回）",
+        "operationId": "approve_2",
+        "parameters": [
+          {
+            "name": "aftersaleNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfsApproveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/seller-refunds": {
+      "post": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "卖家主动退款（缺货、无法发货）：只适用未发出的行，先拦截后退款",
+        "operationId": "sellerRefund",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfsSellerRefundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/on-behalf": {
+      "post": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "客服代客创建；force = 强制退款（跳过审核，需 aftersale:force_refund）",
+        "operationId": "onBehalf",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfsOnBehalfRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/buyers/{buyerId}/refund-abuse": {
+      "post": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "解除（CLEARED）或手工列入（LISTED）退款滥用名单，NONE 恢复自动判定；须填原因，记审计",
+        "operationId": "refundAbuse",
+        "parameters": [
+          {
+            "name": "buyerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfsRefundAbuseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsRefundRisk"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/system/permissions": {
       "get": {
         "tags": [
@@ -6838,7 +7322,7 @@
           "admin-cms"
         ],
         "summary": "预览：按给定时刻展示草稿与已发布楼层（at 为空取当前时间）",
-        "operationId": "preview_1",
+        "operationId": "preview_2",
         "parameters": [
           {
             "name": "page",
@@ -6866,6 +7350,151 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/PreviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales": {
+      "get": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "售后队列与列表（queue：POLICY_REVIEW / NOT_RECEIVED_REVIEW / WAIT_INSPECT / RESHIP / INTERCEPT_FAILED / REFUND_FAILED / ALL）",
+        "operationId": "list_6",
+        "parameters": [
+          {
+            "name": "queue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/{aftersaleNo}": {
+      "get": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "售后详情（含内部备注、风控标记与退款拆分）",
+        "operationId": "detail_1",
+        "parameters": [
+          {
+            "name": "aftersaleNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/aftersales/buyers/{buyerId}/refund-risk": {
+      "get": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "买家退款风险与滥用名单状态",
+        "operationId": "refundRisk",
+        "parameters": [
+          {
+            "name": "buyerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsRefundRisk"
                 }
               }
             }
@@ -8390,6 +9019,24 @@
           "name",
           "type"
         ]
+      },
+      "AfsTimeoutConfig": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "timeoutMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "timeoutAction": {
+            "type": "string"
+          }
+        }
       },
       "RoleItem": {
         "type": "object",
@@ -10224,6 +10871,331 @@
           "email",
           "password"
         ]
+      },
+      "AfsResult": {
+        "type": "object",
+        "properties": {
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "nodeDeadlineAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AfsRejectRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "evidenceFileKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AfsItemAmount": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/AfsMoney"
+          }
+        }
+      },
+      "AfsMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "AfsPreviewRequest": {
+        "type": "object",
+        "properties": {
+          "approvedItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsItemAmount"
+            }
+          },
+          "refundFreight": {
+            "$ref": "#/components/schemas/AfsMoney"
+          }
+        }
+      },
+      "AfsPreview": {
+        "type": "object",
+        "properties": {
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsPreviewLine"
+            }
+          },
+          "refundFreight": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "freightBalance": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "freightSplits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsSplit"
+            }
+          },
+          "returnLabelFee": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "giftDeduction": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "refundTotal": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AfsPreviewLine": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "maxByQuantity": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "lineBalance": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "approved": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "splits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsSplit"
+            }
+          },
+          "violation": {
+            "type": "string"
+          }
+        }
+      },
+      "AfsSplit": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "bearer": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/AfsMoney"
+          }
+        }
+      },
+      "AfsNegotiateRequest": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "proposedAmount": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "internalNote": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AfsInspectRequest": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "evidenceFileKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "restockItemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "giftReturned": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "inspectedAmounts": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AfsMoney"
+            }
+          }
+        }
+      },
+      "AfsApproveRequest": {
+        "type": "object",
+        "properties": {
+          "approvedItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsItemAmount"
+            }
+          },
+          "refundFreight": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "returnMethod": {
+            "type": "string"
+          },
+          "returnWarehouseId": {
+            "type": "string"
+          },
+          "reshipWithReturn": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AfsItemInput": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/AfsMoney"
+          }
+        }
+      },
+      "AfsSellerRefundRequest": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsItemInput"
+            }
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "AfsOnBehalfRequest": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsItemInput"
+            }
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "caseNo": {
+            "type": "string"
+          },
+          "force": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AfsRefundAbuseRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "AfsRefundRisk": {
+        "type": "object",
+        "properties": {
+          "buyerId": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "abuseListed": {
+            "type": "boolean"
+          },
+          "inrCount90d": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refundRate": {
+            "type": "string"
+          }
+        }
       },
       "Definition": {
         "type": "object",
@@ -13624,6 +14596,266 @@
             "items": {
               "$ref": "#/components/schemas/AttributeValueItem"
             }
+          }
+        }
+      },
+      "AfsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsSummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AfsSummary": {
+        "type": "object",
+        "properties": {
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "initiator": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "applyAmount": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "refundTotal": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "refundStatus": {
+            "type": "string"
+          },
+          "firstItemTitle": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nodeDeadlineAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "policyIn": {
+            "type": "boolean"
+          },
+          "riskFlag": {
+            "type": "string"
+          }
+        }
+      },
+      "AfsDetail": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/AfsSummary"
+          },
+          "systemTrigger": {
+            "type": "string"
+          },
+          "responsibility": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsItem"
+            }
+          },
+          "gifts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsGift"
+            }
+          },
+          "refundFreight": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "sellerBorneFreight": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "returnLabelFee": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "giftDeduction": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "refundNo": {
+            "type": "string"
+          },
+          "caseNo": {
+            "type": "string"
+          },
+          "returnShipment": {
+            "$ref": "#/components/schemas/AfsShipment"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsLog"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AfsGift": {
+        "type": "object",
+        "properties": {
+          "giftItemId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "deductValue": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "handling": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "AfsItem": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "itemType": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "maxRefundable": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "applyAmount": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "approvedAmount": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "inspectedAmount": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "splits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsSplit"
+            }
+          }
+        }
+      },
+      "AfsLog": {
+        "type": "object",
+        "properties": {
+          "actorType": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "proposedAmount": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "evidenceUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AfsShipment": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "carrierCode": {
+            "type": "string"
+          },
+          "trackingNo": {
+            "type": "string"
+          },
+          "labelUrl": {
+            "type": "string"
+          },
+          "labelFee": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "shipBy": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "shippedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "signedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "inspectResult": {
+            "type": "string"
+          },
+          "inspectRemark": {
+            "type": "string"
           }
         }
       }

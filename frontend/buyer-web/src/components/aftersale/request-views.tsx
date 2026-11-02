@@ -1,0 +1,269 @@
+"use client";
+
+import { ApiError } from "@yuanyuan/api-client";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { MoneyText } from "@/components/trade/parts";
+import { Button } from "@/components/ui/button";
+import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { AFS_TYPE, RETURN_METHOD, aftersaleApi, estimateRefund, type AfsEligibility } from "@/lib/aftersale";
+
+/**
+ * 申请售后（买家端 #13）：选类型、件数与原因（原因决定责任方与是否需要凭证）→ 提交前显示可退金额与面单费 → 政策内即时批准，
+ * 政策外转人工；须退赠品时选择随包裹退回或保留并扣款。可选类型、原因与上限全部来自后端 checkEligibility。
+ */
+export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId: string }) {
+  const [el, setEl] = useState<AfsEligibility | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [type, setType] = useState("");
+  const [qty, setQty] = useState(1);
+  const [reason, setReason] = useState("");
+  const [method, setMethod] = useState("");
+  const [description, setDescription] = useState("");
+  const [files, setFiles] = useState<string[]>([]);
+  const [gifts, setGifts] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+
+  useEffect(() => {
+    aftersaleApi.eligibility(orderNo, itemId).then((v) => {
+      setEl(v);
+      setType(v.allowedTypes?.[0] ?? "");
+      setMethod(v.returnMethods?.[0] ?? "");
+    }, setError);
+  }, [orderNo, itemId]);
+
+  if (error) return <ErrorState error={error} />;
+  if (!el) return <PageSkeleton />;
+  if (el.notAllowedReason) {
+    return (
+      <div className="max-w-xl space-y-3">
+        <h1 className="text-2xl font-semibold">Return or refund</h1>
+        <p role="alert">{el.notAllowedReason}</p>
+        <a className="text-brand-600 underline" href={`/orders/${encodeURIComponent(orderNo)}`}>
+          Back to order
+        </a>
+      </div>
+    );
+  }
+
+  const maxQty = Math.max(1, Math.floor(Number(el.maxQuantity ?? "1")));
+  const reasons = (el.reasons ?? []).filter((r) => r.code);
+  const chosen = reasons.find((r) => r.code === reason);
+  const needsReturn = type === "RETURN_REFUND";
+  const estimate = type === "RESHIP" ? "0.00" : estimateRefund(el.maxRefundable?.amount, el.maxQuantity, qty);
+  const labelFee =
+    needsReturn && chosen?.responsibility === "BUYER" && (method === "PREPAID_LABEL" || method === "QR_CODE")
+      ? el.estimatedLabelFee?.amount
+      : undefined;
+
+  const onFiles = async (list: FileList | null) => {
+    if (!list) return;
+    setNotice(null);
+    try {
+      const keys: string[] = [];
+      for (const f of Array.from(list)) keys.push(await aftersaleApi.upload(f));
+      setFiles((prev) => [...prev, ...keys]);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Upload failed.");
+    }
+  };
+
+  const submit = async () => {
+    if (!reason) {
+      setNotice("Please choose a reason.");
+      return;
+    }
+    if (chosen?.requireEvidence && files.length === 0) {
+      setNotice("Please add photos for this reason.");
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    try {
+      const r = await aftersaleApi.apply({
+        orderNo,
+        type,
+        items: [{ itemId, quantity: String(qty) }],
+        giftChoices: Object.entries(gifts).map(([giftItemId, handling]) => ({ giftItemId, handling })),
+        reasonCode: reason,
+        description: description || undefined,
+        evidenceFileKeys: files,
+        returnMethod: needsReturn ? method : undefined,
+      });
+      router.push(`/returns/${encodeURIComponent(r.aftersaleNo ?? "")}`);
+    } catch (e) {
+      setNotice(e instanceof ApiError ? e.message : "We couldn't submit your request.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="max-w-xl space-y-5">
+      <h1 className="text-2xl font-semibold">Return or refund</h1>
+      {el.deadline && (
+        <p className="text-sm text-ink-muted">
+          Eligible until <time dateTime={el.deadline}>{new Date(el.deadline).toLocaleDateString("en-US")}</time>
+        </p>
+      )}
+      <fieldset className="space-y-2">
+        <legend className="font-medium">What do you need?</legend>
+        {(el.allowedTypes ?? []).map((t) => (
+          <label key={t} className="flex items-center gap-2 text-sm">
+            <input type="radio" name="type" value={t} checked={type === t} onChange={() => setType(t)} />
+            {AFS_TYPE[t] ?? t}
+          </label>
+        ))}
+      </fieldset>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Quantity</span>
+        <select aria-label="Quantity" value={qty} onChange={(e) => setQty(Number(e.target.value))} className="rounded border border-line p-2">
+          {Array.from({ length: maxQty }, (_, i) => i + 1).map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Reason</span>
+        <select aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} className="rounded border border-line p-2">
+          <option value="">Choose a reason</option>
+          {reasons.map((r) => (
+            <option key={r.code} value={r.code}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {needsReturn && (el.returnMethods ?? []).length > 0 && (
+        <fieldset className="space-y-2">
+          <legend className="font-medium">How will you return it?</legend>
+          {(el.returnMethods ?? []).map((m) => (
+            <label key={m} className="flex items-center gap-2 text-sm">
+              <input type="radio" name="method" value={m} checked={method === m} onChange={() => setMethod(m)} />
+              {RETURN_METHOD[m] ?? m}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {(el.giftsToReturn ?? []).map((g) => (
+        <fieldset key={g.giftItemId} className="space-y-1 text-sm">
+          <legend className="font-medium">
+            Free gift: {g.title} — return it with your package, or keep it and we&apos;ll deduct{" "}
+            <MoneyText value={g.deductIfNotReturned} />
+          </legend>
+          {[
+            ["RETURN", "Return the gift"],
+            ["KEEP_DEDUCT", "Keep the gift"],
+          ].map(([v, label]) => (
+            <label key={v} className="mr-4 inline-flex items-center gap-1">
+              <input
+                type="radio"
+                name={`gift-${g.giftItemId}`}
+                checked={gifts[g.giftItemId ?? ""] === v}
+                onChange={() => setGifts((prev) => ({ ...prev, [g.giftItemId ?? ""]: v }))}
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+      ))}
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Tell us more (optional)</span>
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="rounded border border-line p-2" maxLength={1000} />
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Photos or video{chosen?.requireEvidence ? " (required)" : ""}</span>
+        <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple onChange={(e) => onFiles(e.target.files)} />
+        {files.length > 0 && <span className="text-ink-muted">{files.length} file(s) added</span>}
+      </label>
+      <dl className="space-y-1 rounded border border-line p-3 text-sm" aria-label="Refund estimate">
+        <div className="flex justify-between">
+          <dt>Estimated refund</dt>
+          <dd>
+            <MoneyText value={{ amount: estimate, currency: "USD" }} />
+          </dd>
+        </div>
+        {labelFee && (
+          <div className="flex justify-between">
+            <dt>Return label fee</dt>
+            <dd>
+              <MoneyText value={{ amount: labelFee, currency: "USD" }} negative />
+            </dd>
+          </div>
+        )}
+        {el.policyIn && <p className="text-ink-muted">Requests within our return policy are approved right away.</p>}
+      </dl>
+      {notice && (
+        <p role="alert" className="text-sm text-danger-600">
+          {notice}
+        </p>
+      )}
+      <Button loading={busy} onClick={submit}>
+        Submit request
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * 没收到包裹（买家端 #12 / “没收到包裹”流程）：签收不足 48 小时先提示等待与排查；之后提交，系统核对签收证明与账号情况后退款或补发，
+ * 需要人工判断的由客服联系。是否“太早”由后端判定（AFTERSALE_NOT_RECEIVED_TOO_EARLY）。
+ */
+export function NotReceivedView({ orderNo }: { orderNo: string }) {
+  const [reship, setReship] = useState(false);
+  const [description, setDescription] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+
+  const submit = async () => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const r = await aftersaleApi.notReceived({ orderNo, items: [], preferReship: reship, description: description || undefined });
+      router.push(`/returns/${encodeURIComponent(r.aftersaleNo ?? "")}`);
+    } catch (e) {
+      setNotice(e instanceof ApiError ? e.message : "We couldn't submit your request.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="max-w-xl space-y-4">
+      <h1 className="text-2xl font-semibold">Didn&apos;t get your package?</h1>
+      <ul className="list-disc pl-5 text-sm">
+        <li>Check around your door, mailbox, or parcel locker.</li>
+        <li>Ask neighbors or people in your household.</li>
+        <li>Packages marked delivered sometimes arrive within 48 hours.</li>
+      </ul>
+      <fieldset className="space-y-2 text-sm">
+        <legend className="font-medium">What would you like?</legend>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="resolution" checked={!reship} onChange={() => setReship(false)} />
+          Refund
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="resolution" checked={reship} onChange={() => setReship(true)} />
+          Send a replacement
+        </label>
+      </fieldset>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Anything else we should know? (optional)</span>
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="rounded border border-line p-2" maxLength={1000} />
+      </label>
+      {notice && (
+        <p role="alert" className="text-sm text-danger-600">
+          {notice}
+        </p>
+      )}
+      <Button loading={busy} onClick={submit}>
+        Report not received
+      </Button>
+    </div>
+  );
+}

@@ -1,0 +1,265 @@
+package com.yuanyuan.web.buyer.aftersale;
+
+import com.yuanyuan.aftersale.api.AftersaleBuyerApi;
+import com.yuanyuan.aftersale.api.AftersaleDetailView;
+import com.yuanyuan.aftersale.api.AftersaleGiftView;
+import com.yuanyuan.aftersale.api.AftersaleItemView;
+import com.yuanyuan.aftersale.api.AftersaleSummaryView;
+import com.yuanyuan.aftersale.api.AftersaleView;
+import com.yuanyuan.aftersale.api.LogView;
+import com.yuanyuan.aftersale.api.RefundSplit;
+import com.yuanyuan.aftersale.api.ReturnLabelView;
+import com.yuanyuan.aftersale.api.ReturnShipmentView;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.Quantity;
+import java.time.Instant;
+import java.util.List;
+
+/** 买家端售后接口的响应（id 与金额以字符串收发，金额为 {amount, currency}）。 */
+final class AftersaleResponses {
+
+    private AftersaleResponses() {}
+
+    record AfsMoney(String amount, String currency) {
+        static AfsMoney of(Money m) {
+            return m == null
+                    ? null
+                    : new AfsMoney(m.toPlainString(), m.currency().getCurrencyCode());
+        }
+    }
+
+    static String qty(Quantity q) {
+        return q == null ? null : q.value().stripTrailingZeros().toPlainString();
+    }
+
+    record AfsResult(String aftersaleNo, String status, Instant nodeDeadlineAt, List<String> actions) {
+        static AfsResult of(AftersaleView v) {
+            return new AfsResult(v.aftersaleNo(), v.status().name(), v.nodeDeadlineAt(), v.actions());
+        }
+    }
+
+    record AfsSummary(
+            String aftersaleNo,
+            String orderNo,
+            String type,
+            String status,
+            String initiator,
+            String reasonCode,
+            AfsMoney applyAmount,
+            AfsMoney refundTotal,
+            String refundStatus,
+            String firstItemTitle,
+            Instant createdAt,
+            Instant nodeDeadlineAt,
+            boolean policyIn) {
+        static AfsSummary of(AftersaleSummaryView v) {
+            return new AfsSummary(
+                    v.aftersaleNo(),
+                    v.orderNo(),
+                    v.type().name(),
+                    v.status().name(),
+                    v.initiator().name(),
+                    v.reasonCode(),
+                    AfsMoney.of(v.applyAmount()),
+                    AfsMoney.of(v.refundTotal()),
+                    v.refundStatus() == null ? null : v.refundStatus().name(),
+                    v.firstItemTitle(),
+                    v.createdAt(),
+                    v.nodeDeadlineAt(),
+                    v.policyIn());
+        }
+    }
+
+    record AfsPage(List<AfsSummary> items, long total, int page, int size) {
+        static AfsPage of(PageResult<AftersaleSummaryView> r) {
+            return new AfsPage(r.items().stream().map(AfsSummary::of).toList(), r.total(), r.page(), r.size());
+        }
+    }
+
+    record AfsSplit(String itemId, String component, String sourceId, String bearer, AfsMoney amount) {
+        static AfsSplit of(RefundSplit s) {
+            return new AfsSplit(
+                    String.valueOf(s.itemId()),
+                    s.component().name(),
+                    s.sourceId(),
+                    s.bearer(),
+                    AfsMoney.of(s.amount()));
+        }
+    }
+
+    record AfsItem(
+            String itemId,
+            String offerId,
+            String title,
+            String itemType,
+            String quantity,
+            AfsMoney maxRefundable,
+            AfsMoney applyAmount,
+            AfsMoney approvedAmount,
+            AfsMoney inspectedAmount) {
+        static AfsItem of(AftersaleItemView v) {
+            return new AfsItem(
+                    String.valueOf(v.itemId()),
+                    String.valueOf(v.offerId()),
+                    v.title(),
+                    v.itemType().name(),
+                    qty(v.quantity()),
+                    AfsMoney.of(v.maxRefundable()),
+                    AfsMoney.of(v.applyAmount()),
+                    AfsMoney.of(v.approvedAmount()),
+                    AfsMoney.of(v.inspectedAmount()));
+        }
+    }
+
+    record AfsGift(
+            String giftItemId, String title, String quantity, AfsMoney deductValue, String handling, String result) {
+        static AfsGift of(AftersaleGiftView g) {
+            return new AfsGift(
+                    String.valueOf(g.giftItemId()),
+                    g.title(),
+                    qty(g.quantity()),
+                    AfsMoney.of(g.deductValue()),
+                    g.handling().name(),
+                    g.result().name());
+        }
+    }
+
+    record AfsShipment(
+            String method,
+            String carrierCode,
+            String trackingNo,
+            String labelUrl,
+            String qrCodeUrl,
+            AfsMoney labelFee,
+            Instant shipBy,
+            Instant shippedAt,
+            Instant signedAt,
+            String inspectResult,
+            String inspectRemark) {
+        static AfsShipment of(ReturnShipmentView v) {
+            return v == null
+                    ? null
+                    : new AfsShipment(
+                            v.method().name(),
+                            v.carrierCode(),
+                            v.trackingNo(),
+                            v.labelUrl(),
+                            v.qrCodeUrl(),
+                            AfsMoney.of(v.labelFee()),
+                            v.shipBy(),
+                            v.shippedAt(),
+                            v.signedAt(),
+                            v.inspectResult() == null ? null : v.inspectResult().name(),
+                            v.inspectRemark());
+        }
+    }
+
+    record AfsLog(
+            String actorType,
+            String action,
+            String content,
+            AfsMoney proposedAmount,
+            List<String> evidenceUrls,
+            Instant at) {
+        static AfsLog of(LogView l) {
+            return new AfsLog(
+                    l.actorType().name(),
+                    l.action().name(),
+                    l.content(),
+                    AfsMoney.of(l.proposedAmount()),
+                    l.evidenceUrls(),
+                    l.at());
+        }
+    }
+
+    record AfsDetail(
+            AfsSummary summary,
+            String systemTrigger,
+            String responsibility,
+            String description,
+            List<AfsItem> items,
+            List<AfsGift> gifts,
+            AfsMoney refundFreight,
+            AfsMoney returnLabelFee,
+            AfsMoney giftDeduction,
+            String caseNo,
+            AfsShipment returnShipment,
+            List<AfsLog> timeline,
+            List<String> actions) {
+        static AfsDetail of(AftersaleDetailView d) {
+            return new AfsDetail(
+                    AfsSummary.of(d.summary()),
+                    d.systemTrigger() == null ? null : d.systemTrigger().name(),
+                    d.responsibility().name(),
+                    d.description(),
+                    d.items().stream().map(AfsItem::of).toList(),
+                    d.gifts().stream().map(AfsGift::of).toList(),
+                    AfsMoney.of(d.refundFreight()),
+                    AfsMoney.of(d.returnLabelFee()),
+                    AfsMoney.of(d.giftDeduction()),
+                    d.caseNo(),
+                    AfsShipment.of(d.returnShipment()),
+                    d.timeline().stream().map(AfsLog::of).toList(),
+                    d.actions());
+        }
+    }
+
+    record AfsReason(String code, String name, String responsibility, boolean requireEvidence) {}
+
+    record AfsGiftToReturn(String giftItemId, String title, String quantity, AfsMoney deductIfNotReturned) {}
+
+    record AfsEligibility(
+            List<String> allowedTypes,
+            List<AfsReason> reasons,
+            String maxQuantity,
+            AfsMoney maxRefundable,
+            Instant deadline,
+            String notAllowedReason,
+            List<String> returnMethods,
+            AfsMoney estimatedLabelFee,
+            boolean policyIn,
+            List<AfsGiftToReturn> giftsToReturn) {
+        static AfsEligibility of(AftersaleBuyerApi.EligibilityView v) {
+            return new AfsEligibility(
+                    v.allowedTypes().stream().map(Enum::name).toList(),
+                    v.reasons().stream()
+                            .map(r -> new AfsReason(
+                                    r.code(), r.name(), r.responsibility().name(), r.requireEvidence()))
+                            .toList(),
+                    qty(v.maxQuantity()),
+                    AfsMoney.of(v.maxRefundable()),
+                    v.deadline(),
+                    v.notAllowedReason(),
+                    v.returnMethods().stream().map(Enum::name).toList(),
+                    AfsMoney.of(v.estimatedLabelFee()),
+                    v.policyIn(),
+                    v.giftsToReturn().stream()
+                            .map(g -> new AfsGiftToReturn(
+                                    String.valueOf(g.giftItemId()),
+                                    g.title(),
+                                    qty(g.quantity()),
+                                    AfsMoney.of(g.deductIfNotReturned())))
+                            .toList());
+        }
+    }
+
+    record AfsLabel(
+            String carrierCode, String trackingNo, String labelUrl, String qrCodeUrl, AfsMoney fee, Instant expiresAt) {
+        static AfsLabel of(ReturnLabelView v) {
+            return v == null
+                    ? null
+                    : new AfsLabel(
+                            v.carrierCode(),
+                            v.trackingNo(),
+                            v.labelUrl(),
+                            v.qrCodeUrl(),
+                            AfsMoney.of(v.fee()),
+                            v.expiresAt());
+        }
+    }
+
+    record AfsEscalate(String caseNo) {}
+
+    record AfsUpload(String fileKey, String uploadUrl, Instant expiresAt) {}
+}

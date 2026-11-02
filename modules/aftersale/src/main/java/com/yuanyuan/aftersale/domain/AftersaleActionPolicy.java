@@ -1,0 +1,132 @@
+package com.yuanyuan.aftersale.domain;
+
+import com.yuanyuan.aftersale.api.AftersaleError;
+import com.yuanyuan.aftersale.api.AftersaleRefundStatus;
+import com.yuanyuan.aftersale.api.AftersaleStatus;
+import com.yuanyuan.aftersale.api.AftersaleType;
+import com.yuanyuan.aftersale.api.ReturnMethod;
+import com.yuanyuan.common.BizException;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 售后单可执行动作（展示与执行共用同一判定，根约定“展示与执行共用同一套判定”）：AftersaleView.actions / 详情 actions 由它计算，
+ * 写操作执行前调 {@link #require}。
+ */
+public final class AftersaleActionPolicy {
+
+    // 买家
+    public static final String CANCEL = "CANCEL";
+    public static final String MODIFY = "MODIFY";
+    public static final String SUBMIT_RETURN = "SUBMIT_RETURN";
+    public static final String DOWNLOAD_LABEL = "DOWNLOAD_LABEL";
+    public static final String ESCALATE = "ESCALATE";
+    /** 丢件后选择退款或补发（reportNotReceived(preferReship)）。 */
+    public static final String CHOOSE_RESOLUTION = "CHOOSE_RESOLUTION";
+    // 管理后台
+    public static final String APPROVE = "APPROVE";
+    public static final String REJECT = "REJECT";
+    public static final String NEGOTIATE = "NEGOTIATE";
+    public static final String INSPECT = "INSPECT";
+    public static final String RETRY_REFUND = "RETRY_REFUND";
+
+    private AftersaleActionPolicy() {}
+
+    /**
+     * 判定所需的售后单事实。
+     *
+     * @param inspected 退货已验收
+     * @param refundOnScan 首扫即退（到仓后补验收）
+     */
+    public record Facts(
+            AftersaleStatus status,
+            String subNode,
+            AftersaleType type,
+            ReturnMethod returnMethod,
+            AftersaleRefundStatus refundStatus,
+            boolean hasLabel,
+            boolean inspected,
+            boolean refundOnScan,
+            boolean disputeHold) {}
+
+    public static List<String> buyer(Facts f) {
+        List<String> out = new ArrayList<>();
+        switch (f.status()) {
+            case WAIT_SELLER_AUDIT -> {
+                if ("LOST_CHOICE".equals(f.subNode())) {
+                    out.add(CHOOSE_RESOLUTION);
+                } else {
+                    out.add(CANCEL);
+                    out.add(MODIFY);
+                    out.add(ESCALATE);
+                }
+            }
+            case WAIT_BUYER_RETURN -> {
+                out.add(CANCEL);
+                if (f.hasLabel()) {
+                    out.add(DOWNLOAD_LABEL);
+                }
+                if (f.returnMethod() != ReturnMethod.RETURNLESS) {
+                    out.add(SUBMIT_RETURN);
+                }
+            }
+            case WAIT_SELLER_RECEIVE -> {
+                if (f.hasLabel()) {
+                    out.add(DOWNLOAD_LABEL);
+                }
+                out.add(ESCALATE);
+            }
+            case REJECTED -> {
+                out.add(CANCEL);
+                out.add(MODIFY);
+                out.add(ESCALATE);
+            }
+            case REFUNDING, RESHIPPING, CLOSED -> out.add(ESCALATE);
+            default -> {}
+        }
+        return out;
+    }
+
+    public static List<String> seller(Facts f) {
+        List<String> out = new ArrayList<>();
+        switch (f.status()) {
+            case WAIT_SELLER_AUDIT -> {
+                out.add(APPROVE);
+                out.add(REJECT);
+                out.add(NEGOTIATE);
+            }
+            case WAIT_SELLER_RECEIVE -> {
+                out.add(INSPECT);
+                out.add(NEGOTIATE);
+            }
+            case REFUNDING -> {
+                if (f.refundStatus() == AftersaleRefundStatus.FAILED
+                        || f.refundStatus() == AftersaleRefundStatus.OFFLINE_PENDING) {
+                    out.add(RETRY_REFUND);
+                }
+                if (f.refundOnScan() && !f.inspected()) {
+                    out.add(INSPECT);
+                }
+                out.add(NEGOTIATE);
+            }
+            case REFUNDED -> {
+                if (f.refundOnScan() && !f.inspected()) {
+                    out.add(INSPECT);
+                }
+            }
+            case INTERCEPTING, WAIT_BUYER_RETURN, REJECTED, RESHIPPING -> out.add(NEGOTIATE);
+            default -> {}
+        }
+        if (f.disputeHold()) {
+            out.remove(APPROVE);
+            out.remove(RETRY_REFUND);
+        }
+        return out;
+    }
+
+    public static void require(List<String> actions, String action) {
+        if (!actions.contains(action)) {
+            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, action + " not allowed");
+        }
+    }
+}

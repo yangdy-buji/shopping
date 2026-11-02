@@ -1,0 +1,1797 @@
+package com.yuanyuan;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import com.yuanyuan.aftersale.api.AftersaleAdminApi;
+import com.yuanyuan.aftersale.api.AftersaleBuyerApi;
+import com.yuanyuan.aftersale.api.AftersaleDetailView;
+import com.yuanyuan.aftersale.api.AftersaleListQuery;
+import com.yuanyuan.aftersale.api.AftersaleQueryApi;
+import com.yuanyuan.aftersale.api.AftersaleQueue;
+import com.yuanyuan.aftersale.api.AftersaleSellerApi;
+import com.yuanyuan.aftersale.api.AftersaleStatus;
+import com.yuanyuan.aftersale.api.AftersaleType;
+import com.yuanyuan.aftersale.api.AftersaleView;
+import com.yuanyuan.aftersale.api.GiftChoice;
+import com.yuanyuan.aftersale.api.GiftHandling;
+import com.yuanyuan.aftersale.api.InspectResult;
+import com.yuanyuan.aftersale.api.ItemAmount;
+import com.yuanyuan.aftersale.api.ItemApply;
+import com.yuanyuan.aftersale.api.ReturnMethod;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.events.aftersale.AftersaleClosed;
+import com.yuanyuan.events.aftersale.AftersaleCreated;
+import com.yuanyuan.events.aftersale.AftersaleRefunded;
+import com.yuanyuan.events.aftersale.AftersaleReshipped;
+import com.yuanyuan.events.aftersale.AftersaleStatusChanged;
+import com.yuanyuan.events.fulfillment.InterceptLineOutcome;
+import com.yuanyuan.events.fulfillment.InterceptResult;
+import com.yuanyuan.events.fulfillment.LineQuantity;
+import com.yuanyuan.events.fulfillment.OrderShipped;
+import com.yuanyuan.events.fulfillment.PackageLost;
+import com.yuanyuan.events.fulfillment.PackageRecovered;
+import com.yuanyuan.events.fulfillment.PackageReturnedToSender;
+import com.yuanyuan.events.fulfillment.ReshipDeliveryShipped;
+import com.yuanyuan.events.fulfillment.ReturnShipmentScanned;
+import com.yuanyuan.events.fulfillment.ReturnShipmentSigned;
+import com.yuanyuan.events.fulfillment.ReturnToSenderReceived;
+import com.yuanyuan.events.fulfillment.ShipmentCancelRequired;
+import com.yuanyuan.events.fulfillment.ShipmentDelayed;
+import com.yuanyuan.events.fulfillment.ShipmentPickedUp;
+import com.yuanyuan.events.fulfillment.TrackingNotActivated;
+import com.yuanyuan.events.payment.RefundFailed;
+import com.yuanyuan.events.payment.RefundSucceeded;
+import com.yuanyuan.events.trade.OrderCancelRequested;
+import com.yuanyuan.events.trade.OrderClosed;
+import com.yuanyuan.events.trade.OrderRecallRefundRequired;
+import com.yuanyuan.fulfillment.api.Direction;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.fulfillment.api.PackageStatus;
+import com.yuanyuan.fulfillment.api.TrackStatus;
+import com.yuanyuan.inventory.api.StockApi;
+import com.yuanyuan.payment.api.PaymentApi;
+import com.yuanyuan.promotion.api.PromotionCalcApi;
+import com.yuanyuan.user.api.RiskAdminApi;
+import com.yuanyuan.user.api.RiskApi;
+import java.lang.reflect.Method;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.mysql.MySQLContainer;
+
+/**
+ * 售后切片端到端（MySQL + Redis）：订单按交易表结构直接落库，可退余额经交易真实的 TradeInternalApi
+ * 读交易表；履约、营销、库存、支付用 {@link AftersaleTestDoubles}（@Primary），支付结果与履约轨迹由测试按事件目录发布。
+ * 覆盖：未发货仅退款（拦截成功 / 部分失败 / 全部失败 / 待回执）、冷静期取消与运费全退、交易退款账本与关单、退货退款（预付面单、首扫即退、
+ * 补验收回补）、自寄与签收风控、验收调低、退款失败与重试、政策外审核（试算四层上限、拒绝、修改重提、追加运费）、INR（自动 / 转客服 / 过早）、
+ * 丢件选择补发 / 无货转退款、退回发件人、系统事件（FTC、召回、免审资格）、赠品扣减、超时任务（关闭、转客服、自动验收、自动同意）、
+ * 客服代客与强制退款、卖家主动退款、退款滥用名单。
+ */
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"spring.flyway.enabled=true", "management.server.port=0"})
+@ActiveProfiles({"web", "test"})
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class AftersaleFlowIntegrationTest {
+
+    static final AftersaleTestDoubles.Fulfillment FULFILLMENT = new AftersaleTestDoubles.Fulfillment();
+    static final AftersaleTestDoubles.Promotion PROMOTION = new AftersaleTestDoubles.Promotion();
+    static final AftersaleTestDoubles.Payment PAYMENT = new AftersaleTestDoubles.Payment();
+    static final AtomicLong IDS = new AtomicLong(9_100_000_000L);
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Infra {
+        @Bean
+        @ServiceConnection
+        MySQLContainer mysql() {
+            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+        }
+
+        @Bean
+        @ServiceConnection(name = "redis")
+        GenericContainer<?> redis() {
+            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+        }
+
+        @Bean
+        @Primary
+        FulfillmentApi aftersaleFulfillment(ApplicationContext ctx) {
+            return FULFILLMENT.create(AftersaleTestDoubles.real(ctx, FulfillmentApi.class));
+        }
+
+        @Bean
+        @Primary
+        PromotionCalcApi aftersalePromotion(ApplicationContext ctx) {
+            return PROMOTION.create(AftersaleTestDoubles.real(ctx, PromotionCalcApi.class));
+        }
+
+        @Bean
+        AftersaleTestDoubles.Stock aftersaleStockDouble(JdbcClient jdbc) {
+            return new AftersaleTestDoubles.Stock(jdbc);
+        }
+
+        @Bean
+        @Primary
+        StockApi aftersaleStock(ApplicationContext ctx, AftersaleTestDoubles.Stock stock) {
+            return stock.create(AftersaleTestDoubles.real(ctx, StockApi.class));
+        }
+
+        @Bean
+        @Primary
+        PaymentApi aftersalePayment(ApplicationContext ctx) {
+            return PAYMENT.create(AftersaleTestDoubles.real(ctx, PaymentApi.class));
+        }
+
+        @Bean
+        Events aftersaleEvents() {
+            return new Events();
+        }
+    }
+
+    /** 只记录售后与交易事件。 */
+    static class Events {
+        final List<DomainEvent> received = new CopyOnWriteArrayList<>();
+
+        @EventListener
+        public void on(AftersaleCreated e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(AftersaleStatusChanged e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(AftersaleRefunded e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(AftersaleClosed e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(AftersaleReshipped e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(OrderClosed e) {
+            received.add(e);
+        }
+
+        <T> List<T> of(Class<T> type) {
+            return received.stream().filter(type::isInstance).map(type::cast).toList();
+        }
+    }
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    @Autowired
+    ApplicationEventPublisher publisher;
+
+    @Autowired
+    ApplicationContext ctx;
+
+    @Autowired
+    AftersaleBuyerApi buyer;
+
+    @Autowired
+    AftersaleSellerApi seller;
+
+    @Autowired
+    AftersaleAdminApi admin;
+
+    @Autowired
+    AftersaleQueryApi query;
+
+    @Autowired
+    RiskApi risk;
+
+    @Autowired
+    RiskAdminApi riskAdmin;
+
+    @Autowired
+    AftersaleTestDoubles.Stock stock;
+
+    @Autowired
+    PendingI3StubsAftersale.RecordingCsCases cases;
+
+    @Autowired
+    Events events;
+
+    // ---------------------------------------------------------------- 订单种子（交易表结构）
+
+    /** 订单行种子：price 为单价，tax 为整行税；gift = 赠品行（原价冲减为 0）。 */
+    record Line(long itemId, String type, int qty, String price, String tax) {}
+
+    record Seeded(String orderNo, String parentOrderNo, long userId, List<Long> itemIds) {}
+
+    Seeded seed(long userId, String status, Instant shippedAt, Instant signedAt, String freight, Line... lines) {
+        String tag = String.valueOf(IDS.incrementAndGet());
+        String parent = "P" + tag;
+        String orderNo = "O" + tag;
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime paid = now.minusDays(10);
+        BigDecimal itemAmount = BigDecimal.ZERO;
+        BigDecimal pay = new BigDecimal(freight);
+        for (Line l : lines) {
+            BigDecimal amt = new BigDecimal(l.price()).multiply(BigDecimal.valueOf(l.qty()));
+            itemAmount = itemAmount.add(amt);
+            pay = pay.add("GIFT".equals(l.type()) ? BigDecimal.ZERO : amt.add(new BigDecimal(l.tax())));
+        }
+        jdbc.sql("INSERT INTO parent_order (id, parent_order_no, user_id, source, total_item_amount, total_pay_amount,"
+                        + " pay_status, pay_no, pay_deadline, paid_at, submit_token, created_at, updated_at)"
+                        + " VALUES (?, ?, ?, 'CART', ?, ?, 'PAID', ?, ?, ?, ?, ?, ?)")
+                .params(
+                        IDS.incrementAndGet(),
+                        parent,
+                        userId,
+                        itemAmount,
+                        pay,
+                        "PAY" + tag,
+                        paid,
+                        paid,
+                        "st" + tag,
+                        paid,
+                        paid)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, fulfillment_type,"
+                                + " split_key, warehouse_id, delivery_by, status, flow_code, order_flow_type, flow_version, stage,"
+                                + " stage_entered_at, item_amount, freight_amount, pay_amount, pay_no, paid_at, shipped_at,"
+                                + " promised_delivery_to, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1, 'PHYSICAL', 'g', 77,"
+                                + " 'PLATFORM', ?, 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                .params(
+                        IDS.incrementAndGet(),
+                        orderNo,
+                        parent,
+                        userId,
+                        status,
+                        status,
+                        paid,
+                        itemAmount,
+                        new BigDecimal(freight),
+                        pay,
+                        "PAY" + tag,
+                        paid,
+                        shippedAt == null ? null : LocalDateTime.ofInstant(shippedAt, ZoneOffset.UTC),
+                        LocalDate.now().minusDays(3),
+                        paid,
+                        paid)
+                .update();
+        List<Long> ids = new ArrayList<>();
+        for (Line l : lines) {
+            boolean gift = "GIFT".equals(l.type());
+            BigDecimal amt = new BigDecimal(l.price()).multiply(BigDecimal.valueOf(l.qty()));
+            BigDecimal linePay = gift ? BigDecimal.ZERO : amt.add(new BigDecimal(l.tax()));
+            jdbc.sql(
+                            "INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, gift_line_key,"
+                                    + " gift_promotion_id, title, product_snapshot, offer_snapshot, unit_price, regular_price,"
+                                    + " price_source, price_version, quantity, item_amount, discount_amount, tax_amount, pay_amount,"
+                                    + " after_sale_policy, signed_at, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?,"
+                                    + " '{}', '{}', ?, ?, 'LIST', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                    .params(
+                            l.itemId(),
+                            orderNo,
+                            l.itemId() + 500,
+                            l.itemId() + 900,
+                            l.type(),
+                            gift ? "gk" + l.itemId() : null,
+                            gift ? 31L : null,
+                            "Item " + l.itemId(),
+                            gift ? BigDecimal.ZERO : new BigDecimal(l.price()),
+                            new BigDecimal(l.price()),
+                            BigDecimal.valueOf(l.qty()),
+                            amt,
+                            gift ? amt : BigDecimal.ZERO,
+                            gift ? BigDecimal.ZERO : new BigDecimal(l.tax()),
+                            linePay,
+                            "{\"returnDays\":30,\"refundOnly\":false,\"freeReturn\":false,\"policyVersion\":\"v1\"}",
+                            signedAt == null ? null : LocalDateTime.ofInstant(signedAt, ZoneOffset.UTC),
+                            paid,
+                            paid)
+                    .update();
+            detail(parent, orderNo, l.itemId(), "ITEM_PRICE", amt.toPlainString(), "", null);
+            if (gift) {
+                detail(parent, orderNo, l.itemId(), "GIFT_PROMO", amt.negate().toPlainString(), "31", "SELLER");
+            } else if (new BigDecimal(l.tax()).signum() > 0) {
+                detail(parent, orderNo, l.itemId(), "TAX", l.tax(), "", null);
+            }
+            ids.add(l.itemId());
+        }
+        if (new BigDecimal(freight).signum() > 0) {
+            detail(parent, orderNo, null, "FREIGHT", freight, "", null);
+        }
+        return new Seeded(orderNo, parent, userId, ids);
+    }
+
+    void detail(String parent, String orderNo, Long itemId, String type, String amount, String source, String bearer) {
+        jdbc.sql(
+                        "INSERT INTO order_amount_detail (id, parent_order_no, order_no, item_id, type, amount, bearer, source_id,"
+                                + " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))")
+                .params(IDS.incrementAndGet(), parent, orderNo, itemId, type, new BigDecimal(amount), bearer, source)
+                .update();
+    }
+
+    long nextItem() {
+        return IDS.incrementAndGet();
+    }
+
+    long nextUser() {
+        return IDS.incrementAndGet();
+    }
+
+    static Instant daysAgo(int d) {
+        return Instant.now().minus(Duration.ofDays(d));
+    }
+
+    // ---------------------------------------------------------------- 工具
+
+    void publish(DomainEvent e) {
+        tx.executeWithoutResult(s -> publisher.publishEvent(e));
+    }
+
+    String status(String no) {
+        return jdbc.sql("SELECT status FROM aftersale_order WHERE aftersale_no = ?")
+                .param(no)
+                .query(String.class)
+                .single();
+    }
+
+    Map<String, Object> row(String no) {
+        return jdbc.sql("SELECT * FROM aftersale_order WHERE aftersale_no = ?")
+                .param(no)
+                .query()
+                .singleRow();
+    }
+
+    void awaitStatus(String no, AftersaleStatus s) {
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(status(no)).isEqualTo(s.name()));
+    }
+
+    /** 等支付受理（退款单号回填），再按事件目录发 RefundSucceeded。 */
+    void refundSucceeds(String no) {
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(row(no).get("refund_no")).isNotNull());
+        Map<String, Object> r = row(no);
+        publish(new RefundSucceeded(
+                DomainEvent.newEventId(),
+                no,
+                Instant.now(),
+                (String) r.get("refund_no"),
+                "AFTERSALE",
+                (String) r.get("pay_no"),
+                (String) r.get("parent_order_no"),
+                "TXN",
+                Money.usd((BigDecimal) r.get("refund_total")),
+                "ONLINE",
+                Instant.now()));
+        awaitStatus(no, AftersaleStatus.REFUNDED);
+    }
+
+    String aftersaleOfOrder(String orderNo) {
+        return await().atMost(Duration.ofSeconds(20))
+                .until(
+                        () -> jdbc.sql(
+                                        "SELECT aftersale_no FROM aftersale_order WHERE order_no = ? ORDER BY created_at DESC,"
+                                                + " id DESC LIMIT 1")
+                                .param(orderNo)
+                                .query(String.class)
+                                .optional()
+                                .orElse(null),
+                        v -> v != null);
+    }
+
+    BigDecimal refundTotal(String no) {
+        return (BigDecimal) row(no).get("refund_total");
+    }
+
+    static ItemApply item(long itemId, int qty) {
+        return new ItemApply(itemId, Quantity.of(qty), null);
+    }
+
+    static String rid() {
+        return UUID.randomUUID().toString();
+    }
+
+    void runJob(String method) throws Exception {
+        Class<?> type = Class.forName("com.yuanyuan.aftersale.application.AftersaleJobs");
+        Object job = ctx.getAutowireCapableBeanFactory().createBean(type);
+        Method m = type.getDeclaredMethod(method);
+        m.setAccessible(true);
+        m.invoke(job);
+    }
+
+    void expire(String no) {
+        jdbc.sql("UPDATE aftersale_order SET node_deadline_at = ? WHERE aftersale_no = ?")
+                .params(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(5), no)
+                .update();
+    }
+
+    // ================================================================ 1. 未发货仅退款与付款后取消
+
+    @Test
+    @Order(1)
+    void unshippedRefundInterceptsFirstThenRefundsAndRestores() {
+        long user = nextUser();
+        long a = nextItem();
+        long b = nextItem();
+        Seeded o = seed(
+                user,
+                "WAIT_SHIP",
+                null,
+                null,
+                "5.00",
+                new Line(a, "GOODS", 2, "20.00", "2.40"),
+                new Line(b, "GOODS", 1, "10.00", "0.60"));
+
+        AftersaleBuyerApi.EligibilityView ev =
+                buyer.checkEligibility(new AftersaleBuyerApi.EligibilityQuery(user, o.orderNo(), a));
+        assertThat(ev.allowedTypes()).containsExactly(AftersaleType.REFUND_ONLY_UNSHIPPED);
+        assertThat(ev.maxRefundable()).isEqualTo(Money.usd("42.40"));
+        assertThat(ev.reasons())
+                .extracting(AftersaleBuyerApi.ReasonOption::code)
+                .contains("CHANGED_MIND");
+        assertThatThrownBy(
+                        () -> buyer.checkEligibility(new AftersaleBuyerApi.EligibilityQuery(user + 1, o.orderNo(), a)))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_ORDER_NOT_FOUND");
+
+        String req = rid();
+        AftersaleView v = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                req,
+                user,
+                o.orderNo(),
+                AftersaleType.REFUND_ONLY_UNSHIPPED,
+                List.of(item(a, 1)),
+                List.of(),
+                "CHANGED_MIND",
+                "oops",
+                List.of(),
+                null));
+        // 拦截同步成功 → 退款中（先锁货再退钱）；重复请求返回同一张单
+        assertThat(v.status()).isEqualTo(AftersaleStatus.REFUNDING);
+        assertThat(buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                                req,
+                                user,
+                                o.orderNo(),
+                                AftersaleType.REFUND_ONLY_UNSHIPPED,
+                                List.of(item(a, 1)),
+                                List.of(),
+                                "CHANGED_MIND",
+                                null,
+                                List.of(),
+                                null))
+                        .aftersaleNo())
+                .isEqualTo(v.aftersaleNo());
+        assertThat(FULFILLMENT.calls.stream().anyMatch(c -> c.method().equals("holdDelivery")))
+                .isTrue();
+        // 同一行有进行中的售后单
+        assertThatThrownBy(() -> buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                        rid(),
+                        user,
+                        o.orderNo(),
+                        AftersaleType.REFUND_ONLY_UNSHIPPED,
+                        List.of(item(a, 1)),
+                        List.of(),
+                        "CHANGED_MIND",
+                        null,
+                        List.of(),
+                        null)))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_ITEM_LOCKED");
+        assertThat(refundTotal(v.aftersaleNo())).isEqualByComparingTo("21.20"); // 42.40 × 1 ÷ 2
+        refundSucceeds(v.aftersaleNo());
+
+        // 回补原分配仓（可售）、交易退款账本、refund_status 部分退款
+        assertThat(stock.restored).anySatisfy(r -> {
+            assertThat(r.aftersaleNo()).isEqualTo(v.aftersaleNo());
+            assertThat(r.warehouseId()).isEqualTo(77L);
+            assertThat(r.resellable()).isTrue();
+        });
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT refund_status FROM trade_order WHERE order_no = ?")
+                                .param(o.orderNo())
+                                .query(String.class)
+                                .single())
+                        .isEqualTo("PARTIAL"));
+        assertThat(jdbc.sql("SELECT SUM(amount) FROM order_refund_detail WHERE biz_no = ?")
+                        .param(v.aftersaleNo())
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("21.20");
+        assertThat(jdbc.sql("SELECT refunded_quantity FROM order_item WHERE item_id = ?")
+                        .param(a)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("1");
+        assertThat(events.of(AftersaleRefunded.class)).anySatisfy(e -> {
+            assertThat(e.aftersaleNo()).isEqualTo(v.aftersaleNo());
+            assertThat(e.shippedBeforeRefund()).isFalse();
+            assertThat(e.items())
+                    .singleElement()
+                    .satisfies(i -> assertThat(i.splits()).hasSize(2));
+        });
+        // 退款成功的单不能再撤销；买家视图不含内部日志
+        AftersaleDetailView d = buyer.detail(user, v.aftersaleNo());
+        assertThat(d.summary().status()).isEqualTo(AftersaleStatus.REFUNDED);
+        assertThat(d.items())
+                .singleElement()
+                .satisfies(i -> assertThat(i.splits()).hasSize(2));
+        assertThatThrownBy(
+                        () -> buyer.cancel(new AftersaleBuyerApi.CancelAftersaleCommand(rid(), user, v.aftersaleNo())))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_STATE_INVALID");
+
+        // 付款后取消（冷静期）：剩余行，其中 b 已出库 → 部分拦截失败，只退成功的行；BUYER_CANCEL 不建客服工单
+        FULFILLMENT.interceptFail.add(b);
+        publish(new OrderCancelRequested(
+                DomainEvent.newEventId(),
+                o.orderNo(),
+                Instant.now(),
+                o.orderNo(),
+                o.parentOrderNo(),
+                user,
+                1L,
+                List.of(a, b),
+                "BUYER_CANCEL_IN_COOLING",
+                "CR-1"));
+        String cancel = await().atMost(Duration.ofSeconds(20))
+                .until(
+                        () -> jdbc.sql(
+                                        "SELECT aftersale_no FROM aftersale_order WHERE order_no = ? AND system_trigger ="
+                                                + " 'BUYER_CANCEL_IN_COOLING'")
+                                .param(o.orderNo())
+                                .query(String.class)
+                                .optional()
+                                .orElse(null),
+                        x -> x != null);
+        awaitStatus(cancel, AftersaleStatus.REFUNDING);
+        assertThat(refundTotal(cancel)).isEqualByComparingTo("21.20"); // 只退 a 剩余的 1 件，b 已出库移出；运费不退
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_item WHERE aftersale_no = ?")
+                        .param(cancel)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        refundSucceeds(cancel);
+        FULFILLMENT.interceptFail.clear();
+
+        // 重复的取消请求（同一请求号）不再建单
+        publish(new OrderCancelRequested(
+                DomainEvent.newEventId(),
+                o.orderNo(),
+                Instant.now(),
+                o.orderNo(),
+                o.parentOrderNo(),
+                user,
+                1L,
+                List.of(a, b),
+                "BUYER_CANCEL_IN_COOLING",
+                "CR-1"));
+
+        // 客服代取消剩余的 b：全部失败 → 关闭 INTERCEPT_FAILED（OPS 发起转客服待办）
+        FULFILLMENT.interceptFail.add(b);
+        publish(new OrderCancelRequested(
+                DomainEvent.newEventId(),
+                o.orderNo(),
+                Instant.now(),
+                o.orderNo(),
+                o.parentOrderNo(),
+                user,
+                1L,
+                List.of(b),
+                "OPS_CANCEL",
+                "CR-2"));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT close_reason FROM aftersale_order WHERE order_no = ?"
+                                        + " AND initiator = 'PLATFORM'")
+                                .param(o.orderNo())
+                                .query(String.class)
+                                .list())
+                        .containsExactly("INTERCEPT_FAILED"));
+        FULFILLMENT.interceptFail.clear();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_item_lock WHERE item_id = ?")
+                        .param(b)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+    }
+
+    @Test
+    @Order(2)
+    void coolingCancelOfWholeOrderRefundsFreightAndClosesTheOrder() {
+        long user = nextUser();
+        long a = nextItem();
+        long g = nextItem();
+        Seeded o = seed(
+                user,
+                "WAIT_SHIP",
+                null,
+                null,
+                "6.99",
+                new Line(a, "GOODS", 1, "30.00", "1.80"),
+                new Line(g, "GIFT", 1, "4.00", "0"));
+        publish(new OrderCancelRequested(
+                DomainEvent.newEventId(),
+                o.orderNo(),
+                Instant.now(),
+                o.orderNo(),
+                o.parentOrderNo(),
+                user,
+                1L,
+                List.of(a, g),
+                "BUYER_CANCEL_IN_COOLING",
+                "CR-X"));
+        String no = aftersaleOfOrder(o.orderNo());
+        awaitStatus(no, AftersaleStatus.REFUNDING);
+        assertThat(refundTotal(no)).isEqualByComparingTo("38.79"); // 31.80 + 运费 6.99 全退
+        assertThat(PAYMENT.refunds.get(no)).isEqualTo(Money.usd("38.79"));
+        refundSucceeds(no);
+        // 交易：交付前全部退完 → 子单关闭（ALL_REFUNDED），赠品行一并退回
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            Map<String, Object> t = jdbc.sql(
+                            "SELECT status, close_reason, refund_status FROM trade_order WHERE order_no = ?")
+                    .param(o.orderNo())
+                    .query()
+                    .singleRow();
+            assertThat(t.get("status")).isEqualTo("CLOSED");
+            assertThat(t.get("close_reason")).isEqualTo("ALL_REFUNDED");
+            assertThat(t.get("refund_status")).isEqualTo("FULL");
+        });
+        assertThat(events.of(OrderClosed.class)).anySatisfy(e -> {
+            assertThat(e.bizNo()).isEqualTo(o.orderNo());
+            assertThat(e.wasPaid()).isTrue();
+        });
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM order_refund_detail WHERE biz_no = ? AND item_id = 0")
+                        .param(no)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        assertThat(stock.restored.stream().filter(r -> r.aftersaleNo().equals(no)))
+                .hasSize(2);
+    }
+
+    @Test
+    @Order(3)
+    void pendingInterceptWaitsForTheEventAndTimesOutToCustomerService() throws Exception {
+        long user = nextUser();
+        long a = nextItem();
+        Seeded o = seed(user, "WAIT_SHIP", null, null, "0", new Line(a, "GOODS", 1, "15.00", "0"));
+        FULFILLMENT.pendingIntercept = true;
+        try {
+            AftersaleView v = seller.initiateRefund(new AftersaleSellerApi.SellerInitiateRefundCommand(
+                    rid(), 1L, 99L, o.orderNo(), List.of(item(a, 1)), "OUT_OF_STOCK", "no stock"));
+            assertThat(v.status()).isEqualTo(AftersaleStatus.INTERCEPTING);
+            // 3PL 回执：失败 → 关闭并转客服（卖家发起）
+            publish(new InterceptResult(
+                    DomainEvent.newEventId(),
+                    v.aftersaleNo(),
+                    Instant.now(),
+                    o.orderNo(),
+                    v.aftersaleNo(),
+                    List.of(new InterceptLineOutcome(a, Quantity.ONE, Quantity.ZERO, false, "OUTBOUND"))));
+            awaitStatus(v.aftersaleNo(), AftersaleStatus.CLOSED);
+            assertThat(cases.opened).anySatisfy(c -> {
+                assertThat(c.sourceType()).isEqualTo("INTERCEPT_FAILED");
+                assertThat(c.aftersaleNo()).isEqualTo(v.aftersaleNo());
+            });
+            // 再次拦截一直没有回执：超时 2 小时转人工（不迁移状态）
+            AftersaleView v2 = seller.initiateRefund(new AftersaleSellerApi.SellerInitiateRefundCommand(
+                    rid(), 1L, 99L, o.orderNo(), List.of(item(a, 1)), null, null));
+            expire(v2.aftersaleNo());
+            runJob("timeout");
+            assertThat(status(v2.aftersaleNo())).isEqualTo("INTERCEPTING");
+            assertThat(row(v2.aftersaleNo()).get("node_deadline_at")).isNull();
+            assertThat(row(v2.aftersaleNo()).get("case_no")).isNotNull();
+            // 迟到的成功回执照常推进
+            publish(new InterceptResult(
+                    DomainEvent.newEventId(),
+                    v2.aftersaleNo(),
+                    Instant.now(),
+                    o.orderNo(),
+                    v2.aftersaleNo(),
+                    List.of(new InterceptLineOutcome(a, Quantity.ONE, Quantity.ONE, true, null))));
+            awaitStatus(v2.aftersaleNo(), AftersaleStatus.REFUNDING);
+            refundSucceeds(v2.aftersaleNo());
+            // 没有可退的行
+            assertThatThrownBy(() -> seller.initiateRefund(new AftersaleSellerApi.SellerInitiateRefundCommand(
+                            rid(), 1L, 99L, o.orderNo(), List.of(item(a, 1)), null, null)))
+                    .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_ELIGIBLE");
+            assertThatThrownBy(() -> seller.initiateRefund(new AftersaleSellerApi.SellerInitiateRefundCommand(
+                            rid(), 2L, 99L, o.orderNo(), List.of(item(a, 1)), null, null)))
+                    .hasFieldOrPropertyWithValue("code", "AFTERSALE_ORDER_NOT_FOUND");
+        } finally {
+            FULFILLMENT.pendingIntercept = false;
+        }
+    }
+
+    /** 钱货互锁（专题 10 §2“先锁货再退钱”）：拦截未出结果不退钱、拦截失败不退钱、部分成功只退成功的行。 */
+    @Test
+    @Order(4)
+    void noRefundIsSentBeforeGoodsAreLockedByInterception() throws Exception {
+        long user = nextUser();
+        long a = nextItem();
+        long b = nextItem();
+        Seeded o = seed(
+                user,
+                "WAIT_SHIP",
+                null,
+                null,
+                "0",
+                new Line(a, "GOODS", 1, "10.00", "0"),
+                new Line(b, "GOODS", 1, "20.00", "0"));
+        FULFILLMENT.pendingIntercept = true;
+        try {
+            AftersaleView pending = seller.initiateRefund(new AftersaleSellerApi.SellerInitiateRefundCommand(
+                    rid(), 1L, 99L, o.orderNo(), List.of(item(a, 1), item(b, 1)), "OUT_OF_STOCK", null));
+            assertThat(pending.status()).isEqualTo(AftersaleStatus.INTERCEPTING);
+            runJob("compensate"); // 补偿任务也不能在锁货前发出退款
+            assertThat(PAYMENT.refunds).doesNotContainKey(pending.aftersaleNo());
+            assertThat(row(pending.aftersaleNo()).get("refund_no")).isNull();
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_refund_split WHERE aftersale_no = ?")
+                            .param(pending.aftersaleNo())
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+            // 全部拦截失败（已出库）：关闭，不退钱
+            publish(new InterceptResult(
+                    DomainEvent.newEventId(),
+                    pending.aftersaleNo(),
+                    Instant.now(),
+                    o.orderNo(),
+                    pending.aftersaleNo(),
+                    List.of(
+                            new InterceptLineOutcome(a, Quantity.ONE, Quantity.ZERO, false, "OUTBOUND"),
+                            new InterceptLineOutcome(b, Quantity.ONE, Quantity.ZERO, false, "OUTBOUND"))));
+            awaitStatus(pending.aftersaleNo(), AftersaleStatus.CLOSED);
+            runJob("compensate");
+            assertThat(PAYMENT.refunds).doesNotContainKey(pending.aftersaleNo());
+        } finally {
+            FULFILLMENT.pendingIntercept = false;
+        }
+        // 部分成功：只对拦截成功的行退款，金额只含成功行
+        FULFILLMENT.interceptFail.add(b);
+        try {
+            AftersaleView partial = seller.initiateRefund(new AftersaleSellerApi.SellerInitiateRefundCommand(
+                    rid(), 1L, 99L, o.orderNo(), List.of(item(a, 1), item(b, 1)), "OUT_OF_STOCK", null));
+            assertThat(partial.status()).isEqualTo(AftersaleStatus.REFUNDING);
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(PAYMENT.refunds.get(partial.aftersaleNo()))
+                            .isEqualTo(Money.usd("10.00")));
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_item_lock WHERE item_id = ?")
+                            .param(b)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+        } finally {
+            FULFILLMENT.interceptFail.clear();
+        }
+    }
+
+    // ================================================================ 2. 退货退款
+
+    @Test
+    @Order(10)
+    void policyReturnWithPrepaidLabelRefundsOnFirstScanAndRestocksOnInspection() {
+        long user = nextUser();
+        long a = nextItem();
+        Seeded o = seed(user, "SHIPPED", daysAgo(6), daysAgo(3), "8.00", new Line(a, "GOODS", 2, "50.00", "6.00"));
+        AftersaleBuyerApi.EligibilityView ev =
+                buyer.checkEligibility(new AftersaleBuyerApi.EligibilityQuery(user, o.orderNo(), a));
+        assertThat(ev.allowedTypes())
+                .containsExactly(AftersaleType.RETURN_REFUND, AftersaleType.REFUND_ONLY_SHIPPED, AftersaleType.RESHIP);
+        assertThat(ev.returnMethods()).contains(ReturnMethod.PREPAID_LABEL, ReturnMethod.QR_CODE);
+        assertThat(ev.policyIn()).isTrue();
+        assertThat(ev.deadline()).isAfter(Instant.now());
+
+        AftersaleView v = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                rid(),
+                user,
+                o.orderNo(),
+                AftersaleType.RETURN_REFUND,
+                List.of(item(a, 1)),
+                List.of(),
+                "NO_LONGER_NEEDED",
+                null,
+                List.of(),
+                ReturnMethod.PREPAID_LABEL));
+        assertThat(v.status()).isEqualTo(AftersaleStatus.WAIT_BUYER_RETURN);
+        // 预付面单在提交后生成，买家责任：面单费从退款扣
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() ->
+                        assertThat(buyer.getReturnLabel(user, v.aftersaleNo())).isNotNull());
+        assertThat(buyer.getReturnLabel(user, v.aftersaleNo()).fee()).isEqualTo(Money.usd("6.50"));
+        assertThat(row(v.aftersaleNo()).get("return_label_fee")).isEqualTo(new BigDecimal("6.50"));
+        assertThat(buyer.detail(user, v.aftersaleNo()).actions()).contains("DOWNLOAD_LABEL", "SUBMIT_RETURN", "CANCEL");
+
+        // 承运商首扫：风险低、金额不超过阈值 → 首扫即退（53.00 − 6.50）
+        publish(new ReturnShipmentScanned(
+                DomainEvent.newEventId(),
+                v.aftersaleNo(),
+                Instant.now(),
+                v.aftersaleNo(),
+                "USPS",
+                "9400",
+                Instant.now()));
+        awaitStatus(v.aftersaleNo(), AftersaleStatus.REFUNDING);
+        assertThat(refundTotal(v.aftersaleNo())).isEqualByComparingTo("46.50");
+        assertThat(row(v.aftersaleNo()).get("refund_on_scan")).isIn(true, 1, (byte) 1);
+        refundSucceeds(v.aftersaleNo());
+        assertThat(stock.restored.stream().filter(r -> r.aftersaleNo().equals(v.aftersaleNo())))
+                .isEmpty();
+
+        // 到仓签收后补验收：回补可售
+        publish(new ReturnShipmentSigned(
+                DomainEvent.newEventId(),
+                v.aftersaleNo(),
+                Instant.now(),
+                v.aftersaleNo(),
+                "PKR",
+                Instant.now(),
+                "08817",
+                null));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(seller.detail(1L, v.aftersaleNo())
+                                .returnShipment()
+                                .signedAt())
+                        .isNotNull());
+        assertThat(seller.list(
+                                1L,
+                                new AftersaleListQuery(
+                                        List.of(),
+                                        null,
+                                        AftersaleQueue.WAIT_INSPECT,
+                                        o.orderNo(),
+                                        null,
+                                        null,
+                                        null,
+                                        new PageQuery(1, 20)))
+                        .items())
+                .extracting(s -> s.aftersaleNo())
+                .contains(v.aftersaleNo());
+        seller.inspect(new AftersaleSellerApi.InspectCommand(
+                rid(),
+                1L,
+                7L,
+                v.aftersaleNo(),
+                InspectResult.RESELLABLE,
+                "ok",
+                List.of(),
+                List.of(a),
+                Map.of(),
+                Map.of(a, Money.usd("1.00"))));
+        assertThat(stock.restored).anySatisfy(r -> {
+            assertThat(r.aftersaleNo()).isEqualTo(v.aftersaleNo());
+            assertThat(r.resellable()).isTrue();
+            assertThat(r.warehouseId()).isEqualTo(77L);
+        });
+        assertThat(seller.detail(1L, v.aftersaleNo()).actions()).doesNotContain("INSPECT");
+
+        // 第二件：自寄 + 质量问题（卖家责任不扣面单费）→ 签收地不一致风控 → 验收调低 → 退款失败 → 重试
+        AftersaleView v2 = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                rid(),
+                user,
+                o.orderNo(),
+                AftersaleType.RETURN_REFUND,
+                List.of(item(a, 1)),
+                List.of(),
+                "DEFECTIVE",
+                "broken",
+                List.of("aftersale/x.jpg"),
+                ReturnMethod.BUYER_SELF));
+        assertThat(v2.status()).isEqualTo(AftersaleStatus.WAIT_BUYER_RETURN);
+        assertThat(buyer.getReturnLabel(user, v2.aftersaleNo())).isNull();
+        assertThatThrownBy(() -> buyer.submitReturnShipment(new AftersaleBuyerApi.SubmitReturnShipmentCommand(
+                        rid(),
+                        user,
+                        v2.aftersaleNo(),
+                        "USPS",
+                        "9400" + Math.abs(v.aftersaleNo().hashCode()))))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_TRACKING_INVALID"); // 运单号已被另一张单用过
+        assertThatThrownBy(() -> buyer.submitReturnShipment(
+                        new AftersaleBuyerApi.SubmitReturnShipmentCommand(rid(), user, v2.aftersaleNo(), "USPS", " ")))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_TRACKING_INVALID");
+        AftersaleView shipped = buyer.submitReturnShipment(
+                new AftersaleBuyerApi.SubmitReturnShipmentCommand(rid(), user, v2.aftersaleNo(), "UPS", "1Z999"));
+        assertThat(shipped.status()).isEqualTo(AftersaleStatus.WAIT_SELLER_RECEIVE);
+        assertThat(buyer.submitReturnShipment(new AftersaleBuyerApi.SubmitReturnShipmentCommand(
+                                rid(), user, v2.aftersaleNo(), "UPS", "1Z999"))
+                        .status())
+                .isEqualTo(AftersaleStatus.WAIT_SELLER_RECEIVE); // 幂等
+        await().atMost(Duration.ofSeconds(10)).until(() -> FULFILLMENT.count("trackReturn") > 0);
+        publish(new ReturnShipmentSigned(
+                DomainEvent.newEventId(),
+                v2.aftersaleNo(),
+                Instant.now(),
+                v2.aftersaleNo(),
+                "PK2",
+                Instant.now(),
+                "10001",
+                "DEST_MISMATCH"));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(row(v2.aftersaleNo()).get("risk_flag")).isEqualTo("DEST_MISMATCH"));
+        assertThat(row(v2.aftersaleNo()).get("sub_node")).isEqualTo("RECEIVED");
+        assertThatThrownBy(() -> seller.inspect(new AftersaleSellerApi.InspectCommand(
+                        rid(),
+                        1L,
+                        7L,
+                        v2.aftersaleNo(),
+                        InspectResult.DEFECTIVE,
+                        null,
+                        List.of(),
+                        List.of(),
+                        Map.of(),
+                        Map.of(a, Money.usd("99.00")))))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_AMOUNT_EXCEEDED");
+        PAYMENT.rejectNext = true;
+        seller.inspect(new AftersaleSellerApi.InspectCommand(
+                rid(),
+                1L,
+                7L,
+                v2.aftersaleNo(),
+                InspectResult.DEFECTIVE,
+                "scratched",
+                List.of("aftersale/y.jpg"),
+                List.of(),
+                Map.of(),
+                Map.of(a, Money.usd("40.00"))));
+        assertThat(refundTotal(v2.aftersaleNo())).isEqualByComparingTo("40.00");
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() ->
+                        assertThat(row(v2.aftersaleNo()).get("refund_status")).isEqualTo("FAILED"));
+        assertThat(seller.list(
+                                1L,
+                                new AftersaleListQuery(
+                                        List.of(),
+                                        null,
+                                        AftersaleQueue.REFUND_FAILED,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        new PageQuery(1, 50)))
+                        .items())
+                .extracting(s -> s.aftersaleNo())
+                .contains(v2.aftersaleNo());
+        // 未发出的退款：人工重试重新发出
+        admin.retryRefund(v2.aftersaleNo(), 5L);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(row(v2.aftersaleNo()).get("refund_no")).isNotNull());
+        // 渠道失败 → 永久失败转线下 → 重试转调支付
+        Map<String, Object> r = row(v2.aftersaleNo());
+        publish(new RefundFailed(
+                DomainEvent.newEventId(),
+                v2.aftersaleNo(),
+                Instant.now(),
+                (String) r.get("refund_no"),
+                "AFTERSALE",
+                (String) r.get("pay_no"),
+                (String) r.get("parent_order_no"),
+                Money.usd("40.00"),
+                "expired_or_canceled_card",
+                true));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() ->
+                        assertThat(row(v2.aftersaleNo()).get("refund_status")).isEqualTo("OFFLINE_PENDING"));
+        assertThat(admin.retryRefund(v2.aftersaleNo(), 5L).status()).isEqualTo(AftersaleStatus.REFUNDING);
+        assertThat(PAYMENT.calls.stream().anyMatch(c -> c.method().equals("retryRefund")))
+                .isTrue();
+        admin.retryRefund(v2.aftersaleNo(), 5L); // 处理中：幂等
+        refundSucceeds(v2.aftersaleNo());
+        assertThat(stock.restored).anySatisfy(x -> {
+            assertThat(x.aftersaleNo()).isEqualTo(v2.aftersaleNo());
+            assertThat(x.resellable()).isFalse(); // 残次
+        });
+        // 退完：不能再申请
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(
+                                buyer.checkEligibility(new AftersaleBuyerApi.EligibilityQuery(user, o.orderNo(), a))
+                                        .notAllowedReason())
+                        .isEqualTo("This item has already been refunded."));
+        assertThatThrownBy(() -> admin.retryRefund(v2.aftersaleNo(), 5L))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_STATE_INVALID");
+    }
+
+    @Test
+    @Order(11)
+    void returnlessLowValueAndMismatchAndBuyerCancelVoidsLabel() {
+        long user = nextUser();
+        long cheap = nextItem();
+        long pricey = nextItem();
+        Seeded o = seed(
+                user,
+                "SHIPPED",
+                daysAgo(6),
+                daysAgo(3),
+                "0",
+                new Line(cheap, "GOODS", 1, "8.00", "0.48"),
+                new Line(pricey, "GOODS", 3, "60.00", "0"));
+        // 免退货：行实付不超过 $10 → 直接退款
+        AftersaleView v = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                rid(),
+                user,
+                o.orderNo(),
+                AftersaleType.RETURN_REFUND,
+                List.of(item(cheap, 1)),
+                List.of(),
+                "BETTER_PRICE",
+                null,
+                List.of(),
+                null));
+        assertThat(v.status()).isEqualTo(AftersaleStatus.REFUNDING);
+        assertThat(row(v.aftersaleNo()).get("return_method")).isEqualTo("RETURNLESS");
+        assertThat(refundTotal(v.aftersaleNo())).isEqualByComparingTo("8.48");
+        refundSucceeds(v.aftersaleNo());
+
+        // 撤销待寄回的单：作废已生成的面单
+        AftersaleView c = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                rid(),
+                user,
+                o.orderNo(),
+                AftersaleType.RETURN_REFUND,
+                List.of(item(pricey, 1)),
+                List.of(),
+                "ORDERED_BY_MISTAKE",
+                null,
+                List.of(),
+                ReturnMethod.QR_CODE));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(seller.detail(1L, c.aftersaleNo())
+                                .returnShipment()
+                                .labelUrl())
+                        .isNotNull());
+        long voids = FULFILLMENT.count("voidReturnLabel");
+        AftersaleView cancelled =
+                buyer.cancel(new AftersaleBuyerApi.CancelAftersaleCommand(rid(), user, c.aftersaleNo()));
+        assertThat(cancelled.status()).isEqualTo(AftersaleStatus.CLOSED);
+        assertThat(FULFILLMENT.count("voidReturnLabel")).isEqualTo(voids + 1);
+        assertThat(buyer.cancel(new AftersaleBuyerApi.CancelAftersaleCommand(rid(), user, c.aftersaleNo()))
+                        .status())
+                .isEqualTo(AftersaleStatus.CLOSED); // 幂等
+        assertThatThrownBy(() ->
+                        buyer.cancel(new AftersaleBuyerApi.CancelAftersaleCommand(rid(), user + 1, c.aftersaleNo())))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_FOUND");
+
+        // 验收非原物：已拒绝、转客服、计入滥用记录
+        AftersaleView m = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                rid(),
+                user,
+                o.orderNo(),
+                AftersaleType.RETURN_REFUND,
+                List.of(item(pricey, 2)),
+                List.of(),
+                "NOT_AS_DESCRIBED",
+                null,
+                List.of("aftersale/z.jpg"),
+                ReturnMethod.BUYER_SELF));
+        buyer.submitReturnShipment(
+                new AftersaleBuyerApi.SubmitReturnShipmentCommand(rid(), user, m.aftersaleNo(), "UPS", "1ZMISMATCH"));
+        AftersaleView rejected = seller.inspect(new AftersaleSellerApi.InspectCommand(
+                rid(),
+                1L,
+                7L,
+                m.aftersaleNo(),
+                InspectResult.MISMATCH,
+                "empty box",
+                List.of(),
+                List.of(),
+                Map.of(),
+                null));
+        assertThat(rejected.status()).isEqualTo(AftersaleStatus.REJECTED);
+        assertThat(cases.opened).anySatisfy(x -> assertThat(x.aftersaleNo()).isEqualTo(m.aftersaleNo()));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(risk.refundRisk(user).abuseListed()).isTrue());
+        // 被拒后买家联系客服（返回工单号，状态不变；再次升级返回同一工单号）
+        String caseNo =
+                buyer.escalate(new AftersaleBuyerApi.EscalateCommand(rid(), user, m.aftersaleNo(), "I sent it"));
+        assertThat(caseNo).isNotBlank();
+        assertThat(buyer.escalate(new AftersaleBuyerApi.EscalateCommand(rid(), user, m.aftersaleNo(), "again")))
+                .isEqualTo(caseNo);
+        // 被拒 7 天未操作 → 超时关闭
+        expire(m.aftersaleNo());
+        assertThat(admin.replayTimeout(m.aftersaleNo(), 3L).status()).isEqualTo(AftersaleStatus.CLOSED);
+
+        // 名单内：免退货与首扫即退都不适用，申请转客服审核；客服解除后恢复
+        AftersaleView listed = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                rid(),
+                user,
+                o.orderNo(),
+                AftersaleType.RETURN_REFUND,
+                List.of(item(pricey, 1)),
+                List.of(),
+                "NO_LONGER_NEEDED",
+                null,
+                List.of(),
+                null));
+        assertThat(listed.status()).isEqualTo(AftersaleStatus.WAIT_SELLER_AUDIT);
+        riskAdmin.setRefundAbuse(new RiskAdminApi.SetRefundAbuseCommand(rid(), user, "CLEARED", "verified", 9L));
+        assertThat(risk.refundRisk(user).abuseListed()).isFalse();
+        assertThat(riskAdmin.refundRisk(user).level()).isIn("LOW", "MEDIUM");
+        assertThatThrownBy(() ->
+                        riskAdmin.setRefundAbuse(new RiskAdminApi.SetRefundAbuseCommand(rid(), user, "BAD", "x", 9L)))
+                .isInstanceOf(BizException.class);
+        riskAdmin.setRefundAbuse(new RiskAdminApi.SetRefundAbuseCommand(rid(), user, "LISTED", "manual", 9L));
+        assertThat(risk.refundRisk(user).level()).isEqualTo("HIGH");
+        riskAdmin.setRefundAbuse(new RiskAdminApi.SetRefundAbuseCommand(rid(), user, "CLEARED", "ok", 9L));
+        // 客服同意：退货方式由客服确定
+        AftersaleView approved = seller.approve(new AftersaleSellerApi.ApproveAftersaleCommand(
+                rid(), 1L, 9L, listed.aftersaleNo(), null, null, ReturnMethod.PREPAID_LABEL, null, false));
+        assertThat(approved.status()).isEqualTo(AftersaleStatus.WAIT_BUYER_RETURN);
+        // 30 天未寄回 → 关闭并作废面单
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(seller.detail(1L, listed.aftersaleNo())
+                                .returnShipment()
+                                .labelUrl())
+                        .isNotNull());
+        expire(listed.aftersaleNo());
+        assertThat(admin.replayTimeout(listed.aftersaleNo(), 3L).status()).isEqualTo(AftersaleStatus.CLOSED);
+        assertThat(row(listed.aftersaleNo()).get("close_reason")).isEqualTo("TIMEOUT");
+    }
+
+    // ================================================================ 3. 政策外审核与四层上限
+
+    @Test
+    @Order(20)
+    void outOfPolicyRefundIsReviewedWithPreviewRejectResubmitAndFreight() {
+        long user = nextUser();
+        long a = nextItem();
+        Seeded o = seed(user, "COMPLETED", daysAgo(20), daysAgo(15), "5.00", new Line(a, "GOODS", 1, "30.00", "0"));
+        // 缺凭证
+        assertThatThrownBy(() -> buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                        rid(),
+                        user,
+                        o.orderNo(),
+                        AftersaleType.REFUND_ONLY_SHIPPED,
+                        List.of(item(a, 1)),
+                        List.of(),
+                        "DEFECTIVE",
+                        null,
+                        List.of(),
+                        null)))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_EVIDENCE_REQUIRED");
+        // 超过按件上限
+        assertThatThrownBy(() -> buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                        rid(),
+                        user,
+                        o.orderNo(),
+                        AftersaleType.REFUND_ONLY_SHIPPED,
+                        List.of(new ItemApply(a, Quantity.of(1), Money.usd("30.01"))),
+                        List.of(),
+                        "DEFECTIVE",
+                        null,
+                        List.of("k.jpg"),
+                        null)))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_AMOUNT_EXCEEDED");
+        assertThatThrownBy(() -> buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                        rid(),
+                        user,
+                        o.orderNo(),
+                        AftersaleType.REFUND_ONLY_SHIPPED,
+                        List.of(item(a, 2)),
+                        List.of(),
+                        "DEFECTIVE",
+                        null,
+                        List.of("k.jpg"),
+                        null)))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_QUANTITY_EXCEEDED");
+        // 质量问题仅退款超过免退货阈值 → 政策外，客服审核
+        AftersaleView v = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                rid(),
+                user,
+                o.orderNo(),
+                AftersaleType.REFUND_ONLY_SHIPPED,
+                List.of(item(a, 1)),
+                List.of(),
+                "DEFECTIVE",
+                "loose part",
+                List.of("k.jpg"),
+                null));
+        assertThat(v.status()).isEqualTo(AftersaleStatus.WAIT_SELLER_AUDIT);
+        assertThat(seller.list(
+                                1L,
+                                new AftersaleListQuery(
+                                        List.of(),
+                                        null,
+                                        AftersaleQueue.POLICY_REVIEW,
+                                        null,
+                                        null,
+                                        null,
+                                        v.aftersaleNo(),
+                                        new PageQuery(1, 20)))
+                        .total())
+                .isEqualTo(1L);
+
+        AftersaleSellerApi.RefundPreviewView p = seller.previewRefund(new AftersaleSellerApi.RefundPreviewQuery(
+                1L, v.aftersaleNo(), List.of(new ItemAmount(a, Money.usd("30.00"))), Money.usd("5.00")));
+        assertThat(p.valid()).isTrue();
+        assertThat(p.refundTotal()).isEqualTo(Money.usd("35.00"));
+        assertThat(p.freightBalance()).isEqualTo(Money.usd("5.00"));
+        AftersaleSellerApi.RefundPreviewView bad = seller.previewRefund(new AftersaleSellerApi.RefundPreviewQuery(
+                1L, v.aftersaleNo(), List.of(new ItemAmount(a, Money.usd("31.00"))), Money.usd("6.00")));
+        assertThat(bad.valid()).isFalse();
+        assertThat(bad.lines().get(0).violation()).isEqualTo("EXCEEDS_LINE_BALANCE");
+        assertThatThrownBy(() -> seller.approve(new AftersaleSellerApi.ApproveAftersaleCommand(
+                        rid(),
+                        1L,
+                        9L,
+                        v.aftersaleNo(),
+                        List.of(new ItemAmount(a, Money.usd("31.00"))),
+                        null,
+                        null,
+                        null,
+                        false)))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_AMOUNT_EXCEEDED");
+        assertThatThrownBy(() -> seller.approve(new AftersaleSellerApi.ApproveAftersaleCommand(
+                        rid(), 1L, 9L, v.aftersaleNo(), null, Money.usd("5.01"), null, null, false)))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_FREIGHT_EXCEEDED");
+        assertThatThrownBy(() -> seller.approve(new AftersaleSellerApi.ApproveAftersaleCommand(
+                        rid(), 2L, 9L, v.aftersaleNo(), null, null, null, null, false)))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_FOUND");
+
+        seller.negotiate(new AftersaleSellerApi.NegotiateCommand(
+                rid(), 1L, 9L, v.aftersaleNo(), "Would $20 work?", Money.usd("20.00"), false));
+        seller.negotiate(
+                new AftersaleSellerApi.NegotiateCommand(rid(), 1L, 9L, v.aftersaleNo(), "internal", null, true));
+        assertThat(buyer.detail(user, v.aftersaleNo()).timeline()).noneMatch(l -> "internal".equals(l.content()));
+        assertThat(seller.detail(1L, v.aftersaleNo()).timeline()).anyMatch(l -> "internal".equals(l.content()));
+        assertThatThrownBy(() -> seller.reject(
+                        new AftersaleSellerApi.RejectAftersaleCommand(rid(), 1L, 9L, v.aftersaleNo(), " ", List.of())))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_REASON_INVALID");
+        AftersaleView rej = seller.reject(new AftersaleSellerApi.RejectAftersaleCommand(
+                rid(), 1L, 9L, v.aftersaleNo(), "Please send a photo of the defect", List.of("aftersale/r.jpg")));
+        assertThat(rej.status()).isEqualTo(AftersaleStatus.REJECTED);
+        // 买家修改重提（换成协商补偿 $20、0 件）
+        AftersaleView re = buyer.modify(new AftersaleBuyerApi.ModifyAftersaleCommand(
+                rid(),
+                user,
+                v.aftersaleNo(),
+                List.of(new ItemApply(a, Quantity.ZERO, Money.usd("20.00"))),
+                List.of(),
+                "DEFECTIVE",
+                "photo attached",
+                List.of("aftersale/p.jpg")));
+        assertThat(re.status()).isEqualTo(AftersaleStatus.WAIT_SELLER_AUDIT);
+        assertThat(row(v.aftersaleNo()).get("resubmit_count")).isEqualTo(1);
+        // 客服同意并追加退运费（取子单运费锁）
+        AftersaleView ok = seller.approve(new AftersaleSellerApi.ApproveAftersaleCommand(
+                rid(), 1L, 9L, v.aftersaleNo(), null, Money.usd("2.00"), null, null, false));
+        assertThat(ok.status()).isEqualTo(AftersaleStatus.REFUNDING);
+        assertThat(refundTotal(v.aftersaleNo())).isEqualByComparingTo("22.00");
+        assertThat(row(v.aftersaleNo()).get("seller_borne_freight")).isEqualTo(new BigDecimal("2.00"));
+        refundSucceeds(v.aftersaleNo());
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_freight_lock WHERE order_no = ?")
+                        .param(o.orderNo())
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        // 协商补偿不改变已退件数：之后按件退货仍可申请，按件上限被行余额兜住（30 − 20 = 10 → 免退货）
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(
+                                buyer.checkEligibility(new AftersaleBuyerApi.EligibilityQuery(user, o.orderNo(), a))
+                                        .maxRefundable())
+                        .isEqualTo(Money.usd("10.00")));
+        AftersaleView rest = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                rid(),
+                user,
+                o.orderNo(),
+                AftersaleType.RETURN_REFUND,
+                List.of(item(a, 1)),
+                List.of(),
+                "DEFECTIVE",
+                null,
+                List.of("p.jpg"),
+                null));
+        assertThat(rest.status()).isEqualTo(AftersaleStatus.REFUNDING);
+        assertThat(refundTotal(rest.aftersaleNo())).isEqualByComparingTo("10.00");
+        // 查询接口（客服侧栏聚合）
+        assertThat(query.listByOrder(o.orderNo())).hasSize(2);
+        assertThat(query.find(v.aftersaleNo()))
+                .get()
+                .satisfies(s -> assertThat(s.refundTotal()).isEqualTo(Money.usd("22.00")));
+        assertThat(query.find("AS-none")).isEmpty();
+        assertThat(buyer.list(
+                                user,
+                                new AftersaleListQuery(
+                                        List.of(AftersaleStatus.REFUNDED),
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        new PageQuery(1, 10)))
+                        .total())
+                .isEqualTo(1L);
+    }
+
+    // ================================================================ 4. 未收到货与丢件
+
+    @Test
+    @Order(30)
+    void notReceivedAutoRefundsWithoutProofAndGoesToReviewWithProof() {
+        long user = nextUser();
+        long a = nextItem();
+        Seeded unsigned = seed(user, "SHIPPED", daysAgo(9), null, "0", new Line(a, "GOODS", 1, "25.00", "0"));
+        FULFILLMENT.packages = List.of();
+        AftersaleView auto = buyer.reportNotReceived(new AftersaleBuyerApi.ReportNotReceivedCommand(
+                rid(), user, unsigned.orderNo(), List.of(), false, "never came", List.of()));
+        assertThat(auto.status()).isEqualTo(AftersaleStatus.REFUNDING);
+        refundSucceeds(auto.aftersaleNo());
+
+        long b = nextItem();
+        Seeded signed = seed(user, "SHIPPED", daysAgo(5), daysAgo(3), "0", new Line(b, "GOODS", 1, "25.00", "0"));
+        FULFILLMENT.packages = List.of(new FulfillmentApi.PackageView(
+                "PK1",
+                Direction.OUTBOUND,
+                "D1",
+                "USPS",
+                "GA",
+                "9400",
+                PackageStatus.OUTBOUND,
+                TrackStatus.DELIVERED,
+                "Delivered",
+                daysAgo(5),
+                daysAgo(5),
+                daysAgo(3),
+                "80202",
+                true,
+                true,
+                false,
+                List.of(new FulfillmentApi.PackageItemView(b, Quantity.ONE))));
+        AftersaleView review = buyer.reportNotReceived(new AftersaleBuyerApi.ReportNotReceivedCommand(
+                rid(), user, signed.orderNo(), List.of(item(b, 1)), true, null, List.of()));
+        assertThat(review.status()).isEqualTo(AftersaleStatus.WAIT_SELLER_AUDIT);
+        assertThat(row(review.aftersaleNo()).get("sub_node")).isEqualTo("INR_REVIEW");
+        assertThat(cases.opened).anySatisfy(c -> {
+            assertThat(c.sourceType()).isEqualTo("NOT_RECEIVED_REVIEW");
+            assertThat(c.aftersaleNo()).isEqualTo(review.aftersaleNo());
+        });
+        assertThat(seller.list(
+                                1L,
+                                new AftersaleListQuery(
+                                        List.of(),
+                                        null,
+                                        AftersaleQueue.NOT_RECEIVED_REVIEW,
+                                        null,
+                                        null,
+                                        null,
+                                        review.aftersaleNo(),
+                                        new PageQuery(1, 20)))
+                        .total())
+                .isEqualTo(1L);
+        // 24 小时未处理：告警升级，不自动同意
+        expire(review.aftersaleNo());
+        admin.replayTimeout(review.aftersaleNo(), 3L);
+        assertThat(status(review.aftersaleNo())).isEqualTo("WAIT_SELLER_AUDIT");
+        // 客服同意补发
+        AftersaleView reship = seller.approve(new AftersaleSellerApi.ApproveAftersaleCommand(
+                rid(), 1L, 9L, review.aftersaleNo(), null, null, null, null, false));
+        assertThat(reship.status()).isEqualTo(AftersaleStatus.RESHIPPING);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(row(review.aftersaleNo()).get("reship_delivery_no"))
+                        .isNotNull());
+        publish(new ReshipDeliveryShipped(
+                DomainEvent.newEventId(),
+                review.aftersaleNo(),
+                Instant.now(),
+                review.aftersaleNo(),
+                signed.orderNo(),
+                user,
+                "DLR1",
+                List.of("9400R")));
+        awaitStatus(review.aftersaleNo(), AftersaleStatus.RESHIPPED);
+        assertThat(events.of(AftersaleReshipped.class))
+                .anySatisfy(e -> assertThat(e.aftersaleNo()).isEqualTo(review.aftersaleNo()));
+
+        // 签收不足 48 小时
+        long c = nextItem();
+        Seeded fresh = seed(
+                user,
+                "SHIPPED",
+                daysAgo(2),
+                Instant.now().minus(Duration.ofHours(5)),
+                "0",
+                new Line(c, "GOODS", 1, "25.00", "0"));
+        assertThatThrownBy(() -> buyer.reportNotReceived(new AftersaleBuyerApi.ReportNotReceivedCommand(
+                        rid(), user, fresh.orderNo(), List.of(item(c, 1)), false, null, List.of())))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_RECEIVED_TOO_EARLY");
+        // INR 计入退款风险（90 天 ≥ 2 次即列入名单）
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(risk.refundRisk(user).inrCount90d()).isEqualTo(2));
+        assertThat(risk.refundRisk(user).abuseListed()).isTrue();
+    }
+
+    @Test
+    @Order(31)
+    void packageLostLetsBuyerChooseAndDefaultsToRefund() throws Exception {
+        long user = nextUser();
+        long a = nextItem();
+        long b = nextItem();
+        Seeded o = seed(
+                user,
+                "SHIPPED",
+                daysAgo(12),
+                null,
+                "0",
+                new Line(a, "GOODS", 1, "40.00", "0"),
+                new Line(b, "GOODS", 1, "20.00", "0"));
+        publish(new PackageLost(
+                DomainEvent.newEventId(),
+                "PKL1",
+                Instant.now(),
+                o.orderNo(),
+                user,
+                "D1",
+                "PKL1",
+                List.of(new LineQuantity(a, Quantity.ONE)),
+                daysAgo(8)));
+        String lost = aftersaleOfOrder(o.orderNo());
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(row(lost).get("sub_node")).isEqualTo("LOST_CHOICE"));
+        assertThat(buyer.detail(user, lost).actions()).containsExactly("CHOOSE_RESOLUTION");
+        // 买家选补发；补发时无货 → 转按件退款
+        stock.shortage = true;
+        try {
+            buyer.reportNotReceived(new AftersaleBuyerApi.ReportNotReceivedCommand(
+                    rid(), user, o.orderNo(), List.of(item(a, 1)), true, null, List.of()));
+            awaitStatus(lost, AftersaleStatus.REFUNDING);
+            assertThat(refundTotal(lost)).isEqualByComparingTo("40.00");
+            assertThat(row(lost).get("type")).isEqualTo("RESHIP");
+        } finally {
+            stock.shortage = false;
+        }
+        refundSucceeds(lost);
+
+        // 第二个丢件：3 天未选 → 超时任务默认退款
+        publish(new PackageLost(
+                DomainEvent.newEventId(),
+                "PKL2",
+                Instant.now(),
+                o.orderNo(),
+                user,
+                "D2",
+                "PKL2",
+                List.of(new LineQuantity(b, Quantity.ONE)),
+                daysAgo(8)));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() ->
+                        jdbc.sql("SELECT COUNT(*) FROM aftersale_order WHERE order_no = ? AND sub_node = 'LOST_CHOICE'")
+                                        .param(o.orderNo())
+                                        .query(Long.class)
+                                        .single()
+                                == 1L);
+        String second = aftersaleOfOrder(o.orderNo());
+        expire(second);
+        runJob("timeout");
+        awaitStatus(second, AftersaleStatus.REFUNDING);
+        // 包裹又找到了：已退款的转客服跟进
+        publish(new PackageRecovered(
+                DomainEvent.newEventId(),
+                "PKL2",
+                Instant.now(),
+                o.orderNo(),
+                "D2",
+                "PKL2",
+                "DELIVERED",
+                Instant.now()));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(cases.opened)
+                        .anySatisfy(c -> assertThat(c.sourceType()).isEqualTo("PACKAGE_RECOVERED")));
+        runJob("compensate");
+    }
+
+    @Test
+    @Order(32)
+    void returnToSenderRefundsGoodsAndTaxAndRestocksAtTheWarehouse() {
+        long user = nextUser();
+        long a = nextItem();
+        Seeded o = seed(user, "SHIPPED", daysAgo(10), null, "7.00", new Line(a, "GOODS", 2, "15.00", "1.80"));
+        publish(new PackageReturnedToSender(
+                DomainEvent.newEventId(), "PKS", Instant.now(), o.orderNo(), user, "D1", "PKS"));
+        publish(new ReturnToSenderReceived(
+                DomainEvent.newEventId(),
+                "PKS",
+                Instant.now(),
+                o.orderNo(),
+                "D1",
+                "PKS",
+                88L,
+                List.of(new LineQuantity(a, Quantity.of(2))),
+                "REFUSED"));
+        String no = aftersaleOfOrder(o.orderNo());
+        awaitStatus(no, AftersaleStatus.REFUNDING);
+        assertThat(refundTotal(no)).isEqualByComparingTo("31.80"); // 商品与税，运费不退
+        refundSucceeds(no);
+        assertThat(stock.restored).anySatisfy(r -> {
+            assertThat(r.aftersaleNo()).isEqualTo(no);
+            assertThat(r.warehouseId()).isEqualTo(88L);
+        });
+    }
+
+    // ================================================================ 5. 系统事件、赠品、超时、代客
+
+    @Test
+    @Order(40)
+    void systemEventsCreateUnshippedRefundsAndFastTracks() {
+        long user = nextUser();
+        long a = nextItem();
+        Seeded o = seed(user, "WAIT_SHIP", null, null, "0", new Line(a, "GOODS", 1, "12.00", "0"));
+        publish(new ShipmentCancelRequired(
+                DomainEvent.newEventId(),
+                "D9",
+                Instant.now(),
+                o.orderNo(),
+                user,
+                "D9",
+                List.of(new LineQuantity(a, Quantity.ONE)),
+                "DELAY_NOT_CONSENTED"));
+        String no = aftersaleOfOrder(o.orderNo());
+        awaitStatus(no, AftersaleStatus.REFUNDING);
+        assertThat(row(no).get("system_trigger")).isEqualTo("SHIPMENT_DELAY");
+
+        long b = nextItem();
+        Seeded r = seed(user, "WAIT_SHIP", null, null, "0", new Line(b, "GOODS", 1, "12.00", "0"));
+        publish(new OrderRecallRefundRequired(
+                DomainEvent.newEventId(),
+                r.orderNo(),
+                Instant.now(),
+                user,
+                1L,
+                List.of(b + 900),
+                List.of(b),
+                "RECALL"));
+        String recall = aftersaleOfOrder(r.orderNo());
+        awaitStatus(recall, AftersaleStatus.REFUNDING);
+        // 订单不存在：记录错误、不重试
+        publish(new OrderRecallRefundRequired(
+                DomainEvent.newEventId(), "O-none", Instant.now(), user, 1L, List.of(), List.of(), "RECALL"));
+
+        // 免审资格：商家迟发 / 疑似虚假发货写入，发货 / 揽收撤销
+        publish(new ShipmentDelayed(
+                DomainEvent.newEventId(),
+                "D9",
+                Instant.now(),
+                r.orderNo(),
+                user,
+                1L,
+                "D9",
+                Instant.now(),
+                null,
+                "SELLER"));
+        publish(new TrackingNotActivated(
+                DomainEvent.newEventId(),
+                "D9",
+                Instant.now(),
+                r.orderNo(),
+                user,
+                1L,
+                "D9",
+                "SUSPECTED_FAKE",
+                Instant.now()));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_fast_track WHERE order_no = ?"
+                                        + " AND revoked_at IS NULL")
+                                .param(r.orderNo())
+                                .query(Long.class)
+                                .single())
+                        .isEqualTo(2L));
+        publish(new OrderShipped(
+                DomainEvent.newEventId(),
+                r.orderNo(),
+                Instant.now(),
+                r.orderNo(),
+                r.parentOrderNo(),
+                user,
+                1L,
+                List.of("D9"),
+                Instant.now(),
+                true,
+                "SELLER"));
+        publish(new ShipmentPickedUp(
+                DomainEvent.newEventId(), "D9", Instant.now(), r.orderNo(), "D9", "PK", "SELLER", Instant.now()));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_fast_track WHERE order_no = ?"
+                                        + " AND revoked_at IS NULL")
+                                .param(r.orderNo())
+                                .query(Long.class)
+                                .single())
+                        .isZero());
+    }
+
+    @Test
+    @Order(41)
+    void giftMustBeReturnedOrDeducted() {
+        long user = nextUser();
+        long a = nextItem();
+        long g = nextItem();
+        Seeded o = seed(
+                user,
+                "SHIPPED",
+                daysAgo(6),
+                daysAgo(3),
+                "0",
+                new Line(a, "GOODS", 2, "40.00", "0"),
+                new Line(g, "GIFT", 1, "12.00", "0"));
+        PROMOTION.giftReturn =
+                List.of(new PromotionCalcApi.GiftReturnItem("gk" + g, 31L, g + 900, Quantity.ONE, Money.usd("12.00")));
+        try {
+            AftersaleBuyerApi.EligibilityView ev =
+                    buyer.checkEligibility(new AftersaleBuyerApi.EligibilityQuery(user, o.orderNo(), a));
+            assertThat(ev.giftsToReturn())
+                    .singleElement()
+                    .satisfies(x -> assertThat(x.deductIfNotReturned()).isEqualTo(Money.usd("12.00")));
+            assertThat(buyer.checkEligibility(new AftersaleBuyerApi.EligibilityQuery(user, o.orderNo(), g))
+                            .notAllowedReason())
+                    .isNotNull();
+            assertThatThrownBy(() -> buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                            rid(),
+                            user,
+                            o.orderNo(),
+                            AftersaleType.RETURN_REFUND,
+                            List.of(item(a, 1)),
+                            List.of(),
+                            "NO_LONGER_NEEDED",
+                            null,
+                            List.of(),
+                            ReturnMethod.BUYER_SELF)))
+                    .hasFieldOrPropertyWithValue("code", "AFTERSALE_GIFT_CHOICE_REQUIRED");
+            assertThatThrownBy(() -> buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                            rid(),
+                            user,
+                            o.orderNo(),
+                            AftersaleType.RETURN_REFUND,
+                            List.of(item(g, 1)),
+                            List.of(),
+                            "NO_LONGER_NEEDED",
+                            null,
+                            List.of(),
+                            null)))
+                    .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_ELIGIBLE");
+            AftersaleView v = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                    rid(),
+                    user,
+                    o.orderNo(),
+                    AftersaleType.RETURN_REFUND,
+                    List.of(item(a, 1)),
+                    List.of(new GiftChoice(g, GiftHandling.KEEP_DEDUCT)),
+                    "NO_LONGER_NEEDED",
+                    null,
+                    List.of(),
+                    ReturnMethod.BUYER_SELF));
+            buyer.submitReturnShipment(
+                    new AftersaleBuyerApi.SubmitReturnShipmentCommand(rid(), user, v.aftersaleNo(), "UPS", "1ZGIFT"));
+            // 签收后 3 个工作日未验收 → 自动验收通过并退款（货按残次入库）
+            publish(new ReturnShipmentSigned(
+                    DomainEvent.newEventId(),
+                    v.aftersaleNo(),
+                    Instant.now(),
+                    v.aftersaleNo(),
+                    "PKG",
+                    Instant.now(),
+                    "08817",
+                    null));
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() ->
+                            assertThat(row(v.aftersaleNo()).get("sub_node")).isEqualTo("RECEIVED"));
+            expire(v.aftersaleNo());
+            assertThat(admin.replayTimeout(v.aftersaleNo(), 3L).status()).isEqualTo(AftersaleStatus.REFUNDING);
+            assertThat(refundTotal(v.aftersaleNo())).isEqualByComparingTo("28.00"); // 40 − 赠品 12
+            assertThat(row(v.aftersaleNo()).get("gift_deduction_amount")).isEqualTo(new BigDecimal("12.00"));
+            refundSucceeds(v.aftersaleNo());
+            assertThat(events.of(AftersaleRefunded.class)).anySatisfy(e -> {
+                assertThat(e.aftersaleNo()).isEqualTo(v.aftersaleNo());
+                assertThat(e.gifts())
+                        .singleElement()
+                        .satisfies(x -> assertThat(x.result()).isEqualTo("DEDUCTED"));
+                assertThat(e.giftDeduction()).isEqualTo(Money.usd("12.00"));
+            });
+        } finally {
+            PROMOTION.giftReturn = List.of();
+        }
+    }
+
+    @Test
+    @Order(42)
+    void customerServiceCreatesOnBehalfAndForcesRefundsAndConfiguresTimeouts() {
+        long user = nextUser();
+        long a = nextItem();
+        long b = nextItem();
+        Seeded o = seed(
+                user,
+                "SHIPPED",
+                daysAgo(6),
+                daysAgo(3),
+                "0",
+                new Line(a, "GOODS", 1, "70.00", "0"),
+                new Line(b, "GOODS", 1, "70.00", "0"));
+        AftersaleView plain = admin.createOnBehalf(new AftersaleAdminApi.PlatformAftersaleCommand(
+                rid(),
+                9L,
+                o.orderNo(),
+                AftersaleType.REFUND_ONLY_SHIPPED,
+                List.of(item(a, 1)),
+                "OTHER",
+                "per call",
+                "CS1",
+                false));
+        assertThat(plain.status()).isEqualTo(AftersaleStatus.WAIT_SELLER_AUDIT);
+        assertThat(row(plain.aftersaleNo()).get("case_no")).isEqualTo("CS1");
+        AftersaleView forced = admin.createOnBehalf(new AftersaleAdminApi.PlatformAftersaleCommand(
+                rid(),
+                9L,
+                o.orderNo(),
+                AftersaleType.REFUND_ONLY_SHIPPED,
+                List.of(item(b, 1)),
+                "OTHER",
+                "supervisor",
+                null,
+                true));
+        assertThat(forced.status()).isEqualTo(AftersaleStatus.REFUNDING);
+        // 拒付中：暂停退款与超时
+        PAYMENT.holdNext = true;
+        AftersaleView held = seller.approve(new AftersaleSellerApi.ApproveAftersaleCommand(
+                rid(), 1L, 9L, plain.aftersaleNo(), null, null, null, null, false));
+        assertThat(held.status()).isEqualTo(AftersaleStatus.REFUNDING);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() ->
+                        assertThat(row(plain.aftersaleNo()).get("dispute_hold")).isIn(true, 1, (byte) 1));
+        assertThatThrownBy(() -> admin.retryRefund(plain.aftersaleNo(), 5L))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_DISPUTE_HOLD");
+
+        admin.updateTimeoutConfig(new AftersaleAdminApi.TimeoutConfigCommand(
+                9L, AftersaleType.RESHIP, AftersaleStatus.WAIT_SELLER_AUDIT, 600, "TRANSFER_TO_CS"));
+        assertThat(admin.listTimeoutConfigs()).anySatisfy(c -> {
+            assertThat(c.type()).isEqualTo(AftersaleType.RESHIP);
+            assertThat(c.timeoutMinutes()).isEqualTo(600);
+        });
+        assertThatThrownBy(() -> admin.updateTimeoutConfig(
+                        new AftersaleAdminApi.TimeoutConfigCommand(9L, null, AftersaleStatus.REJECTED, 0, "CLOSE")))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> admin.updateTimeoutConfig(
+                        new AftersaleAdminApi.TimeoutConfigCommand(9L, null, AftersaleStatus.REJECTED, 10, "EXPLODE")))
+                .isInstanceOf(BizException.class);
+    }
+}

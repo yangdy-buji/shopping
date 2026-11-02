@@ -25,6 +25,7 @@
 - 迭代 2 切片 0 契约：`page/PageView`（组件树：Component、ComponentAction、ParamSpec、Hierarchy、PageMessage）与 `page/ComponentProvider`（专题“结算页与购物车组件化协议”§5.2）；切片 4 实现 CheckoutPageAssembler / CartPageAssembler 与 /checkout/sessions、/cart 路由，CartAction / CheckoutAction 的 JSON 多态（判别字段 type = 各子类型 `type()`）在这里映射
 - 物流（迭代 3 切片 1，`trade/TrackingController`）：`/orders/{orderNo}/tracking`（子单逐包裹轨迹，揽收前是否展示运单号按发货设置）、`/orders/{orderNo}/delay-notices`、`/orders/{orderNo}/delay-notices/respond`（FTC 延迟通知同意等待 / 取消，CONSENT / CANCEL）
 
+- 售后（迭代 3 切片 3，`aftersale/AftersaleController`，响应 record 以 Afs 前缀命名）：`/aftersales/eligibility?orderNo=&itemId=`、`POST /aftersales`（申请）、`/aftersales/not-received`、`GET /aftersales`、`/aftersales/{no}`、`/{no}/cancel`、`/{no}/modify`、`/{no}/return-shipment`、`/{no}/return-label`、`/{no}/escalate`、`/aftersales/evidence-uploads`（预签名 PUT）；幂等键 Idempotency-Key 或请求体 requestId；付款后取消仍走 `/orders/{orderNo}/cancel`
 - 营销（迭代 3 切片 2，`promotion/CouponController`）：`/coupons/claimable?offerId=`（游客可看）、`/coupons/claim`、`/coupons/redeem`（requestId 或 Idempotency-Key）、`/coupons?tab=`、`/promotions/tags?offerIds=`；结算页组件树增加 `coupon` 组件（`CheckoutPageAssembler.Coupon`：候选、选券模式、APPLY_COUPON / REMOVE_COUPON / SET_COUPON_MODE）
 
 ## 依赖的模块

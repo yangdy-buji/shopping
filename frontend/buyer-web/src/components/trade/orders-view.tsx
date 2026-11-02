@@ -1,10 +1,12 @@
 "use client";
 
 import { ApiError } from "@yuanyuan/api-client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
+import { cancelLabel } from "@/lib/aftersale";
 import { groupByParent, STATUS_TEXT, tradeApi, type OrderDetail, type OrderPage } from "@/lib/trade";
 import { ShipmentTracking } from "./tracking-view";
 import { AddressChangePanel } from "./address-change";
@@ -119,6 +121,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const cancelAfterPay = action("CANCEL_AFTER_PAY");
   const modifyAddress = action("MODIFY_ADDRESS");
   const p = order.price;
+  const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
 
   const doCancel = async (paid: boolean) => {
     try {
@@ -128,6 +131,23 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         paid
           ? "We've received your cancellation request. If the order hasn't shipped, you'll get a full refund."
           : "Your order was canceled.",
+      );
+    } catch (e) {
+      setNotice(e instanceof ApiError ? e.message : "We couldn't cancel this order.");
+    }
+  };
+
+  const doCancelAfterPay = async () => {
+    const deadline = cancelAfterPay?.deadline;
+    try {
+      await tradeApi.cancel(orderNo);
+      await load();
+      setNotice(
+        !deadline
+          ? "We've received your cancellation request. If the order hasn't shipped, you'll get a full refund."
+          : cancelLabel(deadline) === "Cancel order"
+            ? "Your order is being canceled. Your refund will go back to your original payment method."
+            : "We're trying to stop your shipment. If it has already left our warehouse, you can return it after delivery.",
       );
     } catch (e) {
       setNotice(e instanceof ApiError ? e.message : "We couldn't cancel this order.");
@@ -167,7 +187,17 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
               {l.saleAttrs && l.saleAttrs.length > 0 ? ` (${l.saleAttrs.join(" · ")})` : ""} × {l.quantity}
               {l.itemType === "GIFT" ? " · Free gift" : ""}
             </span>
-            <MoneyText value={l.payAmount} />
+            <span className="flex items-center gap-3">
+              {delivered && l.itemType !== "GIFT" && (
+                <a
+                  className="text-brand-600 underline"
+                  href={`/orders/${encodeURIComponent(orderNo)}/return?item=${encodeURIComponent(l.itemId ?? "")}`}
+                >
+                  Return or refund
+                </a>
+              )}
+              <MoneyText value={l.payAmount} />
+            </span>
           </div>
         ))}
       </section>
@@ -193,8 +223,8 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           </Button>
         )}
         {cancelAfterPay?.enabled && (
-          <Button variant="secondary" onClick={() => doCancel(true)}>
-            Cancel order
+          <Button variant="secondary" onClick={doCancelAfterPay}>
+            {cancelLabel(cancelAfterPay.deadline)}
           </Button>
         )}
         {modifyAddress?.enabled && !changingAddress && (
@@ -202,6 +232,17 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
             Change address
           </Button>
         )}
+        {cancelAfterPay && !cancelAfterPay.enabled && cancelAfterPay.reason && (
+          <p className="text-sm text-ink-muted">{cancelAfterPay.reason}</p>
+        )}
+        {delivered && (
+          <a className="self-center text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(orderNo)}/not-received`}>
+            Didn&apos;t get your package?
+          </a>
+        )}
+        <Link className="self-center text-sm text-brand-600 underline" href="/returns">
+          Returns &amp; refunds
+        </Link>
       </div>
       {modifyAddress && !modifyAddress.enabled && modifyAddress.reason && (
         <p className="text-sm text-ink-muted">{modifyAddress.reason}</p>

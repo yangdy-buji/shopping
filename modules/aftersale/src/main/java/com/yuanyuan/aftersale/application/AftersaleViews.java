@@ -1,0 +1,221 @@
+package com.yuanyuan.aftersale.application;
+
+import com.yuanyuan.aftersale.api.ActorType;
+import com.yuanyuan.aftersale.api.AftersaleAction;
+import com.yuanyuan.aftersale.api.AftersaleDetailView;
+import com.yuanyuan.aftersale.api.AftersaleGiftView;
+import com.yuanyuan.aftersale.api.AftersaleItemView;
+import com.yuanyuan.aftersale.api.AftersaleRefundStatus;
+import com.yuanyuan.aftersale.api.AftersaleStatus;
+import com.yuanyuan.aftersale.api.AftersaleSummaryView;
+import com.yuanyuan.aftersale.api.AftersaleType;
+import com.yuanyuan.aftersale.api.AftersaleView;
+import com.yuanyuan.aftersale.api.GiftHandling;
+import com.yuanyuan.aftersale.api.GiftResult;
+import com.yuanyuan.aftersale.api.Initiator;
+import com.yuanyuan.aftersale.api.InspectResult;
+import com.yuanyuan.aftersale.api.LogView;
+import com.yuanyuan.aftersale.api.RefundSplit;
+import com.yuanyuan.aftersale.api.Responsibility;
+import com.yuanyuan.aftersale.api.ReturnLabelView;
+import com.yuanyuan.aftersale.api.ReturnMethod;
+import com.yuanyuan.aftersale.api.ReturnShipmentView;
+import com.yuanyuan.aftersale.api.SystemTrigger;
+import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
+import com.yuanyuan.aftersale.domain.AftersaleActionPolicy;
+import com.yuanyuan.aftersale.domain.AftersaleActionPolicy.Facts;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.EvidenceRow;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.LogRow;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ReturnShipmentRow;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.SplitRow;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.storage.ObjectStorage;
+import com.yuanyuan.pricing.core.AmountComponent;
+import com.yuanyuan.pricing.core.ItemType;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
+
+/** 视图组装（买家视图不含内部备注与风控标记）；可执行动作统一由 {@link AftersaleActionPolicy} 计算。 */
+@Component
+class AftersaleViews {
+
+    private final AftersaleStore store;
+    private final ObjectProvider<ObjectStorage> storage;
+
+    AftersaleViews(AftersaleStore store, ObjectProvider<ObjectStorage> storage) {
+        this.store = store;
+        this.storage = storage;
+    }
+
+    static Facts facts(Agg a) {
+        OrderRow o = a.o;
+        ReturnShipmentRow r = a.shipment;
+        return new Facts(
+                AftersaleStatus.valueOf(o.status),
+                o.subNode,
+                AftersaleType.valueOf(o.type),
+                o.returnMethod == null ? null : ReturnMethod.valueOf(o.returnMethod),
+                o.refundStatus == null ? null : AftersaleRefundStatus.valueOf(o.refundStatus),
+                r != null && r.labelUrl != null && !Boolean.TRUE.equals(r.labelVoided),
+                r != null && r.inspectResult != null,
+                Boolean.TRUE.equals(o.refundOnScan),
+                Boolean.TRUE.equals(o.disputeHold));
+    }
+
+    static List<String> buyerActions(Agg a) {
+        return AftersaleActionPolicy.buyer(facts(a));
+    }
+
+    static List<String> sellerActions(Agg a) {
+        return AftersaleActionPolicy.seller(facts(a));
+    }
+
+    AftersaleView buyerView(Agg a) {
+        return new AftersaleView(a.no(), a.status(), AftersaleSupport.instant(a.o.nodeDeadlineAt), buyerActions(a));
+    }
+
+    AftersaleView sellerView(Agg a) {
+        return new AftersaleView(a.no(), a.status(), AftersaleSupport.instant(a.o.nodeDeadlineAt), sellerActions(a));
+    }
+
+    AftersaleSummaryView summary(OrderRow o, boolean internal) {
+        List<ItemRow> items = store.lines.items(o.aftersaleNo);
+        String title = items.stream()
+                .filter(i -> ItemType.GOODS.name().equals(i.itemType))
+                .map(i -> i.title)
+                .findFirst()
+                .orElse(items.isEmpty() ? null : items.get(0).title);
+        return new AftersaleSummaryView(
+                o.aftersaleNo,
+                o.orderNo,
+                AftersaleType.valueOf(o.type),
+                AftersaleStatus.valueOf(o.status),
+                Initiator.valueOf(o.initiator),
+                o.reasonCode,
+                AftersaleSupport.moneyOrZero(o.applyAmount),
+                AftersaleSupport.money(o.refundTotal),
+                o.refundStatus == null ? null : AftersaleRefundStatus.valueOf(o.refundStatus),
+                title,
+                AftersaleSupport.instant(o.createdAt),
+                AftersaleSupport.instant(o.nodeDeadlineAt),
+                Boolean.TRUE.equals(o.policyIn),
+                internal ? o.riskFlag : null);
+    }
+
+    AftersaleDetailView detail(Agg a, boolean internal) {
+        OrderRow o = a.o;
+        Map<Long, List<RefundSplit>> splits = new HashMap<>();
+        for (SplitRow r : store.lines.splits(o.aftersaleNo)) {
+            splits.computeIfAbsent(r.itemId, k -> new ArrayList<>())
+                    .add(new RefundSplit(
+                            r.itemId, AmountComponent.valueOf(r.component), r.sourceId, r.bearer, Money.usd(r.amount)));
+        }
+        List<AftersaleItemView> items = a.items.stream()
+                .map(i -> new AftersaleItemView(
+                        i.itemId,
+                        i.offerId,
+                        i.title,
+                        ItemType.valueOf(i.itemType),
+                        i.parentItemId,
+                        new Quantity(i.quantity),
+                        Money.usd(i.maxRefundable),
+                        Money.usd(i.applyAmount),
+                        AftersaleSupport.money(i.approvedAmount),
+                        AftersaleSupport.money(i.inspectedAmount),
+                        splits.getOrDefault(i.itemId, List.of())))
+                .toList();
+        List<AftersaleGiftView> gifts =
+                a.gifts.stream().map(AftersaleViews::gift).toList();
+        ReturnShipmentView shipment = a.shipment == null ? null : shipment(a.shipment);
+        return new AftersaleDetailView(
+                summary(o, internal),
+                o.systemTrigger == null ? null : SystemTrigger.valueOf(o.systemTrigger),
+                Responsibility.valueOf(o.responsibility),
+                o.description,
+                items,
+                gifts,
+                AftersaleSupport.moneyOrZero(o.refundFreightAmount),
+                AftersaleSupport.moneyOrZero(o.sellerBorneFreight),
+                AftersaleSupport.moneyOrZero(o.returnLabelFee),
+                AftersaleSupport.moneyOrZero(o.giftDeductionAmount),
+                o.refundNo,
+                o.linkedAftersaleNo,
+                o.caseNo,
+                shipment,
+                timeline(o.aftersaleNo, internal),
+                internal ? sellerActions(a) : buyerActions(a));
+    }
+
+    static AftersaleGiftView gift(GiftRow g) {
+        return new AftersaleGiftView(
+                g.giftItemId,
+                g.offerId,
+                g.title,
+                new Quantity(g.quantity),
+                Money.usd(g.deductValue),
+                GiftHandling.valueOf(g.handling),
+                GiftResult.valueOf(g.result));
+    }
+
+    static ReturnShipmentView shipment(ReturnShipmentRow r) {
+        boolean voided = Boolean.TRUE.equals(r.labelVoided);
+        return new ReturnShipmentView(
+                ReturnMethod.valueOf(r.method),
+                r.carrierCode,
+                r.trackingNo,
+                voided ? null : r.labelUrl,
+                voided ? null : r.qrCodeUrl,
+                AftersaleSupport.money(r.labelFee),
+                AftersaleSupport.instant(r.shipBy),
+                AftersaleSupport.instant(r.shippedAt),
+                AftersaleSupport.instant(r.signedAt),
+                r.inspectResult == null ? null : InspectResult.valueOf(r.inspectResult),
+                r.inspectRemark);
+    }
+
+    static ReturnLabelView label(ReturnShipmentRow r) {
+        if (r == null || r.labelUrl == null || Boolean.TRUE.equals(r.labelVoided)) {
+            return null;
+        }
+        return new ReturnLabelView(
+                r.carrierCode,
+                r.trackingNo,
+                r.labelUrl,
+                r.qrCodeUrl,
+                AftersaleSupport.money(r.labelFee),
+                AftersaleSupport.instant(r.labelExpiresAt));
+    }
+
+    List<LogView> timeline(String no, boolean internal) {
+        Map<Long, List<String>> evidence = new HashMap<>();
+        ObjectStorage st = storage.getIfAvailable();
+        for (EvidenceRow e : store.misc.evidence(no)) {
+            if (e.logId != null) {
+                evidence.computeIfAbsent(e.logId, k -> new ArrayList<>())
+                        .add(st == null ? e.fileKey : st.publicUrl(e.fileKey));
+            }
+        }
+        List<LogView> out = new ArrayList<>();
+        for (LogRow r : store.misc.logs(no)) {
+            if (!internal && !Boolean.TRUE.equals(r.visibleToBuyer)) {
+                continue;
+            }
+            out.add(new LogView(
+                    ActorType.valueOf(r.actorType),
+                    AftersaleAction.valueOf(r.action),
+                    r.content,
+                    AftersaleSupport.money(r.proposedAmount),
+                    evidence.getOrDefault(r.id, List.of()),
+                    AftersaleSupport.instant(r.createdAt)));
+        }
+        return out;
+    }
+}

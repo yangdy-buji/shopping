@@ -31,6 +31,8 @@ user:
   - risk_decision
   - risk_blocklist
   - risk_config
+  - refund_risk
+  - refund_risk_event
   - customer_lifecycle
 merchant:
   - seller
@@ -157,6 +159,20 @@ promotion:
 channel-tax:
   - tax_transaction
   - tax_reversal
+aftersale:
+  - aftersale_order
+  - aftersale_item
+  - aftersale_item_lock
+  - aftersale_freight_lock
+  - aftersale_fast_track
+  - aftersale_gift
+  - aftersale_refund_split
+  - aftersale_log
+  - aftersale_evidence
+  - return_shipment
+  - aftersale_reason
+  - aftersale_timeout_config
+  - aftersale_request
 channel-logistics:
   - logistics_webhook_inbox
   - logistics_outbound_call

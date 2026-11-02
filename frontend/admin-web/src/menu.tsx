@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 
 /**
  * 管理后台菜单（按员工权限点过滤；页面清单见 02-角色与交互/02-管理后台（一期））。
- * permission 为空表示登录即可见；权限点 code 与后端 user.api.Permissions 一致（"*" 为全部）。
+ * permission 为空表示登录即可见；权限点 code 与后端 user.api.Permissions 一致（"*" 为全部），多个用 | 分隔表示持有其一即可。
  * 前端只用于隐藏菜单，接口仍由后端鉴权（默认拒绝）。
  */
 export interface MenuNode {
@@ -71,7 +71,10 @@ export const MENU: MenuNode[] = [
     key: "cs",
     label: "客服",
     icon: <CustomerServiceOutlined />,
-    children: [{ key: "cases", label: "客服队列", path: "/cs/cases", permission: "cs:case" }],
+    children: [
+      { key: "aftersales", label: "售后处理", path: "/aftersales", permission: "aftersale:handle|aftersale:inspect" },
+      { key: "cases", label: "客服队列", path: "/cs/cases", permission: "cs:case" },
+    ],
   },
   {
     key: "finance-risk",
@@ -99,7 +102,7 @@ export const MENU: MenuNode[] = [
 /** 按权限点过滤菜单；子菜单全部不可见时隐藏父菜单。 */
 export function filterMenu(nodes: MenuNode[], permissions: ReadonlySet<string>): MenuNode[] {
   return nodes.flatMap((node) => {
-    if (node.permission && !permissions.has("*") && !permissions.has(node.permission)) return [];
+    if (node.permission && !permissions.has("*") && !node.permission.split("|").some((p) => permissions.has(p))) return [];
     if (!node.children) return [node];
     const children = filterMenu(node.children, permissions);
     return children.length ? [{ ...node, children }] : [];
