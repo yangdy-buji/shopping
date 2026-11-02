@@ -44,8 +44,15 @@ public class OrderViews {
     private final OrderActionCalculator actions;
     private final Clock clock;
     private final SysConfig config;
+    private final com.yuanyuan.trade.infrastructure.OrderDisputeMapper disputes;
 
-    OrderViews(OrderLines orders, OrderActionCalculator actions, Clock clock, SysConfig config) {
+    OrderViews(
+            OrderLines orders,
+            OrderActionCalculator actions,
+            Clock clock,
+            SysConfig config,
+            com.yuanyuan.trade.infrastructure.OrderDisputeMapper disputes) {
+        this.disputes = disputes;
         this.orders = orders;
         this.actions = actions;
         this.clock = clock;
@@ -105,7 +112,13 @@ public class OrderViews {
                 outbound,
                 instant(o.autoCompleteAt),
                 Boolean.TRUE.equals(o.autoCompleteHeld),
-                openAftersale));
+                openAftersale,
+                disputeHold(o.orderNo)));
+    }
+
+    /** 子单拒付中（拒付台账有 OPEN 记录；迭代 4，变更 iteration-4 #46）。 */
+    public boolean disputeHold(String orderNo) {
+        return disputes.countOpen(orderNo) > 0;
     }
 
     public OrderDetailView detail(TradeOrderRow o, ParentOrderRow p, Viewer viewer) {

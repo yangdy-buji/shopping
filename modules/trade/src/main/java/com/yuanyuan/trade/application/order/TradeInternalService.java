@@ -38,8 +38,11 @@ class TradeInternalService implements TradeInternalApi {
     private final OrderLines orders;
     private final RefundDetailMapper refunds;
     private final OrderCompletionService completion;
+    private final OrderViews views;
 
-    TradeInternalService(OrderLines orders, RefundDetailMapper refunds, OrderCompletionService completion) {
+    TradeInternalService(
+            OrderLines orders, RefundDetailMapper refunds, OrderCompletionService completion, OrderViews views) {
+        this.views = views;
         this.orders = orders;
         this.refunds = refunds;
         this.completion = completion;
@@ -110,7 +113,7 @@ class TradeInternalService implements TradeInternalApi {
                 OrderRefundStatus.valueOf(o.refundStatus == null ? "NONE" : o.refundStatus),
                 o.fulfillmentType,
                 o.deliveryBy,
-                false,
+                views.disputeHold(o.orderNo),
                 instant(o.paidAt),
                 shippedAt,
                 instant(o.deliveredAt),

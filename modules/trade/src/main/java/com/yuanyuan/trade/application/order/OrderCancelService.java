@@ -93,12 +93,43 @@ class OrderCancelService {
         CancelRequestReason reason = ops
                 ? CancelRequestReason.OPS_CANCEL
                 : reasonFor(o.paidAt == null ? null : o.paidAt.toInstant(ZoneOffset.UTC), now, coolingPeriod());
+        return publishRequest(o, operatorType, operatorId, reasonText, reason, now);
+    }
+
+    /**
+     * 系统发起的付款后取消（早期欺诈预警，迭代 4；交易“消费 EarlyFraudWarningReceived：子单未出库则发 OrderCancelRequested”）：
+     * 不经买家 / 运营的可执行操作判定（拒付暂停、已有售后等不影响风控取消），只要求子单待发货、未出库、尚无取消请求。
+     *
+     * @return 取消请求号；不满足条件（已出库、已发货、已关闭）返回 null，由调用方转人工复核
+     */
+    @Transactional
+    public String requestSystemCancel(TradeOrderRow o, CancelRequestReason reason, String note) {
+        if (o.cancelRequestNo != null) {
+            return o.cancelRequestNo;
+        }
+        if (!"WAIT_SHIP".equals(o.status) || o.outboundAt != null) {
+            return null;
+        }
+        return publishRequest(o, OperatorType.SYSTEM, null, note, reason, clock.instant());
+    }
+
+    private String publishRequest(
+            TradeOrderRow o,
+            OperatorType operatorType,
+            Long operatorId,
+            String reasonText,
+            CancelRequestReason reason,
+            Instant now) {
+        boolean ops = operatorType == OperatorType.OPS;
         String requestNo = "CR" + ids.nextId();
         LocalDateTime nowDb = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
         if (progress.requestCancel(o.orderNo, requestNo, reason.name(), nowDb) == 0) {
             TradeOrderRow cur = orders.requireOrder(o.orderNo);
             if (cur.cancelRequestNo != null) {
                 return cur.cancelRequestNo;
+            }
+            if (operatorType == OperatorType.SYSTEM) {
+                return null;
             }
             throw new BizException(TradeError.TRADE_CANCEL_NOT_ALLOWED);
         }
