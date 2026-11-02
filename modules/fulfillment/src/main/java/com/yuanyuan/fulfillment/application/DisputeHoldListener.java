@@ -19,7 +19,8 @@ import org.springframework.stereotype.Component;
  *   <li>DisputeOpened：父单下所有未出库发货单（待打单、商家待发、已打单、部分发货）置 dispute_hold = 拒付号；自动打单、人工打单、扫码出库、
  *       商家发货全部拒绝（与 aftersale_hold / risk_hold 同一组校验）；已打的面单保留（是否作废由运营决定），不再出库
  *   <li>DisputeClosed WON：解除该拒付号的暂停，待打单的恢复自动打单
- *   <li>LOST / ACCEPTED：保持暂停并告警——钱已被扣回，继续发货等于钱货两失；由运营在“拒付暂停”队列人工处理（取消或联系买家，待用户确认）
+ *   <li>LOST / ACCEPTED：保持（或补上）暂停——钱已被扣回，继续发货等于钱货两失。整笔扣回且未出库的子单由交易同步调 interceptDelivery 取消
+ *       （发货单 INTERCEPTED、面单作废，变更 iteration-4 #130）；其余（部分拒付、部分出库、售后进行中）留在“拒付暂停”队列人工处理
  * </ul>
  */
 @Component
@@ -75,8 +76,9 @@ class DisputeHoldListener {
                     .filter(d -> FulfillmentStore.UNSHIPPED.contains(d.status) && d.disputeHold != null)
                     .count();
             if (still > 0) {
-                log.error(
-                        "dispute {} closed as {} with {} unshipped deliveries still on hold, manual handling required",
+                // 交易会取消整笔扣回的未出库子单（DisputeLossCloser）；它转人工时另有告警
+                log.warn(
+                        "dispute {} closed as {} with {} unshipped deliveries on hold, trade cancels fully charged-back ones",
                         e.disputeNo(),
                         e.outcome(),
                         still);

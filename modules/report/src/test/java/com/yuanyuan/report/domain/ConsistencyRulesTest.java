@@ -98,6 +98,69 @@ class ConsistencyRulesTest {
     }
 
     @Test
+    void disputeLostClosedOrderCountsChargebackAsRefunded() {
+        // 拒付败诉取消的未出库子单（变更 iteration-4 #130）：账本已退 0、refund_status NONE，拒付扣回 = 实付 → 不命中组合 4
+        ConsistencyRules.Facts base = with(healthy(), a -> {
+            a[0] = "CLOSED";
+            a[7] = null;
+            a[8] = null;
+            a[19] = List.of(new ConsistencyRules.DeliveryFact("INTERCEPTED", 1, null));
+            return a;
+        });
+        ConsistencyRules.Facts closed = new ConsistencyRules.Facts(
+                base.status(),
+                base.payStatus(),
+                base.deliveryBy(),
+                base.payAmount(),
+                base.refundedAmount(),
+                base.refundStatus(),
+                base.ledgerRefunded(),
+                base.outboundAt(),
+                base.shippedAt(),
+                base.deliveredAt(),
+                base.completedAt(),
+                base.completeType(),
+                base.promisedShipBy(),
+                base.promisedDeliveryLatest(),
+                base.addressVersion(),
+                base.cancelRequested(),
+                base.holdCount(),
+                base.componentOverRefunded(),
+                base.forwardPickedUp(),
+                base.deliveries(),
+                base.cross(),
+                d("50.00"));
+        assertThat(ConsistencyRules.check(closed, DUR, NOW)).doesNotContain(4);
+        // 部分扣回仍命中
+        ConsistencyRules.Facts partial = new ConsistencyRules.Facts(
+                base.status(),
+                base.payStatus(),
+                base.deliveryBy(),
+                base.payAmount(),
+                base.refundedAmount(),
+                base.refundStatus(),
+                base.ledgerRefunded(),
+                base.outboundAt(),
+                base.shippedAt(),
+                base.deliveredAt(),
+                base.completedAt(),
+                base.completeType(),
+                base.promisedShipBy(),
+                base.promisedDeliveryLatest(),
+                base.addressVersion(),
+                base.cancelRequested(),
+                base.holdCount(),
+                base.componentOverRefunded(),
+                base.forwardPickedUp(),
+                base.deliveries(),
+                base.cross(),
+                d("20.00"));
+        assertThat(ConsistencyRules.check(partial, DUR, NOW)).contains(4);
+        // 旧构造无拒付扣回
+        assertThat(ConsistencyRules.check(base, DUR, NOW)).contains(4);
+    }
+
+    @Test
     void healthyOrderHasNoViolation() {
         assertThat(ConsistencyRules.check(healthy(), DUR, NOW)).isEmpty();
     }

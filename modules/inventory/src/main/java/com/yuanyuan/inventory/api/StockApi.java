@@ -47,6 +47,18 @@ public interface StockApi {
      */
     void restore(RestoreCommand cmd);
 
+    /**
+     * 释放子单全部“已扣减未出库”的数量回可售（迭代 4 追加：拒付败诉 / 接受后交易取消未出库子单，不经售后，变更 iteration-4 #130）。
+     * 按分配逐条释放 committed（available + n），分配无剩余后转 RELEASED（有出库的转 SHIPPED）；流水 RESTORE、原因 DISPUTE_LOST。
+     * 幂等键 (RESTORE, bizNo, itemId, warehouseId)；没有可释放数量时什么也不做。
+     *
+     * @param bizNo 业务单号（≤ 64），如 拒付号:子单号
+     * @return 释放的件数合计
+     */
+    default java.math.BigDecimal releaseUnshipped(String bizNo, String orderNo) {
+        throw new UnsupportedOperationException("iteration 4 contract, not implemented yet");
+    }
+
     /** 售后补发：按选仓规则链选仓并扣减（available − n、committed + n，RESHIP_DEDUCT），返回分配供履约建补发发货单。幂等键 aftersaleNo。 */
     List<AllocationView> deductForReship(ReshipDeductCommand cmd);
 

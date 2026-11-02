@@ -268,6 +268,8 @@ public class CrossModuleQueries {
                                 + " o.promised_delivery_to, o.address_version, o.cancel_request_no, p.pay_status,"
                                 + " (SELECT COALESCE(SUM(r.amount), 0) FROM order_refund_detail r WHERE r.order_no = o.order_no)"
                                 + " AS ledger_refunded,"
+                                + " (SELECT COALESCE(SUM(d.amount), 0) FROM trade_order_dispute d WHERE d.order_no = o.order_no"
+                                + " AND d.status IN ('LOST', 'ACCEPTED')) AS dispute_lost,"
                                 + " (SELECT COUNT(*) FROM auto_complete_hold h WHERE h.order_no = o.order_no) AS hold_count"
                                 + " FROM trade_order o JOIN parent_order p ON p.parent_order_no = o.parent_order_no"
                                 + " WHERE o.order_no = ? AND o.paid_at IS NOT NULL")
@@ -318,7 +320,8 @@ public class CrossModuleQueries {
                 componentOverRefunded(orderNo),
                 pickedUp,
                 deliveries,
-                new ConsistencyRules.CrossFacts(lines(orderNo), aftersales(orderNo), List.of(), payment(orderNo))));
+                new ConsistencyRules.CrossFacts(lines(orderNo), aftersales(orderNo), List.of(), payment(orderNo)),
+                r.disputeLost));
     }
 
     /** 退款账本某组件累计已退超过原值（带符号比较；组合 9 交易部分）。 */
@@ -450,7 +453,8 @@ public class CrossModuleQueries {
             boolean cancelRequested,
             String payStatus,
             BigDecimal ledgerRefunded,
-            int holdCount) {}
+            int holdCount,
+            BigDecimal disputeLost) {}
 
     private static OrderRow orderRow(ResultSet rs, int n) throws SQLException {
         java.sql.Date to = rs.getDate("promised_delivery_to");
@@ -472,7 +476,8 @@ public class CrossModuleQueries {
                 rs.getString("cancel_request_no") != null,
                 rs.getString("pay_status"),
                 rs.getBigDecimal("ledger_refunded"),
-                rs.getInt("hold_count"));
+                rs.getInt("hold_count"),
+                rs.getBigDecimal("dispute_lost"));
     }
 
     /** 承诺送达上限日的结束时刻（洛杉矶），与交易自动完成同一口径。 */

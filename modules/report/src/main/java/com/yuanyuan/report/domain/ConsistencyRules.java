@@ -16,7 +16,8 @@ import java.util.Set;
  *   <li>1：发货单已打单或已出库，而父单不是已支付
  *   <li>2：包裹已出库（挂交接批次或有揽收），而同一行的未发货仅退款售后已 REFUNDED（按件：已退件数 + 已出库件数 > 行件数）
  *   <li>3：发货单全部拦截 / 取消，而正向包裹已有揽收轨迹
- *   <li>4：已付款子单关闭但退款账本合计小于实付；已出库却关闭；refund_status / refunded_amount 与账本合计不一致
+ *   <li>4：已付款子单关闭但退款账本合计 + 拒付扣回（trade_order_dispute 败诉 / 接受的拆分金额，变更 iteration-4 #130）小于实付；
+ *       已出库却关闭；refund_status / refunded_amount 与账本合计不一致
  *   <li>5：自动完成却不满足条件（签收满 T2；或无签收且已过承诺送达上限 + T1，没有承诺时发货 + 10 天）
  *   <li>6：自动完成的子单仍有暂停原因
  *   <li>7：清分为 SETTLEABLE，而子单有进行中的售后单或支付交易 refund_hold = 1
@@ -102,6 +103,7 @@ public final class ConsistencyRules {
     /**
      * @param componentOverRefunded 退款账本有组件累计已退超过原值
      * @param forwardPickedUp 有正向包裹已有揽收轨迹
+     * @param disputeLost 该子单拒付败诉 / 接受被扣回的金额（迭代 4 追加，组合 4：钱由发卡行退回，不进退款账本）
      */
     public record Facts(
             String status,
@@ -124,7 +126,56 @@ public final class ConsistencyRules {
             boolean componentOverRefunded,
             boolean forwardPickedUp,
             List<DeliveryFact> deliveries,
-            CrossFacts cross) {
+            CrossFacts cross,
+            BigDecimal disputeLost) {
+
+        /** 迭代 4 之前的构造（无拒付扣回）。 */
+        public Facts(
+                String status,
+                String payStatus,
+                String deliveryBy,
+                BigDecimal payAmount,
+                BigDecimal refundedAmount,
+                String refundStatus,
+                BigDecimal ledgerRefunded,
+                Instant outboundAt,
+                Instant shippedAt,
+                Instant deliveredAt,
+                Instant completedAt,
+                String completeType,
+                Instant promisedShipBy,
+                Instant promisedDeliveryLatest,
+                int addressVersion,
+                boolean cancelRequested,
+                int holdCount,
+                boolean componentOverRefunded,
+                boolean forwardPickedUp,
+                List<DeliveryFact> deliveries,
+                CrossFacts cross) {
+            this(
+                    status,
+                    payStatus,
+                    deliveryBy,
+                    payAmount,
+                    refundedAmount,
+                    refundStatus,
+                    ledgerRefunded,
+                    outboundAt,
+                    shippedAt,
+                    deliveredAt,
+                    completedAt,
+                    completeType,
+                    promisedShipBy,
+                    promisedDeliveryLatest,
+                    addressVersion,
+                    cancelRequested,
+                    holdCount,
+                    componentOverRefunded,
+                    forwardPickedUp,
+                    deliveries,
+                    cross,
+                    BigDecimal.ZERO);
+        }
 
         CrossFacts safeCross() {
             return cross == null ? CrossFacts.NONE : cross;
@@ -205,7 +256,7 @@ public final class ConsistencyRules {
         BigDecimal ledger = nz(f.ledgerRefunded());
         BigDecimal pay = nz(f.payAmount());
         if ("CLOSED".equals(f.status()) && "PAID".equals(f.payStatus())) {
-            if (ledger.compareTo(pay) < 0 || f.outboundAt() != null) {
+            if (ledger.add(nz(f.disputeLost())).compareTo(pay) < 0 || f.outboundAt() != null) {
                 return true;
             }
         }
