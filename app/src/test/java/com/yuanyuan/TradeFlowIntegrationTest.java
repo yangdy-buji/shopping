@@ -174,6 +174,26 @@ class TradeFlowIntegrationTest {
             received.add(e);
         }
 
+        @EventListener
+        public void on(com.yuanyuan.events.trade.OrderCancelRequested e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(com.yuanyuan.events.trade.OrderAddressChanged e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(com.yuanyuan.events.trade.OrderAdjustmentRefunded e) {
+            received.add(e);
+        }
+
+        @EventListener
+        public void on(com.yuanyuan.events.trade.OrderCompleted e) {
+            received.add(e);
+        }
+
         <T> List<T> of(Class<T> type) {
             return received.stream().filter(type::isInstance).map(type::cast).toList();
         }
@@ -1108,6 +1128,650 @@ class TradeFlowIntegrationTest {
         assertThat(new BigDecimal(redis.opsForValue().get(limitKey))).isEqualByComparingTo(counted);
         // 修正保留原过期时间（KEEPTTL）
         assertThat(redis.getExpire(limitKey)).isGreaterThan(Duration.ofDays(399).toSeconds());
+    }
+
+    // ---------------------------------------------------------------- 迭代 3 切片 4：付款后推进、收入确认、取消、改地址、运营操作、巡检
+
+    @Autowired
+    com.yuanyuan.trade.api.TradeInternalApi tradeInternal;
+
+    @Autowired
+    com.yuanyuan.trade.application.order.OrderCompletionService completion;
+
+    @Autowired
+    com.yuanyuan.trade.application.order.ConsistencyCheckService consistency;
+
+    @Autowired
+    com.yuanyuan.settlement.api.LedgerQueryApi ledger;
+
+    /** 下一张已付款子单（buyNow → 提交 → PaySucceeded → WAIT_SHIP），返回子单号。 */
+    String paidOrder(String address, long offer) throws Exception {
+        JsonNode page = buyNow(address, offer);
+        JsonNode r = body(buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success")));
+        String parent = r.get("parentOrderNo").asString();
+        publishPaid(parent, total(parent));
+        String orderNo = r.get("orderNos").get(0).asString();
+        await().atMost(Duration.ofSeconds(20)).until(() -> "WAIT_SHIP".equals(orderStatus(orderNo)));
+        return orderNo;
+    }
+
+    String orderStatus(String orderNo) {
+        return jdbc.sql("SELECT status FROM trade_order WHERE order_no = ?")
+                .param(orderNo)
+                .query(String.class)
+                .single();
+    }
+
+    String parentOf(String orderNo) {
+        return jdbc.sql("SELECT parent_order_no FROM trade_order WHERE order_no = ?")
+                .param(orderNo)
+                .query(String.class)
+                .single();
+    }
+
+    void publish(Object event) {
+        tx.executeWithoutResult(s -> publisher.publishEvent(event));
+    }
+
+    void ship(String orderNo) {
+        String parent = parentOf(orderNo);
+        Instant at = Instant.now();
+        publish(new com.yuanyuan.events.fulfillment.PackageShipped(
+                UUID.randomUUID().toString(),
+                "PK" + orderNo,
+                at,
+                orderNo,
+                parent,
+                Long.parseLong(buyerId),
+                1L,
+                "DO" + orderNo,
+                "PK" + orderNo,
+                "USPS",
+                "GROUND",
+                "9400" + orderNo,
+                null,
+                null,
+                null,
+                at,
+                List.of()));
+        publish(new com.yuanyuan.events.fulfillment.OrderShipped(
+                UUID.randomUUID().toString(),
+                orderNo,
+                at,
+                orderNo,
+                parent,
+                Long.parseLong(buyerId),
+                1L,
+                List.of("DO" + orderNo),
+                at,
+                true,
+                "PLATFORM"));
+    }
+
+    BigDecimal ledgerSum(String bizNo, String bizType, String account, String direction) {
+        return ledger.journalsByBiz(bizType, bizNo).stream()
+                .flatMap(j -> j.postings().stream())
+                .filter(p -> p.accountCode().equals(account) && p.direction().equals(direction))
+                .map(p -> p.amount().amount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** 每张凭证借贷平衡。 */
+    void assertBalanced(String bizNo) {
+        for (var j : ledger.journalsByBiz(null, bizNo)) {
+            BigDecimal d = BigDecimal.ZERO;
+            BigDecimal c = BigDecimal.ZERO;
+            for (var p : j.postings()) {
+                if ("D".equals(p.direction())) {
+                    d = d.add(p.amount().amount());
+                } else {
+                    c = c.add(p.amount().amount());
+                }
+            }
+            assertThat(d).as(j.journalNo() + " " + j.bizType()).isEqualByComparingTo(c);
+        }
+    }
+
+    /** 按可退余额整单退款（行全部组件 + 运费组件），构造售后退款事件。 */
+    com.yuanyuan.events.aftersale.AftersaleRefunded fullRefund(String orderNo, String aftersaleNo) {
+        var view = tradeInternal.getRefundable(orderNo);
+        List<com.yuanyuan.events.aftersale.RefundedItem> items = new ArrayList<>();
+        Money total = Money.zero();
+        for (var line : view.lines()) {
+            List<com.yuanyuan.events.aftersale.RefundSplitBrief> splits = line.components().stream()
+                    .map(c -> new com.yuanyuan.events.aftersale.RefundSplitBrief(
+                            line.itemId(), c.component().name(), c.sourceId(), c.bearer(), c.balance()))
+                    .toList();
+            items.add(new com.yuanyuan.events.aftersale.RefundedItem(
+                    line.itemId(),
+                    0L,
+                    0L,
+                    line.itemType().name(),
+                    new com.yuanyuan.common.Quantity(line.quantity()
+                            .value()
+                            .subtract(line.refundedQuantity().value())),
+                    line.balance(),
+                    true,
+                    splits));
+            total = total.plus(line.balance());
+        }
+        List<com.yuanyuan.events.aftersale.RefundSplitBrief> freight = view.freight().components().stream()
+                .map(c -> new com.yuanyuan.events.aftersale.RefundSplitBrief(
+                        0L, c.component().name(), c.sourceId(), c.bearer(), c.balance()))
+                .toList();
+        for (var f : freight) {
+            total = total.plus(f.amount());
+        }
+        return new com.yuanyuan.events.aftersale.AftersaleRefunded(
+                UUID.randomUUID().toString(),
+                aftersaleNo,
+                Instant.now(),
+                aftersaleNo,
+                orderNo,
+                view.parentOrderNo(),
+                Long.parseLong(buyerId),
+                1L,
+                "RF" + aftersaleNo,
+                total,
+                view.freight().balance(),
+                Money.zero(),
+                freight,
+                Money.zero(),
+                Money.zero(),
+                Money.zero(),
+                "SELLER",
+                false,
+                items,
+                List.of());
+    }
+
+    @Test
+    @Order(20)
+    void paidOrderIsFulfilledShippedRecognizedAndCompleted() throws Exception {
+        tax.estimated = false;
+        PendingI3StubsSettleTrade.Fake.INSTANCE.reset();
+        String orderNo = paidOrder(addressId, OFFER_B);
+        // 支付成功同事务建履约单：收件信息、行、重量与危险品等级来自下单快照
+        var cmd = PendingI3StubsSettleTrade.Fake.INSTANCE.fulfilled.stream()
+                .filter(c -> c.orderNo().equals(orderNo))
+                .findFirst()
+                .orElseThrow();
+        assertThat(cmd.shipTo().state()).isEqualTo("TX");
+        assertThat(cmd.addressVersion()).isEqualTo(1);
+        assertThat(cmd.lines()).extracting(l -> l.title()).contains("HEPA Filter");
+        assertThat(cmd.toString()).doesNotContain("1 Main St");
+        JsonNode detail = body(buyer.get("/api/buyer/v1/orders/" + orderNo));
+        assertThat(detail.get("actions").toString())
+                .contains("CANCEL_AFTER_PAY")
+                .contains("MODIFY_ADDRESS");
+
+        // 付款凭证入账即建收入确认台账；发货转收入（默认 SHIPPED）
+        await().atMost(Duration.ofSeconds(10)).until(() -> ledger.revenueRecognition(orderNo) != null);
+        var before = ledger.revenueRecognition(orderNo);
+        assertThat(before.recognized().isZero()).isTrue();
+        assertThat(before.point()).isNull();
+        ship(orderNo);
+        await().atMost(Duration.ofSeconds(20)).until(() -> "SHIPPED".equals(orderStatus(orderNo)));
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> ledger.revenueRecognition(orderNo).recognizedAt() != null);
+        var rec = ledger.revenueRecognition(orderNo);
+        assertThat(rec.point()).isEqualTo(com.yuanyuan.settlement.api.RecognitionPoint.SHIPPED);
+        assertThat(rec.recognized()).isEqualTo(before.deferredBooked());
+        assertThat(rec.deferredBalance().isZero()).isTrue();
+        assertThat(ledgerSum(orderNo, "REVENUE", "SELF_REVENUE", "C"))
+                .isEqualByComparingTo(before.deferredBooked().amount());
+        assertThat(ledgerSum(orderNo, "REVENUE", "DEFERRED_REVENUE", "D"))
+                .isEqualByComparingTo(before.deferredBooked().amount());
+        assertBalanced(orderNo);
+        JsonNode adminRec = body(admin.get("/api/admin/v1/settlement/ledger/revenue-recognition?orderNo=" + orderNo));
+        assertThat(adminRec.get("point").asString()).isEqualTo("SHIPPED");
+        assertThat(jdbc.sql("SELECT auto_complete_at IS NOT NULL FROM trade_order WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
+        assertThat(body(buyer.get("/api/buyer/v1/orders/" + orderNo))
+                        .get("actions")
+                        .toString())
+                .doesNotContain("CANCEL_AFTER_PAY");
+
+        // 签收：行级签收时间、截止时间 = min(当前, 签收 + 7 天)
+        Instant delivered = Instant.now();
+        List<Long> itemIds = jdbc.sql("SELECT item_id FROM order_item WHERE order_no = ?")
+                .param(orderNo)
+                .query(Long.class)
+                .list();
+        publish(new com.yuanyuan.events.fulfillment.PackageDelivered(
+                UUID.randomUUID().toString(),
+                "PK" + orderNo,
+                delivered,
+                orderNo,
+                Long.parseLong(buyerId),
+                "DO" + orderNo,
+                "PK" + orderNo,
+                itemIds,
+                delivered));
+        publish(new com.yuanyuan.events.fulfillment.OrderDelivered(
+                UUID.randomUUID().toString(),
+                orderNo,
+                delivered,
+                orderNo,
+                parentOf(orderNo),
+                Long.parseLong(buyerId),
+                1L,
+                delivered));
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> jdbc.sql("SELECT COUNT(*) FROM order_item WHERE order_no = ? AND signed_at IS NOT NULL")
+                                .param(orderNo)
+                                .query(Long.class)
+                                .single()
+                        == itemIds.size());
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> "Delivered"
+                        .equals(body(buyer.get("/api/buyer/v1/orders/" + orderNo))
+                                .get("statusText")
+                                .asString()));
+
+        // 物流异常暂停 → 到期也不完成；轨迹恢复解除；售后暂停（同步接口）同理
+        publish(new com.yuanyuan.events.fulfillment.LogisticsException(
+                UUID.randomUUID().toString(),
+                "PK" + orderNo,
+                Instant.now(),
+                orderNo,
+                Long.parseLong(buyerId),
+                "DO" + orderNo,
+                "PK" + orderNo,
+                "failure",
+                "Address issue"));
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> jdbc.sql("SELECT auto_complete_held FROM trade_order WHERE order_no = ?")
+                                .param(orderNo)
+                                .query(Integer.class)
+                                .single()
+                        == 1);
+        jdbc.sql("UPDATE trade_order SET auto_complete_at = ? WHERE order_no = ?")
+                .params(java.sql.Timestamp.from(Instant.now().minusSeconds(60)), orderNo)
+                .update();
+        assertThat((Boolean) tx.execute(s -> completion.completeIfDue(orderNo))).isFalse();
+        publish(new com.yuanyuan.events.fulfillment.PackageTrackingRecovered(
+                UUID.randomUUID().toString(), "PK" + orderNo, Instant.now(), orderNo, "PK" + orderNo));
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> jdbc.sql("SELECT auto_complete_held FROM trade_order WHERE order_no = ?")
+                                .param(orderNo)
+                                .query(Integer.class)
+                                .single()
+                        == 0);
+        assertThat(tradeInternal.pauseAutoComplete(
+                        orderNo, com.yuanyuan.trade.api.AutoCompleteHoldReason.AFTERSALE, "AS-HOLD"))
+                .isTrue();
+        assertThat(tradeInternal.pauseAutoComplete(
+                        orderNo, com.yuanyuan.trade.api.AutoCompleteHoldReason.AFTERSALE, "AS-HOLD"))
+                .isTrue();
+        jdbc.sql("UPDATE trade_order SET auto_complete_at = ? WHERE order_no = ?")
+                .params(java.sql.Timestamp.from(Instant.now().minusSeconds(60)), orderNo)
+                .update();
+        assertThat(completion.due(500)).doesNotContain(orderNo);
+        tradeInternal.resumeAutoComplete(orderNo, com.yuanyuan.trade.api.AutoCompleteHoldReason.AFTERSALE, "AS-HOLD");
+        // 解除后至少再等 3 天
+        assertThat(jdbc.sql(
+                                "SELECT auto_complete_at > UTC_TIMESTAMP(3) + INTERVAL 2 DAY FROM trade_order WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
+        jdbc.sql("UPDATE trade_order SET auto_complete_at = ? WHERE order_no = ?")
+                .params(java.sql.Timestamp.from(Instant.now().minusSeconds(60)), orderNo)
+                .update();
+        assertThat(completion.due(500)).contains(orderNo);
+        assertThat((Boolean) tx.execute(s -> completion.completeIfDue(orderNo))).isTrue();
+        assertThat(orderStatus(orderNo)).isEqualTo("COMPLETED");
+        assertThat(jdbc.sql("SELECT complete_type FROM trade_order WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("DELIVERED_PLUS_N");
+        assertThat(events.of(com.yuanyuan.events.trade.OrderCompleted.class))
+                .anyMatch(e -> e.bizNo().equals(orderNo));
+        // 完成后不能再暂停
+        assertThat(tradeInternal.pauseAutoComplete(
+                        orderNo, com.yuanyuan.trade.api.AutoCompleteHoldReason.AFTERSALE, "AS-LATE"))
+                .isFalse();
+
+        // 售后快照与可退余额；完成后整单退款：主状态不变、refund_status = FULL，结算冲收入
+        var snapshot = tradeInternal.getOrderForAftersale(orderNo, List.of());
+        assertThat(snapshot.items()).allMatch(i -> i.signedAt() != null && i.shippedAt() != null);
+        assertThat(snapshot.status()).isEqualTo(com.yuanyuan.trade.api.OrderStatus.COMPLETED);
+        var refund = fullRefund(orderNo, "AS" + orderNo);
+        publish(refund);
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> "FULL"
+                        .equals(jdbc.sql("SELECT refund_status FROM trade_order WHERE order_no = ?")
+                                .param(orderNo)
+                                .query(String.class)
+                                .single()));
+        assertThat(orderStatus(orderNo)).isEqualTo("COMPLETED");
+        assertThat(tradeInternal.getRefundable(orderNo).lines())
+                .allMatch(l -> l.balance().isZero());
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> ledger.revenueRecognition(orderNo)
+                        .refundedAfterRecognition()
+                        .isPositive());
+        assertThat(ledgerSum(orderNo, "REFUND", "REFUND_SUSPENSE", "C"))
+                .isEqualByComparingTo(refund.refundTotal().amount());
+        assertThat(ledgerSum(orderNo, "REFUND", "DEFERRED_REVENUE", "D")).isEqualByComparingTo("0");
+        assertBalanced(orderNo);
+        await().atMost(Duration.ofSeconds(10)).until(() -> tax.reversed.contains("RFAS" + orderNo + "@" + orderNo));
+        // 重复投递退款事件：幂等
+        publish(refund);
+        Thread.sleep(300);
+        assertThat(jdbc.sql("SELECT COUNT(DISTINCT biz_no) FROM order_refund_detail WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+    }
+
+    @Test
+    @Order(21)
+    void cancelAfterPayRequestsAftersaleAndFullRefundClosesBeforeShipping() throws Exception {
+        String orderNo = paidOrder(addressId, OFFER_B);
+        HttpResponse<String> cancel =
+                buyer.post("/api/buyer/v1/orders/" + orderNo + "/cancel", "{\"reason\":\"Changed mind\"}");
+        assertThat(cancel.statusCode()).as(cancel.body()).isEqualTo(204);
+        var requested = events.of(com.yuanyuan.events.trade.OrderCancelRequested.class).stream()
+                .filter(e -> e.orderNo().equals(orderNo))
+                .toList();
+        assertThat(requested).hasSize(1);
+        assertThat(requested.getFirst().reason()).isEqualTo("BUYER_CANCEL_IN_COOLING");
+        assertThat(requested.getFirst().itemIds()).isNotEmpty();
+        // 幂等；详情显示取消请求、按钮不可再点
+        assertThat(buyer.post("/api/buyer/v1/orders/" + orderNo + "/cancel", "{}")
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(events.of(com.yuanyuan.events.trade.OrderCancelRequested.class).stream()
+                        .filter(e -> e.orderNo().equals(orderNo))
+                        .count())
+                .isEqualTo(1);
+        JsonNode detail = body(buyer.get("/api/buyer/v1/orders/" + orderNo));
+        assertThat(detail.get("subText").asString()).isEqualTo("Cancellation requested");
+
+        // 售后拦截成功后全额退款：交付前 → CLOSED（ALL_REFUNDED），结算冲合同负债
+        await().atMost(Duration.ofSeconds(10)).until(() -> ledger.revenueRecognition(orderNo) != null);
+        var refund = fullRefund(orderNo, "AS" + orderNo);
+        publish(refund);
+        await().atMost(Duration.ofSeconds(10)).until(() -> "CLOSED".equals(orderStatus(orderNo)));
+        assertThat(jdbc.sql("SELECT close_reason FROM trade_order WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("ALL_REFUNDED");
+        assertThat(events.of(OrderClosed.class)).anyMatch(e -> e.bizNo().equals(orderNo) && e.wasPaid());
+        await().atMost(Duration.ofSeconds(10))
+                .until(() ->
+                        ledger.revenueRecognition(orderNo).deferredBalance().isZero());
+        assertThat(ledgerSum(orderNo, "REFUND", "DEFERRED_REVENUE", "D")).isPositive();
+        assertThat(ledgerSum(orderNo, "REFUND", "SELF_REVENUE", "D")).isEqualByComparingTo("0");
+        assertBalanced(orderNo);
+        // 退完后再发货（禁止组合）：不覆盖关单
+        ship(orderNo);
+        Thread.sleep(500);
+        assertThat(orderStatus(orderNo)).isEqualTo("CLOSED");
+    }
+
+    @Test
+    @Order(22)
+    void addressChangeRefundsTaxDifferenceAndBooksAdjustment() throws Exception {
+        tax.stateRates.put("OR", BigDecimal.ZERO);
+        String orAddress = createAddress(buyer, "OR", "97201", "Portland");
+        String orderNo = paidOrder(addressId, OFFER_B);
+        String parent = parentOf(orderNo);
+        BigDecimal taxPaid = jdbc.sql("SELECT tax_amount FROM trade_order WHERE order_no = ?")
+                .param(orderNo)
+                .query(BigDecimal.class)
+                .single();
+        JsonNode preview = body(
+                buyer.get("/api/buyer/v1/orders/parents/" + parent + "/address-change/preview?addressId=" + orAddress));
+        assertThat(preview.get("modifiable").asBoolean()).as(preview.toString()).isTrue();
+        assertThat(preview.get("refundAmount").get("amount").asString()).isEqualTo(taxPaid.toPlainString());
+        assertThat(preview.get("addressVersion").asInt()).isEqualTo(1);
+        assertThat(preview.get("remainingChanges").asInt()).isEqualTo(2);
+
+        HttpResponse<String> changed = buyer.send(
+                "POST",
+                "/api/buyer/v1/orders/parents/" + parent + "/address-change",
+                "{\"addressId\":\"" + orAddress + "\",\"expectedVersion\":1}",
+                true);
+        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
+        JsonNode r = body(changed);
+        String changeNo = r.get("changeNo").asString();
+        assertThat(r.get("addressVersion").asInt()).isEqualTo(2);
+        assertThat(r.get("refundNo").asString()).isEqualTo("RF" + changeNo);
+        assertThat(PendingI3StubsSettleTrade.Fake.INSTANCE.receiverUpdates)
+                .anyMatch(c -> c.orderNo().equals(orderNo)
+                        && c.newVersion() == 2
+                        && "OR".equals(c.shipTo().state()));
+        assertThat(jdbc.sql("SELECT address_version FROM trade_order WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(2);
+        assertThat(payment.refunds.get("ADDRESS_CHANGE:" + changeNo).amount().amount())
+                .isEqualByComparingTo(taxPaid);
+        var changedEvent = events.of(com.yuanyuan.events.trade.OrderAddressChanged.class).stream()
+                .filter(e -> e.changeNo().equals(changeNo))
+                .findFirst()
+                .orElseThrow();
+        assertThat(changedEvent.newState()).isEqualTo("OR");
+        assertThat(changedEvent.newZip3()).isEqualTo("972");
+        assertThat(changedEvent.toString()).doesNotContain("Main St");
+        await().atMost(Duration.ofSeconds(10)).until(() -> tax.adjusted.contains(changeNo + "@" + orderNo));
+        // 地址密文、旧版本重试冲突
+        assertThat(jdbc.sql("SELECT INSTR(new_receiver_enc, 'Portland') FROM order_address_change WHERE change_no = ?")
+                        .param(changeNo)
+                        .query(Integer.class)
+                        .single())
+                .isZero();
+        HttpResponse<String> stale = buyer.send(
+                "POST",
+                "/api/buyer/v1/orders/parents/" + parent + "/address-change",
+                "{\"addressId\":\"" + addressId + "\",\"expectedVersion\":1}",
+                true);
+        assertThat(body(stale).get("code").asString()).isEqualTo("TRADE_ADDRESS_VERSION_CONFLICT");
+
+        // 差额退款成功：退款账本（TAX）、子单已退与资金状态、OrderAdjustmentRefunded、结算冲合同负债与应交税
+        publish(new com.yuanyuan.events.payment.RefundSucceeded(
+                UUID.randomUUID().toString(),
+                changeNo,
+                Instant.now(),
+                "RF" + changeNo,
+                "ADDRESS_CHANGE",
+                "PAY" + parent,
+                parent,
+                "TXN-" + parent,
+                Money.usd(taxPaid),
+                "ONLINE",
+                Instant.now()));
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> events.of(com.yuanyuan.events.trade.OrderAdjustmentRefunded.class).stream()
+                        .anyMatch(e -> e.adjustNo().equals(changeNo)));
+        assertThat(jdbc.sql(
+                                "SELECT COALESCE(SUM(amount), 0) FROM order_refund_detail WHERE biz_no = ? AND component = 'TAX'")
+                        .param(changeNo)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo(taxPaid);
+        assertThat(jdbc.sql("SELECT refund_status FROM order_address_change WHERE change_no = ?")
+                        .param(changeNo)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("SUCCEEDED");
+        assertThat(jdbc.sql("SELECT refund_status FROM trade_order WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("PARTIAL");
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> ledgerSum(orderNo, "ADJUSTMENT", "SALES_TAX_PAYABLE", "D")
+                                .compareTo(taxPaid)
+                        == 0);
+        assertThat(ledgerSum(orderNo, "ADJUSTMENT", "REFUND_SUSPENSE", "C")).isEqualByComparingTo(taxPaid);
+        assertBalanced(orderNo);
+        // 可退余额已扣除改地址差额
+        var refundable = tradeInternal.getRefundable(orderNo);
+        assertThat(refundable.orderRefunded().amount()).isEqualByComparingTo(taxPaid);
+
+        // 已出库后不可改
+        ship(orderNo);
+        await().atMost(Duration.ofSeconds(20)).until(() -> "SHIPPED".equals(orderStatus(orderNo)));
+        JsonNode locked = body(
+                buyer.get("/api/buyer/v1/orders/parents/" + parent + "/address-change/preview?addressId=" + addressId));
+        assertThat(locked.get("modifiable").asBoolean()).isFalse();
+        tax.stateRates.clear();
+    }
+
+    @Test
+    @Order(23)
+    void opsOperationsAreCheckedAndAudited() throws Exception {
+        // 待支付：强制关单
+        JsonNode page = buyNow(addressId, OFFER_B);
+        JsonNode unpaid = body(buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_decline")));
+        String unpaidOrder = unpaid.get("orderNos").get(0).asString();
+        assertThat(body(admin.get("/api/admin/v1/orders/" + unpaidOrder))
+                        .get("actions")
+                        .toString())
+                .contains("FORCE_CLOSE");
+        assertThat(admin.post("/api/admin/v1/orders/" + unpaidOrder + "/force-close", "{}")
+                        .statusCode())
+                .isEqualTo(422);
+        HttpResponse<String> closed =
+                admin.post("/api/admin/v1/orders/" + unpaidOrder + "/force-close", "{\"reason\":\"Fraud suspected\"}");
+        assertThat(closed.statusCode()).as(closed.body()).isEqualTo(204);
+        assertThat(jdbc.sql("SELECT close_reason FROM trade_order WHERE order_no = ?")
+                        .param(unpaidOrder)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("OPS_CLOSE");
+        assertThat(jdbc.sql(
+                                "SELECT COUNT(*) FROM operation_log WHERE action = 'trade.order.force_close' AND target_id = ?")
+                        .param(unpaidOrder)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+
+        // 已付款：客服代改地址（试算 + 原因 + 审计）与代取消
+        String paid = paidOrder(addressId, OFFER_B);
+        String parent = parentOf(paid);
+        JsonNode adminDetail = body(admin.get("/api/admin/v1/orders/" + paid));
+        assertThat(adminDetail.get("actions").toString())
+                .contains("CANCEL_BY_OPS")
+                .contains("MODIFY_ADDRESS");
+        String receiver = "{\"name\":\"Ann Buyer\",\"phone\":\"+15125550100\",\"line1\":\"9 Elm St\","
+                + "\"city\":\"Dallas\",\"state\":\"TX\",\"zip\":\"75201\"}";
+        JsonNode opsPreview = body(admin.post(
+                "/api/admin/v1/orders/parents/" + parent + "/address-change/preview",
+                "{\"receiver\":" + receiver + "}"));
+        assertThat(opsPreview.get("modifiable").asBoolean())
+                .as(opsPreview.toString())
+                .isTrue();
+        HttpResponse<String> noReason = admin.post(
+                "/api/admin/v1/orders/parents/" + parent + "/address-change",
+                "{\"receiver\":" + receiver + ",\"expectedVersion\":1}");
+        assertThat(body(noReason).get("code").asString()).isEqualTo("TRADE_ACTION_NOT_ALLOWED");
+        HttpResponse<String> opsChange = admin.post(
+                "/api/admin/v1/orders/parents/" + parent + "/address-change",
+                "{\"receiver\":" + receiver + ",\"expectedVersion\":1,\"reason\":\"Buyer called\"}");
+        assertThat(opsChange.statusCode()).as(opsChange.body()).isEqualTo(200);
+        assertThat(body(opsChange).get("refundAmount").get("amount").asString()).isEqualTo("0.00");
+        // 运营只录入地址：账号邮箱沿用原快照
+        assertThat(jdbc.sql(
+                                "SELECT JSON_UNQUOTE(JSON_EXTRACT(receiver_snapshot, '$.email')) FROM trade_order WHERE order_no = ?")
+                        .param(paid)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("trade.buyer@example.test");
+        assertThat(jdbc.sql(
+                                "SELECT JSON_UNQUOTE(JSON_EXTRACT(receiver_snapshot, '$.line1')) FROM trade_order WHERE order_no = ?")
+                        .param(paid)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("9 Elm St");
+        assertThat(jdbc.sql(
+                                "SELECT COUNT(*) FROM operation_log WHERE action = 'trade.order.change_address' AND target_id = ?")
+                        .param(parent)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        HttpResponse<String> opsCancel =
+                admin.post("/api/admin/v1/orders/" + paid + "/cancel", "{\"reason\":\"Buyer asked by phone\"}");
+        assertThat(opsCancel.statusCode()).as(opsCancel.body()).isEqualTo(204);
+        assertThat(events.of(com.yuanyuan.events.trade.OrderCancelRequested.class))
+                .anyMatch(e -> e.orderNo().equals(paid) && "OPS_CANCEL".equals(e.reason()));
+
+        // 已发货：延后完成与代为完成
+        String shipped = paidOrder(addressId, OFFER_B);
+        ship(shipped);
+        await().atMost(Duration.ofSeconds(20)).until(() -> "SHIPPED".equals(orderStatus(shipped)));
+        assertThat(body(admin.get("/api/admin/v1/orders/" + shipped))
+                        .get("actions")
+                        .toString())
+                .contains("COMPLETE_BY_OPS")
+                .contains("POSTPONE_COMPLETION");
+        assertThat(admin.post(
+                                "/api/admin/v1/orders/" + shipped + "/postpone-completion",
+                                "{\"days\":60,\"reason\":\"Carrier delay\"}")
+                        .statusCode())
+                .isEqualTo(422);
+        HttpResponse<String> postponed = admin.post(
+                "/api/admin/v1/orders/" + shipped + "/postpone-completion",
+                "{\"days\":3,\"reason\":\"Carrier delay\"}");
+        assertThat(postponed.statusCode()).as(postponed.body()).isEqualTo(204);
+        assertThat(jdbc.sql("SELECT postpone_count FROM trade_order WHERE order_no = ?")
+                        .param(shipped)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1);
+        HttpResponse<String> completed =
+                admin.post("/api/admin/v1/orders/" + shipped + "/complete", "{\"reason\":\"Buyer confirmed\"}");
+        assertThat(completed.statusCode()).as(completed.body()).isEqualTo(204);
+        assertThat(jdbc.sql("SELECT complete_type FROM trade_order WHERE order_no = ?")
+                        .param(shipped)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("OPS");
+        JsonNode logs = body(admin.get("/api/admin/v1/orders/" + shipped + "/logs"));
+        assertThat(logs.toString()).contains("POSTPONE_COMPLETION").contains("OPS_COMPLETE");
+    }
+
+    @Test
+    @Order(24)
+    void consistencyCheckRecordsForbiddenCombinations() throws Exception {
+        String orderNo = paidOrder(addressId, OFFER_B);
+        // 人为制造禁止组合 4（refund_status 与退款账本不一致）
+        jdbc.sql("UPDATE trade_order SET refund_status = 'FULL', updated_at = UTC_TIMESTAMP(3) WHERE order_no = ?")
+                .param(orderNo)
+                .update();
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles"));
+        Map<Integer, Integer> hits = consistency.run(today);
+        assertThat(hits).containsKey(4);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM trade_consistency_diff WHERE order_no = ? AND check_no = 4")
+                        .param(orderNo)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        // 重跑幂等
+        consistency.run(today);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM trade_consistency_diff WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        jdbc.sql("UPDATE trade_order SET refund_status = 'NONE' WHERE order_no = ?")
+                .param(orderNo)
+                .update();
     }
 
     Map<String, Object> recalcRow(String orderNo) {
