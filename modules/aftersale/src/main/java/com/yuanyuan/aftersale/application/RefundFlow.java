@@ -282,6 +282,66 @@ class RefundFlow {
         log.error("aftersale {} refund {} failed: code={} permanent={}", no, refundNo, failCode, permanent);
     }
 
+    /**
+     * 拒付开立（DisputeOpened，迭代 4）：该支付单下未终结的售后单置 dispute_hold，暂停超时自动处理与退款发起并转人工（售后“售后中遇到拒付”）。须在事务内。
+     *
+     * @return 新暂停的售后单数
+     */
+    int holdForDispute(String payNo, String disputeNo) {
+        int n = 0;
+        for (String no : store.orders.openByPayNo(payNo).stream()
+                .map(r -> r.aftersaleNo)
+                .sorted()
+                .toList()) {
+            Agg a = store.lock(no);
+            if (Boolean.TRUE.equals(a.o.disputeHold)) {
+                continue;
+            }
+            a.o.disputeHold = true;
+            store.save(a.o);
+            store.log(no, Actor.SYSTEM, AftersaleAction.DISPUTE_HOLD, null, null, "dispute " + disputeNo, null, false);
+            n++;
+        }
+        return n;
+    }
+
+    /**
+     * 拒付关闭（DisputeClosed，迭代 4）：解除 dispute_hold；退款中但因拒付暂停未能发出（PAY_REFUND_ON_HOLD）的售后单重新发起退款
+     * （败诉后可退余额已扣减，超额时支付拒绝并置退款失败，由客服处理）。须在事务内。
+     */
+    int releaseDispute(String payNo, String disputeNo, String outcome) {
+        int n = 0;
+        for (String no : store.orders.openByPayNo(payNo).stream()
+                .map(r -> r.aftersaleNo)
+                .sorted()
+                .toList()) {
+            Agg a = store.lock(no);
+            if (!Boolean.TRUE.equals(a.o.disputeHold)) {
+                continue;
+            }
+            a.o.disputeHold = false;
+            boolean redispatch = a.status() == AftersaleStatus.REFUNDING && a.o.refundNo == null;
+            if (redispatch) {
+                a.o.refundStatus = null;
+            }
+            store.save(a.o);
+            store.log(
+                    no,
+                    Actor.SYSTEM,
+                    AftersaleAction.DISPUTE_HOLD,
+                    null,
+                    null,
+                    "dispute " + disputeNo + " closed: " + outcome,
+                    null,
+                    false);
+            if (redispatch) {
+                s.afterCommit("dispatch refund " + no, () -> dispatch(no));
+            }
+            n++;
+        }
+        return n;
+    }
+
     /** 人工重试：未发出的重新发出；已失败的转调支付重试（新建渠道尝试）。须在事务内。 */
     void retry(Agg a, long operatorId) {
         if (a.status() != AftersaleStatus.REFUNDING) {

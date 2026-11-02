@@ -4,6 +4,8 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelEventView;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentQueryResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundResult;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeFundsView;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeQueryResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.FrontAction;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.PaymentMethodPreview;
 import com.yuanyuan.channel.payment.api.ChannelPaymentError;
@@ -17,7 +19,9 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Currency;
+import java.util.List;
 import java.util.Locale;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -316,9 +320,15 @@ final class StripeJson {
                         null,
                         money(obj, "amount"),
                         null,
-                        text(obj, "reason"),
                         null,
-                        at);
+                        null,
+                        at,
+                        text(obj, "status"),
+                        text(obj, "reason"),
+                        evidenceDueBy(obj),
+                        null,
+                        null,
+                        disputeFunds(obj));
             case EARLY_FRAUD_WARNING ->
                 new ChannelEventView(
                         PROVIDER,
@@ -332,13 +342,58 @@ final class StripeJson {
                         null,
                         null,
                         null,
-                        text(obj, "fraud_type"),
                         null,
-                        at);
+                        null,
+                        at,
+                        null,
+                        null,
+                        null,
+                        text(obj, "id"),
+                        text(obj, "fraud_type"),
+                        List.of());
             case PAYMENT_METHOD_UPDATED ->
                 new ChannelEventView(PROVIDER, id, st, type, null, null, null, null, null, null, null, null, null, at);
         };
         return new ParsedWebhook(id, type, view);
+    }
+
+    // ---------- 拒付 ----------
+
+    static Instant evidenceDueBy(JsonNode dispute) {
+        JsonNode due = dispute.path("evidence_details").path("due_by");
+        return due.isNumber() ? Instant.ofEpochSecond(due.asLong()) : null;
+    }
+
+    /** 拒付的余额交易（扣款、返还与拒付费）；未展开（只有 id）的项金额未知，跳过。 */
+    static List<DisputeFundsView> disputeFunds(JsonNode dispute) {
+        List<DisputeFundsView> out = new ArrayList<>();
+        for (JsonNode bt : dispute.path("balance_transactions")) {
+            if (!bt.isObject() || text(bt, "id") == null || !bt.path("amount").isNumber()) {
+                continue;
+            }
+            String cur = text(bt, "currency") != null ? text(bt, "currency") : text(dispute, "currency");
+            long fee = bt.path("fee").isNumber() ? bt.path("fee").asLong() : 0L;
+            out.add(new DisputeFundsView(
+                    text(bt, "id"), signed(bt.path("amount").asLong(), cur), signed(fee, cur)));
+        }
+        return out;
+    }
+
+    private static Money signed(long minor, String currency) {
+        Money m = fromMinor(Math.abs(minor), currency);
+        return minor < 0 ? m.negate() : m;
+    }
+
+    static DisputeQueryResult disputeResult(JsonNode d) {
+        return new DisputeQueryResult(
+                text(d, "id"),
+                idOf(d.path("charge")),
+                idOf(d.path("payment_intent")),
+                text(d, "status"),
+                money(d, "amount"),
+                text(d, "reason"),
+                evidenceDueBy(d),
+                disputeFunds(d));
     }
 
     static StandardEventType standardType(String type, JsonNode obj) {

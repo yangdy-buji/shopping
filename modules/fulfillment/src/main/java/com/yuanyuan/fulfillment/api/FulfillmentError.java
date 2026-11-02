@@ -34,6 +34,8 @@ public enum FulfillmentError implements ErrorCode {
     FUL_AFTERSALE_HOLD(ErrorCategory.CONFLICT, "This shipment is on hold for a refund or cancellation."),
     /** 改地址待人工复核（risk_hold）。 */
     FUL_RISK_HOLD(ErrorCategory.CONFLICT, "This shipment is on hold for review."),
+    /** 支付单拒付中（dispute_hold，迭代 4）：禁止打单与发货。 */
+    FUL_DISPUTE_HOLD(ErrorCategory.CONFLICT, "This shipment is on hold due to a payment dispute."),
     /** 子单已关闭（已全额退款）。 */
     FUL_ORDER_CLOSED(ErrorCategory.CONFLICT, "This order has been closed."),
     /** 购买面单失败（地址无效、缺重量、无可用服务、余额不足、渠道异常）；details 带 LabelFailReason。 */

@@ -68,4 +68,19 @@ class ChannelPaymentService implements ChannelPaymentApi {
     public List<ChannelEventView> listEvents(String provider, Instant since) {
         return provider(provider).listEvents(since);
     }
+
+    @Override
+    public DisputeQueryResult queryDispute(String provider, String channelDisputeId) {
+        return provider(provider).queryDispute(channelDisputeId);
+    }
+
+    @Override
+    public DisputeQueryResult submitDisputeEvidence(DisputeEvidenceCommand cmd) {
+        return provider(cmd.provider()).submitDisputeEvidence(cmd);
+    }
+
+    @Override
+    public DisputeQueryResult acceptDispute(String provider, String channelDisputeId) {
+        return provider(provider).acceptDispute(channelDisputeId);
+    }
 }

@@ -53,6 +53,7 @@ export const TAB_LABELS: Record<string, string> = {
   OVERDUE: "已迟发",
   SHIPPED_NO_PICKUP: "发货无揽收",
   RISK_HOLD: "改地址待复核",
+  DISPUTE_HOLD: "拒付暂停",
   RESHIP: "补发单",
 };
 
@@ -67,6 +68,7 @@ export const FAIL_REASON_LABELS: Record<string, string> = {
   RESTRICTED: "配送限制",
   AFTERSALE_HOLD: "售后暂停",
   RISK_HOLD: "改地址待复核",
+  DISPUTE_HOLD: "拒付暂停",
 };
 
 export const STATUS_LABELS: Record<string, string> = {

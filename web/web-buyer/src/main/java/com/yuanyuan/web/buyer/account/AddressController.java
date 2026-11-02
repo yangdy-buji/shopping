@@ -113,7 +113,11 @@ class AddressController {
         return view(buyers.saveAddress(
                 Auth.buyer(http).accountId(),
                 new BuyerApi.SaveAddressCommand(
-                        parse(addressId), domain(req), req.verified(), req.isDefault(), req.version())));
+                        parse(addressId),
+                        domain(req),
+                        Boolean.TRUE.equals(req.verified()),
+                        Boolean.TRUE.equals(req.isDefault()),
+                        req.version())));
     }
 
     @Operation(summary = "删除地址；删除默认地址时最近编辑的地址成为默认")

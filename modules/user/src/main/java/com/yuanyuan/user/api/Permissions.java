@@ -55,6 +55,11 @@ public final class Permissions {
     public static final String FULFILLMENT_RISK_REVIEW = "fulfillment:risk_review";
     /** 订单运营操作：强制关单（待支付）、客服代取消、代为完成、延后完成、代改收货地址（迭代 3 切片 4，变更 iteration-3 #108）。 */
     public static final String TRADE_ORDER_OPERATE = "trade:order:operate";
+    // ---- 迭代 4 追加（变更 iteration-4 #42） ----
+    /** 拒付（chargeback）列表、详情、跟进与证据暂存 / 提交（管理后台 #12）。 */
+    public static final String PAYMENT_DISPUTE = "payment:dispute";
+    /** 接受拒付的发起与复核（资金操作，双人复核：复核人 ≠ 发起人）。 */
+    public static final String PAYMENT_DISPUTE_ACCEPT = "payment:dispute:accept";
 
     public record Definition(String code, String name, boolean sensitive) {}
 
@@ -90,7 +95,9 @@ public final class Permissions {
             new Definition(CS_COMPENSATION_PAYOUT, "人工打款登记", true),
             new Definition(CS_COMPLAINT, "投诉与举报", false),
             new Definition(FULFILLMENT_RISK_REVIEW, "改地址风控复核", false),
-            new Definition(TRADE_ORDER_OPERATE, "订单运营操作", false));
+            new Definition(TRADE_ORDER_OPERATE, "订单运营操作", false),
+            new Definition(PAYMENT_DISPUTE, "拒付跟进", true),
+            new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true));
 
     private Permissions() {}
 }

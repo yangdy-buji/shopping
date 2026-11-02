@@ -11,7 +11,7 @@
 - `common.idempotency`：`RedisIdempotencyStore`（Idempotency-Key 入口幂等）
 - `common.event`：`ConsumedEventGuard`（监听器按 eventId 幂等，consumed_event 表）
 - `common.job`：`JobHeartbeat`（定时任务心跳指标）
-- `common.web`：`ErrorBody`、`GlobalExceptionHandler`
+- `common.web`：`ErrorBody`、`GlobalExceptionHandler`、`SecurityHeadersFilter`（迭代 4：/api、/open、/webhooks、/skills、/v3/api-docs 响应下发 nosniff、X-Frame-Options、frame-ancestors、Referrer-Policy、CORP，HTTPS 时 HSTS；测试 `SecurityHeadersFilterTest`）
 - `common.web.auth`：会话主体 `SessionPrincipal`、`Auth`（读会话）、`SessionLogin`（登录时轮换会话 id、写主体索引）、注解 `@RequirePermission` / `@StaffOnly` / `@BuyerOnly` / `@PublicEndpoint`、`AccessInterceptor`（/api/admin 默认拒绝、绝对过期）、`CsrfFilter`（双提交令牌；/api/buyer/v1/catalog/ 与 /api/buyer/v1/site/ 下的安全方法不下发令牌 Cookie，可被 CDN 缓存）
 - `common.crypto`：`AesGcmSecretCipher`、`SecurityKeys`（`shop.security.data-key` / `hmac-key`，懒加载，只有用到的模块要求配置）
 - `common.storage`：`S3ObjectStorage`（`ObjectStorage` 接口在 shop-common-core）——预签名 PUT、服务端写入（`put`，发品协议转存抓取的图片）与公开地址；配置 `shop.storage.s3.*`（配置了 bucket 才装配）。签名包含 host：`public-endpoint` 为浏览器可达地址，`endpoint` 为服务端地址；`auto-create-bucket` 仅本地与 dev（启动后后台重试建桶并允许匿名读）。放在这里而不是某个 channel 模块：对象存储是托管基础设施（与 MySQL、Redis 同类），商品图片、发品上传、售后凭证、导出文件都要用

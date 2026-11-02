@@ -12,6 +12,7 @@ import com.yuanyuan.common.paytoken.PayTokenSigner;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.storage.S3ObjectStorage;
 import com.yuanyuan.common.storage.StorageProperties;
+import com.yuanyuan.common.web.SecurityHeadersFilter;
 import com.yuanyuan.common.web.auth.AccessInterceptor;
 import com.yuanyuan.common.web.auth.CsrfFilter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -174,6 +175,16 @@ public class CommonConfiguration {
             bean.addUrlPatterns("/api/*");
             // 在会话过滤器之后、业务之前；不依赖会话
             bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 100);
+            return bean;
+        }
+
+        /** 接口响应安全头（迭代 4 安全自查 S-04），最先执行，错误响应同样带上。 */
+        @Bean
+        FilterRegistrationBean<SecurityHeadersFilter> securityHeadersFilter() {
+            FilterRegistrationBean<SecurityHeadersFilter> bean =
+                    new FilterRegistrationBean<>(new SecurityHeadersFilter());
+            bean.addUrlPatterns("/api/*", "/open/*", "/webhooks/*", "/skills/*", "/v3/api-docs/*", "/v3/api-docs");
+            bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
             return bean;
         }
     }

@@ -12,6 +12,7 @@ import com.stripe.model.StripeCollection;
 import com.stripe.net.ApiResource;
 import com.stripe.net.RequestOptions;
 import com.stripe.net.Webhook;
+import com.stripe.param.DisputeUpdateParams;
 import com.stripe.param.EventListParams;
 import com.stripe.param.PaymentIntentConfirmParams;
 import com.stripe.param.PaymentIntentCreateParams;
@@ -25,6 +26,8 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentQueryRes
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundCommand;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundResult;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeEvidenceCommand;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeQueryResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.FrontAction;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.PaymentMethodPreview;
 import com.yuanyuan.channel.payment.api.ChannelPaymentError;
@@ -233,6 +236,58 @@ class StripePaymentProvider implements PaymentProvider {
         }
         return out;
     }
+
+    @Override
+    public DisputeQueryResult queryDispute(String channelDisputeId) {
+        return StripeJson.disputeResult(json(call(() -> client().v1().disputes().retrieve(channelDisputeId))));
+    }
+
+    /**
+     * 证据只传文本字段（DisputeUpdateParams.Evidence 的同名参数），submit = true 时立即提交给发卡行（之后不可再改）。
+     * 证据可能含收件人姓名与地址：只发给渠道，不写日志。
+     */
+    @Override
+    public DisputeQueryResult submitDisputeEvidence(DisputeEvidenceCommand cmd) {
+        DisputeUpdateParams.Evidence.Builder ev = DisputeUpdateParams.Evidence.builder();
+        if (cmd.fields() != null) {
+            cmd.fields().forEach((k, v) -> {
+                if (k != null && v != null && !v.isBlank() && EVIDENCE_FIELDS.contains(k)) {
+                    ev.putExtraParam(k, v);
+                }
+            });
+        }
+        DisputeUpdateParams params = DisputeUpdateParams.builder()
+                .setEvidence(ev.build())
+                .setSubmit(cmd.submit())
+                .build();
+        return StripeJson.disputeResult(json(call(
+                () -> client().v1().disputes().update(cmd.channelDisputeId(), params, idem(cmd.idempotencyKey())))));
+    }
+
+    @Override
+    public DisputeQueryResult acceptDispute(String channelDisputeId) {
+        return StripeJson.disputeResult(json(call(() -> client().v1().disputes().close(channelDisputeId))));
+    }
+
+    /** Stripe dispute evidence 的文本字段白名单（文件类字段一期不传）。 */
+    static final java.util.Set<String> EVIDENCE_FIELDS = java.util.Set.of(
+            "access_activity_log",
+            "billing_address",
+            "cancellation_policy_disclosure",
+            "cancellation_rebuttal",
+            "customer_email_address",
+            "customer_name",
+            "customer_purchase_ip",
+            "duplicate_charge_explanation",
+            "product_description",
+            "refund_policy_disclosure",
+            "refund_refusal_explanation",
+            "service_date",
+            "shipping_address",
+            "shipping_carrier",
+            "shipping_date",
+            "shipping_tracking_number",
+            "uncategorized_text");
 
     @Override
     public ParsedWebhook parseWebhook(Map<String, String> headers, byte[] body) {

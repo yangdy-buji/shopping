@@ -125,6 +125,12 @@ shop:
     secure-cookies: ${SECURE_COOKIES:true}
   buyer:
     base-url: ${BUYER_BASE_URL:http://localhost:8000}
+  admin:
+    # 运营邮件里的后台链接（拒付、欺诈预警，迭代 4）
+    base-url: ${ADMIN_BASE_URL:http://localhost:8001}
+  notification:
+    # 运营收件邮箱（拒付开立、早期欺诈预警）；为空时不发、只记日志
+    ops-email: ${OPS_EMAIL:}
   legal:
     terms-version: ${TERMS_VERSION:2026-11-01}
     privacy-version: ${PRIVACY_VERSION:2026-11-01}

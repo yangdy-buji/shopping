@@ -52,3 +52,7 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不编排资金链路（由交易模块 CheckoutApplicationService 完成）；不另写一套可执行操作判定，原样透传各领域 ActionPolicy
+
+## 迭代 4 切片 2
+- `/api/admin/v1/payment/disputes`（`payment/DisputeAdminController`，payment:dispute；接受拒付 payment:dispute:accept）：列表（status、keyword）、`evidence-fields`、`{no}`（详情）、`PUT {no}`（指派与备注）、`PUT {no}/evidence`（草稿）、`POST {no}/evidence/submit`、`POST {no}/accept`（发起）、`POST {no}/accept/review`（复核，复核人 ≠ 发起人）；审计 action payment:dispute:*（证据只记字段名）；DTO 以 Dispute 前缀命名
+- 发货中心页签追加 DISPUTE_HOLD

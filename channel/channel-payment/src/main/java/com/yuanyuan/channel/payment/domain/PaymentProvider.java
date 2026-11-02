@@ -7,6 +7,8 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentQueryRes
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundCommand;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundResult;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeEvidenceCommand;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeQueryResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.PaymentMethodPreview;
 import java.time.Instant;
 import java.util.List;
@@ -35,6 +37,15 @@ public interface PaymentProvider {
     ChannelRefundResult queryRefund(String channelRefundId);
 
     List<ChannelEventView> listEvents(Instant since);
+
+    /** 拒付补查（迭代 4）。 */
+    DisputeQueryResult queryDispute(String channelDisputeId);
+
+    /** 提交（或暂存）拒付证据（迭代 4）。 */
+    DisputeQueryResult submitDisputeEvidence(DisputeEvidenceCommand cmd);
+
+    /** 接受拒付（迭代 4）。 */
+    DisputeQueryResult acceptDispute(String channelDisputeId);
 
     /** 验签并解析；验签失败抛 CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID。 */
     ParsedWebhook parseWebhook(Map<String, String> headers, byte[] body);

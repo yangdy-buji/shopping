@@ -1786,6 +1786,33 @@ class AftersaleFlowIntegrationTest {
                         assertThat(row(plain.aftersaleNo()).get("dispute_hold")).isIn(true, 1, (byte) 1));
         assertThatThrownBy(() -> admin.retryRefund(plain.aftersaleNo(), 5L))
                 .hasFieldOrPropertyWithValue("code", "AFTERSALE_DISPUTE_HOLD");
+        // 拒付事件（迭代 4）：DisputeOpened 再次到达不重复暂停；DisputeClosed 解除并重新发起因拒付暂停未发出的退款
+        String payNo = (String) row(plain.aftersaleNo()).get("pay_no");
+        tx.executeWithoutResult(st -> publisher.publishEvent(new com.yuanyuan.events.payment.DisputeOpened(
+                java.util.UUID.randomUUID().toString(),
+                "DPAF1",
+                java.time.Instant.now(),
+                "DPAF1",
+                payNo,
+                null,
+                "TXAF1",
+                Money.usd("1.00"),
+                "fraudulent",
+                null)));
+        tx.executeWithoutResult(st -> publisher.publishEvent(new com.yuanyuan.events.payment.DisputeClosed(
+                java.util.UUID.randomUUID().toString(),
+                "DPAF1",
+                java.time.Instant.now(),
+                "DPAF1",
+                payNo,
+                null,
+                "TXAF1",
+                "WON",
+                Money.usd("1.00"))));
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(row(plain.aftersaleNo()).get("dispute_hold")).isIn(false, 0, (byte) 0);
+            assertThat(row(plain.aftersaleNo()).get("refund_no")).isNotNull();
+        });
 
         admin.updateTimeoutConfig(new AftersaleAdminApi.TimeoutConfigCommand(
                 9L, AftersaleType.RESHIP, AftersaleStatus.WAIT_SELLER_AUDIT, 600, "TRANSFER_TO_CS"));

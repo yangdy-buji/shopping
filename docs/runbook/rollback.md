@@ -21,6 +21,15 @@ docker compose --profile app up -d --no-build --no-deps web worker buyer-web adm
 curl -fs http://localhost:8000/healthz && curl -fs http://localhost:8000/
 ```
 
+注意（迭代 4 切片 2 起）：admin-web 镜像改为非 root、监听 8080，网关配置 `deploy/docker/nginx/gateway.conf` 同步改为转发 `admin-web:8080`。
+把 admin-web 回滚到这之前的镜像（监听 80）时，网关配置也要回到同一版本，否则管理后台 502：
+
+```bash
+git show <上一版 sha>:deploy/docker/nginx/gateway.conf > deploy/docker/nginx/gateway.conf
+docker restart <compose 项目名>-gateway-1
+curl -fs -o /dev/null http://localhost:8001/
+```
+
 ## AWS ECS（上线后）
 
 1. 在 ECS 把 web、worker 服务切回上一个任务定义版本。

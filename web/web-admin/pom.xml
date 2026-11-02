@@ -76,5 +76,9 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>aftersale</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>payment</artifactId>
+    </dependency>
   </dependencies>
 </project>

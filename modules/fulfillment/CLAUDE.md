@@ -51,3 +51,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
+
+## 迭代 4 切片 2（拒付拦截，变更 iteration-4 #45）
+- delivery_order 追加 `dispute_hold`（V202612215002）；`application/DisputeHoldListener`：DisputeOpened → 父单下未出库发货单置 dispute_hold；DisputeClosed WON → 解除并恢复自动打单；LOST / ACCEPTED 保持并告警（待用户确认处置）
+- 校验点（与 aftersale_hold / risk_hold 同组）：LabelService 自动打单查询、label、抢占更新；SellerShipService；ShipmentProgress 扫码出库；DeliveryQueries 待打单页签与失败原因；新页签 DISPUTE_HOLD；`LabelFailReason.DISPUTE_HOLD`、`FulfillmentError.FUL_DISPUTE_HOLD`

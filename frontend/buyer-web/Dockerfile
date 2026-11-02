@@ -17,7 +17,10 @@ RUN npm run build -w buyer-web
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
-RUN addgroup -S app && adduser -S app -G app
+# 运行期只需要 node：去掉镜像自带的 npm / corepack（其内置依赖 undici、brace-expansion 有 HIGH 漏洞，trivy 镜像扫描，迭代 4 安全自查），并升级系统包
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+ && addgroup -S app && adduser -S app -G app
 COPY --from=build --chown=app:app /src/buyer-web/.next/standalone ./
 COPY --from=build --chown=app:app /src/buyer-web/.next/static ./buyer-web/.next/static
 COPY --from=build --chown=app:app /src/buyer-web/public ./buyer-web/public

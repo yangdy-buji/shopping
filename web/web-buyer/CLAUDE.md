@@ -44,3 +44,7 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不编排资金链路（由交易模块 CheckoutApplicationService 完成）；不另写一套可执行操作判定，原样透传各领域 ActionPolicy
+
+## 迭代 4 切片 2（安全自查）
+- 售后凭证文件键只接受本接口为当前买家签发的格式（`AftersaleController.evidenceKeys`，最多 9 个；S-03，测试 `aftersale/EvidenceKeysTest`）
+- 编辑地址缺省的 verified / isDefault 按 false（S-05）
