@@ -16,6 +16,9 @@ Webhook /webhooks/…。详见设计分页：API 与鉴权规范 §10；专题 0
 ## 接口（迭代 2 切片 3）
 - `POST /webhooks/stripe`（`payment.StripeWebhookController`）：原始字节请求体 + 小写请求头原样交给 PaymentWebhookApi；验签失败 400（变更 #66）；不走会话与 CSRF（CsrfFilter / AccessInterceptor 只作用于 /api）
 
+## 接口（迭代 3 切片 5）
+- `POST /webhooks/support/{provider}`（`support.SupportWebhookController`）：原始字节 + 小写请求头交给 channel-open SupportWebhookApi；验签失败与未配置的工具 400
+
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、channel-payment、channel-logistics、channel-open、channel-messaging。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
