@@ -150,7 +150,9 @@ check_gateway_tls() {
   fi
   local h
   if openssl x509 -help 2>&1 | grep -q -- '-checkhost'; then
-    for h in "$SHOP_HOST_WWW" "$SHOP_HOST_APEX" "$SHOP_HOST_ADMIN" "$SHOP_HOST_OPEN" "$SHOP_HOST_HOOKS" "$SHOP_HOST_STATIC" "$SHOP_HOST_MEDIA"; do
+    for h in "${SHOP_HOST_WWW:-}" "${SHOP_HOST_APEX:-}" "${SHOP_HOST_ADMIN:-}" "${SHOP_HOST_OPEN:-}" "${SHOP_HOST_HOOKS:-}" \
+      "${SHOP_HOST_STATIC:-}" "${SHOP_HOST_MEDIA:-}"; do
+      [ -n "$h" ] || continue
       openssl x509 -in "$cert" -noout -checkhost "$h" 2>/dev/null | grep -q 'does match' \
         || MISSING+=("GATEWAY_TLS_DIR：证书不包含主机名 ${h}")
     done

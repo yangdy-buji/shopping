@@ -71,7 +71,7 @@
 
 - 旧端口方式渲染结果与改动前逐行相同（去掉注释后 `nginx -T` 对比，只多一个 WebSocket 用的 `map`）；dev / staging 的 `docker compose config` 除网关挂载方式、新增的空变量与前端 CSP 变量外无变化。
 - TLS：TLS 1.2 / 1.3、HTTP/2、会话缓存；证书目录 `GATEWAY_TLS_DIR` → `/etc/nginx/tls`（未设置时挂仓库内的空目录 `deploy/docker/nginx/tls-none`）。
-- 来源 IP：`GATEWAY_REALIP_FROM` 支持多个网段。网关直接作为 Cloudflare 源站时，客户端 IP 由 Cloudflare 追加在 X-Forwarded-For 中，必须信任 Cloudflare 网段，否则按 IP 的限流与风控（OTP 发送、风控频率）会把全部用户算成少数几个 Cloudflare 边缘地址。`prod.env` 已列出 Cloudflare 公布的网段（https://www.cloudflare.com/ips/ ，2026-11 核对），Cloudflare 变更网段时同步更新。
+- 来源 IP：`GATEWAY_REALIP_FROM` 支持多个网段。网关直接作为 Cloudflare 源站时，客户端 IP 由 Cloudflare 追加在 X-Forwarded-For 中，必须信任 Cloudflare 网段，否则按 IP 的限流与风控（OTP 发送、风控频率）会把全部用户算成少数几个 Cloudflare 边缘地址。`prod.env` 只列 Cloudflare 公布的网段（https://www.cloudflare.com/ips/ ；部署前用 `curl -s https://www.cloudflare.com/ips-v4` 与 `/ips-v6` 核对，变更时同步更新），**不含** Docker 网桥网段 `172.16.0.0/12`：本机连接与经 IPv6 / userland proxy 转发的连接来源都是网桥地址，信任它等于允许直连源站的人伪造 X-Forwarded-For。
 - 生产冒烟：`deploy-prod.sh` 用 `curl --connect-to` 直连本机网关的域名端口、按真实主机名走虚拟主机（不校验证书：Origin 证书只被 Cloudflare 信任）；`smoke.sh` 新增 `--open`（在开放平台检查 Agent 发现入口，并确认买家站不暴露回调与发现入口）、`--connect-to`、`--insecure`。
 
 ## 5. Cloudflare（需要用户操作）
@@ -92,7 +92,7 @@
 | — | `ops` | — | — | **不建公网记录**：运维经 SSH 隧道 / VPN，本机 hosts（SwitchHosts）把 `ops.{base}` 指向隧道端；网关另有来源白名单 |
 | CNAME / MX / TXT | 邮件相关 | 见第 8 节 | 关（灰云） | DKIM CNAME 必须灰云；MX / TXT 不能代理 |
 
-IPv6：主机有 IPv6 时同时加 AAAA。
+IPv6：**不要加 AAAA 记录**。网关只绑 IPv4（`0.0.0.0:80 / 443`）；若改为同时监听 IPv6，Docker 经 userland proxy 转发 v6 流量，容器看到的来源变成网桥地址，ops 白名单（含 `172.16.0.0/12`，供 SSH 隧道访问）会被绕过。Cloudflare 对访客仍提供 IPv6（边缘双栈，回源走 IPv4）。
 
 ### SSL/TLS 设置
 
@@ -145,7 +145,7 @@ IPv6：主机有 IPv6 时同时加 AAAA。
 
 ### 本机验证记录（2026-11-02）
 
-环境：临时 compose 项目 `i4dom-stg` / `i4dom-prod` / `i4dom-plain`（`compose.yaml` + `deploy/compose.domains.yaml` + 回显覆盖：web / buyer-web / admin-web / minio / lgtm 换成回显 nginx，返回服务名、端口、Host、方法、URI 与转发头），网关为真实的模板与渲染脚本；自签证书由 `gen-local-certs.sh` 生成到 `~/.cache/i4dom-certs`（验证后删除）；请求用 `curl --resolve <主机名>:<端口>:127.0.0.1` + `--cacert ca.pem`，未改 `/etc/hosts`。脚本即 `scripts/ops/gateway-domain-check.sh`。结果 **58 / 58 通过**，容器与网络已删除。
+环境：临时 compose 项目 `i4dom-stg` / `i4dom-prod` / `i4dom-plain`（`compose.yaml` + `deploy/compose.domains.yaml` + 回显覆盖：web / buyer-web / admin-web / minio / lgtm 换成回显 nginx，返回服务名、端口、Host、方法、URI 与转发头），网关为真实的模板与渲染脚本；自签证书由 `gen-local-certs.sh` 生成到 `~/.cache/i4dom-certs`；请求用 `curl --resolve <主机名>:<端口>:127.0.0.1` + `--cacert ca.pem`，未改 `/etc/hosts`。脚本即 `scripts/ops/gateway-domain-check.sh`。结果 **58 / 58 通过**，容器与网络已删除。
 
 | 场景 | 检查 | 结果 |
 | --- | --- | --- |
@@ -170,9 +170,26 @@ IPv6：主机有 IPv6 时同时加 AAAA。
 | C 网关不终止 TLS（上游代理终止） | www 经 80 → buyer-web；裸域带 `X-Forwarded-Proto: https` 时 301 → `https://www…`；443；未知 Host | 200；301；未监听；444 |
 | D 配置错误 | `GATEWAY_TLS=1` 缺证书；主机名重复；`GATEWAY_REALIP_FROM` 含 `;include …` | 网关均拒绝启动并给出原因 |
 
-另：admin-web 镜像本地构建后运行，`CSP_IMG_SRC` / `CSP_CONNECT_SRC` 生效（`img-src 'self' data: https://static.{base}; connect-src 'self' https://media.{base}`），不传时只允许同源，非 root 下模板渲染正常；`deploy-prod.sh --check`（空的演练 secrets 目录）列出证书目录缺失等缺项并以 3 退出；`docker compose config` 核对 prod 的后端 / 前端 / Grafana 环境均为推导出的 https 域名地址、网关只映射 `0.0.0.0:80 / 443`。
+真实 MinIO 验证 `media.{base}`（临时项目 `i4dom-minio`：同样的网关 + compose.yaml 中真实的 MinIO，SigV4 查询签名用标准库脚本生成，凭证为 compose 的开发缺省值）：
 
-未在本机验证（外部条件）：Cloudflare 真实代理链路（橙云下的 X-Forwarded-For 还原、Full (strict) 与 Origin 证书）、Stripe / EasyPost 回调经 `hooks.{base}` 到达、浏览器经真实 MinIO 的预签名直传（签名 Host 为 `media.{base}`），需在生产主机与 DNS 就绪后由协调人按第 5、6 节验证并补记录。
+| 检查 | 结果 |
+| --- | --- |
+| 预签名 PUT 对象经 `https://media.staging.{base}:19443/shop-media/aftersale/k1.txt` | 200 |
+| 预签名 GET 同一对象 | 200，内容一致（网关原样透传 Host 与 URI，签名有效） |
+| 签名时 Host 不带端口、请求带端口 | 403（SignatureDoesNotMatch） |
+| 篡改签名最后一位 | 403 |
+| 无签名 GET | 403（网关拦截） |
+| CORS 预检（`Origin: https://admin.staging.{base}:19443`，PUT） | 204，`Access-Control-Allow-Origin` 回显该源、`Allow-Methods: PUT`（MinIO 缺省 CORS） |
+| 匿名经 `static` 读私有前缀 `aftersale/` | 404 |
+
+其他：
+
+- admin-web 镜像本地构建后运行：`CSP_IMG_SRC` / `CSP_CONNECT_SRC` 生效（`img-src 'self' data: https://static.{base}; connect-src 'self' https://media.{base}`），不传时只允许同源；非 root 下模板渲染正常。
+- buyer-web `next build` 后以 standalone 方式运行（`CSP_IMG_SRC=https://static.{base}`）：`/checkout` 的 CSP 为 `img-src 'self' data: https://*.stripe.com https://static.{base}`，确认是运行时读取、未在构建时内联。
+- `deploy-prod.sh --check`（空的演练 secrets 目录）：列出证书目录缺失等缺项并以 3 退出；`docker compose config` 核对 prod 的后端 / 前端 / Grafana 环境均为推导出的 https 域名地址、网关只映射 `0.0.0.0:80 / 443`。
+- 验证用的自签证书与 CA（`~/.cache/i4dom-certs`）与全部临时容器、网络已删除。
+
+未在本机验证（外部条件）：Cloudflare 真实代理链路（橙云下的 X-Forwarded-For 还原、Full (strict) 与 Origin 证书）、Stripe / EasyPost 回调经 `hooks.{base}` 到达、真实浏览器在域名方式下的直传与登录（需要 SwitchHosts + 信任 CA 后由人操作），需在 DNS 与生产主机就绪后由协调人按第 5、6 节验证并补记录。
 
 ## 8. 邮件（SES）DNS 记录建议（需要用户操作）
 
