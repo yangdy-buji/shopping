@@ -7,8 +7,11 @@ import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.events.trade.PaidAfterClosed;
 import com.yuanyuan.inventory.api.StockApi;
+import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.api.OrderTrigger;
 import com.yuanyuan.trade.application.limit.UnpaidQuota;
+import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.infrastructure.AmountDetailRow;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
@@ -102,7 +105,7 @@ class OrderPaymentListener {
         LocalDateTime paidAtDb = LocalDateTime.ofInstant(paidAt, ZoneOffset.UTC);
         if (sql.markParentPaid(p.parentOrderNo, e.payNo(), brief(e), paidAtDb, now) == 0) {
             ParentOrderRow cur = orders.parent(p.parentOrderNo);
-            if ("CLOSED".equals(cur.payStatus)) {
+            if (PayStatus.CLOSED.is(cur.payStatus)) {
                 events.publishEvent(new PaidAfterClosed(
                         UUID.randomUUID().toString(),
                         p.parentOrderNo,
@@ -128,8 +131,8 @@ class OrderPaymentListener {
                     o.orderNo,
                     OrderStatus.WAIT_PAY.name(),
                     OrderStatus.WAIT_SHIP.name(),
-                    "PAY",
-                    "SYSTEM",
+                    OrderTrigger.PAY.name(),
+                    OperatorType.SYSTEM.name(),
                     null,
                     e.payNo(),
                     now);

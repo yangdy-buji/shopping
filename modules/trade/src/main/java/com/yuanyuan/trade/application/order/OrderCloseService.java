@@ -8,9 +8,11 @@ import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.trade.api.CloseReason;
 import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.api.OrderTrigger;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.application.limit.PurchaseLimitService;
 import com.yuanyuan.trade.application.limit.UnpaidQuota;
+import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeJson;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
@@ -96,7 +98,7 @@ public class OrderCloseService {
         if (p == null) {
             throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
         }
-        if (!"UNPAID".equals(p.payStatus)) {
+        if (!PayStatus.UNPAID.is(p.payStatus)) {
             return Result.ALREADY_DONE;
         }
         Instant now = clock.instant();
@@ -154,7 +156,7 @@ public class OrderCloseService {
                     o.orderNo,
                     OrderStatus.WAIT_PAY.name(),
                     OrderStatus.CLOSED.name(),
-                    trigger(reason),
+                    trigger(reason).name(),
                     operatorType.name(),
                     operatorId,
                     null,
@@ -182,11 +184,12 @@ public class OrderCloseService {
         return true;
     }
 
-    static String trigger(CloseReason reason) {
+    /** 关单原因 → 订单日志事件：买家取消、超时，其余（运营强制关单等）记 OPS_CLOSE。 */
+    static OrderTrigger trigger(CloseReason reason) {
         return switch (reason) {
-            case BUYER_CANCEL -> "BUYER_CANCEL";
-            case PAY_TIMEOUT -> "PAY_TIMEOUT";
-            default -> "OPS_CLOSE";
+            case BUYER_CANCEL -> OrderTrigger.BUYER_CANCEL;
+            case PAY_TIMEOUT -> OrderTrigger.PAY_TIMEOUT;
+            default -> OrderTrigger.OPS_CLOSE;
         };
     }
 }

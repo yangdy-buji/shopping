@@ -25,6 +25,7 @@ import com.yuanyuan.trade.application.limit.PurchaseLimitService;
 import com.yuanyuan.trade.application.order.OrderLines;
 import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.CheckoutSnapshot;
+import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradeKeys;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
@@ -434,9 +435,9 @@ public class CheckoutApplicationService {
         String status;
         String failReason = null;
         String payNo = p.payNo;
-        if ("PAID".equals(p.payStatus)) {
+        if (PayStatus.PAID.is(p.payStatus)) {
             status = "SUCCEEDED";
-        } else if ("CLOSED".equals(p.payStatus)) {
+        } else if (PayStatus.CLOSED.is(p.payStatus)) {
             status = "FAILED";
             failReason = "ORDER_CLOSED";
         } else {
@@ -458,7 +459,7 @@ public class CheckoutApplicationService {
                 failReason = e.code();
             }
         }
-        PayableToken token = "UNPAID".equals(p.payStatus) && clock.instant().isBefore(deadline)
+        PayableToken token = PayStatus.UNPAID.is(p.payStatus) && clock.instant().isBefore(deadline)
                 ? issue(p.parentOrderNo, p.userId, amount, deadline)
                 : null;
         return new SubmitOrderView(p.parentOrderNo, orderNos, amount, deadline, token, payNo, status, null, failReason);

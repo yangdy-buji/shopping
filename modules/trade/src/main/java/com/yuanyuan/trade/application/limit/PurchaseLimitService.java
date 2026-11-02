@@ -161,7 +161,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
     private BigDecimal used(LimitRule r, BuyerIdentity who, String window, String excludeParent) {
         BigDecimal used = BigDecimal.ZERO;
         for (Map.Entry<CountDimension, String> e : dimensionValues(r, who).entrySet()) {
-            BigDecimal v = sql.countedQuantity(r.id(), window, column(e.getKey()), e.getValue(), excludeParent);
+            BigDecimal v = sql.countedQuantity(r.id(), window, e.getKey(), e.getValue(), excludeParent);
             if (v != null && v.compareTo(used) > 0) {
                 used = v;
             }
@@ -181,15 +181,6 @@ public class PurchaseLimitService implements PurchaseLimitApi {
             m.put(CountDimension.DEVICE, who.deviceHash());
         }
         return m;
-    }
-
-    private static String column(CountDimension d) {
-        return switch (d) {
-            case ACCOUNT -> "user_id";
-            case ADDRESS -> "address_hash";
-            case DEVICE -> "device_hash";
-            case CARD -> "card_fingerprint";
-        };
     }
 
     // ---------------------------------------------------------------- 提交时计数
@@ -276,7 +267,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
         if (Boolean.TRUE.equals(redis.hasKey(key))) {
             return;
         }
-        BigDecimal counted = sql.countedQuantity(r.id(), window, column(d), value, null);
+        BigDecimal counted = sql.countedQuantity(r.id(), window, d, value, null);
         redis.opsForValue()
                 .setIfAbsent(key, (counted == null ? BigDecimal.ZERO : counted).toPlainString(), COUNTER_TTL);
     }
@@ -357,7 +348,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                 continue;
             }
             BigDecimal used =
-                    sql.countedQuantity(limitId, parts[1], "card_fingerprint", paymentIdentityHash, parentOrderNo);
+                    sql.countedQuantity(limitId, parts[1], CountDimension.CARD, paymentIdentityHash, parentOrderNo);
             if ((used == null ? BigDecimal.ZERO : used).add(e.getValue()).compareTo(row.perBuyerMax) > 0) {
                 return false;
             }
@@ -513,8 +504,8 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                         perBuyer = r.perBuyerMax();
                     }
                     if (userId != null) {
-                        BigDecimal used =
-                                sql.countedQuantity(r.id(), r.windowKey(at), "user_id", String.valueOf(userId), null);
+                        BigDecimal used = sql.countedQuantity(
+                                r.id(), r.windowKey(at), CountDimension.ACCOUNT, String.valueOf(userId), null);
                         Quantity rem = new Quantity(r.perBuyerMax()
                                 .value()
                                 .subtract(used == null ? BigDecimal.ZERO : used)

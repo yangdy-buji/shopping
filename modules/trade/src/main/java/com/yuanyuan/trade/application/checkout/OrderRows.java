@@ -11,6 +11,7 @@ import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.domain.BuiltinFlow;
 import com.yuanyuan.trade.domain.CheckoutSession;
+import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.domain.TradePriceContext;
 import com.yuanyuan.trade.domain.TradePricingFacts;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
@@ -69,7 +70,7 @@ final class OrderRows {
         p.totalRegulatoryFee = t.regulatoryFee().amount();
         p.totalPayAmount = t.pay().amount();
         p.taxEstimated = r.taxEstimated();
-        p.payStatus = "UNPAID";
+        p.payStatus = PayStatus.UNPAID.name();
         p.payDeadline = LocalDateTime.ofInstant(payDeadline, ZoneOffset.UTC);
         p.closeRetryCount = 0;
         p.submitToken = submitToken;

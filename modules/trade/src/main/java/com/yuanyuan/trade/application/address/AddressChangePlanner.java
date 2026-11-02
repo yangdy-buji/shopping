@@ -15,6 +15,7 @@ import com.yuanyuan.trade.application.order.OrderLines;
 import com.yuanyuan.trade.application.tax.TaxRecalcService;
 import com.yuanyuan.trade.domain.AddressChangeMath;
 import com.yuanyuan.trade.domain.OrderSnapshots;
+import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.infrastructure.AddressChangeMapper;
 import com.yuanyuan.trade.infrastructure.AddressChangeRow;
 import com.yuanyuan.trade.infrastructure.AmountDetailRow;
@@ -158,7 +159,7 @@ class AddressChangePlanner {
     private String rejectReason(
             ParentOrderRow p, List<TradeOrderRow> subs, ReceiverSnapshot neu, boolean limitReached) {
         if (subs.isEmpty()
-                || !"PAID".equals(p.payStatus)
+                || !PayStatus.PAID.is(p.payStatus)
                 || subs.stream().anyMatch(o -> !OrderStatus.WAIT_SHIP.name().equals(o.status))) {
             return "NOT_MODIFIABLE";
         }

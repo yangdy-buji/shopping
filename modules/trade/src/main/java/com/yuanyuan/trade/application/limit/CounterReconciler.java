@@ -99,19 +99,16 @@ public class CounterReconciler {
             if (p.length != 6) {
                 continue;
             }
-            String column;
+            // 键 trade:limit:{limitId}:{window}:{dim}:{value}；格式不对（维度未知、limitId 非数字）的键跳过
+            CountDimension dim;
+            long limitId;
             try {
-                column = switch (CountDimension.valueOf(p[4])) {
-                    case ACCOUNT -> "user_id";
-                    case ADDRESS -> "address_hash";
-                    case DEVICE -> "device_hash";
-                    case CARD -> "card_fingerprint";
-                };
-                Long.parseLong(p[2]);
+                dim = CountDimension.valueOf(p[4]);
+                limitId = Long.parseLong(p[2]);
             } catch (IllegalArgumentException e) {
                 continue;
             }
-            BigDecimal counted = sql.countedQuantity(Long.parseLong(p[2]), p[3], column, p[5], null);
+            BigDecimal counted = sql.countedQuantity(limitId, p[3], dim, p[5], null);
             BigDecimal want = counted == null ? BigDecimal.ZERO : counted.stripTrailingZeros();
             targets.put(key, new Target(want, want.toPlainString()));
         }

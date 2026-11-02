@@ -9,7 +9,9 @@ import com.yuanyuan.events.aftersale.RefundedItem;
 import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.trade.api.AftersaleSummary;
 import com.yuanyuan.trade.api.AutoCompleteHoldReason;
+import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.api.OrderTrigger;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.OrderProgressMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
@@ -150,8 +152,8 @@ class OrderAftersaleListener {
                     o.orderNo,
                     OrderStatus.WAIT_SHIP.name(),
                     OrderStatus.CLOSED.name(),
-                    "ALL_REFUNDED",
-                    "SYSTEM",
+                    OrderTrigger.ALL_REFUNDED.name(),
+                    OperatorType.SYSTEM.name(),
                     null,
                     e.aftersaleNo(),
                     now);

@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.infrastructure;
 
+import com.yuanyuan.trade.api.CountDimension;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -104,14 +105,24 @@ public interface TradeSqlMapper {
 
     // ---------------------------------------------------------------- 限购
 
-    @Select(
-            "<script>SELECT COALESCE(SUM(quantity), 0) FROM purchase_record WHERE limit_id = #{limitId} AND window_key = #{window}"
-                    + " AND status = 'COUNTED' AND ${column} = #{value}"
-                    + "<if test='excludeParent != null'> AND parent_order_no &lt;&gt; #{excludeParent}</if></script>")
+    /**
+     * 某限购规则某窗口内、某计数维度取值的已计数量。维度 → 列在 SQL 内按枚举选择（不再用 ${column} 拼接列名，杜绝注入面）。
+     */
+    @Select("""
+            <script>SELECT COALESCE(SUM(quantity), 0) FROM purchase_record
+            WHERE limit_id = #{limitId} AND window_key = #{window} AND status = 'COUNTED' AND
+            <choose>
+              <when test="dim.name() == 'ACCOUNT'">user_id</when>
+              <when test="dim.name() == 'ADDRESS'">address_hash</when>
+              <when test="dim.name() == 'DEVICE'">device_hash</when>
+              <otherwise>card_fingerprint</otherwise>
+            </choose> = #{value}
+            <if test="excludeParent != null"> AND parent_order_no &lt;&gt; #{excludeParent}</if></script>
+            """)
     BigDecimal countedQuantity(
             @Param("limitId") long limitId,
             @Param("window") String window,
-            @Param("column") String column,
+            @Param("dim") CountDimension dimension,
             @Param("value") String value,
             @Param("excludeParent") String excludeParent);
 
