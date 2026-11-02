@@ -645,7 +645,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 买家站运行时设置：法律页面开关与 GA4 衡量 ID（公开，CDN 60 秒） */
+        /** 买家站运行时设置：法律页面开关、GA4 衡量 ID 与法律页面主体信息（公开，CDN 60 秒） */
         get: operations["settings"];
         put?: never;
         post?: never;
@@ -1582,6 +1582,9 @@ export interface components {
         SiteSettingsResponse: {
             legalPages?: boolean;
             ga4MeasurementId?: string;
+            legalEntityName?: string;
+            legalContactEmail?: string;
+            legalAddress?: string;
         };
         LimitResponse: {
             offerId?: string;

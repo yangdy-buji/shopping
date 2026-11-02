@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConsentProvider } from "@/components/consent/consent-provider";
 import { PrivacyChoicesPanel } from "@/components/legal/privacy-choices";
 import { SiteFooter } from "@/components/site/site-footer";
-import { LEGAL_DRAFT, LEGAL_DRAFT_LABEL, LEGAL_LINKS, legalMetadata } from "@/lib/legal";
+import { LEGAL_DRAFT, LEGAL_LAST_UPDATED, LEGAL_LINKS, legalMetadata, POLICY_FACTS } from "@/lib/legal";
 import { readBrowserConsent } from "@/lib/consent";
-import { getSiteSettings } from "@/lib/site";
+import { DEFAULT_LEGAL_IDENTITY, getSiteSettings } from "@/lib/site";
 import ContactPage, { metadata as contactMeta } from "./contact/page";
 import AccessibilityPage from "./policies/accessibility/page";
 import NoticePage from "./policies/notice-at-collection/page";
@@ -77,65 +77,156 @@ afterEach(() => {
 });
 
 describe("运行时设置", () => {
-  it("开关与 GA4 衡量 ID；非法 ID 与后端故障按最保守处理", async () => {
-    settings.value = { legalPages: true, ga4MeasurementId: "G-TEST1234" };
-    expect(await getSiteSettings()).toEqual({ legalPages: true, ga4MeasurementId: "G-TEST1234" });
-    settings.value = { legalPages: "yes", ga4MeasurementId: "<script>" };
-    expect(await getSiteSettings()).toEqual({ legalPages: false, ga4MeasurementId: undefined });
+  it("开关、GA4 衡量 ID 与法律主体；非法值与后端故障按最保守处理", async () => {
+    settings.value = {
+      legalPages: true,
+      ga4MeasurementId: "G-TEST1234",
+      legalEntityName: " Acme Retail LLC ",
+      legalContactEmail: "help@acme.example",
+      legalAddress: "1 Main St, Springfield, IL 62701",
+    };
+    expect(await getSiteSettings()).toEqual({
+      legalPages: true,
+      ga4MeasurementId: "G-TEST1234",
+      legal: { entityName: "Acme Retail LLC", contactEmail: "help@acme.example", address: "1 Main St, Springfield, IL 62701" },
+    });
+    settings.value = { legalPages: "yes", ga4MeasurementId: "<script>", legalEntityName: "x".repeat(201), legalContactEmail: "nope", legalAddress: "  " };
+    expect(await getSiteSettings()).toEqual({ legalPages: false, ga4MeasurementId: undefined, legal: DEFAULT_LEGAL_IDENTITY });
     settings.fail = true;
-    expect(await getSiteSettings()).toEqual({ legalPages: false, ga4MeasurementId: undefined });
+    expect(await getSiteSettings()).toEqual({ legalPages: false, ga4MeasurementId: undefined, legal: DEFAULT_LEGAL_IDENTITY });
+    expect(DEFAULT_LEGAL_IDENTITY).toEqual({ entityName: "VoyageSeek LLC", contactEmail: "support@voyageseekllc.com", address: undefined });
   });
 });
 
-describe("法律与政策页面（Draft — pending legal review，开关隐藏）", () => {
+describe("法律与政策页面（已上线，2026-11-02 用户决定）", () => {
   it("开关关闭时每页 404", async () => {
     for (const [, Page] of [...PAGES, ["Your Privacy Choices", PrivacyChoicesPage] as const]) {
       await expect(Page()).rejects.toThrow("NEXT_NOT_FOUND");
     }
   });
 
-  it("开关打开后渲染，顶部显著标注草稿，有 [LEGAL REVIEW] 占位；草稿期间 noindex", async () => {
+  it("开关打开后渲染：无草稿横幅、无 [LEGAL REVIEW] 占位、可被收录，显示 Last updated、实体名与联系邮箱", async () => {
     settings.value = { legalPages: true, ga4MeasurementId: null };
-    expect(LEGAL_DRAFT).toBe(true);
+    expect(LEGAL_DRAFT).toBe(false);
     expect(dynamic).toBe("force-dynamic");
-    expect(contactMeta.robots).toEqual({ index: false, follow: false });
+    expect(contactMeta.robots).toBeUndefined();
+    expect(legalMetadata("X", "Y")).toEqual({ title: "X", description: "Y" });
     for (const [title, Page] of PAGES) {
       const { container, unmount } = render(await Page());
+      const text = container.textContent ?? "";
       expect(screen.getByRole("heading", { level: 1, name: title })).toBeTruthy();
-      expect(screen.getByTestId("legal-draft-banner").textContent).toContain(LEGAL_DRAFT_LABEL);
-      expect(container.querySelectorAll("[data-legal-review]").length).toBeGreaterThan(0);
+      expect(screen.queryByTestId("legal-draft-banner")).toBeNull();
+      expect(container.querySelectorAll("[data-legal-review]").length).toBe(0);
+      expect(text).not.toContain("[LEGAL REVIEW]");
+      expect(text).not.toMatch(/draft|pending legal review/i);
+      expect(text).toContain(`Last updated: ${LEGAL_LAST_UPDATED}`);
+      if (title !== "Shipping Policy" && title !== "Returns & Refunds" && title !== "Accessibility Statement") {
+        expect(text, title).toContain("VoyageSeek LLC");
+      }
+      expect(container.querySelector('a[href^="mailto:support@voyageseekllc.com"]'), title).not.toBeNull();
       unmount();
     }
   });
 
-  it("政策正文与实现一致：30 天退货、90 天质量问题、1 月 31 日、30 分钟冷静期、45 天答复", async () => {
+  it("地址已配置时显示地址；未配置时改为请通过邮箱联系（不留占位）", async () => {
+    settings.value = { legalPages: true, ga4MeasurementId: null };
+    render(await ContactPage());
+    expect(screen.queryByTestId("legal-address")).toBeNull();
+    expect(screen.getByTestId("legal-address-email").textContent).toContain("please contact us by email at support@voyageseekllc.com");
+    cleanup();
+    render(await TermsPage());
+    expect(document.body.textContent).toContain("by email to support@voyageseekllc.com (we will provide a postal mailing address on request)");
+    cleanup();
+    settings.value = {
+      legalPages: true,
+      ga4MeasurementId: null,
+      legalEntityName: "Acme Retail LLC",
+      legalContactEmail: "help@acme.example",
+      legalAddress: "1 Main St, Springfield, IL 62701",
+    };
+    render(await ContactPage());
+    expect(screen.getByTestId("legal-address").textContent).toBe("Acme Retail LLC1 Main St, Springfield, IL 62701");
+    expect(document.body.textContent).toContain("Yuanyuan is operated by Acme Retail LLC.");
+    cleanup();
+    render(await TermsPage());
+    const terms = document.body.textContent ?? "";
+    expect(terms).toContain("by mail to Acme Retail LLC, 1 Main St, Springfield, IL 62701, or by email to help@acme.example");
+    expect(terms).not.toContain("VoyageSeek");
+    expect(document.querySelector('a[href="mailto:help@acme.example?subject=Arbitration%20opt-out"]')).not.toBeNull();
+  });
+
+  it("条款：仲裁、集体诉讼放弃、30 天退出、责任限制、适用法律、DMCA", async () => {
+    settings.value = { legalPages: true, ga4MeasurementId: null };
+    render(await TermsPage());
+    const t = document.body.textContent ?? "";
+    for (const s of [
+      "binding individual arbitration",
+      "American Arbitration Association",
+      "Consumer Arbitration Rules",
+      "small-claims court",
+      "waive the right to a jury trial",
+      "class action waiver",
+      "within 30 days after you first accept these Terms",
+      "Limitation of liability",
+      "US $100",
+      "Federal Arbitration Act",
+      "the laws of the state in which you reside",
+      "Digital Millennium Copyright Act",
+      "Product reviews are coming soon",
+    ]) {
+      expect(t, s).toContain(s);
+    }
+    for (const id of ["disputes", "liability", "warranty", "law", "ip"]) expect(document.getElementById(id), id).not.toBeNull();
+  });
+
+  it("政策正文与实现一致（POLICY_FACTS）", async () => {
     settings.value = { legalPages: true, ga4MeasurementId: null };
     render(await ReturnsPage());
     const returns = document.body.textContent ?? "";
-    expect(returns).toContain("30 days");
-    expect(returns).toContain("90 days");
+    expect(returns).toContain(`${POLICY_FACTS.returnWindowDays} days`);
+    expect(returns).toContain(`${POLICY_FACTS.qualityWindowDays} days`);
     expect(returns).toContain("January 31");
-    expect(returns).toContain("30 minutes");
+    expect(returns).toContain(`${POLICY_FACTS.coolingOffMinutes} minutes`);
+    expect(returns).toContain(`wait ${POLICY_FACTS.notReceivedWaitHours} hours`);
+    expect(returns).toContain("If you cancel before your order ships, shipping charges are refunded in full");
+    expect(returns).toContain("original shipping charges are not refunded");
     expect(returns).not.toMatch(/\$\d/); // 金额（面单费、首扫即退阈值）不写死
     cleanup();
     render(await ShippingPage());
-    expect(document.body.textContent).toContain("APO/FPO/DPO");
-    expect(document.body.textContent).toContain("within 30 days if no date was");
-    expect(document.body.textContent).not.toMatch(/\$\d/);
+    const shipping = document.body.textContent ?? "";
+    expect(shipping).toContain("APO/FPO/DPO");
+    expect(shipping).toContain(`within ${POLICY_FACTS.noPromiseShipDays} days if no date was given`);
+    expect(shipping).toContain(`within ${POLICY_FACTS.delayReplyDays} days`);
+    expect(shipping).toContain(`First delay of up to ${POLICY_FACTS.delayDeemedMaxDays} days`);
+    expect(shipping).toContain("Mail, Internet, or Telephone Order Merchandise Rule");
+    expect(shipping).not.toMatch(/\$\d/);
     cleanup();
     render(await PrivacyPage());
-    expect(document.body.textContent).toContain("within 45 days");
-    expect(document.body.textContent).toContain("Global Privacy Control");
-    // 只陈述已实现的事实：账号邮箱与地址簿尚未字段级加密，不能写“联系方式已加密”
-    expect(document.body.textContent).not.toMatch(/Contact details and addresses are encrypted/);
-    expect(document.body.textContent).not.toMatch(/we will email account holders/);
+    const privacy = document.body.textContent ?? "";
+    expect(privacy).toContain(`within ${POLICY_FACTS.privacyResponseDays} days`);
+    expect(privacy).toContain("Global Privacy Control");
+    for (const p of ["Stripe", "EasyPost", "Amazon Web Services", "Amazon SES", "customer support software", "Google Analytics"]) {
+      expect(privacy, p).toContain(p);
+    }
+    for (const s of ["We do not sell your personal information", "Authorized agents", "Appeals", "Shine the Light", "under 13", "under 16"]) {
+      expect(privacy, s).toContain(s);
+    }
+    // 只陈述已实现的事实：账号邮箱与地址簿尚未字段级加密；政策更新邮件未实现；当前不发短信 / 营销邮件
+    expect(privacy).not.toMatch(/Contact details and addresses are encrypted/);
+    expect(privacy).not.toMatch(/we will email account holders/);
+    expect(privacy).toContain("do not send text messages");
+    expect(privacy).not.toMatch(/Twilio|PayPal/);
     cleanup();
-    render(await TermsPage());
-    expect(document.body.textContent).toContain("Product reviews are coming soon");
-  });
-
-  it("草稿关闭后不再 noindex", () => {
-    expect(legalMetadata("X", "Y").robots).toEqual({ index: false, follow: false });
+    render(await NoticePage());
+    const notice = document.body.textContent ?? "";
+    for (const c of ["Identifiers", "Commercial information", "Sensitive personal information", "Sold or shared?", "Retention", "Sources"]) {
+      expect(notice, c).toContain(c);
+    }
+    expect(screen.getAllByRole("row").length).toBeGreaterThan(5);
+    cleanup();
+    render(await AccessibilityPage());
+    expect(document.body.textContent).toContain("WCAG");
+    expect(document.body.textContent).not.toMatch(/independent audit was|audited on/i);
   });
 });
 
@@ -171,8 +262,13 @@ describe("Your Privacy Choices", () => {
   it("页面外壳", async () => {
     settings.value = { legalPages: true, ga4MeasurementId: null };
     serve({ path: "/api/buyer/v1/auth/session", status: 401, body: { code: "COMMON_UNAUTHENTICATED", message: "x" } });
-    render(<ConsentProvider legalPages>{await PrivacyChoicesPage()}</ConsentProvider>);
+    const { container } = render(<ConsentProvider legalPages>{await PrivacyChoicesPage()}</ConsentProvider>);
     expect(screen.getByRole("heading", { level: 1, name: "Your Privacy Choices" })).toBeTruthy();
+    const text = container.textContent ?? "";
+    expect(text).toContain("authorized agent");
+    expect(text).toContain("appeal");
+    expect(text).not.toContain("[LEGAL REVIEW]");
+    expect(container.querySelector('a[href^="mailto:support@voyageseekllc.com"]')).not.toBeNull();
   });
 
   it("游客：退出出售 / 共享无需登录（关闭广告同意并登记请求），访问 / 删除须先登录", async () => {

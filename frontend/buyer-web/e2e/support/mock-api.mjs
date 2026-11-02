@@ -84,7 +84,13 @@ createServer((req, res) => {
   const p = url.pathname;
   if (p === "/health") return send(res, 200, { ok: true });
   if (p.startsWith("/img/")) return send(res, 200, svg(p.slice(5).replace(".svg", "")), "image/svg+xml");
-  if (p === "/api/buyer/v1/site/settings") return send(res, 200, { legalPages: LEGAL, ga4MeasurementId: GA4 });
+  if (p === "/api/buyer/v1/site/settings") return send(res, 200, {
+      legalPages: LEGAL,
+      ga4MeasurementId: GA4,
+      legalEntityName: "VoyageSeek LLC",
+      legalContactEmail: "support@voyageseekllc.com",
+      legalAddress: null,
+    });
   if (p === "/api/buyer/v1/catalog/home") return send(res, 200, { floors: [] });
   if (p === "/api/buyer/v1/catalog/categories") {
     return send(res, 200, [{ id: "1", name: "Kitchen", slug: "kitchen", children: [] }]);

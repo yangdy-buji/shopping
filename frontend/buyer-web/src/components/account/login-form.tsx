@@ -99,8 +99,9 @@ export function LoginForm() {
             Continue
           </Button>
           <p className="text-xs text-ink-muted">
-            By continuing, you agree to our <a href="/terms" className="underline">Terms of Use</a> and acknowledge our{" "}
-            <a href="/privacy" className="underline">Privacy Notice</a>.
+            By continuing, you agree to our <a href="/policies/terms" className="underline">Terms of Use</a> and acknowledge our{" "}
+            <a href="/policies/privacy" className="underline">Privacy Policy</a> and{" "}
+            <a href="/policies/notice-at-collection" className="underline">Notice at Collection</a>.
           </p>
         </form>
       )}
