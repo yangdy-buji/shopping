@@ -50,7 +50,7 @@
 - 一期 AWS 就绪前先用 Docker 部署（compose），Terraform 推后；dev 环境部署在本机 Docker：合并到 main 后由本机 GitHub 自托管 runner 自动执行 `scripts/deploy-dev-local.sh`（见 `docs/runbook/self-hosted-runner.md`）；staging 同机隔离（compose 项目 shop-staging，端口 9000 / 9001），每周四由 deploy-staging 工作流发布。
 - 2026-11-01 迭代 1（商品与浏览内核）完成：切片 1 账号与权限（PR #13）、2 商品价格库存（#14）、4 搜索与 CMS（#18）、5 商品详情（#19）、3 发品协议 v1（#21）、6 退出演示（记录见 `docs/demos/iteration-1/`）；设计细化与偏差见 `docs/design-changes/iteration-1.md`（已回写主文档，标“请用户复核”的条目待用户确认）。
 - 2026-11-01 迭代 2（交易与支付主链路）完成：契约（PR #25）、最小风控（#27）、计价与税（#28）、支付与账本（#29）、多仓与运费（#30）、购物车结算下单（#31）、全链路测试与退出演示（#33）；dev 上退出演示 17 / 17 通过（记录见 `docs/demos/iteration-2/`），真实 Stripe 测试环境复演待用户提供测试 key（`docs/runbook/stripe-test-mode.md`）。设计细化见 `docs/design-changes/iteration-2.md`（已回写，标“请用户复核”的待确认）。
-- 2026-11-02 迭代 3（履约与逆向）完成：契约（PR #38）、EasyPost 本地模拟（#37）、履约（#40）、营销（#41）、售后（#43）、资金与交易收尾（#39）、客服（#44）、退出演示与全链路测试（#46）；dev 上退出演示 70 / 70 通过（记录见 `docs/demos/iteration-3/`）。设计细化见 `docs/design-changes/iteration-3.md`（已回写，标“请用户复核”的待确认）。EasyPost、外部客服工具为本地模拟 / 通用桩，拿到账号后切换（`docs/runbook/easypost-test-mode.md`）。下一步：迭代 4（上线加固与验收）。
+- 2026-11-02 迭代 3（履约与逆向）完成：契约（PR #38）、EasyPost 本地模拟（#37）、履约（#40）、营销（#41）、售后（#43）、资金与交易收尾（#39）、客服（#44）、退出演示与全链路测试（#46）；dev 上退出演示 70 / 70 通过（记录见 `docs/demos/iteration-3/`）。设计细化见 `docs/design-changes/iteration-3.md`（已回写，标“请用户复核”的待确认）。EasyPost、外部客服工具为本地模拟 / 通用桩，拿到账号后切换（`docs/runbook/easypost-test-mode.md`）。迭代 4（上线加固与验收）进行中，计划见 `docs/plans/iteration-4.md`。
 - 远端：`origin` 为内部 Gogs，`github` 为 GitHub（yangdy-buji/shopping，私有），CI 跑在 GitHub Actions。
 - 常用命令（详见 README.md）：
   - 依赖：`docker compose up -d`；全套部署：`docker compose --profile app up -d --build`
