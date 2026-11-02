@@ -85,9 +85,13 @@ public interface AftersaleMiscMapper {
     @Update("UPDATE aftersale_request SET aftersale_no = #{no} WHERE request_key = #{key}")
     int bindRequest(@Param("key") String key, @Param("no") String aftersaleNo);
 
-    /** 对已登记的键加行锁（SELECT … FOR UPDATE），用作按业务键串行的锚点；须在事务内、先 registerRequest 建行。 */
-    @Select("SELECT request_key FROM aftersale_request WHERE request_key = #{key} FOR UPDATE")
-    String lockRequest(@Param("key") String key);
+    /**
+     * 按业务键串行的锚点：一条语句建行或对已有行加排他锁（须在事务内，锁随事务释放）。
+     * 不用“INSERT IGNORE + SELECT … FOR UPDATE”：撞键时 INSERT 先拿共享锁，两个事务都持 S 锁再申请 X 锁会死锁。
+     */
+    @Insert("INSERT INTO aftersale_request (request_key, aftersale_no, created_at) VALUES (#{key}, NULL, #{now})"
+            + " ON DUPLICATE KEY UPDATE request_key = request_key")
+    int lockAnchor(@Param("key") String key, @Param("now") LocalDateTime now);
 
     @Insert("INSERT INTO aftersale_fast_track (order_no, reason, source_event_id, created_at, revoked_at) VALUES"
             + " (#{orderNo}, #{reason}, #{eventId}, #{now}, NULL) ON DUPLICATE KEY UPDATE source_event_id = VALUES(source_event_id),"

@@ -55,5 +55,5 @@
 ## 全面 review（2026-11-02，分支 refactor/review-reverse）
 - 拆分：`AftersaleFlow` 只保留建单、须退赠品与同意路由；`InterceptFlow`（拦截、先锁货再退钱）、`ReturnFlow`（退货仓、面单、自寄、首扫、签收、验收，`InspectInput`）、`ReshipFlow`（补发、无货转退款）、`AftersaleCloser`（关闭、转客服）经 `AftersaleFlow` 同名字段访问（`flow.returns.inspect(...)` 等），协作类不反向依赖 `AftersaleFlow`；`keepAllGifts` / `addEvidence` 在 `AftersaleStore`
 - 枚举：`domain.TimeoutAction`（超时动作，未识别按 ALERT）、`domain.ForceRefundReviewStatus`、`domain.RestockCondition`
-- 强制退款按订单串行：`requestForceRefund` 先在 aftersale_request 建锚点行（`FORCE_ORDER_LOCK:{orderNo}`）并 `FOR UPDATE`，再读累计与登记；回归 app `AftersaleFlowIntegrationTest#concurrentForceRefundsOnOneOrderCannotBypassTheReviewThreshold`、`#forceRefundAcceptsEmptyDescriptionAndReviewRemark`（说明 / 备注可空）
+- 强制退款按订单串行：`requestForceRefund` 以 `INSERT … ON DUPLICATE KEY UPDATE` 在 aftersale_request 建锚点行或对已有行加排他锁（`FORCE_ORDER_LOCK:{orderNo}`，`AftersaleMiscMapper.lockAnchor`；不用 INSERT IGNORE + FOR UPDATE，撞键时共享锁升级会死锁），再读累计与登记；回归 app `AftersaleFlowIntegrationTest#concurrentForceRefundsOnOneOrderCannotBypassTheReviewThreshold`、`#simultaneousForceRefundsOnAnOrderWithAnExistingAnchorDoNotDeadlock`、`#forceRefundAcceptsEmptyDescriptionAndReviewRemark`（说明 / 备注可空）
 - 超时扫描 `dueForTimeout` 直接带回截止时间作游标（去掉逐单查询）

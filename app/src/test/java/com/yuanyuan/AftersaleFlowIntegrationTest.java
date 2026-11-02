@@ -2078,6 +2078,56 @@ class AftersaleFlowIntegrationTest {
         assertThat(second.get().aftersale()).isNull();
     }
 
+    /**
+     * 回归（review-reverse）：订单已有锚点行时多笔强制退款同时到达，按订单串行不得死锁。
+     * 若用“INSERT IGNORE + SELECT … FOR UPDATE”，撞键的 INSERT 各自持有共享锁再申请排他锁会互相等待，其中一笔被回滚（500）。
+     */
+    @Test
+    @Order(47)
+    void simultaneousForceRefundsOnAnOrderWithAnExistingAnchorDoNotDeadlock() throws Exception {
+        long user = nextUser();
+        long a = nextItem();
+        long b = nextItem();
+        long c = nextItem();
+        long d = nextItem();
+        Seeded o = seed(
+                user,
+                "SHIPPED",
+                daysAgo(6),
+                daysAgo(3),
+                "0",
+                new Line(a, "GOODS", 1, "50.00", "0"),
+                new Line(b, "GOODS", 1, "50.00", "0"),
+                new Line(c, "GOODS", 1, "50.00", "0"),
+                new Line(d, "GOODS", 1, "50.00", "0"));
+        assertThat(admin.requestForceRefund(force(o, a, rid(), 9L)).review().status())
+                .isEqualTo("AUTO_APPROVED"); // 锚点行此时已存在
+        long[] items = {b, c, d};
+        java.util.concurrent.CyclicBarrier start = new java.util.concurrent.CyclicBarrier(items.length);
+        List<Throwable> errors = new CopyOnWriteArrayList<>();
+        List<String> statuses = new CopyOnWriteArrayList<>();
+        List<Thread> threads = new ArrayList<>();
+        for (long item : items) {
+            Thread t = new Thread(() -> {
+                try {
+                    start.await();
+                    statuses.add(admin.requestForceRefund(force(o, item, rid(), 9L))
+                            .review()
+                            .status());
+                } catch (Throwable e) {
+                    errors.add(e);
+                }
+            });
+            threads.add(t);
+            t.start();
+        }
+        for (Thread t : threads) {
+            t.join(60_000);
+        }
+        assertThat(errors).isEmpty();
+        assertThat(statuses).hasSize(3).containsOnly("AUTO_APPROVED"); // 累计 200 未超过 500
+    }
+
     /** 回归（review-reverse）：说明与复核备注可空（列可空），修复前截断空值抛 NPE（接口 500）。 */
     @Test
     @Order(46)

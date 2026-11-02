@@ -81,7 +81,7 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
         }
         String key = AftersaleStore.truncate("FORCE:" + platformKey(cmd), 160);
         // 按订单串行：“已执行 + 待复核”累计的读取与本次登记必须原子，否则并发的拆单请求各自读到旧累计、都不超过阈值而绕过双人复核。
-        // 锚点行放在本模块的幂等登记表（先 INSERT IGNORE 建行再 FOR UPDATE，避免对不存在的行加间隙锁死锁）。
+        // 锚点行放在本模块的幂等登记表，用 INSERT … ON DUPLICATE KEY UPDATE 一条语句建行或加排他锁（见 lockAnchor）。
         lockOrderForForceRefund(cmd.orderNo());
         Optional<ForceRefundReviews.Row> existing = reviews.byKey(key);
         if (existing.isPresent()) {
@@ -172,8 +172,7 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
             throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND);
         }
         String anchor = FORCE_ORDER_LOCK_PREFIX + orderNo;
-        store.misc.registerRequest(anchor, null, s.nowUtc());
-        store.misc.lockRequest(anchor);
+        store.misc.lockAnchor(anchor, s.nowUtc());
     }
 
     private ForceRefundResult result(ForceRefundReviewView v) {
