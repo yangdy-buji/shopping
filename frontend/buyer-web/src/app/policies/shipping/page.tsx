@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { LegalPage, LegalReview, Section } from "@/components/legal/legal-page";
+import { ContactEmail, LegalPage, Section } from "@/components/legal/legal-page";
 import { legalMetadata, POLICY_FACTS as F, requireLegalPages } from "@/lib/legal";
 
 /*
- * Shipping Policy — Draft — pending legal review（用户决定 #3）。
+ * Shipping Policy（设计变更 iteration-4 #140、#145；参照主流美国电商配送政策结构，自行措辞）。
  * 必须与履约配置同源（隐私与合规“配送政策”；docs/design-changes/iteration-2.md #45–#47、iteration-3.md #40、#50）：
  * 运费模板（自营默认：标准按重量；AK / HI / PR 单独费率；军邮 AA / AE / AP、关岛、美属维京群岛不配送；加急不配送非本土），
  * 运输时效表（标准 2–8 个工作日、加急 1–4 个工作日，承运商假日不计），备货默认 2 个工作日、截单时间按仓库，支付后 30 分钟冷静期再打单，
- * FTC：承诺发货日前未发出时发延迟通知（新日期与取消入口），无承诺按 30 天，回复窗口待律师确认（iteration-3 #50）。
+ * FTC：承诺发货日前未发出时发延迟通知（新日期与取消入口），无承诺按 30 天；回复窗口 fulfillment.ftc.reply-window（3 天）；
+ * 新日期不超过原承诺 30 天时未回复视为同意，超过 30 天 / 无法给出日期 / 二次及以后延迟须明确同意，否则自动取消退款（DelayService，iteration-3 #50）。
  * 金额由运营配置，页面不写死（以结算页为准）。
  */
 /** 开关在运行时判定：动态渲染（运行时设置缓存 60 秒），避免构建期无后端把 404 固化（设计变更 iteration-4 #87）。 */
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 export const metadata = legalMetadata("Shipping Policy", "Where we ship, how long it takes, what it costs and what happens if your order is delayed.");
 
 export default async function ShippingPolicyPage() {
-  await requireLegalPages();
+  const legal = await requireLegalPages();
   return (
     <LegalPage
       title="Shipping Policy"
@@ -70,13 +71,23 @@ export default async function ShippingPolicyPage() {
 
       <Section id="delays" title="If your order is delayed">
         <p>
-          If we cannot ship your order by the date we promised (or within {F.noPromiseShipDays} days if no date was
-          given), we will email you before that date with a new expected ship date and the option to cancel for a
-          full refund. You can respond from the link in the email or on your order page. If the new delay requires
-          your consent and you do not agree, we cancel the order and refund you promptly.{" "}
-          <LegalReview>Reply window for delay notices and treatment of silence (FTC Mail, Internet, or Telephone Order
-          Merchandise Rule).</LegalReview>
+          We follow the FTC&apos;s Mail, Internet, or Telephone Order Merchandise Rule. If we cannot ship your order by
+          the date we promised (or within {F.noPromiseShipDays} days if no date was given), we will email you before
+          that date with a new expected ship date and the option to cancel the delayed items for a full refund. You can
+          respond from the link in the email or on your order&apos;s tracking page within {F.delayReplyDays} days.
         </p>
+        <ul className="list-disc space-y-1 pl-6">
+          <li>
+            <strong>First delay of up to {F.delayDeemedMaxDays} days:</strong> if you do not respond, we treat your
+            silence as agreement to wait until the new date. You can still request cancellation from your order page before it ships.
+          </li>
+          <li>
+            <strong>Longer or repeated delays:</strong> if the new date is more than {F.delayDeemedMaxDays} days after
+            the original one, if we cannot give a new date, or if the order is delayed again, we need your express
+            agreement. If you do not agree in time, we cancel the delayed items and refund you automatically.
+          </li>
+          <li>Refunds for cancelled items go back to your original payment method promptly.</li>
+        </ul>
       </Section>
 
       <Section id="address" title="Changing your address">
@@ -93,7 +104,7 @@ export default async function ShippingPolicyPage() {
           <Link className="text-brand-600 underline" href="/policies/returns#not-received">
             Missing, damaged or not received
           </Link>{" "}
-          in our Returns & Refunds policy.
+          in our Returns & Refunds policy. Shipping questions? Email <ContactEmail legal={legal} subject="Shipping question" />.
         </p>
       </Section>
     </LegalPage>

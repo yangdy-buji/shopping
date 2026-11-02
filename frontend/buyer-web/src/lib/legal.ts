@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getSiteSettings } from "./site";
+import { getSiteSettings, type LegalIdentity } from "./site";
 
 /**
- * 法律与政策页面（用户决定 #3）：按设计与实际实现起草，Draft — pending legal review。
- * - 开关 site.legal-pages 默认关闭：关闭时页面 404、页脚不链接；
- * - 草稿期间页面一律 noindex，并在页面顶部显著标注草稿；律师审阅、替换正文后把 LEGAL_DRAFT 改为 false，再由运营开启开关。
- * - 正文中不确定的法律措辞用 <LegalReview> 标注为 [LEGAL REVIEW]。
+ * 法律与政策页面（设计变更 iteration-4 #140）：2026-11-02 用户决定“先上线，正式上线前再 review”，取代决定 #3 的草稿隐藏。
+ * - 开关 site.legal-pages 迁移 V202612217201 起默认打开；运营关闭时页面 404、页脚不链接。
+ * - 正文参照主流美国电商法律文件的结构与通行条款，用自己的措辞写成；事实与实现同源（POLICY_FACTS 与配置）。
+ * - 运营主体、联系邮箱与地址来自运行时设置（sys_config site.legal.*），页面不写死；待用户 review 的条款见 docs/legal/review-checklist.md。
  */
-export const LEGAL_DRAFT = true;
-export const LEGAL_DRAFT_LABEL = "Draft — pending legal review";
-/** 草稿版本（页面显示的 “Last updated”）。 */
-export const LEGAL_DRAFT_DATE = "December 2026 (draft)";
+export const LEGAL_DRAFT = false;
+/** 页面显示的 “Last updated”（修改任何政策正文时同步更新）。 */
+export const LEGAL_LAST_UPDATED = "November 2, 2026";
 
 export const LEGAL_LINKS = [
   { href: "/policies/returns", label: "Returns & Refunds" },
@@ -27,7 +26,10 @@ export const LEGAL_LINKS = [
  * 政策页面引用的业务事实——必须与实现的配置一致（设计变更 iteration-4 #83）：
  * 退货窗口 aftersale.return-window-days（30）、质量问题 aftersale.quality-window-days（90）、节日延长 aftersale.holiday-extension、
  * 寄回期限 aftersale_timeout_config WAIT_BUYER_RETURN 43200 分钟（30 天）、冷静期 trade.cancel.cooling-period 与发货设置 cooling_minutes（30 分钟）、
- * FTC 无承诺发货上限 30 天、隐私请求答复期限 45 天。运费金额、面单费与首扫即退阈值由运营配置，页面不写死数值（以结算页 / 申请页为准）。
+ * FTC 无承诺发货上限 30 天、隐私请求答复期限 45 天；FTC 延迟通知回复窗口 fulfillment.ftc.reply-window（3 天）、
+ * 新日期不超过原承诺 30 天时未回复视为同意（DelayService，DEEMED）；签收后 48 小时可报未收到（售后 INR）；
+ * 拒收 / 无法投递退回到仓：退商品与税、原运费不退（售后 RTS 系统单）。
+ * 运费金额、面单费与首扫即退阈值由运营配置，页面不写死数值（以结算页 / 申请页为准）。
  */
 export const POLICY_FACTS = {
   returnWindowDays: 30,
@@ -40,15 +42,19 @@ export const POLICY_FACTS = {
   noPromiseShipDays: 30,
   privacyResponseDays: 45,
   addressChangesPerOrder: 2,
+  delayReplyDays: 3,
+  delayDeemedMaxDays: 30,
+  notReceivedWaitHours: 48,
 } as const;
 
-/** 页面级开关：关闭时 404。 */
-export async function requireLegalPages(): Promise<void> {
+/** 页面级开关：关闭时 404；打开时返回页面引用的运营主体与联系方式。 */
+export async function requireLegalPages(): Promise<LegalIdentity> {
   const s = await getSiteSettings();
   if (!s.legalPages) notFound();
+  return s.legal;
 }
 
-/** 草稿期间不被搜索引擎收录。 */
+/** 已上线：可被搜索引擎收录（不再 noindex）。 */
 export function legalMetadata(title: string, description: string): Metadata {
-  return { title, description, robots: LEGAL_DRAFT ? { index: false, follow: false } : undefined };
+  return { title, description };
 }
