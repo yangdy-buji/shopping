@@ -13,6 +13,7 @@ import com.yuanyuan.fulfillment.api.FulfillmentApi.InterceptResultView;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.pricing.core.DisputeSplit;
 import com.yuanyuan.trade.api.CloseReason;
+import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.OrderTrigger;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
@@ -109,7 +110,7 @@ class DisputeLossCloser {
                         o.status,
                         o.status,
                         "DISPUTE_LOST_MANUAL",
-                        "SYSTEM",
+                        OperatorType.SYSTEM.name(),
                         null,
                         e.disputeNo() + ":" + skip,
                         now());
@@ -183,7 +184,7 @@ class DisputeLossCloser {
                 OrderStatus.WAIT_SHIP.name(),
                 OrderStatus.CLOSED.name(),
                 OrderTrigger.DISPUTE_LOST.name(),
-                "SYSTEM",
+                OperatorType.SYSTEM.name(),
                 null,
                 disputeNo,
                 now);

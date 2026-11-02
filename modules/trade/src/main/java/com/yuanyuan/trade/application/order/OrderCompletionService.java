@@ -4,7 +4,9 @@ import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.events.trade.OrderCompleted;
 import com.yuanyuan.trade.api.AutoCompleteHoldReason;
 import com.yuanyuan.trade.api.CompleteType;
+import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.api.OrderTrigger;
 import com.yuanyuan.trade.infrastructure.OrderProgressMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import java.time.Clock;
@@ -103,7 +105,14 @@ public class OrderCompletionService {
         if (progress.insertHold(orderNo, reason.name(), bizNo == null ? "" : bizNo, now) == 1) {
             progress.markHeld(orderNo, now);
             orders.log(
-                    orderNo, o.status, o.status, "PAUSE_AUTO_COMPLETE", operatorType, null, reason + ":" + bizNo, now);
+                    orderNo,
+                    o.status,
+                    o.status,
+                    OrderTrigger.PAUSE_AUTO_COMPLETE.name(),
+                    operatorType,
+                    null,
+                    reason + ":" + bizNo,
+                    now);
         }
         return true;
     }
@@ -120,7 +129,14 @@ public class OrderCompletionService {
         TradeOrderRow o = orders.order(orderNo);
         if (o != null) {
             orders.log(
-                    orderNo, o.status, o.status, "RESUME_AUTO_COMPLETE", operatorType, null, reason + ":" + bizNo, now);
+                    orderNo,
+                    o.status,
+                    o.status,
+                    OrderTrigger.RESUME_AUTO_COMPLETE.name(),
+                    operatorType,
+                    null,
+                    reason + ":" + bizNo,
+                    now);
         }
         if (progress.countHolds(orderNo) == 0) {
             progress.release(orderNo, utc(clock.instant().plus(afterResume())), now);
@@ -144,8 +160,8 @@ public class OrderCompletionService {
                 orderNo,
                 OrderStatus.SHIPPED.name(),
                 OrderStatus.COMPLETED.name(),
-                "AUTO_COMPLETE",
-                "SYSTEM",
+                OrderTrigger.AUTO_COMPLETE.name(),
+                OperatorType.SYSTEM.name(),
                 null,
                 type.name(),
                 now);
@@ -163,8 +179,8 @@ public class OrderCompletionService {
                 o.orderNo,
                 OrderStatus.SHIPPED.name(),
                 OrderStatus.COMPLETED.name(),
-                "OPS_COMPLETE",
-                "OPS",
+                OrderTrigger.OPS_COMPLETE.name(),
+                OperatorType.OPS.name(),
                 opsId,
                 reason,
                 now);
@@ -183,7 +199,15 @@ public class OrderCompletionService {
         if (progress.postpone(o.orderNo, utc(at), now) == 0) {
             return null;
         }
-        orders.log(o.orderNo, o.status, o.status, "POSTPONE_COMPLETION", "OPS", opsId, reason, now);
+        orders.log(
+                o.orderNo,
+                o.status,
+                o.status,
+                OrderTrigger.POSTPONE_COMPLETION.name(),
+                OperatorType.OPS.name(),
+                opsId,
+                reason,
+                now);
         return at;
     }
 

@@ -77,7 +77,7 @@ final class CheckoutActionHandlers {
                 notices.add(new PriceChange(
                         "QTY_CAPPED",
                         a.lineKey(),
-                        "We've updated the quantity to " + q + ", the most you can buy.",
+                        "We've updated the quantity to %s, the most you can buy.".formatted(q),
                         null));
             }
             List<LineInput> lines = in.mutableLines();

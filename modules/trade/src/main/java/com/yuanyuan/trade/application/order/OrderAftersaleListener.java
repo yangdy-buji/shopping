@@ -9,7 +9,9 @@ import com.yuanyuan.events.aftersale.RefundedItem;
 import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.trade.api.AftersaleSummary;
 import com.yuanyuan.trade.api.AutoCompleteHoldReason;
+import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.api.OrderTrigger;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.OrderProgressMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
@@ -21,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -75,6 +78,7 @@ class OrderAftersaleListener {
         LocalDateTime now = now();
         if (e.itemIds() != null && !e.itemIds().isEmpty()) {
             if (TERMINAL.contains(e.to())) {
+                // 售后终态：行汇总回到按已退金额 / 件数的结果（一次读取全部行，不逐行回查）
                 for (OrderItemRow i : orders.itemsOf(e.orderNo())) {
                     if (e.itemIds().contains(i.itemId)) {
                         progress.setItemAftersale(
@@ -132,9 +136,12 @@ class OrderAftersaleListener {
                 throw new IllegalStateException("item refund exceeds pay amount or quantity: item=" + item.itemId());
             }
         }
+        // 行已退刚更新：这里一次读取最新行，按已退金额 / 件数刷新汇总（本次退款的行与非进行中的行）
+        Set<Long> refundedIds = e.items() == null
+                ? Set.of()
+                : e.items().stream().map(RefundedItem::itemId).collect(Collectors.toSet());
         for (OrderItemRow i : orders.itemsOf(o.orderNo)) {
-            if (!AftersaleSummary.IN_PROGRESS.name().equals(i.aftersaleStatus)
-                    || (e.items() != null && e.items().stream().anyMatch(x -> x.itemId() == i.itemId))) {
+            if (!AftersaleSummary.IN_PROGRESS.name().equals(i.aftersaleStatus) || refundedIds.contains(i.itemId)) {
                 progress.setItemAftersale(
                         o.orderNo, List.of(i.itemId), byAmounts(i).name(), now);
             }
@@ -145,8 +152,8 @@ class OrderAftersaleListener {
                     o.orderNo,
                     OrderStatus.WAIT_SHIP.name(),
                     OrderStatus.CLOSED.name(),
-                    "ALL_REFUNDED",
-                    "SYSTEM",
+                    OrderTrigger.ALL_REFUNDED.name(),
+                    OperatorType.SYSTEM.name(),
                     null,
                     e.aftersaleNo(),
                     now);
@@ -176,12 +183,8 @@ class OrderAftersaleListener {
         completion.resume(orderNo, AutoCompleteHoldReason.RETURN_TO_SENDER, null, "SYSTEM");
     }
 
-    /** 按（最新）已退金额与件数得出行的售后汇总；调用方传入的行可能是旧值，这里重新读取。 */
-    private AftersaleSummary byAmounts(OrderItemRow stale) {
-        OrderItemRow i = orders.itemsOf(stale.orderNo).stream()
-                .filter(x -> x.itemId.equals(stale.itemId))
-                .findFirst()
-                .orElse(stale);
+    /** 按已退金额与件数得出行的售后汇总；调用方传入本事务内刚读取的行（已含本次累加），不再逐行回查。 */
+    private static AftersaleSummary byAmounts(OrderItemRow i) {
         return summary(i.refundedAmount, i.payAmount, i.refundedQuantity, i.quantity);
     }
 

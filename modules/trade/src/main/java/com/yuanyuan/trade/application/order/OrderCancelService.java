@@ -8,6 +8,7 @@ import com.yuanyuan.trade.api.CancelRequestReason;
 import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderActionCodes;
 import com.yuanyuan.trade.api.OrderActionPolicy;
+import com.yuanyuan.trade.api.OrderTrigger;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.api.Viewer;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
@@ -137,7 +138,7 @@ class OrderCancelService {
                 o.orderNo,
                 o.status,
                 o.status,
-                "CANCEL_AFTER_PAY",
+                OrderTrigger.CANCEL_AFTER_PAY.name(),
                 operatorType.name(),
                 operatorId,
                 reason.name() + (reasonText == null || reasonText.isBlank() ? "" : ": " + truncate(reasonText)),

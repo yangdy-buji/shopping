@@ -15,6 +15,7 @@ import com.yuanyuan.trade.api.CartApi;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.application.FieldWhitelist;
 import com.yuanyuan.trade.application.limit.PurchaseLimitService;
+import com.yuanyuan.trade.domain.OfferDisplay;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import java.time.Clock;
 import java.time.Duration;
@@ -383,11 +384,11 @@ class CartService implements CartApi {
                         ? new CartAdjustment(
                                 l.lineKey,
                                 "QTY_CAPPED_STOCK",
-                                "Only " + max + " available. We've updated the quantity.")
+                                "Only %s available. We've updated the quantity.".formatted(max))
                         : new CartAdjustment(
                                 l.lineKey,
                                 "QTY_CAPPED_LIMIT",
-                                "Limit " + max + " for this item. We've updated the quantity."));
+                                "Limit %s for this item. We've updated the quantity.".formatted(max)));
     }
 
     // ---------------------------------------------------------------- 换规格候选
@@ -417,7 +418,7 @@ class CartService implements CartApi {
             for (OfferSnapshotView o : offers.listOnShelfOffersByProduct(productId)) {
                 if (o.sellerId() == cur.sellerId() && !o.giftOnly()) {
                     offerIds.add(o.offerId());
-                    attrs.put(o.offerId(), CartViews.saleAttrs(o));
+                    attrs.put(o.offerId(), OfferDisplay.saleAttrs(o));
                 }
             }
         }

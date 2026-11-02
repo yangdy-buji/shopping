@@ -124,19 +124,8 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
                 .eq("parent_order_no", parentOrderNo)
                 .in("status", List.of("PENDING", "QUOTED")));
         int quoted = 0;
-        int committed = 0;
         LocalDateTime now = now();
-        // 过期未提交的计算退回重算
-        for (TaxRecalcRow r : mine) {
-            if ("QUOTED".equals(r.status)
-                    && r.quotedAt != null
-                    && r.quotedAt.plus(REQUOTE_AFTER).isBefore(now)
-                    && rows.requeue(r.id, r.version, now) == 1) {
-                r.status = "PENDING";
-                r.version = r.version + 1;
-                r.calculationId = null;
-            }
-        }
+        requeueExpired(mine, now);
         List<TaxRecalcRow> toQuote =
                 mine.stream().filter(r -> "PENDING".equals(r.status)).toList();
         if (!toQuote.isEmpty()) {
@@ -153,19 +142,8 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
                     rows.markAttemptFailed(r.id, r.version, "ENGINE_UNAVAILABLE", now);
                     continue;
                 }
-                BigDecimal engineTax =
-                        nz(g.freightTax() == null ? null : g.freightTax().amount());
-                if (g.taxByLine() != null) {
-                    for (Money m : g.taxByLine().values()) {
-                        engineTax = engineTax.add(m.amount());
-                    }
-                }
-                BigDecimal engineFee = BigDecimal.ZERO;
-                if (g.regulatoryFees() != null) {
-                    for (Money m : g.regulatoryFees().values()) {
-                        engineFee = engineFee.add(m.amount());
-                    }
-                }
+                BigDecimal engineTax = GroupTaxes.tax(g);
+                BigDecimal engineFee = GroupTaxes.fee(g);
                 BigDecimal diff = engineTax.add(engineFee).subtract(r.estimatedTax.add(r.estimatedFee));
                 if (rows.markQuoted(r.id, r.version, engineTax, engineFee, diff, g.calculationId(), now) == 1) {
                     quoted++;
@@ -184,12 +162,30 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
                 }
             }
         }
-        int pending = 0;
+        int pending =
+                (int) mine.stream().filter(r -> "PENDING".equals(r.status)).count();
+        int committed = commitQuoted(mine, now);
+        return new RunResult(quoted, pending, committed);
+    }
+
+    /** 已重算但超过 REQUOTE_AFTER 仍未提交的计算（引擎计算有有效期）退回 PENDING 重新计算。 */
+    private void requeueExpired(List<TaxRecalcRow> mine, LocalDateTime now) {
         for (TaxRecalcRow r : mine) {
-            if ("PENDING".equals(r.status)) {
-                pending++;
-                continue;
+            if ("QUOTED".equals(r.status)
+                    && r.quotedAt != null
+                    && r.quotedAt.plus(REQUOTE_AFTER).isBefore(now)
+                    && rows.requeue(r.id, r.version, now) == 1) {
+                r.status = "PENDING";
+                r.version = r.version + 1;
+                r.calculationId = null;
             }
+        }
+    }
+
+    /** 提交已重算（QUOTED）的计算；外部调用不在事务内，失败记录原因留待下一轮重试。返回提交成功数。 */
+    private int commitQuoted(List<TaxRecalcRow> mine, LocalDateTime now) {
+        int committed = 0;
+        for (TaxRecalcRow r : mine) {
             if (!"QUOTED".equals(r.status)) {
                 continue;
             }
@@ -203,7 +199,7 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
                 rows.markCommitFailed(r.id, r.version, truncate(e.getMessage()), now);
             }
         }
-        return new RunResult(quoted, pending, committed);
+        return committed;
     }
 
     /** 按父单重建计税请求：全部子单（含已提交的），分组键 = 子单号，顺序与下单时一致（子单按 id 升序）。 */
