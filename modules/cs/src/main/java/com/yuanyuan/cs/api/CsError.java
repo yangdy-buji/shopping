@@ -23,7 +23,9 @@ public enum CsError implements ErrorCode {
     /** 结案 7 天后评价，或重开超过 7 天。 */
     CS_WINDOW_CLOSED(ErrorCategory.BUSINESS_RULE, "This action is no longer available for this case."),
     /** 外部客服工具侧栏请求验签失败。 */
-    CS_SIDEBAR_SIGNATURE_INVALID(ErrorCategory.UNAUTHENTICATED, "Invalid signature.");
+    CS_SIDEBAR_SIGNATURE_INVALID(ErrorCategory.UNAUTHENTICATED, "Invalid signature."),
+    /** 迭代 3 未开放的能力（投诉判定、举报与侵权通知随迭代 5，变更 #121）。 */
+    CS_FEATURE_UNAVAILABLE(ErrorCategory.BUSINESS_RULE, "This feature is not available yet.");
 
     private final ErrorCategory category;
     private final String message;

@@ -62,5 +62,13 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>trade</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>cs</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>aftersale</artifactId>
+    </dependency>
   </dependencies>
 </project>
