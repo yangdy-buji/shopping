@@ -134,7 +134,10 @@ echo "==> 混合场景稳态（${RATE} 次动作/秒，${DURATION}）"
 ( sleep 60; stats steady ) &
 k6 mixed.js steady -e RATE="$RATE" -e DURATION="$DURATION"
 echo "==> 混合场景阶梯加压（到 ${RAMP_RATE} 次动作/秒）"
-( sleep 200; stats ramp ) &
+# 阶梯最高档时取容器资源与 web 的连接池 / 接口计数快照（临时环境没有 Prometheus）
+( sleep 200; stats ramp; docker exec ${P}-web curl -s localhost:8081/actuator/prometheus \
+    | grep -E '^(hikaricp_connections_(active|idle|pending|max)|hikaricp_connections_acquire_seconds_(sum|count)|jvm_threads_live|process_cpu_usage|http_server_requests_seconds_(count|sum))' \
+    > "$OUT/actuator-ramp.txt" 2>/dev/null ) &
 k6 mixed.js ramp -e RATE="$RAMP_RATE" -e RAMP=1
 docker exec -e MYSQL_PWD="$DB_PWD" ${P}-mysql mysql -uroot -B -e \
   "SELECT COUNT(*) AS n, ROUND(SUM(TIME_TO_SEC(query_time)),2) AS total_s, ROUND(MAX(TIME_TO_SEC(query_time)),3) AS max_s, LEFT(REGEXP_REPLACE(CONVERT(sql_text USING utf8mb4), '[0-9]+', 'N'), 160) AS q
@@ -145,14 +148,31 @@ HOT=$(jq -r '.hot.offerId' "$OUT/data.json")
 k6 hot-item.js hot -e VUS="$HOT_VUS"
 
 echo "==> 超卖核对（库存表与订单表）"
+q() { docker exec -e MYSQL_PWD="$DB_PWD" ${P}-mysql mysql -uroot -N -B shop -e "$1"; }
+STOCK_SUM=$(q "SELECT COALESCE(SUM(available + locked + committed), 0) FROM stock WHERE offer_id = $HOT")
+STOCK_ROWS=$(q "SELECT CONCAT_WS(' ', warehouse_id, available, locked, committed) FROM stock WHERE offer_id = $HOT")
+OPEN_QTY=$(q "SELECT COALESCE(SUM(i.quantity), 0) FROM order_item i JOIN trade_order o ON o.order_no = i.order_no
+  WHERE i.offer_id = $HOT AND o.status <> 'CLOSED'")
+NEG=$(q "SELECT COUNT(*) FROM stock WHERE available < 0 OR locked < 0 OR committed < 0")
+SUCCESS=$(jq -r '.metrics.hot_submit_success.count // 0' "$OUT/hot-summary.json")
+REJECTED=$(jq -r '.metrics.hot_submit_rejected.count // 0' "$OUT/hot-summary.json")
+ERRORS=$(jq -r '.metrics.hot_submit_error.count // 0' "$OUT/hot-summary.json")
+VERDICT=PASS
+num() { printf '%.0f' "$1"; }
+[ "$(num "$OPEN_QTY")" -le "$HOT_STOCK" ] || VERDICT="FAIL：未关闭订单数量 ${OPEN_QTY} > 库存 ${HOT_STOCK}（超卖）"
+[ "$(num "$STOCK_SUM")" -eq "$HOT_STOCK" ] || VERDICT="FAIL：可售 + 预占 + 已扣减 = ${STOCK_SUM}，应等于入库 ${HOT_STOCK}"
+[ "$NEG" -eq 0 ] || VERDICT="FAIL：库存出现负数行 ${NEG}"
+[ "$SUCCESS" -eq "$(num "$OPEN_QTY")" ] || VERDICT="FAIL：k6 提交成功 ${SUCCESS} 与库里未关闭订单数量 ${OPEN_QTY} 不一致"
+NOTE=""
+if [ "$VERDICT" = PASS ] && [ "$HOT_VUS" -gt "$HOT_STOCK" ] && [ "$SUCCESS" -lt "$HOT_STOCK" ]; then
+  NOTE="（注意：抢购人数多于库存但只成交 ${SUCCESS} 件，少卖——查看 hot.txt 的拒绝原因）"
+fi
 {
-  echo "hot offer $HOT, inbound $HOT_STOCK"
-  docker exec -e MYSQL_PWD="$DB_PWD" ${P}-mysql mysql -uroot -B shop -e "
-    SELECT warehouse_id, available, locked, committed FROM stock WHERE offer_id = $HOT;
-    SELECT COUNT(*) AS open_orders, COALESCE(SUM(i.quantity),0) AS open_qty FROM order_item i JOIN trade_order o ON o.order_no = i.order_no
-      WHERE i.offer_id = $HOT AND o.status <> 'CLOSED';
-    SELECT COUNT(*) AS all_orders FROM order_item WHERE offer_id = $HOT;
-    SELECT COUNT(*) AS negative_rows FROM stock WHERE available < 0 OR locked < 0 OR committed < 0;" 2>&1
+  echo "热门单品 ${HOT}：入库 ${HOT_STOCK}，抢购 ${HOT_VUS} 人"
+  echo "库存行（仓 可售 预占 已扣减）：${STOCK_ROWS}"
+  echo "未关闭订单数量 ${OPEN_QTY}；k6 提交成功 ${SUCCESS}、库存不足等拒绝 ${REJECTED}、异常 ${ERRORS}；负数库存行 ${NEG}"
+  echo "结论：${VERDICT}${NOTE}"
 } | tee "$OUT/oversell.txt"
 stats end
-echo "==> 结果在 $OUT/"
+echo "==> 结果在 ${OUT}/"
+[ "$VERDICT" = PASS ]

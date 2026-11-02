@@ -59,8 +59,8 @@ webhook 负载为 Grafana 标准 webhook JSON（`status`、`alerts[].labels.aler
 | shop-api-5xx | P2 | 全部接口 10 分钟 5xx > 2% | [5xx](incidents.md#下单与支付链路-5xx) |
 | shop-event-backlog | P2 | 最早未完成事件等待 > 15 分钟，持续 5 分钟 | [事件积压](incidents.md#事件积压) |
 | shop-job-heartbeat | P2 | 任务距上次成功（无则开始跟踪时间）> 3 个周期 | [心跳](incidents.md#定时任务心跳缺失) |
-| shop-consistency-diff | P2 | 钱货巡检有未处理差异 | [对账与巡检](incidents.md#对账与巡检差异) |
-| shop-reconcile-diff | P2 | 对账 / 金额巡检有未处理差异（`shop_reconcile_diff_open`，报表与对账切片上报） | 同上 |
+| shop-consistency-diff | P2 | 钱货巡检有未处理差异（`trade_consistency_open`，迁到报表模块后为 `report_consistency_open`） | [对账与巡检](incidents.md#对账与巡检差异) |
+| shop-reconcile-diff | P2 | 金额一致性巡检（`report_amount_check_open`）或每日对账汇总（`report_recon_total_diffs`）有未处理差异（报表模块，切片 1） | 同上 |
 | shop-refund-failed | P2 | 30 分钟内有退款失败 | [退款失败](incidents.md#退款失败) |
 | shop-webhook-signature | P2 | 某 webhook 10 分钟内 400 / 401 > 10%（且 ≥ 3 次） | [验签失败](incidents.md#webhook-验签失败) |
 | shop-label-failure-rate | P2 | 1 小时打单失败率 > 10%（且失败 ≥ 3） | [EasyPost](incidents.md#easypost-故障) |
@@ -86,7 +86,8 @@ webhook 负载为 Grafana 标准 webhook JSON（`status`、`alerts[].labels.aler
 | `shop_refunds_total{outcome,permanent}` | 同上 | |
 | `shop_label_attempts_total{outcome,reason,mode}` | 履约 `LabelService` | outcome = success / failed / superseded |
 | `shop_tax_fallback_total{stripe_enabled}` | `channel-tax` `TaxProviderService` | stripe_enabled = false 表示开关关闭的预期降级，不告警 |
-| `trade_consistency_open{check}`、`trade_consistency_violations_total{check}` | 交易钱货巡检 | |
+| `trade_consistency_open{check}`、`trade_consistency_violations_total{check}` | 交易钱货巡检 | 切片 1 合并后迁为 `report_consistency_open{check}` |
+| `report_amount_check_open`、`report_recon_total_diffs`、`report_recon_zero_diff_streak` | 报表模块（切片 1） | 金额巡检未处理差异、每日对账差异合计、连续零差异天数 |
 
 ## 本地验证记录（2026-11-02，临时 compose 项目 i4drill）
 

@@ -81,7 +81,20 @@ scripts/ops/rollback-drill.sh --env staging --to "$(git rev-parse --short HEAD)"
 
 ### 本地演练记录（2026-11-02，临时 compose 项目 i4drill）
 
-见下方“演练结果”。
+- 版本：N = 本分支镜像加一个模拟的前向兼容迁移 `V202612213099`（新表 + 给 `sys_config` 加可空列，只用于演练、不提交）；N−1 = `shop-app:0a15ce5`（main，最新迁移 `V202612086001`）；前端两版都用 `0a15ce5`。
+- 命令：`scripts/ops/rollback-drill.sh --env-file target/drill/drill.env --secrets target/drill/drill.secrets --to i4drill-n --from 0a15ce5 --front-tag 0a15ce5`，退出 0，总耗时 134 秒。
+
+| 时刻 | 步骤 | 结果 |
+| --- | --- | --- |
+| +1s | 部署 N：迁移 → 重启应用 | 迁移到 `202612213099`，web 就绪、worker 启动完成 |
+| +56s | 冒烟 N | 13 / 13 通过（空库，商品详情跳过） |
+| +57s | 回滚到 N−1（只换镜像，不迁移） | 37 秒到 web 就绪 |
+| +95s | 核实 | web / worker 均为 `shop-app:0a15ce5`，schema 仍为 `202612213099` |
+| +95s | N−1 的 migrate 对 N 版 schema | Flyway：`Schema shop has a version (202612213099) that is newer than the latest available migration (202612086001) !`、`Successfully validated 51 migrations`、`Schema shop is up to date. No migration necessary.`，退出 0 |
+| +105s | 冒烟 N−1 | 13 / 13 |
+| +106s → +133s | 前滚回 N、冒烟 | 13 / 13 |
+
+结论：回滚演练成功；N−1 镜像的 web / worker / migrate 三个角色在 N 版 schema 上都能启动。staging 演练由协调人按上面的命令执行（须是一对包含迁移的版本）。
 
 ## 7. 上线当天（soft launch，2027-01-04）
 

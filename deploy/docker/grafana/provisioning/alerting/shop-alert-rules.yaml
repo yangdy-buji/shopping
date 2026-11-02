@@ -348,7 +348,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'max by (check) (trade_consistency_open)'
+              expr: 'max by (check) (trade_consistency_open or report_consistency_open)'
           - refId: B
             datasourceUid: __expr__
             model:
@@ -362,7 +362,7 @@ groups:
         labels:
           severity: P2
         annotations:
-          summary: '禁止组合 #{{ $$labels.check }} 有 {{ $$values.A.Value }} 条未处理差异'
+          summary: '禁止组合 #{{ $$labels.check }} 有 {{ $$values.A.Value }} 条未处理差异（钱货巡检，迭代 4 迁到报表模块）'
           runbook_url: docs/runbook/incidents.md#对账与巡检差异
       - uid: shop-reconcile-diff
         title: 对账差异未处理
@@ -374,7 +374,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'max by (check) (shop_reconcile_diff_open)'
+              expr: 'max by (check) (label_replace(report_amount_check_open, "check", "amount-check", "", "") or label_replace(report_recon_total_diffs, "check", "daily-reconciliation", "", ""))'
           - refId: B
             datasourceUid: __expr__
             model:
@@ -388,7 +388,7 @@ groups:
         labels:
           severity: P2
         annotations:
-          summary: '对账 / 金额巡检 {{ $$labels.check }} 有 {{ $$values.A.Value }} 条未处理差异（指标由报表与对账切片上报）'
+          summary: '{{ $$labels.check }} 有 {{ $$values.A.Value }} 条未处理差异（金额一致性巡检 / 每日对账汇总，报表模块上报）'
           runbook_url: docs/runbook/incidents.md#对账与巡检差异
       - uid: shop-refund-failed
         title: 退款失败

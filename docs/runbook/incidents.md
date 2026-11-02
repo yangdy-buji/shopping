@@ -107,7 +107,7 @@
 
 ## 对账与巡检差异
 
-告警：`shop-consistency-diff`（钱货禁止组合巡检，`trade_consistency_open`）、`shop-reconcile-diff`（对账 / 金额巡检，指标由报表与对账切片上报），均 P2。
+告警：`shop-consistency-diff`（钱货禁止组合巡检，`trade_consistency_open` / `report_consistency_open`）、`shop-reconcile-diff`（金额一致性巡检 `report_amount_check_open`、每日对账汇总 `report_recon_total_diffs`），均 P2。
 
 1. 管理后台查看差异明细（巡检结果表按组合号与订单号）；每条差异须人工确认处置并记录。
 2. 按“交易状态机与钱货一致性”专题对应组合的处置说明修复：典型如“已退款未拦截”→ 拦截或追回；“已发货未收款”→ 核对支付记录与渠道。

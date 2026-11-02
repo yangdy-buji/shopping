@@ -747,7 +747,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum(trade_consistency_open) + (sum(shop_reconcile_diff_open) or vector(0))",
+          "expr": "(sum(trade_consistency_open or report_consistency_open) or vector(0)) + (max(report_amount_check_open) or vector(0)) + (max(report_recon_total_diffs) or vector(0))",
           "legendFormat": "",
           "instant": true
         }
