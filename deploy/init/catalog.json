@@ -1,0 +1,65 @@
+{
+  "_comment": "生产数据初始化：属性、后台类目树（含税码与默认退货政策）、类目属性模板、前台类目与绑定。由 scripts/ops/init-data.py 经管理后台接口幂等写入（按属性 code、同一父类目下的名称匹配）。类目与税码是首批上线的起步结构，运营与财务确认后替换（docs/runbook/data-init.md）；税码一律 txcd_99999999（General - Tangible Goods），专用税码待财务按 Stripe Tax 税码表确认。",
+  "attributes": [
+    { "code": "color", "name": "Color", "type": "VARIANT", "inputType": "SINGLE", "values": ["Black", "White", "Gray", "Silver", "Blue", "Red", "Green"] },
+    { "code": "size", "name": "Size", "type": "VARIANT", "inputType": "SINGLE", "values": ["Small", "Medium", "Large", "X-Large"] },
+    { "code": "material", "name": "Material", "type": "NORMAL", "inputType": "TEXT" },
+    { "code": "power_source", "name": "Power Source", "type": "KEY", "inputType": "SINGLE", "values": ["Corded Electric", "Battery Powered", "USB"] },
+    { "code": "wattage", "name": "Wattage", "type": "NORMAL", "inputType": "NUMBER", "unit": "W" },
+    { "code": "capacity", "name": "Capacity", "type": "NORMAL", "inputType": "NUMBER", "unit": "qt" },
+    { "code": "coverage_area", "name": "Coverage Area", "type": "KEY", "inputType": "NUMBER", "unit": "sq ft" },
+    { "code": "connector_type", "name": "Connector Type", "type": "KEY", "inputType": "SINGLE", "values": ["USB-C", "USB-A", "Lightning", "AC Outlet"] }
+  ],
+  "defaults": {
+    "taxCode": "txcd_99999999",
+    "defaultReturnPolicy": { "returnable": true, "returnDays": 30, "buyerPaysReturnShipping": false, "policyVersion": "v1" },
+    "defaultHandlingDays": 1
+  },
+  "categories": [
+    {
+      "name": "Home & Kitchen",
+      "children": [
+        {
+          "name": "Kitchen & Dining",
+          "children": [
+            { "name": "Cookware", "template": [ { "code": "material", "required": true, "searchable": true }, { "code": "size" }, { "code": "color" } ] },
+            { "name": "Kitchen Storage", "template": [ { "code": "material", "searchable": true }, { "code": "capacity" }, { "code": "color" } ] },
+            { "name": "Small Kitchen Appliances", "template": [ { "code": "power_source", "required": true, "searchable": true }, { "code": "wattage" }, { "code": "capacity" }, { "code": "color" } ] }
+          ]
+        },
+        {
+          "name": "Heating, Cooling & Air Quality",
+          "children": [
+            { "name": "Air Purifiers", "template": [ { "code": "coverage_area", "required": true, "searchable": true }, { "code": "power_source" }, { "code": "color" } ] },
+            { "name": "Humidifiers", "template": [ { "code": "capacity", "required": true }, { "code": "coverage_area", "searchable": true }, { "code": "color" } ] },
+            { "name": "Replacement Filters", "template": [ { "code": "size", "searchable": true } ] }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Electronics",
+      "children": [
+        {
+          "name": "Accessories",
+          "children": [
+            { "name": "Chargers & Power Adapters", "template": [ { "code": "connector_type", "required": true, "searchable": true }, { "code": "wattage", "searchable": true }, { "code": "color" } ] },
+            { "name": "Cables", "template": [ { "code": "connector_type", "required": true, "searchable": true }, { "code": "color" } ] }
+          ]
+        }
+      ]
+    }
+  ],
+  "frontendCategories": [
+    { "name": "Home", "children": [
+      { "name": "Air Quality", "bind": ["Home & Kitchen/Heating, Cooling & Air Quality/Air Purifiers", "Home & Kitchen/Heating, Cooling & Air Quality/Humidifiers", "Home & Kitchen/Heating, Cooling & Air Quality/Replacement Filters"] }
+    ] },
+    { "name": "Kitchen", "children": [
+      { "name": "Cookware & Storage", "bind": ["Home & Kitchen/Kitchen & Dining/Cookware", "Home & Kitchen/Kitchen & Dining/Kitchen Storage"] },
+      { "name": "Appliances", "bind": ["Home & Kitchen/Kitchen & Dining/Small Kitchen Appliances"] }
+    ] },
+    { "name": "Electronics", "children": [
+      { "name": "Charging", "bind": ["Electronics/Accessories/Chargers & Power Adapters", "Electronics/Accessories/Cables"] }
+    ] }
+  ]
+}

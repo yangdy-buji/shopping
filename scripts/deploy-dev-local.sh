@@ -4,7 +4,7 @@
 # 流程：按当前提交构建镜像（标签 = git 短 sha，便于回滚）→ 执行迁移 → 重启 web / worker / 前端 / 网关 → 冒烟。
 #
 #   scripts/deploy-dev-local.sh                       # 部署当前检出的提交到 dev（通常先 git switch main && git pull）
-#   OBS=1 scripts/deploy-dev-local.sh                 # dev 同时启动可观测性（Grafana 等）
+#   OBS=1 scripts/deploy-dev-local.sh                 # 同时启动可观测性与告警（Grafana；staging 同样可用，端口见 env 文件）
 #   DEPLOY_ENV=staging scripts/deploy-dev-local.sh    # 部署到 staging（端口 9000 / 9001，独立数据）
 #
 # 环境差异只在 deploy/env/{dev,staging}.env（compose 项目名、端口、SHOP_ENV），不放密钥。
@@ -68,10 +68,15 @@ set -a
 . "$SECRETS_FILE"
 set +a
 
-if [ "${OBS:-0}" = "1" ] && [ "$DEPLOY_ENV" != "dev" ]; then
-  echo "可观测性栈（OBS=1）只在 dev 上启动" >&2
-  exit 2
+# 告警联系点（迭代 4 用户决定 #2）：secrets 文件里配置了 ALERT_WEBHOOK_URL 时告警发到该 webhook，否则发到本环境 Mailpit
+# （docs/runbook/alerting.md）。webhook 地址视同密钥，只放在仓库外的 secrets 文件
+if [ -n "${ALERT_WEBHOOK_URL:-}" ]; then
+  export ALERT_RECEIVER=${ALERT_RECEIVER:-shop-webhook}
 fi
+
+# 已部署版本记录（每行一个标签，最新在末尾）：镜像清理保留每个环境最近两次部署的标签（当前 N 与回滚用的 N−1），
+# 回滚与回滚演练从这里取 N−1（docs/runbook/release.md、scripts/ops/rollback-drill.sh）
+RELEASES_FILE=$SECRETS_DIR/${DEPLOY_ENV}.releases
 
 TAG=$(git rev-parse --short HEAD)
 if [ -n "$(git status --porcelain)" ]; then
@@ -88,6 +93,40 @@ if [ "${OBS:-0}" = "1" ]; then
   PROFILES+=(--profile obs)
   export OTEL_SDK_DISABLED=false
 fi
+
+# 记录本次部署的标签（与上一条相同则不重复记录），只保留最近 10 条
+record_release() {
+  local tag=$1
+  touch "$RELEASES_FILE"
+  if [ "$(tail -n 1 "$RELEASES_FILE")" != "$tag" ]; then
+    echo "$tag" >> "$RELEASES_FILE"
+  fi
+  tail -n 10 "$RELEASES_FILE" > "$RELEASES_FILE.tmp" && mv "$RELEASES_FILE.tmp" "$RELEASES_FILE"
+}
+
+# 清理旧镜像（每次部署都会构建新标签，曾把 Docker 虚拟机磁盘占满，OpenSearch 因磁盘水位拒绝写入）。保留：
+#   - 每个仓库最近构建的 3 个标签；
+#   - 正在被容器使用的镜像（按镜像 id 判断：同一提交在另一环境重建会把标签挪走，容器只剩 id）；
+#   - 每个环境（dev、staging 共用镜像仓库）已部署记录的最近两个标签：N 与回滚用的 N−1。dev 一天部署多次，只按“最近 3 个”
+#     会把每周发布一次的 staging 的 N−1 清掉（迭代 4 设计变更 #66）
+cleanup_images() {
+  local keep_ids keep_tags
+  keep_ids=$(docker ps -a --format '{{.Image}}' | sort -u | while read -r ref; do
+    docker image inspect --format '{{.Id}}' "$ref" 2>/dev/null || true
+  done)
+  keep_tags=$(for f in "$SECRETS_DIR"/*.releases; do if [ -f "$f" ]; then tail -n 2 "$f"; fi; done | sort -u)
+  for repo in shop-app shop-buyer-web shop-admin-web; do
+    docker images "$repo" --format '{{.Tag}} {{.CreatedAt}}' | sort -k2 -r | awk 'NR>3{print $1}' \
+      | while read -r tag; do
+          [ "$tag" = "<none>" ] && continue
+          echo "$keep_tags" | grep -qx "$tag" && continue
+          id=$(docker image inspect --format '{{.Id}}' "$repo:$tag" 2>/dev/null || true)
+          [ -n "$id" ] && echo "$keep_ids" | grep -qx "$id" && continue
+          docker rmi "$repo:$tag" >/dev/null 2>&1 || true
+        done
+  done
+  docker image prune -f >/dev/null 2>&1 || true
+}
 
 echo "==> [${DEPLOY_ENV}] 构建镜像（标签 ${TAG}，compose 项目 ${COMPOSE_PROJECT_NAME}）"
 # easypost-mock 是本仓库构建的镜像（不同于拉取的 stripe-mock）：随部署重建，server.mjs 的改动才会生效
@@ -114,14 +153,8 @@ for _ in $(seq 1 30); do
     && curl -fs "http://localhost:${ADMIN_PORT}/" >/dev/null \
     && curl -fs "http://localhost:${BUYER_PORT}/.well-known/agent-skills.json" >/dev/null; then
     echo "部署完成：${DEPLOY_ENV} ${TAG}  买家站 http://localhost:${BUYER_PORT}  管理后台 http://localhost:${ADMIN_PORT}"
-    # 清理旧镜像：每个仓库保留最近 3 个标签与正在使用的镜像（每次部署都会构建新标签，曾把 Docker 虚拟机磁盘占满，
-    # OpenSearch 因磁盘水位拒绝写入）。dev 与 staging 共用镜像仓库，正在使用的不会被删除
-    in_use=$(docker ps -a --format '{{.Image}}' | sort -u)
-    for repo in shop-app shop-buyer-web shop-admin-web; do
-      docker images "$repo" --format '{{.Repository}}:{{.Tag}} {{.CreatedAt}}' | sort -k2 -r | awk 'NR>3{print $1}' \
-        | while read -r img; do echo "$in_use" | grep -qx "$img" || docker rmi "$img" >/dev/null 2>&1 || true; done
-    done
-    docker image prune -f >/dev/null 2>&1 || true
+    record_release "$TAG"
+    cleanup_images
     exit 0
   fi
   sleep 5

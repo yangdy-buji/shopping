@@ -66,7 +66,8 @@ x-backend: &backend
     # 链路与指标先经 alloy 做 PII 白名单过滤再进 lgtm（deploy/docker/alloy/config.alloy）
     OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
     OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
-    OTEL_METRICS_EXPORTER: otlp
+    # 指标由 alloy 抓取 /actuator/prometheus（Micrometer，含业务指标），OTel 代理只导出链路，避免同名 JVM 指标两份（迭代 4 设计变更 #60）
+    OTEL_METRICS_EXPORTER: none
     OTEL_TRACES_EXPORTER: otlp
   depends_on:
     migrate:
@@ -281,16 +282,43 @@ services:
     profiles: [app]
 
   # 可观测性：OTLP 接收 + Tempo（链路）+ Prometheus（指标）+ Loki（日志）+ Grafana
+  # 告警规则、联系点与仪表盘随启动加载（deploy/docker/grafana；docs/runbook/alerting.md）。联系点：配置了 ALERT_WEBHOOK_URL
+  # （仓库外的 secrets 文件）时由部署脚本设 ALERT_RECEIVER=shop-webhook，否则发到本环境 Mailpit
   lgtm:
     image: grafana/otel-lgtm:0.39.0
     ports: ["127.0.0.1:${GRAFANA_PORT:-3001}:3000"]
-    volumes: [lgtm-data:/data]
+    environment:
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-http://alert-webhook.invalid/unconfigured}
+      ALERT_RECEIVER: ${ALERT_RECEIVER:-shop-mailpit}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-oncall@example.test}
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: mailpit:1025
+      GF_SMTP_FROM_ADDRESS: grafana-alerts@example.test
+      GF_SMTP_FROM_NAME: shop-${SHOP_ENV:-dev} alerts
+      GF_SMTP_SKIP_VERIFY: "true"
+      # 告警通知里的链接指向本机 Grafana
+      GF_SERVER_ROOT_URL: http://localhost:${GRAFANA_PORT:-3001}
+    volumes:
+      - lgtm-data:/data
+      - ./deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/shop-alert-rules.yaml:ro
+      - ./deploy/docker/grafana/provisioning/alerting/shop-contact-points.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/shop-contact-points.yaml:ro
+      - ./deploy/docker/grafana/provisioning/dashboards/shop.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/shop.yaml:ro
+      - ./deploy/docker/grafana/dashboards:/otel-lgtm/shop-dashboards:ro
+    depends_on: [mailpit]
+    # 本机 12GB 同时跑 dev 与 staging：Prometheus + Loki + Tempo + Grafana 合计上限
+    mem_limit: ${LGTM_MEM_LIMIT:-1024m}
+    restart: unless-stopped
     profiles: [obs]
 
   # 采集容器 stdout 的 JSON 日志（已在应用内做 PII 掩码）推送到 Loki
   alloy:
     image: grafana/alloy:v1.21.3
     command: ["run", "/etc/alloy/config.alloy"]
+    environment:
+      # 只采集本 compose 项目的容器（dev = shop，staging = shop-staging）
+      SHOP_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-shop}
+    mem_limit: ${ALLOY_MEM_LIMIT:-256m}
+    restart: unless-stopped
     volumes:
       - ./deploy/docker/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro

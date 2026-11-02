@@ -86,6 +86,12 @@ jobs:
         run: ./mvnw -B -q spotless:check
       - name: 表归属校验
         run: python3 scripts/check-table-owners.py
+      # 回滚不回滚数据库：N−1 须能在 N 版 schema 上运行（docs/runbook/release.md 第 2 节）
+      - name: 迁移前向兼容检查
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/ops/check-migrations.py "origin/${BASE_REF}"
       # 单元测试、Modulith 与 ArchUnit 边界校验、Testcontainers 集成测试（Flyway 从空库执行）、OpenAPI 与提交版本一致
       - name: 构建与测试
         run: ./mvnw -B verify

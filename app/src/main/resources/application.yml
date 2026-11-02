@@ -109,6 +109,11 @@ management:
     mail:
       enabled: false
   metrics:
+    # 接口延迟按 SLO 阈值分桶（非功能与安全基线 §3：详情 / 购物车 300 毫秒、结算 800 毫秒、提交 1.5 秒）：告警按“超过阈值的请求占比 > 5%”
+    # 精确判定 p95 是否达标，看板用 histogram_quantile 近似 p95（迭代 4 设计变更 #62）。只给 http.server.requests 分桶，控制序列数
+    distribution:
+      slo:
+        http.server.requests: 50ms,100ms,200ms,300ms,500ms,800ms,1s,1500ms,2s,3s,5s,10s
     tags:
       application: shop
       env: ${shop.env}

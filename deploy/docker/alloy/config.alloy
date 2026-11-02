@@ -1,9 +1,10 @@
-// 日志：采集 compose 项目 shop 中后端容器的 stdout（JSON 日志，已在应用内掩码 PII），推送到 lgtm 内的 Loki。
+// 日志：采集本 compose 项目（SHOP_COMPOSE_PROJECT，默认 shop；staging 为 shop-staging）中后端容器的 stdout
+// （JSON 日志，已在应用内掩码 PII），推送到 lgtm 内的 Loki。
 discovery.docker "containers" {
   host = "unix:///var/run/docker.sock"
   filter {
     name   = "label"
-    values = ["com.docker.compose.project=shop"]
+    values = ["com.docker.compose.project=" + coalesce(sys.env("SHOP_COMPOSE_PROJECT"), "shop")]
   }
 }
 
@@ -105,5 +106,50 @@ otelcol.exporter.otlphttp "lgtm" {
     tls {
       insecure = true
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 指标：抓取 web / worker 的 Micrometer 指标（管理端口 8081 /actuator/prometheus），remote write 到 lgtm 内的 Prometheus。
+// 业务指标（心跳、事件积压、支付与退款计数、依赖健康）与 JVM / HTTP / 连接池指标只有这一个来源；OTel 代理只导出链路
+// （OTEL_METRICS_EXPORTER=none，避免同名 JVM 指标两份）。job 标签 = compose 服务名（web | worker），告警规则按它筛选
+// （deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml；迭代 4 设计变更 #60）。
+// ---------------------------------------------------------------------------
+discovery.relabel "metrics" {
+  targets = discovery.docker.containers.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "web|worker"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_port_private"]
+    regex         = "8081"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "job"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/?(.*)"
+    target_label  = "instance"
+  }
+}
+
+prometheus.scrape "app" {
+  targets         = discovery.relabel.metrics.output
+  metrics_path    = "/actuator/prometheus"
+  scrape_interval = "15s"
+  scrape_timeout  = "10s"
+  // 任务心跳指标自带 job 标签（任务名）：以指标自身的 job 为准，不被抓取目标的 job（web / worker）改名为 exported_job
+  honor_labels    = true
+  forward_to      = [prometheus.remote_write.lgtm.receiver]
+}
+
+prometheus.remote_write "lgtm" {
+  endpoint {
+    url = "http://lgtm:9090/api/v1/write"
   }
 }
