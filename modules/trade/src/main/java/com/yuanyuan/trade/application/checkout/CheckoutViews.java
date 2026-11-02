@@ -254,7 +254,8 @@ final class CheckoutViews {
         return switch (o.reason()) {
             case THRESHOLD_NOT_MET ->
                 o.shortfall() != null && o.shortfall().isPositive()
-                        ? "Spend $" + o.shortfall().toPlainString() + " more to use this coupon."
+                        ? "Spend $%s more to use this coupon."
+                                .formatted(o.shortfall().toPlainString())
                         : "Your order doesn't meet the minimum spend.";
             case OUT_OF_SCOPE -> "Not valid for items in your order.";
             case NOT_STACKABLE_WITH_PROMOTION ->

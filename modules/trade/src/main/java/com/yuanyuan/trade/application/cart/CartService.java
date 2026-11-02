@@ -384,11 +384,11 @@ class CartService implements CartApi {
                         ? new CartAdjustment(
                                 l.lineKey,
                                 "QTY_CAPPED_STOCK",
-                                "Only " + max + " available. We've updated the quantity.")
+                                "Only %s available. We've updated the quantity.".formatted(max))
                         : new CartAdjustment(
                                 l.lineKey,
                                 "QTY_CAPPED_LIMIT",
-                                "Limit " + max + " for this item. We've updated the quantity."));
+                                "Limit %s for this item. We've updated the quantity.".formatted(max)));
     }
 
     // ---------------------------------------------------------------- 换规格候选

@@ -86,15 +86,15 @@ public class RefundLedger {
             if (exceeds(original, refunded.add(r.amount))) {
                 throw new BizException(
                         TradeError.TRADE_STATUS_INVALID,
-                        "refund exceeds component balance: order=" + orderNo + ", item=" + r.itemId + ", component="
-                                + r.component);
+                        "refund exceeds component balance: order=%s, item=%d, component=%s"
+                                .formatted(orderNo, r.itemId, r.component));
             }
         }
         merged.values().forEach(rows::insert);
         BigDecimal total = progress.refundedTotal(orderNo);
         if (progress.syncRefunded(orderNo, total, now) == 0) {
             throw new BizException(
-                    TradeError.TRADE_STATUS_INVALID, "refund exceeds order pay amount: order=" + orderNo);
+                    TradeError.TRADE_STATUS_INVALID, "refund exceeds order pay amount: order=%s".formatted(orderNo));
         }
         return true;
     }

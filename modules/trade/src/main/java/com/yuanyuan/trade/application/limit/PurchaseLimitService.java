@@ -51,15 +51,14 @@ public class PurchaseLimitService implements PurchaseLimitApi {
     private static final Duration COUNTER_TTL = Duration.ofDays(400);
 
     /** KEYS = 计数键；ARGV[1] = 数量；ARGV[2..] = 每个键的上限。任一超限返回 0，否则全部累加返回 1。 */
-    private static final DefaultRedisScript<Long> RESERVE = new DefaultRedisScript<>(
-            "local q = tonumber(ARGV[1])\n"
-                    + "for i, k in ipairs(KEYS) do\n"
-                    + "  local cur = tonumber(redis.call('GET', k) or '0')\n"
-                    + "  if cur + q > tonumber(ARGV[i + 1]) then return 0 end\n"
-                    + "end\n"
-                    + "for i, k in ipairs(KEYS) do redis.call('INCRBYFLOAT', k, q) end\n"
-                    + "return 1",
-            Long.class);
+    private static final DefaultRedisScript<Long> RESERVE = new DefaultRedisScript<>("""
+            local q = tonumber(ARGV[1])
+            for i, k in ipairs(KEYS) do
+              local cur = tonumber(redis.call('GET', k) or '0')
+              if cur + q > tonumber(ARGV[i + 1]) then return 0 end
+            end
+            for i, k in ipairs(KEYS) do redis.call('INCRBYFLOAT', k, q) end
+            return 1""", Long.class);
 
     private final PurchaseLimitMapper limits;
     private final PurchaseRecordMapper records;
@@ -138,7 +137,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                     Quantity m = r.perOrderMax().minus(others);
                     if (max == null || m.compareTo(max) < 0) {
                         max = m;
-                        message = "Limit " + r.perOrderMax() + " per order.";
+                        message = "Limit %s per order.".formatted(r.perOrderMax());
                     }
                 }
                 if (r.counts() && who != null) {
@@ -146,7 +145,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                     Quantity m = new Quantity(r.perBuyerMax().value().subtract(used)).minus(others);
                     if (max == null || m.compareTo(max) < 0) {
                         max = m;
-                        message = "Limit " + r.perBuyerMax() + " per customer.";
+                        message = "Limit %s per customer.".formatted(r.perBuyerMax());
                     }
                 }
             }
