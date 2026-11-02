@@ -47,3 +47,6 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
 - 不监听交易、售后事件改数量；数量只经本模块 api 变更
+
+## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #130）
+- `StockApi.releaseUnshipped(bizNo, orderNo)`（default，`StockOrderService` 实现）：子单全部 DEDUCTED 分配的剩余 committed 释放回 available（流水 RESTORE、原因 DISPUTE_LOST，幂等键 (RESTORE, bizNo, itemId, warehouseId)），分配转 RELEASED（有出库的转 SHIPPED）；调用方：交易（拒付败诉取消子单，不经售后）

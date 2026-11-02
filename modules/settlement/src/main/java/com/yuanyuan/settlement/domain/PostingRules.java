@@ -134,6 +134,24 @@ public final class PostingRules {
                         Posting.credit(DISPUTE_HOLD, amount)));
     }
 
+    /**
+     * 拒付败诉后取消未出库子单（OrderClosed reason = DISPUTE_LOST；变更 iteration-4 #130）：该子单剩余合同负债冲到 DISPUTE_LOSS——
+     * 借 DEFERRED_REVENUE 贷 DISPUTE_LOSS。拒付损失凭证（{@link #forDisputeLost}）按拒付金额全额记损失，货未发出的部分在此冲回，
+     * 两张凭证不重复、各自借贷平衡。凭证 bizType = DISPUTE，bizNo = 子单号；金额为 0 返回 null。
+     */
+    public static Journal forDisputeCancelReversal(
+            String orderNo, String sourceEventId, java.time.Instant at, Money deferredLeft) {
+        if (deferredLeft == null || deferredLeft.isZero()) {
+            return null;
+        }
+        return Journal.of(
+                "DISPUTE",
+                orderNo,
+                sourceEventId,
+                at,
+                List.of(Posting.debit(DEFERRED_REVENUE, deferredLeft), Posting.credit(DISPUTE_LOSS, deferredLeft)));
+    }
+
     /** OrderPaid 凭证中贷记 SALES_TAX_PAYABLE 的金额（TAX + REGULATORY_FEE）。 */
     public static Money taxOf(OrderPaid e) {
         Money tax = Money.zero(e.payAmount().currency());

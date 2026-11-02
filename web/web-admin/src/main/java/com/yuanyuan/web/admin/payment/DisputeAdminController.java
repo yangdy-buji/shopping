@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 指派与备注、证据草稿、提交证据（经渠道）、接受拒付发起与复核（双人：复核人 ≠ 发起人，权限 payment:dispute:accept）。
  * 写操作记审计：本地操作与审计同一事务；调渠道的操作（提交证据、复核接受）在支付侧先登记、事务外调渠道，审计在调用成功后记录（渠道失败也记一条失败审计）。
  * 证据正文可能含收件人姓名地址：审计只记字段名，不记正文。
+ * 迭代 4 收尾：“生成证据草稿”由 {@link DisputeEvidenceAssembler} 在本层聚合交易 / 履约 / 客服数据（变更 iteration-4 #134）。
  */
 @Tag(name = "admin-payment-dispute")
 @RestController
@@ -48,11 +49,14 @@ class DisputeAdminController {
     private final PaymentAdminApi payments;
     private final AuditApi audit;
     private final TransactionTemplate tx;
+    private final DisputeEvidenceAssembler assembler;
 
-    DisputeAdminController(PaymentAdminApi payments, AuditApi audit, TransactionTemplate tx) {
+    DisputeAdminController(
+            PaymentAdminApi payments, AuditApi audit, TransactionTemplate tx, DisputeEvidenceAssembler assembler) {
         this.payments = payments;
         this.audit = audit;
         this.tx = tx;
+        this.assembler = assembler;
     }
 
     record DisputeMoney(String amount, String currency) {
@@ -145,6 +149,15 @@ class DisputeAdminController {
 
     record DisputeAcceptRequest(String remark) {}
 
+    /** @param overwrite true = 汇总结果覆盖同名字段；默认只补空字段（保留运营已编辑的内容） */
+    record DisputeAssembleRequest(Boolean overwrite) {}
+
+    /**
+     * @param filledFields 本次由汇总填入的字段
+     * @param unavailable 取不到的来源（order / shipping / support / shipping_address / refund_policy_url / customer_purchase_ip / billing_address），由运营按需补充
+     */
+    record DisputeAssembleResult(DisputeDetail detail, List<String> filledFields, List<String> unavailable) {}
+
     record DisputeReviewRequest(Boolean approved) {}
 
     @Operation(
@@ -205,6 +218,30 @@ class DisputeAdminController {
             DisputeDetailView v = payments.saveDisputeEvidence(disputeNo, req.fields(), op);
             record(http, op, "payment:dispute:evidence_save", disputeNo, fieldNames(v.evidenceDraft()), null);
             return DisputeDetail.of(v);
+        });
+    }
+
+    @Operation(summary = "生成证据草稿：汇总订单与行、收货信息、物流轨迹与签收证明、客服工单摘要、退款政策（只补空字段，overwrite = true 覆盖）；运营核对后再提交")
+    @RequirePermission(Permissions.PAYMENT_DISPUTE)
+    @PostMapping("/{disputeNo}/evidence/assemble")
+    DisputeAssembleResult assembleEvidence(
+            @PathVariable String disputeNo,
+            @RequestBody(required = false) DisputeAssembleRequest req,
+            HttpServletRequest http) {
+        long op = Auth.admin(http).accountId();
+        DisputeDetailView current = payments.getDispute(disputeNo);
+        DisputeEvidenceAssembler.Assembled a = assembler.assemble(current);
+        boolean overwrite = req != null && Boolean.TRUE.equals(req.overwrite());
+        Map.Entry<Map<String, String>, List<String>> merged =
+                DisputeEvidenceAssembler.merge(current.evidenceDraft(), a.fields(), overwrite);
+        return tx.execute(s -> {
+            DisputeDetailView v = payments.saveDisputeEvidence(disputeNo, merged.getKey(), op);
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("filled", merged.getValue());
+            d.put("unavailable", a.unavailable());
+            d.put("overwrite", overwrite);
+            record(http, op, "payment:dispute:evidence_assemble", disputeNo, d, null);
+            return new DisputeAssembleResult(DisputeDetail.of(v), merged.getValue(), a.unavailable());
         });
     }
 

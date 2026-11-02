@@ -1304,6 +1304,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/payment/disputes/{disputeNo}/evidence/assemble": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 生成证据草稿：汇总订单与行、收货信息、物流轨迹与签收证明、客服工单摘要、退款政策（只补空字段，overwrite = true 覆盖）；运营核对后再提交 */
+        post: operations["assembleEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/payment/disputes/{disputeNo}/accept": {
         parameters: {
             query?: never;
@@ -4137,6 +4154,14 @@ export interface components {
             affectedOffers?: number;
             avgChangePct?: string;
             flagged?: components["schemas"]["PriceItemResultItem"][];
+        };
+        DisputeAssembleRequest: {
+            overwrite?: boolean;
+        };
+        DisputeAssembleResult: {
+            detail?: components["schemas"]["DisputeDetail"];
+            filledFields?: string[];
+            unavailable?: string[];
         };
         DisputeAcceptRequest: {
             remark?: string;
@@ -8550,6 +8575,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["DisputeDetail"];
+                };
+            };
+        };
+    };
+    assembleEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                disputeNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DisputeAssembleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeAssembleResult"];
                 };
             };
         };

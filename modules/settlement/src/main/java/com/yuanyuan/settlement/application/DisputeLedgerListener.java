@@ -1,8 +1,12 @@
 package com.yuanyuan.settlement.application;
 
+import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.events.payment.DisputeClosed;
+import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.pricing.core.DisputeSplit;
+import com.yuanyuan.settlement.api.SettlementError;
+import com.yuanyuan.settlement.domain.Journal;
 import com.yuanyuan.settlement.domain.PostingRules;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper.RecognitionRow;
@@ -25,6 +29,10 @@ import org.springframework.stereotype.Component;
  *   <li>台账没有父单口径（迭代 4 之前付款的子单，迁移无法回填父单号）：税额记 0、整笔记 DISPUTE_LOSS 并告警，由财务按税务冲回记录手工调整
  * </ul>
  * 一期自营无清分，DisputeOpened 不需要记账（二期在此把清分置 HELD）。
+ *
+ * <p>迭代 4 收尾（变更 iteration-4 #130）：败诉 / 接受后交易取消整笔扣回的未出库子单并发 OrderClosed（reason = DISPUTE_LOST）——
+ * 该子单剩余合同负债（入账 − 确认前退款 − 已冲销；尚未转收入）借 DEFERRED_REVENUE 贷 DISPUTE_LOSS，台账记 dispute_reversed，
+ * 合同负债冲为 0。拒付损失凭证仍按拒付金额全额记，货未发的部分由本凭证冲回，两张凭证不重复。凭证 DISPUTE / 子单号，以来源 eventId 幂等。
  */
 @Component
 class DisputeLedgerListener {
@@ -33,10 +41,12 @@ class DisputeLedgerListener {
 
     private final LedgerService ledger;
     private final RecognitionMapper recognitions;
+    private final java.time.Clock clock;
 
-    DisputeLedgerListener(LedgerService ledger, RecognitionMapper recognitions) {
+    DisputeLedgerListener(LedgerService ledger, RecognitionMapper recognitions, java.time.Clock clock) {
         this.ledger = ledger;
         this.recognitions = recognitions;
+        this.clock = clock;
     }
 
     @ApplicationModuleListener
@@ -46,6 +56,39 @@ class DisputeLedgerListener {
         }
         Money tax = taxShare(e.parentOrderNo(), e.amount());
         ledger.post(PostingRules.forDisputeLost(e.disputeNo(), e.eventId(), e.occurredAt(), e.amount(), tax));
+    }
+
+    @ApplicationModuleListener
+    void on(OrderClosed e) {
+        if (!"DISPUTE_LOST".equals(e.reason()) || !e.wasPaid()) {
+            return;
+        }
+        RecognitionRow r = recognitions.lock(e.bizNo());
+        if (r == null) {
+            throw new BizException(SettlementError.SETTLE_EVENT_OUT_OF_ORDER, "order " + e.bizNo());
+        }
+        if (r.recognizedAt != null) {
+            // 已转收入说明已出库：交易不会以 DISPUTE_LOST 关闭已出库子单，出现即数据异常
+            log.error("dispute-lost close on recognized order, manual adjustment required: order={}", r.orderNo);
+            return;
+        }
+        BigDecimal left = nz(r.deferredBooked).subtract(nz(r.refundedBefore)).subtract(nz(r.disputeReversed));
+        if (left.signum() < 0) {
+            throw new BizException(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order " + r.orderNo);
+        }
+        Journal j =
+                PostingRules.forDisputeCancelReversal(r.orderNo, e.eventId(), e.occurredAt(), money(left, r.currency));
+        if (j == null || !ledger.post(j)) {
+            return; // 余额为 0 或重复事件
+        }
+        r.disputeReversed = nz(r.disputeReversed).add(left);
+        if (recognitions.update(r, java.time.LocalDateTime.ofInstant(clock.instant(), java.time.ZoneOffset.UTC)) == 0) {
+            throw new IllegalStateException("recognition row changed concurrently: " + r.orderNo);
+        }
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 
     Money taxShare(String parentOrderNo, Money amount) {

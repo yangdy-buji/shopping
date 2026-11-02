@@ -52,6 +52,8 @@
 
 - 迭代 4 切片 1：`report/infrastructure/readonly/ReportReadOnlyIntegrationTest`（MySQL + Redis）：报表只读数据源上 UPDATE / INSERT 失败、服务端会话只读、主数据源可写；按交易 / 支付 / 售后 / 履约 / 结算表结构落库一致与不一致两组订单 → 钱货巡检只命中组合 2、10 且重跑幂等、金额巡检只报不一致父单（COLLECT_FLOW、LEDGER_RECEIPT）且幂等、按州销售税与按日收入的口径与交叉核对（缺账暴露为差额）、账本科目余额与 CSV、对账汇总快照。`FulfillmentReturnChainIntegrationTest` 追加：报表模块巡检与金额巡检零差异、对账汇总零差异、管理后台财务报表交叉核对全部一致、CSV 下载（审计、摘要头）、参数校验 400 / 404、对账接口。`TradeFlowIntegrationTest` 的禁止组合巡检改用报表模块服务与 consistency_diff。`ArchitectureRulesTest` 追加只读数据源两条规则的反例（fixture.arch.trade.infrastructure.SneakyReportReader）
 
+- 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #130–#136）：`DisputeChainIntegrationTest` 场景 A 追加用户风控打标（chargeback_risk_event）、举证截止前 3 天提醒（worker 任务经 createBean 调用两次只发一封运营邮件）、生成证据草稿（只补空字段 / 覆盖模式、审计）、败诉后未出库子单取消（发货单 INTERCEPTED、库存回可售与分配 RELEASED、子单 CLOSED / DISPUTE_LOST / refund_status CHARGEBACK、退款账本不动、合同负债冲到 DISPUTE_LOSS 余额为 0、买家详情、该子单巡检零差异）；`RiskIntegrationTest#chargebackHistoryRaisesPaymentRisk`（拒付 + 预警 BLOCK、单次拒付放行加分、同父单只计一次、只影响付款确认、无 userId 不记、重放不重复）；`app/ops/OpsMetricsTest` 追加拒付计数指标
+
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。

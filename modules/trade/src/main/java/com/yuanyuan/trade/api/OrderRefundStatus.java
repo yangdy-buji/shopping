@@ -4,5 +4,10 @@ package com.yuanyuan.trade.api;
 public enum OrderRefundStatus {
     NONE,
     PARTIAL,
-    FULL
+    FULL,
+    /**
+     * 拒付扣回（迭代 4 追加，变更 iteration-4 #135）：拒付败诉 / 接受后取消的未出库子单，钱由发卡行退回买家、不经售后退款；
+     * refunded_amount 仍按退款账本，拒付扣回金额见 trade_order_dispute。
+     */
+    CHARGEBACK
 }

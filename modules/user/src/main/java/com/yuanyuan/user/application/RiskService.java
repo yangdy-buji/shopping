@@ -6,6 +6,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.user.api.RiskApi;
+import com.yuanyuan.user.domain.ChargebackRiskRules;
 import com.yuanyuan.user.domain.RiskValues;
 import com.yuanyuan.user.domain.VelocityRules;
 import com.yuanyuan.user.domain.VelocityRules.Rule;
@@ -59,11 +60,15 @@ import tools.jackson.databind.json.JsonMapper;
 class RiskService implements RiskApi, DisposableBean {
 
     static final String DEGRADED = "RISK_DEGRADED";
+    /** 账号有拒付 / 早期欺诈预警历史（风险分来自 {@link ChargebackRiskRules}）。 */
+    static final String CHARGEBACK_HISTORY = "CHARGEBACK_HISTORY";
+
     private static final Logger log = LoggerFactory.getLogger(RiskService.class);
     private static final TypeReference<List<String>> LIST = new TypeReference<>() {};
 
     private final RiskConfigStore config;
     private final RefundRiskService refundRisks;
+    private final ChargebackRiskService chargebacks;
     private final RiskBlocklist blocklist;
     private final RiskCounters counters;
     private final RiskDecisionMapper decisions;
@@ -90,8 +95,10 @@ class RiskService implements RiskApi, DisposableBean {
             JsonMapper json,
             Clock clock,
             ObjectProvider<MeterRegistry> meters,
-            RefundRiskService refundRisks) {
+            RefundRiskService refundRisks,
+            ChargebackRiskService chargebacks) {
         this.refundRisks = refundRisks;
+        this.chargebacks = chargebacks;
         this.config = config;
         this.blocklist = blocklist;
         this.counters = counters;
@@ -199,7 +206,18 @@ class RiskService implements RiskApi, DisposableBean {
                 reasons.add("VELOCITY_" + rules.get(i).dim());
             }
         }
-        return new RiskAssessment(verdict, List.copyOf(reasons), score(verdict), null);
+        int score = score(verdict);
+        Long buyer = buyerId(req);
+        if (req.scene() == RiskScene.CONFIRM_PAYMENT && buyer != null) {
+            // 拒付 / 早期欺诈预警历史提高付款风险分（参考 Stripe Radar；变更 iteration-4 #133）
+            ChargebackRiskRules.Result cb = chargebacks.assess(buyer);
+            if (cb.score() > 0) {
+                reasons.add(CHARGEBACK_HISTORY);
+                verdict = VelocityRules.max(verdict, RiskVerdict.valueOf(cb.verdict()));
+                score = Math.max(score(verdict), cb.score());
+            }
+        }
+        return new RiskAssessment(verdict, List.copyOf(reasons), score, null);
     }
 
     /** 本次请求可得的各类身份的规范化值（与黑名单写入同一套规范化）。 */

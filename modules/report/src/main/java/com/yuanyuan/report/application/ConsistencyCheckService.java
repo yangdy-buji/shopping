@@ -112,6 +112,7 @@ public class ConsistencyCheckService {
         s.put("payAmount", plain(f.payAmount()));
         s.put("refundedAmount", plain(f.refundedAmount()));
         s.put("ledgerRefunded", plain(f.ledgerRefunded()));
+        s.put("disputeLost", plain(f.disputeLost()));
         s.put("completeType", f.completeType());
         s.put("holdCount", f.holdCount());
         s.put("addressVersion", f.addressVersion());

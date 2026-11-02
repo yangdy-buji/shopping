@@ -17,15 +17,26 @@ class PaymentJobs {
     static final String REFUND_QUERY = "payment.pending-refund-query";
     static final String BACKFILL = "payment.event-backfill";
     static final String EVENT_RETRY = "payment.channel-event-retry";
+    static final String EVIDENCE_REMINDER = "payment.dispute-evidence-reminder";
 
     private final PaymentCompensation comp;
     private final PaySupport s;
     private final JobHeartbeat heartbeat;
+    private final DisputeEvidenceReminder reminder;
 
-    PaymentJobs(PaymentCompensation comp, PaySupport s, JobHeartbeat heartbeat) {
+    PaymentJobs(PaymentCompensation comp, PaySupport s, JobHeartbeat heartbeat, DisputeEvidenceReminder reminder) {
         this.comp = comp;
         this.s = s;
         this.heartbeat = heartbeat;
+        this.reminder = reminder;
+    }
+
+    /** 举证截止前 3 天提醒（每小时第 41 分；变更 iteration-4 #132）。 */
+    @Scheduled(cron = "0 41 * * * *")
+    @SchedulerLock(name = EVIDENCE_REMINDER, lockAtMostFor = "PT15M")
+    public void disputeEvidenceReminder() {
+        reminder.remind();
+        heartbeat.success(EVIDENCE_REMINDER);
     }
 
     @Scheduled(cron = "0 * * * * *")

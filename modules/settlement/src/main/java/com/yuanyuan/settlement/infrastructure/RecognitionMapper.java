@@ -39,7 +39,8 @@ public interface RecognitionMapper {
     @Update("UPDATE ledger_revenue_recognition SET point = #{r.point}, shipped_at = #{r.shippedAt},"
             + " delivered_at = #{r.deliveredAt}, recognized = #{r.recognized}, recognized_at = #{r.recognizedAt},"
             + " recognition_journal_no = #{r.recognitionJournalNo}, refunded_before = #{r.refundedBefore},"
-            + " refunded_after = #{r.refundedAfter}, version = version + 1, updated_at = #{now}"
+            + " refunded_after = #{r.refundedAfter},"
+            + " dispute_reversed = COALESCE(#{r.disputeReversed}, dispute_reversed), version = version + 1, updated_at = #{now}"
             + " WHERE order_no = #{r.orderNo} AND version = #{r.version}")
     int update(@Param("r") RecognitionRow row, @Param("now") LocalDateTime now);
 
@@ -54,6 +55,9 @@ public interface RecognitionMapper {
         public BigDecimal recognized;
         public BigDecimal refundedBefore;
         public BigDecimal refundedAfter;
+        /** 拒付败诉取消子单时冲到 DISPUTE_LOSS 的合同负债（迭代 4，变更 iteration-4 #130）。 */
+        public BigDecimal disputeReversed;
+
         public String point;
         public LocalDateTime shippedAt;
         public LocalDateTime deliveredAt;

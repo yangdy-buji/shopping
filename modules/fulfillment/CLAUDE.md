@@ -56,5 +56,8 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
 
 ## 迭代 4 切片 2（拒付拦截，变更 iteration-4 #45）
-- delivery_order 追加 `dispute_hold`（V202612215002）；`application/DisputeHoldListener`：DisputeOpened → 父单下未出库发货单置 dispute_hold；DisputeClosed WON → 解除并恢复自动打单；LOST / ACCEPTED 保持并告警（待用户确认处置）
+- delivery_order 追加 `dispute_hold`（V202612215002）；`application/DisputeHoldListener`：DisputeOpened → 父单下未出库发货单置 dispute_hold；DisputeClosed WON → 解除并恢复自动打单；LOST / ACCEPTED 保持暂停，整笔扣回的未出库子单由交易取消（#130，见下）
 - 校验点（与 aftersale_hold / risk_hold 同组）：LabelService 自动打单查询、label、抢占更新；SellerShipService；ShipmentProgress 扫码出库；DeliveryQueries 待打单页签与失败原因；新页签 DISPUTE_HOLD；`LabelFailReason.DISPUTE_HOLD`、`FulfillmentError.FUL_DISPUTE_HOLD`
+
+## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #130）
+- 败诉 / 接受后整笔扣回的未出库子单由交易同步调 `interceptDelivery` 取消（发货单 INTERCEPTED、面单作废）；`DisputeHoldListener` 败诉分支保持（或补上）暂停，告警降为 warn，转人工的子单由交易告警

@@ -105,7 +105,8 @@ class DisputeProcessor {
                     o.parentOrderNo,
                     t.txnNo,
                     d.warningId(),
-                    d.fraudType()));
+                    d.fraudType(),
+                    buyer(o)));
             log.warn("early fraud warning: pay={} txn={} type={}", t.payNo, t.txnNo, d.fraudType());
             return Outcome.RECORDED;
         });
@@ -171,7 +172,8 @@ class DisputeProcessor {
                     r.txnNo,
                     amount,
                     d.disputeReason() != null ? d.disputeReason() : r.reason,
-                    d.evidenceDueBy() != null ? d.evidenceDueBy() : PaymentMappings.instant(r.evidenceDueBy)));
+                    d.evidenceDueBy() != null ? d.evidenceDueBy() : PaymentMappings.instant(r.evidenceDueBy),
+                    buyer(o)));
             outcome = Outcome.OPENED;
             log.warn("dispute opened: dispute={} pay={} txn={}", r.disputeNo, r.payNo, r.txnNo);
         }
@@ -227,6 +229,11 @@ class DisputeProcessor {
     }
 
     /** 余额交易逐笔记流水；渠道没给余额交易明细时按事件类型兜底（扣款 / 返还各一条，按拒付号唯一）。 */
+    /** 买家付款的付款人 id（用户模块记拒付风险）；其他付款方为空。 */
+    static Long buyer(PayOrderRow o) {
+        return o != null && "BUYER".equals(o.payerType) && o.userId != null && o.userId > 0 ? o.userId : null;
+    }
+
     private void recordFunds(Data d, DisputeRow r, PayOrderRow o, Money amount) {
         boolean any = false;
         for (Data.Funds f : d.funds() == null ? java.util.List.<Data.Funds>of() : d.funds()) {
