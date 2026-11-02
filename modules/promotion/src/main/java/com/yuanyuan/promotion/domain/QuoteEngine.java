@@ -473,16 +473,8 @@ public final class QuoteEngine {
         return d.min(eligible);
     }
 
+    /** 有效优惠码对应的券优先（买家最后输入的码覆盖手选与“不用券”，变更 #66）；其次手选；再次自动选优。 */
     private static CouponEval chooseGoods(Input in, Selection sel, List<CouponEval> evals) {
-        if (sel != null && sel.noCoupon()) {
-            return null;
-        }
-        if (sel != null && sel.couponId() != null) {
-            return evals.stream()
-                    .filter(e -> e.usable() && sel.couponId().equals(e.c().couponId()))
-                    .findFirst()
-                    .orElse(null);
-        }
         CouponCandidate code = in.codeCandidate();
         if (code != null && !code.shipping()) {
             CouponEval forced = evals.stream()
@@ -492,6 +484,15 @@ public final class QuoteEngine {
             if (forced != null) {
                 return forced;
             }
+        }
+        if (sel != null && sel.noCoupon()) {
+            return null;
+        }
+        if (sel != null && sel.couponId() != null) {
+            return evals.stream()
+                    .filter(e -> e.usable() && sel.couponId().equals(e.c().couponId()))
+                    .findFirst()
+                    .orElse(null);
         }
         return best(evals);
     }
@@ -632,6 +633,16 @@ public final class QuoteEngine {
     }
 
     private static CouponEval chooseShipping(Input in, Selection sel, List<CouponEval> evals) {
+        CouponCandidate code = in.codeCandidate();
+        if (code != null && code.shipping()) {
+            CouponEval forced = evals.stream()
+                    .filter(e -> e.usable() && e.gain().isPositive() && e.c() == code)
+                    .findFirst()
+                    .orElse(null);
+            if (forced != null) {
+                return forced;
+            }
+        }
         if (sel != null && sel.noCoupon()) {
             return null;
         }
@@ -642,16 +653,6 @@ public final class QuoteEngine {
                             && sel.shippingCouponId().equals(e.c().couponId()))
                     .findFirst()
                     .orElse(null);
-        }
-        CouponCandidate code = in.codeCandidate();
-        if (code != null && code.shipping()) {
-            CouponEval forced = evals.stream()
-                    .filter(e -> e.usable() && e.gain().isPositive() && e.c() == code)
-                    .findFirst()
-                    .orElse(null);
-            if (forced != null) {
-                return forced;
-            }
         }
         return best(evals);
     }

@@ -186,7 +186,7 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
     }
 
     @Override
-    @Transactional(noRollbackFor = BizException.class)
+    @Transactional
     public CouponView redeemCode(RedeemCodeCommand cmd) {
         CouponRow existing = byRequest(cmd.buyerId(), cmd.requestId());
         if (existing != null) {

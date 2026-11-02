@@ -24,12 +24,18 @@ import java.util.Currency;
 import java.util.List;
 import java.util.Map;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 模块内部的行映射、JSON 与时间换算（DATETIME(3) UTC，截到毫秒）。 */
 final class PromoSupport {
 
-    static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 规则 JSON 缺省的布尔字段按 false 读（迁移播种或历史数据可能只写部分字段）。 */
+    static final JsonMapper JSON = JsonMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+            .disable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
+            .build();
+
     static final ScopeRule ALL = new ScopeRule(null, null, null, null, null, null, null, null, null, false, true);
 
     private PromoSupport() {}

@@ -517,6 +517,40 @@ class PromotionIntegrationTest {
                         .query(Integer.class)
                         .single())
                 .isZero();
+        // 关单后同一买家可再次用同一个码（码券的身份计数与发放量已退回）
+        calc.lock(new LockCommand(parent + "B", req, Money.usd("3.00")));
+        assertThat(jdbc.sql("SELECT redeemed_count FROM promo_code WHERE code = ?")
+                        .param(code)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1);
+        calc.release(parent + "B");
+
+        // 同一设备换账号兑换同一个码（每人限 1）：第二次失败且整体回滚，不留券、不加兑换次数
+        long devA = next();
+        long devB = next();
+        PromotionCalcApi.ClientContext shared =
+                new PromotionCalcApi.ClientContext("shared-device-" + seller, "10.0.0.9");
+        buyers.redeemCode(new BuyerCouponApi.RedeemCodeCommand("rdA-" + devA, devA, code, shared, null));
+        int before = jdbc.sql("SELECT redeemed_count FROM promo_code WHERE code = ?")
+                .param(code)
+                .query(Integer.class)
+                .single();
+        assertThatThrownBy(() -> buyers.redeemCode(
+                        new BuyerCouponApi.RedeemCodeCommand("rdB-" + devB, devB, code, shared, null)))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(PromotionError.PROMO_CLAIM_LIMIT.code()));
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM coupon WHERE buyer_id = ?")
+                        .param(devB)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbc.sql("SELECT redeemed_count FROM promo_code WHERE code = ?")
+                        .param(code)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(before);
 
         // 我的券主动兑换：立即生成可用券，幂等
         long buyer2 = next();

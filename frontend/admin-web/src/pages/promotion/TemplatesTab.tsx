@@ -440,7 +440,7 @@ export function CodesModal({ template, onClose }: { template: TemplateItem; onCl
       </Form>
       {batch && (
         <p style={{ marginTop: 12 }}>
-          批次 {batch.batchNo}：<a href={batch.downloadUrl}>下载 CSV</a>（链接 24 小时有效）
+          批次 {batch.batchNo}：<a href={batch.downloadUrl}>下载 CSV</a>
         </p>
       )}
       <Table<CodeItem>

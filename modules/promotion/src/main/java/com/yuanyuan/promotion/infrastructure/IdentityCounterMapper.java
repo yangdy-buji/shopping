@@ -35,6 +35,11 @@ public interface IdentityCounterMapper {
             @Param("couponId") long couponId,
             @Param("now") LocalDateTime now);
 
+    /** 码券随关单作废：最近一次计入的是这张券的身份行回减一次。 */
+    @Update("UPDATE coupon_claim_identity SET claim_count = GREATEST(claim_count - 1, 0), updated_at = #{now}"
+            + " WHERE template_id = #{t} AND last_coupon_id = #{couponId}")
+    int undoClaim(@Param("t") long templateId, @Param("couponId") long couponId, @Param("now") LocalDateTime now);
+
     @Select("SELECT claim_count FROM coupon_claim_identity WHERE template_id = #{t} AND identity_type = #{type}"
             + " AND identity_hash = #{hash}")
     Integer claimCount(@Param("t") long templateId, @Param("type") String type, @Param("hash") String hash);

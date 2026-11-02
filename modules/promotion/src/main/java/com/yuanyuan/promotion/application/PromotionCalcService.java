@@ -19,6 +19,7 @@ import com.yuanyuan.promotion.domain.PromotionRule;
 import com.yuanyuan.promotion.domain.QuoteEngine;
 import com.yuanyuan.promotion.infrastructure.CouponMapper;
 import com.yuanyuan.promotion.infrastructure.CouponRow;
+import com.yuanyuan.promotion.infrastructure.CouponTemplateMapper;
 import com.yuanyuan.promotion.infrastructure.CouponTemplateRow;
 import com.yuanyuan.promotion.infrastructure.IdentityCounterMapper;
 import com.yuanyuan.promotion.infrastructure.PromoCodeMapper;
@@ -69,6 +70,7 @@ public class PromotionCalcService implements PromotionCalcApi {
     private final PromotionOrderLockMapper locks;
     private final PromotionUsageMapper usages;
     private final CouponMapper coupons;
+    private final CouponTemplateMapper templates;
     private final PromoCodeMapper codes;
     private final IdentityCounterMapper identities;
     private final PromotionRefundMapper refunds;
@@ -85,6 +87,7 @@ public class PromotionCalcService implements PromotionCalcApi {
             PromotionOrderLockMapper locks,
             PromotionUsageMapper usages,
             CouponMapper coupons,
+            CouponTemplateMapper templates,
             PromoCodeMapper codes,
             IdentityCounterMapper identities,
             PromotionRefundMapper refunds,
@@ -99,6 +102,7 @@ public class PromotionCalcService implements PromotionCalcApi {
         this.locks = locks;
         this.usages = usages;
         this.coupons = coupons;
+        this.templates = templates;
         this.codes = codes;
         this.identities = identities;
         this.refunds = refunds;
@@ -446,7 +450,10 @@ public class PromotionCalcService implements PromotionCalcApi {
                 continue;
             }
             if (u.codeId != null) {
-                coupons.voidLocked(u.refId, parentOrderNo, "ORDER_CLOSED", now);
+                if (coupons.voidLocked(u.refId, parentOrderNo, "ORDER_CLOSED", now) == 1) {
+                    identities.undoClaim(u.templateId, u.refId, now);
+                    templates.decIssued(u.templateId, now);
+                }
                 codes.unredeem(u.codeId, now);
                 budgets.giveBack(BudgetLedger.CODE, u.codeId, u.amount);
             } else {

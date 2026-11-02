@@ -698,6 +698,68 @@ class QuoteEngineTest {
                 assertThat(a.refId()).isEqualTo(77L);
             });
             assertThat(r.chosen().couponId()).isNull();
+            // 买家最后输入的码覆盖手选与“不用券”
+            for (Selection sel : List.of(new Selection(1L, null, false, null), new Selection(null, null, true, null))) {
+                QuoteResult over = QuoteEngine.quote(new QuoteEngine.Input(
+                        QuoteMode.CONFIRM,
+                        NOW,
+                        null,
+                        Money.USD,
+                        EXAMPLE,
+                        List.of(),
+                        Map.of(),
+                        List.of(),
+                        List.of(amountOff(1, "8.00", "0"), code),
+                        code,
+                        sel,
+                        null,
+                        "q"));
+                assertThat(over.applied())
+                        .singleElement()
+                        .satisfies(a -> assertThat(a.refType()).isEqualTo("PROMO_CODE"));
+            }
+            // 运费码同样优先于手选
+            CouponCandidate shipCode = new CouponCandidate(
+                    null,
+                    10,
+                    78L,
+                    1L,
+                    "SHIP",
+                    CouponType.SHIPPING_OFF,
+                    null,
+                    null,
+                    null,
+                    Money.usd("0"),
+                    ALL,
+                    true,
+                    Bearer.PLATFORM,
+                    CouponPurpose.MARKETING,
+                    null,
+                    null,
+                    CouponStatus.AVAILABLE,
+                    null,
+                    1,
+                    null,
+                    true);
+            CouponCandidate other =
+                    coupon(2, CouponType.SHIPPING_OFF, "1.00", null, null, "0", true, CouponStatus.AVAILABLE, null);
+            QuoteResult ship = QuoteEngine.quote(new QuoteEngine.Input(
+                    QuoteMode.CONFIRM,
+                    NOW,
+                    null,
+                    Money.USD,
+                    EXAMPLE,
+                    List.of(new FreightGroup("G1", 1L, "STANDARD", Money.usd("6.99"))),
+                    Map.of(),
+                    List.of(),
+                    List.of(other, shipCode),
+                    shipCode,
+                    new Selection(null, 2L, false, null),
+                    null,
+                    "q"));
+            assertThat(ship.freightAllocations())
+                    .singleElement()
+                    .satisfies(f -> assertThat(f.refId()).isEqualTo(78L));
         }
     }
 

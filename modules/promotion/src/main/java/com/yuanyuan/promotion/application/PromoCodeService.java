@@ -2,6 +2,7 @@ package com.yuanyuan.promotion.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.promotion.api.PromotionCalcApi.PromoCodeOutcome;
 import com.yuanyuan.promotion.api.PromotionError;
 import com.yuanyuan.promotion.domain.CouponCandidate;
@@ -60,7 +61,7 @@ class PromoCodeService implements PromoCodeValidator {
         PromoCodeRow row = find(code);
         String problem = problem(row, buyerId, now);
         if (problem != null) {
-            recordFailure(buyerId, clientKey);
+            recordFailure(buyerId, clientKey, code);
             return invalid(code, problem);
         }
         CouponTemplateRow t = templates.selectById(row.templateId);
@@ -127,9 +128,15 @@ class PromoCodeService implements PromoCodeValidator {
         return false;
     }
 
-    void recordFailure(Long buyerId, String clientKey) {
+    /** 同一身份同一错码一小时只计一次：结算页每次重算都会带着会话里的错码再校验，不能重复计数。 */
+    void recordFailure(Long buyerId, String clientKey, String code) {
         for (String key : keys(buyerId, clientKey)) {
             try {
+                Boolean first = redis.opsForValue()
+                        .setIfAbsent(key + ":" + Hashes.sha256Hex(code).substring(0, 16), "1", Duration.ofHours(1));
+                if (!Boolean.TRUE.equals(first)) {
+                    continue;
+                }
                 Long n = redis.opsForValue().increment(key);
                 if (n != null && n == 1L) {
                     redis.expire(key, Duration.ofHours(1));
