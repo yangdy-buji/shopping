@@ -235,6 +235,15 @@ class RefundEngine {
                 case FAILED, CANCELED -> {
                     boolean permanent = failCode != null && PERMANENT.contains(failCode);
                     if (refunds.finishAttempt(attemptNo, "FAILED", failCode, permanent, s.nowUtc()) == 0) {
+                        if ("SUCCEEDED".equals(a.status)) {
+                            // Stripe 退款可能在 succeeded 之后转为 failed（款未退到买家）：本地已记成功、已发 RefundSucceeded，
+                            // 自动冲回需要设计决定（账本冲销、交易退款状态），这里只告警转人工，不能静默忽略
+                            log.error(
+                                    "refund {} attempt {} reported FAILED after SUCCEEDED, manual handling required: code={}",
+                                    r.refundNo,
+                                    attemptNo,
+                                    failCode);
+                        }
                         return null;
                     }
                     refunds.finishOrder(r.refundNo, "FAILED", failCode, s.nowUtc());
