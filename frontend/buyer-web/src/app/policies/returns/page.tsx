@@ -9,7 +9,7 @@ import { legalMetadata, POLICY_FACTS as F, requireLegalPages } from "@/lib/legal
  * 买家原因面单费从退款扣（商品包邮退除外）、30 天内寄出、符合条件的在承运商首扫后退款否则到仓后 1–3 个工作日、
  * 低价或运费高于货值免退货、冷静期 30 分钟一键取消、之后申请取消（拦截成功即退）、签收 48 小时后可报未收到。
  * 原运费：未发货整单取消全退，其他情况默认不退、我方原因可追加（售后“运费”）；拒收 / 无法投递退回：退商品与税、原运费不退；
- * 退主商品未退赠品按赠品原价扣减；丢件由买家选择退款或补发（未选默认退款）。首扫即退的金额与风控条件是内部阈值，页面不公开。
+ * 退款按实付（订单级优惠按 RefundCalculator.split 分摊到行）；退主商品未退赠品按赠品原价扣减；丢件由买家选择退款或补发（未选默认退款）。首扫即退的金额与风控条件是内部阈值，页面不公开。
  */
 /** 开关在运行时判定：动态渲染（运行时设置缓存 60 秒），避免构建期无后端把 404 固化（设计变更 iteration-4 #87）。 */
 export const dynamic = "force-dynamic";
@@ -80,6 +80,10 @@ export default async function ReturnsPolicyPage() {
       <Section id="refunds" title="Refunds">
         <ul className="list-disc space-y-1 pl-6">
           <li>Refunds go back to your original payment method, including the sales tax charged on the returned items.</li>
+          <li>
+            You are refunded what you actually paid for the returned items: order-level discounts and coupons are
+            shared across the items they applied to, so the refund for an item reflects its share of the discount.
+          </li>
           <li>
             For many returns we issue the refund as soon as the carrier first scans your package. Otherwise, we refund
             within {F.inspectionBusinessDays} business days after the return arrives at our warehouse.

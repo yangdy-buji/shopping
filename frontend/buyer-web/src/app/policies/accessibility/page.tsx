@@ -51,7 +51,7 @@ export default async function AccessibilityPage() {
             Contact Us
           </Link>{" "}
           or email <ContactEmail legal={legal} subject="Accessibility feedback" />. We aim to respond within 2 business
-          days, and we can help you find products and place an order by email in the meantime.
+          days, and we will help you another way in the meantime.
         </p>
       </Section>
     </LegalPage>
