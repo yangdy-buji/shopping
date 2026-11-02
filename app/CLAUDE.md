@@ -10,7 +10,7 @@
 - `local`：本地开发叠加，启动时迁移、可读日志、开启 Swagger UI
 
 ## 装配
-- `SessionConfiguration`：Spring Session（Redis indexed）按路径选择 Cookie：/api/admin → `SHOP_ADMIN_SID`，其余 → `SHOP_SID`（host-only，不设 Domain：www 与 admin 等子域互不共享，docs/runbook/domains.md）
+- `SessionConfiguration`：Spring Session（Redis indexed）按 `RequestPaths.of` 规范化后的路径（解码、去分号参数、合并 //，与处理器匹配一致）选择 Cookie：/api/admin → `SHOP_ADMIN_SID`，其余 → `SHOP_SID`（host-only，不设 Domain：www 与 admin 等子域互不共享，docs/runbook/domains.md）
 - `app/id`：雪花 id worker 租约（`id_worker_lease`）
 - `app/ops`（迭代 4 切片 3，运维指标；docs/runbook/alerting.md）：`JobScheduleMetrics`（worker 启动后按 `@Scheduled` + `@SchedulerLock` 登记心跳周期）、`EventPublicationMetrics`（worker，事件发布登记积压）、`DependencyHealthMetrics`（db / redis / opensearch 健康检查转 `shop_dependency_up`）、`BusinessEventMetrics`（领域事件计数：下单、关单、支付结果、退款结果，普通同步监听、提交后计数）
 
@@ -25,6 +25,8 @@
 - `SearchChainIntegrationTest`：切片 4 全链路，不用替身：后台建类目 / 属性模板 / 前台类目 / 产品 / offer → 审核、设价、入库 → 自动上架 → 事件驱动索引 → 买家搜索按关键词 / 前台类目 / 属性筛到 → 改价后价格更新 → 首次全量重建（部署引导）与后台触发重建 → 下架后移除
 - `src/test/resources/spring.properties`：测试上下文只缓存 1 个（各测试类容器配置不同、不复用），避免多套容器耗尽 Docker 内存
 - `app/ops/OpsMetricsTest`：心跳周期登记（cron 最大间隔、fixedRate / fixedDelay、占位符、无锁不登记）、事件积压查询与缓存、依赖健康映射（含响应式 Redis）、业务事件计数与提交后计数
+- `app/SessionConfigurationTest`：分号参数 / 百分号编码 / 重复斜杠的管理后台路径选 SHOP_ADMIN_SID（2026-11-02 review，edge 组）
+- `app/id/LeasedIdGeneratorTest`：发号与健康检查共用停止判定（租约被抢、超过安全窗口未续约）
 - `app/MigrateProfileTest`：migrate 角色上下文能启动、执行 Flyway、拒绝发号（领域 Bean 的依赖不能只在 web / worker 下可用）
 - `AccountFlowIntegrationTest`：账号切片端到端（真实 HTTP + Cookie）：CSRF、验证码限流与注册、地址、新设备“不是我”、员工 TOTP、默认拒绝、停用即下线；迭代 4 切片 4 追加隐私（买家站运行时设置：法律页面开关默认打开（上线前收尾 C）、法律主体默认值 / 地址热调 / 非法邮箱与超长文本不下发、不下发 XSRF、开关与 GA4 ID 热调、游客 Cookie 同意留证且不变不追加、Sec-GPC 强制退出、游客退出请求无需登录与访问请求须登录、登录买家删除请求 45 天 / 回执邮件 / 幂等、同意合并到账号、我的请求）
 - `RiskIntegrationTest`：迭代 2 最小风控（MySQL + Redis）：黑名单命中 / 移除 / 重新激活 / 到期读时判定（IP、CARD、ADDRESS）、频率超限 CHALLENGE → BLOCK、requestId 幂等不重复计数、Redis `CLIENT PAUSE` 下按超时 ALLOW 降级、身份键稳定（同一地址不同写法合并）、SEND_OTP 第 21 次 429 RISK_CHALLENGE_REQUIRED 与邮箱域名 403、SIGN_UP 在消费验证码前判定、管理后台 /api/admin/v1/risk（HTTP，含审计）、判定记录 90 天清理任务；不同用例用不同 IP（X-Forwarded-For）与场景隔离计数
