@@ -130,12 +130,18 @@ class VoidService {
         if (p == null || "REFUNDED".equals(p.voidStatus) || voidStatus.equals(p.voidStatus)) {
             return;
         }
-        s.packages.update(
+        // 条件更新（WHERE 读到的旧 void_status）：与 submit() 的同步回写或重复 webhook 并发时只有一方生效，
+        // 避免 VOID_REFUND 退费事件发两次（下游按事件记物流成本冲减）
+        int n = s.packages.update(
                 null,
                 new UpdateWrapper<PackageRow>()
                         .set("void_status", voidStatus)
                         .set("updated_at", s.nowLdt())
-                        .eq("package_no", p.packageNo));
+                        .eq("package_no", p.packageNo)
+                        .eq("void_status", p.voidStatus));
+        if (n == 0) {
+            return;
+        }
         if ("REFUNDED".equals(voidStatus)) {
             refunded(p);
         } else if ("REJECTED".equals(voidStatus)) {
