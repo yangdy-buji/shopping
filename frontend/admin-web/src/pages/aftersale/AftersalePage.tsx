@@ -20,6 +20,7 @@ import {
   Timeline,
 } from "antd";
 import { useState } from "react";
+import { useStaffSession } from "../../session";
 import {
   AFS_STATUS,
   AFS_TYPE,
@@ -33,6 +34,10 @@ import {
   type AfsSummary,
   type ItemAmountInput,
 } from "./aftersaleApi";
+import { ForceRefundReviews } from "./ForceRefundReviews";
+
+/** 强制退款复核页签（迭代 4 #123）：只对有 aftersale:force_refund 的员工显示。 */
+const FORCE_REVIEW_TAB = "FORCE_REFUND_REVIEW";
 
 /**
  * 售后处理（异常队列，管理后台 #11）：政策内的退货与退款由系统自动批准，本页只处理例外——政策外与未收到货待审核、到仓验收（成色分级、
@@ -45,10 +50,16 @@ export function AftersalePage() {
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string>();
   const [create, setCreate] = useState<"onBehalf" | "sellerRefund">();
+  const session = useStaffSession();
+  const perms = new Set(session.data?.permissions ?? []);
+  const canForce = perms.has("*") || perms.has("aftersale:force_refund");
+  const reviewing = queue === FORCE_REVIEW_TAB;
   const list = useQuery({
     queryKey: ["aftersales", queue, keyword, page],
     queryFn: () => aftersaleAdminApi.list(queue, keyword, page),
+    enabled: !reviewing,
   });
+  const tabs: [string, string][] = canForce ? [...QUEUES, [FORCE_REVIEW_TAB, "强制退款复核"]] : QUEUES;
   return (
     <Card
       title="售后处理"
@@ -65,9 +76,11 @@ export function AftersalePage() {
           setPage(1);
           setQueue(k);
         }}
-        items={QUEUES.map(([key, label]) => ({ key, label }))}
+        items={tabs.map(([key, label]) => ({ key, label }))}
       />
+      {reviewing ? <ForceRefundReviews /> : null}
       <Input.Search
+        hidden={reviewing}
         aria-label="售后单号或订单号"
         placeholder="售后单号 / 订单号"
         allowClear
@@ -78,6 +91,7 @@ export function AftersalePage() {
         }}
       />
       <Table<AfsSummary>
+        style={reviewing ? { display: "none" } : undefined}
         rowKey="aftersaleNo"
         loading={list.isPending}
         dataSource={list.data?.items}
@@ -208,15 +222,37 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
           <Card size="small" title="时间线">
             <Timeline
               items={(d.timeline ?? []).map((l) => ({
-                children: `${l.at ? new Date(l.at).toLocaleString("zh-CN") : ""} ${l.actorType} ${l.action}${l.content ? ` · ${l.content}` : ""}${
-                  l.proposedAmount ? ` · ${fmt(l.proposedAmount)}` : ""
-                }`,
+                children: (
+                  <>
+                    {`${l.at ? new Date(l.at).toLocaleString("zh-CN") : ""} ${l.actorType} ${l.action}${l.content ? ` · ${l.content}` : ""}${
+                      l.proposedAmount ? ` · ${fmt(l.proposedAmount)}` : ""
+                    }`}
+                    <EvidenceLinks urls={l.evidenceUrls} />
+                  </>
+                ),
               }))}
             />
           </Card>
         </Space>
       )}
     </Drawer>
+  );
+}
+
+/**
+ * 售后凭证：私有对象的短时签名链接（10 分钟内有效，迭代 4 #121），新标签页打开；过期后重新打开详情即重新签发。
+ * 用链接而不是内嵌图片：签名地址在对象存储域名下，不必放宽后台 CSP 的 img-src / media-src。
+ */
+function EvidenceLinks({ urls }: { urls?: string[] | null }) {
+  if (!urls?.length) return null;
+  return (
+    <Space size={4} wrap style={{ marginLeft: 8 }}>
+      {urls.map((u, i) => (
+        <a key={u} href={u} target="_blank" rel="noopener noreferrer">
+          凭证 {i + 1}
+        </a>
+      ))}
+    </Space>
   );
 }
 
@@ -470,7 +506,13 @@ function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefund"; onC
               force: !!v.force,
             })
           : await aftersaleAdminApi.sellerRefund({ orderNo: v.orderNo, items, reasonCode: v.reasonCode ?? "OUT_OF_STOCK", description: v.description });
-      message.success(`已创建 ${r.aftersaleNo}`);
+      if (r.reviewStatus === "PENDING") {
+        // 同一订单强制退款累计超过复核阈值：只登记待复核，另一名有强制退款权限的员工通过后才执行（迭代 4 #123）
+        message.info(`金额超过复核阈值，已提交复核 ${r.reviewNo ?? ""}，需另一名有强制退款权限的员工复核`);
+        await qc.invalidateQueries({ queryKey: ["force-refund-reviews"] });
+      } else {
+        message.success(`已创建 ${r.aftersaleNo}`);
+      }
       await qc.invalidateQueries({ queryKey: ["aftersales"] });
       onClose();
     } catch (e) {

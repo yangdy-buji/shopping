@@ -9,6 +9,7 @@ export type AfsResult = S["AfsResult"];
 export type AfsTimeoutConfig = S["AfsTimeoutConfig"];
 export type AfsRefundRisk = S["AfsRefundRisk"];
 export type AfsMoney = S["AfsMoney"];
+export type AfsForceRefundReview = S["AfsForceRefundReview"];
 
 const base = "/api/admin/v1/aftersales";
 
@@ -73,6 +74,12 @@ export const aftersaleAdminApi = {
     request<AfsResult>(`${base}/on-behalf`, { method: "POST", idempotencyKey: newIdempotencyKey(), body }),
   sellerRefund: (body: { orderNo: string; items: { itemId: string; quantity: string }[]; reasonCode: string; description?: string }) =>
     request<AfsResult>(`${base}/seller-refunds`, { method: "POST", idempotencyKey: newIdempotencyKey(), body }),
+  /** 强制退款复核记录（迭代 4 #123；status 缺省 PENDING）。 */
+  forceRefundReviews: (status = "PENDING") =>
+    request<AfsForceRefundReview[]>(`${base}/force-refund-reviews?status=${encodeURIComponent(status)}`),
+  /** 复核强制退款：复核人须不同于发起人（后端判定，403 AFTERSALE_SELF_REVIEW）。 */
+  reviewForceRefund: (reviewNo: string, approved: boolean, remark?: string) =>
+    request<AfsResult>(`${base}/force-refund-reviews/${encodeURIComponent(reviewNo)}/review`, { method: "POST", body: { approved, remark } }),
   timeoutConfigs: () => request<AfsTimeoutConfig[]>(`${base}/timeout-configs`),
   refundRisk: (buyerId: string) => request<AfsRefundRisk>(`${base}/buyers/${encodeURIComponent(buyerId)}/refund-risk`),
   setRefundAbuse: (buyerId: string, status: string, reason: string) =>
@@ -120,6 +127,13 @@ export const INSPECT_RESULTS: [string, string][] = [
   ["UNSALEABLE", "不可销售"],
   ["MISMATCH", "非原物或空包"],
 ];
+
+export const FORCE_REVIEW_STATUS: Record<string, { label: string; color: string }> = {
+  PENDING: { label: "待复核", color: "gold" },
+  APPROVED: { label: "已通过", color: "green" },
+  REJECTED: { label: "已驳回", color: "red" },
+  AUTO_APPROVED: { label: "未超阈值自动执行", color: "default" },
+};
 
 export function fmt(m?: { amount?: string } | null) {
   return m?.amount ? `$${m.amount}` : "—";

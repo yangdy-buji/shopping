@@ -519,6 +519,40 @@ class RiskIntegrationTest {
         assertThat(body(blocked).get("code").asString()).isEqualTo("RISK_BLOCKED");
     }
 
+    /** 来源 IP 只信任已知代理（迭代 4 #120，自查 U-02）：伪造的左侧 X-Forwarded-For 与 Forwarded 不改变识别的 IP。 */
+    @Test
+    void spoofedForwardedHeadersCannotChangeTheClientIp() throws Exception {
+        Long blockId = riskAdmin.addBlock(
+                new RiskAdminApi.AddBlockCommand(rid(), BlockType.IP, "198.51.100.77", "abuse", null, 1L));
+        // 经可信代理：真实客户端是最右侧的不可信地址（网关 / ALB 追加），左侧是客户端自己伪造的
+        HttpResponse<String> real = new Browser("6.6.6.6, 198.51.100.77")
+                .post("/api/buyer/v1/auth/otp/send", "{\"email\":\"xff1@example.test\"}");
+        assertThat(real.statusCode()).as(real.body()).isEqualTo(403);
+        assertThat(body(real).get("code").asString()).isEqualTo("RISK_BLOCKED");
+        // 被拉黑的地址把自己伪装成别人：伪造值在左侧，取到的仍是真实地址 → 拦截
+        HttpResponse<String> disguised = new Browser("203.0.113.80, 198.51.100.77")
+                .post("/api/buyer/v1/auth/otp/send", "{\"email\":\"xff2@example.test\"}");
+        assertThat(disguised.statusCode()).isEqualTo(403);
+        // 反过来：正常客户端在左侧伪造被拉黑的地址，不受影响（旧实现取最左值，会误判或被利用嫁祸）
+        HttpResponse<String> framed = new Browser("198.51.100.77, 203.0.113.81")
+                .post("/api/buyer/v1/auth/otp/send", "{\"email\":\"xff3@example.test\"}");
+        assertThat(framed.statusCode()).as(framed.body()).isEqualTo(200);
+        // Forwarded: for= 一律不采信（Spring 原先优先于 X-Forwarded-For）
+        Browser b = new Browser("203.0.113.82");
+        b.get("/api/buyer/v1/auth/providers");
+        HttpResponse<String> forwarded = b.http.send(
+                HttpRequest.newBuilder(b.uri("/api/buyer/v1/auth/otp/send"))
+                        .header("Content-Type", "application/json")
+                        .header("X-Forwarded-For", "203.0.113.82")
+                        .header("Forwarded", "for=198.51.100.77")
+                        .header("X-XSRF-TOKEN", b.xsrf())
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"email\":\"xff4@example.test\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(forwarded.statusCode()).as(forwarded.body()).isEqualTo(200);
+        riskAdmin.removeBlock(blockId, 1L, "done");
+    }
+
     @Test
     void signUpIsAssessedBeforeTheCodeIsConsumed() throws Exception {
         Browser b = new Browser("198.51.100.30");
@@ -630,7 +664,10 @@ class RiskIntegrationTest {
         }
     }
 
-    /** 一个浏览器：独立 Cookie，自带 XSRF 头；X-Forwarded-For 模拟不同来源 IP（forward-headers-strategy: framework）。 */
+    /**
+     * 一个浏览器：独立 Cookie，自带 XSRF 头；X-Forwarded-For 模拟不同来源 IP。测试客户端从回环地址连接，回环属于默认可信代理网段
+     * （shop.security.trusted-proxies），相当于“经网关转发”，因此单值 X-Forwarded-For 即客户端 IP（迭代 4 #120，TrustedProxyFilter）。
+     */
     class Browser {
         final String ip;
         final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);

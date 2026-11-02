@@ -17,6 +17,7 @@ import software.amazon.awssdk.services.s3.S3ClientBuilder;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 
 /**
@@ -60,6 +61,15 @@ public class S3ObjectStorage implements ObjectStorage {
                         .contentType(contentType)
                         .contentLength(contentLength)));
         return new PresignedPut(r.url().toString(), clock.instant().plus(ttl));
+    }
+
+    @Override
+    public PresignedGet presignGet(String key, Duration ttl) {
+        Duration d =
+                ttl == null || ttl.compareTo(MAX_GET_TTL) > 0 || ttl.isNegative() || ttl.isZero() ? MAX_GET_TTL : ttl;
+        PresignedGetObjectRequest r = presigner.presignGetObject(p -> p.signatureDuration(d)
+                .getObjectRequest(o -> o.bucket(props.bucket()).key(key)));
+        return new PresignedGet(r.url().toString(), clock.instant().plus(d));
     }
 
     @Override
@@ -109,18 +119,25 @@ public class S3ObjectStorage implements ObjectStorage {
         return trimSlash(base) + "/" + key;
     }
 
-    /** 本地与 dev：bucket 不存在时创建，并允许匿名读取（商品图片公开）。AWS 阶段由 Terraform 建桶，关闭此开关。 */
+    /**
+     * 本地与 dev / staging：bucket 不存在时创建；每次启动都幂等地写入桶策略——只允许匿名读公开前缀（商品图片），
+     * 售后凭证等私有前缀只能经签名 GET 访问（迭代 4 #121：已存在的桶原先是整桶公开读，部署新版本即收紧，旧对象同时变为私有）。
+     * AWS 阶段由 Terraform 建桶与策略，关闭此开关。
+     */
     public boolean ensureBucket() {
         try (S3Client s3 = newClient()) {
+            boolean exists;
             try {
                 s3.headBucket(h -> h.bucket(props.bucket()));
-                return true;
+                exists = true;
             } catch (NoSuchBucketException e) {
-                // 继续创建
+                exists = false;
             }
-            s3.createBucket(c -> c.bucket(props.bucket()));
+            if (!exists) {
+                s3.createBucket(c -> c.bucket(props.bucket()));
+                log.info("created object storage bucket {}", props.bucket());
+            }
             s3.putBucketPolicy(p -> p.bucket(props.bucket()).policy(publicReadPolicy(props.bucket())));
-            log.info("created object storage bucket {}", props.bucket());
             return true;
         } catch (RuntimeException e) {
             // 本地依赖未启动时不阻断应用启动；上传时再报错
@@ -129,9 +146,13 @@ public class S3ObjectStorage implements ObjectStorage {
         }
     }
 
+    /** 匿名只读公开前缀（PUBLIC_PREFIXES）；不允许列目录、不覆盖私有前缀。 */
     static String publicReadPolicy(String bucket) {
+        String resources = PUBLIC_PREFIXES.stream()
+                .map(p -> "\"arn:aws:s3:::" + bucket + "/" + p + "*\"")
+                .collect(java.util.stream.Collectors.joining(","));
         return "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},"
-                + "\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::" + bucket + "/*\"]}]}";
+                + "\"Action\":[\"s3:GetObject\"],\"Resource\":[" + resources + "]}]}";
     }
 
     private static AwsCredentialsProvider credentials(StorageProperties p) {

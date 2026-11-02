@@ -26,6 +26,10 @@ import org.springframework.stereotype.Component;
  * <p>计数流水 refund_risk_event 来自事件：OrderPaid（实付，算退款率的分母）、AftersaleCreated（原因 NOT_RECEIVED 记一次 INR）、
  * AftersaleRefunded（退款金额）、AftersaleStatusChanged（inspectResult = MISMATCH 记验收非原物）。读时按 sys_config 阈值判定：
  * 90 天内 INR ≥ 2 次，或 365 天退款率 ≥ 50% 且退款金额 ≥ $200，或验收非原物 ≥ 1 次 → 列入名单（HIGH）；有 INR 或退款率 ≥ 30% → MEDIUM；否则 LOW。
+ *
+ * <p>退款率口径（迭代 3 #143 → 迭代 4 #122，参考亚马逊“发货前取消不计入退货 / 退款率”）：只统计发货后的退款（退货退款、仅退款、未收到货）；
+ * 发货前取消（冷静期一键取消、申请取消、早期欺诈预警系统取消、FTC 超期取消，均为售后类型 REFUND_ONLY_UNSHIPPED，
+ * 事件 shippedBeforeRefund = false）记为 CANCEL：不进分子，并从分母（实付）中扣除——否则“大额下单再取消”可以稀释退款率。
  * 客服解除（manual_status = CLEARED）只豁免解除时刻之前的记录。一期按账号计，合并身份（地址、卡、设备）留到上线加固。
  */
 @Component
@@ -66,8 +70,9 @@ class RefundRiskService {
         int inr = count(buyerId, "INR", d90);
         int mismatch = count(buyerId, "MISMATCH", since);
         BigDecimal refunded = sum(buyerId, "REFUND", d365);
-        BigDecimal paid = sum(buyerId, "PAID", d365);
-        BigDecimal rate = paid.signum() == 0 ? BigDecimal.ZERO : refunded.divide(paid, 4, RoundingMode.HALF_UP);
+        // 分母 = 实付 − 发货前取消的退款（取消的订单从未发货，不算“成交”）
+        BigDecimal paid = sum(buyerId, "PAID", d365).subtract(sum(buyerId, "CANCEL", d365));
+        BigDecimal rate = paid.signum() <= 0 ? BigDecimal.ZERO : refunded.divide(paid, 4, RoundingMode.HALF_UP);
         boolean listed = "LISTED".equals(status)
                 || inr >= config.getInt("risk.refund.inr-90d", 2)
                 || mismatch >= config.getInt("risk.refund.mismatch", 1)
@@ -108,7 +113,8 @@ class RefundRiskService {
     @ApplicationModuleListener
     void on(AftersaleRefunded e) {
         if (guard.firstTime(e.eventId(), "user.refundRisk.refund")) {
-            record(e.userId(), "REFUND", e.aftersaleNo(), e.refundTotal().amount(), e.occurredAt());
+            // shippedBeforeRefund 由售后按类型给出（REFUND_ONLY_UNSHIPPED = false）：发货前取消不计退款率（#122）
+            record(e.userId(), kind(e), e.aftersaleNo(), e.refundTotal().amount(), e.occurredAt());
         }
     }
 
@@ -117,6 +123,11 @@ class RefundRiskService {
         if ("MISMATCH".equals(e.inspectResult()) && guard.firstTime(e.eventId(), "user.refundRisk.mismatch")) {
             record(e.userId(), "MISMATCH", e.aftersaleNo(), BigDecimal.ZERO, e.occurredAt());
         }
+    }
+
+    /** 发货前取消记 CANCEL（不计退款率，并从分母扣除），发货后退款记 REFUND。 */
+    static String kind(AftersaleRefunded e) {
+        return e.shippedBeforeRefund() ? "REFUND" : "CANCEL";
     }
 
     private void record(long userId, String kind, String bizNo, BigDecimal amount, Instant at) {

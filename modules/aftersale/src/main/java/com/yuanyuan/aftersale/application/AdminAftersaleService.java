@@ -12,9 +12,12 @@ import com.yuanyuan.aftersale.api.Initiator;
 import com.yuanyuan.aftersale.application.AftersaleApplications.ApplyInput;
 import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
 import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
+import com.yuanyuan.aftersale.domain.ForceRefundReviewRule;
 import com.yuanyuan.aftersale.domain.TimeoutRules;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.TimeoutConfigRow;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -25,6 +28,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
 
+    static final String THRESHOLD_KEY = "aftersale.force-refund-review-threshold";
+
+    private static final Set<String> REVIEW_STATUSES = Set.of(
+            ForceRefundReviews.PENDING,
+            ForceRefundReviews.APPROVED,
+            ForceRefundReviews.REJECTED,
+            ForceRefundReviews.AUTO_APPROVED);
+
     private static final Set<String> ACTIONS =
             Set.of("AUTO_APPROVE", "CLOSE", "AUTO_INSPECT_PASS", "TRANSFER_TO_CS", "ALERT");
 
@@ -34,6 +45,7 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
     private final AftersaleApplications apps;
     private final AftersaleViews views;
     private final AftersaleTimeoutService timeouts;
+    private final ForceRefundReviews reviews;
 
     AdminAftersaleService(
             AftersaleSupport s,
@@ -41,20 +53,131 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
             AftersaleFlow flow,
             AftersaleApplications apps,
             AftersaleViews views,
-            AftersaleTimeoutService timeouts) {
+            AftersaleTimeoutService timeouts,
+            ForceRefundReviews reviews) {
         this.s = s;
         this.store = store;
         this.flow = flow;
         this.apps = apps;
         this.views = views;
         this.timeouts = timeouts;
+        this.reviews = reviews;
     }
 
     @Override
     @Transactional
     public AftersaleView createOnBehalf(PlatformAftersaleCommand cmd) {
-        String key = BuyerAftersaleService.key("PLATFORM", cmd.operatorId(), cmd.requestId());
-        String no = apps.idempotent(
+        if (!cmd.force()) {
+            return views.sellerView(store.get(onBehalf(cmd, platformKey(cmd))));
+        }
+        ForceRefundResult r = requestForceRefund(cmd);
+        if (r.aftersale() == null) {
+            // 旧入口不登记待复核：超过阈值须经 requestForceRefund（本事务回滚，不留 PENDING 记录）
+            throw new BizException(AftersaleError.AFTERSALE_REVIEW_REQUIRED);
+        }
+        return r.aftersale();
+    }
+
+    @Override
+    @Transactional
+    public ForceRefundResult requestForceRefund(PlatformAftersaleCommand cmd) {
+        if (!cmd.force() || cmd.type() == null) {
+            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "force refund command required");
+        }
+        String key = AftersaleStore.truncate("FORCE:" + platformKey(cmd), 160);
+        Optional<ForceRefundReviews.Row> existing = reviews.byKey(key);
+        if (existing.isPresent()) {
+            return result(existing.get().view());
+        }
+        Money amount = apps.requestedAmount(cmd.orderNo(), cmd.items());
+        BigDecimal prior = reviews.orderForcedTotal(cmd.orderNo());
+        Money threshold = s.configMoney(THRESHOLD_KEY, Money.usd(ForceRefundReviewRule.DEFAULT_THRESHOLD));
+        boolean review = ForceRefundReviewRule.needsReview(amount.amount(), prior, threshold.amount());
+        String reviewNo = s.no("FR");
+        reviews.insert(new ForceRefundReviews.NewReview(
+                reviewNo,
+                key,
+                cmd.orderNo(),
+                cmd.type(),
+                cmd.items(),
+                cmd.reasonCode(),
+                cmd.description(),
+                cmd.caseNo(),
+                amount,
+                prior,
+                threshold,
+                review ? ForceRefundReviews.PENDING : ForceRefundReviews.AUTO_APPROVED,
+                cmd.operatorId()));
+        if (!review) {
+            reviews.bindAftersale(reviewNo, onBehalf(cmd, platformKey(cmd)));
+        }
+        return result(reviews.byNo(reviewNo).orElseThrow().view());
+    }
+
+    @Override
+    @Transactional
+    public ForceRefundResult reviewForceRefund(ForceRefundReviewCommand cmd) {
+        ForceRefundReviews.Row row =
+                reviews.byNo(cmd.reviewNo()).orElseThrow(() -> new BizException(AftersaleError.AFTERSALE_NOT_FOUND));
+        ForceRefundReviewView v = row.view();
+        if (!ForceRefundReviews.PENDING.equals(v.status())) {
+            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "review is not pending");
+        }
+        if (!ForceRefundReviewRule.canReview(v.requestedBy(), cmd.reviewerId())) {
+            throw new BizException(AftersaleError.AFTERSALE_SELF_REVIEW);
+        }
+        String status = cmd.approved() ? ForceRefundReviews.APPROVED : ForceRefundReviews.REJECTED;
+        if (reviews.review(v.reviewNo(), row.version(), status, cmd.reviewerId(), cmd.remark()) == 0) {
+            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "review changed concurrently");
+        }
+        if (cmd.approved()) {
+            // 以发起人的申请执行（initiator = PLATFORM，操作人 = 发起人）；执行失败整个事务回滚，记录仍为 PENDING
+            PlatformAftersaleCommand exec = new PlatformAftersaleCommand(
+                    "REVIEW:" + v.reviewNo(),
+                    v.requestedBy(),
+                    v.orderNo(),
+                    v.type(),
+                    v.items(),
+                    v.reasonCode(),
+                    v.description(),
+                    v.caseNo(),
+                    true);
+            String no = onBehalf(exec, platformKey(exec));
+            store.log(
+                    no,
+                    Actor.platform(cmd.reviewerId()),
+                    AftersaleAction.APPROVE,
+                    null,
+                    null,
+                    "Force refund second review approved: " + v.reviewNo(),
+                    v.amount(),
+                    false);
+            reviews.bindAftersale(v.reviewNo(), no);
+        }
+        return result(reviews.byNo(v.reviewNo()).orElseThrow().view());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ForceRefundReviewView> listForceRefundReviews(String status) {
+        String st = status == null || status.isBlank() ? ForceRefundReviews.PENDING : status.trim();
+        if (!REVIEW_STATUSES.contains(st)) {
+            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "invalid status");
+        }
+        return reviews.list(st);
+    }
+
+    private ForceRefundResult result(ForceRefundReviewView v) {
+        return new ForceRefundResult(v, v.aftersaleNo() == null ? null : views.sellerView(store.get(v.aftersaleNo())));
+    }
+
+    private static String platformKey(PlatformAftersaleCommand cmd) {
+        return BuyerAftersaleService.key("PLATFORM", cmd.operatorId(), cmd.requestId());
+    }
+
+    /** 代客建单（force 时跳过审核直接进入退款）：幂等键同一 requestKey 返回第一次的售后单号。 */
+    private String onBehalf(PlatformAftersaleCommand cmd, String key) {
+        return apps.idempotent(
                 key,
                 () -> apps.apply(new ApplyInput(
                                 null,
@@ -71,7 +194,6 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
                                 cmd.force(),
                                 cmd.caseNo()))
                         .no());
-        return views.sellerView(store.get(no));
     }
 
     @Override

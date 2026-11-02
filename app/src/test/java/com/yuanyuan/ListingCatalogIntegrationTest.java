@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.sun.net.httpserver.HttpServer;
+import com.yuanyuan.common.storage.ObjectStorage;
+import com.yuanyuan.common.storage.S3ObjectStorage;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -41,6 +43,11 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.mysql.MySQLContainer;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -146,6 +153,54 @@ class ListingCatalogIntegrationTest {
     final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
     final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
     final HttpClient anon = HttpClient.newHttpClient();
+
+    @Autowired
+    ObjectStorage storage;
+
+    /**
+     * 售后凭证私有化（迭代 4 #121，自查 U-04）：匿名只能读商品图片前缀；aftersale/ 只能经短时签名 GET。
+     * 模拟已部署环境的旧策略（整桶公开读）：再次 ensureBucket（部署新版本时启动执行）即收紧，旧对象一并变为私有。
+     */
+    @Test
+    void evidenceObjectsArePrivateAndReadableOnlyThroughShortLivedSignedUrls() throws Exception {
+        S3ObjectStorage s3 = (S3ObjectStorage) storage;
+        await().atMost(Duration.ofSeconds(30)).until(s3::ensureBucket);
+        String evidence = "aftersale/2026/11/42-" + UUID.randomUUID() + ".jpg";
+        String product = "product/policy-test/" + UUID.randomUUID() + ".png";
+        storage.put(evidence, "image/jpeg", new byte[] {1, 2, 3});
+        storage.put(product, "image/png", new byte[] {4, 5, 6});
+        String base = "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000) + "/listing-test/";
+        assertThat(anonGet(base + product)).isEqualTo(200);
+        assertThat(anonGet(base + evidence)).isEqualTo(403);
+        ObjectStorage.PresignedGet signed = storage.presignGet(evidence, Duration.ofHours(1));
+        assertThat(signed.url()).contains("X-Amz-Expires=600"); // 超过 10 分钟按上限截断
+        assertThat(anonGet(signed.url())).isEqualTo(200);
+
+        // 旧环境：整桶公开读 → 启动时幂等改写策略
+        try (S3Client admin = S3Client.builder()
+                .region(Region.US_EAST_1)
+                .endpointOverride(URI.create("http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000)))
+                .credentialsProvider(
+                        StaticCredentialsProvider.create(AwsBasicCredentials.create("minio-test", "minio-test-secret")))
+                .forcePathStyle(true)
+                .httpClient(UrlConnectionHttpClient.create())
+                .build()) {
+            admin.putBucketPolicy(
+                    b -> b.bucket("listing-test")
+                            .policy(
+                                    "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},"
+                                            + "\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::listing-test/*\"]}]}"));
+        }
+        assertThat(anonGet(base + evidence)).isEqualTo(200);
+        assertThat(s3.ensureBucket()).isTrue();
+        assertThat(anonGet(base + evidence)).isEqualTo(403);
+        assertThat(anonGet(base + product)).isEqualTo(200);
+    }
+
+    int anonGet(String url) throws Exception {
+        return anon.send(HttpRequest.newBuilder(URI.create(url)).build(), HttpResponse.BodyHandlers.discarding())
+                .statusCode();
+    }
 
     static final String BLACK_GTIN = "00812345678901";
     static final String WHITE_GTIN = "00812345678918";

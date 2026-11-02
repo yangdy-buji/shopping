@@ -288,8 +288,10 @@ services:
     # ExposedPorts 设置并强制重建网关；admin-web 迭代 4 切片 2 起监听 8080，之前的镜像监听 80）
     environment:
       ADMIN_WEB_PORT: ${ADMIN_WEB_PORT:-8080}
+      # 网关前的可信 TLS 代理网段（生产）；dev / staging 无上游代理
+      GATEWAY_REALIP_FROM: ${GATEWAY_REALIP_FROM:-127.0.0.1}
       BUYER_WEB_PORT: ${BUYER_WEB_PORT:-3000}
-      NGINX_ENVSUBST_FILTER: ^(ADMIN_WEB_PORT|BUYER_WEB_PORT)$$
+      NGINX_ENVSUBST_FILTER: ^(ADMIN_WEB_PORT|BUYER_WEB_PORT|GATEWAY_REALIP_FROM)$$
     volumes:
       - ./deploy/docker/nginx/templates/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./deploy/docker/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro

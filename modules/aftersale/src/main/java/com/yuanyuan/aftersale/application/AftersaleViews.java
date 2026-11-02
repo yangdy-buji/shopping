@@ -198,9 +198,9 @@ class AftersaleViews {
         Map<Long, List<String>> evidence = new HashMap<>();
         ObjectStorage st = storage.getIfAvailable();
         for (EvidenceRow e : store.misc.evidence(no)) {
-            if (e.logId != null) {
-                evidence.computeIfAbsent(e.logId, k -> new ArrayList<>())
-                        .add(st == null ? e.fileKey : st.publicUrl(e.fileKey));
+            String url = e.logId == null ? null : evidenceUrl(st, e.fileKey);
+            if (url != null) {
+                evidence.computeIfAbsent(e.logId, k -> new ArrayList<>()).add(url);
             }
         }
         List<LogView> out = new ArrayList<>();
@@ -218,4 +218,21 @@ class AftersaleViews {
         }
         return out;
     }
+
+    /** 凭证有效期：短时签名 GET（迭代 4 #121，上限 ObjectStorage.MAX_GET_TTL）。 */
+    static final java.time.Duration EVIDENCE_URL_TTL = java.time.Duration.ofMinutes(10);
+
+    /**
+     * 售后凭证的展示地址：私有对象的短时签名 GET（调用方已按售后单归属 / 后台权限做过访问控制）。
+     * 只为本模块签发的 aftersale/ 前缀签名——S-03 修复前库里可能存有买家提交的任意键，签任意键等于越权读任意对象；其他键不展示。
+     * 未配置对象存储时（本地测试）原样返回文件键。
+     */
+    static String evidenceUrl(ObjectStorage st, String fileKey) {
+        if (fileKey == null || !fileKey.startsWith(EVIDENCE_PREFIX) || fileKey.contains("..")) {
+            return null;
+        }
+        return st == null ? fileKey : st.presignGet(fileKey, EVIDENCE_URL_TTL).url();
+    }
+
+    static final String EVIDENCE_PREFIX = "aftersale/";
 }

@@ -38,7 +38,9 @@ public enum AftersaleError implements ErrorCode {
     /** 退货运单号格式无效或已被其他售后单使用。 */
     AFTERSALE_TRACKING_INVALID(ErrorCategory.INVALID_ARGUMENT, "The tracking number is invalid or already used."),
     /** 超过双人复核阈值的强制退款缺少复核。 */
-    AFTERSALE_REVIEW_REQUIRED(ErrorCategory.FORBIDDEN, "A second reviewer is required for this refund.");
+    AFTERSALE_REVIEW_REQUIRED(ErrorCategory.FORBIDDEN, "A second reviewer is required for this refund."),
+    /** 双人复核：复核人不能是发起人（迭代 4 #123）。 */
+    AFTERSALE_SELF_REVIEW(ErrorCategory.FORBIDDEN, "You can't review a refund you requested.");
 
     private final ErrorCategory category;
     private final String message;

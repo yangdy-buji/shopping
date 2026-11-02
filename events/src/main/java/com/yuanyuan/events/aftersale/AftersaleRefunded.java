@@ -13,7 +13,9 @@ import java.util.List;
  * @param freightSplits 退运费拆为 FREIGHT / SHIPPING_PROMO / TAX，itemId = 0
  * @param restockingFee 二期预留，一期为 0
  * @param responsibility BUYER / SELLER
- * @param shippedBeforeRefund 退款时该子单是否已发货（仅供参考：结算冲减合同负债还是收入，以结算自身是否已记转收入凭证为准——确认时点切换为签收后，“已发货未签收”的退款仍应冲合同负债）
+ * @param shippedBeforeRefund 是否为发货后的退款：售后类型不是 REFUND_ONLY_UNSHIPPED 即为 true；false = 发货前取消（冷静期 / 申请取消、早期欺诈预警、FTC 超期等系统建的未发货仅退款）。
+ *     用户风控据此把发货前取消排除在退款率之外（迭代 4 #122），改变取值口径会影响退款滥用判定。
+ *     结算冲减合同负债还是收入不以此为准，以结算自身是否已记转收入凭证为准（确认时点为签收时，“已发货未签收”的退款仍应冲合同负债）
  */
 public record AftersaleRefunded(
         String eventId,

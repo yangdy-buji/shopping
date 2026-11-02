@@ -534,6 +534,20 @@ class ListingProtocolIntegrationTest {
                         .body())
                 .contains("GTIN_CHECKSUM_INVALID");
         assertThat(open("GET", "/llms.txt", null, null, null, Map.of()).body()).contains("/skills/listing/v1/SKILL.md");
+        // 经可信网关（测试客户端在回环，属于可信代理网段）：基址仍按 X-Forwarded-Host / Proto 推导，带浏览器看到的端口
+        // （staging 9000；迭代 4 #120 TrustedProxyFilter 不改变 scheme / host 推导）
+        assertThat(open(
+                                "GET",
+                                "/llms.txt",
+                                null,
+                                null,
+                                null,
+                                Map.of(
+                                        "X-Forwarded-For", "172.18.0.1",
+                                        "X-Forwarded-Host", "localhost:9000",
+                                        "X-Forwarded-Proto", "http"))
+                        .body())
+                .contains("http://localhost:9000/skills/listing/v1/SKILL.md");
         assertThat(open("GET", "/skills/listing/9.9.9/SKILL.md", null, null, null, Map.of())
                         .statusCode())
                 .isEqualTo(404);

@@ -22,8 +22,27 @@ public interface ObjectStorage {
      */
     void put(String key, String contentType, byte[] content);
 
-    /** 对象的公开访问地址（本地为 MinIO 公网端点 + bucket，AWS 阶段为 CloudFront 域名）。 */
+    /**
+     * 对象的公开访问地址（本地为 MinIO 公网端点 + bucket，AWS 阶段为 CloudFront 域名）。
+     * 只对公开前缀（{@link #PUBLIC_PREFIXES}）有意义；私有对象（售后凭证）用 {@link #presignGet}。
+     */
     String publicUrl(String key);
 
+    /** 允许匿名读的前缀（商品图片）；其余前缀（如 aftersale/ 售后凭证）私有，只能经短时签名 GET 访问（迭代 4 #121）。 */
+    java.util.List<String> PUBLIC_PREFIXES = java.util.List.of("product/");
+
+    /** 签名 GET 的最长有效期：超过按此截断（迭代 4 #121，售后凭证展示）。 */
+    Duration MAX_GET_TTL = Duration.ofMinutes(10);
+
+    /**
+     * 签发短时预签名 GET（私有对象的展示），ttl 超过 {@link #MAX_GET_TTL} 按上限截断。
+     * 调用方须先做访问控制（只为有权查看的人签发）；签名 URL 本身即凭证，不得写入日志或长期保存。
+     */
+    default PresignedGet presignGet(String key, Duration ttl) {
+        throw new UnsupportedOperationException("presignGet not supported");
+    }
+
     record PresignedPut(String url, Instant expiresAt) {}
+
+    record PresignedGet(String url, Instant expiresAt) {}
 }
