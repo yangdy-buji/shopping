@@ -311,61 +311,69 @@ class DeliveryControl {
         }
         List<String> relabeled = new ArrayList<>();
         for (DeliveryOrderRow d : ds) {
-            String email = s.decrypt(d.receiverSnapshot).email();
-            boolean wasLabeled = "LABELED".equals(d.status);
-            if (wasLabeled) {
-                for (PackageRow p : s.packagesOf(d.deliveryNo)) {
-                    if ("LABELED".equals(p.status)) {
-                        voids.request(p);
-                    }
-                }
+            if (applyReceiver(d, cmd)) {
                 relabeled.add(d.deliveryNo);
-            }
-            UpdateWrapper<DeliveryOrderRow> u = new UpdateWrapper<DeliveryOrderRow>()
-                    .set("receiver_snapshot", s.encrypt(cmd.shipTo(), email))
-                    .set("receiver_zip", cmd.shipTo().zip())
-                    .set(
-                            "receiver_state",
-                            cmd.shipTo().state() == null
-                                    ? ""
-                                    : cmd.shipTo().state().toUpperCase(Locale.ROOT))
-                    .set(
-                            "receiver_city",
-                            cmd.shipTo().city() == null ? "" : cmd.shipTo().city())
-                    .set("address_version", cmd.newVersion())
-                    .set("address_changed", 1)
-                    .set("updated_at", s.nowLdt())
-                    .setSql("version = version + 1")
-                    .eq("delivery_no", d.deliveryNo)
-                    .eq("address_version", cmd.expectedVersion())
-                    .in("status", MODIFIABLE);
-            if (cmd.riskHold()) {
-                u.set("risk_hold", 1);
-            }
-            if (wasLabeled) {
-                u.set("status", "PENDING_LABEL")
-                        .set("label_attempts", 0)
-                        .set("label_fail_reason", null)
-                        .set("auto_label_at", relabelAt(d));
-            } else if ("PENDING_LABEL".equals(d.status) && d.labelFailReason != null) {
-                // 打单异常（如地址无效）的发货单按新地址重新进入自动打单
-                u.set("label_attempts", 0).set("label_fail_reason", null).set("auto_label_at", relabelAt(d));
-            }
-            if (s.deliveries.update(null, u) == 0) {
-                throw new BizException(FulfillmentError.FUL_STATE_INVALID, "Shipment changed concurrently.");
-            }
-            ReceiverChangeRow r = new ReceiverChangeRow();
-            r.changeNo = cmd.changeNo();
-            r.deliveryNo = d.deliveryNo;
-            r.newVersion = cmd.newVersion();
-            r.createdAt = s.nowLdt();
-            try {
-                changes.insert(r);
-            } catch (DuplicateKeyException ignored) {
-                // 同一 changeNo 重放
             }
         }
         return new UpdateReceiverResult(true, null, relabeled);
+    }
+
+    /**
+     * 一张发货单换收件人：已打单的作废面单并回到待打单（按新地址立即重打），打单异常的重新进入自动打单；
+     * 条件更新（address_version = expectedVersion 且仍可改）影响 0 行即并发冲突。返回是否需要重新打单。
+     */
+    private boolean applyReceiver(DeliveryOrderRow d, UpdateReceiverCommand cmd) {
+        String email = s.decrypt(d.receiverSnapshot).email();
+        boolean wasLabeled = "LABELED".equals(d.status);
+        if (wasLabeled) {
+            for (PackageRow p : s.packagesOf(d.deliveryNo)) {
+                if ("LABELED".equals(p.status)) {
+                    voids.request(p);
+                }
+            }
+        }
+        UpdateWrapper<DeliveryOrderRow> u = new UpdateWrapper<DeliveryOrderRow>()
+                .set("receiver_snapshot", s.encrypt(cmd.shipTo(), email))
+                .set("receiver_zip", cmd.shipTo().zip())
+                .set(
+                        "receiver_state",
+                        cmd.shipTo().state() == null ? "" : cmd.shipTo().state().toUpperCase(Locale.ROOT))
+                .set(
+                        "receiver_city",
+                        cmd.shipTo().city() == null ? "" : cmd.shipTo().city())
+                .set("address_version", cmd.newVersion())
+                .set("address_changed", 1)
+                .set("updated_at", s.nowLdt())
+                .setSql("version = version + 1")
+                .eq("delivery_no", d.deliveryNo)
+                .eq("address_version", cmd.expectedVersion())
+                .in("status", MODIFIABLE);
+        if (cmd.riskHold()) {
+            u.set("risk_hold", 1);
+        }
+        if (wasLabeled) {
+            u.set("status", "PENDING_LABEL")
+                    .set("label_attempts", 0)
+                    .set("label_fail_reason", null)
+                    .set("auto_label_at", relabelAt(d));
+        } else if ("PENDING_LABEL".equals(d.status) && d.labelFailReason != null) {
+            // 打单异常（如地址无效）的发货单按新地址重新进入自动打单
+            u.set("label_attempts", 0).set("label_fail_reason", null).set("auto_label_at", relabelAt(d));
+        }
+        if (s.deliveries.update(null, u) == 0) {
+            throw new BizException(FulfillmentError.FUL_STATE_INVALID, "Shipment changed concurrently.");
+        }
+        ReceiverChangeRow r = new ReceiverChangeRow();
+        r.changeNo = cmd.changeNo();
+        r.deliveryNo = d.deliveryNo;
+        r.newVersion = cmd.newVersion();
+        r.createdAt = s.nowLdt();
+        try {
+            changes.insert(r);
+        } catch (DuplicateKeyException ignored) {
+            // 同一 changeNo 重放
+        }
+        return wasLabeled;
     }
 
     private boolean undeliverable(PostalAddressDto a) {
@@ -438,71 +446,90 @@ class DeliveryControl {
                             .max()
                             .orElse(0)
                     + 1;
-            DeliveryOrderRow d = new DeliveryOrderRow();
-            d.id = s.ids.nextId();
-            d.deliveryNo = "DL" + d.id;
-            d.fulfillmentNo = base.fulfillmentNo;
-            d.orderNo = base.orderNo;
-            d.parentOrderNo = base.parentOrderNo;
-            d.sellerId = base.sellerId;
-            d.buyerId = base.buyerId;
-            d.warehouseId = e.getKey();
-            d.shipFromAddressId = s.shipFromId(e.getKey());
-            d.shipMode = "CARRIER";
-            d.deliveryBy = base.deliveryBy;
-            d.deliveryType = "RESHIP";
-            d.seq = seq;
-            d.sourceBizNo = cmd.aftersaleNo();
-            d.splitByReallocation = false;
-            d.status = "SELLER".equals(base.deliveryBy) ? "PENDING_SELLER_SHIP" : "PENDING_LABEL";
-            d.receiverSnapshot = s.encrypt(shipTo, receiver.email());
-            d.receiverZip = shipTo.zip();
-            d.receiverState = shipTo.state() == null ? "" : shipTo.state().toUpperCase(Locale.ROOT);
-            d.receiverCity = shipTo.city() == null ? "" : shipTo.city();
-            d.addressVersion = base.addressVersion;
-            d.addressChanged = cmd.shipTo() != null;
-            d.riskHold = false;
-            d.autoLabelAt = "SELLER".equals(base.deliveryBy) ? null : relabelAt(base);
-            d.labelAttempts = 0;
-            d.shipRemark = base.shipRemark;
-            d.promisedShipBy = FulfillmentStore.ldt(now.plus(Duration.ofDays(3)));
-            d.currentShipBy = d.promisedShipBy;
-            d.delayNoticeStatus = "NONE";
-            d.delaySeq = 0;
-            d.delayConsent = "NONE";
-            d.shipReminded = false;
-            d.overdueFlag = false;
-            d.pickupCheckStatus = "NONE";
-            d.version = 0;
-            d.createdAt = FulfillmentStore.ldt(now);
-            d.updatedAt = d.createdAt;
+            DeliveryOrderRow d = newReshipDelivery(
+                    base, e.getKey(), seq, cmd.aftersaleNo(), shipTo, receiver.email(), cmd.shipTo() != null, now);
             s.deliveries.insert(d);
             for (ReshipAllocation a : e.getValue()) {
-                DeliveryItemRow o = originalItems.get(a.itemId());
-                if (o == null) {
-                    throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown item " + a.itemId());
-                }
-                creator.insertItem(
-                        d.deliveryNo,
-                        new FulfillmentLineDto(
-                                o.itemId,
-                                o.offerId,
-                                o.productId,
-                                o.itemType,
-                                null,
-                                o.title,
-                                a.quantity(),
-                                com.yuanyuan.common.Money.usd(o.payAmount
-                                        .multiply(a.quantity().value())
-                                        .divide(o.quantity, 2, java.math.RoundingMode.HALF_UP)),
-                                o.weightLb,
-                                o.hazmatClass,
-                                null),
-                        a.quantity().value());
+                insertReshipItem(d.deliveryNo, originalItems.get(a.itemId()), a);
             }
             nos.add(d.deliveryNo);
         }
         return new ReshipView(cmd.aftersaleNo(), nos);
+    }
+
+    /** 补发发货单：沿用原单的履约单、配送方与备注；不经冷静期立即进入自动打单，承诺 3 天内发出。 */
+    private DeliveryOrderRow newReshipDelivery(
+            DeliveryOrderRow base,
+            long warehouseId,
+            int seq,
+            String aftersaleNo,
+            PostalAddressDto shipTo,
+            String email,
+            boolean addressChanged,
+            Instant now) {
+        DeliveryOrderRow d = new DeliveryOrderRow();
+        d.id = s.ids.nextId();
+        d.deliveryNo = "DL" + d.id;
+        d.fulfillmentNo = base.fulfillmentNo;
+        d.orderNo = base.orderNo;
+        d.parentOrderNo = base.parentOrderNo;
+        d.sellerId = base.sellerId;
+        d.buyerId = base.buyerId;
+        d.warehouseId = warehouseId;
+        d.shipFromAddressId = s.shipFromId(warehouseId);
+        d.shipMode = "CARRIER";
+        d.deliveryBy = base.deliveryBy;
+        d.deliveryType = "RESHIP";
+        d.seq = seq;
+        d.sourceBizNo = aftersaleNo;
+        d.splitByReallocation = false;
+        d.status = "SELLER".equals(base.deliveryBy) ? "PENDING_SELLER_SHIP" : "PENDING_LABEL";
+        d.receiverSnapshot = s.encrypt(shipTo, email);
+        d.receiverZip = shipTo.zip();
+        d.receiverState = shipTo.state() == null ? "" : shipTo.state().toUpperCase(Locale.ROOT);
+        d.receiverCity = shipTo.city() == null ? "" : shipTo.city();
+        d.addressVersion = base.addressVersion;
+        d.addressChanged = addressChanged;
+        d.riskHold = false;
+        d.autoLabelAt = "SELLER".equals(base.deliveryBy) ? null : relabelAt(base);
+        d.labelAttempts = 0;
+        d.shipRemark = base.shipRemark;
+        d.promisedShipBy = FulfillmentStore.ldt(now.plus(Duration.ofDays(3)));
+        d.currentShipBy = d.promisedShipBy;
+        d.delayNoticeStatus = "NONE";
+        d.delaySeq = 0;
+        d.delayConsent = "NONE";
+        d.shipReminded = false;
+        d.overdueFlag = false;
+        d.pickupCheckStatus = "NONE";
+        d.version = 0;
+        d.createdAt = FulfillmentStore.ldt(now);
+        d.updatedAt = d.createdAt;
+        return d;
+    }
+
+    /** 补发明细：取原发货单行的商品快照，实付按补发数量比例折算（只用于保价与签名阈值，不涉及退款）。 */
+    private void insertReshipItem(String deliveryNo, DeliveryItemRow o, ReshipAllocation a) {
+        if (o == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown item " + a.itemId());
+        }
+        creator.insertItem(
+                deliveryNo,
+                new FulfillmentLineDto(
+                        o.itemId,
+                        o.offerId,
+                        o.productId,
+                        o.itemType,
+                        null,
+                        o.title,
+                        a.quantity(),
+                        com.yuanyuan.common.Money.usd(o.payAmount
+                                .multiply(a.quantity().value())
+                                .divide(o.quantity, 2, java.math.RoundingMode.HALF_UP)),
+                        o.weightLb,
+                        o.hazmatClass,
+                        null),
+                a.quantity().value());
     }
 
     // ---------------- 已付关单 ----------------

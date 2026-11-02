@@ -72,6 +72,52 @@ class FulfillCreator {
         List<FulfillmentLineDto> goods = cmd.lines().stream()
                 .filter(l -> !"SERVICE".equals(l.itemType()))
                 .toList();
+        Map<Long, List<AllocationView>> byWarehouse = allocationsByWarehouse(cmd, goods);
+        Instant now = s.now();
+        Instant paidAt = cmd.paidAt() == null ? now : cmd.paidAt();
+        String deliveryBy = cmd.deliveryBy() == null || cmd.deliveryBy().isBlank() ? "PLATFORM" : cmd.deliveryBy();
+        FulfillmentSettingRow setting = s.setting(cmd.sellerId());
+
+        FulfillmentOrderRow fo = insertOrder(cmd, type, deliveryBy, now);
+        Map<Long, FulfillmentLineDto> lineById = new LinkedHashMap<>();
+        goods.forEach(l -> lineById.put(l.itemId(), l));
+        byte[] receiver = s.encrypt(cmd.shipTo(), cmd.buyerEmail());
+        Instant promised = cmd.promisedShipBy() == null ? paidAt.plus(NO_PROMISE) : cmd.promisedShipBy();
+        String remark = cmd.orderExtAttrs() == null ? null : cmd.orderExtAttrs().get("plat.delivery_note");
+        List<String> deliveryNos = new ArrayList<>();
+        for (Map.Entry<Long, List<AllocationView>> e : byWarehouse.entrySet()) {
+            AllocationView first = e.getValue().getFirst();
+            DeliveryOrderRow d = newDelivery(
+                    cmd,
+                    fo.fulfillmentNo,
+                    e.getKey(),
+                    deliveryBy,
+                    setting,
+                    receiver,
+                    paidAt,
+                    promised,
+                    remark,
+                    first,
+                    now);
+            s.deliveries.insert(d);
+            Map<Long, BigDecimal> qty = new LinkedHashMap<>();
+            for (AllocationView a : e.getValue()) {
+                qty.merge(a.itemId(), a.quantity().value(), BigDecimal::add);
+            }
+            for (Map.Entry<Long, BigDecimal> q : qty.entrySet()) {
+                FulfillmentLineDto l = lineById.get(q.getKey());
+                if (l == null) {
+                    continue;
+                }
+                insertItem(d.deliveryNo, l, q.getValue());
+            }
+            deliveryNos.add(d.deliveryNo);
+        }
+        return new FulfillmentView(fo.fulfillmentNo, fo.orderNo, fo.periodNo, type, fo.status, deliveryNos);
+    }
+
+    /** 库存分配按仓分组（每个仓一张发货单）；已释放 / 改派走的分配不计。有实物行却没有分配说明支付推进早于扣减，拒绝建单。 */
+    private Map<Long, List<AllocationView>> allocationsByWarehouse(FulfillCommand cmd, List<FulfillmentLineDto> goods) {
         Map<Long, List<AllocationView>> byWarehouse = new LinkedHashMap<>();
         for (AllocationView a : stock.getAllocations(cmd.orderNo())) {
             if (!INACTIVE_ALLOCATION.contains(a.status())) {
@@ -84,11 +130,10 @@ class FulfillCreator {
             throw new BizException(
                     FulfillmentError.FUL_STATE_INVALID, "No stock allocation for order " + cmd.orderNo());
         }
-        Instant now = s.now();
-        Instant paidAt = cmd.paidAt() == null ? now : cmd.paidAt();
-        String deliveryBy = cmd.deliveryBy() == null || cmd.deliveryBy().isBlank() ? "PLATFORM" : cmd.deliveryBy();
-        FulfillmentSettingRow setting = s.setting(cmd.sellerId());
+        return byWarehouse;
+    }
 
+    private FulfillmentOrderRow insertOrder(FulfillCommand cmd, String type, String deliveryBy, Instant now) {
         FulfillmentOrderRow fo = new FulfillmentOrderRow();
         fo.id = s.ids.nextId();
         fo.fulfillmentNo = "FO" + fo.id;
@@ -116,70 +161,67 @@ class FulfillCreator {
             i.quantity = l.quantity().value();
             fulfillmentItems.insert(i);
         }
-        Map<Long, FulfillmentLineDto> lineById = new LinkedHashMap<>();
-        goods.forEach(l -> lineById.put(l.itemId(), l));
-        byte[] receiver = s.encrypt(cmd.shipTo(), cmd.buyerEmail());
-        Instant promised = cmd.promisedShipBy() == null ? paidAt.plus(NO_PROMISE) : cmd.promisedShipBy();
-        String remark = cmd.orderExtAttrs() == null ? null : cmd.orderExtAttrs().get("plat.delivery_note");
-        List<String> deliveryNos = new ArrayList<>();
-        for (Map.Entry<Long, List<AllocationView>> e : byWarehouse.entrySet()) {
-            AllocationView first = e.getValue().getFirst();
-            DeliveryOrderRow d = new DeliveryOrderRow();
-            d.id = s.ids.nextId();
-            d.deliveryNo = "DL" + d.id;
-            d.fulfillmentNo = fo.fulfillmentNo;
-            d.orderNo = cmd.orderNo();
-            d.parentOrderNo = cmd.parentOrderNo();
-            d.sellerId = cmd.sellerId();
-            d.buyerId = cmd.buyerId();
-            d.warehouseId = e.getKey();
-            d.shipFromAddressId = s.shipFromId(e.getKey());
-            d.shipMode = "CARRIER";
-            d.deliveryBy = deliveryBy;
-            d.deliveryType = "NORMAL";
-            d.seq = 1;
-            d.splitByReallocation = false;
-            d.status = "SELLER".equals(deliveryBy) ? "PENDING_SELLER_SHIP" : "PENDING_LABEL";
-            d.receiverSnapshot = receiver;
-            d.receiverZip = cmd.shipTo().zip();
-            d.receiverState =
-                    cmd.shipTo().state() == null ? "" : cmd.shipTo().state().toUpperCase(Locale.ROOT);
-            d.receiverCity = cmd.shipTo().city() == null ? "" : cmd.shipTo().city();
-            d.addressVersion = cmd.addressVersion() <= 0 ? 1 : cmd.addressVersion();
-            d.addressChanged = false;
-            d.riskHold = false;
-            d.autoLabelAt = "SELLER".equals(deliveryBy) || !Boolean.TRUE.equals(setting.autoLabelEnabled)
-                    ? null
-                    : s.ldt(autoLabelAt(setting, paidAt, first.warehouse()));
-            d.labelAttempts = 0;
-            d.shipRemark = remark == null || remark.isBlank() ? null : remark.trim();
-            d.promisedShipBy = s.ldt(promised);
-            d.currentShipBy = d.promisedShipBy;
-            d.promisedDeliveryLatest = s.ldt(cmd.promisedDeliveryLatest());
-            d.delayNoticeStatus = "NONE";
-            d.delaySeq = 0;
-            d.delayConsent = "NONE";
-            d.shipReminded = false;
-            d.overdueFlag = false;
-            d.pickupCheckStatus = "NONE";
-            d.version = 0;
-            d.createdAt = s.ldt(now);
-            d.updatedAt = d.createdAt;
-            s.deliveries.insert(d);
-            Map<Long, BigDecimal> qty = new LinkedHashMap<>();
-            for (AllocationView a : e.getValue()) {
-                qty.merge(a.itemId(), a.quantity().value(), BigDecimal::add);
-            }
-            for (Map.Entry<Long, BigDecimal> q : qty.entrySet()) {
-                FulfillmentLineDto l = lineById.get(q.getKey());
-                if (l == null) {
-                    continue;
-                }
-                insertItem(d.deliveryNo, l, q.getValue());
-            }
-            deliveryNos.add(d.deliveryNo);
-        }
-        return new FulfillmentView(fo.fulfillmentNo, fo.orderNo, fo.periodNo, type, fo.status, deliveryNos);
+        return fo;
+    }
+
+    /**
+     * 一个仓的正向发货单：平台配送待打单（开启自动打单时按冷静期 / 截单批次算 auto_label_at），商家配送待商家发货；
+     * 收件人整体加密存快照，只留邮编、州、城市明文用于列表与分区（日志与事件不含个人信息）。
+     */
+    private DeliveryOrderRow newDelivery(
+            FulfillCommand cmd,
+            String fulfillmentNo,
+            long warehouseId,
+            String deliveryBy,
+            FulfillmentSettingRow setting,
+            byte[] receiver,
+            Instant paidAt,
+            Instant promised,
+            String remark,
+            AllocationView first,
+            Instant now) {
+        DeliveryOrderRow d = new DeliveryOrderRow();
+        d.id = s.ids.nextId();
+        d.deliveryNo = "DL" + d.id;
+        d.fulfillmentNo = fulfillmentNo;
+        d.orderNo = cmd.orderNo();
+        d.parentOrderNo = cmd.parentOrderNo();
+        d.sellerId = cmd.sellerId();
+        d.buyerId = cmd.buyerId();
+        d.warehouseId = warehouseId;
+        d.shipFromAddressId = s.shipFromId(warehouseId);
+        d.shipMode = "CARRIER";
+        d.deliveryBy = deliveryBy;
+        d.deliveryType = "NORMAL";
+        d.seq = 1;
+        d.splitByReallocation = false;
+        d.status = "SELLER".equals(deliveryBy) ? "PENDING_SELLER_SHIP" : "PENDING_LABEL";
+        d.receiverSnapshot = receiver;
+        d.receiverZip = cmd.shipTo().zip();
+        d.receiverState =
+                cmd.shipTo().state() == null ? "" : cmd.shipTo().state().toUpperCase(Locale.ROOT);
+        d.receiverCity = cmd.shipTo().city() == null ? "" : cmd.shipTo().city();
+        d.addressVersion = cmd.addressVersion() <= 0 ? 1 : cmd.addressVersion();
+        d.addressChanged = false;
+        d.riskHold = false;
+        d.autoLabelAt = "SELLER".equals(deliveryBy) || !Boolean.TRUE.equals(setting.autoLabelEnabled)
+                ? null
+                : s.ldt(autoLabelAt(setting, paidAt, first.warehouse()));
+        d.labelAttempts = 0;
+        d.shipRemark = remark == null || remark.isBlank() ? null : remark.trim();
+        d.promisedShipBy = s.ldt(promised);
+        d.currentShipBy = d.promisedShipBy;
+        d.promisedDeliveryLatest = s.ldt(cmd.promisedDeliveryLatest());
+        d.delayNoticeStatus = "NONE";
+        d.delaySeq = 0;
+        d.delayConsent = "NONE";
+        d.shipReminded = false;
+        d.overdueFlag = false;
+        d.pickupCheckStatus = "NONE";
+        d.version = 0;
+        d.createdAt = s.ldt(now);
+        d.updatedAt = d.createdAt;
+        return d;
     }
 
     void insertItem(String deliveryNo, FulfillmentLineDto l, BigDecimal quantity) {
