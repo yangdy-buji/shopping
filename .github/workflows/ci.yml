@@ -107,13 +107,66 @@ jobs:
             **/target/site/jacoco/
             target/bom.json
             app/target/spring-modulith-docs/
+
+  # 依赖与配置漏洞扫描（非功能与安全基线 §10：依赖漏洞扫描、镜像扫描，高危阻断发布；迭代 4 切片 2）。
+  # 每次都跑：Maven 与 npm 锁文件、Dockerfile 配置（如以 root 运行）；HIGH / CRITICAL 且已有修复版本时失败。
+  # 已知误报或暂不可修的条目写在 .trivyignore（每条写理由与复核日期）。本地同口径：scripts/security/trivy-scan.sh fs
+  dependency-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: 依赖与文件系统漏洞扫描（高危阻断）
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
+          scanners: vuln,misconfig
           severity: HIGH,CRITICAL
           ignore-unfixed: true
+          trivyignores: .trivyignore
+          skip-dirs: infra
+          skip-files: compose.yaml
+          exit-code: '1'
+
+  # 镜像漏洞扫描：按改动构建对应镜像（不推送）后扫描系统包与应用依赖；push 到 main 时三个镜像都扫。
+  # 本地同口径：docker build … && scripts/security/trivy-scan.sh image <镜像>
+  image-scan:
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: shop-app
+            dockerfile: app/Dockerfile
+            context: .
+            paths: backend
+          - name: shop-buyer-web
+            dockerfile: frontend/buyer-web/Dockerfile
+            context: frontend
+            paths: frontend
+          - name: shop-admin-web
+            dockerfile: frontend/admin-web/Dockerfile
+            context: frontend
+            paths: frontend
+    steps:
+      # job 级 if 不能引用 matrix：每个步骤按本镜像对应的改动路径判断是否执行
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: github.event_name == 'push' || needs.changes.outputs[matrix.paths] == 'true'
+      - name: 构建镜像（不推送）
+        if: github.event_name == 'push' || needs.changes.outputs[matrix.paths] == 'true'
+        run: docker build -f ${{ matrix.dockerfile }} -t ${{ matrix.name }}:ci ${{ matrix.context }}
+      - name: 镜像漏洞扫描（高危阻断）
+        if: github.event_name == 'push' || needs.changes.outputs[matrix.paths] == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ matrix.name }}:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
           exit-code: '1'
 
   contract:
