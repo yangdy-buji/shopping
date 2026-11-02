@@ -46,14 +46,10 @@ test.describe("取消订单与退货", () => {
     await expect(page.getByRole("status")).toContainText("Your refund will go back to your original payment method");
     // 售后拦截 → stripe-mock 原路退款 → 子单关闭；页面刷新后显示 Refunded，不再有取消按钮
     await expect
-      .poll(
-        async () => {
-          await page.reload();
-          return (await page.getByText("Refunded", { exact: true }).count()) > 0;
-        },
-        { timeout: 60_000, intervals: [2_000] },
-      )
-      .toBeTruthy();
+      .poll(async () => (await buyerGet(page, `/api/buyer/v1/orders/${orderNo}`)).status, { timeout: 60_000 })
+      .toBe("CLOSED");
+    await page.reload();
+    await expect(page.getByText("Refunded", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Cancel order" })).toHaveCount(0);
   });
 

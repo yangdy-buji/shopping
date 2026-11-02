@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
  * - 轨迹：easypost-mock 的 /_mock/trackers/{运单号}/advance 推进，模拟服务自签投递 webhook 到网关。
  *
  * 需要：E2E_STRIPE_WEBHOOK_SECRET（~/.config/yuanyuan/{env}.secrets 的 STRIPE_WEBHOOK_SECRET）、E2E_EASYPOST_MOCK_URL
- * （dev http://localhost:12112）、E2E_COMPOSE_PROJECT（shop 或 shop-staging）；可选 E2E_DB_PASSWORD（缺省 shop）。
+ * （dev http://localhost:12112）、E2E_COMPOSE_PROJECT（shop、shop-staging，或本地预演容器前缀 i3reh）；可选 E2E_DB_PASSWORD（缺省 shop）。
  */
 export const STRIPE_WEBHOOK_SECRET = process.env.E2E_STRIPE_WEBHOOK_SECRET;
 export const EASYPOST_MOCK = process.env.E2E_EASYPOST_MOCK_URL;
@@ -17,7 +17,7 @@ export const CHANNELS_READY = Boolean(STRIPE_WEBHOOK_SECRET && EASYPOST_MOCK && 
 
 /** 只读查询一个值（只允许 SELECT 与订单号形式的参数）。 */
 function scalar(sql: string): string {
-  if (!/^(shop|shop-staging)$/.test(COMPOSE_PROJECT ?? "")) throw new Error(`unexpected compose project: ${COMPOSE_PROJECT}`);
+  if (!/^(shop|shop-staging|i3reh)$/.test(COMPOSE_PROJECT ?? "")) throw new Error(`unexpected compose project: ${COMPOSE_PROJECT}`);
   if (!/^\s*SELECT\s/i.test(sql) || sql.includes(";")) throw new Error("only a single SELECT is allowed");
   return execFileSync(
     "docker",
