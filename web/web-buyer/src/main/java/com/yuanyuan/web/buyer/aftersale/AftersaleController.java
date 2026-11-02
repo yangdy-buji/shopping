@@ -135,7 +135,7 @@ class AftersaleController {
                 gifts(req.giftChoices()),
                 req.reasonCode(),
                 req.description(),
-                req.evidenceFileKeys(),
+                evidenceKeys(req.evidenceFileKeys(), buyer(http)),
                 req.returnMethod() == null ? null : enumOf(ReturnMethod.class, req.returnMethod()))));
     }
 
@@ -152,7 +152,7 @@ class AftersaleController {
                 req.items() == null ? List.of() : items(req.items()),
                 Boolean.TRUE.equals(req.preferReship()),
                 req.description(),
-                req.evidenceFileKeys())));
+                evidenceKeys(req.evidenceFileKeys(), buyer(http)))));
     }
 
     @Operation(summary = "我的售后单")
@@ -202,7 +202,7 @@ class AftersaleController {
                 gifts(req.giftChoices()),
                 req.reasonCode(),
                 req.description(),
-                req.evidenceFileKeys())));
+                evidenceKeys(req.evidenceFileKeys(), buyer(http)))));
     }
 
     @Operation(summary = "自寄退货：填写运单号（运费自理）")
@@ -263,6 +263,30 @@ class AftersaleController {
     }
 
     // ---------------------------------------------------------------- 工具
+
+    /** 一次最多附 9 个凭证（照片或视频）。 */
+    static final int MAX_EVIDENCE_FILES = 9;
+
+    /**
+     * 凭证文件键只接受本接口为当前买家签发的格式（aftersale/年/月/{买家 id}-{uuid}.{扩展名}）：防止引用他人上传的凭证或任意对象键
+     * （迭代 4 安全自查 S-03：原先原样保存买家提交的任意字符串，后台按 publicUrl 展示）。
+     */
+    static List<String> evidenceKeys(List<String> keys, long buyerId) {
+        if (keys == null || keys.isEmpty()) {
+            return keys;
+        }
+        if (keys.size() > MAX_EVIDENCE_FILES) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Too many files.");
+        }
+        java.util.regex.Pattern own = java.util.regex.Pattern.compile("aftersale/\\d{4}/\\d{1,2}/" + buyerId
+                + "-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp|mp4)");
+        for (String k : keys) {
+            if (k == null || !own.matcher(k).matches()) {
+                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid evidence file.");
+            }
+        }
+        return keys;
+    }
 
     private static long buyer(HttpServletRequest http) {
         return Auth.buyer(http).accountId();
