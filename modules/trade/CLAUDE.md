@@ -50,6 +50,10 @@
 - sys_config：trade.pay-timeout（PT15M）、trade.pay-timeout-low-stock（PT5M）、trade.pay-timeout-grace（PT1M）、trade.unpaid-quota（3）、trade.split.max-groups（10）
 - Redis 键：cart:guest:{token}、trade:cart:added:{userId}:{offerId}（加购事件 5 分钟去重）、trade:checkout:session:{sid}、trade:checkout:result:{sid}、trade:checkout:source:{sid}（过期后跳转用，1 天）、trade:submit_token:{token}（快照，10 分钟）与 `:processing`、trade:limit:{limitId}:{window}:{dim}:{value}、trade:unpaid:{dim}:{value}、trade:reconcile:{unpaid|limit}（校正任务上一轮观察到的差异）
 
+## 实现（迭代 3 切片 3 追加，变更 iteration-3 #88、#89）
+- 付款后取消 `application/order/PaidOrderCancelService`：WAIT_SHIP 子单 BuyerOrderApi.cancel → 条件更新 aftersale_status = IN_PROGRESS → 发 OrderCancelRequested（冷静期 trade.cancel-cooling 默认 PT30M 内 BUYER_CANCEL_IN_COOLING，之后 BUYER_CANCEL_REQUEST）；可执行操作 CANCEL_AFTER_PAY（WAIT_SHIP 买家白名单，`DefaultOrderActionPolicy.paidContext`，冷静期截止经 ActionView.deadline 下发）
+- 售后事件 `application/order/AftersaleOrderListener`（`infrastructure/AftersaleLedgerMapper`）：AftersaleStatusChanged → aftersale_status；AftersaleRefunded → 退款账本 order_refund_detail、行与子单已退、refund_status、交付前全部退完关单（ALL_REFUNDED，OrderClosed wasPaid = true）
+
 ## 测试
 - 单测：`domain/TradeDomainTest`（拆单、单号、限购窗口、可执行操作、计价上下文、会话输入）、`application/checkout/CheckoutCalculatorTest`（变化提示、配送方式继承）、`application/order/PayTimeoutCloseJobTest`、`application/limit/CounterReconcileJobsTest`、`application/tax/TaxRecalcJobTest`
 - 集成：app 的 `TradeFlowIntegrationTest`（含税务补算与计数校正，Order 13 / 14）、`TradeChainIntegrationTest`（不用替身的退出标准全链路）

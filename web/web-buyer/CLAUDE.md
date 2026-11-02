@@ -24,6 +24,8 @@
 - 交易（迭代 2 切片 4，`trade/` 与 `page/`，变更 iteration-2 #89）：`/cart`（游客可用，令牌 HttpOnly Cookie `SHOP_CART` 30 天；登录后首次访问购物车 / 结算接口惰性合并并清除 Cookie）、`/cart/items`、`/cart/actions`、`/cart/count`、`/cart/lines/{lineKey}/spec-options`、`/purchase-limits`；需登录：`/checkout/sessions`（创建）、`/checkout/sessions/{sid}`、`/{sid}/actions`、`/{sid}/submit`、`/checkout/submit-results/{token}`、`/orders`、`/orders/{orderNo}`、`/orders/{orderNo}/cancel`、`/orders/parents/{parent}/pay`（Idempotency-Key）、`/orders/parents/{parent}/payment-result`。购物车与结算返回组件树 `PageView`（`CartPageAssembler` / `CheckoutPageAssembler` + 各 `ComponentProvider`，店铺名经 MerchantApi 补）；操作 JSON 由 `trade/TradeRequests` 按 type 映射为 CartAction / CheckoutAction；版本冲突与价格变化的 details.latest 转为组件树（`TradeWeb.withPage`）；payableToken 不下发浏览器
 - 迭代 2 切片 0 契约：`page/PageView`（组件树：Component、ComponentAction、ParamSpec、Hierarchy、PageMessage）与 `page/ComponentProvider`（专题“结算页与购物车组件化协议”§5.2）；切片 4 实现 CheckoutPageAssembler / CartPageAssembler 与 /checkout/sessions、/cart 路由，CartAction / CheckoutAction 的 JSON 多态（判别字段 type = 各子类型 `type()`）在这里映射
 
+- 售后（迭代 3 切片 3，`aftersale/AftersaleController`，响应 record 以 Afs 前缀命名）：`/aftersales/eligibility?orderNo=&itemId=`、`POST /aftersales`（申请）、`/aftersales/not-received`、`GET /aftersales`、`/aftersales/{no}`、`/{no}/cancel`、`/{no}/modify`、`/{no}/return-shipment`、`/{no}/return-label`、`/{no}/escalate`、`/aftersales/evidence-uploads`（预签名 PUT）；幂等键 Idempotency-Key 或请求体 requestId；付款后取消仍走 `/orders/{orderNo}/cancel`
+
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 

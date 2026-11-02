@@ -43,3 +43,6 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
+
+## 迭代 3 切片 3 追加
+- `PaymentApi.retryRefund(refundNo, operatorId)`（default，实现在 PaymentApiService / RefundEngine.reopen）：FAILED 的退款单重新预留可退余额、新建尝试（seq + 1、记操作人）后提交渠道；售后“退款失败重试”转调（变更 iteration-3 #86）

@@ -36,6 +36,10 @@
 - `PaymentFlowIntegrationTest`：支付切片端到端（MySQL + Redis + stripe-mock v0.206.0 容器，不连真实 Stripe）：收银台经 stripe-mock（创建 / inspect / 确认 / 查询 / 取消 / 退款）、自签 webhook 推进 PAID 与 PaySucceeded、错误签名 400、重放 DUPLICATE、乱序（succeeded 先于 processing / failed）、金额不一致、账本（COLLECT + 按子单 OrderPaid 借贷平衡、合同负债、后台账本接口）、tryClose 与到账竞态（关单后到账自动退款且不发 PaySucceeded、与 PaidAfterClosed 只退一次、墓碑、OrderClosed 兜底）、重复支付退款、令牌篡改 / 过期、风控 BLOCK / CHALLENGE、失败计数要求人机验证、退款幂等与超额、兜底查询 / 补拉 / 事件重试
 - `TaxPromotionIntegrationTest`：迭代 2 切片 2（MySQL + Redis + stripe-mock v0.206.0）：开关关闭时按种子州基础税率降级估算、打标与 CO 零售配送费、免税州；运行参数热调税率立即生效、降级关闭即拒绝；开关打开后请求被 stripe-mock 接受、固定响应不一致则降级；commit 落库与幂等；reverse 部分 / 整笔 / 幂等 / 行不符 / 未提交；营销空实现 lock 幂等、release 墓碑后拒绝、getUsage
 
+- `AftersaleFlowIntegrationTest`（迭代 3 切片 3，MySQL + Redis）：订单按交易表结构落库，可退余额经 `PendingI3StubsAftersale` 的 JDBC 版 TradeInternalApi 读交易表；履约 / 营销 / 库存 / 支付用 `AftersaleTestDoubles`（@Primary 包装真实实现）；覆盖未发货仅退款（拦截成功 / 部分失败 / 全部失败 / 待回执与超时）、冷静期取消与运费全退、交易退款账本与关单、退货（预付面单、首扫即退、补验收回补、自寄、签收风控、验收调低、退款失败 / 线下 / 重试）、免退货、撤销作废面单、验收非原物与滥用名单解除、政策外审核（试算四层上限、拒绝、修改重提、追加运费）、INR（自动 / 转客服 / 过早）、丢件选择补发与无货转退款、找回、退回发件人、系统事件与免审资格、赠品扣减与自动验收、代客与强制退款、拒付暂停、超时配置
+- `AftersaleChainIntegrationTest`（MySQL + Redis + stripe-mock + Mailpit，真实 HTTP）：冷静期内一键取消 → 售后系统单拦截 → stripe-mock 原路退款 → 子单关闭、库存释放、支付单已退 = 实付，自签 refund.updated 重放不重复；美式退货：政策内自动批准、预付面单、退货签收、后台队列 / 试算 / 验收 → 退款 → 退货入库回补可售；代客创建、拒绝、联系客服、撤销
+- `PendingI3StubsAftersale`：TradeInternalApi（切片 4）与 CsCaseInternalApi（切片 5）的 @ConditionalOnMissingBean 替身，合并时删除
+
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。
