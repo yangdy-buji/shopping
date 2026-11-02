@@ -94,3 +94,7 @@
 - 宿主机带伪造头访问：`curl -s -X POST -H 'X-Forwarded-For: 1.2.3.4' …/api/buyer/v1/auth/otp/send` 与 `-H 'Forwarded: for=1.2.3.4'`，风控判定记录（risk_decision）与审计（operation_log.ip）中的 IP 不是 1.2.3.4。
 - MinIO：匿名 `curl -I http://localhost:9100/<bucket>/aftersale/<旧对象>` 返回 403，`product/` 下的图片仍为 200（staging 端口 19100）。
 - 后台售后详情的凭证链接能打开（图片与 mp4），10 分钟后链接失效，重新打开详情可再次访问。
+- 部署前：`docker network inspect` 查看 compose 项目 shop 与 shop-staging 的网络子网，须落在默认可信网段（172.16.0.0/12、192.168.0.0/16）内；不在则所有请求的来源 IP 都会变成网关地址（不报错），需设置 TRUSTED_PROXIES。
+- 部署前：列出 dev / staging MinIO 桶的顶层前缀；除 `product/`、`aftersale/` 以外的前缀部署后匿名读将变为 403（当前代码只写这两个前缀）。
+- 网关 proxy.inc 与后端须同一次部署生效（只更新后端时网关仍追加 X-Forwarded-For，dev 上伪造左侧值可被当成客户端）。
+- 强制退款复核阈值 `aftersale.force-refund-review-threshold` 目前没有后台系统设置页可改（系统设置页未实现），调整需改 sys_config 表（30 秒内生效）。

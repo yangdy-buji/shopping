@@ -72,6 +72,14 @@ public class TrustedProxyFilter extends OncePerRequestFilter {
         return false;
     }
 
+    /** 嵌套错误分派（转发到 /error）同样重新解析，否则错误页拿到的是未包装的请求（与 Spring ForwardedHeaderFilter 一致）。 */
+    @Override
+    protected void doFilterNestedErrorDispatch(
+            HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        doFilterInternal(request, response, chain);
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
