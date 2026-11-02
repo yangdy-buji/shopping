@@ -5,6 +5,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.events.user.UserRegistered;
 import com.yuanyuan.user.api.UserError;
+import com.yuanyuan.user.domain.BuyerStatus;
 import com.yuanyuan.user.infrastructure.ConsentRecordMapper;
 import com.yuanyuan.user.infrastructure.ConsentRecordRow;
 import com.yuanyuan.user.infrastructure.ConsentStateMapper;
@@ -54,7 +55,7 @@ class UserAccounts {
     }
 
     void ensureCanLogin(UserRow u) {
-        if ("BANNED".equals(u.status) || "CLOSED".equals(u.status)) {
+        if (BuyerStatus.BANNED.is(u.status) || BuyerStatus.CLOSED.is(u.status)) {
             throw new BizException(UserError.AUTH_ACCOUNT_UNAVAILABLE);
         }
     }
@@ -74,7 +75,7 @@ class UserAccounts {
         u.email = normalizedEmail;
         u.emailVerified = emailVerified;
         u.accountStatus = "ACTIVE";
-        u.status = "NORMAL";
+        u.status = BuyerStatus.NORMAL.name();
         u.registerSource = source;
         u.termsVersion = termsVersion;
         u.privacyVersion = privacyVersion;

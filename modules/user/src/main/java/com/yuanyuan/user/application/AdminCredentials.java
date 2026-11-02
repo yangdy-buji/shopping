@@ -9,6 +9,7 @@ import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.user.api.AuthApi.AdminLoginCommand;
 import com.yuanyuan.user.api.AuthApi.AdminLoginResult;
 import com.yuanyuan.user.api.UserError;
+import com.yuanyuan.user.domain.AdminStatus;
 import com.yuanyuan.user.domain.EmailAddresses;
 import com.yuanyuan.user.domain.Totp;
 import com.yuanyuan.user.infrastructure.AdminAccountMapper;
@@ -78,7 +79,7 @@ class AdminCredentials {
                 email == null ? null : accounts.selectOne(new QueryWrapper<AdminAccountRow>().eq("login_email", email));
         boolean passwordOk =
                 passwords.matches(cmd.password() == null ? "" : cmd.password(), a == null ? null : a.passwordHash);
-        if (a == null || !passwordOk || !"ACTIVE".equals(a.status)) {
+        if (a == null || !passwordOk || !AdminStatus.ACTIVE.is(a.status)) {
             throw new BizException(UserError.AUTH_LOGIN_FAILED);
         }
         if (a.mfaSecretEnc == null) {
@@ -110,7 +111,7 @@ class AdminCredentials {
         long accountId = Long.parseLong(v.substring(0, v.indexOf(':')));
         String secret = v.substring(v.indexOf(':') + 1);
         AdminAccountRow a = accounts.selectById(accountId);
-        if (a == null || !"ACTIVE".equals(a.status) || !acceptTotp(accountId, secret, totp)) {
+        if (a == null || !AdminStatus.ACTIVE.is(a.status) || !acceptTotp(accountId, secret, totp)) {
             // 令牌已作废：绑定失败须重新登录，避免对同一令牌暴力尝试
             throw new BizException(UserError.AUTH_LOGIN_FAILED);
         }
@@ -119,7 +120,7 @@ class AdminCredentials {
                 null,
                 new UpdateWrapper<AdminAccountRow>()
                         .eq("id", accountId)
-                        .eq("status", "ACTIVE")
+                        .eq("status", AdminStatus.ACTIVE.name())
                         .isNull("mfa_secret_enc")
                         .set("mfa_secret_enc", cipher.encrypt(secret.getBytes(StandardCharsets.UTF_8)))
                         .set("updated_at", now())
@@ -173,7 +174,7 @@ class AdminCredentials {
                 null,
                 new UpdateWrapper<AdminAccountRow>()
                         .eq("id", a.id)
-                        .eq("status", "ACTIVE")
+                        .eq("status", AdminStatus.ACTIVE.name())
                         .set("last_login_at", now()));
         if (touched == 0) {
             throw new BizException(UserError.AUTH_LOGIN_FAILED);

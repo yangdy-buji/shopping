@@ -11,6 +11,7 @@ import com.yuanyuan.user.api.AdminAccountApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
 import com.yuanyuan.user.api.UserError;
+import com.yuanyuan.user.domain.AdminStatus;
 import com.yuanyuan.user.domain.EmailAddresses;
 import com.yuanyuan.user.infrastructure.AdminAccountMapper;
 import com.yuanyuan.user.infrastructure.AdminAccountRow;
@@ -95,12 +96,12 @@ class AdminAccountService implements AdminAccountApi {
     }
 
     /** 只更新状态列：整行 updateById 会把并发登录、改密写入的列回写成旧值。 */
-    private void updateStatus(long accountId, String status) {
+    private void updateStatus(long accountId, AdminStatus status) {
         accounts.update(
                 null,
                 new UpdateWrapper<AdminAccountRow>()
                         .eq("id", accountId)
-                        .set("status", status)
+                        .set("status", status.name())
                         .set("updated_at", now())
                         .setSql("version = version + 1"));
     }
@@ -112,7 +113,7 @@ class AdminAccountService implements AdminAccountApi {
         a.name = name;
         a.passwordHash = passwords.hash(password);
         a.mustChangePassword = mustChange;
-        a.status = "ACTIVE";
+        a.status = AdminStatus.ACTIVE.name();
         a.version = 0;
         a.createdAt = now;
         a.updatedAt = now;
@@ -123,7 +124,7 @@ class AdminAccountService implements AdminAccountApi {
     @Transactional
     public void disable(long accountId, long operatorId) {
         get(accountId);
-        updateStatus(accountId, "DISABLED");
+        updateStatus(accountId, AdminStatus.DISABLED);
         sessions.revokeAll("ADMIN", accountId);
         audit(operatorId, "system:account:disable", accountId, Map.of());
     }
@@ -132,7 +133,7 @@ class AdminAccountService implements AdminAccountApi {
     @Transactional
     public void enable(long accountId, long operatorId) {
         get(accountId);
-        updateStatus(accountId, "ACTIVE");
+        updateStatus(accountId, AdminStatus.ACTIVE);
         audit(operatorId, "system:account:enable", accountId, Map.of());
     }
 
