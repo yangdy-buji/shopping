@@ -91,4 +91,4 @@ webhook 负载为 Grafana 标准 webhook JSON（`status`、`alerts[].labels.aler
 
 ## 本地验证记录（2026-11-02，临时 compose 项目 i4drill）
 
-见 [docs/perf/iteration-4.md](../perf/iteration-4.md#附告警验证) 的“告警验证”一节：规则 22 条全部加载、`health=ok`；未启动 OpenSearch → `OpenSearch 不可用`（P2）触发并投递到 Mailpit；切换为 webhook 联系点后同一告警投递到临时 webhook 接收端；停止 worker → `worker 实例全部不可用`（P1）pending 2 分钟后触发并投递 webhook，恢复后收到 resolved。
+见 [docs/perf/iteration-4.md](../perf/iteration-4.md#附告警验证) 的“告警验证”一节：规则 22 条全部加载、`health=ok`；未启动 OpenSearch → `OpenSearch 不可用`（P2）触发并投递到 Mailpit；切换为 webhook 联系点后同一告警投递到临时 webhook 接收端；停止 worker → `worker 实例全部不可用`（P1）pending 2 分钟后触发并投递 webhook，恢复后收到 resolved；任务心跳规则在 OpenSearch 不可用时只对 `search.index-bootstrap` 触发并投递到 Mailpit。
