@@ -3,7 +3,14 @@ import { ApiError } from "@yuanyuan/api-client";
 import { App, Button, Card, Descriptions, Drawer, Form, Input, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { DISPUTE_STATUS, EVIDENCE_LABELS, disputeApi, type DisputeFilter, type DisputeRow } from "./disputeApi";
+import {
+  DISPUTE_STATUS,
+  EVIDENCE_LABELS,
+  UNAVAILABLE_LABELS,
+  disputeApi,
+  type DisputeFilter,
+  type DisputeRow,
+} from "./disputeApi";
 
 type Money = { amount?: string; currency?: string } | undefined;
 const money = (m: Money) => (m?.amount ? `$${m.amount}` : "—");
@@ -14,6 +21,7 @@ const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.m
  * 支付与退款 · 拒付（管理后台 #12；payment:dispute）：按举证截止跟进拒付；详情查看支付侧事实与证据提交记录，编辑证据草稿并提交给渠道
  * （提交后不可再改）；接受拒付须双人复核：一人发起、另一人复核（payment:dispute:accept，后端校验复核人 ≠ 发起人）。
  * 状态只随渠道事件推进（胜诉 / 败诉以 charge.dispute.closed 为准），页面不手工改结果。
+ * “生成证据草稿”由后端汇总订单与行、收货信息、物流轨迹与签收证明、客服工单摘要与退款政策（默认只补空字段，可选覆盖），运营核对后再提交。
  */
 export function DisputesPage() {
   const [params] = useSearchParams();
@@ -107,6 +115,19 @@ function DisputeDrawer({ disputeNo, onClose }: { disputeNo: string; onClose: () 
       message.error(errorText(e, "操作失败"));
     }
   };
+  const assemble = async (overwrite: boolean) => {
+    try {
+      const r = await disputeApi.assembleEvidence(disputeNo, overwrite);
+      const filled = (r.filledFields ?? []).map((f) => EVIDENCE_LABELS[f] ?? f);
+      const missing = (r.unavailable ?? []).map((u) => UNAVAILABLE_LABELS[u] ?? u);
+      message.success(
+        `已填入 ${filled.length} 项${filled.length ? `：${filled.join("、")}` : ""}${missing.length ? `；需人工补充：${missing.join("、")}` : ""}`,
+      );
+      await refresh();
+    } catch (e) {
+      message.error(errorText(e, "生成失败"));
+    }
+  };
   const draft = () =>
     Object.fromEntries(Object.entries(form.getFieldsValue()).filter(([, v]) => typeof v === "string" && v.trim() !== ""));
   return (
@@ -143,7 +164,17 @@ function DisputeDrawer({ disputeNo, onClose }: { disputeNo: string; onClose: () 
                 </Form.Item>
               ))}
             </Form>
-            <Space>
+            <Space wrap>
+              <Button disabled={locked} onClick={() => assemble(false)}>
+                生成证据草稿
+              </Button>
+              <Popconfirm
+                title="用汇总结果覆盖已填写的同名字段？"
+                disabled={locked}
+                onConfirm={() => assemble(true)}
+              >
+                <Button disabled={locked}>重新生成（覆盖）</Button>
+              </Popconfirm>
               <Button disabled={locked} onClick={() => run(() => disputeApi.saveEvidence(disputeNo, draft()), "草稿已保存")}>
                 保存草稿
               </Button>

@@ -1,5 +1,8 @@
 package com.yuanyuan.app.ops;
 
+import com.yuanyuan.events.payment.DisputeClosed;
+import com.yuanyuan.events.payment.DisputeOpened;
+import com.yuanyuan.events.payment.EarlyFraudWarningReceived;
 import com.yuanyuan.events.payment.PayFailed;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundFailed;
@@ -21,6 +24,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *   <li>{@code shop_payments_total{outcome, reason}}：outcome = succeeded / failed；reason 为失败原因。
  *       技术口径成功率排除 {@link #BUSINESS_DECLINES}（卡拒绝、风控拦截等），见告警规则
  *   <li>{@code shop_refunds_total{outcome, permanent}}
+ *   <li>拒付（迭代 4 收尾，变更 iteration-4 #131）：{@code shop_disputes_opened_total{reason}}（正式拒付开立，发卡行问询不计）、
+ *       {@code shop_disputes_closed_total{outcome}}（WON / LOST / ACCEPTED；败诉 = LOST + ACCEPTED）、
+ *       {@code shop_early_fraud_warnings_total}；告警“拒付激增”按 24 小时开立数 / 支付成功数（Stripe 0.75% 预警线）
  * </ul>
  * 用普通同步监听（不进事件发布登记），在发布事务提交后计数，回滚的不计。金额换算成 double 只用于指标展示，不参与任何计算。
  */
@@ -30,6 +36,26 @@ class BusinessEventMetrics {
     /** 支付失败中属于买家或风控原因（不计入技术口径失败）的原因码。 */
     static final Set<String> BUSINESS_DECLINES = Set.of(
             "CARD_DECLINED", "INSUFFICIENT_FUNDS", "AUTH_FAILED", "AUTH_REQUIRED", "EXPIRED_CARD", "RISK_BLOCKED");
+
+    /** Stripe 拒付原因（标签取值收敛，未知原因记 other）。 */
+    static final Set<String> DISPUTE_REASONS = Set.of(
+            "bank_cannot_process",
+            "check_returned",
+            "credit_not_processed",
+            "customer_initiated",
+            "debit_not_authorized",
+            "duplicate",
+            "fraudulent",
+            "general",
+            "incorrect_account_details",
+            "insufficient_funds",
+            "noncompliant",
+            "product_not_received",
+            "product_unacceptable",
+            "subscription_canceled",
+            "unrecognized");
+
+    static final Set<String> DISPUTE_OUTCOMES = Set.of("WON", "LOST", "ACCEPTED");
 
     private final MeterRegistry registry;
 
@@ -81,6 +107,25 @@ class BusinessEventMetrics {
         afterCommit(
                 () -> registry.counter("shop_refunds", "outcome", "failed", "permanent", String.valueOf(e.permanent()))
                         .increment());
+    }
+
+    @EventListener
+    void on(DisputeOpened e) {
+        String reason = e.reason() != null && DISPUTE_REASONS.contains(e.reason()) ? e.reason() : "other";
+        afterCommit(
+                () -> registry.counter("shop_disputes_opened", "reason", reason).increment());
+    }
+
+    @EventListener
+    void on(DisputeClosed e) {
+        String outcome = e.outcome() != null && DISPUTE_OUTCOMES.contains(e.outcome()) ? e.outcome() : "OTHER";
+        afterCommit(() ->
+                registry.counter("shop_disputes_closed", "outcome", outcome).increment());
+    }
+
+    @EventListener
+    void on(EarlyFraudWarningReceived e) {
+        afterCommit(() -> registry.counter("shop_early_fraud_warnings").increment());
     }
 
     static void afterCommit(Runnable r) {

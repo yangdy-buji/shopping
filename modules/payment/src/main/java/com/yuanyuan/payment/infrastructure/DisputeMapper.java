@@ -39,6 +39,20 @@ public interface DisputeMapper {
             + " AND status IN ('OPEN', 'UNDER_REVIEW')")
     int countOpenByTxn(@Param("txnNo") String txnNo);
 
+    /**
+     * 举证截止临近、尚未提交证据、未提醒过的拒付（含需回应的发卡行问询；变更 iteration-4 #132）。
+     */
+    @Select("SELECT * FROM pay_dispute WHERE status = 'OPEN' AND evidence_submitted_at IS NULL"
+            + " AND evidence_reminded_at IS NULL AND evidence_due_by > #{now} AND evidence_due_by <= #{until}"
+            + " ORDER BY evidence_due_by LIMIT #{limit}")
+    java.util.List<DisputeRow> dueForReminder(
+            @Param("now") LocalDateTime now, @Param("until") LocalDateTime until, @Param("limit") int limit);
+
+    /** 标记已提醒（条件更新，并发任务只有一个成功）。 */
+    @Update("UPDATE pay_dispute SET evidence_reminded_at = #{now}, updated_at = #{now}"
+            + " WHERE dispute_no = #{no} AND evidence_reminded_at IS NULL AND evidence_submitted_at IS NULL")
+    int markReminded(@Param("no") String disputeNo, @Param("now") LocalDateTime now);
+
     @Update("UPDATE pay_dispute SET status = #{r.status}, channel_status = #{r.channelStatus}, inquiry = #{r.inquiry},"
             + " reason = #{r.reason}, amount = #{r.amount}, evidence_due_by = #{r.evidenceDueBy},"
             + " evidence_draft = #{r.evidenceDraft}, evidence_submitted_at = #{r.evidenceSubmittedAt},"
@@ -104,6 +118,7 @@ public interface DisputeMapper {
         public LocalDateTime evidenceDueBy;
         public String evidenceDraft;
         public LocalDateTime evidenceSubmittedAt;
+        public LocalDateTime evidenceRemindedAt;
         public Long assigneeId;
         public Long acceptedBy;
         public LocalDateTime acceptRequestedAt;

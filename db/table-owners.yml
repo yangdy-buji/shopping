@@ -34,6 +34,7 @@ user:
   - risk_config
   - refund_risk
   - refund_risk_event
+  - chargeback_risk_event
   - customer_lifecycle
 merchant:
   - seller

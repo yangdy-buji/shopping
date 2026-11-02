@@ -75,7 +75,7 @@ class LedgerService implements LedgerQueryApi {
                 recognized,
                 before,
                 after,
-                booked.minus(recognized).minus(before),
+                booked.minus(recognized).minus(before).minus(Money.of(nzd(r.disputeReversed), cur)),
                 r.point == null ? null : RecognitionPoint.valueOf(r.point),
                 r.recognizedAt == null ? null : r.recognizedAt.toInstant(ZoneOffset.UTC));
     }

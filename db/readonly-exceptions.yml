@@ -12,6 +12,7 @@ report:
   - order_item          # trade：订单行件数（巡检组合 2）
   - order_amount_detail   # trade：金额明细（按州销售税、按日收入的订单侧核对、巡检组合 9）
   - order_refund_detail   # trade：退款账本（退款冲回、金额巡检、巡检组合 4、9）
+  - trade_order_dispute   # trade：子单拒付扣回（巡检组合 4：拒付败诉取消的子单按“账本已退 + 拒付扣回 ≥ 实付”判定，变更 iteration-4 #130）
   - auto_complete_hold    # trade：自动完成暂停原因（巡检组合 6）
   - order_tax_recalc      # trade：税务补算差异（每日对账汇总、按州税补算状态）
   - pay_order             # payment：支付单（金额巡检）

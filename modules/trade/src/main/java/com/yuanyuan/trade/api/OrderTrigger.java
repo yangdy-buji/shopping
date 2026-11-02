@@ -14,5 +14,7 @@ public enum OrderTrigger {
     MODIFY_ADDRESS,
     POSTPONE_COMPLETION,
     PAUSE_AUTO_COMPLETE,
-    RESUME_AUTO_COMPLETE
+    RESUME_AUTO_COMPLETE,
+    /** 拒付败诉 / 接受后系统取消未出库子单（迭代 4，变更 iteration-4 #130）。 */
+    DISPUTE_LOST
 }

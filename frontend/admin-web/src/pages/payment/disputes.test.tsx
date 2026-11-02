@@ -98,6 +98,55 @@ describe("拒付", () => {
     );
   });
 
+  it("生成证据草稿：只补空字段并提示需人工补充的来源，可覆盖重新生成", async () => {
+    serve(
+      { path: "/api/admin/v1/payment/disputes/evidence-fields", body: ["product_description", "shipping_address"] },
+      {
+        method: "POST",
+        path: "/api/admin/v1/payment/disputes/DP1/evidence/assemble",
+        body: {
+          detail: detail(),
+          filledFields: ["shipping_address", "mystery_field"],
+          unavailable: ["customer_purchase_ip", "something_else"],
+        },
+      },
+      { path: "/api/admin/v1/payment/disputes/DP1", body: detail() },
+      { path: "/api/admin/v1/payment/disputes", body: { items: [row()], total: 1, page: 1, size: 20 } },
+    );
+    renderPage(<DisputesPage />, "/payment/disputes");
+    fireEvent.click(await screen.findByRole("button", { name: "DP1" }));
+    const drawer = await lastDialog();
+    fireEvent.click(await within(drawer).findByRole("button", { name: "生成证据草稿" }));
+    expect(await screen.findByText(/已填入 2 项：收货地址、mystery_field；需人工补充：下单 IP、something_else/)).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole("button", { name: "重新生成（覆盖）" }));
+    fireEvent.click(await screen.findByRole("button", { name: "OK" }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.path.endsWith("/evidence/assemble")).map((c) => c.body)).toEqual([
+        { overwrite: false },
+        { overwrite: true },
+      ]),
+    );
+  });
+
+  it("生成证据草稿失败时提示错误", async () => {
+    serve(
+      { path: "/api/admin/v1/payment/disputes/evidence-fields", body: ["uncategorized_text"] },
+      {
+        method: "POST",
+        path: "/api/admin/v1/payment/disputes/DP1/evidence/assemble",
+        status: 409,
+        body: { code: "PAY_DISPUTE_STATE", message: "This dispute can't be changed right now." },
+      },
+      { path: "/api/admin/v1/payment/disputes/DP1", body: detail() },
+      { path: "/api/admin/v1/payment/disputes", body: { items: [row()], total: 1, page: 1, size: 20 } },
+    );
+    renderPage(<DisputesPage />, "/payment/disputes");
+    fireEvent.click(await screen.findByRole("button", { name: "DP1" }));
+    const drawer = await lastDialog();
+    fireEvent.click(await within(drawer).findByRole("button", { name: "生成证据草稿" }));
+    expect(await screen.findByText("This dispute can't be changed right now.")).toBeTruthy();
+  });
+
   it("已结案的拒付证据与接受按钮不可用", async () => {
     serve(
       { path: "/api/admin/v1/payment/disputes/evidence-fields", body: ["uncategorized_text"] },

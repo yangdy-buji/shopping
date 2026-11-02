@@ -110,7 +110,8 @@ class RevenueLedgerListener {
                         : r.deliveredAt != null);
         if (due) {
             Currency cur = currency(r);
-            Money amount = Money.of(nz(r.deferredBooked).subtract(nz(r.refundedBefore)), cur);
+            Money amount =
+                    Money.of(nz(r.deferredBooked).subtract(nz(r.refundedBefore)).subtract(nz(r.disputeReversed)), cur);
             if (amount.isNegative()) {
                 throw new BizException(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order " + r.orderNo);
             }
@@ -162,7 +163,8 @@ class RevenueLedgerListener {
             }
             r.refundedAfter = nz(r.refundedAfter).add(revenue);
         } else {
-            BigDecimal left = nz(r.deferredBooked).subtract(nz(r.refundedBefore));
+            BigDecimal left =
+                    nz(r.deferredBooked).subtract(nz(r.refundedBefore)).subtract(nz(r.disputeReversed));
             if (revenue.compareTo(left) > 0) {
                 throw new BizException(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order " + r.orderNo);
             }
