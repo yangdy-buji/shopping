@@ -166,9 +166,6 @@ public class PendingI3StubsAftersale {
                 long itemId = d.get("item_id") == null ? 0L : ((Number) d.get("item_id")).longValue();
                 String src = d.get("source_id") == null ? "" : (String) d.get("source_id");
                 String type = (String) d.get("type");
-                if ("REGULATORY_FEE".equals(type)) {
-                    continue;
-                }
                 BigDecimal ref = refunded.getOrDefault(key(itemId, type, src), BigDecimal.ZERO);
                 ComponentBalance b = new ComponentBalance(
                         AmountComponent.valueOf(type),
