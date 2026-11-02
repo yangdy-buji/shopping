@@ -16,6 +16,7 @@ import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.cs.api.RequesterType;
 import com.yuanyuan.cs.domain.BuyerToken;
 import com.yuanyuan.cs.domain.CaseActionPolicy;
+import com.yuanyuan.cs.domain.CaseVisibility;
 import com.yuanyuan.cs.infrastructure.CaseRow;
 import com.yuanyuan.trade.api.OrderDetailView;
 import java.time.Duration;
@@ -100,7 +101,7 @@ class BuyerCaseService implements BuyerCaseApi {
                 "AFTERSALE".equals(subType) ? "AFTERSALE_REVIEW" : "GENERAL",
                 subject,
                 content,
-                "ALL"));
+                CaseVisibility.ALL));
         return CsSupport.summary(o.row());
     }
 

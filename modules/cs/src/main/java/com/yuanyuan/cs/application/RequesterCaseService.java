@@ -6,6 +6,8 @@ import static com.yuanyuan.cs.application.CsSupport.ldt;
 import com.yuanyuan.cs.api.CaseStatus;
 import com.yuanyuan.cs.domain.CaseActionPolicy;
 import com.yuanyuan.cs.domain.CaseTransitions;
+import com.yuanyuan.cs.domain.CaseVisibility;
+import com.yuanyuan.cs.domain.ResolutionCode;
 import com.yuanyuan.cs.infrastructure.CaseEventMapper;
 import com.yuanyuan.cs.infrastructure.CaseMapper;
 import com.yuanyuan.cs.infrastructure.CaseRow;
@@ -67,7 +69,7 @@ class RequesterCaseService {
                     actorId,
                     content,
                     conversationRef,
-                    "INTERNAL",
+                    CaseVisibility.INTERNAL,
                     now);
             return false;
         }
@@ -81,7 +83,7 @@ class RequesterCaseService {
                 actorId,
                 content,
                 conversationRef,
-                "ALL",
+                CaseVisibility.ALL,
                 now);
         if (id == 0) {
             return false;
@@ -90,7 +92,17 @@ class RequesterCaseService {
             cases.move(r, CaseStatus.ASSIGNED, now);
             cases.save(r, now);
             cases.timeline(
-                    r.caseNo, null, "STATUS_CHANGED", s.name(), r.status, "SYSTEM", 0, null, null, "INTERNAL", now);
+                    r.caseNo,
+                    null,
+                    "STATUS_CHANGED",
+                    s.name(),
+                    r.status,
+                    "SYSTEM",
+                    0,
+                    null,
+                    null,
+                    CaseVisibility.INTERNAL,
+                    now);
         } else if (s == CaseStatus.RESOLVED) {
             cases.reopenInternal(r, actorType, actorId, "Requester replied after resolution", now);
         }
@@ -120,7 +132,7 @@ class RequesterCaseService {
             }
             cases.move(r, step, now);
         }
-        r.resolutionCode = "WITHDRAWN";
+        r.resolutionCode = ResolutionCode.WITHDRAWN.name();
         if (r.resolvedAt == null) {
             r.resolvedAt = ldt(now);
         }
@@ -135,7 +147,7 @@ class RequesterCaseService {
                 buyerId,
                 "Withdrawn by requester",
                 null,
-                "ALL",
+                CaseVisibility.ALL,
                 now);
     }
 
@@ -152,7 +164,17 @@ class RequesterCaseService {
         r.satisfactionAt = ldt(now);
         cases.save(r, now);
         cases.timeline(
-                r.caseNo, null, "RATED", null, null, "BUYER", buyerId, String.valueOf(score), null, "INTERNAL", now);
+                r.caseNo,
+                null,
+                "RATED",
+                null,
+                null,
+                "BUYER",
+                buyerId,
+                String.valueOf(score),
+                null,
+                CaseVisibility.INTERNAL,
+                now);
     }
 
     /** 外部工具关闭会话：按合法迁移走到 RESOLVED（结案码 ANSWERED）；已结案或已关闭时忽略。 */
@@ -167,7 +189,7 @@ class RequesterCaseService {
         for (CaseStatus step : path.subList(0, path.size() - 1)) {
             cases.move(r, step, now);
         }
-        cases.resolveInternal(r, "ANSWERED", null, "SYSTEM", 0, now);
+        cases.resolveInternal(r, ResolutionCode.ANSWERED, null, "SYSTEM", 0, now);
         return true;
     }
 
@@ -185,7 +207,7 @@ class RequesterCaseService {
                 0,
                 "Agent replied in support tool",
                 conversationRef,
-                "INTERNAL",
+                CaseVisibility.INTERNAL,
                 now);
         if (r.firstRespondedAt == null) {
             r.firstRespondedAt = ldt(now);
@@ -203,7 +225,7 @@ class RequesterCaseService {
         }
         Instant now = cases.now();
         if (from == CaseStatus.WAIT_REQUESTER) {
-            r.resolutionCode = "NO_RESPONSE";
+            r.resolutionCode = ResolutionCode.NO_RESPONSE.name();
             r.resolvedAt = ldt(now);
         }
         cases.move(r, CaseStatus.CLOSED, now);
@@ -220,7 +242,7 @@ class RequesterCaseService {
                 0,
                 null,
                 null,
-                "ALL",
+                CaseVisibility.ALL,
                 now);
         if (from == CaseStatus.WAIT_REQUESTER) {
             publisher.publishEvent(cases.resolvedEvent(r, now));

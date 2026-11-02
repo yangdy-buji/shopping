@@ -13,6 +13,7 @@ import com.yuanyuan.cs.api.CsSidebarApi;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.cs.api.RequesterType;
 import com.yuanyuan.cs.domain.BuyerToken;
+import com.yuanyuan.cs.domain.CaseVisibility;
 import com.yuanyuan.cs.infrastructure.BindingMapper;
 import com.yuanyuan.cs.infrastructure.CaseRow;
 import com.yuanyuan.trade.api.BuyerOrderApi;
@@ -164,7 +165,7 @@ class CsIntegrationService implements CsIntegrationApi, CsSidebarApi {
                     0,
                     buyerId > 0 ? "Buyer identified by contact token" : "Requester not identified",
                     provider + ":" + ticketId,
-                    "INTERNAL",
+                    CaseVisibility.INTERNAL,
                     cases.now());
         }
         return o.row();

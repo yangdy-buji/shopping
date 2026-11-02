@@ -17,6 +17,8 @@ import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.cs.api.RequesterType;
 import com.yuanyuan.cs.domain.CaseActionPolicy;
 import com.yuanyuan.cs.domain.CaseTransitions;
+import com.yuanyuan.cs.domain.CaseVisibility;
+import com.yuanyuan.cs.domain.ResolutionCode;
 import com.yuanyuan.cs.infrastructure.CaseEventMapper;
 import com.yuanyuan.cs.infrastructure.CaseEventRow;
 import com.yuanyuan.cs.infrastructure.CaseMapper;
@@ -33,7 +35,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,17 +46,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 class CaseService {
-
-    static final Set<String> RESOLUTION_CODES = Set.of(
-            "ANSWERED",
-            "ORDER_CHANGED",
-            "VIA_AFTERSALE",
-            "COMPENSATED",
-            "REJECTED",
-            "DUPLICATE",
-            "NO_RESPONSE",
-            "WITHDRAWN");
-    static final Set<String> VISIBILITY = Set.of("INTERNAL", "REQUESTER", "SELLER", "ALL");
 
     private final CaseMapper cases;
     private final CaseEventMapper events;
@@ -103,7 +93,7 @@ class CaseService {
             String queueCode,
             String subject,
             String firstMessage,
-            String firstMessageVisibleTo) {}
+            CaseVisibility firstMessageVisibleTo) {}
 
     /** 建单结果：created = false 表示幂等命中已有工单。 */
     record Opened(CaseRow row, boolean created) {}
@@ -160,7 +150,18 @@ class CaseService {
         String actorType =
                 s.requesterType() == RequesterType.BUYER && s.channel() != CaseChannel.SYSTEM ? "BUYER" : "SYSTEM";
         long actorId = "BUYER".equals(actorType) ? s.requesterId() : 0;
-        timeline(r.caseNo, null, "CREATED", null, CaseStatus.NEW.name(), actorType, actorId, null, null, "ALL", now);
+        timeline(
+                r.caseNo,
+                null,
+                "CREATED",
+                null,
+                CaseStatus.NEW.name(),
+                actorType,
+                actorId,
+                null,
+                null,
+                CaseVisibility.ALL,
+                now);
         if (s.firstMessage() != null && !s.firstMessage().isBlank()) {
             timeline(
                     r.caseNo,
@@ -172,7 +173,7 @@ class CaseService {
                     actorId,
                     s.firstMessage(),
                     null,
-                    s.firstMessageVisibleTo() == null ? "ALL" : s.firstMessageVisibleTo(),
+                    s.firstMessageVisibleTo() == null ? CaseVisibility.ALL : s.firstMessageVisibleTo(),
                     now);
         }
         publisher.publishEvent(new CaseCreated(
@@ -235,7 +236,7 @@ class CaseService {
 
     List<CaseEventView> timeline(String caseNo, boolean requesterOnly) {
         return events.timeline(caseNo).stream()
-                .filter(e -> !requesterOnly || CsSupport.visibleToRequester(e.visibleTo))
+                .filter(e -> !requesterOnly || CaseVisibility.visibleToRequester(e.visibleTo))
                 .map(CsSupport::event)
                 .toList();
     }
@@ -261,7 +262,7 @@ class CaseService {
                 operatorId,
                 "assignee=" + assigneeId,
                 null,
-                "INTERNAL",
+                CaseVisibility.INTERNAL,
                 now);
     }
 
@@ -288,7 +289,7 @@ class CaseService {
                 operatorId,
                 from + " -> " + q + (reason == null || reason.isBlank() ? "" : ": " + trim(reason, 500)),
                 null,
-                "INTERNAL",
+                CaseVisibility.INTERNAL,
                 now);
     }
 
@@ -298,13 +299,12 @@ class CaseService {
     @Transactional
     void addNote(String caseNo, String content, String visibleTo, long operatorId) {
         CaseRow r = require(caseNo);
-        String vis = visibleTo == null || visibleTo.isBlank()
-                ? "INTERNAL"
-                : visibleTo.trim().toUpperCase();
-        if (!VISIBILITY.contains(vis)) {
-            throw CsSupport.invalid("visibleTo", "visibleTo must be INTERNAL, REQUESTER, SELLER or ALL.");
-        }
-        boolean reply = CsSupport.visibleToRequester(vis);
+        CaseVisibility vis = visibleTo == null || visibleTo.isBlank()
+                ? CaseVisibility.INTERNAL
+                : CaseVisibility.parse(visibleTo)
+                        .orElseThrow(() -> CsSupport.invalid(
+                                "visibleTo", "visibleTo must be INTERNAL, REQUESTER, SELLER or ALL."));
+        boolean reply = vis.visibleToRequester();
         CaseStatus status = CaseStatus.valueOf(r.status);
         Instant now = now();
         CaseActionPolicy.requireOps(reply ? "REPLY" : "NOTE", status, instant(r.resolvedAt), now);
@@ -342,7 +342,8 @@ class CaseService {
             r.assigneeId = operatorId;
         }
         if (target == CaseStatus.CLOSED && r.resolutionCode == null) {
-            r.resolutionCode = from == CaseStatus.WAIT_REQUESTER ? "NO_RESPONSE" : "DUPLICATE";
+            r.resolutionCode =
+                    (from == CaseStatus.WAIT_REQUESTER ? ResolutionCode.NO_RESPONSE : ResolutionCode.DUPLICATE).name();
         }
         move(r, target, now);
         save(r, now);
@@ -356,7 +357,7 @@ class CaseService {
                 operatorId,
                 null,
                 null,
-                "ALL",
+                CaseVisibility.ALL,
                 now);
     }
 
@@ -365,19 +366,17 @@ class CaseService {
         CaseRow r = require(caseNo);
         Instant now = now();
         CaseActionPolicy.requireOps("RESOLVE", CaseStatus.valueOf(r.status), instant(r.resolvedAt), now);
-        String code = resolutionCode == null ? "" : resolutionCode.trim().toUpperCase();
-        if (!RESOLUTION_CODES.contains(code)) {
-            throw CsSupport.invalid("resolutionCode", "Unknown resolution code.");
-        }
+        ResolutionCode code = ResolutionCode.parse(resolutionCode)
+                .orElseThrow(() -> CsSupport.invalid("resolutionCode", "Unknown resolution code."));
         resolveInternal(r, code, CsSupport.optional(summary, "summary", 500), "AGENT", operatorId, now);
     }
 
     /** 结案（坐席、外部工具关闭、买家撤回共用）；发 CaseResolved。 */
-    void resolveInternal(CaseRow r, String code, String summary, String actorType, long actorId, Instant now) {
+    void resolveInternal(CaseRow r, ResolutionCode code, String summary, String actorType, long actorId, Instant now) {
         String from = r.status;
         move(r, CaseStatus.RESOLVED, now);
         r.resolvedAt = ldt(now);
-        r.resolutionCode = code;
+        r.resolutionCode = code.name();
         r.resolutionSummary = summary;
         save(r, now);
         timeline(
@@ -390,7 +389,7 @@ class CaseService {
                 actorId,
                 code + (summary == null ? "" : ": " + summary),
                 null,
-                "ALL",
+                CaseVisibility.ALL,
                 now);
         publisher.publishEvent(resolvedEvent(r, now));
     }
@@ -429,7 +428,7 @@ class CaseService {
         r.resolutionCode = null;
         r.resolutionSummary = null;
         save(r, now);
-        timeline(r.caseNo, null, "REOPENED", from, r.status, actorType, actorId, reason, null, "ALL", now);
+        timeline(r.caseNo, null, "REOPENED", from, r.status, actorType, actorId, reason, null, CaseVisibility.ALL, now);
     }
 
     /** 关联订单 / 售后单：订单须属于工单请求方（买家），带出 sellerId 与父单号。 */
@@ -466,7 +465,7 @@ class CaseService {
                 operatorId,
                 (o == null ? "" : "order=" + o) + (a == null ? "" : " aftersale=" + a),
                 null,
-                "INTERNAL",
+                CaseVisibility.INTERNAL,
                 now);
     }
 
@@ -490,7 +489,7 @@ class CaseService {
                 operatorId,
                 content,
                 null,
-                "INTERNAL",
+                CaseVisibility.INTERNAL,
                 now());
     }
 
@@ -536,7 +535,7 @@ class CaseService {
             long actorId,
             String content,
             String conversationRef,
-            String visibleTo,
+            CaseVisibility visibleTo,
             Instant at) {
         CaseEventRow e = new CaseEventRow();
         e.id = ids.nextId();
@@ -549,7 +548,7 @@ class CaseService {
         e.actorId = actorId;
         e.content = content == null ? null : trim(content, 2000);
         e.conversationRef = conversationRef;
-        e.visibleTo = visibleTo;
+        e.visibleTo = visibleTo.name();
         e.createdAt = ldt(at);
         return events.insertIgnore(e) == 0 ? 0 : e.id;
     }
