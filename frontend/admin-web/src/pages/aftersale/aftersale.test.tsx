@@ -44,7 +44,16 @@ const detail = (over: Record<string, unknown> = {}) => ({
   giftDeduction: usd("0.00"),
   caseNo: "CS1",
   returnShipment: { method: "BUYER_SELF", carrierCode: "UPS", trackingNo: "1Z", signedAt: "2026-11-01T10:00:00Z" },
-  timeline: [{ actorType: "BUYER", action: "APPLY", content: "loose part", proposedAmount: usd("20.00"), at: "2026-11-01T10:00:00Z" }],
+  timeline: [
+    {
+      actorType: "BUYER",
+      action: "APPLY",
+      content: "loose part",
+      proposedAmount: usd("20.00"),
+      evidenceUrls: ["https://s3.example.test/aftersale/2026/11/7-a.jpg?X-Amz-Signature=s"],
+      at: "2026-11-01T10:00:00Z",
+    },
+  ],
   actions: ["APPROVE", "REJECT", "NEGOTIATE", "INSPECT", "RETRY_REFUND"],
   ...over,
 });
@@ -92,6 +101,10 @@ describe("售后处理（异常队列）", () => {
     const drawer = await lastDialog();
     expect(await within(drawer).findByText("loose part", { selector: "td *, td" })).toBeTruthy();
     expect(within(drawer).getByText("CS1")).toBeTruthy();
+    // 凭证为短时签名链接（迭代 4 #121），新标签页打开
+    const evidence = within(drawer).getByRole("link", { name: "凭证 1" });
+    expect(evidence.getAttribute("href")).toContain("X-Amz-Signature=");
+    expect(evidence.getAttribute("rel")).toBe("noopener noreferrer");
     fireEvent.click(within(drawer).getByRole("button", { name: /同\s*意/ }));
     fireEvent.change(within(drawer).getByLabelText("同意金额 Kettle"), { target: { value: "31" } });
     fireEvent.change(within(drawer).getByLabelText("追加退运费"), { target: { value: "3" } });
@@ -203,5 +216,77 @@ describe("售后处理（异常队列）", () => {
     fireEvent.change(within(dialog).getByLabelText("订单行"), { target: { value: "11" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /创\s*建/ }));
     expect(await screen.findByText("This item isn't eligible for this request.")).toBeTruthy();
+  });
+  it("强制退款超过复核阈值：提交后提示待复核", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/aftersales/on-behalf", body: { actions: [], reviewNo: "FR1", reviewStatus: "PENDING" } },
+      { path: "/api/admin/v1/aftersales", body: page },
+    );
+    renderPage(<AftersalePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "代客创建" }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("子单号"), { target: { value: "S1" } });
+    fireEvent.change(within(dialog).getByLabelText("订单行"), { target: { value: "9:1" } });
+    fireEvent.click(within(dialog).getByLabelText("强制退款"));
+    fireEvent.click(within(dialog).getByRole("button", { name: /创\s*建/ }));
+    expect(await screen.findByText(/已提交复核 FR1/)).toBeTruthy();
+    // 无 aftersale:force_refund 权限时不显示复核页签
+    expect(screen.queryByRole("tab", { name: "强制退款复核" })).toBeNull();
+  });
+
+  it("强制退款复核：本人发起不可复核，他人通过与驳回", async () => {
+    const review = (over: Record<string, unknown>) => ({
+      reviewNo: "FR1",
+      orderNo: "S1",
+      type: "REFUND_ONLY_SHIPPED",
+      items: [{ itemId: "9", quantity: "1" }],
+      reasonCode: "OTHER",
+      description: "ruling",
+      caseNo: "CS9",
+      amount: usd("620.00"),
+      orderForcedTotal: usd("0.00"),
+      threshold: usd("500.00"),
+      status: "PENDING",
+      requestedBy: "5",
+      requestedAt: "2026-11-02T10:00:00Z",
+      reviewable: true,
+      ...over,
+    });
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "6", permissions: ["aftersale:handle", "aftersale:force_refund"] } },
+      { method: "POST", path: "/api/admin/v1/aftersales/force-refund-reviews/FR1/review", body: { aftersaleNo: "AS9", status: "REFUNDING", actions: [], reviewNo: "FR1", reviewStatus: "APPROVED" } },
+      { method: "POST", path: "/api/admin/v1/aftersales/force-refund-reviews/FR3/review", status: 403, body: { code: "AFTERSALE_SELF_REVIEW", message: "You can't review a refund you requested." } },
+      { path: "/api/admin/v1/aftersales/force-refund-reviews?status=REJECTED", body: [review({ reviewNo: "FR4", status: "REJECTED", reviewedBy: "6", reviewable: false })] },
+      {
+        path: "/api/admin/v1/aftersales/force-refund-reviews",
+        body: [review({}), review({ reviewNo: "FR2", requestedBy: "6", reviewable: false }), review({ reviewNo: "FR3" })],
+      },
+      { path: "/api/admin/v1/aftersales", body: page },
+    );
+    renderPage(<AftersalePage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "强制退款复核" }));
+    expect(await screen.findByText("FR1")).toBeTruthy();
+    expect(screen.getByText("本人发起，须他人复核")).toBeTruthy();
+    expect(screen.getAllByText("$0.00（阈值 $500.00）").length).toBe(3);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "通过并退款" })[0]);
+    let dialog = await lastDialog();
+    expect(within(dialog).getByText(/退款 \$620.00/)).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("复核意见"), { target: { value: "evidence ok" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认通过" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/FR1/review"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/FR1/review"))!.body).toEqual({ approved: true, remark: "evidence ok" });
+    expect(await screen.findByText("已通过，售后单 AS9")).toBeTruthy();
+
+    // 后端拒绝（如本人复核）时提示错误
+    fireEvent.click(screen.getAllByRole("button", { name: /驳\s*回/ })[1]);
+    dialog = await lastDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认驳回" }));
+    expect(await screen.findByText("You can't review a refund you requested.")).toBeTruthy();
+    expect(calls.find((c) => c.path.endsWith("/FR3/review"))!.body).toEqual({ approved: false });
+
+    fireEvent.click(screen.getByText("已驳回"));
+    expect(await screen.findByText("FR4")).toBeTruthy();
+    expect(screen.getByText("复核人 6")).toBeTruthy();
   });
 });

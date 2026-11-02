@@ -89,7 +89,15 @@ const detail = (over: Record<string, unknown> = {}) => ({
     qrCodeUrl: "https://labels/AS1.png",
     shipBy: "2026-12-01T00:00:00Z",
   },
-  timeline: [{ actorType: "SYSTEM", action: "APPROVE", content: "Approved under return policy", at: "2026-11-01T10:00:00Z" }],
+  timeline: [
+    {
+      actorType: "SYSTEM",
+      action: "APPROVE",
+      content: "Approved under return policy",
+      evidenceUrls: ["https://s3.example.test/aftersale/2026/11/7-a.jpg?X-Amz-Signature=s"],
+      at: "2026-11-01T10:00:00Z",
+    },
+  ],
   actions: ["CANCEL", "DOWNLOAD_LABEL", "SUBMIT_RETURN", "ESCALATE"],
   ...over,
 });
@@ -296,6 +304,8 @@ describe("售后列表与详情", () => {
     expect(screen.getByText("Return label fee")).toBeTruthy();
     expect(screen.getByText("Gift not returned")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Show QR code at the carrier" })).toBeTruthy();
+    // 凭证为短时签名链接（迭代 4 #121）
+    expect(screen.getByRole("link", { name: "Photo 1" }).getAttribute("href")).toContain("X-Amz-Signature=");
     fireEvent.click(screen.getByRole("button", { name: "Print return label" }));
     await waitFor(() => expect(open).toHaveBeenCalledWith("https://labels/AS1.pdf", "_blank", "noopener"));
     fireEvent.click(screen.getByRole("button", { name: "Contact support" }));
