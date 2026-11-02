@@ -16,6 +16,7 @@ import com.yuanyuan.aftersale.application.OrderFactsService.OrderContext;
 import com.yuanyuan.aftersale.domain.AftersaleTransitions;
 import com.yuanyuan.aftersale.domain.RefundMath;
 import com.yuanyuan.aftersale.domain.RefundMath.LineFacts;
+import com.yuanyuan.aftersale.domain.RestockCondition;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.ReasonDef;
 import com.yuanyuan.aftersale.domain.TimeoutRules;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
@@ -159,7 +160,7 @@ class AftersaleFlow {
         for (ItemRow it : items.values()) {
             if (unshipped || spec.restockAtWarehouse() != null) {
                 it.restock = true;
-                it.restockCondition = "RESELLABLE";
+                it.restockCondition = RestockCondition.RESELLABLE.name();
             }
         }
         return new Built(items, gifts);

@@ -13,6 +13,8 @@ import com.yuanyuan.aftersale.application.AftersaleApplications.ApplyInput;
 import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
 import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
 import com.yuanyuan.aftersale.domain.ForceRefundReviewRule;
+import com.yuanyuan.aftersale.domain.ForceRefundReviewStatus;
+import com.yuanyuan.aftersale.domain.TimeoutAction;
 import com.yuanyuan.aftersale.domain.TimeoutRules;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.TimeoutConfigRow;
 import com.yuanyuan.common.BizException;
@@ -20,7 +22,6 @@ import com.yuanyuan.common.Money;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,15 +33,6 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
 
     /** aftersale_request 中按订单串行强制退款的锚点键前缀（订单号最长 32，远小于键长 128）。 */
     static final String FORCE_ORDER_LOCK_PREFIX = "FORCE_ORDER_LOCK:";
-
-    private static final Set<String> REVIEW_STATUSES = Set.of(
-            ForceRefundReviews.PENDING,
-            ForceRefundReviews.APPROVED,
-            ForceRefundReviews.REJECTED,
-            ForceRefundReviews.AUTO_APPROVED);
-
-    private static final Set<String> ACTIONS =
-            Set.of("AUTO_APPROVE", "CLOSE", "AUTO_INSPECT_PASS", "TRANSFER_TO_CS", "ALERT");
 
     private final AftersaleSupport s;
     private final AftersaleStore store;
@@ -112,7 +104,7 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
                 amount,
                 prior,
                 threshold,
-                review ? ForceRefundReviews.PENDING : ForceRefundReviews.AUTO_APPROVED,
+                review ? ForceRefundReviewStatus.PENDING : ForceRefundReviewStatus.AUTO_APPROVED,
                 cmd.operatorId()));
         if (!review) {
             reviews.bindAftersale(reviewNo, onBehalf(cmd, platformKey(cmd)));
@@ -126,13 +118,14 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
         ForceRefundReviews.Row row =
                 reviews.byNo(cmd.reviewNo()).orElseThrow(() -> new BizException(AftersaleError.AFTERSALE_NOT_FOUND));
         ForceRefundReviewView v = row.view();
-        if (!ForceRefundReviews.PENDING.equals(v.status())) {
+        if (!ForceRefundReviewStatus.PENDING.name().equals(v.status())) {
             throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "review is not pending");
         }
         if (!ForceRefundReviewRule.canReview(v.requestedBy(), cmd.reviewerId())) {
             throw new BizException(AftersaleError.AFTERSALE_SELF_REVIEW);
         }
-        String status = cmd.approved() ? ForceRefundReviews.APPROVED : ForceRefundReviews.REJECTED;
+        ForceRefundReviewStatus status =
+                cmd.approved() ? ForceRefundReviewStatus.APPROVED : ForceRefundReviewStatus.REJECTED;
         if (reviews.review(v.reviewNo(), row.version(), status, cmd.reviewerId(), cmd.remark()) == 0) {
             throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "review changed concurrently");
         }
@@ -166,10 +159,10 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
     @Override
     @Transactional(readOnly = true)
     public List<ForceRefundReviewView> listForceRefundReviews(String status) {
-        String st = status == null || status.isBlank() ? ForceRefundReviews.PENDING : status.trim();
-        if (!REVIEW_STATUSES.contains(st)) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "invalid status");
-        }
+        ForceRefundReviewStatus st = status == null || status.isBlank()
+                ? ForceRefundReviewStatus.PENDING
+                : ForceRefundReviewStatus.parse(status.trim())
+                        .orElseThrow(() -> new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "invalid status"));
         return reviews.list(st);
     }
 
@@ -225,8 +218,7 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
     public void updateTimeoutConfig(TimeoutConfigCommand cmd) {
         if (cmd.node() == null
                 || cmd.timeoutMinutes() <= 0
-                || cmd.timeoutAction() == null
-                || !ACTIONS.contains(cmd.timeoutAction())) {
+                || TimeoutAction.parse(cmd.timeoutAction()).isEmpty()) {
             throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "invalid timeout config");
         }
         TimeoutConfigRow r = new TimeoutConfigRow();

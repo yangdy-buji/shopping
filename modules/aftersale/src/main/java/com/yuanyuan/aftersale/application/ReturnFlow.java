@@ -12,6 +12,7 @@ import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
 import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
 import com.yuanyuan.aftersale.application.OrderFactsService.OrderContext;
 import com.yuanyuan.aftersale.domain.AftersaleTransitions;
+import com.yuanyuan.aftersale.domain.RestockCondition;
 import com.yuanyuan.aftersale.domain.TimeoutRules;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
@@ -436,7 +437,7 @@ class ReturnFlow {
             boolean sellable =
                     resellable != null ? resellable.contains(it.itemId) : in.result() == InspectResult.RESELLABLE;
             it.restock = true;
-            it.restockCondition = sellable ? "RESELLABLE" : "DEFECTIVE";
+            it.restockCondition = (sellable ? RestockCondition.RESELLABLE : RestockCondition.DEFECTIVE).name();
             Money lowered =
                     in.inspectedAmounts() == null ? null : in.inspectedAmounts().get(it.itemId);
             if (lowered != null && !postRefund) {

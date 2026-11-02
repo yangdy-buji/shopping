@@ -1,5 +1,6 @@
 package com.yuanyuan.aftersale.application;
 
+import com.yuanyuan.aftersale.api.ActorType;
 import com.yuanyuan.aftersale.api.AftersaleAction;
 import com.yuanyuan.aftersale.api.AftersaleError;
 import com.yuanyuan.aftersale.api.AftersaleStatus;
@@ -156,7 +157,7 @@ class AftersaleApplications {
         }
         String hits = d == null ? "" : String.join(",", d.ruleHits());
         if (policyIn) {
-            Actor approver = actor.type() == com.yuanyuan.aftersale.api.ActorType.PLATFORM ? actor : Actor.SYSTEM;
+            Actor approver = actor.type() == ActorType.PLATFORM ? actor : Actor.SYSTEM;
             flow.approve(
                     a,
                     null,
@@ -246,7 +247,7 @@ class AftersaleApplications {
     }
 
     private static ReturnPolicyEngine.PolicySnapshot policyOfFirst(OrderContext ctx, List<LineSpec> lines) {
-        return OrderFactsService.policy(ctx.item(lines.get(0).itemId()));
+        return OrderFactsService.policy(ctx.item(lines.getFirst().itemId()));
     }
 
     /**

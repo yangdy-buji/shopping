@@ -14,6 +14,7 @@ import com.yuanyuan.aftersale.domain.RefundMath;
 import com.yuanyuan.aftersale.domain.RefundMath.LineRequest;
 import com.yuanyuan.aftersale.domain.RefundMath.LineResult;
 import com.yuanyuan.aftersale.domain.RefundMath.Preview;
+import com.yuanyuan.aftersale.domain.RestockCondition;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
@@ -396,7 +397,7 @@ class RefundFlow {
                 continue;
             }
             it.restocked = true;
-            boolean resellable = unshipped || "RESELLABLE".equals(it.restockCondition);
+            boolean resellable = unshipped || RestockCondition.isResellable(it.restockCondition);
             stock.restore(new StockApi.RestoreCommand(
                     o.aftersaleNo, o.orderNo, it.itemId, warehouse, new Quantity(it.quantity), resellable));
         }

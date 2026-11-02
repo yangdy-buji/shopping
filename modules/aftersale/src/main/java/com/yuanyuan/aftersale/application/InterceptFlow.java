@@ -112,10 +112,9 @@ class InterceptFlow {
                         : RefundMath.quantityCap(lf, x.intercepted());
                 it.maxRefundable = cap.amount();
                 it.applyAmount = cap.amount();
-                it.updatedAt = s.nowUtc();
-                store.lines.updateItem(it);
             }
             it.approvedAmount = it.applyAmount;
+            it.updatedAt = s.nowUtc();
             store.lines.updateItem(it);
         }
         a.items = store.lines.items(o.aftersaleNo);
