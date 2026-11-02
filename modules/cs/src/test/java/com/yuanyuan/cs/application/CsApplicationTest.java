@@ -71,6 +71,7 @@ class CsApplicationTest {
             publisher,
             ids,
             CLOCK);
+    RequesterCaseService requester = new RequesterCaseService(cases, caseMapper, eventMapper, publisher);
     CompensationService comps =
             new CompensationService(compMapper, ruleMapper, cases, promotions, publisher, ids, CLOCK);
 
@@ -217,7 +218,7 @@ class CsApplicationTest {
         PlatformTransactionManager txm = mock(PlatformTransactionManager.class);
         when(txm.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         JobHeartbeat hb = mock(JobHeartbeat.class);
-        CaseAutoCloseJob job = new CaseAutoCloseJob(caseMapper, cases, hb, txm, CLOCK);
+        CaseAutoCloseJob job = new CaseAutoCloseJob(caseMapper, requester, hb, txm, CLOCK);
         job.run();
         verify(hb).success(CaseAutoCloseJob.NAME);
         assertThat(resolved.status).isEqualTo("CLOSED");
@@ -225,7 +226,7 @@ class CsApplicationTest {
         assertThat(waiting.resolutionCode).isEqualTo("NO_RESPONSE");
         verify(publisher).publishEvent(any(CaseResolved.class));
         // 已不能关闭的状态直接跳过
-        assertThat(cases.autoClose(row("CS-N", "ASSIGNED"))).isFalse();
+        assertThat(requester.autoClose(row("CS-N", "ASSIGNED"))).isFalse();
     }
 
     static CaseRow row(String no, String status) {

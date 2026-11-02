@@ -38,9 +38,18 @@ class BuyerCaseService implements BuyerCaseApi {
 
     private final CaseService cases;
     private final CompensationService comps;
+    private final CaseQueries queries;
+    private final RequesterCaseService requester;
     private final ObjectProvider<SecurityKeys> keys;
 
-    BuyerCaseService(CaseService cases, CompensationService comps, ObjectProvider<SecurityKeys> keys) {
+    BuyerCaseService(
+            CaseService cases,
+            CompensationService comps,
+            CaseQueries queries,
+            RequesterCaseService requester,
+            ObjectProvider<SecurityKeys> keys) {
+        this.queries = queries;
+        this.requester = requester;
         this.cases = cases;
         this.comps = comps;
         this.keys = keys;
@@ -98,7 +107,7 @@ class BuyerCaseService implements BuyerCaseApi {
     @Override
     public PageResult<CaseSummaryView> listMyCases(long buyerId, CaseListQuery query) {
         PageQuery page = query == null || query.page() == null ? new PageQuery(1, 20) : query.page();
-        return cases.listByRequester(
+        return queries.listByRequester(
                 buyerId, query == null ? null : query.statuses(), query == null ? null : query.type(), page);
     }
 
@@ -146,21 +155,21 @@ class BuyerCaseService implements BuyerCaseApi {
         String rid = CsSupport.require(requestId, "requestId", 64);
         String text = CsSupport.require(content, "content", 2000);
         CaseRow r = cases.requireOwned(buyerId, caseNo);
-        cases.requesterReply(r, rid, text, "BUYER", buyerId, null, true);
+        requester.requesterReply(r, rid, text, "BUYER", buyerId, null, true);
     }
 
     @Override
     @Transactional
     public void withdraw(String requestId, long buyerId, String caseNo) {
         CaseRow r = cases.requireOwned(buyerId, caseNo);
-        cases.withdraw(r, CsSupport.emptyToNull(requestId), buyerId);
+        requester.withdraw(r, CsSupport.emptyToNull(requestId), buyerId);
     }
 
     @Override
     @Transactional
     public void rate(long buyerId, String caseNo, int score, String comment) {
         CaseRow r = cases.requireOwned(buyerId, caseNo);
-        cases.rate(r, buyerId, score, comment);
+        requester.rate(r, buyerId, score, comment);
     }
 
     @Override
