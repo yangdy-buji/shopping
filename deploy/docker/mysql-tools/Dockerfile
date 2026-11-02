@@ -15,3 +15,5 @@ RUN set -eux; \
     install -m 0755 usr/bin/mysqlbinlog /usr/bin/mysqlbinlog; \
     microdnf remove -y cpio >/dev/null; microdnf clean all; rm -rf /tmp/*; \
     mysqlbinlog --version
+# 非 root 运行（trivy AVD-DS-0002）：官方入口脚本以 mysql 用户启动时跳过 chown，数据目录在镜像内已属 mysql，新卷继承该属主
+USER mysql

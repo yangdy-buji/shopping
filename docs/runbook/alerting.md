@@ -54,7 +54,7 @@ secrets 文件（`~/.config/yuanyuan/{env}.secrets`，600，仓库外）的键�
 
 webhook 负载为 Grafana 标准 webhook JSON（`status`、`alerts[].labels.alertname / severity`、`annotations.summary / runbook_url`）。Slack 入站 webhook、企业 IM 机器人或值班工具（PagerDuty Events API 等）需要各自的格式时：Slack 可直接用 Grafana 的 Slack 联系点类型（在 `shop-contact-points.yaml` 增加一个 receiver，地址同样从环境变量读取），或在中间加一个转换服务。
 
-### 告警可达（外部条件）
+### 告警可达（2026-11-02 已达成）
 
 渠道：邮件 `alert@voyageseekllc.com`（用户决定 2026-11-02）。SMTP 已由协调人写入 staging / prod secrets，并用 smtplib 从 staging.secrets 发出测试邮件（服务器接受）；**Grafana 经该 SMTP 实际投递告警尚待在 staging 验证**：
 
@@ -62,7 +62,9 @@ webhook 负载为 Grafana 标准 webhook JSON（`status`、`alerts[].labels.aler
 2. 联系点测试（不制造故障）：Grafana（`http://localhost:13001`）→ Alerting → Contact points → `shop-email` → Test；或 API（`c2hvcC1lbWFpbA` 是 `shop-email` 的 base64url）：
    `curl -u admin:<密码> -X POST -H 'Content-Type: application/json' http://localhost:13001/apis/notifications.alerting.grafana.app/v1beta1/namespaces/default/receivers/c2hvcC1lbWFpbA/test -d '{"integration":{"uid":"shop-email","type":"email","version":"v1","settings":{"addresses":"alert@voyageseekllc.com","singleEmail":true}}}'`
 3. 真实告警：临时停掉 staging worker（`docker stop shop-staging-worker-1`，约 3 分钟后 `worker 实例全部不可用` P1 触发），确认邮箱收到 firing，`docker start shop-staging-worker-1` 后收到 resolved；
-4. 在本页记录验证时间与结果。完成前上线检查表的“告警可达”不记为达成。生产上线后对 prod Grafana 再做第 2 步。
+4. 在本页记录验证时间与结果。
+
+staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scripts/deploy-dev-local.sh` 后 lgtm 读到 SMTP（mail.oqumail.com:587，STARTTLS）；第 2 步联系点 `shop-email` 测试通知经 Grafana SMTP 发往 alert@voyageseekllc.com，API 返回 success（7.2 秒）；第 3 步停 `shop-staging-worker-1`：40 秒 Pending、161 秒 Alerting（P1“worker 实例全部不可用”，发 firing 邮件），221 秒启动 worker，341 秒恢复 Normal（发 resolved 邮件）。用户确认 alert@voyageseekllc.com 收到全部 4 封（连通性测试、TestAlert、worker firing、worker resolved），“告警可达”达成。此前另用 smtplib 从 staging.secrets 发出连通性测试邮件，服务器接受。完成前上线检查表的“告警可达”不记为达成。生产上线后对 prod Grafana 再做第 2 步。
 
 本地验证（2026-11-02，临时容器 i4prod-lgtm + i4prod-mailpit）：先用旧 provisioning 文件启动（联系点 `shop-mailpit`、`shop-webhook`），再换新文件、同一数据卷重建：联系点变为 `shop-email` / `shop-email-webhook` / `shop-webhook`，`shop-mailpit` 被删除，通知策略 receiver = `shop-email`；全新数据卷启动结果相同（删除不存在的联系点不报错）；对 `shop-email` 发测试通知，Mailpit 收到 `grafana-alerts@example.test -> alert@voyageseekllc.com | [FIRING:1] TestAlert Grafana`（`GF_SMTP_STARTTLS_POLICY=OpportunisticStartTLS`）。
 
