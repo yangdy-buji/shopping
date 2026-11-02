@@ -8,7 +8,7 @@ import java.io.IOException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * 接口响应的安全头（非功能与安全基线 §10，OWASP ASVS V14.4；迭代 4 安全自查 S-04）：/api、/open、/webhooks、/skills 的 JSON 与下载响应
+ * 接口响应的安全头（非功能与安全基线 §10，OWASP ASVS V14.4；迭代 4 安全自查 S-04）：/api、/open、/webhooks、/skills 与 OpenAPI 文档（/v3/api-docs，open 分组经网关公开）的 JSON 与下载响应
  * 原先只靠 dev 网关补部分头，直连后端（ALB）时没有。这里在后端统一下发，不依赖前置代理：
  *
  * <ul>
@@ -26,7 +26,8 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         return !(p.startsWith("/api/")
                 || p.startsWith("/open/")
                 || p.startsWith("/webhooks/")
-                || p.startsWith("/skills/"));
+                || p.startsWith("/skills/")
+                || p.startsWith("/v3/api-docs"));
     }
 
     @Override

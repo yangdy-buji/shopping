@@ -162,7 +162,7 @@ public class CommonConfiguration {
         FilterRegistrationBean<SecurityHeadersFilter> securityHeadersFilter() {
             FilterRegistrationBean<SecurityHeadersFilter> bean =
                     new FilterRegistrationBean<>(new SecurityHeadersFilter());
-            bean.addUrlPatterns("/api/*", "/open/*", "/webhooks/*", "/skills/*");
+            bean.addUrlPatterns("/api/*", "/open/*", "/webhooks/*", "/skills/*", "/v3/api-docs/*", "/v3/api-docs");
             bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
             return bean;
         }

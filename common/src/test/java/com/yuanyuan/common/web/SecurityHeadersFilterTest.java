@@ -33,6 +33,8 @@ class SecurityHeadersFilterTest {
         assertThat(run("/open/v1/listings", null).getHeader("X-Frame-Options")).isEqualTo("DENY");
         assertThat(run("/skills/listing.zip", null).getHeader("Cross-Origin-Resource-Policy"))
                 .isEqualTo("same-origin");
+        assertThat(run("/v3/api-docs/open", null).getHeader("X-Content-Type-Options"))
+                .isEqualTo("nosniff");
     }
 
     @Test
