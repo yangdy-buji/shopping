@@ -2,9 +2,12 @@ package com.yuanyuan.trade.application.order;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.trade.api.CloseReason;
 import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OpsOrderApi;
@@ -12,6 +15,7 @@ import com.yuanyuan.trade.api.OrderActionCodes;
 import com.yuanyuan.trade.api.OrderActionPolicy;
 import com.yuanyuan.trade.api.OrderDetailView;
 import com.yuanyuan.trade.api.OrderStatus;
+import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.SellerOrderApi;
 import com.yuanyuan.trade.api.SellerOrderRowView;
 import com.yuanyuan.trade.api.TradeError;
@@ -19,7 +23,10 @@ import com.yuanyuan.trade.api.Viewer;
 import com.yuanyuan.trade.application.address.AddressChangeService;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.OrderLogRow;
+import com.yuanyuan.trade.infrastructure.OrderRemarkMapper;
+import com.yuanyuan.trade.infrastructure.OrderRemarkRow;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
+import com.yuanyuan.trade.infrastructure.TradeJson;
 import com.yuanyuan.trade.infrastructure.TradeOrderMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import com.yuanyuan.user.api.AuditApi;
@@ -132,6 +139,8 @@ final class AdminOrderServices {
         private final AuditApi audit;
         private final TransactionTemplate tx;
         private final Clock clock;
+        private final OrderRemarkMapper remarks;
+        private final IdGenerator ids;
 
         OpsOrderService(
                 TradeOrderMapper mapper,
@@ -144,7 +153,11 @@ final class AdminOrderServices {
                 AddressChangeService addresses,
                 AuditApi audit,
                 TransactionTemplate tx,
-                Clock clock) {
+                Clock clock,
+                OrderRemarkMapper remarks,
+                IdGenerator ids) {
+            this.remarks = remarks;
+            this.ids = ids;
             this.mapper = mapper;
             this.orders = orders;
             this.views = views;
@@ -257,6 +270,130 @@ final class AdminOrderServices {
                         TradeError.TRADE_ACTION_NOT_ALLOWED,
                         MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "reasonRequired"));
             }
+        }
+
+        // ------------------------------------------------ 内部备注与导出（phase1-closeout A13，iteration-4 #336）
+
+        static final int REMARK_MAX = 1000;
+        static final int EXPORT_PAGE = 500;
+
+        @Override
+        public OrderRemarkView addRemark(long opsId, String orderNo, String content) {
+            String text = content == null ? "" : content.strip();
+            if (text.isEmpty() || text.length() > REMARK_MAX) {
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "trade.remarkLength", REMARK_MAX));
+            }
+            return tx.execute(s -> {
+                TradeOrderRow o = orders.requireOrder(orderNo);
+                OrderRemarkRow r = new OrderRemarkRow();
+                r.id = ids.nextId();
+                r.orderNo = o.orderNo;
+                r.sellerId = o.sellerId;
+                r.operatorId = opsId;
+                r.content = text;
+                r.createdAt = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+                remarks.insert(r);
+                // 备注可能含个人信息：审计只记长度
+                audit(opsId, o, "trade.order.remark", null, Map.of("length", text.length()));
+                return remarkView(r);
+            });
+        }
+
+        @Override
+        public List<OrderRemarkView> remarks(String orderNo) {
+            orders.requireOrder(orderNo);
+            return remarks
+                    .selectList(new QueryWrapper<OrderRemarkRow>()
+                            .eq("order_no", orderNo)
+                            .orderByAsc("created_at")
+                            .orderByAsc("id"))
+                    .stream()
+                    .map(OpsOrderService::remarkView)
+                    .toList();
+        }
+
+        static OrderRemarkView remarkView(OrderRemarkRow r) {
+            return new OrderRemarkView(r.id, r.orderNo, r.operatorId, r.content, r.createdAt.toInstant(ZoneOffset.UTC));
+        }
+
+        @Override
+        public List<OrderExportRow> export(OpsOrderQuery query, int maxRows) {
+            QueryWrapper<TradeOrderRow> count = filter(query);
+            long total = mapper.selectCount(count);
+            if (total > maxRows) {
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "trade.exportTooLarge", maxRows));
+            }
+            List<OrderExportRow> out = new java.util.ArrayList<>();
+            for (int offset = 0; offset < total; offset += EXPORT_PAGE) {
+                QueryWrapper<TradeOrderRow> q = filter(query);
+                q.orderByDesc("created_at").orderByDesc("id").last("LIMIT " + EXPORT_PAGE + " OFFSET " + offset);
+                List<TradeOrderRow> rows = mapper.selectList(q);
+                if (rows.isEmpty()) {
+                    break;
+                }
+                Map<String, Long> counts = orders
+                        .itemsOf(rows.stream().map(o -> o.orderNo).toList())
+                        .stream()
+                        .filter(i -> "GOODS".equals(i.itemType))
+                        .collect(Collectors.groupingBy((OrderItemRow i) -> i.orderNo, Collectors.counting()));
+                for (TradeOrderRow o : rows) {
+                    out.add(exportRow(o, counts.getOrDefault(o.orderNo, 0L).intValue()));
+                }
+            }
+            return out;
+        }
+
+        OrderExportRow exportRow(TradeOrderRow o, int itemCount) {
+            SellerOrderRowView v = views.row(o, itemCount);
+            ReceiverSnapshot r = TradeJson.read(o.receiverSnapshot, ReceiverSnapshot.class);
+            String zip3 = r == null || r.zip() == null || r.zip().length() < 3
+                    ? null
+                    : r.zip().substring(0, 3);
+            return new OrderExportRow(
+                    o.orderNo,
+                    o.parentOrderNo,
+                    OrderStatus.valueOf(o.status),
+                    v.buyerMasked(),
+                    itemCount,
+                    money(o.itemAmount),
+                    money(o.discountAmount),
+                    money(o.freightAmount),
+                    money(o.shippingDiscountAmount),
+                    money(o.taxAmount),
+                    money(o.regulatoryFeeAmount),
+                    money(o.payAmount),
+                    money(o.refundedAmount),
+                    r == null ? null : r.state(),
+                    zip3,
+                    OrderViews.instant(o.createdAt),
+                    OrderViews.instant(o.paidAt),
+                    OrderViews.instant(o.shippedAt),
+                    OrderViews.instant(o.deliveredAt),
+                    OrderViews.instant(o.closedAt));
+        }
+
+        private static Money money(java.math.BigDecimal v) {
+            return Money.usd(v == null ? java.math.BigDecimal.ZERO : v);
+        }
+
+        private static QueryWrapper<TradeOrderRow> filter(OpsOrderQuery query) {
+            QueryWrapper<TradeOrderRow> q = new QueryWrapper<>();
+            if (query.orderNo() != null && !query.orderNo().isBlank()) {
+                q.eq("order_no", query.orderNo().trim());
+            }
+            if (query.parentOrderNo() != null && !query.parentOrderNo().isBlank()) {
+                q.eq("parent_order_no", query.parentOrderNo().trim());
+            }
+            if (query.userId() != null) {
+                q.eq("user_id", query.userId());
+            }
+            statuses(q, query.statuses());
+            timeRange(q, query.createdFrom(), query.createdTo());
+            return q;
         }
 
         /** email 由 web-admin 经用户模块解析为 userId 后再传，交易忽略（变更 #26）。 */

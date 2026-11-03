@@ -105,6 +105,7 @@ trade:
   - order_log
   - auto_complete_hold
   - order_address_change
+  - order_remark
   - trade_consistency_diff
   - submit_saga
   - purchase_limit

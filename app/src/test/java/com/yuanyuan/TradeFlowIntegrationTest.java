@@ -2262,6 +2262,50 @@ class TradeFlowIntegrationTest {
                 .isEqualTo(404);
     }
 
+    /**
+     * 管理后台订单内部备注与 CSV 导出（phase1-closeout A13，iteration-4 #336）：备注只追加、审计只记长度；导出与列表同筛选、
+     * 买家掩码、邮编只留前 3 位、记审计 trade:order:export；空备注 400。
+     */
+    @Test
+    @Order(31)
+    void adminRemarksAndCsvExport() throws Exception {
+        String orderNo = jdbc.sql("SELECT order_no FROM trade_order WHERE parent_order_no = ?")
+                .param(paidParent)
+                .query(String.class)
+                .list()
+                .getFirst();
+        HttpResponse<String> added = admin.post(
+                "/api/admin/v1/orders/" + orderNo + "/remarks", "{\"content\":\"Buyer called about gift wrap\"}");
+        assertThat(added.statusCode()).as(added.body()).isEqualTo(200);
+        assertThat(admin.post("/api/admin/v1/orders/" + orderNo + "/remarks", "{\"content\":\"  \"}")
+                        .statusCode())
+                .isEqualTo(400);
+        JsonNode remarks = body(admin.get("/api/admin/v1/orders/" + orderNo + "/remarks"));
+        assertThat(remarks.size()).isEqualTo(1);
+        assertThat(remarks.get(0).get("content").asString()).isEqualTo("Buyer called about gift wrap");
+        assertThat(jdbc.sql("SELECT detail FROM operation_log WHERE action = 'trade.order.remark' AND target_id = ?")
+                        .param(orderNo)
+                        .query(String.class)
+                        .single())
+                .doesNotContain("gift wrap");
+
+        HttpResponse<String> csv = admin.get("/api/admin/v1/orders.csv?parentOrderNo=" + paidParent);
+        assertThat(csv.statusCode()).as(csv.body()).isEqualTo(200);
+        assertThat(csv.headers().firstValue("Content-Type").orElse("")).startsWith("text/csv");
+        String[] rows = csv.body().split("\r\n");
+        assertThat(rows[0]).startsWith("order_no,parent_order_no,status,buyer");
+        assertThat(rows).hasSizeGreaterThan(1);
+        assertThat(csv.body())
+                .contains(orderNo)
+                .contains(",TX,733,")
+                .doesNotContain("73301")
+                .doesNotContain("trade.buyer@example.test");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM operation_log WHERE action = 'trade:order:export'")
+                        .query(Long.class)
+                        .single())
+                .isGreaterThanOrEqualTo(1L);
+    }
+
     void insertStock(long offer, long warehouse, int available) {
         jdbc.sql(
                         "INSERT INTO stock (id, seller_id, offer_id, product_id, warehouse_id, available, locked, committed, defective, safety_stock,"
