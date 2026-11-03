@@ -48,16 +48,15 @@ final class CheckoutViews {
         List<PriceWarning> warnings = new ArrayList<>(r.warnings());
         boolean physical = ctx.lines().stream().anyMatch(l -> l.fulfillmentType() == FulfillmentType.PHYSICAL);
         if (physical && receiver == null) {
-            warnings.add(PriceWarnings.of(PriceWarnings.ADDRESS_REQUIRED, null, "Please add a shipping address."));
+            warnings.add(PriceWarnings.of(PriceWarnings.ADDRESS_REQUIRED, null));
         }
         if (verdict != null && verdict.verdict() == RiskApi.RiskVerdict.BLOCK) {
-            warnings.add(new PriceWarning(
-                    "RISK_BLOCKED", null, "We can't complete this request. Please contact support.", true));
+            warnings.add(PriceWarnings.keyed(PriceWarnings.RISK_BLOCKED, null, null, true));
         } else if (verdict != null
                 && verdict.verdict() == RiskApi.RiskVerdict.CHALLENGE
                 && verdict.challengeProvider() == null) {
             // 迭代 2 没有人机验证：按“稍后再试”提示，提交时拒绝（RISK_CHALLENGE_REQUIRED，变更 iteration-2 #72）
-            warnings.add(new PriceWarning("RISK_CHALLENGE", null, "Too many attempts. Please try again later.", true));
+            warnings.add(PriceWarnings.keyed(PriceWarnings.RISK_CHALLENGE, null, null, true));
         }
 
         return warnings;

@@ -91,9 +91,7 @@ public class OrderPromotionStep implements PriceStep {
                         && gg.triggerLineKeys() != null
                         && !gg.triggerLineKeys().isEmpty()) {
                     ctx.warn(PriceWarnings.of(
-                            PriceWarnings.GIFT_UNAVAILABLE,
-                            gg.triggerLineKeys().getFirst(),
-                            "The free gift is no longer available."));
+                            PriceWarnings.GIFT_UNAVAILABLE, gg.triggerLineKeys().getFirst()));
                 }
             }
         }
@@ -144,13 +142,12 @@ public class OrderPromotionStep implements PriceStep {
             FulfillmentApi.FreightQuote fq = quotes.get(e.getKey());
             List<SplitGroup> groups = e.getValue();
             if (fq == null || !fq.deliverable()) {
-                String reason = fq == null || fq.undeliverableReason() == null
-                        ? "This order can't be shipped to this address."
-                        : fq.undeliverableReason();
-                t.warn(PriceWarnings.of(
-                        PriceWarnings.UNDELIVERABLE,
-                        "seller:" + groups.getFirst().sellerId(),
-                        reason));
+                String seller = "seller:" + groups.getFirst().sellerId();
+                // 履约给出的原因是自由英文文案，原样展示（第二阶段由履约返回原因码，见 i18n-plan.md）
+                t.warn(
+                        fq == null || fq.undeliverableReason() == null
+                                ? PriceWarnings.variant(PriceWarnings.UNDELIVERABLE, seller, PriceWarnings.V_ORDER)
+                                : PriceWarnings.literal(PriceWarnings.UNDELIVERABLE, seller, fq.undeliverableReason()));
                 groups.forEach(g -> t.setGroupFreight(g.groupKey(), Money.zero(t.currency())));
                 continue;
             }

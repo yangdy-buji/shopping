@@ -55,8 +55,7 @@ public class OfferCheckStep implements PriceStep {
         for (PriceLine l : ctx.lines()) {
             OfferSnapshotView o = t.facts().offers.get(l.offerId());
             if (o == null) {
-                ctx.warn(PriceWarnings.of(
-                        PriceWarnings.OFFER_UNAVAILABLE, l.lineKey(), "This item is no longer available."));
+                ctx.warn(PriceWarnings.of(PriceWarnings.OFFER_UNAVAILABLE, l.lineKey()));
                 continue;
             }
             ctx.replaceLine(enrich(l, o));
@@ -65,7 +64,7 @@ public class OfferCheckStep implements PriceStep {
             }
             String code = verdict(o, receiver);
             if (code != null) {
-                ctx.warn(PriceWarnings.of(code, l.lineKey(), message(code, receiver)));
+                ctx.warn(PriceWarnings.variant(code, l.lineKey(), variantOf(code, receiver)));
             }
         }
     }
@@ -113,16 +112,11 @@ public class OfferCheckStep implements PriceStep {
                 || (r.noApoFpo() && to.military());
     }
 
-    static String message(String code, ReceiverSnapshot receiver) {
-        return switch (code) {
-            case PriceWarnings.GIFT_ONLY -> "This item is only available as a gift.";
-            case PriceWarnings.SALE_MODE_UNSUPPORTED -> "Pre-orders aren't supported yet.";
-            case PriceWarnings.SHIP_RESTRICTED ->
-                receiver != null && receiver.military()
-                        ? "We can't ship to APO/FPO addresses yet."
-                        : "This item can't be shipped to this address.";
-            default -> "This item is no longer available.";
-        };
+    /** 文案变体（资源 key price.warning.CODE[.variant]）：配送限制对军邮地址单独提示，其余用警告码默认文案。 */
+    static String variantOf(String code, ReceiverSnapshot receiver) {
+        return PriceWarnings.SHIP_RESTRICTED.equals(code) && receiver != null && receiver.military()
+                ? PriceWarnings.V_MILITARY
+                : null;
     }
 
     static PriceLine enrich(PriceLine l, OfferSnapshotView o) {

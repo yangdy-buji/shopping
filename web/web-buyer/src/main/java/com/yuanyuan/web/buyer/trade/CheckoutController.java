@@ -2,6 +2,7 @@ package com.yuanyuan.web.buyer.trade;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.trade.api.CheckoutAction;
@@ -155,7 +156,10 @@ class CheckoutController {
 
     private PageView page(long userId, Supplier<CheckoutApi.CheckoutResult> call) {
         try {
-            return pages.assemble(call.get(), new ComponentProvider.PageContext(userId, "en-US", Map.of()));
+            return pages.assemble(
+                    call.get(),
+                    new ComponentProvider.PageContext(
+                            userId, ShopMessages.currentLocale().toLanguageTag(), Map.of()));
         } catch (BizException e) {
             throw web.withPage(e, userId);
         }

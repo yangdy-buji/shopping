@@ -233,8 +233,8 @@ class TradeDomainTest {
         assertThat(PriceWarnings.isBlocking(PriceWarnings.GIFT_UNAVAILABLE)).isFalse();
         assertThat(PriceWarnings.isBlocking(PriceWarnings.OUT_OF_STOCK)).isFalse();
         assertThat(PriceWarnings.firstBlocking(List.of(
-                        PriceWarnings.of(PriceWarnings.TAX_ESTIMATED, null, "x"),
-                        PriceWarnings.of(PriceWarnings.SHIP_RESTRICTED, "l", "y"))))
+                        PriceWarnings.of(PriceWarnings.TAX_ESTIMATED, null),
+                        PriceWarnings.of(PriceWarnings.SHIP_RESTRICTED, "l"))))
                 .get()
                 .extracting("code")
                 .isEqualTo("SHIP_RESTRICTED");
@@ -274,8 +274,8 @@ class TradeDomainTest {
                 new AmountDetail("L1", null, AmountComponent.ITEM_PRICE, Money.usd("20.00"), null, null, "", null));
         ctx.addDetail(new AmountDetail("L1", null, AmountComponent.TAX, Money.usd("1.45"), null, null, "", null));
         ctx.addDetail(new AmountDetail(null, "G1", AmountComponent.FREIGHT, Money.usd("5.99"), null, null, "", null));
-        ctx.warn(PriceWarnings.of(PriceWarnings.TAX_ESTIMATED, null, "a"));
-        ctx.warn(PriceWarnings.of(PriceWarnings.TAX_ESTIMATED, null, "dup"));
+        ctx.warn(PriceWarnings.of(PriceWarnings.TAX_ESTIMATED, null));
+        ctx.warn(PriceWarnings.literal(PriceWarnings.TAX_ESTIMATED, null, "dup"));
         PriceResult r = ctx.toResult();
         assertThat(r.totals().pay()).isEqualTo(Money.usd("27.44"));
         assertThat(r.warnings()).hasSize(1);

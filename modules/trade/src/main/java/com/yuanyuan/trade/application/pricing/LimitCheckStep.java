@@ -73,20 +73,23 @@ public class LimitCheckStep implements PriceStep {
                 Quantity byStock = new Quantity(avail.max(BigDecimal.ZERO).setScale(0, RoundingMode.DOWN));
                 max = max == null || byStock.compareTo(max) < 0 ? byStock : max;
                 if (byStock.compareTo(l.quantity()) < 0) {
-                    ctx.warn(PriceWarnings.of(
-                            PriceWarnings.OUT_OF_STOCK,
-                            l.lineKey(),
-                            byStock.isZero() ? "This item is out of stock." : "Only " + byStock + " left in stock."));
+                    ctx.warn(
+                            byStock.isZero()
+                                    ? PriceWarnings.of(PriceWarnings.OUT_OF_STOCK, l.lineKey())
+                                    : PriceWarnings.variant(
+                                            PriceWarnings.OUT_OF_STOCK, l.lineKey(), PriceWarnings.V_LIMITED, byStock));
                 }
             }
             if (max != null) {
                 t.facts().maxPurchasable.put(l.lineKey(), max);
             }
             if (v != null && v.exceeded(l.quantity())) {
-                ctx.warn(PriceWarnings.of(
+                ctx.warn(PriceWarnings.variant(
                         PriceWarnings.LIMIT_EXCEEDED,
                         l.lineKey(),
-                        v.message() + " You can buy " + v.maxPurchasable() + " more."));
+                        v.perCustomer() ? PriceWarnings.V_PER_CUSTOMER : PriceWarnings.V_PER_ORDER,
+                        v.limit(),
+                        v.maxPurchasable()));
             }
         }
     }

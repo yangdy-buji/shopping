@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.domain;
 
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.pricing.core.PriceWarning;
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +19,19 @@ public final class PriceWarnings {
     public static final String GIFT_UNAVAILABLE = "GIFT_UNAVAILABLE";
     public static final String TAX_ESTIMATED = "TAX_ESTIMATED";
     public static final String ADDRESS_REQUIRED = "ADDRESS_REQUIRED";
+    /** 结算页补充：风控 BLOCK / 无人机验证的 CHALLENGE（阻断，但不在下面的计价阻断表里）。 */
+    public static final String RISK_BLOCKED = "RISK_BLOCKED";
+
+    public static final String RISK_CHALLENGE = "RISK_CHALLENGE";
+
+    /** 文案变体（资源 key {@code price.warning.CODE.variant}）。 */
+    public static final String V_NO_PRICE = "noPrice";
+
+    public static final String V_MILITARY = "military";
+    public static final String V_LIMITED = "limited";
+    public static final String V_PER_ORDER = "perOrder";
+    public static final String V_PER_CUSTOMER = "perCustomer";
+    public static final String V_ORDER = "order";
 
     private static final Set<String> BLOCKING = Set.of(
             OFFER_UNAVAILABLE,
@@ -37,7 +51,29 @@ public final class PriceWarnings {
         return BLOCKING.contains(code);
     }
 
-    public static PriceWarning of(String code, String lineKey, String message) {
+    /**
+     * 按警告码构造（文案 key {@code price.warning.CODE}，阻断与否查本表）。文案在资源文件 i18n/messages.properties，
+     * 接口层按请求 Locale 解析（提示文案 I18N，设计变更 iteration-4 #233）。参数不得含个人信息。
+     */
+    public static PriceWarning of(String code, String lineKey) {
+        return keyed(code, lineKey, null, isBlocking(code));
+    }
+
+    /**
+     * 同一警告码的另一种文案：key {@code price.warning.CODE.variant}（variant 用本类 {@code V_*} 常量，null 为默认文案），
+     * 参数按位置对应 {0}、{1}…。不与 {@link #of} 同名：旧写法 {@code of(code, lineKey, "English")} 会编译失败而不是被当成变体。
+     */
+    public static PriceWarning variant(String code, String lineKey, String variant, Object... args) {
+        return keyed(code, lineKey, variant, isBlocking(code), args);
+    }
+
+    /** 不在阻断表里、但需要指定是否阻断的警告（结算页补充的风控警告 RISK_BLOCKED / RISK_CHALLENGE）。 */
+    public static PriceWarning keyed(String code, String lineKey, String variant, boolean blocking, Object... args) {
+        return PriceWarning.keyed(code, lineKey, blocking, MessageText.of(PriceWarning.key(code, variant), args));
+    }
+
+    /** 来自其他模块的自由文案（无 key，原样展示；第二阶段由提供方改为原因码）。 */
+    public static PriceWarning literal(String code, String lineKey, String message) {
         return new PriceWarning(code, lineKey, message, isBlocking(code));
     }
 

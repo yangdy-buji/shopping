@@ -113,3 +113,8 @@
 ## review 跟进 D（2026-11-02，变更 iteration-4 #204、#205）
 - `parent_order.terms_version`（V202612218902）：`OrderPlacementService` 落单时按 `LegalVersions.termsVersion(sys_config)` 写入当时有效的条款版本（服务端为准，`SubmitOrderCommand.acceptedTermsVersions` 不采信）
 - 结算可用券 `CheckoutActionHandlers.CouponSlots.owned` 按 PageQuery 上限 100 翻页（最多 2000 张）
+
+## 提示文案 I18N（变更 iteration-4 #233）
+- 计价警告只给 key + 参数：`PriceWarnings.of(code, lineKey)` / `variant(code, lineKey, V_*, args…)`（变体常量 `V_*`）、`keyed`（结算页补充的 RISK_BLOCKED / RISK_CHALLENGE）、`literal`（只用于转述履约 undeliverableReason）；文案在 common-core `i18n/messages.properties`，web-buyer 按 Locale 解析。禁止在 pricing 步骤、PriceWarnings、CheckoutViews 写字面量文案（semgrep `biz-message-literal`）
+- `PurchaseLimitService.LineVerdict` 追加 `limit`、`perCustomer`（限购警告文案 `LIMIT_EXCEEDED.perOrder/perCustomer`）
+- 测试 `domain/PriceWarningsTextTest`（英文逐字不变、key 与参数、Redis 旧 JSON 可读）

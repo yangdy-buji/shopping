@@ -1,6 +1,7 @@
 package com.yuanyuan.pricing.core;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -238,8 +239,11 @@ public final class PostingSteps {
                     });
                 }
                 if (gt.estimated()) {
-                    ctx.warn(new PriceWarning(
-                            "TAX_ESTIMATED", "group:" + gt.groupKey(), "Tax is estimated and may be adjusted.", false));
+                    ctx.warn(PriceWarning.keyed(
+                            "TAX_ESTIMATED",
+                            "group:" + gt.groupKey(),
+                            false,
+                            MessageText.of(PriceWarning.key("TAX_ESTIMATED", "group"))));
                 }
             }
         }
