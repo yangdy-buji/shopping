@@ -259,8 +259,9 @@ export function createMockServer(options = {}) {
   // 到达目的地附近的状态：轨迹地点取 Shipment 的实际目的地（tracker._dest），其余在始发地
   const DEST_STATUSES = new Set(['out_for_delivery', 'available_for_pickup', 'delivered']);
 
-  function trackingDetail(status, ms, tracker) {
-    const [detail, message] = STATUS_TEXT[status];
+  function trackingDetail(status, ms, tracker, override = {}) {
+    const detail = override.statusDetail || STATUS_TEXT[status][0];
+    const message = override.message || STATUS_TEXT[status][1];
     const dest = tracker._dest && DEST_STATUSES.has(status) ? tracker._dest : null;
     return {
       object: 'TrackingDetail',
@@ -332,14 +333,14 @@ export function createMockServer(options = {}) {
   }
 
   /** 推进轨迹：追加一条明细，datetime 严格递增（同一秒连推加 1 秒，避免下游按 event_time 去重时吞掉）。 */
-  function advanceTracker(t, status) {
+  function advanceTracker(t, status, override = {}) {
     const previous = t.status;
     const ms = Math.max(Date.now(), t._lastMs + 1000);
     t._lastMs = ms;
     t.status = status;
-    t.status_detail = STATUS_TEXT[status][0];
+    t.status_detail = override.statusDetail || STATUS_TEXT[status][0];
     t.updated_at = isoSeconds(ms);
-    t.tracking_details.push(trackingDetail(status, ms, t));
+    t.tracking_details.push(trackingDetail(status, ms, t, override));
     if (status === 'delivered') {
       t.signed_by = 'MOCK RECIPIENT';
       t.finalized = true;
@@ -672,9 +673,19 @@ export function createMockServer(options = {}) {
       if (!TRACKER_STATUSES.includes(status)) {
         throw new ApiError(400, 'BAD_REQUEST', `status must be one of ${TRACKER_STATUSES.join(', ')}`);
       }
+      // 可选：status_detail（小写字母与下划线，如 address_correction / refused / return）与 message（承运商文字，≤ 512 字），
+      // 用于模拟退回发件人等轨迹的具体原因；不传时用 STATUS_TEXT 的默认值
+      const statusDetail = url.searchParams.get('status_detail') || undefined;
+      const message = url.searchParams.get('message') || undefined;
+      if (statusDetail !== undefined && !/^[a-z_]{1,64}$/.test(statusDetail)) {
+        throw new ApiError(400, 'BAD_REQUEST', 'status_detail must be 1-64 lowercase letters or underscores');
+      }
+      if (message !== undefined && message.length > 512) {
+        throw new ApiError(400, 'BAD_REQUEST', 'message must be at most 512 characters');
+      }
       const id = state.trackerByCode.get(decodeURIComponent(r[1]));
       const t = getOr404(state.trackers, id, 'TRACKER.NOT_FOUND');
-      const previous = advanceTracker(t, status);
+      const previous = advanceTracker(t, status, { statusDetail, message });
       const webhook = await deliver('tracker.updated', publicTracker(t), { status: previous });
       return [200, { tracker: publicTracker(t), webhook }];
     }

@@ -6,7 +6,8 @@ import java.util.List;
 
 /**
  * 隐私权利请求已验证并派发（user-events；隐私与合规“权利请求编排”第 3 步；一期收尾 A1，设计变更 iteration-4 #305）。
- * 订阅方：用户模块自身（执行 user 与 notification 的任务）、客服（cs 任务，执行后经 PrivacyTaskApi.reportTask 回执）。
+ * 订阅方：用户模块自身（执行 user 与 notification 的任务）、客服（cs 任务）、支付（payment 任务：已保存的支付方式与渠道客户，#398），
+ * 执行后经 PrivacyTaskApi.reportTask 回执。
  * 不带邮箱等明文个人信息：只带账号 id 与邮箱哈希（cs 按哈希匹配站外请求方联系方式）。bizNo = requestNo。
  *
  * @param type ACCESS / EXPORT / DELETE / CORRECT

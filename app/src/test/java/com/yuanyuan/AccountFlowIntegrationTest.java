@@ -349,6 +349,8 @@ class AccountFlowIntegrationTest {
                         .asLong())
                 .isGreaterThanOrEqualTo(1);
 
+        adminChangesParametersAndFeatureFlags(admin, ops);
+
         // 停用即下线；管理员不能停用自己
         assertThat(admin.post("/api/admin/v1/system/accounts/" + opsId + "/disable", null)
                         .statusCode())
@@ -361,6 +363,95 @@ class AccountFlowIntegrationTest {
 
         // 员工会话 Cookie 与买家互不通用
         assertThat(admin.get("/api/buyer/v1/auth/session").statusCode()).isEqualTo(401);
+    }
+
+    /**
+     * 一期收尾切片 F（变更 iteration-4 #396、#397，检查表 D1）：系统设置 / 参数与功能开关。无 system:config 403；列表；
+     * 改参数按类型校验（400）、未登记的键 404、旧版本 409；修改后本实例立即生效（DbSysConfig 读到新值）；开关切换后 isOn 立即反映；
+     * 非法规则 400；每次修改记审计（旧值 → 新值）。预置“运维”角色带 system:config。
+     */
+    void adminChangesParametersAndFeatureFlags(Browser admin, Browser noConfig) throws Exception {
+        assertThat(noConfig.get("/api/admin/v1/system/configs").statusCode()).isEqualTo(403);
+        assertThat(noConfig.send(
+                                "PUT",
+                                "/api/admin/v1/system/feature-flags/payment.reconcile",
+                                "{\"enabled\":true,\"version\":0}",
+                                true)
+                        .statusCode())
+                .isEqualTo(403);
+        assertThat(jdbc.sql("SELECT JSON_CONTAINS(permissions, '\"system:config\"') FROM admin_role WHERE name = '运维'")
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1);
+
+        JsonNode list = body(admin.get("/api/admin/v1/system/configs"));
+        JsonNode max = null;
+        for (JsonNode c : list) {
+            if (c.get("key").asString().equals("trade.address-change.max")) {
+                max = c;
+            }
+        }
+        assertThat(max).as(list.toString()).isNotNull();
+        assertThat(max.get("valueType").asString()).isEqualTo("INT");
+        int version = max.get("version").asInt();
+        String old = max.get("value").asString();
+        String path = "/api/admin/v1/system/configs/trade.address-change.max";
+
+        HttpResponse<String> bad = admin.send("PUT", path, "{\"value\":\"two\",\"version\":" + version + "}", true);
+        assertThat(bad.statusCode()).as(bad.body()).isEqualTo(400);
+        assertThat(body(bad).get("code").asString()).isEqualTo("CONFIG_VALUE_INVALID");
+        assertThat(admin.send(
+                                "PUT",
+                                "/api/admin/v1/system/configs/no.such.key",
+                                "{\"value\":\"1\",\"version\":0}",
+                                true)
+                        .statusCode())
+                .isEqualTo(404);
+        HttpResponse<String> ok =
+                admin.send("PUT", path, "{\"value\":\" 3 \",\"version\":" + version + ",\"reason\":\"UAT\"}", true);
+        assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
+        assertThat(body(ok).get("oldValue").asString()).isEqualTo(old);
+        assertThat(body(ok).get("newValue").asString()).isEqualTo("3");
+        assertThat(sysConfig.get("trade.address-change.max")).contains("3");
+        HttpResponse<String> stale = admin.send("PUT", path, "{\"value\":\"4\",\"version\":" + version + "}", true);
+        assertThat(stale.statusCode()).isEqualTo(409);
+        assertThat(body(stale).get("code").asString()).isEqualTo("CONFIG_VERSION_CONFLICT");
+
+        JsonNode flags = body(admin.get("/api/admin/v1/system/feature-flags"));
+        JsonNode reconcile = null;
+        for (JsonNode f : flags) {
+            if (f.get("key").asString().equals("payment.reconcile")) {
+                reconcile = f;
+            }
+        }
+        assertThat(reconcile).as(flags.toString()).isNotNull();
+        boolean wasOn = reconcile.get("enabled").asBoolean();
+        int fv = reconcile.get("version").asInt();
+        String fpath = "/api/admin/v1/system/feature-flags/payment.reconcile";
+        assertThat(admin.send(
+                                "PUT",
+                                fpath,
+                                "{\"enabled\":true,\"rules\":\"{\\\"percentage\\\":120}\",\"version\":" + fv + "}",
+                                true)
+                        .statusCode())
+                .isEqualTo(400);
+        HttpResponse<String> on = admin.send("PUT", fpath, "{\"enabled\":" + !wasOn + ",\"version\":" + fv + "}", true);
+        assertThat(on.statusCode()).as(on.body()).isEqualTo(200);
+        assertThat(featureFlags.isOn("payment.reconcile", com.yuanyuan.common.config.FlagContext.empty()))
+                .isEqualTo(!wasOn);
+        HttpResponse<String> back =
+                admin.send("PUT", fpath, "{\"enabled\":" + wasOn + ",\"version\":" + (fv + 1) + "}", true);
+        assertThat(back.statusCode()).as(back.body()).isEqualTo(200);
+        assertThat(featureFlags.isOn("payment.reconcile", com.yuanyuan.common.config.FlagContext.empty()))
+                .isEqualTo(wasOn);
+        // 还原参数
+        assertThat(admin.send("PUT", path, "{\"value\":\"" + old + "\",\"version\":" + (version + 1) + "}", true)
+                        .statusCode())
+                .isEqualTo(200);
+
+        JsonNode audits = body(admin.get("/api/admin/v1/system/audit-logs?action=system:config:update"));
+        assertThat(audits.get("total").asLong()).isGreaterThanOrEqualTo(4);
+        assertThat(audits.toString()).contains("trade.address-change.max").contains("payment.reconcile");
     }
 
     /** 与服务端一致的 TOTP；offset 以步长计（同一步长的码只能用一次，测试按需取下一个）。 */

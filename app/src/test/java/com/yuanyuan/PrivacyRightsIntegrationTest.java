@@ -12,6 +12,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.cs.api.GuestContactApi;
 import com.yuanyuan.events.promotion.CouponExpiring;
+import com.yuanyuan.payment.api.SavedMethodApi;
 import com.yuanyuan.user.api.BuyerLookupApi;
 import com.yuanyuan.user.api.PrivacyAdminApi;
 import com.yuanyuan.user.api.RiskApi;
@@ -49,6 +50,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -101,16 +103,28 @@ class PrivacyRightsIntegrationTest {
         }
     }
 
+    /** 支付处理器在渠道解除已保存的卡（一期收尾切片 F #398）：stripe-mock，不连真实 Stripe。 */
+    @SuppressWarnings("resource")
+    static final GenericContainer<?> STRIPE_MOCK = new GenericContainer<>("stripe/stripe-mock:v0.206.0")
+            .withExposedPorts(12111)
+            .waitingFor(Wait.forListeningPort());
+
     @DynamicPropertySource
     static void turnstile(DynamicPropertyRegistry r) {
         r.add(
                 "shop.channel.turnstile.verify-url",
                 () -> "http://127.0.0.1:" + TURNSTILE.getAddress().getPort() + "/siteverify");
+        STRIPE_MOCK.start();
+        r.add(
+                "shop.channel.stripe.base-url",
+                () -> "http://" + STRIPE_MOCK.getHost() + ":" + STRIPE_MOCK.getMappedPort(12111));
+        r.add("shop.channel.stripe.api-key", () -> "sk_test_123");
     }
 
     @AfterAll
     static void stopTurnstile() {
         TURNSTILE.stop(0);
+        STRIPE_MOCK.stop();
     }
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -197,6 +211,9 @@ class PrivacyRightsIntegrationTest {
 
     @Autowired
     RiskApi risk;
+
+    @Autowired
+    SavedMethodApi savedMethods;
 
     @Autowired
     org.springframework.context.ApplicationContext appContext;
@@ -509,7 +526,7 @@ class PrivacyRightsIntegrationTest {
                         .param(no)
                         .query(String.class)
                         .single())
-                .isEqualTo("cs:DONE,notification:DONE,user:DONE");
+                .isEqualTo("cs:DONE,notification:DONE,payment:DONE,user:DONE");
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(mail.last(email).subject()).contains("complete"));
 
@@ -521,6 +538,8 @@ class PrivacyRightsIntegrationTest {
                 .contains("attachment");
         assertThat(body(export).get("account").get("profile").get("email").asString())
                 .isEqualTo(email);
+        // 已保存的支付方式一并导出（一期收尾切片 F #398；此账号没有保存卡）
+        assertThat(body(export).get("savedPaymentMethods").isArray()).isTrue();
         // 别人的请求下载不了
         Browser other = new Browser();
         login(other, "access.other." + UUID.randomUUID().toString().substring(0, 8) + "@example.test");
@@ -529,7 +548,7 @@ class PrivacyRightsIntegrationTest {
 
         // 后台详情与同意查询
         PrivacyAdminApi.PrivacyRequestDetail d = privacyAdmin.detail(no);
-        assertThat(d.tasks()).hasSize(3);
+        assertThat(d.tasks()).hasSize(4);
         assertThat(privacyAdmin.consents("USER", String.valueOf(uid)).current()).isNotEmpty();
     }
 
@@ -593,6 +612,78 @@ class PrivacyRightsIntegrationTest {
                 .contains("tax and accounting");
         // 已注销的邮箱可以重新注册（新账号，新 id）
         assertThat(login(new Browser(), email)).isNotEqualTo(uid);
+    }
+
+    /**
+     * 一期收尾切片 F（变更 iteration-4 #398、#399，检查表 D2）：注销时支付模块处理器在渠道（stripe-mock）解除已保存的卡、删除本地记录、
+     * 渠道客户去标识（user_id → -id；两个账号先后注销不冲突唯一键），回执齐全后请求自动完成；注销后已保存的卡不能再用。
+     */
+    @Test
+    void closingTheAccountDetachesSavedCardsAndDeidentifiesThePaymentCustomer() throws Exception {
+        long[] customers = new long[2];
+        for (int i = 0; i < 2; i++) {
+            Browser b = new Browser();
+            long uid =
+                    login(b, "cards." + i + "." + UUID.randomUUID().toString().substring(0, 8) + "@example.test");
+            // id 基数用独立的正随机数（雪花 uid x 10 可能溢出为负，测不到“user_id 改为负数即去标识”）
+            long base = java.util.concurrent.ThreadLocalRandom.current()
+                    .nextLong(1_000_000_000L, 4_000_000_000_000_000_000L);
+            long customerId = base;
+            customers[i] = customerId;
+            LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+            jdbc.sql("INSERT INTO pay_customer (id, payer_type, user_id, provider, channel_customer_id, created_at)"
+                            + " VALUES (?, 'BUYER', ?, 'stripe', ?, ?)")
+                    .params(customerId, uid, "cus_priv" + uid, now)
+                    .update();
+            for (String status : List.of("ACTIVE", "ACTIVE", "DETACHED")) {
+                long id = base
+                        + 1
+                        + jdbc.sql("SELECT COUNT(*) FROM saved_payment_method WHERE user_id = ?")
+                                .param(uid)
+                                .query(Long.class)
+                                .single();
+                jdbc.sql("INSERT INTO saved_payment_method (id, payer_type, user_id, provider, channel_customer_id,"
+                                + " channel_pm_id, method, brand, last4, exp_month, exp_year, fingerprint, usage_scope,"
+                                + " is_default, status, created_at, updated_at) VALUES (?, 'BUYER', ?, 'stripe', ?, ?, 'CARD',"
+                                + " 'visa', '4242', 12, 2030, ?, 'ON_SESSION', 0, ?, ?, ?)")
+                        .params(id, uid, "cus_priv" + uid, "pm_priv" + id, "fp" + id, status, now, now)
+                        .update();
+            }
+            List<com.yuanyuan.payment.api.PaymentApi.SavedMethodView> before = savedMethods.listSavedMethods(uid);
+            assertThat(before).hasSize(2);
+
+            HttpResponse<String> closed =
+                    b.post("/api/buyer/v1/account/close", "{\"requestId\":\"cards-" + uid + "\",\"confirm\":true}");
+            assertThat(closed.statusCode()).as(closed.body()).isEqualTo(200);
+            String no = body(closed).get("requestNo").asString();
+            await().atMost(Duration.ofSeconds(30))
+                    .untilAsserted(
+                            () -> assertThat(status(no)).as(() -> tasksOf(no)).isEqualTo("COMPLETED"));
+            Map<String, Object> task = jdbc.sql(
+                            "SELECT status, retained_reason FROM privacy_task WHERE request_no = ? AND module = 'payment'")
+                    .param(no)
+                    .query()
+                    .singleRow();
+            assertThat(task.get("status")).isEqualTo("DONE");
+            assertThat((String) task.get("retained_reason")).contains("7 years");
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM saved_payment_method WHERE user_id = ?")
+                            .param(uid)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+            Map<String, Object> c = jdbc.sql("SELECT user_id, erased_at FROM pay_customer WHERE id = ?")
+                    .param(customerId)
+                    .query()
+                    .singleRow();
+            assertThat(((Number) c.get("user_id")).longValue()).isEqualTo(-customerId);
+            assertThat(c.get("erased_at")).isNotNull();
+            // 注销后已保存的卡不能再用：列表为空，按 id 操作视为不存在
+            assertThat(savedMethods.listSavedMethods(uid)).isEmpty();
+            long gone = before.get(0).id();
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> savedMethods.setDefault(uid, gone))
+                    .hasFieldOrPropertyWithValue("code", "PAY_METHOD_NOT_FOUND");
+        }
+        assertThat(customers[0]).isNotEqualTo(customers[1]);
     }
 
     @Test

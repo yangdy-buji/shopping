@@ -859,7 +859,9 @@ class FulfillmentFlowIntegrationTest {
         admin.post("/api/admin/v1/fulfillment/outbound/scan", "{\"trackingNo\":\"" + exTracking + "\"}");
         assertThat(events.of(ReturnToSenderReceived.class).stream()
                         .filter(e -> e.orderNo().equals(ex.orderNo())))
-                .hasSize(1);
+                .hasSize(1)
+                // 模拟服务默认文字（return / “Delivery Attempted - Returning to Sender”）判定不出具体原因（#394）
+                .allSatisfy(e -> assertThat(e.returnReason()).isEqualTo("OTHER"));
 
         Paid lost = shippedOrder("E2");
         String lostPkg = packages(lost.orderNo()).get(0).get("packageNo").asString();

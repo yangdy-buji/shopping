@@ -1,0 +1,191 @@
+package com.yuanyuan.config.application;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.config.api.ConfigAdminApi;
+import com.yuanyuan.config.api.ConfigError;
+import com.yuanyuan.config.domain.ConfigValues;
+import com.yuanyuan.config.infrastructure.FeatureFlagMapper;
+import com.yuanyuan.config.infrastructure.FeatureFlagRow;
+import com.yuanyuan.config.infrastructure.SysConfigMapper;
+import com.yuanyuan.config.infrastructure.SysConfigRow;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/**
+ * {@link ConfigAdminApi} 实现（一期收尾切片 F，变更 iteration-4 #396）。修改与调用方的审计在同一事务（REQUIRED）；
+ * 提交后才清空本实例快照——提交前清空的话，并发读取可能在提交前重新加载旧值并再缓存 30 秒。
+ */
+@Service
+class ConfigAdminService implements ConfigAdminApi {
+
+    private static final Logger log = LoggerFactory.getLogger(ConfigAdminService.class);
+    static final String SYS_CONFIG = "SYS_CONFIG";
+    static final String FEATURE_FLAG = "FEATURE_FLAG";
+
+    private final SysConfigMapper configs;
+    private final FeatureFlagMapper flags;
+    private final DbSysConfig sysConfig;
+    private final DbFeatureFlags featureFlags;
+    private final Clock clock;
+
+    ConfigAdminService(
+            SysConfigMapper configs,
+            FeatureFlagMapper flags,
+            DbSysConfig sysConfig,
+            DbFeatureFlags featureFlags,
+            Clock clock) {
+        this.configs = configs;
+        this.flags = flags;
+        this.sysConfig = sysConfig;
+        this.featureFlags = featureFlags;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SysConfigView> listConfigs() {
+        return configs.selectList(new QueryWrapper<SysConfigRow>().orderByAsc("config_key")).stream()
+                .map(r -> {
+                    boolean sensitive = ConfigValues.sensitive(r.configKey);
+                    return new SysConfigView(
+                            r.configKey,
+                            sensitive ? ConfigValues.mask(r.configValue) : r.configValue,
+                            r.valueType,
+                            r.description,
+                            sensitive,
+                            r.version == null ? 0 : r.version,
+                            r.updatedBy == null ? 0 : r.updatedBy,
+                            instant(r.updatedAt));
+                })
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<FeatureFlagView> listFlags() {
+        return flags.selectList(new QueryWrapper<FeatureFlagRow>().orderByAsc("flag_key")).stream()
+                .map(r -> new FeatureFlagView(
+                        r.flagKey,
+                        Boolean.TRUE.equals(r.enabled),
+                        r.rules,
+                        r.description,
+                        r.version == null ? 0 : r.version,
+                        r.updatedBy == null ? 0 : r.updatedBy,
+                        instant(r.updatedAt)))
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public ConfigChange updateConfig(UpdateConfigCommand cmd) {
+        SysConfigRow row = cmd.key() == null ? null : configs.selectById(cmd.key());
+        if (row == null) {
+            throw new BizException(ConfigError.CONFIG_KEY_NOT_FOUND);
+        }
+        String reason = ConfigValues.invalidReason(row.valueType, cmd.value());
+        if (reason != null) {
+            throw invalid(reason);
+        }
+        String value = ConfigValues.normalize(row.valueType, cmd.value());
+        int n = configs.update(
+                null,
+                new UpdateWrapper<SysConfigRow>()
+                        .set("config_value", value)
+                        .set("updated_by", cmd.operatorId())
+                        .set("updated_at", now())
+                        .setSql("version = version + 1")
+                        .eq("config_key", row.configKey)
+                        .eq("version", cmd.expectedVersion()));
+        if (n == 0) {
+            throw new BizException(ConfigError.CONFIG_VERSION_CONFLICT);
+        }
+        afterCommit(sysConfig::invalidate);
+        boolean sensitive = ConfigValues.sensitive(row.configKey);
+        log.info("sys_config {} changed by staff {}", row.configKey, cmd.operatorId());
+        return new ConfigChange(
+                SYS_CONFIG,
+                row.configKey,
+                sensitive ? ConfigValues.mask(row.configValue) : row.configValue,
+                sensitive ? ConfigValues.mask(value) : value,
+                cmd.expectedVersion() + 1);
+    }
+
+    @Override
+    @Transactional
+    public ConfigChange updateFlag(UpdateFlagCommand cmd) {
+        FeatureFlagRow row = cmd.key() == null ? null : flags.selectById(cmd.key());
+        if (row == null) {
+            throw new BizException(ConfigError.CONFIG_KEY_NOT_FOUND);
+        }
+        String reason = ConfigValues.invalidRules(cmd.rules());
+        if (reason != null) {
+            throw invalid(reason);
+        }
+        String rules = cmd.rules() == null || cmd.rules().isBlank()
+                ? null
+                : cmd.rules().strip();
+        int n = flags.update(
+                null,
+                new UpdateWrapper<FeatureFlagRow>()
+                        .set("enabled", cmd.enabled())
+                        .set("rules", rules)
+                        .set("updated_by", cmd.operatorId())
+                        .set("updated_at", now())
+                        .setSql("version = version + 1")
+                        .eq("flag_key", row.flagKey)
+                        .eq("version", cmd.expectedVersion()));
+        if (n == 0) {
+            throw new BizException(ConfigError.CONFIG_VERSION_CONFLICT);
+        }
+        afterCommit(featureFlags::invalidate);
+        log.info("feature_flag {} set enabled={} by staff {}", row.flagKey, cmd.enabled(), cmd.operatorId());
+        return new ConfigChange(
+                FEATURE_FLAG,
+                row.flagKey,
+                flagText(Boolean.TRUE.equals(row.enabled), row.rules),
+                flagText(cmd.enabled(), rules),
+                cmd.expectedVersion() + 1);
+    }
+
+    static String flagText(boolean enabled, String rules) {
+        return (enabled ? "on" : "off") + (rules == null || rules.isBlank() ? "" : " " + rules);
+    }
+
+    private static BizException invalid(String variant) {
+        return new BizException(
+                ConfigError.CONFIG_VALUE_INVALID, MessageText.variant(ConfigError.CONFIG_VALUE_INVALID, variant));
+    }
+
+    private static void afterCommit(Runnable r) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    r.run();
+                }
+            });
+        } else {
+            r.run();
+        }
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    }
+
+    private static Instant instant(LocalDateTime t) {
+        return t == null ? null : t.toInstant(ZoneOffset.UTC);
+    }
+}

@@ -5,7 +5,7 @@
 
 通用原则：
 
-1. **先止血、后根因**。最快的止血是关闭对应功能开关（`feature_flag`，管理后台“系统设置 / 功能开关”，各实例最迟 30 秒生效）或回滚到上一版本（[release.md](release.md#回滚)）。
+1. **先止血、后根因**。最快的止血是关闭对应功能开关（`feature_flag`，管理后台“系统设置 / 参数与功能开关” → 功能开关页签，system:config，预置角色“运维”可用；各实例最迟 30 秒生效；页面不可用时的兜底 SQL：`UPDATE feature_flag SET enabled = 0, version = version + 1, updated_at = UTC_TIMESTAMP(3) WHERE flag_key = '…'`）或回滚到上一版本（[release.md](release.md#回滚)）。
 2. **钱货不变量优先**。任何手工修数都要满足“先锁货再退钱、先收钱再发货”；不直接改订单 / 支付 / 账本表，走管理后台的运营操作（强制关单、代取消、退款重试），留审计。
 3. **不在日志、工单、聊天里贴个人信息**（邮箱、电话、地址、卡信息）。引用订单用订单号，引用买家用 accountId。
 4. 命令中的 `{project}` 是 compose 项目名（dev = `shop`，staging = `shop-staging`）；AWS 阶段改用 ECS 控制台 / CloudWatch 的同名操作。

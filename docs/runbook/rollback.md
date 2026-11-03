@@ -2,7 +2,7 @@
 
 依据：工程与交付规范 §5。迭代 4 起发布、回滚与回滚演练合并到 [上线 runbook](release.md)，本页只保留入口，避免两份步骤不一致：
 
-- 最快止血：关闭对应功能开关（管理后台“系统设置 / 功能开关”，各实例最迟 30 秒生效）
+- 最快止血：关闭对应功能开关（管理后台“系统设置 / 参数与功能开关” → 功能开关页签，权限 system:config，预置角色“管理员”“运维”；切换需二次确认并记审计；本实例立即、其他实例最迟 30 秒生效）
 - 回滚步骤（Compose / ECS）、N−1 的确定方式（`~/.config/yuanyuan/{env}.releases`）：[release.md#5-回滚](release.md#5-回滚)；生产 Docker 主机：`scripts/deploy-prod.sh --rollback <N−1>`（[prod-docker.md](prod-docker.md)）
 - N−1 对 N 版 schema 的兼容（迁移只前向、Flyway 校验行为、CI 检查）：[release.md#2-迁移只前向n1-兼容](release.md#2-迁移只前向n1-兼容)
 - 回滚演练脚本与记录：[release.md#6-回滚演练](release.md#6-回滚演练)

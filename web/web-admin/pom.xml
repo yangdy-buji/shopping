@@ -26,6 +26,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>user</artifactId>
     </dependency>
+    <!-- 参数与功能开关后台（config :: api ConfigAdminApi，变更 iteration-4 #396） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>platform-config</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>merchant</artifactId>

@@ -86,3 +86,7 @@
 
 ## 一期收尾跟进（2026-11-03，变更 iteration-4 #393）
 - 合并身份关联类型 `shop.risk.identity-link.types`（缺省 ADDRESS,DEVICE,CARD；compose `RISK_IDENTITY_LINK_TYPES`，dev / staging 为 ADDRESS,DEVICE，因 stripe-mock 测试卡指纹相同）；测试 `application/RiskIdentityLinkTypesTest`
+
+## 一期收尾切片 F（2026-11-03，变更 iteration-4 #397–#399）
+- 隐私派发：`PrivacyStore.HANDLER_MODULES` 追加 payment（访问 / 导出与删除各一条 PENDING 任务，不再登记 NOT_APPLICABLE；回执由支付处理器经 PrivacyTaskApi）；data_inventory 补登 47 saved_payment_method、48 pay_customer（V202612222402）
+- 预置角色 id 8 “运维”：system:config + system:audit（V202612222403）

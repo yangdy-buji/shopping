@@ -96,3 +96,6 @@
 ## 一期收尾切片 U（变更 iteration-4 #304、#309）
 - `/api/admin/v1/privacy`（`system/PrivacyAdminController`，privacy:handle）：requests（列表 / 详情 / extend / complete / reject / retry / tasks/mark）、holds（列表 / 建立 / release）、consents（记审计 privacy:consent:view）、inventory；写操作审计在用户模块内
 - `POST /api/admin/v1/cs/cases/{caseNo}/contact/reveal`（`cs/GuestContactAdminController`，cs:case；理由必填，审计 cs:contact:view）
+
+## 一期收尾切片 F（2026-11-03，变更 iteration-4 #396）
+- `/api/admin/v1/system/configs`、`configs/{key}`（PUT）、`feature-flags`、`feature-flags/{key}`（PUT）（`system/ConfigAdminController`，system:config）：带 version 条件更新；修改与审计 `system:config:update`（targetType SYS_CONFIG / FEATURE_FLAG，detail 旧值 → 新值，敏感值掩码）同一事务；DTO ConfigItem / FlagItem / UpdateConfigRequest / UpdateFlagRequest / ConfigChangeResult

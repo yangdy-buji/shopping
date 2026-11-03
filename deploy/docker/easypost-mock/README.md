@@ -79,7 +79,7 @@ node --test deploy/docker/easypost-mock/test.mjs                 # 接口与签�
 | 接口 | 行为 |
 | --- | --- |
 | `GET /_mock/health` | 健康检查 |
-| `POST /_mock/trackers/:tracking_code/advance?status=…` | 推进轨迹：追加一条 tracking_detail，并投递 `tracker.updated`。status 可取 pre_transit、in_transit、out_for_delivery、available_for_pickup、delivered、return_to_sender、failure、error、cancelled、unknown（即设计“轨迹状态映射”全集），缺省为 in_transit，非法值返回 400。明细的 `datetime` 严格递增（同一秒内连推时加 1 秒），避免下游按 event_time 去重时吞掉事件。响应为 `{tracker, webhook}`，其中 webhook 为投递结果；投递失败不影响状态更新 |
+| `POST /_mock/trackers/:tracking_code/advance?status=…` | 推进轨迹：追加一条 tracking_detail，并投递 `tracker.updated`。status 可取 pre_transit、in_transit、out_for_delivery、available_for_pickup、delivered、return_to_sender、failure、error、cancelled、unknown（即设计“轨迹状态映射”全集），缺省为 in_transit，非法值返回 400。可选 `status_detail`（小写字母与下划线，如 `address_correction`、`refused`、`expired`、`return`）与 `message`（承运商文字，≤ 512 字）覆盖该条明细与 tracker 的 status_detail 及文字，用于模拟退回发件人的具体原因（履约按它们判定地址 / 拒收 / 无人领取，见 iteration-4 #394），例如 `?status=return_to_sender&status_detail=return&message=Return%20to%20Sender%20-%20Insufficient%20Address`；不传时用默认文字。明细的 `datetime` 严格递增（同一秒内连推时加 1 秒），避免下游按 event_time 去重时吞掉事件。响应为 `{tracker, webhook}`，其中 webhook 为投递结果；投递失败不影响状态更新 |
 | `GET /_mock/trackers/:tracking_code` | 按运单号查询 tracker（tracker 的 `public_url` 指向这里） |
 | `POST /_mock/shipments/:id/refund?status=refunded\|rejected` | 设定作废结果。refunded 时投递 `refund.successful`（result 为 Refund 对象） |
 | `GET /_mock/webhooks` | 最近 50 次 webhook 投递记录（事件 id、类型、状态码或错误） |

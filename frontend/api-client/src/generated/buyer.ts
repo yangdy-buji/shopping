@@ -2196,6 +2196,15 @@ export interface components {
             createdAt?: string;
             items?: string[];
         };
+        ExportPaymentMethod: {
+            method?: string;
+            brand?: string;
+            last4?: string;
+            /** Format: int32 */
+            expMonth?: number;
+            /** Format: int32 */
+            expYear?: number;
+        };
         ExportProfile: {
             /** Format: int64 */
             userId?: number;
@@ -2237,6 +2246,7 @@ export interface components {
             supportRequests?: components["schemas"]["ExportCase"][];
             orders?: components["schemas"]["ExportOrder"][];
             returns?: components["schemas"]["ExportReturn"][];
+            savedPaymentMethods?: components["schemas"]["ExportPaymentMethod"][];
         };
         PrivacyRequestView: {
             requestNo?: string;

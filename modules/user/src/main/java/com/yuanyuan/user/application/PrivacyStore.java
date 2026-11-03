@@ -18,8 +18,11 @@ import org.springframework.stereotype.Component;
 @Component
 class PrivacyStore {
 
-    /** 执行处理器的模块（一期只有账号级个人信息所在的三个模块；其余按法定保留登记）。 */
-    static final List<String> HANDLER_MODULES = List.of("user", "notification", "cs");
+    /**
+     * 执行处理器的模块（账号级个人信息所在的模块；其余按法定保留登记）。payment：已保存的支付方式与渠道客户
+     * （一期收尾切片 F，变更 iteration-4 #398；支付单等仍按法定保留，由支付处理器在回执中注明）。
+     */
+    static final List<String> HANDLER_MODULES = List.of("user", "notification", "cs", "payment");
 
     static final String RETAINED = "RETAINED";
 

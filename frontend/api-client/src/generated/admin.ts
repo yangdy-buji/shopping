@@ -21,6 +21,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/system/feature-flags/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 切换功能开关 / 修改灰度规则（规则整体替换，为空 = 全量；带 version；记审计；30 秒内全部实例生效） */
+        put: operations["systemUpdateFlag"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/system/configs/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改运行参数（只限已登记的键，按类型校验，带 version；记审计；本实例立即生效，其他实例 30 秒内） */
+        put: operations["systemUpdateConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/system/accounts/{accountId}/roles": {
         parameters: {
             query?: never;
@@ -2797,6 +2831,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/system/feature-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 功能开关列表（feature_flag） */
+        get: operations["systemListFlags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/system/configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 运行参数列表（sys_config，敏感值掩码） */
+        get: operations["systemListConfigs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/system/audit-logs": {
         parameters: {
             query?: never;
@@ -3943,6 +4011,26 @@ export interface components {
         SaveRoleRequest: {
             name: string;
             permissions?: string[];
+        };
+        UpdateFlagRequest: {
+            enabled?: boolean;
+            rules?: string;
+            /** Format: int32 */
+            version?: number;
+            reason?: string;
+        };
+        ConfigChangeResult: {
+            key?: string;
+            oldValue?: string;
+            newValue?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        UpdateConfigRequest: {
+            value?: string;
+            /** Format: int32 */
+            version?: number;
+            reason?: string;
         };
         AssignRolesRequest: {
             roleIds?: string[];
@@ -5625,6 +5713,29 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             createdBy?: string;
+        };
+        FlagItem: {
+            key?: string;
+            enabled?: boolean;
+            rules?: string;
+            description?: string;
+            /** Format: int32 */
+            version?: number;
+            updatedBy?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        ConfigItem: {
+            key?: string;
+            value?: string;
+            valueType?: string;
+            description?: string;
+            sensitive?: boolean;
+            /** Format: int32 */
+            version?: number;
+            updatedBy?: string;
+            /** Format: date-time */
+            updatedAt?: string;
         };
         AuditItem: {
             id?: string;
@@ -7351,6 +7462,58 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    systemUpdateFlag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFlagRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConfigChangeResult"];
+                };
+            };
+        };
+    };
+    systemUpdateConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConfigChangeResult"];
+                };
             };
         };
     };
@@ -12107,6 +12270,46 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Definition"][];
+                };
+            };
+        };
+    };
+    systemListFlags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FlagItem"][];
+                };
+            };
+        };
+    };
+    systemListConfigs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConfigItem"][];
                 };
             };
         };

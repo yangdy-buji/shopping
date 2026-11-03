@@ -60,7 +60,7 @@
 
 | 步骤 | Compose | ECS |
 | --- | --- | --- |
-| 0. 最快止血 | 关闭对应功能开关（管理后台“系统设置 / 功能开关”，30 秒内生效） | 同左 |
+| 0. 最快止血 | 关闭对应功能开关（管理后台“系统设置 / 参数与功能开关” → 功能开关页签，system:config；30 秒内全部实例生效） | 同左 |
 | 1. 确定 N−1 | `tail -n 2 ~/.config/yuanyuan/{env}.releases`（无记录时 `docker image ls shop-app`） | 服务的上一个任务定义修订 |
 | 2. 切回 N−1（不执行迁移） | 生产：`scripts/deploy-prod.sh --rollback {N−1}`。dev / staging：先 `set -a; . deploy/env/{env}.env; . ~/.config/yuanyuan/{env}.secrets; set +a`（开启了域名方式时再 `. scripts/lib/deploy-common.sh; derive_domains`，网关重建才带上主机名与证书目录），再 `export SHOP_IMAGE=shop-app:{N−1} BUYER_WEB_IMAGE=shop-buyer-web:{N−1} ADMIN_WEB_IMAGE=shop-admin-web:{N−1}`，`export ADMIN_WEB_PORT=$(docker image inspect -f '{{range $p, $_ := .Config.ExposedPorts}}{{$p}} {{end}}' $ADMIN_WEB_IMAGE \| tr ' ' '\n' \| sed -n 's\|/tcp$\|\|p' \| sort -n \| tail -n 1)`（admin-web 迭代 4 切片 2 之前监听 80，之后 8080），然后 `docker compose -p {project} --profile app up -d --no-build --no-deps web worker buyer-web admin-web` 与 `… up -d --no-build --no-deps --force-recreate gateway` | `aws ecs update-service --task-definition {上一修订}`（web、worker、buyer-web） |
 | 3. 冒烟 | `scripts/ops/smoke.sh …` | 同左 |
