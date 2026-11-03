@@ -259,7 +259,7 @@ class ReviewDemo(it3.Demo):
         self.set_config("review.invite-delay", "PT0S")
         print("  review.invite-delay 临时调为 PT0S；等待 worker product.review-invite（每 15 分钟）…")
         email = self.emails["R1"]
-        msg = self.wait(lambda: self.mail_subject(email, "your order") or self.mail_subject(email, "Update your review"), 17 * 60, "邀评邮件", interval=20)
+        msg = self.wait(lambda: self.mail_subject(email, "your order") or self.mail_subject(email, "Revise your review"), 17 * 60, "邀评邮件", interval=20)
         self.check("邀评邮件已发送（同款已评价时为“更新评价”文案）", True, bool(msg))
 
     def mail_subject(self, email: str, needle: str):

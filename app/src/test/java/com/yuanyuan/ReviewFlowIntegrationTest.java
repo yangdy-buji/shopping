@@ -566,7 +566,7 @@ class ReviewFlowIntegrationTest {
         backdate(o2, 4);
         call(service, "inviteDue");
         await().atMost(Duration.ofSeconds(10)).until(() -> mail.to(email).size() == 2);
-        assertThat(mail.to(email).get(1).subject()).startsWith("Update your review");
+        assertThat(mail.to(email).get(1).subject()).startsWith("Revise your review");
 
         // 退出链接（免登录，真实 HTTP + CSRF）：之后不再发
         String token = java.net.URLDecoder.decode(

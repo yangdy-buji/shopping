@@ -5,8 +5,8 @@ INSERT INTO notification_template (id, template_code, channel, locale, category,
   (2700, 'REVIEW_INVITATION', 'EMAIL', 'en-US', 'TRANSACTIONAL', 'How was your order {{orderNo}}?',
    'Your order {{orderNo}} is complete. If you have a moment, tell other shoppers what you think of:\n\n{{items}}\n\nWrite a review: {{reviewUrl}}\n\nAll honest reviews are welcome, positive or negative. We never offer anything in exchange for a review.\n\nDon''t want review requests? Stop review emails: {{optOutUrl}}\n\n{{companyAddress}}',
    'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
-  (2701, 'REVIEW_INVITATION_UPDATE', 'EMAIL', 'en-US', 'TRANSACTIONAL', 'Update your review? (order {{orderNo}})',
-   'Your order {{orderNo}} is complete. You have reviewed this product before. If your opinion has changed, you can update your review:\n\n{{items}}\n\nUpdate your review: {{reviewUrl}}\n\nAll honest reviews are welcome, positive or negative. We never offer anything in exchange for a review.\n\nDon''t want review requests? Stop review emails: {{optOutUrl}}\n\n{{companyAddress}}',
+  (2701, 'REVIEW_INVITATION_UPDATE', 'EMAIL', 'en-US', 'TRANSACTIONAL', 'Revise your review? (order {{orderNo}})',
+   'Your order {{orderNo}} is complete. You have reviewed this product before. If your opinion has changed, you can revise your review:\n\n{{items}}\n\nRevise your review: {{reviewUrl}}\n\nAll honest reviews are welcome, positive or negative. We never offer anything in exchange for a review.\n\nDon''t want review requests? Stop review emails: {{optOutUrl}}\n\n{{companyAddress}}',
    'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3));
 
 INSERT INTO event_template_mapping (id, event_type, recipient_role, template_code, channels, condition_expr, enabled, updated_at) VALUES
