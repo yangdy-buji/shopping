@@ -535,6 +535,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/aftersales/{aftersaleNo}/redelivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 退回发件人后选择：改地址免费重发（只一次）或退款 */
+        post: operations["redelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/aftersales/{aftersaleNo}/modify": {
         parameters: {
             query?: never;
@@ -1588,6 +1605,11 @@ export interface components {
             requestId?: string;
             carrierCode?: string;
             trackingNo?: string;
+        };
+        AfsRedeliveryRequest: {
+            requestId?: string;
+            reship?: boolean;
+            addressId?: string;
         };
         AfsModifyRequest: {
             requestId?: string;
@@ -3106,6 +3128,34 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AfsReturnShipmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    redelivery: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsRedeliveryRequest"];
             };
         };
         responses: {

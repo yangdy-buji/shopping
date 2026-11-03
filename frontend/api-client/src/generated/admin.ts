@@ -858,6 +858,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/promotion/issues/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 签发名单 CSV 上传（预签名 PUT，text/csv ≤ 1 MB；每行第一列为买家 id） */
+        post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/promotion/coupons/{couponId}/void": {
         parameters: {
             query?: never;
@@ -1092,7 +1109,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 签发商品图片预签名上传地址（浏览器直传对象存储，PUT 时带相同 Content-Type） */
-        post: operations["upload"];
+        post: operations["upload_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3509,6 +3526,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工作台：按权限过滤的待办计数（缓存 30 秒）与核心经营指标 */
+        get: operations["dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cs/compensations/{no}": {
         parameters: {
             query?: never;
@@ -4279,6 +4313,7 @@ export interface components {
             buyerId?: string;
             caseNo?: string;
             notifyByEmail?: boolean;
+            fileKey?: string;
         };
         PromoIssueBatchItem: {
             batchNo?: string;
@@ -4289,6 +4324,19 @@ export interface components {
             /** Format: int32 */
             skipped?: number;
             status?: string;
+        };
+        IssueFileRequest: {
+            /** Format: int64 */
+            contentLength?: number;
+        };
+        IssueFileTicket: {
+            fileKey?: string;
+            uploadUrl?: string;
+            headers?: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            expiresAt?: string;
         };
         PromoVoidRequest: {
             reason?: string;
@@ -6585,6 +6633,58 @@ export interface components {
             trackingRegex?: string;
             requireNameAndUrl?: boolean;
         };
+        DashCategory: {
+            categoryId?: string;
+            categoryName?: string;
+            gmv?: components["schemas"]["DashMoney"];
+            /** Format: int32 */
+            paidOrders?: number;
+            refundAmount?: components["schemas"]["DashMoney"];
+        };
+        DashDay: {
+            /** Format: date */
+            businessDay?: string;
+            gmv?: components["schemas"]["DashMoney"];
+            /** Format: int32 */
+            paidOrders?: number;
+            refundAmount?: components["schemas"]["DashMoney"];
+        };
+        DashMetrics: {
+            /** Format: date */
+            businessDay?: string;
+            today?: components["schemas"]["DashPeriod"];
+            last7Days?: components["schemas"]["DashPeriod"];
+            daily?: components["schemas"]["DashDay"][];
+            topCategories?: components["schemas"]["DashCategory"][];
+        };
+        DashMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        DashPeriod: {
+            gmv?: components["schemas"]["DashMoney"];
+            paidAmount?: components["schemas"]["DashMoney"];
+            /** Format: int32 */
+            paidOrders?: number;
+            paidUnits?: string;
+            /** Format: int32 */
+            buyers?: number;
+            refundAmount?: components["schemas"]["DashMoney"];
+            paySuccessRate?: string;
+            refundRate?: string;
+        };
+        DashTodo: {
+            type?: string;
+            group?: string;
+            title?: string;
+            /** Format: int64 */
+            count?: number;
+            link?: string;
+        };
+        DashboardView: {
+            todos?: components["schemas"]["DashTodo"][];
+            metrics?: components["schemas"]["DashMetrics"];
+        };
         CsCompensationPage: {
             items?: components["schemas"]["CsCompensationItem"][];
             /** Format: int64 */
@@ -8482,6 +8582,30 @@ export interface operations {
             };
         };
     };
+    upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueFileRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IssueFileTicket"];
+                };
+            };
+        };
+    };
     voidCoupon: {
         parameters: {
             query?: never;
@@ -8867,7 +8991,7 @@ export interface operations {
             };
         };
     };
-    upload: {
+    upload_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -12585,6 +12709,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ShipCarrier"][];
+                };
+            };
+        };
+    };
+    dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DashboardView"];
                 };
             };
         };

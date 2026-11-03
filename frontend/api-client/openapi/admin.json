@@ -2330,6 +2330,37 @@
         }
       }
     },
+    "/api/admin/v1/promotion/issues/uploads": {
+      "post": {
+        "tags": [
+          "admin-promotion"
+        ],
+        "summary": "签发名单 CSV 上传（预签名 PUT，text/csv ≤ 1 MB；每行第一列为买家 id）",
+        "operationId": "upload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueFileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueFileTicket"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/promotion/coupons/{couponId}/void": {
       "post": {
         "tags": [
@@ -2943,7 +2974,7 @@
           "admin-product-library"
         ],
         "summary": "签发商品图片预签名上传地址（浏览器直传对象存储，PUT 时带相同 Content-Type）",
-        "operationId": "upload",
+        "operationId": "upload_1",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9104,6 +9135,27 @@
         }
       }
     },
+    "/api/admin/v1/dashboard": {
+      "get": {
+        "tags": [
+          "admin-dashboard"
+        ],
+        "summary": "工作台：按权限过滤的待办计数（缓存 30 秒）与核心经营指标",
+        "operationId": "dashboard",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/cs/compensations/{no}": {
       "get": {
         "tags": [
@@ -11457,6 +11509,9 @@
           },
           "notifyByEmail": {
             "type": "boolean"
+          },
+          "fileKey": {
+            "type": "string"
           }
         }
       },
@@ -11480,6 +11535,36 @@
           },
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "IssueFileRequest": {
+        "type": "object",
+        "properties": {
+          "contentLength": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IssueFileTicket": {
+        "type": "object",
+        "properties": {
+          "fileKey": {
+            "type": "string"
+          },
+          "uploadUrl": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -18117,6 +18202,150 @@
           },
           "requireNameAndUrl": {
             "type": "boolean"
+          }
+        }
+      },
+      "DashCategory": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "gmv": {
+            "$ref": "#/components/schemas/DashMoney"
+          },
+          "paidOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refundAmount": {
+            "$ref": "#/components/schemas/DashMoney"
+          }
+        }
+      },
+      "DashDay": {
+        "type": "object",
+        "properties": {
+          "businessDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "gmv": {
+            "$ref": "#/components/schemas/DashMoney"
+          },
+          "paidOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refundAmount": {
+            "$ref": "#/components/schemas/DashMoney"
+          }
+        }
+      },
+      "DashMetrics": {
+        "type": "object",
+        "properties": {
+          "businessDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "today": {
+            "$ref": "#/components/schemas/DashPeriod"
+          },
+          "last7Days": {
+            "$ref": "#/components/schemas/DashPeriod"
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashDay"
+            }
+          },
+          "topCategories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashCategory"
+            }
+          }
+        }
+      },
+      "DashMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "DashPeriod": {
+        "type": "object",
+        "properties": {
+          "gmv": {
+            "$ref": "#/components/schemas/DashMoney"
+          },
+          "paidAmount": {
+            "$ref": "#/components/schemas/DashMoney"
+          },
+          "paidOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "paidUnits": {
+            "type": "string"
+          },
+          "buyers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refundAmount": {
+            "$ref": "#/components/schemas/DashMoney"
+          },
+          "paySuccessRate": {
+            "type": "string"
+          },
+          "refundRate": {
+            "type": "string"
+          }
+        }
+      },
+      "DashTodo": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "link": {
+            "type": "string"
+          }
+        }
+      },
+      "DashboardView": {
+        "type": "object",
+        "properties": {
+          "todos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashTodo"
+            }
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/DashMetrics"
           }
         }
       },
