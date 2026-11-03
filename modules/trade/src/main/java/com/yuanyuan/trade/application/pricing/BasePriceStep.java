@@ -62,8 +62,7 @@ public class BasePriceStep implements PriceStep {
             }
             EffectivePriceView p = byOffer.get(l.offerId());
             if (p == null) {
-                ctx.warn(PriceWarnings.of(
-                        PriceWarnings.OFFER_UNAVAILABLE, l.lineKey(), "This item has no price right now."));
+                ctx.warn(PriceWarnings.variant(PriceWarnings.OFFER_UNAVAILABLE, l.lineKey(), PriceWarnings.V_NO_PRICE));
                 ctx.replaceLine(withPrice(l, zero, zero, "NONE", 0));
                 continue;
             }

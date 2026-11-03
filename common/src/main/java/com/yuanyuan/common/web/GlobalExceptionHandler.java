@@ -3,10 +3,12 @@ package com.yuanyuan.common.web;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.ErrorCategory;
+import com.yuanyuan.common.i18n.ShopMessages;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanContext;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,29 +27,41 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 全部 web 模块共用的异常处理：BizException → 错误体 + HTTP 状态码（“API 与鉴权规范”§3），其余异常 → 500 只返回 traceId。
+ *
+ * <p>提示文案 I18N（设计变更 iteration-4 #230–#232）：错误体 message 按请求 Locale（Accept-Language，支持列表外回退 en-US）从资源文件解析，
+ * 回退链见 {@link ShopMessages#text(BizException, Locale)}；日志只记 code 与 key，不记本地化后的文本。
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    /** 不在任何错误码枚举里的 405（资源 key 同名）。 */
+    static final String METHOD_NOT_ALLOWED = "COMMON_METHOD_NOT_ALLOWED";
+
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    private final ShopMessages messages;
+
+    public GlobalExceptionHandler(ShopMessages messages) {
+        this.messages = messages;
+    }
+
     @ExceptionHandler(BizException.class)
-    public ResponseEntity<ErrorBody> handleBiz(BizException e) {
+    public ResponseEntity<ErrorBody> handleBiz(BizException e, Locale locale) {
         if (e.category() == ErrorCategory.INTERNAL || e.category() == ErrorCategory.UNAVAILABLE) {
-            log.warn("biz error code={} category={}", e.code(), e.category(), e);
+            log.warn("biz error code={} key={} category={}", e.code(), e.messageKey(), e.category(), e);
         } else {
-            log.info("biz error code={} category={}", e.code(), e.category());
+            log.info("biz error code={} key={} category={}", e.code(), e.messageKey(), e.category());
         }
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(e.category().httpStatus());
         if (e.category() == ErrorCategory.RATE_LIMITED && e.details().get("retryAfterSeconds") != null) {
             builder.header(HttpHeaders.RETRY_AFTER, String.valueOf(e.details().get("retryAfterSeconds")));
         }
-        return builder.body(
-                new ErrorBody(e.code(), e.getMessage(), e.details().isEmpty() ? null : e.details(), traceId()));
+        return builder.body(new ErrorBody(
+                e.code(), messages.text(e, locale), e.details().isEmpty() ? null : e.details(), traceId()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorBody> handleValidation(MethodArgumentNotValidException e) {
+    public ResponseEntity<ErrorBody> handleValidation(MethodArgumentNotValidException e, Locale locale) {
         List<Map<String, String>> fields = e.getBindingResult().getFieldErrors().stream()
                 .map(fe -> Map.of(
                         "field",
@@ -57,8 +71,8 @@ public class GlobalExceptionHandler {
                 .toList();
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("fields", fields);
-        return error(
-                CommonError.COMMON_INVALID_ARGUMENT, CommonError.COMMON_INVALID_ARGUMENT.defaultMessage(), details);
+        // 字段级 message 来自 Bean Validation 注解（第二阶段随校验消息一起本地化，见 i18n-plan.md）
+        return error(CommonError.COMMON_INVALID_ARGUMENT, null, details, locale);
     }
 
     @ExceptionHandler({
@@ -67,7 +81,7 @@ public class GlobalExceptionHandler {
         MissingRequestHeaderException.class,
         MethodArgumentTypeMismatchException.class
     })
-    public ResponseEntity<ErrorBody> handleBadRequest(Exception e) {
+    public ResponseEntity<ErrorBody> handleBadRequest(Exception e, Locale locale) {
         // 只记异常类型；解析错误的消息可能含请求体片段（个人信息），只在 debug 级别输出
         Throwable root = e;
         while (root.getCause() != null && root.getCause() != root) {
@@ -78,27 +92,35 @@ public class GlobalExceptionHandler {
                 e.getClass().getSimpleName(),
                 root.getClass().getSimpleName());
         log.debug("malformed request detail", e);
-        return error(CommonError.COMMON_INVALID_ARGUMENT, "The request is malformed.", null);
+        return error(CommonError.COMMON_INVALID_ARGUMENT, "malformed", null, locale);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<ErrorBody> handleNotFound(NoResourceFoundException e) {
-        return error(CommonError.COMMON_NOT_FOUND, CommonError.COMMON_NOT_FOUND.defaultMessage(), null);
+    public ResponseEntity<ErrorBody> handleNotFound(NoResourceFoundException e, Locale locale) {
+        return error(CommonError.COMMON_NOT_FOUND, null, null, locale);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<ErrorBody> handleMethod(HttpRequestMethodNotSupportedException e) {
+    public ResponseEntity<ErrorBody> handleMethod(HttpRequestMethodNotSupportedException e, Locale locale) {
         return ResponseEntity.status(405)
-                .body(new ErrorBody("COMMON_METHOD_NOT_ALLOWED", "Method not allowed.", null, traceId()));
+                .body(new ErrorBody(
+                        METHOD_NOT_ALLOWED,
+                        messages.text(METHOD_NOT_ALLOWED, List.of(), "Method not allowed.", locale),
+                        null,
+                        traceId()));
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorBody> handleUnexpected(Exception e) {
+    public ResponseEntity<ErrorBody> handleUnexpected(Exception e, Locale locale) {
         log.error("unexpected error", e);
-        return error(CommonError.COMMON_INTERNAL, CommonError.COMMON_INTERNAL.defaultMessage(), null);
+        return error(CommonError.COMMON_INTERNAL, null, null, locale);
     }
 
-    private static ResponseEntity<ErrorBody> error(CommonError code, String message, Map<String, Object> details) {
+    /** 文案 key = 错误码，variant 非空时 {@code CODE.variant}；缺 key 回退错误码默认文案。 */
+    private ResponseEntity<ErrorBody> error(
+            CommonError code, String variant, Map<String, Object> details, Locale locale) {
+        String key = variant == null ? code.code() : code.code() + "." + variant;
+        String message = messages.text(key, List.of(), code.defaultMessage(), locale);
         return ResponseEntity.status(code.category().httpStatus())
                 .body(new ErrorBody(code.code(), message, details, traceId()));
     }

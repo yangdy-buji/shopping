@@ -10,6 +10,7 @@ import static com.yuanyuan.web.buyer.page.PageSupport.noteId;
 import static com.yuanyuan.web.buyer.page.PageSupport.qty;
 import static com.yuanyuan.web.buyer.page.PageSupport.shippingId;
 
+import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.pricing.core.PriceWarning;
 import com.yuanyuan.trade.api.CheckoutApi;
@@ -20,6 +21,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
@@ -31,15 +33,18 @@ import org.springframework.stereotype.Component;
 public class CheckoutPageAssembler {
 
     private final List<ComponentProvider<CheckoutApi.CheckoutResult>> providers;
+    private final ShopMessages messages;
 
-    CheckoutPageAssembler(List<ComponentProvider<CheckoutApi.CheckoutResult>> providers) {
+    CheckoutPageAssembler(List<ComponentProvider<CheckoutApi.CheckoutResult>> providers, ShopMessages messages) {
         this.providers = providers.stream()
                 .filter(p -> "CHECKOUT".equals(p.pageCode()))
                 .sorted(Comparator.comparingInt(ComponentProvider::order))
                 .toList();
+        this.messages = messages;
     }
 
-    public PageView assemble(CheckoutApi.CheckoutResult r, ComponentProvider.PageContext ctx) {
+    public PageView assemble(CheckoutApi.CheckoutResult result, ComponentProvider.PageContext ctx) {
+        CheckoutApi.CheckoutResult r = localized(result, ctx.locale());
         Map<String, PageView.Component> components = new LinkedHashMap<>();
         Map<String, List<String>> children = new LinkedHashMap<>();
         List<String> root = new ArrayList<>();
@@ -81,6 +86,43 @@ public class CheckoutPageAssembler {
                 components,
                 new PageView.Hierarchy("page", children),
                 messages);
+    }
+
+    /**
+     * 计价警告文案按页面 Locale 解析（提示文案 I18N #233）：key → 警告自带的英文 message → 通用文案；
+     * 之后 messages 与 submitBar.blockReason 都取解析后的 message。
+     */
+    CheckoutApi.CheckoutResult localized(CheckoutApi.CheckoutResult r, String languageTag) {
+        if (r.warnings() == null || r.warnings().isEmpty()) {
+            return r;
+        }
+        Locale locale = languageTag == null ? Locale.US : Locale.forLanguageTag(languageTag);
+        List<PriceWarning> warnings = r.warnings().stream()
+                .map(w -> new PriceWarning(
+                        w.code(),
+                        w.lineKey(),
+                        messages.text(w.messageKey(), w.args(), w.message(), locale),
+                        w.blocking(),
+                        w.messageKey(),
+                        w.args()))
+                .toList();
+        return new CheckoutApi.CheckoutResult(
+                r.sid(),
+                r.source(),
+                r.version(),
+                r.expireAt(),
+                r.submitToken(),
+                r.addressId(),
+                r.shipTo(),
+                r.groups(),
+                r.price(),
+                r.couponOptions(),
+                r.promoCodes(),
+                warnings,
+                r.riskChallenge(),
+                r.requestSeq(),
+                r.changes(),
+                r.allowedActions());
     }
 
     static String componentOf(String lineKey) {

@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.trade.api.CartAction;
 import com.yuanyuan.trade.api.CartApi;
 import com.yuanyuan.trade.api.PurchaseLimitApi;
@@ -177,7 +178,9 @@ class CartController {
 
     private static ComponentProvider.PageContext ctx(Optional<CartApi.CartOwner> owner) {
         return new ComponentProvider.PageContext(
-                owner.map(CartApi.CartOwner::userId).orElse(null), "en-US", Map.of());
+                owner.map(CartApi.CartOwner::userId).orElse(null),
+                ShopMessages.currentLocale().toLanguageTag(),
+                Map.of());
     }
 
     private static CartApi.CartResult empty() {

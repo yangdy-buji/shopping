@@ -2,6 +2,7 @@ package com.yuanyuan.web.buyer.trade;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.trade.api.CartApi;
@@ -122,11 +123,13 @@ class TradeWeb {
             return e;
         }
         Map<String, Object> details = new LinkedHashMap<>(e.details());
-        details.put("latest", checkoutPages.assemble(r, new ComponentProvider.PageContext(userId, "en-US", Map.of())));
-        return new BizException(errorCode(e), e.getMessage(), details);
-    }
-
-    private static com.yuanyuan.common.ErrorCode errorCode(BizException e) {
-        return com.yuanyuan.trade.api.TradeError.valueOf(e.code());
+        details.put(
+                "latest",
+                checkoutPages.assemble(
+                        r,
+                        new ComponentProvider.PageContext(
+                                userId, ShopMessages.currentLocale().toLanguageTag(), Map.of())));
+        // 保留错误码、文案 key 与参数（全局异常处理器按 Locale 解析 message）
+        return e.withDetails(details);
     }
 }

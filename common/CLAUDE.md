@@ -37,3 +37,8 @@
 ## review 跟进 C（2026-11-02，分支 fix/review-tx-followup，变更 iteration-4 #191）
 - `event/NoLockRetry`：方法或类标注后 `TransientLockRetryInterceptor` 不整段重跑（同步调用了尚不幂等外部渠道的监听器）；线程中断时停止重试并保留中断标志
 - 测试 `event/TransientLockRetryInterceptorTest`（标注方法 / 类、预先中断、退避中被中断）
+
+## 提示文案 I18N（变更 iteration-4 #230–#232）
+- `i18n.I18nConfiguration`（自动配置，先于 Boot 的 MessageSource / WebMvc 自动配置）：`messageSource`（basename `i18n/messages`，UTF-8、不回退系统 Locale、始终 MessageFormat）、`localeResolver`（Accept-Language，支持列表 `shop.i18n.supported-locales` 默认 en-US，第一个为默认）、`ShopMessages`（解析与回退，绝不返回空）
+- `GlobalExceptionHandler` 构造注入 `ShopMessages`，错误体 message 按请求 Locale 解析；日志记 code 与 key。malformed 与 405 文案进资源
+- 测试 `i18n/ShopMessagesTest`（测试资源 `i18n/messages_fr.properties` 证明加一个文件即生效、不支持语言回退英文、自定义文案原样返回）

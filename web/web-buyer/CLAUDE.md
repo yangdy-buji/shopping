@@ -59,3 +59,7 @@
 
 ## review 跟进 D（2026-11-02，变更 iteration-4 #204）
 - 注册（验证码、社交登录）的条款版本改读 sys_config `site.legal.terms-version`（`LegalVersions`）；`shop.legal.terms-version` / `TERMS_VERSION` 已移除、不再生效。买家列表 size 仍在接口层限 50
+
+## 提示文案 I18N（变更 iteration-4 #231、#233）
+- `PageContext.locale` 取请求 Locale（`ShopMessages.currentLocale()`，Accept-Language 经 common 的 localeResolver）；`CheckoutPageAssembler.localized` 按该 Locale 解析计价警告（messages 与 submitBar.blockReason）
+- `TradeWeb.withPage` 用 `BizException.withDetails` 改写 details，保留文案 key

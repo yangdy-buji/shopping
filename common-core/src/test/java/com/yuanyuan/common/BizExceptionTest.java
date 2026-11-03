@@ -2,6 +2,9 @@ package com.yuanyuan.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.common.i18n.DefaultMessages;
+import com.yuanyuan.common.i18n.MessageText;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -65,5 +68,57 @@ class BizExceptionTest {
         assertThat(java.util.UUID.fromString(a).version()).isEqualTo(7);
         assertThat(a).isNotEqualTo(b);
         assertThat(a.compareTo(b)).isNegative();
+    }
+
+    @Test
+    void defaultMessageCarriesImplicitKeyAndCustomTextDoesNot() {
+        BizException byCode = new BizException(CommonError.COMMON_NOT_FOUND);
+        assertThat(byCode.messageKey()).isEqualTo("COMMON_NOT_FOUND");
+        assertThat(byCode.errorCode()).isEqualTo(CommonError.COMMON_NOT_FOUND);
+        // 显式文案恰好是默认文案：同样按错误码 key 本地化
+        assertThat(new BizException(CommonError.COMMON_CONFLICT, CommonError.COMMON_CONFLICT.defaultMessage(), Map.of())
+                        .messageKey())
+                .isEqualTo("COMMON_CONFLICT");
+        // 自定义文案（现存 265 处）：无 key，接口层原样返回，避免被换成默认文案
+        BizException custom = new BizException(CommonError.COMMON_CONFLICT, "Only this text.");
+        assertThat(custom.messageKey()).isNull();
+        assertThat(custom.getMessage()).isEqualTo("Only this text.");
+        assertThat(new BizException("TRADE_X", "Legacy.").messageKey()).isNull();
+    }
+
+    @Test
+    void messageTextResolvesEnglishFromBaseResource() {
+        BizException e = new BizException(
+                CommonError.COMMON_INVALID_ARGUMENT,
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "malformed"));
+        assertThat(e.messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.malformed");
+        assertThat(e.getMessage()).isEqualTo("The request is malformed.");
+        assertThat(e.category()).isEqualTo(ErrorCategory.INVALID_ARGUMENT);
+
+        // 参数：撇号转义与数字不加千分位
+        assertThat(DefaultMessages.find("price.warning.OUT_OF_STOCK.limited", List.of("1500")))
+                .contains("Only 1500 left in stock.");
+        assertThat(DefaultMessages.find("COMMON_FORBIDDEN", List.of()))
+                .contains("You don't have permission to do this.");
+
+        // 缺 key：英文回退错误码默认文案，key 仍保留（接口层再按 Locale 查一次）
+        BizException missing = new BizException(CommonError.COMMON_CONFLICT, MessageText.of("no.such.key", 1));
+        assertThat(missing.getMessage()).isEqualTo(CommonError.COMMON_CONFLICT.defaultMessage());
+        assertThat(missing.messageArgs()).containsExactly("1");
+    }
+
+    @Test
+    void withDetailsKeepsCodeKeyArgsAndMessage() {
+        BizException e = new BizException(
+                CommonError.COMMON_INVALID_ARGUMENT,
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "malformed"),
+                Map.of("a", 1));
+        BizException copy = e.withDetails(Map.of("b", 2));
+        assertThat(copy.code()).isEqualTo(e.code());
+        assertThat(copy.category()).isEqualTo(e.category());
+        assertThat(copy.getMessage()).isEqualTo(e.getMessage());
+        assertThat(copy.messageKey()).isEqualTo(e.messageKey());
+        assertThat(copy.errorCode()).isEqualTo(e.errorCode());
+        assertThat(copy.details()).containsOnlyKeys("b");
     }
 }

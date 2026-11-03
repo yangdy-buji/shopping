@@ -65,6 +65,8 @@
 
 - review 跟进 C（2026-11-02，变更 iteration-4 #190–#197）：`AccountFlowIntegrationTest#sendNowInsideATransactionSendsOnlyAfterCommitAndOnce`（事务内发信提交后才发、回滚不发不留日志、再调用不重复）；`AftersaleFlowIntegrationTest#labelBoughtWhileTheBuyerCancelsIsVoidedWithoutBlockingTheCancel`（买面单期间撤销不被行锁挡住、回写阶段作废）与 Order 10 追加支付拒绝重试恢复 refund_status；`RiskIntegrationTest#concurrentAssessWithTheSameRequestIdCountsOnce`（8 线程同一 requestId 计数只 +1）；`report/infrastructure/readonly/ReportReadOnlyIntegrationTest#reportRangeQueriesCanUseTheirIndexes`（EXPLAIN possible_keys）、`#salesTaxIsBucketedByLosAngelesBusinessDayAcrossDst`。Semgrep 自定义规则 `.semgrep/`（`semgrep --test .semgrep/<规则>.yml` 自测）
 
+- 提示文案 I18N（变更 iteration-4 #236）：`MessageResourceGuardTest`——全部 ErrorCode 枚举值在 `i18n/messages.properties` 有条目且英文与 defaultMessage 逐字一致、代码中引用的 key 存在、每个计价警告码有文案、语言文件 key 与占位符一致
+
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。

@@ -79,8 +79,7 @@ public class SplitStep implements PriceStep {
             }
             for (PriceLine l : e.getValue()) {
                 if (facts.previewWarehouse.get(l.offerId()) == null && l.itemType() == ItemType.GOODS) {
-                    ctx.warn(PriceWarnings.of(
-                            PriceWarnings.UNDELIVERABLE, l.lineKey(), "This item can't be delivered to this address."));
+                    ctx.warn(PriceWarnings.of(PriceWarnings.UNDELIVERABLE, l.lineKey()));
                 }
             }
         }

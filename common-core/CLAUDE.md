@@ -18,3 +18,10 @@
 - 只依赖 JDK：maven-enforcer 禁止编译期与运行期出现 `org.springframework*`（含传递依赖）。
 - 需要 Spring、Redis、JDBC、Jackson 的组件放 shop-common。
 - PII 掩码防回退测试（`PiiMaskerTest`）只能加用例，不能删。
+
+## 提示文案 I18N（变更 iteration-4 #230–#236，规划 docs/design-changes/i18n-plan.md）
+- 资源 `src/main/resources/i18n/messages.properties`：英文默认 / 兜底（错误码以 code 为 key、`CODE.variant`、计价警告 `price.warning.CODE[.variant]`）；加语言只加 `messages_{locale}.properties`。MessageFormat 格式，撇号写 `''`
+- `i18n.MessageText`（key + 字符串参数，参数不得含个人信息）、`i18n.DefaultMessages`（不依赖 Spring 读基础文件，构造时填英文兜底）
+- `BizException`：`(ErrorCode, MessageText[, details])`、`messageKey()` / `messageArgs()` / `errorCode()`、`withDetails`；`(ErrorCode)` 或文案等于默认文案时隐式 key = 错误码，其他自定义文案无 key（接口层原样返回）
+- 错误码枚举的 defaultMessage 与资源文件逐字一致（app `MessageResourceGuardTest`）；新增错误码两处同时加
+- 测试 `BizExceptionTest`（隐式 / 显式 key、英文解析、withDetails）

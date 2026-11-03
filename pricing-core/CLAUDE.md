@@ -31,3 +31,6 @@ GIFT 按 giftLines 以 giftLineKey `addLine`（单价 = unitValue）并把赠品
 - 各模块不自行四舍五入，分摊、可退上限、退款拆分一律调用本库。
 - 金额、状态机相关分支覆盖率 ≥ 90%。
 - 只能依赖 shop-common-core，不能依赖 shop-common（后者依赖 Spring）。
+
+## 提示文案 I18N（变更 iteration-4 #233）
+- `PriceWarning` 追加 `messageKey`、`args`（4 参构造器保留，旧 JSON 可读）；`keyed(code, lineKey, blocking, MessageText)` 构造时填英文兜底，接口层按 Locale 解析；`key(code, variant)` = `price.warning.CODE[.variant]`。分组级 TAX_ESTIMATED 用 `price.warning.TAX_ESTIMATED.group`

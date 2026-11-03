@@ -82,8 +82,7 @@ public class TaxStep implements PriceStep {
         t.facts().taxResultForReuse = result;
         ctx.setTaxResult(result);
         if (result.estimated()) {
-            ctx.warn(PriceWarnings.of(
-                    PriceWarnings.TAX_ESTIMATED, null, "Sales tax is estimated and may be finalized after payment."));
+            ctx.warn(PriceWarnings.of(PriceWarnings.TAX_ESTIMATED, null));
         }
     }
 

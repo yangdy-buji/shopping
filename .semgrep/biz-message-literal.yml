@@ -1,0 +1,38 @@
+# 项目自定义 Semgrep 规则（提示文案 I18N 第一阶段，设计变更 iteration-4 #236；规划 docs/design-changes/i18n-plan.md）。
+# 已迁移到资源 key 的代码不得再写死提示文案：BizException 用 new BizException(ErrorCode)（默认文案）或
+# new BizException(ErrorCode, MessageText.of/variant(...))；计价警告用 PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args...)。
+# 文案写在 common-core/src/main/resources/i18n/messages.properties，接口层按 Accept-Language 解析。
+# 范围：只覆盖已迁移的路径（第一阶段）。其余模块仍有约 306 处字面量文案（含拼接与三元），第二阶段逐模块迁移后把路径加进 include，
+# 全部迁移完成后去掉 include 限制（见 i18n-plan.md“守护收紧计划”）。
+# 自测：semgrep --test .semgrep/（反例 fixture 为同名 .java，ruleid / ok 注释标注期望）。
+rules:
+  - id: biz-message-literal
+    languages: [java]
+    severity: ERROR
+    message: >-
+      User-facing text must come from i18n/messages.properties: use new BizException(ErrorCode) or
+      new BizException(ErrorCode, MessageText.of/variant(...)), and PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args...)
+      instead of a hard-coded message.
+    metadata:
+      category: maintainability
+      references:
+        - common-core/src/main/resources/i18n/messages.properties
+        - docs/design-changes/i18n-plan.md
+    paths:
+      include:
+        - "common-core/src/main/**"
+        - "common/src/main/**"
+        - "pricing-core/src/main/**"
+        - "modules/trade/src/main/java/com/yuanyuan/trade/application/pricing/**"
+        - "modules/trade/src/main/java/com/yuanyuan/trade/domain/PriceWarnings.java"
+        - "modules/trade/src/main/java/com/yuanyuan/trade/application/checkout/CheckoutViews.java"
+        - "**/biz-message-literal.java"
+    pattern-either:
+      - pattern: new BizException($CODE, "...", ...)
+      - pattern: new BizException($CODE, "..." + $X, ...)
+      - pattern: new BizException("...", "...")
+      - pattern: new BizException("...", "..." + $X)
+      - pattern: new PriceWarning($CODE, $LINE, "...", ...)
+      - pattern: new PriceWarning($CODE, $LINE, "..." + $X, ...)
+      # PriceWarnings 的第三个参数：variant / keyed 只能用 V_* 常量（或 null），literal 只用于转述其他模块给出的自由文案（变量）
+      - pattern: PriceWarnings.$METHOD($CODE, $LINE, "...", ...)

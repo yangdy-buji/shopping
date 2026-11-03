@@ -101,7 +101,15 @@ public class PurchaseLimitService implements PurchaseLimitApi {
             long categoryId,
             Quantity quantity) {}
 
-    public record LineVerdict(String lineKey, Quantity maxPurchasable, String message) {
+    /**
+     * 行的限购判定。message 为英文说明（购物车展示）；结算页警告用 limit 与 perCustomer 选文案 key
+     * （price.warning.LIMIT_EXCEEDED.perOrder / perCustomer，提示文案 I18N #233）。
+     *
+     * @param limit       决定 maxPurchasable 的那条规则的上限（每单或每人）
+     * @param perCustomer 决定上限的是每人限购（否则每单）
+     */
+    public record LineVerdict(
+            String lineKey, Quantity maxPurchasable, String message, Quantity limit, boolean perCustomer) {
         public boolean exceeded(Quantity q) {
             return maxPurchasable != null && q.compareTo(maxPurchasable) > 0;
         }
@@ -129,6 +137,8 @@ public class PurchaseLimitService implements PurchaseLimitApi {
             Quantity others = qtyByOffer.get(l.offerId()).minus(l.quantity());
             Quantity max = null;
             String message = null;
+            Quantity limit = null;
+            boolean perCustomer = false;
             for (LimitRule r : rules) {
                 if (!r.covers(l.sellerId(), l.offerId(), l.productId(), l.categoryId())) {
                     continue;
@@ -138,6 +148,8 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                     if (max == null || m.compareTo(max) < 0) {
                         max = m;
                         message = "Limit %s per order.".formatted(r.perOrderMax());
+                        limit = r.perOrderMax();
+                        perCustomer = false;
                     }
                 }
                 if (r.counts() && who != null) {
@@ -146,13 +158,15 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                     if (max == null || m.compareTo(max) < 0) {
                         max = m;
                         message = "Limit %s per customer.".formatted(r.perBuyerMax());
+                        limit = r.perBuyerMax();
+                        perCustomer = true;
                     }
                 }
             }
             if (max != null && max.isNegative()) {
                 max = Quantity.ZERO;
             }
-            out.put(l.lineKey(), new LineVerdict(l.lineKey(), max, message));
+            out.put(l.lineKey(), new LineVerdict(l.lineKey(), max, message, limit, perCustomer));
         }
         return out;
     }
