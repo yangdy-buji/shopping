@@ -5,6 +5,8 @@ import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.events.product.OfferChanged;
 import com.yuanyuan.events.product.PriceChanged;
 import com.yuanyuan.events.product.ProductChanged;
+import com.yuanyuan.events.product.ReviewPublished;
+import com.yuanyuan.events.product.ReviewRemoved;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
@@ -19,10 +21,33 @@ class SearchIndexListener {
 
     private final ConsumedEventGuard guard;
     private final ProductIndexer indexer;
+    private final SearchCatalogSource source;
 
-    SearchIndexListener(ConsumedEventGuard guard, ProductIndexer indexer) {
+    SearchIndexListener(ConsumedEventGuard guard, ProductIndexer indexer, SearchCatalogSource source) {
         this.guard = guard;
         this.indexer = indexer;
+        this.source = source;
+    }
+
+    /** 评分按款汇总：评价发布 / 下线后重建该款全部产品的文档（迭代 5 切片 5B）。 */
+    @ApplicationModuleListener
+    void on(ReviewPublished event) {
+        reindexFamily(event.eventId(), event.familyId(), event.productId());
+    }
+
+    @ApplicationModuleListener
+    void on(ReviewRemoved event) {
+        reindexFamily(event.eventId(), event.familyId(), event.productId());
+    }
+
+    private void reindexFamily(String eventId, long familyId, long productId) {
+        if (!guard.firstTime(eventId, CONSUMER)) {
+            return;
+        }
+        java.util.List<Long> ids = source.productIdsOfFamily(familyId);
+        for (Long id : ids.isEmpty() ? java.util.List.of(productId) : ids) {
+            indexer.reindex(id);
+        }
     }
 
     @ApplicationModuleListener

@@ -526,7 +526,7 @@ class PrivacyRightsIntegrationTest {
                         .param(no)
                         .query(String.class)
                         .single())
-                .isEqualTo("cs:DONE,notification:DONE,payment:DONE,user:DONE");
+                .isEqualTo("cs:DONE,notification:DONE,payment:DONE,product:DONE,user:DONE");
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(mail.last(email).subject()).contains("complete"));
 
@@ -540,6 +540,8 @@ class PrivacyRightsIntegrationTest {
                 .isEqualTo(email);
         // 已保存的支付方式一并导出（一期收尾切片 F #398；此账号没有保存卡）
         assertThat(body(export).get("savedPaymentMethods").isArray()).isTrue();
+        // 评价一并导出（迭代 5 切片 5B；此账号没有评价）
+        assertThat(body(export).get("reviews").isArray()).isTrue();
         // 别人的请求下载不了
         Browser other = new Browser();
         login(other, "access.other." + UUID.randomUUID().toString().substring(0, 8) + "@example.test");
@@ -548,7 +550,7 @@ class PrivacyRightsIntegrationTest {
 
         // 后台详情与同意查询
         PrivacyAdminApi.PrivacyRequestDetail d = privacyAdmin.detail(no);
-        assertThat(d.tasks()).hasSize(4);
+        assertThat(d.tasks()).hasSize(5);
         assertThat(privacyAdmin.consents("USER", String.valueOf(uid)).current()).isNotEmpty();
     }
 

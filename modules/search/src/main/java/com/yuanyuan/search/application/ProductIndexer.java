@@ -80,10 +80,15 @@ public class ProductIndexer {
             stock.put(s.offerId(), s);
         }
         CategoryTree tree = categories.tree();
+        Map<Long, SearchCatalogSource.Rating> ratings = source.ratings(products.stream()
+                .filter(p -> candidates.contains(p.productId()))
+                .map(ProductForIndex::familyId)
+                .distinct()
+                .toList());
         List<ItemDocument> docs = new ArrayList<>();
         for (ProductForIndex p : products) {
             if (candidates.contains(p.productId())) {
-                ItemDocumentFactory.build(p, summaries.get(p.productId()), stock, tree)
+                ItemDocumentFactory.build(p, summaries.get(p.productId()), stock, tree, ratings.get(p.familyId()))
                         .ifPresent(docs::add);
             }
         }

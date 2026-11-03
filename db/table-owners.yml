@@ -100,6 +100,17 @@ product:
   - product_request_log
   - listing_submission
   - listing_submission_offer
+  # 评价子域（迭代 5 切片 5B）
+  - review_eligibility
+  - review
+  - review_revision
+  - review_media
+  - review_reply
+  - review_moderation
+  - review_report
+  - review_stat
+  - review_helpful_vote
+  - review_invite_optout
 search:
   - home_config
 trade:

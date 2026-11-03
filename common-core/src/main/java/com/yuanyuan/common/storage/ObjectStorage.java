@@ -50,6 +50,11 @@ public interface ObjectStorage {
         throw new UnsupportedOperationException("get not supported");
     }
 
+    /** 删除对象（评价图片驳回、买家删除与隐私删除，迭代 5 切片 5B 变更 iteration-5 #36）。对象不存在视为成功。 */
+    default void delete(String key) {
+        throw new UnsupportedOperationException("delete not supported");
+    }
+
     record PresignedPut(String url, Instant expiresAt) {}
 
     record PresignedGet(String url, Instant expiresAt) {}

@@ -11,6 +11,8 @@ public enum ErrorCodePrefix {
     PRODUCT("PRODUCT_", "product"),
     PRICE("PRICE_", "product"),
     LISTING("LISTING_", "product"),
+    /** 评价子域（迭代 5 切片 5B，变更 iteration-5 #32）。 */
+    REVIEW("REVIEW_", "product"),
     INV("INV_", "inventory"),
     SEARCH("SEARCH_", "search"),
     CMS("CMS_", "search"),

@@ -83,6 +83,11 @@ public class S3ObjectStorage implements ObjectStorage {
     }
 
     @Override
+    public void delete(String key) {
+        client().deleteObject(d -> d.bucket(props.bucket()).key(key));
+    }
+
+    @Override
     public java.util.Optional<byte[]> get(String key, long maxBytes) {
         try {
             long size =

@@ -30,6 +30,12 @@ final class TodoCatalog {
                     List.of(Permissions.LISTING_SUBMISSION, Permissions.PRODUCT_REVIEW),
                     "/listing/submissions"),
             new Entry("PRICE_APPROVAL_PENDING", "OPS", "改价待审批", List.of(Permissions.PRODUCT_PRICE), "/prices"),
+            new Entry(
+                    "CUSTOMER_REVIEW_PENDING",
+                    "OPS",
+                    "评价待审核与举报",
+                    List.of(Permissions.REVIEW_MODERATE),
+                    "/customer-reviews"),
             new Entry("STOCK_LOW", "OPS", "库存预警", List.of(Permissions.INVENTORY_ADJUST), "/inventory"),
             // 自营 COGS：在库但没有入库成本的 offer，出库按 0 记成本（变更 iteration-4 #400）
             new Entry("STOCK_COST_MISSING", "OPS", "库存缺成本", List.of(Permissions.INVENTORY_ADJUST), "/inventory"),
