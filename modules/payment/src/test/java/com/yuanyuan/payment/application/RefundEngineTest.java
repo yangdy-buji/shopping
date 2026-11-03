@@ -199,6 +199,32 @@ class RefundEngineTest {
                 .isEqualTo(1.0);
     }
 
+    /** 已处理的同类待办再次发生：重新打开并计数；已是 OPEN（重放）不计数；成功后又失败不重新打开。 */
+    @Test
+    void resolvedExceptionIsReopenedWhenTheSameProblemHappensAgain() {
+        when(exceptionRows.insertIgnore(any())).thenReturn(0);
+        when(exceptionRows.reopen(eq("RF1"), eq("CHANNEL_ALREADY_REFUNDED"), eq("RA1"), any(), any()))
+                .thenReturn(1);
+        when(channels.refund(any())).thenThrow(new BizException(ChannelPaymentError.CHANNEL_PAYMENT_ALREADY_REFUNDED));
+        engine.submit("RA1");
+        assertThat(meters.counter(RefundExceptions.METRIC, "type", "CHANNEL_ALREADY_REFUNDED")
+                        .count())
+                .isEqualTo(1.0);
+        when(exceptionRows.reopen(any(), any(), any(), any(), any())).thenReturn(0);
+        engine.submit("RA1");
+        assertThat(meters.counter(RefundExceptions.METRIC, "type", "CHANNEL_ALREADY_REFUNDED")
+                        .count())
+                .isEqualTo(1.0);
+
+        RefundAttemptRow done = refunds.findAttempt("RA1");
+        done.status = "SUCCEEDED";
+        engine.apply("RA1", "re_1", RefundChannelStatus.FAILED, "expired_or_canceled_card");
+        verify(exceptionRows, never()).reopen(any(), eq("FAILED_AFTER_SUCCEEDED"), any(), any(), any());
+        assertThat(meters.counter(RefundExceptions.METRIC, "type", "FAILED_AFTER_SUCCEEDED")
+                        .count())
+                .isZero();
+    }
+
     @Test
     void channelResultClosesWaitingExceptions() {
         when(refunds.finishAttempt(eq("RA1"), eq("SUCCEEDED"), any(), anyBoolean(), any()))

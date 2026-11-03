@@ -59,6 +59,23 @@ public interface RefundExceptionMapper {
             @Param("by") long by,
             @Param("now") LocalDateTime now);
 
+    /**
+     * 同一退款单同类异常再次发生（处理后又重发超限、标记失败后重试又遇渠道已退）：已处理的待办重新打开并指向新的尝试。
+     * 已是 OPEN 的不动（影响 0 行，重放幂等）。
+     */
+    @Update("""
+            UPDATE pay_refund_exception SET status = 'OPEN', attempt_no = #{attemptNo}, fail_code = #{failCode},
+              resolution = NULL, remark = NULL, resolved_by = NULL, resolved_at = NULL, updated_at = #{now},
+              version = version + 1
+            WHERE refund_no = #{refundNo} AND type = #{type} AND status = 'RESOLVED'
+            """)
+    int reopen(
+            @Param("refundNo") String refundNo,
+            @Param("type") String type,
+            @Param("attemptNo") String attemptNo,
+            @Param("failCode") String failCode,
+            @Param("now") LocalDateTime now);
+
     /** 渠道结果到达（webhook / 查询）后自动关闭仍在等待核对的“超限 / 渠道已退”待办（成功后又失败的待办须人工确认，不自动关）。 */
     @Update("""
             UPDATE pay_refund_exception SET status = 'RESOLVED', resolution = 'AUTO', resolved_at = #{now}, updated_at = #{now},

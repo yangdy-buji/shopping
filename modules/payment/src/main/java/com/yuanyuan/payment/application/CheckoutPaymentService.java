@@ -54,6 +54,8 @@ class CheckoutPaymentService {
     private static final Duration CONFIRM_GRACE = Duration.ofMinutes(1);
     /** 3DS 停在 requires_action 超过多久（自确认提交起）视为买家放弃，再次发起支付时可取消并换卡重付。 */
     static final Duration STALE_ACTION = Duration.ofMinutes(5);
+    /** 确认请求可能仍在途的时长（渠道读超时 10 秒加余量）：其间渠道仍显示 requires_payment_method，不能据此取消。 */
+    static final Duration CONFIRM_IN_FLIGHT = Duration.ofSeconds(30);
 
     private final PaySupport s;
     private final PayOrderMapper orders;
@@ -398,7 +400,7 @@ class CheckoutPaymentService {
 
     /**
      * 再次发起支付时处理上一笔进行中的尝试（review 跟进 B，变更 iteration-4 #181；Stripe 建议放弃的 PaymentIntent 取消后重新收款）：
-     * 渠道已回到 requires_payment_method（确认失败而事件丢失、或确认未到达渠道）→ 没有进行中的买家动作，立即取消；
+     * 渠道已回到 requires_payment_method（确认失败而事件丢失、或确认未到达渠道）且确认提交已超过 {@link #CONFIRM_IN_FLIGHT}（确认请求不再在途）→ 取消；
      * 停在 requires_action（3DS）且确认提交已超过 {@link #STALE_ACTION} → 视为买家放弃（关掉了验证页），取消；
      * 刚提交的 3DS 不打断（多窗口 / 双击时不能把正在进行的验证取消）。取消被拒（刚成功）由 cancelQuietly 刷新推进，调用方随后复查。
      */
@@ -413,7 +415,7 @@ class CheckoutPaymentService {
         }
         PayTransactionRow cur = txns.findByTxnNo(t.txnNo);
         boolean stale = switch (q.status()) {
-            case REQUIRES_PAYMENT_METHOD -> true;
+            case REQUIRES_PAYMENT_METHOD -> submittedBefore(cur, s.now().minus(CONFIRM_IN_FLIGHT));
             case REQUIRES_ACTION -> submittedBefore(cur, s.now().minus(STALE_ACTION));
             default -> false;
         };

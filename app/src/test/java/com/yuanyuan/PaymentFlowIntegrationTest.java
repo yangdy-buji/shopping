@@ -897,12 +897,23 @@ class PaymentFlowIntegrationTest {
             String a = parent();
             PaymentStartView first = start(a, "31.00");
             String pi1 = channelPaymentId(first.txnNo());
-            submitted(first.txnNo(), "PROCESSING", Duration.ofSeconds(10));
+            submitted(first.txnNo(), "PROCESSING", Duration.ofMinutes(1));
             channel.queries.put(pi1, query(pi1, ChannelStatus.REQUIRES_PAYMENT_METHOD, null));
             PaymentStartView second = start(a, "31.00");
             assertThat(second.txnNo()).isNotEqualTo(first.txnNo());
             assertThat(txnStatus(first.txnNo())).isEqualTo("CANCELED");
             assertThat(channel.canceled).contains(pi1);
+
+            // 刚提交确认（请求可能仍在途，渠道暂时还是 requires_payment_method）：不取消，PAY_IN_PROGRESS
+            String f = parent();
+            PaymentStartView sf = start(f, "30.50");
+            String piF = channelPaymentId(sf.txnNo());
+            submitted(sf.txnNo(), "PROCESSING", Duration.ofSeconds(5));
+            channel.queries.put(piF, query(piF, ChannelStatus.REQUIRES_PAYMENT_METHOD, null));
+            assertThatThrownBy(() -> start(f, "30.50"))
+                    .extracting(x -> ((BizException) x).code())
+                    .isEqualTo("PAY_IN_PROGRESS");
+            assertThat(channel.canceled).doesNotContain(piF);
 
             // requires_action 且刚提交确认（买家可能正在另一个窗口做 3DS）：不打断，PAY_IN_PROGRESS
             String b = parent();
@@ -1063,6 +1074,15 @@ class PaymentFlowIntegrationTest {
             JsonNode audits =
                     body(send("GET", "/api/admin/v1/system/audit-logs?action=payment:refund-exception:resolve", null));
             assertThat(audits.get("total").asLong()).isGreaterThanOrEqualTo(2);
+            // 售后随后重试（新尝试），渠道仍报已全额退款：已处理的待办重新打开并指向新尝试，兜底任务仍不重发
+            String oldAttempt = open.get("attemptNo").asString();
+            payments.retryRefund(already.refundNo(), 9L);
+            JsonNode reopened = exceptionOf(already.refundNo(), "OPEN");
+            assertThat(reopened.get("id").asString()).isEqualTo(id);
+            assertThat(reopened.get("attemptNo").asString()).isNotEqualTo(oldAttempt);
+            int callsAfterRetry = channel.refundCalls.size();
+            compensation.queryStaleRefunds(utcAgo(Duration.ofMinutes(-1)), utcAgo(Duration.ofMinutes(10)));
+            assertThat(channel.refundCalls).hasSize(callsAfterRetry);
 
             // 2. 渠道持续不可用：指数退避重发，超过上限转人工；人工按原尝试号重发后成功，待办关闭
             channel.refund = c -> {
