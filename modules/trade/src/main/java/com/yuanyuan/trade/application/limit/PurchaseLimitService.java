@@ -447,7 +447,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
         return m;
     }
 
-    private static void validate(PurchaseLimitCommand cmd) {
+    static void validate(PurchaseLimitCommand cmd) {
         if (cmd.scope() == null) {
             throw new BizException(
                     TradeError.TRADE_LIMIT_RULE_INVALID,
