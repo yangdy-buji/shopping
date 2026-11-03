@@ -61,6 +61,16 @@ import tools.jackson.core.type.TypeReference;
  *   <li>事务提交后：签发 PayableToken → 支付 startPayment → preparePaymentMethod → 本服务 checkPaymentRisk 签发 RiskTicket → confirmPayment
  *       （按 PaymentApi 契约的顺序，变更 #87）；支付失败不影响订单，订单停在待支付，可在 pay_deadline 前重新支付</li>
  * </ol>
+ *
+ * <p>链路位置：购物车 → 结算会话（CheckoutService）→ 计价管线 → <b>下单（本类编排 + OrderPlacementService 落单）→ 支付</b>。
+ *
+ * <p>事务边界：只有落单（place）与废单记录（abort）、支付单号回写、风控身份回写各自是独立的短事务；SUBMIT 重算、外部支付调用都在事务外，
+ * 避免长事务持有库存行锁。落单事务提交之后才调支付——“先收钱再发货”由支付成功事件推进订单（OrderPaymentListener）保证，
+ * 支付中途失败只是订单停在待支付，到期由超时关单释放资源（专题 10 §2；08-超时与定时任务）。
+ *
+ * <p>幂等（三层）：① parent_order.uk_submit_token 唯一键——同一 token 已落单直接 {@link #replay}；② Redis 处理中标记
+ * trade:submit_token:{token}:processing（SETNX，2 分钟 TTL）——并发重复提交返回 TRADE_SUBMIT_IN_PROGRESS；③ submitToken 必须等于
+ * 会话 currentToken 且会话版本一致——旧页面、旧价格不能提交。处理中标记无论成败都在 finally 清除，失败后同一 token 可重试。
  */
 @Service
 public class CheckoutApplicationService {
@@ -116,10 +126,18 @@ public class CheckoutApplicationService {
 
     // ---------------------------------------------------------------- 提交并支付
 
+    /**
+     * 提交订单并发起支付。
+     *
+     * <p>前置：会话存在且属于本人（{@code session} 供应方负责校验，过期抛 CHECKOUT_SESSION_EXPIRED）、expectVersion 与 submitToken 有效。
+     * 副作用：成功时落单（父单、子单、行、金额明细、资源预占、OrderCreated）、删除会话与快照、发起支付；失败时写废单记录
+     * （submit_saga = COMPENSATED）并发 SubmitAborted。价格变化时会话被更新为最新结果与新 token（买家确认后用新 token 重提）。
+     */
     public SubmitOrderView submit(SubmitOrderCommand cmd, Supplier<CheckoutSession> session) {
         if (cmd.submitToken() == null || cmd.submitToken().isBlank()) {
             throw new BizException(TradeError.CHECKOUT_SUBMIT_TOKEN_INVALID);
         }
+        // 幂等①：已按此 token 落单（网络重试、双击）→ 返回首次结果，不再重算与重复扣款
         ParentOrderRow existing = orders.parentByToken(cmd.submitToken());
         if (existing != null) {
             if (existing.userId != cmd.userId()) {
@@ -134,9 +152,11 @@ public class CheckoutApplicationService {
         if (!cmd.submitToken().equals(s.currentToken())) {
             throw new BizException(TradeError.CHECKOUT_SUBMIT_TOKEN_INVALID);
         }
+        // 幂等②：并发的同 token 请求只放行一个；落单成功后数据库唯一键兜底
         if (!store.markProcessing(cmd.submitToken())) {
             throw new BizException(TradeError.TRADE_SUBMIT_IN_PROGRESS);
         }
+        // 父单号在重算前生成：废单记录与 SubmitAborted 也需要它；订单号嵌入 user_id 基因（为二期按用户分库预留）
         String parentOrderNo = TradeKeys.parentOrderNo(ids.nextId(), s.userId());
         OrderPlacementService.Attempt attempt = new OrderPlacementService.Attempt();
         OrderPlacementService.Placed placed;
@@ -146,6 +166,7 @@ public class CheckoutApplicationService {
         } finally {
             store.clearProcessing(cmd.submitToken());
         }
+        // 落单事务已提交：会话完成使命，删除（之后同 token 重试走幂等①）；支付在事务外编排
         store.delete(s.sid(), cmd.submitToken());
         return pay(placed, s.userId(), cmd);
     }
@@ -185,6 +206,11 @@ public class CheckoutApplicationService {
             abort(parentOrderNo, s, cmd.submitToken(), "RISK_BLOCKED", attempt);
             throw new BizException(UserError.RISK_CHALLENGE_REQUIRED);
         }
+        // 价格比对：与本 token 的 CONFIRM 快照比较应付总额（PriceSnapshot.samePayAmount 只比 totals.pay），并与前端展示的
+        // expectedPayAmount 比较；不一致不静默改价，
+        // 返回 TRADE_PRICE_CHANGED（附最新结果、变化原因与新 token），买家确认后重提（06-交易“提交订单”第 2 步；专题 04 §4.2）。
+        // 应付总额不变时（如单价升、优惠等额增加）照常落单，订单金额以本次 SUBMIT 结果为准
+        // 快照过期（10 分钟）也按价格变化处理，原因 SNAPSHOT_EXPIRED
         Money pay = calc.snapshot().payAmount();
         boolean changed = snapshot == null
                 || !snapshot.amounts().samePayAmount(calc.snapshot().amounts())
@@ -200,6 +226,8 @@ public class CheckoutApplicationService {
                                     .map(Enum::name)
                                     .toList());
         }
+        // 计价内的阻断警告已由 SUMMARY 步骤抛出（上面的 catch）；这里拦的是结算页补充的阻断警告（CheckoutViews：ADDRESS_REQUIRED、
+        // RISK_*），它们不经计价流水线。ADDRESS_REQUIRED 单独映射错误码，前端引导选地址
         PriceWarning blocking =
                 PriceWarnings.firstBlocking(calc.result().warnings()).orElse(null);
         if (blocking != null) {
@@ -231,6 +259,8 @@ public class CheckoutApplicationService {
         try {
             return placement.place(s, calc, parentOrderNo, cmd.submitToken(), attempt);
         } catch (OrderPlacementService.WarehouseChanged e) {
+            // 实际预占的发货仓与预拆单不同（库存在 CONFIRM 后变化）：事务已回滚、资源已释放；按 CONFIRM 重新计算并让买家确认
+            // （设计为“金额不变直接落单”，实现一律重新确认，变更 iteration-2 #86，待用户复核）。废单原因记 STOCK_SHORT
             CheckoutCalculator.Calculation fresh = calculator.compute(
                     s,
                     s.input(),
@@ -254,6 +284,7 @@ public class CheckoutApplicationService {
         }
     }
 
+    /** 价格变化时把最新计算写回会话（版本不变，只换 token），旧 token 快照删除；会话已被并发修改则放弃写回（买家刷新即可）。 */
     private void persistLatest(CheckoutSession s, CheckoutCalculator.Calculation calc) {
         CheckoutSession updated = s.withInput(calc.input(), s.version())
                 .withToken(calc.token(), clock.instant().plus(CheckoutStore.SESSION_TTL));
@@ -273,6 +304,7 @@ public class CheckoutApplicationService {
                 TradeError.TRADE_PRICE_CHANGED, TradeError.TRADE_PRICE_CHANGED.defaultMessage(), details);
     }
 
+    /** 落单失败的异常 → 废单原因（submit_saga.abort_reason / SubmitAborted.reason）：库存、营销、校验类（限购 / 待付款配额），其余按事务回滚。 */
     static String abortReason(BizException e) {
         String code = e.code();
         if (code.startsWith("INV_") || TradeError.TRADE_STOCK_NOT_ENOUGH.name().equals(code)) {
@@ -344,7 +376,13 @@ public class CheckoutApplicationService {
             String sessionId,
             String deviceId) {}
 
-    /** startPayment → preparePaymentMethod → checkPaymentRisk → confirmPayment；支付失败返回 FAILED，不抛异常（订单已提交）。 */
+    /**
+     * startPayment → preparePaymentMethod → checkPaymentRisk → confirmPayment；支付失败返回 FAILED，不抛异常（订单已提交）。
+     *
+     * <p>PayableToken 由交易签名（父单号、应付金额、截止时间），支付模块只认签名金额，防止前端篡改；令牌只在服务端使用、不下发浏览器
+     * （变更 iteration-2 #87）。requestId = 父单号:submitToken，作为支付侧幂等键。3DS 等需要买家操作时返回 REQUIRES_ACTION 与下一步。
+     * 支付结果最终以支付成功事件为准，本方法返回的状态只用于页面跳转。
+     */
     public SubmitOrderView pay(PayRequest req) {
         PayableToken token = issue(req.parentOrderNo(), req.userId(), req.amount(), req.payDeadline());
         if (req.paymentMethod() == null
@@ -368,6 +406,7 @@ public class CheckoutApplicationService {
                     req.requestId(), token, method, null, false, req.clientIp(), req.sessionId()));
             payNo = start.payNo();
             String no = payNo;
+            // 先记支付单号（短事务），便于关单前 tryClose 与订单页查询；即使后续步骤失败也保留
             tx.executeWithoutResult(st ->
                     sql.setPayNo(req.parentOrderNo(), no, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
             PaymentApi.PaymentMethodPreviewView preview =
@@ -445,7 +484,10 @@ public class CheckoutApplicationService {
                 parentOrderNo, PayerType.BUYER, userId, amount, "NORMAL", payDeadline, clock.instant(), null));
     }
 
-    /** 同一 submitToken 的重复提交：返回首次结果，支付状态取支付模块当前状态。 */
+    /**
+     * 同一 submitToken 的重复提交：返回首次结果，支付状态取支付模块当前状态。
+     * 仍待支付且未过期时重新签发 PayableToken，前端可直接继续支付；已关闭返回 FAILED（ORDER_CLOSED）。
+     */
     SubmitOrderView replay(ParentOrderRow p) {
         List<String> orderNos =
                 orders.ordersOf(p.parentOrderNo).stream().map(o -> o.orderNo).toList();
@@ -542,6 +584,7 @@ public class CheckoutApplicationService {
                             : UserError.RISK_CHALLENGE_REQUIRED.defaultMessage();
                 }
             } catch (RuntimeException e) {
+                // 风控不可用时放行（fail-open）：不因风控故障阻断已落单订单的支付；支付渠道侧仍有 3DS 等校验
                 log.warn("payment risk assess degraded to ALLOW: parent={}", cmd.parentOrderNo(), e);
             }
         }
@@ -569,6 +612,7 @@ public class CheckoutApplicationService {
 
     // ---------------------------------------------------------------- 提交结果
 
+    /** 提交结果查询（前端提交超时后轮询）：已落单 CREATED、处理中 PROCESSING、否则按废单记录返回 ABORTED 与原因。 */
     public SubmitResultView getSubmitResult(long userId, String submitToken) {
         ParentOrderRow p = orders.parentByToken(submitToken);
         if (p != null) {

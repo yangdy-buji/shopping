@@ -27,6 +27,14 @@ import org.springframework.stereotype.Component;
 /**
  * 5 LIMIT_CHECK：单笔与每人周期限购只校验不计数（计数在提交时由 {@link PurchaseLimitService#reserve} 完成）；同时按可售量给出行的最大可买数量
  * （“查询库存做提示，不预占”）。DISPLAY / CART 跳过（购物车的数量截断由购物车服务完成）。
+ *
+ * <p>只针对 GOODS 行（限购按 offer、只计 GOODS 行，06-交易“提交订单”第 2 步；赠品与服务不受限购）。产出：
+ * <ul>
+ *   <li>LIMIT_EXCEEDED（SUBMIT 阻断）：超过单笔或每人周期限购，文案区分 perOrder / perCustomer；</li>
+ *   <li>OUT_OF_STOCK：所有仓合计可分配量（可售 − 安全库存）不足，只做提示——真正的防超卖在提交时 sourceAndLock 的条件更新；</li>
+ *   <li>{@code TradePricingFacts.maxPurchasable}：min(限购余量, 可分配量)，结算页数量上限。</li>
+ * </ul>
+ * 设计：06-交易“计价流水线”LimitCheckStep；专题 14-防恶意占库存与限购 §3。不改金额。
  */
 @Component
 public class LimitCheckStep implements PriceStep {
@@ -63,6 +71,7 @@ public class LimitCheckStep implements PriceStep {
         if (lines.isEmpty()) {
             return;
         }
+        // 只读校验：读 Redis 计数与 purchase_record，不加计数；计数在 OrderPlacementService 落单事务内原子完成
         Map<String, LineVerdict> verdicts = limits.check(identity(t), lines, ctx.at());
         Map<Long, BigDecimal> sellable = sellable(lines);
         for (LimitLine l : lines) {
@@ -70,6 +79,7 @@ public class LimitCheckStep implements PriceStep {
             Quantity max = v == null ? null : v.maxPurchasable();
             BigDecimal avail = sellable.get(l.offerId());
             if (avail != null) {
+                // 一期只允许整数数量（数量字段为 DECIMAL(18,3) 为非标品预留），可买上限向下取整
                 Quantity byStock = new Quantity(avail.max(BigDecimal.ZERO).setScale(0, RoundingMode.DOWN));
                 max = max == null || byStock.compareTo(max) < 0 ? byStock : max;
                 if (byStock.compareTo(l.quantity()) < 0) {
@@ -94,6 +104,7 @@ public class LimitCheckStep implements PriceStep {
         }
     }
 
+    /** offerId → 各仓可分配量之和（available − safetyStock，单仓不足按 0 计）；口径与库存“有货”判定一致（04-库存“领域事件”）。 */
     private Map<Long, BigDecimal> sellable(List<LimitLine> lines) {
         Map<Long, BigDecimal> out = new HashMap<>();
         List<Long> ids = lines.stream().map(LimitLine::offerId).distinct().toList();
@@ -107,6 +118,10 @@ public class LimitCheckStep implements PriceStep {
         return out;
     }
 
+    /**
+     * 限购计数维度：账号 + 收货地址归一化哈希 + 设备哈希（专题 14 §3，防止换账号绕过）；游客（buyerId 为空）返回 null，只校验单笔上限。
+     * 地址与设备只以 SHA-256 摘要参与，不出现明文。
+     */
     static BuyerIdentity identity(TradePriceContext t) {
         if (t.buyerId() == null) {
             return null;

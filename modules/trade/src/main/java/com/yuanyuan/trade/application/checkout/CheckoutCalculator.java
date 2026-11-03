@@ -40,6 +40,13 @@ import org.springframework.stereotype.Component;
  * 结算会话的一次计算（CONFIRM / SUBMIT 同一条流水线）：解析收货地址快照 → 计价 → 风控判定（RiskApi.assess SUBMIT_ORDER，带 lowStock）→
  * 组装领域结果 CheckoutResult（分组、金额、警告、变化、可执行操作）→ 签发新的 submitToken 与计价快照。分组键变化时，配送方式由同卖家、同履约类型的
  * 新分组继承并给出 GROUP_CHANGED。
+ *
+ * <p>调用方：CheckoutService（createSession / getSession / applyActions，CONFIRM）与 CheckoutApplicationService（submit 时 SUBMIT、
+ * 换仓后 CONFIRM）。本类不写 Redis、不开事务——保存会话、结果与快照由调用方完成；外部调用有用户（地址、买家）、风控 assess
+ * 与计价流水线中的商品 / 库存预演 / 营销试算 / 履约运费 / 税务，均为只读试算。
+ *
+ * <p>产出的 {@link CheckoutSnapshot}（计价快照，键 = submitToken，10 分钟）记录本次各金额组件、价格版本、营销 quoteId 与活动版本、
+ * 税务摘要与结果、风控结论；它只用于提交时比对与排查，订单金额始终以 SUBMIT 重算为准（专题 04 §4.2）。
  */
 @Component
 public class CheckoutCalculator {
@@ -89,7 +96,15 @@ public class CheckoutCalculator {
     }
 
     /**
-     * @param knownVerdict 本会话已有的风控结论（刷新与操作复用，不重复计频）；为空时调 RiskApi.assess（创建会话与提交，每次新 requestId）
+     * 一次完整计算。步骤：地址快照 → 计价 → 配送方式继承（分组键变了时用同卖家、同履约类型的新分组继承旧选择，有变化则再计价一次）→
+     * 风控 → 组装结果 → 新 submitToken 与快照。
+     *
+     * @param reuse 上次快照的税务摘要与结果（摘要一致时 TaxStep 复用，不调外部税务引擎）
+     * @param previous 上次结果（生成 changes 变化提示、配送方式继承）
+     * @param notices 处理器产生的提示（如数量被截断），并入 changes
+     * @param resultVersion 结果携带的会话版本（快照也记这个版本）
+     * @param knownVerdict 本会话已有的风控结论（刷新与操作复用，不重复计频）；为空时调 RiskApi.assess（创建会话与提交，每次新 requestId）。
+     *     注意：当前实现未使用该参数，每次计算都会调用 assess（见 iteration-4 #251）
      */
     public Calculation compute(
             CheckoutSession s,
@@ -110,6 +125,8 @@ public class CheckoutCalculator {
                 priced.context().groups(),
                 previous);
         List<PriceChange> changes = new ArrayList<>(notices == null ? List.of() : notices);
+        // 分组键由“卖家 + 履约类型 + 配送方 + 仓”决定，换地址、改数量都可能让预演仓变化、分组键变化；
+        // 继承后的配送方式与计价时用的不同，必须按继承结果重算运费与税，所以这里会第二次计价
         if (!inherited.equals(input.shippingByGroup())) {
             input = input.withShippingMap(inherited);
             priced = price(s, input, mode, clientIp, reuse, receiver);
@@ -133,6 +150,7 @@ public class CheckoutCalculator {
         return new Calculation(input, result, priced, snapshot, token, receiver);
     }
 
+    /** 会话输入 → 计价输入：每行只给行键、offer、方案与数量，其余由流水线补全；优惠码一次只用最后添加的一个。 */
     private PricingService.Priced price(
             CheckoutSession s,
             CheckoutSession.Input input,
@@ -157,7 +175,11 @@ public class CheckoutCalculator {
         return pricing.price(mode, s.userId(), lines, in);
     }
 
-    /** 收货地址快照；地址为空返回空。email 取账号邮箱（变更 #24）。 */
+    /**
+     * 收货地址快照；地址为空返回空。email 取账号邮箱（变更 #24）。
+     * addressForOrder 同时校验地址属于该用户，并给出 PO Box / 军邮 / 住宅分类与归一化哈希（配送限制、限购地址维度用）。
+     * 快照含个人信息，ReceiverSnapshot.toString 已掩码，不得直接写日志。
+     */
     public ReceiverSnapshot receiver(long userId, Long addressId) {
         if (addressId == null) {
             return null;
@@ -191,6 +213,7 @@ public class CheckoutCalculator {
                 .orElse(null);
     }
 
+    /** 下单场景风控（SUBMIT_ORDER），带选仓预演的 lowStock（库存紧张时收紧）；不可用返回 null，按 ALLOW 处理。 */
     private RiskApi.RiskAssessment assess(
             CheckoutSession s, CheckoutSession.Input input, String ip, boolean lowStock, ReceiverSnapshot receiver) {
         try {
@@ -215,7 +238,10 @@ public class CheckoutCalculator {
         }
     }
 
-    /** 已不存在的分组键上的配送方式，由同卖家、同履约类型的新分组继承。 */
+    /**
+     * 已不存在的分组键上的配送方式，由同卖家、同履约类型的新分组继承（买家选了 EXPEDITED 后换地址，不应被悄悄改回 STANDARD）。
+     * 仍存在的分组保留原选择；新分组已有选择的不覆盖；没有上次结果时丢弃失效键（按默认 STANDARD）。
+     */
     static Map<String, String> inheritShipping(
             Map<String, String> chosen,
             List<PriceResult.GroupResult> groupResults,

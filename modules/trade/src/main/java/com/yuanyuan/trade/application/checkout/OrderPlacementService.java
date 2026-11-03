@@ -62,6 +62,17 @@ import org.springframework.transaction.annotation.Transactional;
  * 40 库存 sourceAndLock——再写父单、子单、订单行、金额明细、订单日志并发布 OrderCreated。任一步失败整体回滚，Redis 计数在回滚回调中扣回。
  * sourceAndLock 的实际发货仓与预拆单不一致时回滚并按价格变化处理（{@link WarehouseChanged}）。
  * 一期不抽出 OrderResourceHandler SPI 与 submit_resource 台账（二期拆分服务时启用，变更 #86）。
+ *
+ * <p>链路位置：结算会话 → SUBMIT 计价（CheckoutApplicationService.verifySubmit）→ <b>落单（本类）</b> → 事务提交后发起支付。
+ * 输入是已通过比对的 SUBMIT 计价结果，本类不再计价：订单金额、金额明细一律取该结果（“订单只保存本次重算的结果”）。
+ *
+ * <p>为什么在一个本地事务里：一期各模块同进程同库，库存条件更新、营销锁定、订单写入在同一事务内要么全成要么全回滚，
+ * 不会产生孤儿预占，因此不需要设计中的 submit_saga 补偿流程（专题 05-废单与资源补偿）。预占顺序 10 → 20 → 30 → 40 与设计
+ * OrderResourceHandler.order() 一致：先做便宜且最可能拒绝的本地计数，营销先于库存（先确定最终赠品行），库存最后（行锁持有时间最短）。
+ * 库存行锁按 (offer_id, warehouse_id) 升序获取，避免并发下单死锁（04-库存“防超卖与一致性”）。
+ *
+ * <p>幂等：本方法本身不幂等，由调用方保证同一 submitToken 只进入一次（处理中标记 + parent_order.uk_submit_token 唯一键）；
+ * 库存 sourceAndLock、营销 lock 都以父单号为幂等键。OrderCreated 经 Spring Modulith 事件发布登记与本事务同库落盘，至少投递一次。
  */
 @Service
 public class OrderPlacementService {
@@ -142,6 +153,17 @@ public class OrderPlacementService {
     /** 库存预占的结果：是否低库存（缩短付款时限）与只缺赠品时被放弃的赠品行。 */
     private record StockOutcome(boolean lowStock, Set<String> droppedGiftKeys) {}
 
+    /**
+     * 预占资源并落单（单个本地事务）。
+     *
+     * <p>前置：{@code calc} 是本会话本次 SUBMIT 计算，已通过快照比对与阻断检查；{@code parentOrderNo} 由调用方生成（废单记录也用它）。
+     * 副作用：Redis 限购计数与待付款配额 + 1（回滚时扣回）、营销锁券与名额、库存预占、写 parent_order / trade_order / order_item /
+     * order_amount_detail / order_log / submit_saga(DONE)、发布 OrderCreated（购物车据此删行，营销、通知等订阅）。
+     *
+     * @param attempt 出参：已尝试的资源类型，失败时调用方写入 SubmitAborted
+     * @throws WarehouseChanged 实际发货仓与预拆单不同（事务回滚）
+     * @throws com.yuanyuan.common.BizException 限购、待付款配额、营销锁定、库存不足（TRADE_STOCK_NOT_ENOUGH）等（事务回滚）
+     */
     @Transactional
     public Placed place(
             CheckoutSession s,
@@ -155,6 +177,7 @@ public class OrderPlacementService {
         Instant now = clock.instant();
         LocalDateTime nowDb = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
         long userId = s.userId();
+        // 先预生成子单号与订单行 id：库存按订单行返回分配、营销 lineKey、限购记录都要引用它们（06-交易“提交订单”第 3–4 步）
         Keys keys = keys(ctx, userId);
         String addressHash = receiver == null ? null : receiver.normalizedHash();
         String deviceHash = s.deviceId() == null || s.deviceId().isBlank() ? null : Hashes.sha256Hex(s.deviceId());
@@ -171,7 +194,8 @@ public class OrderPlacementService {
         attempt.resources.add("INVENTORY");
         StockOutcome stockOutcome = lockStock(ctx, r, receiver, parentOrderNo, keys);
 
-        // 落单：付款时限按是否低库存取不同的 sys_config（低库存缩短，减少恶意占库存）
+        // 落单：付款时限按是否低库存取不同的 sys_config（低库存缩短，减少恶意占库存；专题 14 §4）。
+        // 低库存取预演与实际预占两者之一为真即可（lockStock 合并了两者）
         Duration timeout = stockOutcome.lowStock()
                 ? config.getDuration("trade.pay-timeout-low-stock", Duration.ofMinutes(5))
                 : config.getDuration("trade.pay-timeout", Duration.ofMinutes(15));
@@ -208,7 +232,10 @@ public class OrderPlacementService {
     /** 落单写入的产出：OrderCreated 需要的行摘要与各子单扩展属性。 */
     private record Written(List<OrderLineBrief> briefs, Map<String, Map<String, String>> orderExtAttrs) {}
 
-    /** 逐个拆单分组写子单、订单日志（CREATE）与订单行；只缺赠品时被放弃的赠品行不落单。 */
+    /**
+     * 逐个拆单分组写子单、订单日志（CREATE）与订单行；只缺赠品时被放弃的赠品行不落单。
+     * 子单金额取计价分组结果（GroupResult），仍包含被放弃赠品的原价与等额 GIFT_PROMO（二者相抵，应付不变；见 iteration-4 #253）。
+     */
     private Written writeOrders(
             CheckoutSession s,
             TradePriceContext ctx,
@@ -277,6 +304,7 @@ public class OrderPlacementService {
         return new Written(briefs, orderExtAttrs);
     }
 
+    /** 子单号按分组顺序生成（号内嵌 user_id 基因），订单行 id 按计价行生成；赠品行的 parentItemId 用主行的预生成 id。 */
     private Keys keys(TradePriceContext ctx, long userId) {
         Map<String, String> orderNoByGroup = new LinkedHashMap<>();
         Map<String, String> groupByLine = new HashMap<>();
@@ -297,7 +325,11 @@ public class OrderPlacementService {
         return out;
     }
 
-    /** 10 限购计数：只计主商品（GOODS），按卖家 / 商品 / 类目规则原子校验并累加（专题“防恶意占库存与限购”）。 */
+    /**
+     * 10 限购计数：只计主商品（GOODS），按卖家 / 商品 / 类目规则原子校验并累加（专题“防恶意占库存与限购”）。
+     * 计数在 Redis 用 Lua 原子“比较并加”，并写 purchase_record；事务回滚时由 PurchaseLimitService 注册的回滚回调扣回 Redis，
+     * 进程中断的残留由计数校正任务修正（变更 iteration-2 #100）。超限抛 TRADE_LIMIT_EXCEEDED。
+     */
     private void reserveLimits(
             TradePriceContext ctx,
             Keys keys,
@@ -322,7 +354,11 @@ public class OrderPlacementService {
         limits.reserve(parentOrderNo, buyer, limitLines, now);
     }
 
-    /** 30 营销锁定：用结算时的试算请求以 SUBMIT 模式锁券与名额，营销比对优惠总额，不一致即拒绝（价格变化）。 */
+    /**
+     * 30 营销锁定：用结算时的试算请求以 SUBMIT 模式锁券与名额，营销比对优惠总额，不一致即拒绝（价格变化）。
+     * 幂等键是父单号（营销侧按它去重）；落单后关单由营销监听 OrderClosed 释放，事务回滚时营销的锁定随同一事务回滚（同库同事务）。
+     * 没有营销试算请求（如营销未参与本次计价）时跳过。
+     */
     private void lockPromotion(TradePriceContext ctx, String parentOrderNo) {
         PromotionCalcApi.QuoteRequest req = ctx.facts().quoteRequest;
         if (req == null) {
@@ -354,6 +390,7 @@ public class OrderPlacementService {
         Map<String, PriceResult.LineResult> lineResults = lineResults(r);
         Map<Long, List<StockApi.LockLine>> lockBySeller = new LinkedHashMap<>();
         for (PriceLine l : ctx.lines()) {
+            // 只锁实物 GOODS / GIFT：服务行不占库存（误传库存拒绝 INV_SERVICE_NOT_STOCKED），虚拟商品无库存
             if (l.fulfillmentType() != FulfillmentType.PHYSICAL || l.itemType() == ItemType.SERVICE) {
                 continue;
             }
@@ -368,6 +405,7 @@ public class OrderPlacementService {
                             l.offerId(),
                             l.productId(),
                             l.quantity(),
+                            // 行金额（ITEM_PRICE）供库存拆仓时按“覆盖金额最多”选主仓
                             lr == null ? Money.zero() : lr.itemAmount(),
                             Set.of(),
                             null));
@@ -384,12 +422,16 @@ public class OrderPlacementService {
                 res = stock.sourceAndLock(
                         new StockApi.SourceAndLockCommand(parentOrderNo, e.getKey(), shipTo, e.getValue()));
             } catch (StockShortageException ex) {
+                // 主商品所有仓合计不足：转为交易错误码（details.lines 带各行可分配量，前端提示改数量），整单回滚
                 throw new BizException(
                         TradeError.TRADE_STOCK_NOT_ENOUGH,
                         TradeError.TRADE_STOCK_NOT_ENOUGH.defaultMessage(),
                         ex.details());
             }
             lowStock |= res.lowStock();
+            // 换仓检测：实际分配仓与计价分组仓不同 → 运费分摊、税（按发货地）、预计送达都可能变化，整单回滚让买家重新确认。
+            // 已知问题：GiftStep 把赠品行并入触发商品分组（仓 = 主商品仓），而库存在主商品仓赠品不足时会把赠品另选仓，
+            // 这里就会判为换仓；重新确认后计价结果不变，买家再次提交仍会失败（多仓场景，见 iteration-4 #252）
             for (StockApi.AllocationView a : res.allocations()) {
                 String lineKey = lineKeyByItem.get(a.itemId());
                 SplitGroup g = ctx.groups().stream()
@@ -403,6 +445,8 @@ public class OrderPlacementService {
                     throw new WarehouseChanged();
                 }
             }
+            // 只缺赠品：主商品已锁定，赠品“送完即止”——营销释放赠品份数，赠品行与其金额明细不落单。
+            // 设计要求随后按去掉赠品后的行重算税（金额变化不算价格变化）；赠品原价被 100% GIFT_PROMO 冲为 0，税基通常不变，实现未重算
             if (res.onlyGiftShort()) {
                 for (StockApi.ShortageLine sl : res.giftShortages()) {
                     String key = lineKeyByItem.get(sl.itemId());
@@ -423,6 +467,7 @@ public class OrderPlacementService {
     private List<OrderCreated.AppliedDiscount> writeDetails(
             PriceResult r, String parentOrderNo, Keys keys, Set<String> droppedGiftKeys, LocalDateTime nowDb) {
         List<OrderCreated.AppliedDiscount> discounts = new ArrayList<>();
+        // 明细 → 子单：行级明细按行所在分组定子单，子单级明细（运费、运费优惠、运费税、州规定费用）按明细自带的 groupKey
         for (AmountDetail d : r.details()) {
             if (d.lineKey() != null && droppedGiftKeys.contains(d.lineKey())) {
                 continue;
@@ -449,6 +494,7 @@ public class OrderPlacementService {
                     : d.sourceId();
             row.createdAt = nowDb;
             details.insert(row);
+            // 负数明细即优惠（满减、券、赠品冲减、运费优惠），供营销按子单核销与通知展示
             if (d.amount().isNegative() && d.component() != AmountComponent.TAX) {
                 discounts.add(new OrderCreated.AppliedDiscount(
                         orderNo, d.component().name(), d.sourceId(), d.amount().negate()));

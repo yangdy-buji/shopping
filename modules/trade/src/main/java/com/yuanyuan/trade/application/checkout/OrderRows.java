@@ -32,6 +32,9 @@ import java.util.Objects;
 /**
  * 落单的行对象组装（从 {@link OrderPlacementService} 拆出的纯函数）：父单、子单、订单行。金额一律取计价结果（PriceResult），不在这里重新计算；
  * id 由调用方预先生成后传入。
+ *
+ * <p>金额口径（专题 04 §4.3）：父单 total_discount = 商品优惠 + 运费优惠；子单把商品优惠（discount_amount）与运费优惠
+ * （shipping_discount_amount）分列；订单行 pay_amount = 行原价 − 行优惠 + 行税，是售后退款上限。金额字段 DECIMAL(18,2)，币种一期 USD。
  */
 final class OrderRows {
 
@@ -85,6 +88,7 @@ final class OrderRows {
         }
         p.riskIdentity = TradeJson.write(identity);
         p.addressChangeCount = 0;
+        // 礼品单标记来自订单级属性 plat.gift_order（结算页 SET_FIELD 或购物车留言带入），落库供后续展示与履约使用
         p.giftOrder = "true".equals(s.input().orderAttrs().get("plat.gift_order"));
         p.extAttrs = s.input().orderAttrs().isEmpty()
                 ? null
@@ -119,6 +123,7 @@ final class OrderRows {
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
+        // 店铺取分组内第一个有快照的行；一期自营一个卖家一个店铺
         o.shopId = first == null ? g.sellerId() : first.shopId();
         o.orderType = "NORMAL";
         o.fulfillmentType = FulfillmentType.orPhysical(g.fulfillmentType());
@@ -126,6 +131,7 @@ final class OrderRows {
         o.splitKey = g.groupKey();
         o.warehouseId = g.warehouseId();
         o.deliveryBy = g.deliveryBy();
+        // 一期实物一律快递（送装一体 PROVIDER_DELIVERY 未上线，SHIP_MODE 拆单维度恒不区分，变更 #81）
         o.shipMode = o.fulfillmentType == FulfillmentType.PHYSICAL ? "CARRIER" : null;
         o.shippingMethod = g.shippingMethod();
         o.status = OrderStatus.WAIT_PAY.name();
@@ -144,6 +150,7 @@ final class OrderRows {
         o.regulatoryFeeAmount = (gr == null ? zero : gr.regulatoryFee()).amount();
         o.payAmount = (gr == null ? zero : gr.payAmount()).amount();
         o.refundedAmount = BigDecimal.ZERO;
+        // 降级估算税的子单打标，支付后由税务补算任务重算（变更 iteration-2 #101）
         o.taxEstimated = ctx.taxResult()
                 .map(tr -> tr.groups().stream().anyMatch(gt -> gt.groupKey().equals(g.groupKey()) && gt.estimated()))
                 .orElse(false);
@@ -151,6 +158,7 @@ final class OrderRows {
         o.addressVersion = 1;
         o.aftersaleStatus = "NONE";
         o.refundStatus = "NONE";
+        // 承诺送达区间与承诺发货时间在下单时冻结（FTC 邮购规则按承诺发货时间考核；04-库存“仓库对其他领域的影响”合规行）
         TradePricingFacts.Estimate est = ctx.facts().estimates.get(g.groupKey());
         if (est != null) {
             o.promisedDeliveryFrom = est.earliest();

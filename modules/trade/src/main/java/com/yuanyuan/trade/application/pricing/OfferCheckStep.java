@@ -24,6 +24,11 @@ import org.springframework.stereotype.Component;
  * 3 OFFER_CHECK：批量取 offer 快照（OfferInternalApi），补全计价行的卖家、产品、履约类型、税码、运费模板与重量；
  * 校验在售、非 gift_only、一期可售（IN_STOCK）、不可售能力位、配送限制（州、PO Box、APO/FPO；一期不支持军邮地址）。
  * 设计调用的 saleMode().supportedInPhase1()、shipRestriction().blocks(shipTo) 在快照上不存在，在这里映射（变更 #17）。
+ *
+ * <p>流水线第一步，所有模式（DISPLAY / CART / CONFIRM / SUBMIT）都执行：后续步骤依赖本步补全的卖家、履约类型、运费模板、重量与税码。
+ * 不改金额，只产出警告：OFFER_UNAVAILABLE、GIFT_ONLY、SALE_MODE_UNSUPPORTED、SHIP_RESTRICTED 均为 SUBMIT 阻断类
+ * （06-交易“SUBMIT 阻断规则”），CONFIRM 只展示，SUBMIT 由 SummaryStep（90）抛 TRADE_SUBMIT_BLOCKED。
+ * 快照写入 {@code TradePricingFacts.offers}，同一次计价内已取过的 offer 不重复调用商品模块。
  */
 @Component
 public class OfferCheckStep implements PriceStep {
@@ -59,6 +64,8 @@ public class OfferCheckStep implements PriceStep {
                 continue;
             }
             ctx.replaceLine(enrich(l, o));
+            // 只校验 GOODS 行：赠品 offer 本身通常就是 gift_only（作为赠品合法），可得性由营销 quote / 库存决定（缺了只提示 GIFT_UNAVAILABLE、
+            // 不阻断）；服务行的可提供性由履约服务覆盖与时段校验负责
             if (l.itemType() != ItemType.GOODS) {
                 continue;
             }
@@ -69,6 +76,7 @@ public class OfferCheckStep implements PriceStep {
         }
     }
 
+    /** 按每批 200 个分批取快照（商品接口单次上限）。 */
     List<OfferSnapshotView> fetch(List<Long> ids) {
         List<OfferSnapshotView> out = new ArrayList<>();
         for (int i = 0; i < ids.size(); i += 200) {
@@ -77,7 +85,12 @@ public class OfferCheckStep implements PriceStep {
         return out;
     }
 
-    /** 不可购买的原因码；可购买为空。 */
+    /**
+     * 不可购买的原因码；可购买为空。按“商品状态 → gift_only → 销售模式 → 配送限制”的优先级只返回第一个原因。
+     * 购物车（CartCatalog）也用它判定失效行，保证购物车与结算页口径一致（“展示与执行共用同一套判定”）。
+     *
+     * @param receiver 收货地址；为空（尚未选地址、购物车）时不判断配送限制
+     */
     public static String verdict(OfferSnapshotView o, ReceiverSnapshot receiver) {
         if (o.offerStatus() != OfferStatus.ON_SHELF
                 || o.productStatus() != ProductStatus.ACTIVE
@@ -119,6 +132,7 @@ public class OfferCheckStep implements PriceStep {
                 : null;
     }
 
+    /** 用快照补全卖家、产品、销售模式、履约类型、税码、运费模板与重量；行键、数量、行类型与已有单价保持调用方给的值。 */
     static PriceLine enrich(PriceLine l, OfferSnapshotView o) {
         return new PriceLine(
                 l.lineKey(),

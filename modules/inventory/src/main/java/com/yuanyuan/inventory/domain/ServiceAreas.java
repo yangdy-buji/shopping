@@ -85,6 +85,7 @@ public final class ServiceAreas {
                 return true;
             }
         }
+        // 各级都没命中：只配了排除行的仓视为“全国配送、排除少数地区”，配了包含行的仓视为“只送包含地区”
         return areas.stream().allMatch(Area::excluded);
     }
 }

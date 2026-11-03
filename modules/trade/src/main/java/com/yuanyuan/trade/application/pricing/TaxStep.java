@@ -24,6 +24,14 @@ import org.springframework.stereotype.Component;
  * 60 TAX：按分组（子单，发货地不同）调渠道 TaxProvider.quote（变更 #12、#13）：计税基数取自已落账的明细（shop-pricing-core TaxBases：
  * 行原价与优惠、子单运费扣运费优惠）。计税输入摘要（TaxBases.inputDigest）与上次计算一致时复用其结果与 calculationId、不调外部引擎；
  * 降级估算（estimated）不拒单，订单打标 tax_estimated 并给出 TAX_ESTIMATED 提示。结果写入上下文，TAX / REGULATORY_FEE 落账由纯计算步骤完成。
+ *
+ * <p>为什么按分组：部分州按发货地（origin-based）计税，同一父单的不同发货仓税率可能不同，子单也是税务交易（commit / reverse）的单位
+ * （06-交易“拆单”WAREHOUSE 维度说明）。税基在 30–56 全部优惠与运费落账之后计算，所以是“优惠后金额”；运费是否计税由引擎按州规则判断。
+ *
+ * <p>复用：结算会话内每次计算都把摘要与结果存入计价快照（CheckoutSnapshot），下一次计算（含 SUBMIT）摘要一致就直接复用，
+ * 只改赠品、时段、配送备注等不影响税基的操作不会重复调用 Stripe Tax（06-交易“结算页刷新”税务缓存；“提交订单”第 2 步）。
+ * 降级估算时由 channel-tax 按备用税率表给出结果，支付后由税务补算任务 trade.tax-recalc 重算（变更 iteration-2 #101）。
+ * DISPLAY / CART 不执行；未选地址或无分组时跳过（不产生税）。
  */
 @Component
 public class TaxStep implements PriceStep {
@@ -69,6 +77,7 @@ public class TaxStep implements PriceStep {
         t.facts().taxInputDigest = inputDigest;
         TradePricingInput.TaxReuse reuse = t.input().reusableTax();
         TaxResult result;
+        // 摘要覆盖收货地址、各行税基与税码、分组发货地与运费，任一变化都会重新调用引擎
         if (reuse != null && inputDigest.equals(reuse.inputDigest()) && reuse.result() != null) {
             result = reuse.result();
         } else {
@@ -91,6 +100,7 @@ public class TaxStep implements PriceStep {
                 a.line1(), a.line2(), a.city(), a.state(), a.zip(), a.country() == null ? "US" : a.country());
     }
 
+    /** 渠道税务结果 → pricing-core TaxResult：行税（按 lineKey）、分组运费税、州规定费用、各分组 calculationId（提交后 commit 用）与降级标记。 */
     static TaxResult map(TaxProvider.TaxQuote q) {
         Map<String, Money> byLine = new LinkedHashMap<>();
         List<TaxResult.GroupTax> groups = new ArrayList<>();

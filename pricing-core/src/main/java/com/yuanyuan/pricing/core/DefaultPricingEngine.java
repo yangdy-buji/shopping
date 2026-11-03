@@ -13,6 +13,9 @@ import java.util.function.Function;
  *
  * <p>交易用 {@link #withLibrarySteps(List, Function)} 构造：传入自己实现的步骤（OFFER_CHECK、LIMIT_CHECK、BASE_PRICE、SPLIT、
  * ORDER_PROMOTION、GIFT、TAX 等），本库补上落账步骤（{@link PostingSteps}）与 {@link SummaryStep}。
+ *
+ * <p>完整执行顺序与各模式启用情况见 {@link StepOrder}。引擎本身无副作用；步骤里的外部调用（取价、选仓预演、营销试算、运费、税）
+ * 都是只读试算，因此 CONFIRM 可反复调用，SUBMIT 用同一份代码全量重算（专题 04 §4.1：CONFIRM 与 SUBMIT 同一流水线，SUBMIT 全部重算）。
  */
 public final class DefaultPricingEngine implements PricingEngine {
 
