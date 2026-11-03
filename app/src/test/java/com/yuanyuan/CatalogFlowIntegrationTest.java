@@ -156,6 +156,11 @@ class CatalogFlowIntegrationTest {
             events.add(e);
         }
 
+        @TransactionalEventListener
+        public void on(com.yuanyuan.events.product.ProductRecallOpened e) {
+            events.add(e);
+        }
+
         List<DomainEvent> all() {
             return new ArrayList<>(events);
         }
@@ -813,6 +818,67 @@ class CatalogFlowIntegrationTest {
                         .asLong())
                 .isEqualTo(1);
 
+        // ---------- 召回单（迭代 5 切片 5C，变更 iteration-5 #64–#67、#72） ----------
+        assertThat(send("POST", "/api/admin/v1/recalls", Map.of("requestId", "rc-empty", "title", "x"))
+                        .statusCode())
+                .isEqualTo(400);
+        Map<String, Object> recallReq = new java.util.LinkedHashMap<>();
+        recallReq.put("requestId", "rc-white-1");
+        recallReq.put("productIds", List.of(whiteProduct));
+        recallReq.put("title", "Coolio Breeze window AC recall");
+        recallReq.put("hazard", "The power cord can overheat, posing a fire hazard.");
+        recallReq.put("remedy", "REFUND");
+        recallReq.put("cpscRef", "26-123");
+        recallReq.put("noticeUrl", "https://www.cpsc.gov/Recalls/2026/example");
+        recallReq.put("noticeText", "Stop using the air conditioner and unplug it. You do not need to return it.");
+        HttpResponse<String> opened = send("POST", "/api/admin/v1/recalls", recallReq);
+        assertThat(opened.statusCode()).as(opened.body()).isEqualTo(201);
+        String recallNo = json.readTree(opened.body()).get("recallNo").asString();
+        assertThat(recallNo).startsWith("RC");
+        // 同一 requestId 重放返回同一召回单
+        assertThat(json.readTree(
+                                send("POST", "/api/admin/v1/recalls", recallReq).body())
+                        .get("recallNo")
+                        .asString())
+                .isEqualTo(recallNo);
+        assertThat(buyerApi.getProductDetail(Long.parseLong(whiteProduct)).status())
+                .isEqualTo(ProductStatus.BLOCKED);
+        assertThat(status(offer2)).isEqualTo("BANNED");
+        assertThat(recorder.all())
+                .anyMatch(e -> e instanceof com.yuanyuan.events.product.ProductRecallOpened r
+                        && r.recallNo().equals(recallNo)
+                        && r.productIds().equals(List.of(Long.parseLong(whiteProduct)))
+                        && "REFUND".equals(r.remedy()));
+        JsonNode recallDetail = get("/api/admin/v1/recalls/" + recallNo);
+        assertThat(recallDetail.at("/recall/status").asString()).isEqualTo("OPEN");
+        assertThat(recallDetail.at("/recall/products/0/productId").asString()).isEqualTo(whiteProduct);
+        assertThat(recallDetail.at("/progress/affectedOrders").asLong()).isZero();
+        assertThat(get("/api/admin/v1/recalls?status=OPEN").get("total").asLong())
+                .isEqualTo(1);
+        // 每次调用都记审计（含幂等重放）
+        assertThat(get("/api/admin/v1/system/audit-logs?action=product:recall:open")
+                        .get("total")
+                        .asLong())
+                .isEqualTo(2);
+        // 买家端公开公告（不登录）
+        HttpResponse<String> notice = HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(uri("/api/buyer/v1/recalls/" + recallNo))
+                                .GET()
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+        assertThat(notice.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(notice.body()).get("hazard").asString()).contains("fire hazard");
+        assertThat(json.readTree(notice.body()).has("createdBy")).isFalse();
+        // 结束召回：version 条件更新，旧版本 409
+        JsonNode closedRecall = ok("POST", "/api/admin/v1/recalls/" + recallNo + "/close", Map.of("version", 0));
+        assertThat(closedRecall.get("status").asString()).isEqualTo("CLOSED");
+        assertThat(send("POST", "/api/admin/v1/recalls/" + recallNo + "/close", Map.of("version", 0))
+                        .statusCode())
+                .isEqualTo(409);
+        assertThat(send("GET", "/api/admin/v1/recalls/RC-none", null).statusCode())
+                .isEqualTo(404);
+
         // ---------- 事件与审计 ----------
         List<DomainEvent> events = recorder.all();
         assertThat(events).anyMatch(e -> e instanceof ProductChanged p && p.changeType() == ProductChangeType.CREATED);
@@ -830,7 +896,7 @@ class CatalogFlowIntegrationTest {
                         .param(Long.parseLong(whiteProduct))
                         .query(Long.class)
                         .single())
-                .isEqualTo(3L);
+                .isEqualTo(4L); // 召回封禁另写一版快照（变更 iteration-5 #64）
     }
 
     @Test
