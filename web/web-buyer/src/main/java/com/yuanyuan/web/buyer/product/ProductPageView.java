@@ -8,6 +8,7 @@ import com.yuanyuan.product.api.VariantAttr;
 import com.yuanyuan.product.api.WarrantyView;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 买家商品详情（商品领域页“URL 与 SEO”“详情页”；买家端页面清单 #4）。id 一律字符串（雪花 id 超出 JavaScript 安全整数），
@@ -95,6 +96,8 @@ public record ProductPageView(
      * @param price 有效价；隐藏价格（cap_flags 位 3）或无有效价时为空
      * @param inStock 实物看库存可售标志；非实物（券、凭证、服务）恒为 true
      * @param purchasable 有有效价、有货且未被能力判定禁止加购
+     * @param virtualTerms 服务券 / 数字凭证的购买前条款（总次数、有效期、门店范围、退款策略；凭证查看后不可无理由退），实物为空
+     *     （迭代 5 切片 5A）
      */
     public record Offer(
             String offerId,
@@ -109,7 +112,8 @@ public record ProductPageView(
             boolean priceHidden,
             Price price,
             boolean inStock,
-            boolean purchasable) {}
+            boolean purchasable,
+            Map<String, Object> virtualTerms) {}
 
     public record Returns(boolean returnable, int returnDays, boolean buyerPaysReturnShipping) {
         static Returns of(ReturnPolicy r) {

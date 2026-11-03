@@ -78,4 +78,30 @@ class VirtualConfigTest {
                 .extracting(e -> ((BizException) e).messageKey())
                 .isEqualTo("FUL_CONFIG_INVALID.source");
     }
+
+    @Test
+    void displayTermsForTheProductPage() {
+        assertThat(VirtualConfig.display(
+                        FulfillmentType.VOUCHER,
+                        Map.of(
+                                "totalUses",
+                                4,
+                                "validDays",
+                                30,
+                                "storeIds",
+                                List.of(1),
+                                "refundPolicy",
+                                "NON_REFUNDABLE")))
+                .containsEntry("totalUses", 4)
+                .containsEntry("validDays", 30)
+                .containsEntry("allStores", false)
+                .containsEntry("storeCount", 1)
+                .containsEntry("refundPolicy", "NON_REFUNDABLE");
+        assertThat(VirtualConfig.display(FulfillmentType.CREDENTIAL, Map.of("source", "POOL")))
+                .containsEntry("refundableAfterView", false)
+                .containsEntry("delivery", "LINK");
+        assertThat(VirtualConfig.display(FulfillmentType.VOUCHER, Map.of())).isEmpty();
+        assertThat(VirtualConfig.display(FulfillmentType.PHYSICAL, Map.of("x", 1)))
+                .isEmpty();
+    }
 }

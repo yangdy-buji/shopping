@@ -165,8 +165,14 @@ class ProductPageAssemblerTest {
         }
     };
 
-    final ProductPageAssembler assembler =
-            new ProductPageAssembler(products, prices, stocks, merchants, search, Clock.fixed(NOW, ZoneOffset.UTC));
+    final ProductPageAssembler assembler = new ProductPageAssembler(
+            products,
+            prices,
+            stocks,
+            merchants,
+            search,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            org.mockito.Mockito.mock(com.yuanyuan.fulfillment.api.FulfillmentApi.class));
 
     ProductDetailView detail(long familyId) {
         return new ProductDetailView(

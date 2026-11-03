@@ -183,6 +183,39 @@ public final class VirtualConfig {
         return out;
     }
 
+    /**
+     * 购买前展示的条款（商品详情页“使用与退款”：总次数、有效期、门店范围、退款策略；凭证的发放方式与查看后不可无理由退）。
+     * 只含展示字段，不含门店 id 以外的内部配置；配置不合法或实物返回空 Map。
+     */
+    public static Map<String, Object> display(FulfillmentType type, Map<String, Object> config) {
+        if (type == null
+                || type == FulfillmentType.PHYSICAL
+                || !validate(type, config).isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        if (type == FulfillmentType.VOUCHER) {
+            Voucher v = voucher(config);
+            m.put("totalUses", v.totalUses());
+            if (v.validDays() != null) {
+                m.put("validDays", v.validDays());
+            }
+            if (v.validTo() != null) {
+                m.put("validTo", v.validTo().toString());
+            }
+            m.put("allStores", v.allStores());
+            m.put("storeCount", v.storeIds().size());
+            m.put("maxUsesPerRedemption", v.maxUsesPerRedemption());
+            m.put("refundPolicy", v.refundPolicy().name());
+        } else {
+            Credential c = credential(config);
+            m.put("delivery", c.delivery().name());
+            m.put("refundableAfterView", false);
+            m.put("autoCompleteDays", c.autoCompleteDays());
+        }
+        return m;
+    }
+
     /** 服务券配置（先 {@link #validate}；不合法抛 FUL_CONFIG_INVALID）。 */
     public static Voucher voucher(Map<String, Object> config) {
         requireValid(FulfillmentType.VOUCHER, config);

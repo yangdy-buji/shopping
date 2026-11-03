@@ -2418,6 +2418,9 @@ export interface components {
             price?: components["schemas"]["Price"];
             inStock?: boolean;
             purchasable?: boolean;
+            virtualTerms?: {
+                [key: string]: unknown;
+            };
         };
         Price: {
             unitPrice?: components["schemas"]["MoneyView"];

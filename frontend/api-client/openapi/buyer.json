@@ -5723,6 +5723,10 @@
           },
           "purchasable": {
             "type": "boolean"
+          },
+          "virtualTerms": {
+            "type": "object",
+            "additionalProperties": {}
           }
         }
       },

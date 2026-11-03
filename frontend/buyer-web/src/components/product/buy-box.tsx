@@ -51,7 +51,8 @@ export function BuyBox({ page, offer }: { page: ProductPage; offer: ProductOffer
               <dd>Yuanyuan warehouse</dd>
             </div>
           )}
-          {offer.returnPolicy && (
+          {offer.fulfillmentType !== "PHYSICAL" && <VirtualTerms offer={offer} />}
+          {offer.returnPolicy && offer.fulfillmentType === "PHYSICAL" && (
             <div className="flex gap-2">
               <dt className="text-ink-muted">Returns</dt>
               <dd>
@@ -70,5 +71,53 @@ export function BuyBox({ page, offer }: { page: ProductPage; offer: ProductOffer
         </dl>
       )}
     </div>
+  );
+}
+
+/**
+ * 服务券 / 数字凭证的购买前条款（迭代 5 切片 5A；专题“虚拟商品与租赁”：不可退、查看后不退须在购买前醒目展示）。
+ */
+export function VirtualTerms({ offer }: { offer: ProductOffer }) {
+  const t = (offer.virtualTerms ?? {}) as Record<string, unknown>;
+  if (offer.fulfillmentType === "VOUCHER") {
+    const validity = t.validTo
+      ? `Valid until ${String(t.validTo)}`
+      : t.validDays
+        ? `Valid for ${String(t.validDays)} days after purchase`
+        : undefined;
+    return (
+      <>
+        <div className="flex gap-2">
+          <dt className="text-ink-muted">Voucher</dt>
+          <dd>
+            {t.totalUses ? `${String(t.totalUses)} use${Number(t.totalUses) === 1 ? "" : "s"}` : "Service voucher"}
+            {validity ? ` · ${validity}` : ""}
+            {t.allStores ? " · All our stores" : t.storeCount ? ` · ${String(t.storeCount)} store(s)` : ""}
+          </dd>
+        </div>
+        <div className="flex gap-2">
+          <dt className="text-ink-muted">Refunds</dt>
+          <dd className={t.refundPolicy === "NON_REFUNDABLE" ? "font-semibold text-danger" : undefined}>
+            {t.refundPolicy === "NON_REFUNDABLE"
+              ? "Non-refundable"
+              : t.refundPolicy === "ANYTIME"
+                ? "Unused uses refundable until it expires"
+                : "Unused uses refundable any time; refunded automatically when it expires"}
+          </dd>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="flex gap-2">
+        <dt className="text-ink-muted">Delivery</dt>
+        <dd>Digital code, available in your account right after payment</dd>
+      </div>
+      <div className="flex gap-2">
+        <dt className="text-ink-muted">Refunds</dt>
+        <dd className="font-semibold">Refundable until you view the code. After that, only if the code doesn&apos;t work.</dd>
+      </div>
+    </>
   );
 }
