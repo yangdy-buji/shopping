@@ -574,6 +574,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 50; larger values are truncated to 50.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -1208,6 +1209,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 50; larger values are truncated to 50.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -1804,6 +1806,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 50; larger values are truncated to 50.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -2080,6 +2083,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 50; larger values are truncated to 50.",
             "required": false,
             "schema": {
               "type": "integer",

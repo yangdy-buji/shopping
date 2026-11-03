@@ -1620,6 +1620,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -1832,6 +1833,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -2060,6 +2062,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -2200,6 +2203,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -2388,6 +2392,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -2669,6 +2674,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -2811,6 +2817,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -3040,6 +3047,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -3819,6 +3827,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -4307,6 +4316,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -4935,6 +4945,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -6296,6 +6307,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -6379,6 +6391,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -6732,6 +6745,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -7115,6 +7129,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -7215,6 +7230,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -7324,6 +7340,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -7381,6 +7398,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -7512,6 +7530,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -7555,6 +7574,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -7614,6 +7634,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -7734,6 +7755,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -7916,6 +7938,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -8014,6 +8037,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -8083,6 +8107,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -8168,6 +8193,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -8344,6 +8370,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -8529,6 +8556,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -8684,6 +8712,7 @@
           {
             "name": "size",
             "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
             "required": false,
             "schema": {
               "type": "integer",
