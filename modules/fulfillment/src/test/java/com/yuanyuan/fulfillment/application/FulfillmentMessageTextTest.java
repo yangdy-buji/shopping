@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.BatchLabelCommand;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FulfillmentSettingDto;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackagingPresetDto;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.RecordComponent;
@@ -33,6 +34,10 @@ class FulfillmentMessageTextTest {
 
         DeliveryQueries queries = bare(DeliveryQueries.class);
         expect(() -> queries.savePresets(1, List.of()), "At least one box size is required.", "atLeastOneBoxSize");
+        expect(
+                () -> queries.savePresets(1, List.of(record(PackagingPresetDto.class, Map.of()))),
+                "Box size is invalid.",
+                "boxSizeIsInvalid");
         FulfillmentSettingDto bad = record(FulfillmentSettingDto.class, Map.of("coolingMinutes", -1));
         expect(() -> queries.saveSetting(bad), "Setting is invalid.", "settingIsInvalid");
         expect(() -> invokeStatic(DeliveryQueries.class, "applyTab", null, "NOPE"), "Unknown tab.", "unknownTab");
