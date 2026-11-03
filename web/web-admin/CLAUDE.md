@@ -85,3 +85,8 @@
 - `/api/admin/v1/payment/orders`、`/orders/{payNo}`、`/refunds`、`/refunds/{no}`、`/ops-counts`（payment:read）；`/refunds/{no}/retry`、`/refunds/{no}/offline`、`/refunds/{no}/offline/review`（payment:refund:manage，复核人 ≠ 登记人）（`payment/PaymentOpsAdminController`，DTO 以 Pay 前缀命名）
 - `/api/admin/v1/payment/reconcile/batches`、`/diffs`、`/counts`（payment:read）；`/runs`、`/diffs/{id}/resolve`、`/diffs/{id}/review`（payment:reconcile）（`payment/ReconcileAdminController`，DTO 以 Reconcile 前缀命名）
 - 审计 payment:refund:retry / offline-request / offline-review、payment:reconcile:run / resolve / review（调用后单独事务，失败也记）；operationId 显式命名
+
+## 一期收尾切片 O（2026-11-03，变更 iteration-4 #385–#388）
+- `GET /api/admin/v1/dashboard`（`dashboard/DashboardController`，@StaffOnly）：`TodoCatalog` 按权限过滤待办卡片，`TodoAggregator` 并行聚合全部 `TodoCountApi`（单来源 2 秒超时、失败降级不缓存、成功缓存 30 秒）；指标来自 report `OpsDashboardApi`，只给 trade:order:read 或 settlement:read；DTO 以 Dash 前缀命名。单测 `dashboard/TodoAggregatorTest`
+- `POST /api/admin/v1/promotion/issues/uploads`（`promotion/IssueFileController`，promotion:issue）：名单 CSV 预签名 PUT；`POST /issues` 的 `PromoIssueRequest` 追加 fileKey（保留 6 参数构造器）
+- 物流与发货设置页只用已有的 `/fulfillment/settings*` 接口

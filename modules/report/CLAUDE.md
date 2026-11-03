@@ -56,3 +56,11 @@
 - `consistencyCandidates(from, to, after, limit)` 按子单号游标翻页（`CANDIDATE_PAGE` = 500），`ConsistencyCheckService` 循环取页
 - 区间查询用到的归属表索引由各归属模块迁移建立（V202612219101–9103）
 - 测试 `infrastructure/readonly/DayBucketsTest`、`ReportApplicationTest#consistencyCandidatesArePagedByOrderNoCursor`；app `ReportReadOnlyIntegrationTest#reportRangeQueriesCanUseTheirIndexes`（EXPLAIN）、`#salesTaxIsBucketedByLosAngelesBusinessDayAcrossDst`
+
+## 一期收尾切片 O（2026-11-03，变更 iteration-4 #383、#386、#387）
+- 库存每日对账：`InventoryReconService` + 任务 `report.inventory-recon`（洛杉矶 03:40）；取数 `readonly/InventoryReconQueries`（一个 REPEATABLE READ 只读事务）；规则 `domain/InventoryReconRules`（LEDGER 当日确认，LOCKED / COMMITTED 连续两日确认）；结果表 inventory_recon_diff（`InventoryReconMapper`，V202612222103）；指标 report.inventory.recon.open
+- 经营汇总：`DailyAggregateService` 订阅 OrderPaid / AftersaleRefunded（consumed_event report.daily-aggregate）→ report_daily_seller_category / report_daily_buyer（`DailyAggregateMapper`，V202612222104）；分摊规则 `domain/DailyAggregates`；类目与支付单取数 `readonly/DashboardQueries`
+- 对外 `OpsDashboardApi.metrics`（工作台：今日 / 近 7 日 GMV、订单数、支付成功率、退款率，逐日与类目下钻）
+- `ReportTodoCounts`：CONSISTENCY_DIFF_OPEN、AMOUNT_DIFF_OPEN、INVENTORY_RECON_DIFF
+- 只读例外新增：stock、stock_log、delivery_item、product、category
+- 测试：`domain/InventoryReconRulesTest`、`domain/DailyAggregatesTest`；app `FulfillmentReturnChainIntegrationTest`（真实链路库存对账零差异、人为差异的确认规则、工作台指标）

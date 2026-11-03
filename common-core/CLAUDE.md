@@ -27,3 +27,7 @@
 - 错误码枚举的 defaultMessage 与资源文件逐字一致（app `MessageResourceGuardTest`）；新增错误码两处同时加
 - 测试 `BizExceptionTest`（隐式 / 显式 key、英文解析、withDetails）
 - 第二阶段 Y 组（#271）：`BizException(ErrorCode, MessageText, Throwable)`（包装底层异常时保留 key）；资源末尾区块“第二阶段 Y 组”（payment / fulfillment / aftersale / cs / settlement / channel-* / web-admin / web-buyer）
+
+## 一期收尾切片 O（2026-11-03，变更 iteration-4 #384、#386）
+- `common.todo`：`TodoCountApi`（types / countTodo / requested）与 `TodoScope`（通知与统计 §8 统一待办计数；各模块实现、web-admin 聚合）
+- `ObjectStorage.get(key, maxBytes)`（default 抛 Unsupported，S3 实现在 shop-common）：服务端读回小文件（发品上传图片、发券名单）

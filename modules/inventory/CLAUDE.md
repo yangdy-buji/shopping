@@ -63,3 +63,6 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 
 ## 选仓预演缓存失效（2026-11-03，变更 iteration-4 #295）
 - `StockApi.evictPreview(sellerId, offerIds)`（default 空实现，`StockOrderService` 覆盖）→ `PreviewCache.evict`：清掉该卖家含任一 offer（行或赠品主商品）的条目；交易在换仓回滚后调用。只清本实例（进程内缓存，多实例最多陈旧 5 分钟）。测试 `application/PreviewCacheTest`
+
+## 一期收尾切片 O（2026-11-03，变更 iteration-4 #386）
+- `InventoryTodoCounts`（common `TodoCountApi`）：STOCK_LOW（启用仓可分配量 ≤ 预警阈值）。库存每日对账在 report 只读例外（#383），本模块不改

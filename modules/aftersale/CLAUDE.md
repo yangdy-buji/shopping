@@ -71,3 +71,10 @@
 
 ## 一期收尾 · 切片 P（变更 iteration-4 #360）
 - aftersale_refund_split 追加 purpose（V202612222001）：拆分时从 `ComponentAmount.purpose` 写入，`AftersaleRefunded` 的 `RefundSplitBrief.purpose` 带出（结算据此把赔付券冲回负债）
+
+## 一期收尾切片 O（2026-11-03，变更 iteration-4 #382、#386）
+- 退回发件人地址原因：ReturnToSenderReceived(ADDRESS) 建系统单停在 WAIT_SELLER_AUDIT / RTS_CHOICE（aftersale_timeout_config 7 天 AUTO_APPROVE，V202612222102）；同一订单已有 RTS 转重发的单则直接退款
+- `AftersaleBuyerApi.resolveReturnToSender`（买家动作 CHOOSE_REDELIVERY）：重发 → `RefundFlow.restock` 按到仓回补 → 转 RESHIP（金额 0）；新地址经 `RedeliveryAddresses` 加密存 aftersale_order.reship_ship_to（`RedeliveryMapper`），`ReshipFlow.reship` 建补发时带给履约；退款 → 立即同意
+- 细分节点常量 `AftersaleActionPolicy.LOST_CHOICE` / `RTS_CHOICE`
+- `AftersaleTodoCounts`：WAIT_SELLER_AUDIT（不含等买家选择的单）、WAIT_SELLER_RECEIVE、RETURN_RECEIVED、RESHIP_PENDING、REFUND_FAILED
+- 测试：app `AftersaleFlowIntegrationTest#addressReturnToSenderOffersOneFreeRedeliveryWithinSevenDays`

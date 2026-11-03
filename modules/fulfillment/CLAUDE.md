@@ -88,3 +88,10 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 错误文案全部改为 `MessageText.variant(Code, "…")`，文案在 common-core `i18n/messages.properties`（区块“第二阶段 Y 组”）
 - `FulfillmentApi.UndeliverableReason`（NO_FREIGHT_TEMPLATE / SERVICE_LEVEL_UNAVAILABLE / REGION_RESTRICTED，`text(arg)` → key `price.warning.UNDELIVERABLE.*`）；`FreightQuote` 追加 `undeliverableCode`、`undeliverableText`（5 参构造器保留），`undeliverableReason` 仍为英文（由资源渲染，逐字不变）；`FreightCalculator.Result` 为原因码 + MessageText。交易展示改用 key 的跟进见 #273
 - 测试：`application/FreightTemplateValidationMessageTest`、`application/FulfillmentMessageTextTest`（迁移后英文逐字不变、key 正确）
+
+## 一期收尾切片 O（2026-11-03，变更 iteration-4 #380、#381、#386、#391）
+- `ReallocationListener`（订阅 AllocationReallocated，eventId 幂等）：整张未出库且未发数量恰为被改派件数 → 原地改仓（作废已打面单回待打单，seq 取目标仓同类下一个）；部分改派 → 原单扣件数（实付按比例）、目标仓并入未打单的改派拆出单或新建（split_by_reallocation、source_biz_no = 原发货单号）；发货单晚于事件创建跳过；面单已挂交接批次只告警。复用 `DeliveryControl.settleAfterCut` / `relabelAt`（改为包内可见）
+- `ClaimDeadlineReminder` + 任务 `fulfillment.claim-deadline`（洛杉矶 08:17）：理赔 7 天内截止未提交的包裹记 ALERT、置 package.claim_reminded_at（V202612222101，只提醒一次）
+- `FulfillmentTodoCounts`（common `TodoCountApi`）：LABEL_FAILED、WAIT_OUTBOUND、SELLER_SHIP_PENDING、SELLER_SHIP_OVERDUE、SHIP_DEADLINE_SOON、LOGISTICS_EXCEPTION、RETURNED_TO_SENDER、CLAIM_DEADLINE_SOON
+- InterceptTimeoutJob / FulfillmentRetryJob 关闭（一期拦截与建单同步确定，#391；3PL 二期再做）
+- 测试：app `FulfillmentFlowIntegrationTest#reallocationMovesUnshippedDeliveriesAndClaimDeadlineIsReminded`
