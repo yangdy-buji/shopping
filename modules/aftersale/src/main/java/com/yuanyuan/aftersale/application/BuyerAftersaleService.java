@@ -267,7 +267,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             amount = amount.plus(RefundMath.quantityCap(ctx.line(l.itemId()), l.quantity()));
         }
         BuyerRisk risk = apps.risk(ctx.order().userId());
-        boolean proof = deliveryProof(cmd.orderNo(), lines);
+        boolean proof = deliveryProof(cmd.orderNo(), lines, ctx.order().shipToZip3());
         InrOutcome outcome = ReturnPolicyEngine.judgeInr(proof, risk, amount, cfg);
         ReasonDef reason = reasons.require("NOT_RECEIVED");
         AftersaleType type = cmd.preferReship() ? AftersaleType.RESHIP : AftersaleType.REFUND_ONLY_SHIPPED;
@@ -367,8 +367,12 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
         }
     }
 
-    /** 签收证明：已签收包裹有签名或承运商投递照片；履约查询不可用时按“有证明”处理（转客服核实）。 */
-    private boolean deliveryProof(String orderNo, List<LineSpec> lines) {
+    /**
+     * 签收证明：已签收包裹有签名或承运商投递照片；履约查询不可用时按“有证明”处理（转客服核实）。
+     * 签收邮编与收货邮编比对（iteration-3 #94 推后项，iteration-4 #339）：两者前 3 位都有且不一致的包裹视为投递到别处，
+     * 其签收证明不算数（承运商误投不由买家承担，主流平台做法）。
+     */
+    private boolean deliveryProof(String orderNo, List<LineSpec> lines, String shipToZip3) {
         try {
             List<PackageView> packages = fulfillment.listPackages(orderNo);
             for (PackageView p : packages) {
@@ -378,7 +382,9 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                 boolean covers = p.items() == null
                         || p.items().isEmpty()
                         || p.items().stream().anyMatch(i -> lines.stream().anyMatch(l -> l.itemId() == i.itemId()));
-                if (covers && (p.signatureObtained() || p.deliveryPhotoAvailable())) {
+                if (covers
+                        && (p.signatureObtained() || p.deliveryPhotoAvailable())
+                        && !zipMismatch(p.deliveredZip(), shipToZip3)) {
                     return true;
                 }
             }
@@ -387,6 +393,18 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             log.warn("delivery proof unavailable for {}: {}", orderNo, e.toString());
             return true;
         }
+    }
+
+    /** 签收邮编与收货邮编前 3 位都有值且不同；任一缺失按一致处理（不因数据缺失否定证明）。 */
+    static boolean zipMismatch(String deliveredZip, String shipToZip3) {
+        if (deliveredZip == null || shipToZip3 == null) {
+            return false;
+        }
+        String d = deliveredZip.trim();
+        if (d.length() < 3 || shipToZip3.length() < 3) {
+            return false;
+        }
+        return !d.substring(0, 3).equals(shipToZip3.substring(0, 3));
     }
 
     @Override

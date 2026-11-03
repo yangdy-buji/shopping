@@ -122,7 +122,16 @@ class TradeInternalService implements TradeInternalApi {
                 freightPaid,
                 freightRefunded,
                 ext,
-                items);
+                items,
+                zip3(o.receiverSnapshot));
+    }
+
+    /** 当前收货邮编前 3 位（receiver_snapshot 改地址时更新）；没有收货地（虚拟商品）为空。 */
+    static String zip3(String receiverSnapshot) {
+        com.yuanyuan.trade.api.ReceiverSnapshot r =
+                TradeJson.read(receiverSnapshot, com.yuanyuan.trade.api.ReceiverSnapshot.class);
+        String zip = r == null || r.zip() == null ? null : r.zip().trim();
+        return zip == null || zip.length() < 3 ? null : zip.substring(0, 3);
     }
 
     @Override
