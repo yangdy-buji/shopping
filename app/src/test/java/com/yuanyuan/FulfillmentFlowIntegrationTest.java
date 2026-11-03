@@ -1030,7 +1030,7 @@ class FulfillmentFlowIntegrationTest {
         assertThat(byLowerCarrier.get("items").findValuesAsString("deliveryNo")).contains(p.deliveryNo());
         assertThat(events.of(OrderShipped.class)).anySatisfy(e -> {
             assertThat(e.orderNo()).isEqualTo(p.orderNo());
-            assertThat(e.deliveryBy()).isEqualTo("SELLER");
+            assertThat(e.deliveryBy()).isEqualTo(DeliveryBy.SELLER);
         });
         jdbc.sql("UPDATE delivery_order SET shipped_at = ? WHERE delivery_no = ?")
                 .params(java.sql.Timestamp.from(Instant.now().minus(Duration.ofHours(130))), p.deliveryNo())
