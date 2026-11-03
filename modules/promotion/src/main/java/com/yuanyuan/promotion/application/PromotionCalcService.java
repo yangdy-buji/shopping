@@ -559,6 +559,7 @@ public class PromotionCalcService implements PromotionCalcApi {
                     && Boolean.TRUE.equals(t.returnOnRefund)
                     && !reissuedBefore;
             if (returnOriginal) {
+                // 返还失败（原券已过期等）：营销券照旧不处理；赔付券往下补发，避免负债已贷回却没有对应的券
                 if (coupons.returnAfterRefund(u.refId, notice.parentOrderNo(), now) == 1) {
                     usages.transit(u.id, UsageStatus.USED.name(), UsageStatus.RETURNED.name(), now);
                     events.publishEvent(new CouponReturned(
@@ -569,8 +570,11 @@ public class PromotionCalcService implements PromotionCalcApi {
                             u.buyerId,
                             notice.parentOrderNo(),
                             notice.aftersaleNo()));
+                    continue;
                 }
-                continue;
+                if (!compensation) {
+                    continue;
+                }
             }
             if (compensation && t != null && amt.signum() > 0) {
                 reissueCompensation(u, t, amt, notice.aftersaleNo());

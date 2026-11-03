@@ -848,6 +848,7 @@ class FulfillmentReturnChainIntegrationTest {
                         "LABEL_FAILED",
                         "WAIT_SELLER_AUDIT",
                         "STOCK_LOW",
+                        "STOCK_COST_MISSING",
                         "REFUND_EXCEPTION_OPEN",
                         "CASE_UNASSIGNED",
                         "SUBMISSION_PENDING_REVIEW",

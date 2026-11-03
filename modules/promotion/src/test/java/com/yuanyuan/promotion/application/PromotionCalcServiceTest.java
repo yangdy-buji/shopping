@@ -585,28 +585,34 @@ class PromotionCalcServiceTest {
         verify(coupons).returnAfterRefund(eq(8L), eq("P"), any());
         verify(issuer, times(1)).issue(any());
 
+        // 整单退完、模板返还但原券已过期（返还 0 行）：补发
+        when(refunds.insertRefund(eq("C3X"), anyString(), anyBool(), any())).thenReturn(1);
+        when(coupons.returnAfterRefund(eq(8L), anyString(), any())).thenReturn(0);
+        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C3X", true, part));
+        verify(issuer, times(2)).issue(any());
+
         // 整单退完但此前部分退款已补发：不返还原券，补发本次部分
         PromotionUsageRow refundedBefore = usage(7, "COUPON", 8L, 1L, null, "COMPENSATION", "USED");
         refundedBefore.refundedAmount = new BigDecimal("4.00");
         when(usages.selectList(any())).thenReturn(List.of(refundedBefore));
         when(refunds.insertRefund(eq("C4"), anyString(), anyBool(), any())).thenReturn(1);
         service.onRefund(new PromotionCalcApi.RefundNotice("P", "C4", true, part));
-        verify(coupons, times(1)).returnAfterRefund(eq(8L), anyString(), any());
-        verify(issuer, times(2)).issue(any());
+        verify(coupons, times(2)).returnAfterRefund(eq(8L), anyString(), any());
+        verify(issuer, times(3)).issue(any());
 
         // 整单退完但模板不返还：补发
         comp.returnOnRefund = false;
         when(usages.selectList(any())).thenReturn(List.of(usage(7, "COUPON", 8L, 1L, null, "COMPENSATION", "USED")));
         when(refunds.insertRefund(eq("C5"), anyString(), anyBool(), any())).thenReturn(1);
         service.onRefund(new PromotionCalcApi.RefundNotice("P", "C5", true, part));
-        verify(issuer, times(3)).issue(any());
+        verify(issuer, times(4)).issue(any());
 
         // 营销券部分退款不补发
         when(usages.selectList(any())).thenReturn(List.of(usage(9, "COUPON", 8L, 1L, null, "MARKETING", "USED")));
         comp.purpose = "MARKETING";
         when(refunds.insertRefund(eq("C6"), anyString(), anyBool(), any())).thenReturn(1);
         service.onRefund(new PromotionCalcApi.RefundNotice("P", "C6", false, part));
-        verify(issuer, times(3)).issue(any());
+        verify(issuer, times(4)).issue(any());
     }
 
     private static boolean anyBool() {
