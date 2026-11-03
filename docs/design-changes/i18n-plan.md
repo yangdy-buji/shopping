@@ -182,3 +182,38 @@ PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args)   CheckoutPa
 | 组 | 模块 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | Y 组 | payment、fulfillment、aftersale、cs、settlement、report、notification、channel-*、web-admin、web-buyer、web-hook | 已完成（2026-11-03） | 238 处迁移、资源新增 218 条（区块“第二阶段 Y 组”；共用错误码的变体 key 为 `CODE.<模块>.<变体>`）；`undeliverableReason` 改原因码 + key（trade 展示待跟进，见 iteration-4 #273）；CsrfFilter、Bean Validation 字段消息纳入资源（#274、#275）；semgrep include 扩到以上路径（#276）；重复 key 守护（#277）。report、notification、channel-payment、web-hook 本无字面量文案。设计变更 iteration-4 #270–#279 |
+
+### 交易（2026-11-03，iteration-4 #290–#299）
+
+- 范围：trade（含 #239 记录的交易遗留）、营销优惠码校验结果（X 组遗留）、履约不可配送原因码的交易侧展示（Y 组 #273 跟进）。
+- 迁移约 107 处：`new BizException` 字面量 30 处（含 `RefundLedger` 两处 `formatted`）+ 包装工具 45 处（`CheckoutActionHandler.Invalid` 17、`FieldWhitelist` 5、加购判定 6、可执行操作原因 16、改地址次数文案 1 组 3 种）+ 提示记录 31 处（结算变化提示 7、购物车调整提示 8、TRADE_SUBMIT_BLOCKED details 2、限购说明字段删除 2、营销优惠码结果 10 与交易转述 1、不可配送警告 1）。
+- 新增 key 85 个（区块“第二阶段 · 交易”）；新 key 前缀：`price.change.*`（结算变化提示）、`cart.adjustment.*`（购物车调整提示）、`promo.code.*`（优惠码结果，非错误）；共用错误码 `COMMON_*.trade.*`。
+- 机制补充：交易 api 记录 `PriceChange`、`CartAdjustment`、`PromoCodeView`、`ActionView`（reasonKey / reasonArgs）与营销 `PromoCodeOutcome` 都是“构造时填英文兜底 + key / 参数”，与第一阶段 `PriceWarning` 同一做法（Redis 里旧数据只有英文，滚动发布期间旧代码只认英文）；web-buyer 组件树、订单详情、提交阻断错误体按请求 Locale 解析。
+- 顺带修复：换仓回滚后选仓预演缓存失效（`StockApi.evictPreview`，#295）。
+- semgrep `biz-message-literal` 去掉逐模块 include，覆盖全仓 `**/src/main/**`，并补 `formatted` / `String.format` / 三元与交易提示记录的字面量模式（#296），零命中。
+
+### 第二阶段完成情况总结（2026-11-03）
+
+| 组 | 模块 | 迁移处数 | 新增 key | 设计变更 |
+| --- | --- | ---: | ---: | --- |
+| X 组 | product、listing、search、promotion、inventory、user、merchant、platform-config、web-open | 179 | 176 | iteration-4 #260–#269 |
+| Y 组 | payment、fulfillment、aftersale、cs、settlement、report、notification、channel-*、web-admin、web-buyer、web-hook；CsrfFilter、Bean Validation 字段消息 | 238 | 218 | iteration-4 #270–#279 |
+| 交易 | trade、营销优惠码结果、不可配送警告交易侧 | 约 107 | 85 | iteration-4 #290–#299 |
+
+- 资源文件 `messages.properties` 共 780 个 key（错误码默认文案 + 计价警告 + 三组变体），无重复 key（`MessageResourceDuplicateKeyTest`）。
+- 守护：§8 “第二阶段完成”一行已落实 semgrep 部分（全仓 ERROR，补拼接 / formatted 变体）；“资源里没有被引用的 key”的提示尚未做（key 有一部分由运行时拼出，如 `PriceWarning.key(code, variant)`、履约 `UndeliverableReason.text`，静态扫描会误报，需先把这些入口改成可扫描的常量，留作后续）。
+- 后端提示 / 错误文案全部来自资源文件，加语言按 §5 只加一个 properties 文件 + 配置。
+
+#### 剩余不迁移项及原因
+
+| 位置 | 内容 | 原因 |
+| --- | --- | --- |
+| 交易 `OrderViews` / `BuiltinFlow` | 订单状态文案、副标题（Delivered、Refunded、Arrives by …）、时间线标签 | 展示用标签（视图模型字段），不是提示 / 错误文案；需与 buyer-web `next-intl` 的页面命名空间一起设计“展示文案” key（§6.1），另起切片 |
+| 交易 `CartViews.reasonText`、`CheckoutViews` 券不可用原因（`CouponOptionView.unusableReason`）、`ActionPermission.reason` | 购物车失效短标签、券候选不可用说明、组件操作不可用说明 | 同上，属于组件展示字段 |
+| 交易 `RiskTicketView.message` | 付款风控说明 | 无消费方（付款编排只用 decision 与 ticket），保持英文 |
+| web-admin 订单可执行操作 reason | 运营后台展示 | trade 已给 reasonKey；运营后台一期只有中文使用者，按 §6.2 优先级最低，随 admin-web 多语言一起做 |
+| 交易 `PriceWarnings.literal` | 转述无 key 的外部自由文案 | 只剩旧报价 / 测试替身会走到；保留兼容入口 |
+| user `RiskConfigStore` | RISK_CONFIG_INVALID 的解析异常文本 | 内容来自 JSON 解析器，不能做成固定 key（X 组 #265 ②） |
+| 发品协议 Issue（`ListingValidator` 等） | 给发品 Agent 的英文校验说明 | 协议内容，与技能包、JSON Schema 同口径，保持英文（X 组 #265 ③） |
+| settlement 记账校验、aftersale 内部状态、channel-* 技术英文 | 内部 / 运营可见的技术文案 | 已迁为 key 但措辞未改写，是否改成面向用户的句子另议（Y 组 #278） |
+| 邮件 / 短信模板、前端文案 | — | 不在后端提示文案范围，见 §6 |
