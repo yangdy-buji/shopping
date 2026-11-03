@@ -14,6 +14,10 @@ updates:
     directories: [/app, /frontend/buyer-web, /frontend/admin-web]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }  # 新版本发布 7 天后再提升级，降低供应链投毒风险
+    ignore:
+      # 基础镜像只跟 Node LTS（偶数主版本），奇数主版本不是 LTS
+      - dependency-name: node
+        versions: [">= 25, < 26", ">= 27, < 28", ">= 29, < 30"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
