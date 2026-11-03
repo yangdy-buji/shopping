@@ -69,10 +69,10 @@ server {
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options nosniff always;
 
-    location /open/                           { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    location /skills/                         { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    location = /.well-known/agent-skills.json { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    location = /llms.txt                      { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location /open/                           { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location /skills/                         { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location = /.well-known/agent-skills.json { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location = /llms.txt                      { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     # 只精确转发 open 分组，buyer / admin 分组与 /v3/api-docs 汇总不暴露
     location = /v3/api-docs/open              { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /                                { return 404; }

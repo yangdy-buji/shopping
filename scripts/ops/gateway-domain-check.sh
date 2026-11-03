@@ -90,7 +90,7 @@ down() { docker compose -p "$1" -f compose.yaml -f deploy/compose.domains.yaml -
 base_env() {
   unset SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS \
     PUBLIC_BUYER_URL PUBLIC_ADMIN_URL PUBLIC_OPEN_URL PUBLIC_HOOKS_URL S3_PUBLIC_BASE_URL S3_PUBLIC_ENDPOINT GRAFANA_ROOT_URL \
-    MAIL_FROM CSP_IMG_SRC CSP_CONNECT_SRC GATEWAY_TLS_DIR GATEWAY_OPS_ALLOW
+    MAIL_FROM CSP_IMG_SRC CSP_CONNECT_SRC GATEWAY_TLS_DIR GATEWAY_OPS_ALLOW GATEWAY_OPEN_RATE GATEWAY_OPEN_BURST
   export COMPOSE_FILE=compose.yaml BUYER_PORT=19400 ADMIN_PORT=19401 GATEWAY_DOMAIN_BIND=127.0.0.1 GATEWAY_HTTP_PORT=19480 GATEWAY_HTTPS_PORT=19443
 }
 
@@ -207,15 +207,41 @@ echo >> "$OUT"
 down $P
 unset SHOP_PUBLIC_SCHEME
 
+# ---------------------------------------------------------------- E：开放接口限流（每 IP，旧端口与域名方式共用一个区）
+P=$PREFIX-rate
+base_env
+export SHOP_DOMAIN_MODE=1 SHOP_ENV_SUBDOMAIN=staging SHOP_PUBLIC_SCHEME=http SHOP_PUBLIC_PORT='' GATEWAY_LEGACY_PORTS=1 \
+  GATEWAY_OPEN_RATE=1r/m GATEWAY_OPEN_BURST=1
+derive_domains
+{ echo "## E. 开放接口限流：GATEWAY_OPEN_RATE=1r/m、GATEWAY_OPEN_BURST=1（第 3 个请求起 429）"; echo; } >> "$OUT"
+up $P
+echo '| 检查 | 结果 | 结论 |' >> "$OUT"; echo '| --- | --- | --- |' >> "$OUT"
+O=open.staging.voyageseekllc.com
+# shellcheck disable=SC2046
+{
+check "open /llms.txt 第 1 次 → web" 200 'svc=web' $(rs $O) "http://$O:19480/llms.txt"
+check "open /open/… 第 2 次（突发）→ web" 200 'svc=web' $(rs $O) "http://$O:19480/open/listing/v1/spec"
+check "open /skills/… 第 3 次 429" 429 '' $(rs $O) "http://$O:19480/skills/listing/v1/SKILL.md"
+check "open /.well-known/agent-skills.json 429" 429 '' $(rs $O) "http://$O:19480/.well-known/agent-skills.json"
+check "旧端口 8000 /llms.txt 同一 IP 也 429" 429 '' http://127.0.0.1:19400/llms.txt
+check "旧端口 8000 /open/… 429" 429 '' http://127.0.0.1:19400/open/listing/v1/spec
+check "www /api/buyer 不限流" 200 'svc=web' $(rs www.staging.voyageseekllc.com) "http://www.staging.voyageseekllc.com:19480/api/buyer/v1/catalog/home"
+check "hooks /webhooks 不限流" 200 'svc=web' $(rs hooks.staging.voyageseekllc.com) -X POST "http://hooks.staging.voyageseekllc.com:19480/webhooks/stripe"
+}
+echo >> "$OUT"
+down $P
+unset SHOP_PUBLIC_SCHEME GATEWAY_OPEN_RATE GATEWAY_OPEN_BURST
+
 # ---------------------------------------------------------------- D：配置错误时网关拒绝启动
 { echo "## D. 配置错误时网关拒绝启动（不生成半套配置）"; echo; } >> "$OUT"
-for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段"; do
+for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段" "非法限流速率"; do
   args=(-e GATEWAY_LEGACY_PORTS=0 -e GATEWAY_DOMAINS=1 -e SHOP_HOST_WWW=www.a.test -e SHOP_HOST_APEX=a.test -e SHOP_HOST_ADMIN=admin.a.test
     -e SHOP_HOST_OPEN=open.a.test -e SHOP_HOST_HOOKS=hooks.a.test -e SHOP_HOST_STATIC=static.a.test -e SHOP_HOST_MEDIA=media.a.test -e SHOP_HOST_OPS=ops.a.test)
   case "$case" in
     "GATEWAY_TLS=1 缺证书") args+=(-e GATEWAY_TLS=1) ;;
     "主机名重复") args+=(-e SHOP_HOST_OPS=admin.a.test) ;;
     "非法网段") args+=(-e 'GATEWAY_REALIP_FROM=1.2.3.4;include /etc/passwd') ;;
+    "非法限流速率") args+=(-e 'GATEWAY_OPEN_RATE=10r/s;include /etc/passwd') ;;
   esac
   msg=$(docker run --rm "${args[@]}" -v "$PWD/deploy/docker/nginx/templates:/etc/nginx/shop-templates:ro" \
     -v "$PWD/deploy/docker/nginx/render-gateway.sh:/docker-entrypoint.d/40-shop-gateway.sh:ro" \

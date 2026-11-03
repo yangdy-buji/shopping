@@ -311,6 +311,9 @@ services:
       GATEWAY_DOMAINS: ${GATEWAY_DOMAINS:-0}
       GATEWAY_TLS: ${GATEWAY_TLS:-0}
       GATEWAY_OPS_ALLOW: ${GATEWAY_OPS_ALLOW:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      # 开放接口（/open/、/skills/、/.well-known/agent-skills.json、/llms.txt）每 IP 限流，超限 429（review 跟进 D #203）
+      GATEWAY_OPEN_RATE: ${GATEWAY_OPEN_RATE:-10r/s}
+      GATEWAY_OPEN_BURST: ${GATEWAY_OPEN_BURST:-20}
       SHOP_PUBLIC_PORT_SUFFIX: ${SHOP_PUBLIC_PORT_SUFFIX:-}
       SHOP_HOST_WWW: ${SHOP_HOST_WWW:-}
       SHOP_HOST_APEX: ${SHOP_HOST_APEX:-}
