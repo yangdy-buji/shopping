@@ -32,6 +32,17 @@ import tools.jackson.databind.json.JsonMapper;
  * 选仓的数据准备与执行：读取商家的仓库、配送区域、服务能力、库存行（真实选仓时按 (offer_id, warehouse_id) 升序加行锁）、
  * 日均销量与规则链配置，做仓库级资格过滤（启用、配送区域覆盖、有库存行），构造 {@link Site} 后交给 {@link RuleChainSourcing}。
  * sourceAndLock、previewSourcing、deductForReship、改派与模拟共用（展示与执行同一套判定）。
+ *
+ * <p>在交易链路中的位置：结算页 CONFIRM 计价（交易 SplitStep）调 previewSourcing（lock = false，结果缓存 5 分钟）预拆单；
+ * 提交订单时交易 OrderPlacementService 调 sourceAndLock（lock = true）在同一本地事务内选仓并预占，实际分配与预演不同则交易整单回滚
+ * 让买家重新确认（变更 iteration-2 #86）。两者走同一条规则链，所以库存没变时结果一致。
+ *
+ * <p>资格过滤的分工（04-库存“选仓规则”第 1 步）：仓库级——启用、配送区域覆盖收货地（{@link ServiceAreas}）、对本次 offer 至少有一条库存行——
+ * 在这里完成；行级——能力（危险品等）、送装服务覆盖、可分配量是否够整行——在 {@link RuleChainSourcing} 里按行判断。
+ * 配送方资格（offer 允许的配送方）暂以“该 offer 在该仓有库存行”代替（变更 iteration-2 #40，待用户确认）。
+ *
+ * <p>并发：lock = true 时库存行按 (offer_id, warehouse_id) 升序 SELECT … FOR UPDATE，规则链在持锁期间基于锁定后的数量计算，
+ * 预占的条件更新随后由 Allocations.applyPlan 按同一顺序执行——同一 offer 的并发下单在行锁上串行，不会超卖也不会死锁。
  */
 @Component
 class SourcingEngine {
@@ -92,7 +103,12 @@ class SourcingEngine {
         return offerId + ":" + warehouseId;
     }
 
+    /**
+     * 一次选仓：准备候选仓事实 → 执行规则链。无副作用（lock = true 时只加行锁，不改数量）；被排除的仓与原因、候选快照放进 Outcome，
+     * 由调用方写选仓日志（sourcing_log，“为什么从这个仓发”）。
+     */
     Outcome run(Input in) {
+        // 预演只给邮编，州由 zip3_region 推导（配送区域的 STATE 级匹配需要）
         String state = in.state() != null && !in.state().isBlank() ? in.state() : zones.stateOfZip(in.zip());
         List<Long> offerIds = in.lines().stream()
                 .map(RuleChainSourcing.Line::offerId)
@@ -126,6 +142,7 @@ class SourcingEngine {
                 if (r == null) {
                     continue;
                 }
+                // 可分配量 = 可售 − 安全库存；动用安全库存的口径只在规则链“安全库存兜底”时使用
                 BigDecimal a = r.levels().allocatable(false);
                 alloc.put(o, a);
                 // SELLER 仓（声明库存）始终不动用安全库存
@@ -140,6 +157,7 @@ class SourcingEngine {
                 excluded.add(excludedEntry(w, "NO_STOCK"));
                 continue;
             }
+            // 运费分区：shipping_zone（发货邮编 → 收货邮编前三位）优先，查不到按州中心点距离估算（ZoneEstimator，变更 #43）
             int zone = in.zip() == null
                     ? com.yuanyuan.inventory.domain.ZoneEstimator.UNKNOWN
                     : zones.zone(w.postalCode, in.zip());
@@ -250,6 +268,7 @@ class SourcingEngine {
         return result;
     }
 
+    /** 按仓库所在时区判断“今天还赶得上截单”；未配置截单时间或时区按赶不上处理（不因配置缺失而被优先选中）。 */
     boolean beforeCutoff(WarehouseRow w) {
         if (w.cutoffTime == null || w.timezone == null) {
             return false;
@@ -263,6 +282,7 @@ class SourcingEngine {
 
     record Settings(int maxPackages, boolean allowSafetyStockFallback, int version) {}
 
+    /** 商家选仓设置：最多发货仓数（默认 3）、是否允许安全库存兜底（默认否）；未配置取默认值。 */
     Settings settings(long sellerId) {
         SourcingMapper.SettingRow s = mapper.setting(sellerId);
         if (s == null) {

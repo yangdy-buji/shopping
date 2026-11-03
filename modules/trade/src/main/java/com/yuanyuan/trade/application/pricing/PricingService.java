@@ -21,6 +21,10 @@ import org.springframework.stereotype.Service;
 /**
  * 计价入口：按交易输入构造 {@link TradePriceContext}（收敛在这里，合并时如改用 shop-pricing-core 的上下文实现只改此处）并调用 {@link PricingEngine}。
  * 引擎与纯计算步骤（落账、分摊、汇总）由 shop-pricing-core 提供（变更 #10）；交易实现调用其他模块的步骤（本包）。
+ *
+ * <p>全部计价入口（详情页 DISPLAY、购物车 CART、结算 CONFIRM、下单 SUBMIT）都经过这里（改地址 AddressChangePlanner 不走流水线，直接重算运费与税），“确认订单和提交订单调用同一份代码”
+ * （06-交易“计价流水线”）。计价本身无副作用（不锁库存、不锁券、不写库），可在事务外重复调用；
+ * 计价时刻 {@code at} 决定限时价窗口与营销活动时效（4 参版本取当前时钟）。币种一期固定 USD。
  */
 @Service
 public class PricingService {
@@ -73,7 +77,7 @@ public class PricingService {
                 0L);
     }
 
-    /** 某行按组件的明细合计（优惠为负）。 */
+    /** 某行按组件的明细合计（优惠为负）；用于购物车 / 结算页按行展示满减、券等。 */
     public static Money lineComponent(PriceResult r, String lineKey, AmountComponent c) {
         Money total = Money.zero();
         for (AmountDetail d : r.details()) {

@@ -6,6 +6,8 @@ import java.util.Map;
  * 运费分区的“直线距离”退化（库存与仓储“就近”：查不到 shipping_zone 时退化为直线距离）。距离按发货州与收货州的地理中心点
  * 粗略计算（州中心点为近似值，同州按 0 距离），再按 USPS 的分区距离段换算为 zone 1–8；未知地区返回 {@link #UNKNOWN}。
  * 真实分区以导入 shipping_zone 的 USPS / UPS 分区表为准（变更 #43）。
+ *
+ * <p>精度说明：同州恒为 zone 1，大州（CA、TX）内的远近无法区分；它只用于“就近”规则在候选仓之间排序，不用于计算运费。
  */
 public final class ZoneEstimator {
 

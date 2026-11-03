@@ -27,6 +27,10 @@ import org.springframework.stereotype.Component;
 /**
  * 订单分配（order_allocation）的共用操作：新建行、按父单读取、状态迁移（条件更新 + version）、视图、加锁读取库存行。
  * 不开事务，始终在 {@link StockOrderService} / {@link StockReallocator} 的调用方事务内执行（不吞唯一键冲突，见模块 CLAUDE.md）。
+ *
+ * <p>分配是“订单行 → 发货仓”的事实：交易不在订单行上存仓库，履约支付后按分配（getAllocations）按“仓 × 配送方式”生成发货单
+ * （04-库存“分配结果与后续”）。状态 LOCKED（预占）→ DEDUCTED（支付后扣减）→ SHIPPED（出库）；关单释放为 RELEASED，改派走为 REALLOCATED。
+ * quantity 是原分配数量，shipped_quantity / released_quantity 记分批出库与改派 / 部分释放，剩余未出库 = quantity − shipped − released。
  */
 @Component
 class Allocations {
