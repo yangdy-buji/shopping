@@ -37,6 +37,12 @@ export const csApi = {
     request<void>(`${base}/cases/${encodeURIComponent(caseNo)}/assign`, { method: "POST", body: { assigneeId } }),
   transfer: (caseNo: string, targetQueue: string, reason?: string) =>
     request<void>(`${base}/cases/${encodeURIComponent(caseNo)}/transfer`, { method: "POST", body: { targetQueue, reason } }),
+  /** 游客工单的联系方式（理由必填，记审计 cs:contact:view；一期收尾 A5） */
+  revealContact: (caseNo: string, reason: string) =>
+    request<{ caseNo?: string; email?: string; name?: string }>(`${base}/cases/${encodeURIComponent(caseNo)}/contact/reveal`, {
+      method: "POST",
+      body: { reason },
+    }),
   note: (caseNo: string, content: string, visibleTo: string) =>
     request<void>(`${base}/cases/${encodeURIComponent(caseNo)}/notes`, { method: "POST", body: { content, visibleTo } }),
   status: (caseNo: string, target: string) =>
