@@ -86,3 +86,5 @@
 
 ## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
 - `VirtualGoodsChainIntegrationTest`（MySQL + Redis + stripe-mock + Mailpit，真实 HTTP，不用替身）：门店与券 / 凭证商品、凭证导入（去重、批次幂等、库里只有密文）→ 服务券发券（文案、邮件）→ 动态核销码（篡改拒绝）→ 核销台查券、核销幂等、单次上限、撤销、备用码 + 手机后 4 位 → 退剩余次数金额与券次数 → 子单 VIRTUAL_SETTLED；未核销全额退款关单；凭证二次验证查看后完成、已查看转客服；未查看退款作废、池售罄结算阻断、发放失败进异常队列后人工重试；服务券到期自动退款（经反射调 worker 的 VirtualLifecycle）
+
+- 迭代 5 切片 5E：`PayPalFlowIntegrationTest`（MySQL + Redis + 从 deploy/docker/paypal-mock 构建的模拟服务容器，不连真实 PayPal）：收银台选项（金额超出路由上限不展示）→ 落单前建 PayPal 订单（custom_id 为 HMAC、幂等）→ 模拟批准 → startPayment(PAYPAL) → prepare 绑定 → capture → PAID、PaySucceeded 一次、COLLECT 与 FEE（3.98）→ 模拟服务投递记录原样转发 /webhooks/paypal 经 verify-webhook-signature 验签（PUBLISHED / 重放 DUPLICATE / 篡改 400）→ 部分退款按 capture（REFUND 流水、webhook 幂等、超额拒绝）→ 别人的 / 未批准 / 不存在 / 金额不一致（不扣款、尝试作废）/ 已用过的订单拒绝 → 资金来源被拒 FAILED 后重新批准成功（同一付款人身份相同）→ 日对账（Transaction Search 明细与流水 3 行全部对平）→ 正式拒付（暂停退款、DISPUTE 流水）→ 卖家胜诉（解除、DISPUTE_REVERSAL）→ 补拉去重 → 财务报表按支付方式（合计与 CSV）；`ChannelPaymentOverrides` 追加 isReady / clientConfig / 钱包订单委托与 `realFetch`

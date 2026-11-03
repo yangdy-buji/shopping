@@ -114,3 +114,6 @@
 ## 迭代 5 切片 5B 评价（变更 iteration-5 #53）
 - `/api/admin/v1/customer-reviews`（`review/CustomerReviewAdminController`）：`queue`（review:moderate）、列表 / `{id}` / `reject-reasons`（review:moderate 或 review:reply）、`{id}/decision`、`{id}/author-relation`（review:moderate）、`{id}/reply`（review:reply，自营 sellerId = 1）；写操作与审计（review:moderate / review:author-relation / review:reply，targetType CUSTOMER_REVIEW）同事务；DTO 以 Cr 前缀命名
 - `TodoCatalog` 追加 CUSTOMER_REVIEW_PENDING（评价待审核与举报，/customer-reviews）
+
+## 迭代 5 切片 5E（变更 iteration-5 #112）
+- `GET /api/admin/v1/reports/finance/payment-methods`（settlement:read，`ReportPaymentMethods`：每日 × 渠道 × 支付方式 + 期间合计）与 `finance/payment-methods.csv`（同审计口径）

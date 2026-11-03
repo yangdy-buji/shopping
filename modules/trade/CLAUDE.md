@@ -166,3 +166,9 @@
 - `BuiltinFlow.stageActions(status, fulfillmentType)` / `buyerStatusText(status, fulfillmentType)`：虚拟子单 VIEW_CODE、无改地址，文案 Ready to use / Code issued / Completed；`DefaultOrderActionPolicy` VIEW_CODE
 - `LimitCheckStep`：凭证可售量 = 凭证池可用数，不足 OUT_OF_STOCK 阻断；服务券不限量
 - 测试：`domain/TradeDomainTest#virtualFlowsShowCodesInsteadOfLogistics`；app `VirtualGoodsChainIntegrationTest`
+
+## 迭代 5 切片 5E：PayPal（变更 iteration-5 #102、#107、#111）
+- `CheckoutApi.createPayPalOrder(userId, sid, submitToken)`（按该 token 的 CONFIRM 快照应付金额经支付建 PayPal 订单，幂等键 会话 + token；token 不是当前 token 或快照过期 CHECKOUT_SUBMIT_TOKEN_INVALID）、`BuyerOrderApi.createPayPalOrder(userId, parentOrderNo)`（重新支付，按 checkPayable 金额）；返回 `CheckoutApi.WalletOrderView`
+- 提交 / 重新支付：`methodOf("PAYPAL")` → PaymentMethodType.PAYPAL（confirmationRef = PayPal 订单号）；`CheckPaymentRiskCommand` 追加 paymentIdentityType（旧构造器 CARD），风控 ATTR_PAYMENT_TYPE 传 PAYPAL
+- 订单支付方式摘要：PayPal 为“PayPal”（`OrderPaymentListener.brief`）
+- 测试 `application/checkout/PayPalMethodTest`、`application/order/PaymentBriefTest`
