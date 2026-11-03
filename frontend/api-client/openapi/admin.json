@@ -3161,6 +3161,306 @@
         }
       }
     },
+    "/api/admin/v1/privacy/requests/{requestNo}/tasks/mark": {
+      "post": {
+        "tags": [
+          "admin-privacy"
+        ],
+        "summary": "标记任务结果（人工处理，如更正请求已在后台完成）：status = DONE / NOT_APPLICABLE / FAILED",
+        "operationId": "markTask",
+        "parameters": [
+          {
+            "name": "requestNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyTaskMarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/privacy/requests/{requestNo}/retry": {
+      "post": {
+        "tags": [
+          "admin-privacy"
+        ],
+        "summary": "重新派发待处理 / 失败的任务",
+        "operationId": "retry",
+        "parameters": [
+          {
+            "name": "requestNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/privacy/requests/{requestNo}/reject": {
+      "post": {
+        "tags": [
+          "admin-privacy"
+        ],
+        "summary": "驳回（原因必填，通知买家）",
+        "operationId": "reject",
+        "parameters": [
+          {
+            "name": "requestNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/privacy/requests/{requestNo}/extend": {
+      "post": {
+        "tags": [
+          "admin-privacy"
+        ],
+        "summary": "延期一次（1–45 天，原因必填，通知买家）",
+        "operationId": "extend",
+        "parameters": [
+          {
+            "name": "requestNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyExtendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/privacy/requests/{requestNo}/complete": {
+      "post": {
+        "tags": [
+          "admin-privacy"
+        ],
+        "summary": "人工完成（全部任务结清后；说明进入完成通知）",
+        "operationId": "complete",
+        "parameters": [
+          {
+            "name": "requestNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyNoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/privacy/holds": {
+      "get": {
+        "tags": [
+          "admin-privacy"
+        ],
+        "summary": "法律保留列表",
+        "operationId": "holds",
+        "parameters": [
+          {
+            "name": "activeOnly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LegalHoldView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-privacy"
+        ],
+        "summary": "建立法律保留（scopeType = USER / ORDER / CASE，原因必填）",
+        "operationId": "createHold",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyHoldRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalHoldView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/privacy/holds/{holdNo}/release": {
+      "post": {
+        "tags": [
+          "admin-privacy"
+        ],
+        "summary": "解除法律保留（原因必填）",
+        "operationId": "releaseHold",
+        "parameters": [
+          {
+            "name": "holdNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalHoldView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/prices/sales": {
       "post": {
         "tags": [
@@ -4433,7 +4733,7 @@
           "admin-listing"
         ],
         "summary": "驳回（须按字段或章节标注 Issue）",
-        "operationId": "reject",
+        "operationId": "reject_1",
         "parameters": [
           {
             "name": "submissionNo",
@@ -5639,6 +5939,47 @@
         }
       }
     },
+    "/api/admin/v1/cs/cases/{caseNo}/contact/reveal": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "查看游客工单的联系方式（理由必填，解密，记审计 cs:contact:view）；不是站外请求方的工单 404",
+        "operationId": "reveal",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestContactRevealRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestContactView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/cs/cases/{caseNo}/assign": {
       "post": {
         "tags": [
@@ -6208,7 +6549,7 @@
           "admin-aftersale"
         ],
         "summary": "拒绝（须填理由；买家可修改重提或联系客服）",
-        "operationId": "reject_1",
+        "operationId": "reject_2",
         "parameters": [
           {
             "name": "aftersaleNo",
@@ -7792,6 +8133,178 @@
         }
       }
     },
+    "/api/admin/v1/privacy/requests": {
+      "get": {
+        "tags": [
+          "admin-privacy"
+        ],
+        "summary": "隐私请求列表（status、type、dueWithinDays 只看 N 天内到期的进行中请求、requestNo）",
+        "operationId": "list_5",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dueWithinDays",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "requestNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultPrivacyRequestRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/privacy/requests/{requestNo}": {
+      "get": {
+        "tags": [
+          "admin-privacy"
+        ],
+        "summary": "隐私请求详情（含各模块任务与保留例外、法律保留标记）",
+        "operationId": "detail",
+        "parameters": [
+          {
+            "name": "requestNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/privacy/inventory": {
+      "get": {
+        "tags": [
+          "admin-privacy"
+        ],
+        "summary": "个人数据清单（只读）",
+        "operationId": "inventory",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataInventoryItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/privacy/consents": {
+      "get": {
+        "tags": [
+          "admin-privacy"
+        ],
+        "summary": "同意记录查询（subjectType = USER 买家 id / VISITOR 访客 id；记审计 privacy:consent:view）",
+        "operationId": "consents",
+        "parameters": [
+          {
+            "name": "subjectType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "USER"
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentLookup"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/prices/offers/{offerId}": {
       "get": {
         "tags": [
@@ -8575,7 +9088,7 @@
           "admin-trade"
         ],
         "summary": "订单详情（收货人默认脱敏，持有 user:read 显示明文）",
-        "operationId": "detail",
+        "operationId": "detail_1",
         "parameters": [
           {
             "name": "orderNo",
@@ -8717,7 +9230,7 @@
           "admin-listing"
         ],
         "summary": "发品提交记录列表",
-        "operationId": "list_5",
+        "operationId": "list_6",
         "parameters": [
           {
             "name": "submissionNo",
@@ -9474,7 +9987,7 @@
           "admin-cs"
         ],
         "summary": "工单详情（时间线、赔付、可执行动作）与侧栏（订单、物流、售后、赔付摘要，个人信息脱敏）；每次查看记审计",
-        "operationId": "detail_1",
+        "operationId": "detail_2",
         "parameters": [
           {
             "name": "caseNo",
@@ -9546,7 +10059,7 @@
           "admin-aftersale"
         ],
         "summary": "售后队列与列表（queue：POLICY_REVIEW / NOT_RECEIVED_REVIEW / WAIT_INSPECT / RESHIP / INTERCEPT_FAILED / REFUND_FAILED / ALL）",
-        "operationId": "list_6",
+        "operationId": "list_7",
         "parameters": [
           {
             "name": "queue",
@@ -9630,7 +10143,7 @@
           "admin-aftersale"
         ],
         "summary": "售后详情（含内部备注、风控标记与退款拆分）",
-        "operationId": "detail_2",
+        "operationId": "detail_3",
         "parameters": [
           {
             "name": "aftersaleNo",
@@ -12105,6 +12618,223 @@
           "productId"
         ]
       },
+      "PrivacyTaskMarkRequest": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "PrivacyRequestDetail": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/PrivacyRequestRow"
+          },
+          "extensionReason": {
+            "type": "string"
+          },
+          "rejectReason": {
+            "type": "string"
+          },
+          "completionNote": {
+            "type": "string"
+          },
+          "handlerId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "legalHold": {
+            "type": "boolean"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskView"
+            }
+          }
+        }
+      },
+      "PrivacyRequestRow": {
+        "type": "object",
+        "properties": {
+          "requestNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ACCESS",
+              "DELETE",
+              "CORRECT",
+              "EXPORT",
+              "OPT_OUT_SALE"
+            ]
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "jurisdiction": {
+            "type": "string"
+          },
+          "verificationStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RECEIVED",
+              "IN_PROGRESS",
+              "COMPLETED",
+              "REJECTED"
+            ]
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "extendedDueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "daysLeft": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TaskView": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "retainedReason": {
+            "type": "string"
+          },
+          "affectedRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PrivacyReasonRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PrivacyExtendRequest": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PrivacyNoteRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "PrivacyHoldRequest": {
+        "type": "object",
+        "properties": {
+          "scopeType": {
+            "type": "string"
+          },
+          "scopeId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "LegalHoldView": {
+        "type": "object",
+        "properties": {
+          "holdNo": {
+            "type": "string"
+          },
+          "scopeType": {
+            "type": "string"
+          },
+          "scopeId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "releasedBy": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "releasedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "releaseReason": {
+            "type": "string"
+          }
+        }
+      },
       "PriceSaleRequest": {
         "type": "object",
         "properties": {
@@ -14108,6 +14838,28 @@
             "type": "string"
           },
           "aftersaleNo": {
+            "type": "string"
+          }
+        }
+      },
+      "GuestContactRevealRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "GuestContactView": {
+        "type": "object",
+        "properties": {
+          "caseNo": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
             "type": "string"
           }
         }
@@ -16436,6 +17188,129 @@
           "size": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "PageResultPrivacyRequestRow": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivacyRequestRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DataInventoryItem": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "tableName": {
+            "type": "string"
+          },
+          "fieldName": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "sensitive": {
+            "type": "boolean"
+          },
+          "retention": {
+            "type": "string"
+          },
+          "deletionMethod": {
+            "type": "string"
+          },
+          "legalHoldApplicable": {
+            "type": "boolean"
+          },
+          "handler": {
+            "type": "string"
+          },
+          "retainedReason": {
+            "type": "string"
+          }
+        }
+      },
+      "ConsentLookup": {
+        "type": "object",
+        "properties": {
+          "subjectType": {
+            "type": "string"
+          },
+          "subjectId": {
+            "type": "string"
+          },
+          "current": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentStateView"
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentRecordView"
+            }
+          }
+        }
+      },
+      "ConsentRecordView": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "textVersion": {
+            "type": "string"
+          },
+          "ipMasked": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsentStateView": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "textVersion": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
