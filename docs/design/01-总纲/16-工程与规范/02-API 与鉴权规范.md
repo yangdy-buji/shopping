@@ -129,7 +129,7 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 
 ### 一期收尾（2026-11-03）
 
-明细见代码库 `docs/design-changes/iteration-4.md` #300–#393（PR #91–#94 与 #393）。
+明细见代码库 `docs/design-changes/iteration-4.md` #300–#393（PR #91–#94 与设计变更 #393）。
 
 - **operationId 显式命名（#367）**：新增的 web-admin / web-buyer 接口在 `@Operation` 显式写 operationId（如 paymentOps…、paymentReconcile…、savedPaymentMethod…），避免 springdoc 自动编号让已有接口的 operationId 位移造成契约比对噪声。
 - **敏感操作要求近期登录（#314、#316）**：改邮箱与注销要求 15 分钟内登录过，否则 401 AUTH_REAUTH_REQUIRED；改邮箱撤销 `POST /api/buyer/v1/auth/email-change/undo` 免登录、令牌一次性、7 天有效。

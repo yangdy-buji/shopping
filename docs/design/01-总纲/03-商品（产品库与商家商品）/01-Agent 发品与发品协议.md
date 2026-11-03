@@ -27,6 +27,6 @@
 
 ### 一期收尾（2026-11-03）
 
-明细见代码库 `docs/design-changes/iteration-4.md` #300–#393（PR #91–#94 与 #393）。
+明细见代码库 `docs/design-changes/iteration-4.md` #300–#393（PR #91–#94 与设计变更 #393）。
 
 - **图片预签名上传（#384）**：`POST /open/listing/v1/uploads`（listing:write，与校验共用限频）签发预签名 PUT（JPEG / PNG / WebP ≤ 10 MB，15 分钟）；uploadId = `upl_` + 32 位随机十六进制，对象 key `listing-upload/{sellerId}/{uploadId}`（私有，按卖家解析）。`ListingImageInspector.inspectUpload` 服务端读回对象按文件头确认格式，与 URL 图片同一套解码检查；提交通过后转存到公开 `product/listing/{sha256}.{ext}`，有效期内被覆盖导致不一致时 422 IMAGE_FETCH_FAILED。技能包升 1.2.0；MCP 的 upload_listing_image 随迭代 5。
