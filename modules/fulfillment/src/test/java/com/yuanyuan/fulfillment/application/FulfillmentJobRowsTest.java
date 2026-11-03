@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.DelayNoticeResponded;
 import com.yuanyuan.events.fulfillment.PackageLost;
 import com.yuanyuan.fulfillment.infrastructure.DelayNoticeMapper;
@@ -103,7 +104,7 @@ class FulfillmentJobRowsTest {
         d.orderNo = "O-" + no;
         d.buyerId = 9L;
         d.sellerId = 1L;
-        d.deliveryBy = "PLATFORM";
+        d.deliveryBy = DeliveryBy.PLATFORM;
         return d;
     }
 

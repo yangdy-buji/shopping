@@ -1624,7 +1624,8 @@ export interface components {
             shopId?: string;
             shopName?: string;
             condition?: string;
-            fulfillmentType?: string;
+            /** @enum {string} */
+            fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL";
             /** Format: int32 */
             handlingDays?: number;
             returnPolicy?: components["schemas"]["Returns"];

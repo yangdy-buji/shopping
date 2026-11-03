@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.domain.OrderSnapshots;
@@ -57,7 +58,7 @@ final class FulfillCommands {
                 o.sellerId,
                 o.userId,
                 o.fulfillmentType,
-                o.deliveryBy == null ? "PLATFORM" : o.deliveryBy,
+                DeliveryBy.orPlatform(o.deliveryBy),
                 lines,
                 r == null ? null : r.email(),
                 r == null ? null : r.phone(),

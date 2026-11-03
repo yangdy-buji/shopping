@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.SplitGroup;
 import com.yuanyuan.trade.api.CheckoutApi.CheckoutLineView;
@@ -42,8 +44,8 @@ class CheckoutCalculatorTest {
                 key,
                 seller,
                 null,
-                "PHYSICAL",
-                "PLATFORM",
+                FulfillmentType.PHYSICAL,
+                DeliveryBy.PLATFORM,
                 null,
                 true,
                 List.of("STANDARD", "EXPEDITED"),
@@ -99,7 +101,8 @@ class CheckoutCalculatorTest {
     @Test
     void shippingChoiceIsInheritedByRegroupedShipment() {
         CheckoutResult prev = result(List.of(group("OLD", 1, "5.99", "10.00")), "0");
-        SplitGroup now = new SplitGroup("NEW", 1, "PHYSICAL", 2L, "07114", "NJ", "PLATFORM", "STANDARD", List.of("L1"));
+        SplitGroup now = new SplitGroup(
+                "NEW", 1, FulfillmentType.PHYSICAL, 2L, "07114", "NJ", DeliveryBy.PLATFORM, "STANDARD", List.of("L1"));
         assertThat(CheckoutCalculator.inheritShipping(Map.of("OLD", "EXPEDITED"), List.of(), List.of(now), prev))
                 .containsExactly(Map.entry("NEW", "EXPEDITED"));
         assertThat(CheckoutCalculator.inheritShipping(Map.of("NEW", "STANDARD"), List.of(), List.of(now), prev))

@@ -6,6 +6,8 @@ import static org.awaitility.Awaitility.await;
 import com.yuanyuan.channel.messaging.api.OutboundMessage;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.CartItemAdded;
@@ -986,7 +988,7 @@ class TradeFlowIntegrationTest {
         var rows = sellerOrders.list(new com.yuanyuan.trade.api.SellerOrderApi.SellerOrderQuery(
                 1L,
                 java.util.Set.of(com.yuanyuan.trade.api.OrderStatus.WAIT_SHIP),
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 null,
                 null,
                 null,
@@ -1256,7 +1258,7 @@ class TradeFlowIntegrationTest {
                 List.of("DO" + orderNo),
                 at,
                 true,
-                "PLATFORM"));
+                DeliveryBy.PLATFORM));
     }
 
     BigDecimal ledgerSum(String bizNo, String bizType, String account, String direction) {

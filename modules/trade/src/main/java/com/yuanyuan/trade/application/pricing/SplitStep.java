@@ -1,6 +1,8 @@
 package com.yuanyuan.trade.application.pricing;
 
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.pricing.core.ItemType;
@@ -55,7 +57,7 @@ public class SplitStep implements PriceStep {
         TradePricingFacts facts = t.facts();
         Map<Long, List<PriceLine>> physicalBySeller = new LinkedHashMap<>();
         for (PriceLine l : ctx.lines()) {
-            if ("PHYSICAL".equals(l.fulfillmentType()) && l.itemType() != ItemType.SERVICE) {
+            if (l.fulfillmentType() == FulfillmentType.PHYSICAL && l.itemType() != ItemType.SERVICE) {
                 physicalBySeller
                         .computeIfAbsent(l.sellerId(), k -> new ArrayList<>())
                         .add(l);
@@ -94,7 +96,7 @@ public class SplitStep implements PriceStep {
                     l.itemType(),
                     l.parentLineKey(),
                     l.sellerId(),
-                    l.fulfillmentType() == null ? "PHYSICAL" : l.fulfillmentType(),
+                    FulfillmentType.orPhysical(l.fulfillmentType()),
                     deliveryBy(o),
                     wh,
                     w == null ? null : w.postalCode(),
@@ -104,7 +106,7 @@ public class SplitStep implements PriceStep {
                 splitLines, t.input().shippingByGroup(), config.getInt("trade.split.max-groups", 10));
         ctx.setGroups(groups);
         for (SplitGroup g : groups) {
-            boolean physical = "PHYSICAL".equals(g.fulfillmentType());
+            boolean physical = g.fulfillmentType() == FulfillmentType.PHYSICAL;
             facts.shippingOptions.put(g.groupKey(), physical ? SplitPlanner.PHYSICAL_METHODS : List.of());
             if (physical && g.warehouseId() != null && zip != null) {
                 StockApi.WarehouseBrief w = facts.warehouses.get(g.warehouseId());
@@ -128,10 +130,7 @@ public class SplitStep implements PriceStep {
     }
 
     /** 配送方取 offer 的配送方式（第一个），缺省平台配送。 */
-    static String deliveryBy(OfferSnapshotView o) {
-        if (o == null || o.deliveryModes() == null || o.deliveryModes().isEmpty()) {
-            return "PLATFORM";
-        }
-        return "SELLER".equalsIgnoreCase(o.deliveryModes().getFirst()) ? "SELLER" : "PLATFORM";
+    static DeliveryBy deliveryBy(OfferSnapshotView o) {
+        return o == null ? DeliveryBy.PLATFORM : DeliveryBy.fromModes(o.deliveryModes());
     }
 }

@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.pricing.core.PriceResult;
@@ -120,12 +121,12 @@ final class OrderRows {
                 .orElse(null);
         o.shopId = first == null ? g.sellerId() : first.shopId();
         o.orderType = "NORMAL";
-        o.fulfillmentType = g.fulfillmentType() == null ? "PHYSICAL" : g.fulfillmentType();
+        o.fulfillmentType = FulfillmentType.orPhysical(g.fulfillmentType());
         o.billingMode = "ONE_TIME";
         o.splitKey = g.groupKey();
         o.warehouseId = g.warehouseId();
         o.deliveryBy = g.deliveryBy();
-        o.shipMode = "PHYSICAL".equals(o.fulfillmentType) ? "CARRIER" : null;
+        o.shipMode = o.fulfillmentType == FulfillmentType.PHYSICAL ? "CARRIER" : null;
         o.shippingMethod = g.shippingMethod();
         o.status = OrderStatus.WAIT_PAY.name();
         o.flowCode = BuiltinFlow.FLOW_CODE;

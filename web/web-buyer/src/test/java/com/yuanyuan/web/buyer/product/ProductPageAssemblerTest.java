@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.product.api.AttrDisplay;
@@ -207,7 +208,7 @@ class ProductPageAssemblerTest {
                 briefs);
     }
 
-    static OfferBrief brief(long offerId, String fulfillment, boolean priceHidden, boolean cartDenied) {
+    static OfferBrief brief(long offerId, FulfillmentType fulfillment, boolean priceHidden, boolean cartDenied) {
         return new OfferBrief(
                 offerId,
                 1L,
@@ -244,7 +245,7 @@ class ProductPageAssemblerTest {
     @Test
     void assemblesProductPriceStockAndShopName() {
         Instant ends = Instant.parse("2026-11-20T08:00:00Z");
-        briefs.add(brief(101L, "PHYSICAL", false, false));
+        briefs.add(brief(101L, FulfillmentType.PHYSICAL, false, false));
         priceRows.put(101L, price(101L, "199.00", "SALE", "249.00", "WAS_PRICE", ends));
         stockRows.put(101L, true);
 
@@ -278,7 +279,7 @@ class ProductPageAssemblerTest {
 
     @Test
     void hiddenPriceIsNotOutputButStaysPurchasable() {
-        briefs.add(brief(101L, "PHYSICAL", true, false));
+        briefs.add(brief(101L, FulfillmentType.PHYSICAL, true, false));
         priceRows.put(101L, price(101L, "199.00", "LIST", null, "NONE", null));
         stockRows.put(101L, true);
 
@@ -291,9 +292,9 @@ class ProductPageAssemblerTest {
 
     @Test
     void outOfStockMissingStockRowNoPriceAndCartDenied() {
-        briefs.add(brief(101L, "PHYSICAL", false, false)); // 库存结果中没有 → 无货
-        briefs.add(brief(102L, "PHYSICAL", false, false)); // 有货但无有效价
-        briefs.add(brief(103L, "PHYSICAL", false, true)); // 不可加购
+        briefs.add(brief(101L, FulfillmentType.PHYSICAL, false, false)); // 库存结果中没有 → 无货
+        briefs.add(brief(102L, FulfillmentType.PHYSICAL, false, false)); // 有货但无有效价
+        briefs.add(brief(103L, FulfillmentType.PHYSICAL, false, true)); // 不可加购
         stockRows.put(102L, true);
         stockRows.put(103L, true);
         priceRows.put(101L, price(101L, "10.00", "LIST", null, "NONE", null));
@@ -309,7 +310,7 @@ class ProductPageAssemblerTest {
 
     @Test
     void nonPhysicalOffersSkipStock() {
-        briefs.add(brief(201L, "VOUCHER", false, false));
+        briefs.add(brief(201L, FulfillmentType.VOUCHER, false, false));
         priceRows.put(201L, price(201L, "25.00", "LIST", "30.00", "NONE", null));
 
         ProductPageView view = assembler.page(77L, null);

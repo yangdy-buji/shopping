@@ -26,7 +26,9 @@ public final class ScopeMatcher {
             return false;
         }
         if (!empty(scope.fulfillmentTypes())
-                && (line.fulfillmentType() == null || !scope.fulfillmentTypes().contains(line.fulfillmentType()))) {
+                && (line.fulfillmentType() == null
+                        || !scope.fulfillmentTypes()
+                                .contains(line.fulfillmentType().name()))) {
             return false;
         }
         if (contains(scope.excludeProductIds(), line.productId())

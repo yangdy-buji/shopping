@@ -1,5 +1,7 @@
 package com.yuanyuan.pricing.core;
 
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.util.List;
 
 /**
@@ -15,10 +17,10 @@ import java.util.List;
 public record SplitGroup(
         String groupKey,
         long sellerId,
-        String fulfillmentType,
+        FulfillmentType fulfillmentType,
         Long warehouseId,
         String shipFromZip,
         String shipFromState,
-        String deliveryBy,
+        DeliveryBy deliveryBy,
         String shippingMethod,
         List<String> lineKeys) {}

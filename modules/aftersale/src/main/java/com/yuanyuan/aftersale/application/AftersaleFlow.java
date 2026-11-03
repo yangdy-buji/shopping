@@ -26,6 +26,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.aftersale.AftersaleCreated;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.promotion.api.PromotionCalcApi;
@@ -226,8 +227,7 @@ class AftersaleFlow {
         o.initiator = spec.initiator().name();
         o.systemTrigger = spec.trigger() == null ? null : spec.trigger().name();
         o.type = spec.type().name();
-        o.fulfillmentType =
-                ctx.order().fulfillmentType() == null ? "PHYSICAL" : ctx.order().fulfillmentType();
+        o.fulfillmentType = FulfillmentType.orPhysical(ctx.order().fulfillmentType());
         o.deliveryBy = ctx.order().deliveryBy();
         o.reasonCode = spec.reason().code();
         o.responsibility = spec.reason().responsibility().name();

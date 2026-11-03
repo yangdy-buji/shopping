@@ -4,9 +4,12 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.pricing.core.Allocator;
+import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
@@ -238,7 +241,7 @@ class AddressChangePlanner {
         Set<Long> offerIds = new LinkedHashSet<>();
         for (TradeOrderRow o : subs) {
             List<OrderItemRow> rows = orders.itemsOf(o.orderNo).stream()
-                    .filter(i -> !"SERVICE".equals(i.itemType))
+                    .filter(i -> !ItemType.SERVICE.name().equals(i.itemType))
                     .toList();
             items.put(o.orderNo, rows);
             rows.forEach(i -> offerIds.add(i.offerId));
@@ -277,7 +280,7 @@ class AddressChangePlanner {
             queries.add(new FulfillmentApi.FreightQuery(
                     e.getKey(),
                     first.sellerId,
-                    first.deliveryBy == null ? "PLATFORM" : first.deliveryBy,
+                    DeliveryBy.orPlatform(first.deliveryBy),
                     to.state(),
                     to.zip(),
                     first.shippingMethod == null ? "STANDARD" : first.shippingMethod,
@@ -382,7 +385,7 @@ class AddressChangePlanner {
 
     List<TradeOrderRow> physical(String parentOrderNo) {
         return orders.ordersOf(parentOrderNo).stream()
-                .filter(o -> "PHYSICAL".equals(o.fulfillmentType)
+                .filter(o -> o.fulfillmentType == FulfillmentType.PHYSICAL
                         && !OrderStatus.CLOSED.name().equals(o.status))
                 .toList();
     }

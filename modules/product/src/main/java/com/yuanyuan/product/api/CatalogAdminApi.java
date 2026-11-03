@@ -2,6 +2,7 @@ package com.yuanyuan.product.api;
 
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -199,7 +200,7 @@ public interface CatalogAdminApi {
             String contentReviewNote,
             boolean publishIntent,
             boolean giftOnly,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             String banReason,
             Instant onShelfAt,
             Instant updatedAt,

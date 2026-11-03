@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CursorPage;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
@@ -67,9 +69,9 @@ class ProductCatalogSourceTest {
         assertThat(visible.searchable()).isTrue();
         assertThat(visible.priceHidden()).isFalse();
         assertThat(visible.hasInstallService()).isFalse();
-        assertThat(visible.deliveryModes()).containsExactly("PLATFORM");
+        assertThat(visible.deliveryModes()).containsExactly(DeliveryBy.PLATFORM);
         assertThat(visible.firstOnShelfAt()).isEqualTo(FIRST);
-        assertThat(visible.fulfillmentType()).isEqualTo("PHYSICAL");
+        assertThat(visible.fulfillmentType()).isEqualTo(FulfillmentType.PHYSICAL);
         OfferForIndex flagged = p.offers().get(1);
         assertThat(flagged.searchable()).isFalse();
         assertThat(flagged.priceHidden()).isTrue();
@@ -174,9 +176,9 @@ class ProductCatalogSourceTest {
                 null,
                 null,
                 null,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 null,
-                List.of("PLATFORM"),
+                List.of(DeliveryBy.PLATFORM),
                 null,
                 null,
                 null,

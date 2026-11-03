@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.domain;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.OrderActionCalculator;
 import com.yuanyuan.trade.api.OrderActionCodes;
@@ -94,7 +95,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
 
     private ActionView modifyAddress(OrderActionContext ctx) {
         String code = OrderActionCodes.MODIFY_ADDRESS;
-        if (ctx.status() != OrderStatus.WAIT_SHIP || !"PHYSICAL".equals(ctx.fulfillmentType())) {
+        if (ctx.status() != OrderStatus.WAIT_SHIP || ctx.fulfillmentType() != FulfillmentType.PHYSICAL) {
             return disabled(code, "The shipping address can't be changed for this order.");
         }
         if (ctx.disputeHold()) {
@@ -157,7 +158,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
     }
 
     /** 只有状态与付款时限的上下文（迭代 2 口径，测试与待支付场景用）。 */
-    public static OrderActionContext context(String fulfillmentType, OrderStatus status, Instant payDeadline) {
+    public static OrderActionContext context(FulfillmentType fulfillmentType, OrderStatus status, Instant payDeadline) {
         return context(new OrderFacts(fulfillmentType, status, payDeadline, 0, 1, false, null, false, false));
     }
 
@@ -169,7 +170,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
      * @param disputeHold 子单处于拒付中（trade_order_dispute 有 OPEN 记录，迭代 4）
      */
     public record OrderFacts(
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             OrderStatus status,
             Instant payDeadline,
             int addressChangeCount,
@@ -182,7 +183,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
 
         /** 迭代 3 口径（无拒付事实）。 */
         public OrderFacts(
-                String fulfillmentType,
+                FulfillmentType fulfillmentType,
                 OrderStatus status,
                 Instant payDeadline,
                 int addressChangeCount,

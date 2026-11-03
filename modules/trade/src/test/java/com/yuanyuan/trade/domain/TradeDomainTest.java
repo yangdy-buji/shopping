@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.AmountDetail;
 import com.yuanyuan.pricing.core.ItemType;
@@ -31,7 +33,7 @@ class TradeDomainTest {
     // ---------------------------------------------------------------- 拆单
 
     static SplitPlanner.SplitLine line(
-            String key, ItemType type, String parent, long seller, String ft, String by, Long wh) {
+            String key, ItemType type, String parent, long seller, FulfillmentType ft, DeliveryBy by, Long wh) {
         return new SplitPlanner.SplitLine(
                 key, type, parent, seller, ft, by, wh, wh == null ? null : "9462" + wh, wh == null ? null : "CA");
     }
@@ -40,13 +42,13 @@ class TradeDomainTest {
     void splitBySellerFulfillmentDeliveryAndWarehouse() {
         List<SplitGroup> groups = SplitPlanner.split(
                 List.of(
-                        line("a", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L),
-                        line("b", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 2L),
-                        line("c", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L),
-                        line("v", ItemType.GOODS, null, 1, "VOUCHER", null, null),
-                        line("svc", ItemType.SERVICE, "a", 1, "PHYSICAL", "PLATFORM", null),
-                        line("gift-same", ItemType.GIFT, "a", 1, "PHYSICAL", "PLATFORM", 1L),
-                        line("gift-other", ItemType.GIFT, "c", 1, "PHYSICAL", "PLATFORM", 3L)),
+                        line("a", ItemType.GOODS, null, 1, FulfillmentType.PHYSICAL, DeliveryBy.PLATFORM, 1L),
+                        line("b", ItemType.GOODS, null, 1, FulfillmentType.PHYSICAL, DeliveryBy.PLATFORM, 2L),
+                        line("c", ItemType.GOODS, null, 1, FulfillmentType.PHYSICAL, DeliveryBy.PLATFORM, 1L),
+                        line("v", ItemType.GOODS, null, 1, FulfillmentType.VOUCHER, null, null),
+                        line("svc", ItemType.SERVICE, "a", 1, FulfillmentType.PHYSICAL, DeliveryBy.PLATFORM, null),
+                        line("gift-same", ItemType.GIFT, "a", 1, FulfillmentType.PHYSICAL, DeliveryBy.PLATFORM, 1L),
+                        line("gift-other", ItemType.GIFT, "c", 1, FulfillmentType.PHYSICAL, DeliveryBy.PLATFORM, 3L)),
                 Map.of(),
                 10);
         assertThat(groups).hasSize(4);
@@ -70,13 +72,20 @@ class TradeDomainTest {
 
         // 同输入的分组键稳定；选择的配送方式按分组键生效，非法值恢复标准
         List<SplitGroup> again = SplitPlanner.split(
-                List.of(line("a", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L)),
+                List.of(line("a", ItemType.GOODS, null, 1, FulfillmentType.PHYSICAL, DeliveryBy.PLATFORM, 1L)),
                 Map.of(wh1.groupKey(), "EXPEDITED"),
                 10);
         assertThat(again.getFirst().groupKey()).isEqualTo(wh1.groupKey());
         assertThat(again.getFirst().shippingMethod()).isEqualTo("EXPEDITED");
         assertThat(SplitPlanner.split(
-                                List.of(line("a", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L)),
+                                List.of(line(
+                                        "a",
+                                        ItemType.GOODS,
+                                        null,
+                                        1,
+                                        FulfillmentType.PHYSICAL,
+                                        DeliveryBy.PLATFORM,
+                                        1L)),
                                 Map.of(wh1.groupKey(), "OVERNIGHT"),
                                 10)
                         .getFirst()
@@ -88,8 +97,8 @@ class TradeDomainTest {
     void splitRejectsTooManyGroups() {
         assertThatThrownBy(() -> SplitPlanner.split(
                         List.of(
-                                line("a", ItemType.GOODS, null, 1, "PHYSICAL", "PLATFORM", 1L),
-                                line("b", ItemType.GOODS, null, 2, "PHYSICAL", "PLATFORM", 1L)),
+                                line("a", ItemType.GOODS, null, 1, FulfillmentType.PHYSICAL, DeliveryBy.PLATFORM, 1L),
+                                line("b", ItemType.GOODS, null, 2, FulfillmentType.PHYSICAL, DeliveryBy.PLATFORM, 1L)),
                         Map.of(),
                         1))
                 .isInstanceOf(SplitPlanner.SplitInvariantException.class);
@@ -168,7 +177,7 @@ class TradeDomainTest {
     void actionPolicyPayCancelAndLogistics() {
         DefaultOrderActionPolicy policy = new DefaultOrderActionPolicy();
         Instant deadline = Instant.parse("2026-11-01T10:15:00Z");
-        var waitPay = DefaultOrderActionPolicy.context("PHYSICAL", OrderStatus.WAIT_PAY, deadline);
+        var waitPay = DefaultOrderActionPolicy.context(FulfillmentType.PHYSICAL, OrderStatus.WAIT_PAY, deadline);
         assertThat(policy.compute(waitPay, Viewer.BUYER, deadline.minusSeconds(60)))
                 .extracting(ActionView::code, ActionView::enabled)
                 .containsExactly(
@@ -184,18 +193,18 @@ class TradeDomainTest {
                         .enabled())
                 .isFalse();
 
-        var shipped = DefaultOrderActionPolicy.context("PHYSICAL", OrderStatus.SHIPPED, deadline);
+        var shipped = DefaultOrderActionPolicy.context(FulfillmentType.PHYSICAL, OrderStatus.SHIPPED, deadline);
         assertThat(policy.evaluate(OrderActionCodes.VIEW_LOGISTICS, shipped, Viewer.BUYER, deadline)
                         .reason())
                 .isEqualTo("Tracking isn't available yet.");
         assertThat(policy.compute(
-                        DefaultOrderActionPolicy.context("PHYSICAL", OrderStatus.CLOSED, deadline),
+                        DefaultOrderActionPolicy.context(FulfillmentType.PHYSICAL, OrderStatus.CLOSED, deadline),
                         Viewer.BUYER,
                         deadline))
                 .isEmpty();
         assertThatThrownBy(() -> policy.check(
                         OrderActionCodes.CANCEL,
-                        DefaultOrderActionPolicy.context("PHYSICAL", OrderStatus.WAIT_SHIP, deadline),
+                        DefaultOrderActionPolicy.context(FulfillmentType.PHYSICAL, OrderStatus.WAIT_SHIP, deadline),
                         Viewer.BUYER,
                         deadline))
                 .isInstanceOf(BizException.class)
@@ -205,9 +214,11 @@ class TradeDomainTest {
 
     @Test
     void builtinFlowTexts() {
-        assertThat(BuiltinFlow.orderFlowType("PHYSICAL", "SELLER")).isEqualTo("PHYSICAL_SELLER");
-        assertThat(BuiltinFlow.orderFlowType("PHYSICAL", "PLATFORM")).isEqualTo("PHYSICAL_PLATFORM");
-        assertThat(BuiltinFlow.orderFlowType("VOUCHER", null)).isEqualTo("VOUCHER");
+        assertThat(BuiltinFlow.orderFlowType(FulfillmentType.PHYSICAL, DeliveryBy.SELLER))
+                .isEqualTo("PHYSICAL_SELLER");
+        assertThat(BuiltinFlow.orderFlowType(FulfillmentType.PHYSICAL, DeliveryBy.PLATFORM))
+                .isEqualTo("PHYSICAL_PLATFORM");
+        assertThat(BuiltinFlow.orderFlowType(FulfillmentType.VOUCHER, null)).isEqualTo("VOUCHER");
         assertThat(BuiltinFlow.orderFlowType(null, null)).isEqualTo("PHYSICAL_PLATFORM");
         for (OrderStatus s : OrderStatus.values()) {
             assertThat(BuiltinFlow.buyerStatusText(s)).isNotBlank();
@@ -245,7 +256,7 @@ class TradeDomainTest {
                 "IN_STOCK",
                 null,
                 Quantity.of(2),
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 "P",
                 null,
                 null,
@@ -256,8 +267,8 @@ class TradeDomainTest {
         TradePriceContext ctx =
                 new TradePriceContext(PricingMode.CONFIRM, 1L, null, Money.USD, Instant.EPOCH, List.of(l), null);
         assertThat(ctx.input()).isNotNull();
-        ctx.setGroups(
-                List.of(new SplitGroup("G1", 1, "PHYSICAL", 1L, "94621", "CA", "PLATFORM", "STANDARD", List.of("L1"))));
+        ctx.setGroups(List.of(new SplitGroup(
+                "G1", 1, FulfillmentType.PHYSICAL, 1L, "94621", "CA", DeliveryBy.PLATFORM, "STANDARD", List.of("L1"))));
         ctx.setGroupFreight("G1", Money.usd("5.99"));
         ctx.addDetail(
                 new AmountDetail("L1", null, AmountComponent.ITEM_PRICE, Money.usd("20.00"), null, null, "", null));

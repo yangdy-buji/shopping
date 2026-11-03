@@ -3,6 +3,8 @@ package com.yuanyuan.fulfillment.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.fulfillment.api.DelayConsent;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillCommand;
@@ -63,15 +65,15 @@ class FulfillCreator {
     @Transactional
     FulfillmentView fulfill(FulfillCommand cmd) {
         validate(cmd);
-        String type = cmd.fulfillmentType() == null ? "PHYSICAL" : cmd.fulfillmentType();
+        FulfillmentType type = FulfillmentType.orPhysical(cmd.fulfillmentType());
         FulfillmentOrderRow existing = s.orders.selectOne(new QueryWrapper<FulfillmentOrderRow>()
                 .eq("order_no", cmd.orderNo())
                 .eq("period_no", cmd.periodNo())
-                .eq("fulfillment_type", type));
+                .eq("fulfillment_type", type.name()));
         if (existing != null) {
             return view(existing);
         }
-        if (!"PHYSICAL".equals(type)) {
+        if (type != FulfillmentType.PHYSICAL) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Only PHYSICAL fulfillment is supported.");
         }
         List<FulfillmentLineDto> goods = cmd.lines().stream()
@@ -80,7 +82,7 @@ class FulfillCreator {
         Map<Long, List<AllocationView>> byWarehouse = allocationsByWarehouse(cmd, goods);
         Instant now = s.now();
         Instant paidAt = cmd.paidAt() == null ? now : cmd.paidAt();
-        String deliveryBy = cmd.deliveryBy() == null || cmd.deliveryBy().isBlank() ? "PLATFORM" : cmd.deliveryBy();
+        DeliveryBy deliveryBy = DeliveryBy.orPlatform(cmd.deliveryBy());
         FulfillmentSettingRow setting = s.setting(cmd.sellerId());
 
         FulfillmentOrderRow fo = insertOrder(cmd, type, deliveryBy, now);
@@ -138,7 +140,8 @@ class FulfillCreator {
         return byWarehouse;
     }
 
-    private FulfillmentOrderRow insertOrder(FulfillCommand cmd, String type, String deliveryBy, Instant now) {
+    private FulfillmentOrderRow insertOrder(
+            FulfillCommand cmd, FulfillmentType type, DeliveryBy deliveryBy, Instant now) {
         FulfillmentOrderRow fo = new FulfillmentOrderRow();
         fo.id = s.ids.nextId();
         fo.fulfillmentNo = "FO" + fo.id;
@@ -177,7 +180,7 @@ class FulfillCreator {
             FulfillCommand cmd,
             String fulfillmentNo,
             long warehouseId,
-            String deliveryBy,
+            DeliveryBy deliveryBy,
             FulfillmentSettingRow setting,
             byte[] receiver,
             Instant paidAt,
@@ -200,7 +203,7 @@ class FulfillCreator {
         d.deliveryType = "NORMAL";
         d.seq = 1;
         d.splitByReallocation = false;
-        d.status = "SELLER".equals(deliveryBy)
+        d.status = deliveryBy == DeliveryBy.SELLER
                 ? DeliveryStatus.PENDING_SELLER_SHIP.name()
                 : DeliveryStatus.PENDING_LABEL.name();
         d.receiverSnapshot = receiver;
@@ -211,7 +214,7 @@ class FulfillCreator {
         d.addressVersion = cmd.addressVersion() <= 0 ? 1 : cmd.addressVersion();
         d.addressChanged = false;
         d.riskHold = false;
-        d.autoLabelAt = "SELLER".equals(deliveryBy) || !Boolean.TRUE.equals(setting.autoLabelEnabled)
+        d.autoLabelAt = deliveryBy == DeliveryBy.SELLER || !Boolean.TRUE.equals(setting.autoLabelEnabled)
                 ? null
                 : s.ldt(autoLabelAt(setting, paidAt, first.warehouse()));
         d.labelAttempts = 0;

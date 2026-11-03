@@ -6,8 +6,12 @@ import static com.yuanyuan.web.admin.product.ProductAdminSupport.ids;
 import static com.yuanyuan.web.admin.product.ProductAdminSupport.optId;
 import static com.yuanyuan.web.admin.product.ProductAdminSupport.str;
 
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.product.api.CatalogAdminApi;
 import com.yuanyuan.product.api.ContentReviewStatus;
@@ -15,6 +19,7 @@ import com.yuanyuan.product.api.CreatedVia;
 import com.yuanyuan.product.api.ItemCondition;
 import com.yuanyuan.product.api.OfferSellerApi;
 import com.yuanyuan.product.api.OfferStatus;
+import com.yuanyuan.product.api.ProductError;
 import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.api.SaleMode;
 import com.yuanyuan.product.api.ShelfBlocker;
@@ -75,7 +80,7 @@ class OfferAdminController {
             String contentReviewNote,
             boolean publishIntent,
             boolean giftOnly,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             String banReason,
             Instant onShelfAt,
             Instant updatedAt,
@@ -109,9 +114,9 @@ class OfferAdminController {
             String sellerSku,
             ItemCondition condition,
             SaleMode saleMode,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             Map<String, Object> fulfillmentConfig,
-            List<String> deliveryModes,
+            List<DeliveryBy> deliveryModes,
             String freightTemplateId,
             Integer handlingDays,
             String warrantyTermsId,
@@ -159,9 +164,9 @@ class OfferAdminController {
                     sellerSku,
                     condition,
                     saleMode,
-                    fulfillmentType,
+                    fulfillmentType(fulfillmentType),
                     fulfillmentConfig,
-                    deliveryModes,
+                    deliveryModes(deliveryModes),
                     optId(freightTemplateId),
                     handlingDays,
                     optId(warrantyTermsId),
@@ -171,6 +176,23 @@ class OfferAdminController {
                     CreatedVia.FORM,
                     Boolean.TRUE.equals(publishNow),
                     Boolean.TRUE.equals(publishIntent));
+        }
+
+        private static FulfillmentType fulfillmentType(String value) {
+            return FulfillmentType.parse(value)
+                    .orElseThrow(() -> new BizException(
+                            ProductError.PRODUCT_NOT_SUPPORTED_YET, "This fulfillment type isn't available yet."));
+        }
+
+        private static List<DeliveryBy> deliveryModes(List<String> values) {
+            if (values == null) {
+                return null;
+            }
+            return values.stream()
+                    .map(v -> DeliveryBy.parse(v)
+                            .orElseThrow(() -> new BizException(
+                                    CommonError.COMMON_INVALID_ARGUMENT, "Delivery modes must be PLATFORM or SELLER.")))
+                    .toList();
         }
     }
 

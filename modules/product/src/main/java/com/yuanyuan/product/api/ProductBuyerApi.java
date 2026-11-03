@@ -1,5 +1,6 @@
 package com.yuanyuan.product.api;
 
+import com.yuanyuan.common.model.FulfillmentType;
 import java.util.List;
 import java.util.Map;
 
@@ -79,7 +80,7 @@ public interface ProductBuyerApi {
             String shopName,
             ItemCondition condition,
             SaleMode saleMode,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             Map<String, Object> fulfillmentDisplay,
             Integer handlingDays,
             ReturnPolicy returnPolicy,

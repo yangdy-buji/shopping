@@ -39,9 +39,9 @@ final class ItemDocumentJson {
         ids(o.putArray("seller_ids"), d.sellerIds());
         o.put("lowest_offer_id", String.valueOf(d.lowestOfferId()));
         o.put("in_stock", d.inStock());
-        strings(o.putArray("fulfillment_types"), d.fulfillmentTypes());
+        names(o.putArray("fulfillment_types"), d.fulfillmentTypes());
         o.put("has_install_service", d.hasInstallService());
-        strings(o.putArray("delivery_modes"), d.deliveryModes());
+        names(o.putArray("delivery_modes"), d.deliveryModes());
         o.put("sales", d.sales());
         o.put("rating_avg", d.ratingAvg());
         o.put("review_count", d.reviewCount());
@@ -66,6 +66,12 @@ final class ItemDocumentJson {
     private static void ids(ArrayNode arr, List<Long> ids) {
         if (ids != null) {
             ids.forEach(id -> arr.add(String.valueOf(id)));
+        }
+    }
+
+    private static void names(ArrayNode arr, List<? extends Enum<?>> values) {
+        if (values != null) {
+            values.forEach(v -> arr.add(v.name()));
         }
     }
 

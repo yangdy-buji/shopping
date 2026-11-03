@@ -8,6 +8,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.InterceptLineOutcome;
 import com.yuanyuan.events.fulfillment.InterceptResult;
 import com.yuanyuan.events.trade.OrderClosed;
@@ -212,7 +213,7 @@ class DeliveryControl {
     }
 
     private java.time.LocalDateTime relabelAt(DeliveryOrderRow d) {
-        return "PLATFORM".equals(d.deliveryBy) && Boolean.TRUE.equals(s.setting(d.sellerId).autoLabelEnabled)
+        return d.deliveryBy == DeliveryBy.PLATFORM && Boolean.TRUE.equals(s.setting(d.sellerId).autoLabelEnabled)
                 ? s.nowLdt()
                 : null;
     }
@@ -499,7 +500,7 @@ class DeliveryControl {
         d.seq = seq;
         d.sourceBizNo = aftersaleNo;
         d.splitByReallocation = false;
-        d.status = "SELLER".equals(base.deliveryBy)
+        d.status = base.deliveryBy == DeliveryBy.SELLER
                 ? DeliveryStatus.PENDING_SELLER_SHIP.name()
                 : DeliveryStatus.PENDING_LABEL.name();
         d.receiverSnapshot = s.encrypt(shipTo, email);
@@ -509,7 +510,7 @@ class DeliveryControl {
         d.addressVersion = base.addressVersion;
         d.addressChanged = addressChanged;
         d.riskHold = false;
-        d.autoLabelAt = "SELLER".equals(base.deliveryBy) ? null : relabelAt(base);
+        d.autoLabelAt = base.deliveryBy == DeliveryBy.SELLER ? null : relabelAt(base);
         d.labelAttempts = 0;
         d.shipRemark = base.shipRemark;
         d.promisedShipBy = FulfillmentStore.ldt(now.plus(Duration.ofDays(3)));

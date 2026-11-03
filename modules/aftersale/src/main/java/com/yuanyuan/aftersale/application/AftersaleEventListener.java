@@ -16,6 +16,7 @@ import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.events.fulfillment.InterceptResult;
 import com.yuanyuan.events.fulfillment.LineQuantity;
@@ -287,7 +288,7 @@ class AftersaleEventListener {
     /** 商家配送迟发：写免审资格（买家对该子单申请仅退款免审）。 */
     @ApplicationModuleListener
     void on(ShipmentDelayed e) {
-        if ("SELLER".equals(e.deliveryBy()) && guard.firstTime(e.eventId(), "aftersale.shipmentDelayed")) {
+        if (e.deliveryBy() == DeliveryBy.SELLER && guard.firstTime(e.eventId(), "aftersale.shipmentDelayed")) {
             store.misc.grantFastTrack(e.orderNo(), "SELLER_OVERDUE", e.eventId(), s.nowUtc());
         }
     }

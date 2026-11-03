@@ -1,6 +1,7 @@
 package com.yuanyuan.fulfillment.infrastructure;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.yuanyuan.common.model.DeliveryBy;
 import java.time.LocalDateTime;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Mapper;
@@ -37,7 +38,7 @@ public interface FreightTemplateMapper extends BaseMapper<FreightTemplateRow> {
             """)
     int clearOtherDefaults(
             @Param("sellerId") long sellerId,
-            @Param("deliveryBy") String deliveryBy,
+            @Param("deliveryBy") DeliveryBy deliveryBy,
             @Param("exceptId") long exceptId,
             @Param("now") LocalDateTime now);
 
@@ -45,7 +46,7 @@ public interface FreightTemplateMapper extends BaseMapper<FreightTemplateRow> {
             SELECT * FROM freight_template WHERE seller_id = #{sellerId} AND delivery_by = #{deliveryBy}
             AND is_default = 1 AND status = 'ACTIVE' ORDER BY id LIMIT 1
             """)
-    FreightTemplateRow findDefault(@Param("sellerId") long sellerId, @Param("deliveryBy") String deliveryBy);
+    FreightTemplateRow findDefault(@Param("sellerId") long sellerId, @Param("deliveryBy") DeliveryBy deliveryBy);
 
     @Delete("DELETE FROM freight_template_rule WHERE template_id = #{templateId}")
     int deleteRules(@Param("templateId") long templateId);

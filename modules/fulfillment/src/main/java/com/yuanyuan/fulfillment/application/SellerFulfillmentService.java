@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.api.PackageStatus;
@@ -34,7 +35,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class SellerFulfillmentService implements SellerFulfillmentApi {
 
-    static final Set<String> DELIVERY_BY = Set.of("PLATFORM", "SELLER");
     static final Set<String> SERVICE_LEVELS = Set.of("STANDARD", "EXPEDITED");
     static final BigDecimal MAX_FEE = new BigDecimal("9999.99");
 
@@ -241,7 +241,7 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
     @Override
     @Transactional
     public long saveFreightTemplate(FreightTemplateDto t) {
-        String deliveryBy = t.deliveryBy() == null || t.deliveryBy().isBlank() ? "PLATFORM" : t.deliveryBy();
+        DeliveryBy deliveryBy = DeliveryBy.orPlatform(t.deliveryBy());
         validate(t, deliveryBy);
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         long operator = t.operatorId() == null ? 0L : t.operatorId();
@@ -366,12 +366,9 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
         return t;
     }
 
-    static void validate(FreightTemplateDto t, String deliveryBy) {
+    static void validate(FreightTemplateDto t, DeliveryBy deliveryBy) {
         if (t.name() == null || t.name().isBlank() || t.name().trim().length() > 64) {
             invalid("name is required (at most 64 characters).");
-        }
-        if (!DELIVERY_BY.contains(deliveryBy)) {
-            invalid("deliveryBy must be PLATFORM or SELLER.");
         }
         FreightCalculator.ChargeMode mode = null;
         try {

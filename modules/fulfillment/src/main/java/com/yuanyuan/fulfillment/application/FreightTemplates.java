@@ -1,6 +1,7 @@
 package com.yuanyuan.fulfillment.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.fulfillment.domain.FreightCalculator;
 import com.yuanyuan.fulfillment.infrastructure.FreightTemplateMapper;
 import com.yuanyuan.fulfillment.infrastructure.FreightTemplateRow;
@@ -36,7 +37,7 @@ class FreightTemplates {
      * 行使用的模板：offer 指定且属于该卖家、配送方、启用中时用它；否则用卖家该配送方的默认模板（停用的模板计价改用默认模板）。
      * 没有可用模板返回 null。
      */
-    FreightTemplateRow resolve(long sellerId, String deliveryBy, Long templateId) {
+    FreightTemplateRow resolve(long sellerId, DeliveryBy deliveryBy, Long templateId) {
         if (templateId != null) {
             FreightTemplateRow t = templates.selectById(templateId);
             if (t != null && t.sellerId == sellerId && deliveryBy.equals(t.deliveryBy) && "ACTIVE".equals(t.status)) {

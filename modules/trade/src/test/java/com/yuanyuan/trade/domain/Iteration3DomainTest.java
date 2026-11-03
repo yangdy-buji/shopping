@@ -2,6 +2,7 @@ package com.yuanyuan.trade.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.OrderActionCodes;
 import com.yuanyuan.trade.api.OrderStatus;
@@ -89,7 +90,7 @@ class Iteration3DomainTest {
         boolean outbound;
         boolean held;
         boolean aftersale;
-        String type = "PHYSICAL";
+        FulfillmentType type = FulfillmentType.PHYSICAL;
 
         OrderActionPolicyFacts(OrderStatus status) {
             this.status = status;
@@ -145,7 +146,7 @@ class Iteration3DomainTest {
                 .isEqualTo("The shipping address can only be changed 3 times per order.");
         assertThat(DefaultOrderActionPolicy.addressLimitReason(1)).contains("once");
         f.changes = 0;
-        f.type = "VOUCHER";
+        f.type = FulfillmentType.VOUCHER;
         assertThat(eval(OrderActionCodes.MODIFY_ADDRESS, f, Viewer.BUYER).enabled())
                 .isFalse();
         assertThat(eval(OrderActionCodes.CANCEL_AFTER_PAY, facts(OrderStatus.SHIPPED), Viewer.BUYER)
@@ -195,7 +196,7 @@ class Iteration3DomainTest {
                 java.util.Map.of(
                         Viewer.OPS,
                         java.util.Set.of(OrderActionCodes.COMPLETE_BY_OPS, OrderActionCodes.POSTPONE_COMPLETION, "X")),
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 0,
                 1,
                 false,
@@ -225,7 +226,7 @@ class Iteration3DomainTest {
                 BuiltinFlow.FLOW_CODE,
                 "WAIT_SHIP",
                 BuiltinFlow.stageActions(OrderStatus.WAIT_SHIP),
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 0,
                 1,
                 true,

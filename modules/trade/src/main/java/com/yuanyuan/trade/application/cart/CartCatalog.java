@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.cart;
 
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
@@ -65,7 +66,8 @@ public class CartCatalog {
             if (!prices.containsKey(offerId)) {
                 return PriceWarnings.OFFER_UNAVAILABLE;
             }
-            if ("PHYSICAL".equals(o.fulfillmentType()) && stockOf(offerId).signum() <= 0) {
+            if (o.fulfillmentType() == FulfillmentType.PHYSICAL
+                    && stockOf(offerId).signum() <= 0) {
                 return PriceWarnings.OUT_OF_STOCK;
             }
             return null;
@@ -74,7 +76,7 @@ public class CartCatalog {
         /** 可售量（取整）；非实物不限（返回 null）。 */
         public Quantity stockCap(long offerId) {
             OfferSnapshotView o = offers.get(offerId);
-            if (o == null || !"PHYSICAL".equals(o.fulfillmentType())) {
+            if (o == null || o.fulfillmentType() != FulfillmentType.PHYSICAL) {
                 return null;
             }
             return new Quantity(stockOf(offerId).max(BigDecimal.ZERO).setScale(0, RoundingMode.DOWN));

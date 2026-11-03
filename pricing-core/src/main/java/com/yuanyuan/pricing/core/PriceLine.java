@@ -2,6 +2,7 @@ package com.yuanyuan.pricing.core;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
 
 /**
@@ -29,7 +30,7 @@ public record PriceLine(
         String saleMode,
         Long giftPromotionId,
         Quantity quantity,
-        String fulfillmentType,
+        FulfillmentType fulfillmentType,
         String taxCode,
         Long freightTemplateId,
         BigDecimal weightLb,

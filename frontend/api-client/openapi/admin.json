@@ -14848,7 +14848,12 @@
             "type": "boolean"
           },
           "fulfillmentType": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "PHYSICAL",
+              "VOUCHER",
+              "CREDENTIAL"
+            ]
           },
           "banReason": {
             "type": "string"
@@ -16011,7 +16016,12 @@
             ]
           },
           "fulfillmentType": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "PHYSICAL",
+              "VOUCHER",
+              "CREDENTIAL"
+            ]
           },
           "fulfillmentConfig": {
             "type": "object",
@@ -16020,7 +16030,11 @@
           "deliveryModes": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "PLATFORM",
+                "SELLER"
+              ]
             }
           },
           "freightTemplateId": {
@@ -16765,7 +16779,11 @@
             "type": "string"
           },
           "deliveryBy": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "PLATFORM",
+              "SELLER"
+            ]
           },
           "chargeMode": {
             "type": "string"
@@ -16821,7 +16839,11 @@
             "type": "string"
           },
           "deliveryBy": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "PLATFORM",
+              "SELLER"
+            ]
           },
           "deliveryType": {
             "type": "string"

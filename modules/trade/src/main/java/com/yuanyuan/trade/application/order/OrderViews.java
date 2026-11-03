@@ -3,6 +3,7 @@ package com.yuanyuan.trade.application.order;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.trade.api.ActionView;
@@ -96,7 +97,7 @@ public class OrderViews {
         boolean outbound = o.outboundAt != null;
         if (parentScope && !outbound) {
             outbound = orders.ordersOf(o.parentOrderNo).stream()
-                    .anyMatch(s -> "PHYSICAL".equals(s.fulfillmentType) && s.outboundAt != null);
+                    .anyMatch(s -> s.fulfillmentType == FulfillmentType.PHYSICAL && s.outboundAt != null);
         }
         boolean openAftersale = o.cancelRequestNo != null || "IN_PROGRESS".equals(o.aftersaleStatus);
         if (parentScope && !openAftersale) {

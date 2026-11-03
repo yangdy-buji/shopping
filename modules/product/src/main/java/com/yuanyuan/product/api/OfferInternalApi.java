@@ -1,6 +1,8 @@
 package com.yuanyuan.product.api;
 
 import com.yuanyuan.common.CursorPage;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -56,9 +58,9 @@ public interface OfferInternalApi {
             ItemCondition condition,
             SaleMode saleMode,
             BillingMode billingMode,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             Map<String, Object> fulfillmentConfig,
-            List<String> deliveryModes,
+            List<DeliveryBy> deliveryModes,
             String taxCode,
             Long freightTemplateId,
             BigDecimal weightLb,

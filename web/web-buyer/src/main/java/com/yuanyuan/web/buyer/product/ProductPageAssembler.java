@@ -2,6 +2,7 @@ package com.yuanyuan.web.buyer.product;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.inventory.api.StockQueryApi.OfferStockView;
 import com.yuanyuan.merchant.api.MerchantApi;
@@ -46,8 +47,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class ProductPageAssembler {
-
-    static final String PHYSICAL = "PHYSICAL";
 
     private final ProductBuyerApi products;
     private final PriceQueryApi prices;
@@ -175,7 +174,7 @@ class ProductPageAssembler {
                 .stream()
                 .collect(Collectors.toMap(EffectivePriceView::offerId, Function.identity(), (a, b) -> a));
         List<Long> physical = briefs.stream()
-                .filter(b -> PHYSICAL.equals(b.fulfillmentType()))
+                .filter(b -> b.fulfillmentType() == FulfillmentType.PHYSICAL)
                 .map(OfferBrief::offerId)
                 .toList();
         Map<Long, Boolean> inStock = physical.isEmpty()
@@ -187,7 +186,7 @@ class ProductPageAssembler {
                 .map(b -> {
                     EffectivePriceView p = priceByOffer.get(b.offerId());
                     boolean hasStock =
-                            !PHYSICAL.equals(b.fulfillmentType()) || inStock.getOrDefault(b.offerId(), false);
+                            b.fulfillmentType() != FulfillmentType.PHYSICAL || inStock.getOrDefault(b.offerId(), false);
                     boolean hasPrice = p != null && p.unitPrice().amount().signum() > 0;
                     return new Offer(
                             String.valueOf(b.offerId()),

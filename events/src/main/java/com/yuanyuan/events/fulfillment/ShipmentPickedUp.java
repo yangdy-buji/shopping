@@ -1,6 +1,7 @@
 package com.yuanyuan.events.fulfillment;
 
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.model.DeliveryBy;
 import java.time.Instant;
 
 /**
@@ -13,6 +14,6 @@ public record ShipmentPickedUp(
         String orderNo,
         String deliveryNo,
         String packageNo,
-        String deliveryBy,
+        DeliveryBy deliveryBy,
         Instant pickedUpAt)
         implements DomainEvent {}

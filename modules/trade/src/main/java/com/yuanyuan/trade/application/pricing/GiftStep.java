@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.application.pricing;
 
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.PriceContext;
 import com.yuanyuan.pricing.core.PriceLine;
@@ -66,7 +67,9 @@ public class GiftStep implements PriceStep {
                     o == null || o.saleMode() == null ? null : o.saleMode().name(),
                     g.promotionId(),
                     g.quantity(),
-                    o != null ? o.fulfillmentType() : trigger == null ? "PHYSICAL" : trigger.fulfillmentType(),
+                    o != null
+                            ? o.fulfillmentType()
+                            : trigger == null ? FulfillmentType.PHYSICAL : trigger.fulfillmentType(),
                     o == null ? null : o.taxCode(),
                     o == null ? null : o.freightTemplateId(),
                     o == null ? null : o.weightLb(),

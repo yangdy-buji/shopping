@@ -11,6 +11,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.paytoken.PayTokenSigner;
 import com.yuanyuan.common.paytoken.PayableToken;
 import com.yuanyuan.common.paytoken.PayerType;
@@ -1290,7 +1291,7 @@ class PaymentFlowIntegrationTest {
                 2,
                 BUYER,
                 1L,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 paidPayNo,
                 "ch_x",
                 Money.usd(pay),
