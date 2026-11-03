@@ -2,6 +2,8 @@ package com.yuanyuan.web.buyer.auth;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.config.LegalVersions;
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.user.api.AuthApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -44,7 +46,7 @@ class SocialLoginController {
     private final AuthApi auth;
     private final BuyerAuthController login;
     private final String baseUrl;
-    private final String termsVersion;
+    private final SysConfig config;
     private final String privacyVersion;
 
     SocialLoginController(
@@ -54,7 +56,7 @@ class SocialLoginController {
             AuthApi auth,
             BuyerAuthController login,
             @Value("${shop.buyer.base-url:http://localhost:8000}") String baseUrl,
-            @Value("${shop.legal.terms-version:2026-11-01}") String termsVersion,
+            SysConfig config,
             @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion) {
         this.oidc = oidc;
         this.states = states;
@@ -62,7 +64,7 @@ class SocialLoginController {
         this.auth = auth;
         this.login = login;
         this.baseUrl = baseUrl;
-        this.termsVersion = termsVersion;
+        this.config = config;
         this.privacyVersion = privacyVersion;
     }
 
@@ -131,7 +133,7 @@ class SocialLoginController {
                     id.subject(),
                     id.email(),
                     id.emailVerified(),
-                    termsVersion,
+                    LegalVersions.termsVersion(config),
                     privacyVersion,
                     BuyerAuthController.clientIp(http),
                     http.getHeader("User-Agent")));
