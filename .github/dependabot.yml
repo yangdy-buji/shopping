@@ -18,6 +18,9 @@ updates:
       # 基础镜像只跟 Node LTS（偶数主版本），奇数主版本不是 LTS
       - dependency-name: node
         versions: [">= 25, < 26", ">= 27, < 28", ">= 29, < 30"]
+      # 运行时只跟 JDK LTS（25、29…），非 LTS 主版本不升级
+      - dependency-name: eclipse-temurin
+        versions: [">= 26, < 29"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

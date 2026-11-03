@@ -54,7 +54,7 @@
     <java.version>25</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <spring-modulith.version>2.1.2</spring-modulith.version>
-    <mybatis-plus.version>3.5.18</mybatis-plus.version>
+    <mybatis-plus.version>3.5.18.1</mybatis-plus.version>
     <shedlock.version>7.10.1</shedlock.version>
     <springdoc.version>3.2.0</springdoc.version>
     <!-- 与 springdoc 3.2.0 传递引入的版本一致；web 模块只需注解 -->
@@ -67,17 +67,17 @@
     <bouncycastle.version>1.86</bouncycastle.version>
     <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
     <!-- 对象存储（S3；本地与 dev 为 MinIO）：只用 s3 与轻量的 url-connection-client -->
-    <aws-sdk.version>2.55.10</aws-sdk.version>
+    <aws-sdk.version>2.57.4</aws-sdk.version>
     <!-- 商品图文 HTML 白名单净化 -->
     <jsoup.version>1.23.2</jsoup.version>
     <!-- 发品协议：Description（Markdown）渲染为 HTML 后再经 jsoup 白名单净化 -->
-    <commonmark.version>0.30.1</commonmark.version>
+    <commonmark.version>0.31.0</commonmark.version>
     <!-- 发品协议抓图：ImageIO 的 WebP 解码插件 -->
     <imageio-webp.version>3.15.3</imageio-webp.version>
     <!-- 支付渠道：Stripe 官方 SDK（只在 channel-payment 使用；固定版本，发布满 2 周；开发与测试对接同期的 stripe-mock v0.206.0） -->
     <stripe-java.version>34.0.0</stripe-java.version>
     <!-- 履约合并打印面单：Apache PDFBox（只在 fulfillment 使用；固定版本，发布满 2 周） -->
-    <pdfbox.version>3.0.5</pdfbox.version>
+    <pdfbox.version>3.0.8</pdfbox.version>
   </properties>
 
   <dependencyManagement>
