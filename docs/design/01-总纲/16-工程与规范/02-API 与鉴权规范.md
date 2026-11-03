@@ -126,3 +126,12 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 
 - **第二阶段 · 交易（#290–#299）**：交易模块全部提示与错误文案改为资源 key（新增 key 前缀：结算变化提示 `price.change.CODE[.variant]`、购物车调整提示 `cart.adjustment.CODE[.variant]`、优惠码结果 `promo.code.*`；共用错误码 `CODE.trade.变体`）。`CheckoutApi.PriceChange`、`CartApi.CartAdjustment`、订单可执行操作 `ActionView` 增加 `messageKey` / `args`（`reasonKey` / `reasonArgs`），构造时仍填英文 message 以兼容 Redis 中的旧结算数据；TRADE_SUBMIT_BLOCKED 的 `details.reason` 同样按 key 解析。营销 `PromoCodeOutcome` 增加原因码（APPLIED / INVALID / CHALLENGE_REQUIRED / FULLY_REDEEMED / EXPIRED / NEW_CUSTOMERS_ONLY / ALREADY_USED）与 key，交易按 key 转述；履约不可配送原因按原因码渲染。web-buyer 按 Accept-Language 解析以上文案，对外错误体与英文不变。semgrep `biz-message-literal` 覆盖全仓主代码。仍保持英文的展示用标签（订单状态与副标题、购物车失效短标签、券不可用原因）与 buyer-web 的 next-intl 一并作为后续“展示文案”切片（#299）。
 
+
+### 一期收尾（2026-11-03）
+
+明细见代码库 `docs/design-changes/iteration-4.md` #300–#393（PR #91–#94 与设计变更 #393）。
+
+- **operationId 显式命名（#367）**：新增的 web-admin / web-buyer 接口在 `@Operation` 显式写 operationId（如 paymentOps…、paymentReconcile…、savedPaymentMethod…），避免 springdoc 自动编号让已有接口的 operationId 位移造成契约比对噪声。
+- **敏感操作要求近期登录（#314、#316）**：改邮箱与注销要求 15 分钟内登录过，否则 401 AUTH_REAUTH_REQUIRED；改邮箱撤销 `POST /api/buyer/v1/auth/email-change/undo` 免登录、令牌一次性、7 天有效。
+- **公开接口限频（#303、#304）**：web-buyer `PublicRateLimiter`（Redis 固定窗口，维度值哈希入键，超限 COMMON_RATE_LIMITED 429 + Retry-After，阈值 sys_config `web.rate.*`，Redis 不可用放行）：`POST /privacy/consents` 每 IP 每分钟 60、每访客 / 账号每分钟 20；`POST /privacy/requests` 每 IP 每小时 20、每访客 / 账号每小时 5；`POST /cs/contact` 每 IP 每小时 10、每邮箱每小时 3。
+- **人机验证错误（#301）**：要求挑战时返回 RISK_CHALLENGE_REQUIRED（带 `challengeProvider` 与 `riskRequestId`），客户端带 `challengeToken` / `captchaToken` 重试；人机验证未启用时维持“稍后再试”（429 + Retry-After）。
