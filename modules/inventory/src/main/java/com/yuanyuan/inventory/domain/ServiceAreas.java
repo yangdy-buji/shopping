@@ -48,7 +48,8 @@ public final class ServiceAreas {
         if (!p.matcher(c).matches()) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.areaCode", code));
+                    MessageText.variant(
+                            CommonError.COMMON_INVALID_ARGUMENT, "inventory.areaCode", String.valueOf(code)));
         }
         return new Area(t, c, excluded);
     }

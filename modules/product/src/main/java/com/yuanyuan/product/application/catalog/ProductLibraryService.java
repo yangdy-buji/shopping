@@ -357,7 +357,9 @@ public class ProductLibraryService {
                     throw new BizException(
                             CommonError.COMMON_INVALID_ARGUMENT,
                             MessageText.variant(
-                                    CommonError.COMMON_INVALID_ARGUMENT, "product.fieldNotEditable", e.getKey()));
+                                    CommonError.COMMON_INVALID_ARGUMENT,
+                                    "product.fieldNotEditable",
+                                    String.valueOf(e.getKey())));
             }
         }
         p.updatedAt = now;

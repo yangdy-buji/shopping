@@ -174,7 +174,7 @@ public final class FloorContent {
             }
             return id;
         } catch (NumberFormatException e) {
-            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "invalidId", v));
+            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "invalidId", String.valueOf(v)));
         }
     }
 

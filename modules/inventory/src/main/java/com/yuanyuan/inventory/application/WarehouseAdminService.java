@@ -266,7 +266,8 @@ class WarehouseAdminService implements WarehouseAdminApi {
                 if (p == null || !p.matches("\\d{1,5}")) {
                     throw new BizException(
                             CommonError.COMMON_INVALID_ARGUMENT,
-                            MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.zipPrefix", p));
+                            MessageText.variant(
+                                    CommonError.COMMON_INVALID_ARGUMENT, "inventory.zipPrefix", String.valueOf(p)));
                 }
             }
         }
@@ -353,7 +354,8 @@ class WarehouseAdminService implements WarehouseAdminApi {
             if (!CAPABILITIES.contains(c)) {
                 throw new BizException(
                         CommonError.COMMON_INVALID_ARGUMENT,
-                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.unknownCapability", c));
+                        MessageText.variant(
+                                CommonError.COMMON_INVALID_ARGUMENT, "inventory.unknownCapability", String.valueOf(c)));
             }
             caps.add(c);
         }
@@ -482,7 +484,8 @@ class WarehouseAdminService implements WarehouseAdminApi {
             if (!seen.add(code)) {
                 throw new BizException(
                         InventoryError.INV_RULE_CHAIN_INVALID,
-                        MessageText.variant(InventoryError.INV_RULE_CHAIN_INVALID, "duplicateRule", code));
+                        MessageText.variant(
+                                InventoryError.INV_RULE_CHAIN_INVALID, "duplicateRule", String.valueOf(code)));
             }
             Map<String, Object> params = r.params() == null ? Map.of() : r.params();
             if (code == SourcingRuleCode.NEAREST_ZONE && params.get("zoneTolerance") != null) {

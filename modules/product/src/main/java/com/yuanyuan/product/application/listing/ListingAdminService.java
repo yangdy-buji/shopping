@@ -96,7 +96,10 @@ class ListingAdminService implements ListingProtocolAdminApi {
             if (!known.contains(i.code())) {
                 throw new BizException(
                         ListingError.LISTING_REJECT_ISSUES_REQUIRED,
-                        MessageText.variant(ListingError.LISTING_REJECT_ISSUES_REQUIRED, "unknownIssueCode", i.code()));
+                        MessageText.variant(
+                                ListingError.LISTING_REJECT_ISSUES_REQUIRED,
+                                "unknownIssueCode",
+                                String.valueOf(i.code())));
             }
         }
         ListingSubmissionRow r = store.require(submissionNo);

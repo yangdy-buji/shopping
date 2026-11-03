@@ -141,7 +141,10 @@ class CatalogListingConverter implements ListingConverter {
                 if (p != null && !p.id.equals(owner.productId)) {
                     throw new BizException(
                             ProductError.PRODUCT_ILLEGAL_STATE,
-                            MessageText.variant(ProductError.PRODUCT_ILLEGAL_STATE, "sellerSkuBound", v.sellerSku()));
+                            MessageText.variant(
+                                    ProductError.PRODUCT_ILLEGAL_STATE,
+                                    "sellerSkuBound",
+                                    String.valueOf(v.sellerSku())));
                 }
                 p = p != null ? p : products.selectById(owner.productId);
             }
@@ -150,7 +153,9 @@ class CatalogListingConverter implements ListingConverter {
                 throw new BizException(
                         ProductError.PRODUCT_ILLEGAL_STATE,
                         MessageText.variant(
-                                ProductError.PRODUCT_ILLEGAL_STATE, "sellerSkuProductRetired", v.sellerSku()));
+                                ProductError.PRODUCT_ILLEGAL_STATE,
+                                "sellerSkuProductRetired",
+                                String.valueOf(v.sellerSku())));
             }
             out.add(new VariantMatch(v, p, owner));
         }
@@ -450,7 +455,8 @@ class CatalogListingConverter implements ListingConverter {
                 .findFirst()
                 .orElseThrow(() -> new BizException(
                         ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND,
-                        MessageText.variant(ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND, "notInCategory", code)));
+                        MessageText.variant(
+                                ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND, "notInCategory", String.valueOf(code))));
     }
 
     private static long valueId(TemplateAttr a, String value) {
@@ -460,7 +466,10 @@ class CatalogListingConverter implements ListingConverter {
                 .orElseThrow(() -> new BizException(
                         ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND,
                         MessageText.variant(
-                                ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND, "valueNotAllowed", value, a.code())))
+                                ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND,
+                                "valueNotAllowed",
+                                String.valueOf(value),
+                                String.valueOf(a.code()))))
                 .valueId();
     }
 

@@ -209,7 +209,7 @@ class StockManageService implements StockManageApi {
             if (!row.levels().apply(delta).isValid()) {
                 throw new BizException(
                         InventoryError.INV_ADJUST_INSUFFICIENT,
-                        MessageText.variant(InventoryError.INV_ADJUST_INSUFFICIENT, "offer", i.offerId),
+                        MessageText.variant(InventoryError.INV_ADJUST_INSUFFICIENT, "offer", String.valueOf(i.offerId)),
                         Map.of("offerId", String.valueOf(i.offerId)));
             }
             if (type == AdjustmentType.INBOUND) {

@@ -26,7 +26,7 @@ public enum SourcingRuleCode {
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new BizException(
                     InventoryError.INV_RULE_CHAIN_INVALID,
-                    MessageText.variant(InventoryError.INV_RULE_CHAIN_INVALID, "unknownRule", code));
+                    MessageText.variant(InventoryError.INV_RULE_CHAIN_INVALID, "unknownRule", String.valueOf(code)));
         }
     }
 }
