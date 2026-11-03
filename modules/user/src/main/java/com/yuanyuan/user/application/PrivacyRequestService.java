@@ -57,6 +57,8 @@ class PrivacyRequestService implements PrivacyRequestApi {
     private final IdGenerator ids;
     private final Clock clock;
     private final String buyerBaseUrl;
+    private final PrivacyDispatcher dispatcher;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     PrivacyRequestService(
             PrivacyRequestMapper requests,
@@ -65,7 +67,11 @@ class PrivacyRequestService implements PrivacyRequestApi {
             NotificationSendApi notifications,
             IdGenerator ids,
             Clock clock,
-            @Value("${shop.buyer.base-url:http://localhost:8000}") String buyerBaseUrl) {
+            @Value("${shop.buyer.base-url:http://localhost:8000}") String buyerBaseUrl,
+            PrivacyDispatcher dispatcher,
+            org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+        this.dispatcher = dispatcher;
+        this.jdbc = jdbc;
         this.requests = requests;
         this.users = users;
         this.consents = consents;
@@ -142,6 +148,9 @@ class PrivacyRequestService implements PrivacyRequestApi {
 
         if (optOut) {
             applyOptOut(c, visitorId);
+        } else {
+            // 登录态已验证：按 data_inventory 派发各模块任务并发布 PrivacyRequestCreated（同一事务，变更 iteration-4 #305）
+            dispatcher.dispatch(row);
         }
         if (user != null && user.email != null) {
             sendReceipt(row, c.type(), user);
@@ -166,6 +175,82 @@ class PrivacyRequestService implements PrivacyRequestApi {
                         instant(r.dueAt),
                         instant(r.completedAt)))
                 .toList();
+    }
+
+    @Override
+    public UserDataExport exportData(long userId, String requestNo) {
+        PrivacyRequestRow r = requests.selectOne(new QueryWrapper<PrivacyRequestRow>().eq("request_no", requestNo));
+        Instant now = clock.instant();
+        if (r == null
+                || !Objects.equals(r.subjectUserId, userId)
+                || !PrivacyRules.exportAvailable(
+                        PrivacyRequestType.valueOf(r.type), r.status, instant(r.completedAt), now)) {
+            throw new BizException(UserError.PRIVACY_EXPORT_UNAVAILABLE);
+        }
+        UserRow u = users.selectById(userId);
+        if (u == null) {
+            throw new BizException(UserError.PRIVACY_EXPORT_UNAVAILABLE);
+        }
+        Profile profile = new Profile(
+                u.id,
+                u.email,
+                phoneOf(userId),
+                u.nickname,
+                u.registerSource,
+                u.termsVersion,
+                instant(u.createdAt),
+                instant(u.lastLoginAt));
+        List<AddressItem> addresses = jdbc.sql("""
+                        SELECT receiver_name, phone, address_line1, address_line2, city, region, postal_code, country,
+                               is_default = 1 AS is_default
+                          FROM user_address WHERE user_id = :id AND deleted = 0 ORDER BY id""")
+                .param("id", userId)
+                .query((rs, i) -> new AddressItem(
+                        rs.getString("receiver_name"),
+                        rs.getString("phone"),
+                        rs.getString("address_line1"),
+                        rs.getString("address_line2"),
+                        rs.getString("city"),
+                        rs.getString("region"),
+                        rs.getString("postal_code"),
+                        rs.getString("country"),
+                        rs.getBoolean("is_default")))
+                .list();
+        List<ConsentItem> consents = jdbc.sql("""
+                        SELECT purpose, status, source, text_version, created_at FROM consent_record
+                         WHERE subject_type = 'USER' AND subject_id = :sid ORDER BY created_at DESC LIMIT 500""")
+                .param("sid", String.valueOf(userId))
+                .query((rs, i) -> new ConsentItem(
+                        rs.getString("purpose"),
+                        rs.getString("status"),
+                        rs.getString("source"),
+                        rs.getString("text_version"),
+                        ts(rs.getTimestamp("created_at"))))
+                .list();
+        List<SessionItem> sessions = jdbc.sql("""
+                        SELECT device_label, ip_region, created_at, last_seen_at, revoked_at FROM auth_session
+                         WHERE account_type = 'BUYER' AND account_id = :id ORDER BY created_at DESC LIMIT 200""")
+                .param("id", userId)
+                .query((rs, i) -> new SessionItem(
+                        rs.getString("device_label"),
+                        rs.getString("ip_region"),
+                        ts(rs.getTimestamp("created_at")),
+                        ts(rs.getTimestamp("last_seen_at")),
+                        ts(rs.getTimestamp("revoked_at"))))
+                .list();
+        return new UserDataExport(requestNo, now, profile, addresses, consents, sessions, listMine(userId));
+    }
+
+    private String phoneOf(long userId) {
+        return jdbc.sql("SELECT phone FROM `user` WHERE id = :id")
+                .param("id", userId)
+                .query(String.class)
+                .optional()
+                .orElse(null);
+    }
+
+    private static Instant ts(java.sql.Timestamp t) {
+        return t == null ? null : t.toLocalDateTime().toInstant(ZoneOffset.UTC);
     }
 
     private void applyOptOut(SubmitPrivacyRequestCommand c, String visitorId) {

@@ -12,13 +12,19 @@ import com.yuanyuan.user.api.ConsentSource;
 import com.yuanyuan.user.api.ConsentStatus;
 import com.yuanyuan.user.api.PrivacyRequestApi;
 import com.yuanyuan.user.api.PrivacyRequestType;
+import com.yuanyuan.web.buyer.account.ClosureGuard;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -41,11 +47,23 @@ class PrivacyController {
     private final ConsentApi consents;
     private final PrivacyRequestApi requests;
     private final PublicRateLimiter limiter;
+    private final ClosureGuard closure;
+    private final PrivacyExportAssembler exports;
+    private final Clock clock;
 
-    PrivacyController(ConsentApi consents, PrivacyRequestApi requests, PublicRateLimiter limiter) {
+    PrivacyController(
+            ConsentApi consents,
+            PrivacyRequestApi requests,
+            PublicRateLimiter limiter,
+            ClosureGuard closure,
+            PrivacyExportAssembler exports,
+            Clock clock) {
         this.consents = consents;
         this.requests = requests;
         this.limiter = limiter;
+        this.closure = closure;
+        this.exports = exports;
+        this.clock = clock;
     }
 
     /**
@@ -69,7 +87,8 @@ class PrivacyController {
             String status,
             Instant receivedAt,
             Instant dueAt,
-            Instant completedAt) {}
+            Instant completedAt,
+            boolean downloadable) {}
 
     @Operation(summary = "保存 Cookie 同意（分析 / 广告）；带 Sec-GPC: 1 时广告与出售共享记为拒绝（来源 GPC）")
     @PostMapping("/consents")
@@ -118,6 +137,10 @@ class PrivacyController {
         Optional<SessionPrincipal> buyer = Auth.current(http).filter(SessionPrincipal::isBuyer);
         Long userId = buyer.map(SessionPrincipal::accountId).orElse(null);
         limiter.check(PublicRateLimiter.PRIVACY_REQUEST, http.getRemoteAddr(), subject(buyer, req.visitorId()));
+        if (type == PrivacyRequestType.DELETE && buyer.isPresent()) {
+            // 删除即注销账号：与注销同一套前置判定（15 分钟内登录过、没有未完结订单与售后；变更 iteration-4 #317）
+            closure.requireCloseable(buyer.get(), clock.instant());
+        }
         PrivacyRequestApi.SubmitResult r = requests.submit(new PrivacyRequestApi.SubmitPrivacyRequestCommand(
                 req.requestId(),
                 type,
@@ -142,8 +165,21 @@ class PrivacyController {
                         v.status().name(),
                         v.receivedAt(),
                         v.dueAt(),
-                        v.completedAt()))
+                        v.completedAt(),
+                        v.downloadable(clock.instant())))
                 .toList();
+    }
+
+    @Operation(summary = "下载访问 / 导出请求的数据（JSON，完成后 30 天内；只能下载自己的请求）")
+    @GetMapping("/requests/{requestNo}/export")
+    @BuyerOnly
+    ResponseEntity<PrivacyExportAssembler.DataExport> export(@PathVariable String requestNo, HttpServletRequest http) {
+        PrivacyExportAssembler.DataExport body =
+                exports.assemble(Auth.buyer(http).accountId(), requestNo);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"my-data-" + requestNo + ".json\"")
+                .body(body);
     }
 
     private static String subject(Optional<SessionPrincipal> buyer, String visitorId) {

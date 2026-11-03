@@ -83,6 +83,52 @@ public final class PrivacyRules {
         };
     }
 
+    /** 延期上限（CCPA：首个 45 天内告知后可再延 45 天，合计不超过 90 天）。 */
+    public static final int MAX_EXTENSION_DAYS = 45;
+
+    /** 导出结果下载有效期（完成后 30 天）。 */
+    public static final Duration EXPORT_WINDOW = Duration.ofDays(30);
+
+    /** 到期前提醒提前量。 */
+    public static final Duration DUE_REMINDER_LEAD = Duration.ofDays(7);
+
+    /** 派发给各模块的动作（变更 iteration-4 #305）：访问与导出都是 EXPORT；退出出售 / 共享即时完成，不派发。 */
+    public static String taskAction(PrivacyRequestType type) {
+        return switch (type) {
+            case ACCESS, EXPORT -> "EXPORT";
+            case DELETE -> "DELETE";
+            case CORRECT -> "CORRECT";
+            case OPT_OUT_SALE -> null;
+        };
+    }
+
+    /** 生效截止：延期后取延期截止。 */
+    public static Instant effectiveDue(Instant dueAt, Instant extendedDueAt) {
+        return extendedDueAt != null ? extendedDueAt : dueAt;
+    }
+
+    /** 距截止的整天数（向下取整；已超期为负）。 */
+    public static long daysLeft(Instant due, Instant now) {
+        if (due == null) {
+            return 0;
+        }
+        long seconds = Duration.between(now, due).getSeconds();
+        return Math.floorDiv(seconds, 86_400L);
+    }
+
+    /** 延期天数校验：1–45。 */
+    public static boolean validExtension(int days) {
+        return days >= 1 && days <= MAX_EXTENSION_DAYS;
+    }
+
+    /** 导出是否仍可下载：访问 / 导出请求、已完成、完成后 30 天内。 */
+    public static boolean exportAvailable(PrivacyRequestType type, String status, Instant completedAt, Instant now) {
+        return (type == PrivacyRequestType.ACCESS || type == PrivacyRequestType.EXPORT)
+                && "COMPLETED".equals(status)
+                && completedAt != null
+                && !now.isAfter(completedAt.plus(EXPORT_WINDOW));
+    }
+
     public static String truncate(String s, int max) {
         return s == null || s.length() <= max ? s : s.substring(0, max);
     }

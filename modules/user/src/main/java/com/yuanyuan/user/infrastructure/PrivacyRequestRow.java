@@ -26,6 +26,12 @@ public class PrivacyRequestRow {
     public LocalDateTime receivedAt;
     public LocalDateTime dueAt;
     public LocalDateTime completedAt;
+    public LocalDateTime extendedDueAt;
+    public String extensionReason;
+    public String rejectReason;
+    public Long handlerId;
+    public LocalDateTime dueRemindedAt;
+    public String completionNote;
     public Integer version;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;

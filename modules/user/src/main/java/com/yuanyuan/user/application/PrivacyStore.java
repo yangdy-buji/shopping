@@ -1,0 +1,227 @@
+package com.yuanyuan.user.application;
+
+import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.user.api.PrivacyAdminApi;
+import com.yuanyuan.user.api.PrivacyTaskApi.TaskAction;
+import com.yuanyuan.user.api.PrivacyTaskApi.TaskStatus;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/**
+ * 隐私派发的持久化（privacy_task、data_inventory、legal_hold；V202612222304）。只被本模块隐私服务使用；
+ * 任务状态只从非终态迁出（条件更新），重复回执不改写终态。
+ */
+@Component
+class PrivacyStore {
+
+    /** 执行处理器的模块（一期只有账号级个人信息所在的三个模块；其余按法定保留登记）。 */
+    static final List<String> HANDLER_MODULES = List.of("user", "notification", "cs");
+
+    static final String RETAINED = "RETAINED";
+
+    private final JdbcClient jdbc;
+    private final IdGenerator ids;
+    private final Clock clock;
+
+    PrivacyStore(JdbcClient jdbc, IdGenerator ids, Clock clock) {
+        this.jdbc = jdbc;
+        this.ids = ids;
+        this.clock = clock;
+    }
+
+    record TaskRow(
+            String requestNo,
+            String module,
+            String action,
+            String status,
+            String retainedReason,
+            String result,
+            int attempts,
+            String lastError,
+            LocalDateTime updatedAt) {}
+
+    record InventoryRow(
+            String module,
+            String tableName,
+            String fieldName,
+            String category,
+            boolean sensitive,
+            String retention,
+            String deletionMethod,
+            boolean legalHoldApplicable,
+            String handler,
+            String retainedReason) {}
+
+    record HoldRow(
+            String holdNo,
+            String scopeType,
+            String scopeId,
+            String reason,
+            long createdBy,
+            LocalDateTime createdAt,
+            Long releasedBy,
+            LocalDateTime releasedAt,
+            String releaseReason) {}
+
+    // ---------------------------------------------------------------- 任务
+
+    /** INSERT IGNORE（同一请求同一模块同一动作只登记一次）。 */
+    void insertTask(String requestNo, String module, TaskAction action, TaskStatus status, String retainedReason) {
+        LocalDateTime now = now();
+        jdbc.sql("""
+                        INSERT IGNORE INTO privacy_task (id, request_no, module, action, status, retained_reason, attempts,
+                          version, created_at, updated_at)
+                        VALUES (:id, :no, :module, :action, :status, :reason, 0, 0, :now, :now)""")
+                .param("id", ids.nextId())
+                .param("no", requestNo)
+                .param("module", module)
+                .param("action", action.name())
+                .param("status", status.name())
+                .param("reason", truncate(retainedReason, 255))
+                .param("now", now)
+                .update();
+    }
+
+    List<TaskRow> tasks(String requestNo) {
+        return jdbc.sql("""
+                        SELECT request_no, module, action, status, retained_reason, CAST(result AS CHAR) AS result, attempts,
+                               last_error, updated_at
+                          FROM privacy_task WHERE request_no = :no ORDER BY module, action""").param("no", requestNo).query(TaskRow.class).list();
+    }
+
+    /** 回执：只从 PENDING / FAILED 迁出；FAILED 累加尝试次数。返回影响行数。 */
+    int report(
+            String requestNo,
+            String module,
+            String action,
+            String status,
+            String retainedReason,
+            Integer affectedRows,
+            String error) {
+        return jdbc.sql("""
+                        UPDATE privacy_task
+                           SET status = :status, retained_reason = COALESCE(:reason, retained_reason),
+                               result = CASE WHEN :rows IS NULL THEN result ELSE JSON_OBJECT('affectedRows', :rows) END,
+                               attempts = attempts + CASE WHEN :status = 'FAILED' THEN 1 ELSE 0 END,
+                               last_error = :error, version = version + 1, updated_at = :now
+                         WHERE request_no = :no AND module = :module AND action = :action
+                           AND status IN ('PENDING', 'FAILED')""")
+                .param("status", status)
+                .param("reason", truncate(retainedReason, 255))
+                .param("rows", affectedRows)
+                .param("error", truncate(error, 512))
+                .param("now", now())
+                .param("no", requestNo)
+                .param("module", module)
+                .param("action", action)
+                .update();
+    }
+
+    boolean allSettled(String requestNo) {
+        Integer open = jdbc.sql("""
+                        SELECT COUNT(*) FROM privacy_task WHERE request_no = :no AND status IN ('PENDING', 'FAILED')""").param("no", requestNo).query(Integer.class).single();
+        return open == 0;
+    }
+
+    /** 失败或仍待处理的模块（重新派发用）。 */
+    List<String> openModules(String requestNo) {
+        return jdbc.sql("""
+                        SELECT DISTINCT module FROM privacy_task WHERE request_no = :no AND status IN ('PENDING', 'FAILED')
+                         ORDER BY module""").param("no", requestNo).query(String.class).list();
+    }
+
+    // ---------------------------------------------------------------- 数据清单
+
+    List<InventoryRow> inventory() {
+        return jdbc.sql("""
+                        SELECT module, table_name, field_name, category, sensitive = 1 AS sensitive, retention, deletion_method,
+                               legal_hold_applicable = 1 AS legal_hold_applicable, handler, retained_reason
+                          FROM data_inventory ORDER BY module, id""").query(InventoryRow.class).list();
+    }
+
+    // ---------------------------------------------------------------- 法律保留
+
+    boolean isHeld(String scopeType, String scopeId) {
+        Integer n = jdbc.sql("""
+                        SELECT COUNT(*) FROM legal_hold WHERE scope_type = :t AND scope_id = :id AND released_at IS NULL""")
+                .param("t", scopeType)
+                .param("id", scopeId)
+                .query(Integer.class)
+                .single();
+        return n > 0;
+    }
+
+    String insertHold(String scopeType, String scopeId, String reason, long operatorId) {
+        long id = ids.nextId();
+        String no = "LH" + id;
+        jdbc.sql("""
+                        INSERT INTO legal_hold (id, hold_no, scope_type, scope_id, reason, created_by, created_at, version)
+                        VALUES (:id, :no, :t, :sid, :reason, :op, :now, 0)""")
+                .param("id", id)
+                .param("no", no)
+                .param("t", scopeType)
+                .param("sid", scopeId)
+                .param("reason", truncate(reason, 255))
+                .param("op", operatorId)
+                .param("now", now())
+                .update();
+        return no;
+    }
+
+    int releaseHold(String holdNo, String reason, long operatorId) {
+        return jdbc.sql("""
+                        UPDATE legal_hold SET released_by = :op, released_at = :now, release_reason = :reason,
+                               version = version + 1
+                         WHERE hold_no = :no AND released_at IS NULL""")
+                .param("op", operatorId)
+                .param("now", now())
+                .param("reason", truncate(reason, 255))
+                .param("no", holdNo)
+                .update();
+    }
+
+    HoldRow hold(String holdNo) {
+        return jdbc.sql("""
+                        SELECT hold_no, scope_type, scope_id, reason, created_by, created_at, released_by, released_at,
+                               release_reason FROM legal_hold WHERE hold_no = :no""").param("no", holdNo).query(HoldRow.class).optional().orElse(null);
+    }
+
+    List<HoldRow> holds(boolean activeOnly) {
+        return jdbc.sql(
+                        "SELECT hold_no, scope_type, scope_id, reason, created_by, created_at, released_by, released_at,"
+                                + " release_reason FROM legal_hold"
+                                + (activeOnly ? " WHERE released_at IS NULL" : "")
+                                + " ORDER BY created_at DESC LIMIT 200")
+                .query(HoldRow.class)
+                .list();
+    }
+
+    static PrivacyAdminApi.LegalHoldView view(HoldRow h) {
+        return new PrivacyAdminApi.LegalHoldView(
+                h.holdNo(),
+                h.scopeType(),
+                h.scopeId(),
+                h.reason(),
+                h.createdBy(),
+                instant(h.createdAt()),
+                h.releasedBy(),
+                instant(h.releasedAt()),
+                h.releaseReason());
+    }
+
+    static java.time.Instant instant(LocalDateTime t) {
+        return t == null ? null : t.toInstant(ZoneOffset.UTC);
+    }
+
+    LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    }
+
+    static String truncate(String s, int max) {
+        return s == null || s.length() <= max ? s : s.substring(0, max);
+    }
+}

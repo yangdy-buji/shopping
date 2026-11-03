@@ -1,0 +1,191 @@
+package com.yuanyuan.cs.application;
+
+import com.yuanyuan.channel.open.api.SupportToolApi;
+import com.yuanyuan.events.user.PrivacyRequestCreated;
+import com.yuanyuan.user.api.LegalHoldApi;
+import com.yuanyuan.user.api.PrivacyTaskApi;
+import com.yuanyuan.user.api.PrivacyTaskApi.PrivacyTaskReport;
+import com.yuanyuan.user.api.PrivacyTaskApi.TaskAction;
+import com.yuanyuan.user.api.PrivacyTaskApi.TaskStatus;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/**
+ * 客服模块的隐私处理器（隐私与合规“各领域改动 · 客服”；一期收尾 A1，设计变更 iteration-4 #306）：消费 PrivacyRequestCreated，
+ * 执行后经用户模块 PrivacyTaskApi.reportTask 回执（同一事务）。
+ * <ul>
+ *   <li>EXPORT：统计该买家的工单与按邮箱哈希关联的站外联系记录（导出内容由 web-buyer 按 BuyerCaseApi 汇总）；</li>
+ *   <li>DELETE：账号或工单处于法律保留（legal_hold 表或工单 legal_hold = 1）时跳过并注明；否则匿名化该买家工单的标题与时间线正文、
+ *       删除同一邮箱哈希的站外联系方式（cs_contact），事务提交后通知外部客服工具删除关联会话（失败只记日志）。
+ *       赔付单属财务记录，按 7 年保留。</li>
+ * </ul>
+ */
+@Component
+class CsPrivacyHandler {
+
+    static final String REDACTED = "[removed at customer request]";
+    static final String RETAINED = "Compensation records are kept 7 years for accounting";
+    static final String HELD = "Support records under a legal hold are kept";
+
+    private static final Logger log = LoggerFactory.getLogger(CsPrivacyHandler.class);
+
+    private final JdbcClient jdbc;
+    private final GuestContacts contacts;
+    private final PrivacyTaskApi tasks;
+    private final LegalHoldApi holds;
+    private final SupportToolApi tools;
+    private final Clock clock;
+
+    CsPrivacyHandler(
+            JdbcClient jdbc,
+            GuestContacts contacts,
+            PrivacyTaskApi tasks,
+            LegalHoldApi holds,
+            SupportToolApi tools,
+            Clock clock) {
+        this.jdbc = jdbc;
+        this.contacts = contacts;
+        this.tasks = tasks;
+        this.holds = holds;
+        this.tools = tools;
+        this.clock = clock;
+    }
+
+    @ApplicationModuleListener
+    void on(PrivacyRequestCreated e) {
+        if (e.modules() == null || !e.modules().contains("cs")) {
+            return;
+        }
+        TaskAction action = TaskAction.valueOf(e.action());
+        PrivacyTaskReport report = switch (action) {
+            case EXPORT ->
+                new PrivacyTaskReport(e.requestNo(), "cs", action, TaskStatus.DONE, null, exportCount(e), null);
+            case DELETE -> erase(e);
+            case CORRECT -> null;
+        };
+        if (report != null) {
+            tasks.reportTask(report);
+        }
+    }
+
+    int exportCount(PrivacyRequestCreated e) {
+        int n = buyerCases(e.userId()).size();
+        if (e.emailHash() != null) {
+            n += contacts.casesOf(e.emailHash()).size();
+        }
+        return n;
+    }
+
+    PrivacyTaskReport erase(PrivacyRequestCreated e) {
+        if (holds.isHeld(LegalHoldApi.SCOPE_USER, String.valueOf(e.userId()))) {
+            return new PrivacyTaskReport(e.requestNo(), "cs", TaskAction.DELETE, TaskStatus.DONE, HELD, 0, null);
+        }
+        Set<String> caseNos = new LinkedHashSet<>(buyerCases(e.userId()));
+        if (e.emailHash() != null) {
+            caseNos.addAll(contacts.casesOf(e.emailHash()));
+        }
+        int rows = 0;
+        boolean skipped = false;
+        List<String> erased = new ArrayList<>();
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        for (String caseNo : caseNos) {
+            if (caseHeld(caseNo)) {
+                skipped = true;
+                continue;
+            }
+            rows += anonymizeCase(caseNo, now);
+            contacts.delete(caseNo);
+            erased.add(caseNo);
+        }
+        deleteConversationsAfterCommit(erased);
+        String retained = skipped ? RETAINED + "; " + HELD : RETAINED;
+        return new PrivacyTaskReport(e.requestNo(), "cs", TaskAction.DELETE, TaskStatus.DONE, retained, rows, null);
+    }
+
+    /** 匿名化一张工单：标题与时间线正文置为固定文本（状态、时间与结案码保留，供统计与审计）。 */
+    int anonymizeCase(String caseNo, LocalDateTime now) {
+        int n = jdbc.sql("UPDATE cs_case SET subject = :r, satisfaction_comment = NULL, resolution_summary = NULL,"
+                        + " version = version + 1, updated_at = :now WHERE case_no = :no")
+                .param("r", REDACTED)
+                .param("now", now)
+                .param("no", caseNo)
+                .update();
+        n += jdbc.sql(
+                        "UPDATE cs_case_event SET content = :r WHERE case_no = :no AND content IS NOT NULL AND content <> :r")
+                .param("r", REDACTED)
+                .param("no", caseNo)
+                .update();
+        return n;
+    }
+
+    boolean caseHeld(String caseNo) {
+        Integer flag = jdbc.sql("SELECT legal_hold FROM cs_case WHERE case_no = :no")
+                .param("no", caseNo)
+                .query(Integer.class)
+                .optional()
+                .orElse(0);
+        return flag == 1 || holds.isHeld(LegalHoldApi.SCOPE_CASE, caseNo);
+    }
+
+    private List<String> buyerCases(long userId) {
+        if (userId <= 0) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT case_no FROM cs_case WHERE requester_type = 'BUYER' AND requester_id = :id"
+                        + " ORDER BY created_at LIMIT 1000")
+                .param("id", userId)
+                .query(String.class)
+                .list();
+    }
+
+    private void deleteConversationsAfterCommit(List<String> caseNos) {
+        if (caseNos.isEmpty()) {
+            return;
+        }
+        List<String[]> bindings = new ArrayList<>();
+        for (String caseNo : caseNos) {
+            jdbc.sql("SELECT provider, external_ticket_id FROM cs_external_binding WHERE case_no = :no")
+                    .param("no", caseNo)
+                    .query((rs, i) -> new String[] {rs.getString(1), rs.getString(2)})
+                    .list()
+                    .forEach(bindings::add);
+        }
+        if (bindings.isEmpty()) {
+            return;
+        }
+        Runnable call = () -> {
+            for (String[] b : bindings) {
+                try {
+                    tools.deleteConversation(b[0], b[1]);
+                } catch (RuntimeException ex) {
+                    log.warn(
+                            "support tool deleteConversation failed: provider={} cause={}",
+                            b[0],
+                            ex.getClass().getSimpleName());
+                }
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    call.run();
+                }
+            });
+        } else {
+            call.run();
+        }
+    }
+}
