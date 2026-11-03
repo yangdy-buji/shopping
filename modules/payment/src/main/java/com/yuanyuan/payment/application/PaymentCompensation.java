@@ -39,6 +39,7 @@ public class PaymentCompensation {
     private final PaymentResultProcessor results;
     private final RefundEngine refundEngine;
     private final ChannelEventProcessor events;
+    private final ChannelRouter router;
 
     PaymentCompensation(
             PaySupport s,
@@ -47,7 +48,9 @@ public class PaymentCompensation {
             ChannelPaymentApi channels,
             PaymentResultProcessor results,
             RefundEngine refundEngine,
-            ChannelEventProcessor events) {
+            ChannelEventProcessor events,
+            ChannelRouter router) {
+        this.router = router;
         this.s = s;
         this.txns = txns;
         this.refunds = refunds;
@@ -105,8 +108,18 @@ public class PaymentCompensation {
 
     /** 补拉渠道事件并按 event_id 去重处理；单个事件入库失败不影响其余事件（下次补拉或 webhook 重投会再处理）。 */
     public int backfill(Duration window) {
-        List<ChannelEventView> list =
-                channels.listEvents(CheckoutPaymentService.PROVIDER, s.now().minus(window));
+        // 每个启用的渠道各拉一次（迭代 5 切片 5E：stripe 与 paypal）；某个渠道不可用不影响其他渠道
+        List<ChannelEventView> list = new java.util.ArrayList<>();
+        for (String provider : router.providers()) {
+            if (!channels.isReady(provider)) {
+                continue;
+            }
+            try {
+                list.addAll(channels.listEvents(provider, s.now().minus(window)));
+            } catch (BizException e) {
+                log.warn("event backfill for {} failed: {}", provider, e.code());
+            }
+        }
         int fresh = 0;
         for (ChannelEventView v : list) {
             try {

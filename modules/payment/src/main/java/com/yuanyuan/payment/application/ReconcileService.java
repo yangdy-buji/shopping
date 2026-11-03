@@ -54,7 +54,9 @@ import org.springframework.stereotype.Service;
 class ReconcileService implements ReconcileAdminApi {
 
     private static final Logger log = LoggerFactory.getLogger(ReconcileService.class);
-    static final Set<String> PROVIDERS = Set.of(CheckoutPaymentService.PROVIDER);
+    /** 参与日对账的渠道（迭代 5 切片 5E 追加 paypal：Transaction Search）。 */
+    static final Set<String> PROVIDERS = Set.of(CheckoutPaymentService.STRIPE, CheckoutPaymentService.PAYPAL);
+
     static final Duration DUE = Duration.ofDays(2);
     static final String MATCHED_NEXT_DAY = "MATCHED_NEXT_DAY";
 

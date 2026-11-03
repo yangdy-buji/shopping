@@ -41,7 +41,12 @@ class RefundEngine {
 
     private static final Logger log = LoggerFactory.getLogger(RefundEngine.class);
     /** 渠道永久失败（卡已注销等）：转线下退款（线下流程随迭代 3 的 PaymentAdminApi）。 */
-    private static final Set<String> PERMANENT = Set.of("expired_or_canceled_card", "lost_or_stolen_card");
+    /**
+     * 永久失败（不再在线重试，转线下退款）：Stripe 卡已注销 / 挂失；PayPal 超过可退期限（180 天，REFUND_TIME_LIMIT_EXCEEDED，
+     * 迭代 5 切片 5E 设计“超过 PayPal 可退期限时渠道拒绝，转线下退款并进客服待办”）。
+     */
+    private static final Set<String> PERMANENT =
+            Set.of("expired_or_canceled_card", "lost_or_stolen_card", "REFUND_TIME_LIMIT_EXCEEDED");
 
     private final PaySupport s;
     private final PayOrderMapper orders;
@@ -185,7 +190,8 @@ class RefundEngine {
                     t.channelPaymentId,
                     PaymentMappings.money(r.amount, r.currency),
                     r.reason,
-                    Map.of("refund_no", r.refundNo, "biz_type", r.bizType)));
+                    Map.of("refund_no", r.refundNo, "biz_type", r.bizType),
+                    t.channelChargeId));
         } catch (BizException e) {
             if (ChannelPaymentError.CHANNEL_PAYMENT_ALREADY_REFUNDED.code().equals(e.code())) {
                 // 渠道说这笔已全额退款：钱已经出去了（本系统先前的尝试、或渠道后台人工退款），不能当失败释放可退额度再退一次。

@@ -67,6 +67,16 @@ class PayTokens {
         return Hashes.hmacSha256Hex(keyProvider.getObject().hmacKey(), "pmid:" + fingerprint);
     }
 
+    /**
+     * 钱包订单的付款方绑定标识（PayPal custom_id，迭代 5 切片 5E）：HMAC(hmac-key, "wallet-bind:" + payerType + ":" + payerId) 前 32 位，
+     * 不含个人信息；扣款前核对渠道订单属于该付款方（别人的已批准订单号不能拿来付本单）。
+     */
+    String walletBinding(String payerType, long payerId) {
+        return "wb"
+                + Hashes.hmacSha256Hex(keyProvider.getObject().hmacKey(), "wallet-bind:" + payerType + ":" + payerId)
+                        .substring(0, 32);
+    }
+
     String encrypt(String plain) {
         return plain == null
                 ? null

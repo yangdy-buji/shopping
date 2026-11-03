@@ -1,0 +1,167 @@
+package com.yuanyuan.payment.application;
+
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.payment.api.PaymentError;
+import com.yuanyuan.payment.api.PaymentMethodType;
+import com.yuanyuan.payment.domain.RouteRule;
+import com.yuanyuan.payment.infrastructure.ProviderRouteMapper;
+import com.yuanyuan.payment.infrastructure.ProviderRouteMapper.RouteRow;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 渠道路由（设计 08-支付“注册与路由”；迭代 5 切片 5E，变更 iteration-5 #101）：按 provider_route 的启用规则（priority 升序）选第一条命中
+ * 且渠道就绪（密钥已配置）的 provider。规则本地缓存 30 秒（改规则后最多 30 秒生效）。收银台展示的支付方式也来自这里。
+ * 规则表为空或读取失败时退回内置默认（卡类 → stripe、PAYPAL → paypal），不让路由表故障阻断收款。
+ */
+@Component
+class ChannelRouter {
+
+    private static final Logger log = LoggerFactory.getLogger(ChannelRouter.class);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    static final Duration CACHE_TTL = Duration.ofSeconds(30);
+
+    /** 收银台展示顺序。 */
+    static final List<PaymentMethodType> CHECKOUT_METHODS = List.of(
+            PaymentMethodType.CARD,
+            PaymentMethodType.APPLE_PAY,
+            PaymentMethodType.GOOGLE_PAY,
+            PaymentMethodType.PAYPAL);
+
+    static final List<RouteRule> DEFAULTS = List.of(
+            new RouteRule(
+                    -1,
+                    "stripe",
+                    10,
+                    EnumSet.of(PaymentMethodType.CARD, PaymentMethodType.APPLE_PAY, PaymentMethodType.GOOGLE_PAY),
+                    Set.of("USD"),
+                    null,
+                    null,
+                    100),
+            new RouteRule(-2, "paypal", 10, EnumSet.of(PaymentMethodType.PAYPAL), Set.of("USD"), null, null, 100));
+
+    private final ProviderRouteMapper routes;
+    private final ChannelPaymentApi channels;
+    private final PaySupport s;
+
+    private volatile List<RouteRule> cached;
+    private volatile Instant cachedAt = Instant.EPOCH;
+
+    ChannelRouter(ProviderRouteMapper routes, ChannelPaymentApi channels, PaySupport s) {
+        this.routes = routes;
+        this.channels = channels;
+        this.s = s;
+    }
+
+    /** 选 provider；没有命中且就绪的渠道抛 PAY_CAPABILITY_UNSUPPORTED。 */
+    String route(PaymentMethodType method, Money amount, long payerId) {
+        return find(method, amount, payerId)
+                .orElseThrow(() -> new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED));
+    }
+
+    Optional<String> find(PaymentMethodType method, Money amount, long payerId) {
+        for (RouteRule r : rules()) {
+            if (r.matches(method, amount, payerId) && channels.isReady(r.provider())) {
+                return Optional.of(r.provider());
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** 收银台可展示的支付方式（按 {@link #CHECKOUT_METHODS} 顺序），每种给出路由到的 provider。 */
+    List<Option> options(Money amount, long payerId) {
+        List<Option> out = new ArrayList<>();
+        for (PaymentMethodType m : CHECKOUT_METHODS) {
+            find(m, amount, payerId).ifPresent(p -> out.add(new Option(m, p)));
+        }
+        return out;
+    }
+
+    /** 启用规则里出现过的 provider（补拉、对账遍历用；规则为空时为内置默认）。 */
+    Set<String> providers() {
+        Set<String> out = new LinkedHashSet<>();
+        for (RouteRule r : rules()) {
+            out.add(r.provider());
+        }
+        return out;
+    }
+
+    record Option(PaymentMethodType method, String provider) {}
+
+    List<RouteRule> rules() {
+        Instant now = s.now();
+        List<RouteRule> c = cached;
+        if (c != null && now.isBefore(cachedAt.plus(CACHE_TTL))) {
+            return c;
+        }
+        List<RouteRule> loaded;
+        try {
+            loaded = routes.enabled().stream()
+                    .map(ChannelRouter::parse)
+                    .flatMap(Optional::stream)
+                    .toList();
+        } catch (RuntimeException e) {
+            log.error("provider_route unreadable, using {} rules", c != null ? "cached" : "built-in default", e);
+            loaded = c != null ? c : DEFAULTS;
+        }
+        if (loaded.isEmpty()) {
+            loaded = DEFAULTS;
+        }
+        cached = loaded;
+        cachedAt = now;
+        return loaded;
+    }
+
+    /** 解析一行；条件不合法的规则跳过并记错误日志（一条坏规则不影响其余渠道）。 */
+    static Optional<RouteRule> parse(RouteRow row) {
+        try {
+            JsonNode c = JSON.readTree(row.conditions == null ? "{}" : row.conditions);
+            Set<PaymentMethodType> methods = EnumSet.noneOf(PaymentMethodType.class);
+            for (JsonNode m : c.path("methods")) {
+                methods.add(PaymentMethodType.valueOf(m.asString()));
+            }
+            Set<String> currencies = new HashSet<>();
+            for (JsonNode cur : c.path("currencies")) {
+                currencies.add(cur.asString());
+            }
+            int rollout = c.path("rolloutPercent").isMissingNode()
+                    ? 100
+                    : c.path("rolloutPercent").asInt();
+            if (rollout < 0 || rollout > 100) {
+                throw new IllegalArgumentException("rolloutPercent out of range");
+            }
+            return Optional.of(new RouteRule(
+                    row.id,
+                    row.provider,
+                    row.priority == null ? 100 : row.priority,
+                    methods,
+                    Set.copyOf(currencies),
+                    decimal(c, "minAmount"),
+                    decimal(c, "maxAmount"),
+                    rollout));
+        } catch (RuntimeException e) {
+            log.error("provider_route {} ignored: invalid conditions ({})", row.id, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static BigDecimal decimal(JsonNode c, String field) {
+        JsonNode n = c.path(field);
+        return n.isMissingNode() || n.isNull() ? null : new BigDecimal(n.asString());
+    }
+}
