@@ -3,7 +3,9 @@ package com.yuanyuan.payment.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -22,12 +24,16 @@ import com.yuanyuan.payment.infrastructure.PayOrderMapper;
 import com.yuanyuan.payment.infrastructure.PayOrderRow;
 import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
 import com.yuanyuan.payment.infrastructure.PayTransactionRow;
+import com.yuanyuan.payment.infrastructure.RefundExceptionMapper;
 import com.yuanyuan.payment.infrastructure.RefundMapper;
 import com.yuanyuan.payment.infrastructure.RefundRows.RefundAttemptRow;
 import com.yuanyuan.payment.infrastructure.RefundRows.RefundOrderRow;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,6 +50,8 @@ class RefundEngineTest {
     final PayTransactionMapper txns = mock(PayTransactionMapper.class);
     final RefundMapper refunds = mock(RefundMapper.class);
     final ChannelPaymentApi channels = mock(ChannelPaymentApi.class);
+    final RefundExceptionMapper exceptionRows = mock(RefundExceptionMapper.class);
+    final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     final List<Object> published = new ArrayList<>();
     RefundEngine engine;
 
@@ -58,7 +66,8 @@ class RefundEngineTest {
                 published::add,
                 mock(ChannelEventMapper.class),
                 tm);
-        engine = new RefundEngine(s, orders, txns, refunds, channels);
+        engine = new RefundEngine(s, orders, txns, refunds, channels, new RefundExceptions(s, exceptionRows, meters));
+        when(exceptionRows.insertIgnore(any())).thenReturn(1);
 
         RefundAttemptRow a = new RefundAttemptRow();
         a.attemptNo = "RA1";
@@ -112,6 +121,90 @@ class RefundEngineTest {
         engine.submit("RA1");
         verify(refunds, never()).finishAttempt(anyString(), anyString(), any(), anyBoolean(), any());
         assertThat(published).isEmpty();
+        // 第 1 次重发安排在 1 分钟后
+        verify(refunds)
+                .scheduleRetry(
+                        eq("RA1"),
+                        eq(1),
+                        eq(LocalDateTime.parse("2026-11-23T10:01:00")),
+                        eq(LocalDateTime.parse("2026-11-23T10:00:00")));
+    }
+
+    /** review 跟进 B（变更 iteration-4 #184）：限流与鉴权失败同为暂时性错误，退避重发，不释放预留、不发 RefundFailed。 */
+    @Test
+    void rateLimitAndAuthFailureBackOffInsteadOfFailing() {
+        RefundAttemptRow a = refunds.findAttempt("RA1");
+        a.retryCount = 3;
+        when(channels.refund(any())).thenThrow(new BizException(ChannelPaymentError.CHANNEL_PAYMENT_RATE_LIMITED));
+        engine.submit("RA1");
+        verify(refunds).scheduleRetry(eq("RA1"), eq(4), eq(LocalDateTime.parse("2026-11-23T10:08:00")), any());
+        org.mockito.Mockito.doThrow(new BizException(ChannelPaymentError.CHANNEL_PAYMENT_AUTH_FAILED))
+                .when(channels)
+                .refund(any());
+        engine.submit("RA1");
+        verify(refunds, never()).finishAttempt(anyString(), anyString(), any(), anyBoolean(), any());
+        verify(txns, never()).releaseRefund(anyString(), any(), any());
+        assertThat(published).isEmpty();
+    }
+
+    @Test
+    void backoffDoublesUpToOneHourAndTotalStaysWellUnderTheIdempotencyKeyLifetime() {
+        assertThat(RefundEngine.backoff(1)).isEqualTo(Duration.ofMinutes(1));
+        assertThat(RefundEngine.backoff(2)).isEqualTo(Duration.ofMinutes(2));
+        assertThat(RefundEngine.backoff(6)).isEqualTo(Duration.ofMinutes(32));
+        assertThat(RefundEngine.backoff(7)).isEqualTo(Duration.ofHours(1));
+        assertThat(RefundEngine.backoff(64)).isEqualTo(Duration.ofHours(1));
+        Duration total = Duration.ZERO;
+        for (int n = 1; n <= RefundEngine.MAX_AUTO_RETRIES; n++) {
+            total = total.plus(RefundEngine.backoff(n));
+        }
+        // Stripe 幂等键 24 小时有效：全部自动重发须在此之前结束
+        assertThat(total).isLessThan(Duration.ofHours(12));
+    }
+
+    @Test
+    void retriesExhaustedOpensManualExceptionAndKeepsReservation() {
+        RefundAttemptRow a = refunds.findAttempt("RA1");
+        a.retryCount = RefundEngine.MAX_AUTO_RETRIES;
+        when(channels.refund(any())).thenThrow(new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE));
+        engine.submit("RA1");
+        verify(exceptionRows)
+                .insertIgnore(argThat(e -> e.type.equals("RETRY_EXHAUSTED")
+                        && e.refundNo.equals("RF1")
+                        && e.attemptNo.equals("RA1")
+                        && e.failCode.equals("CHANNEL_PAYMENT_UNAVAILABLE")));
+        verify(refunds, never()).scheduleRetry(anyString(), anyInt(), any(), any());
+        verify(txns, never()).releaseRefund(anyString(), any(), any());
+        assertThat(published).isEmpty();
+        assertThat(meters.counter(RefundExceptions.METRIC, "type", "RETRY_EXHAUSTED")
+                        .count())
+                .isEqualTo(1.0);
+    }
+
+    /** charge_already_refunded：钱已退出，不能当失败释放可退额度（否则可再退一次），转人工核对。 */
+    @Test
+    void channelAlreadyRefundedDoesNotReleaseTheRefundableBalance() {
+        when(channels.refund(any())).thenThrow(new BizException(ChannelPaymentError.CHANNEL_PAYMENT_ALREADY_REFUNDED));
+        engine.submit("RA1");
+        verify(exceptionRows).insertIgnore(argThat(e -> e.type.equals("CHANNEL_ALREADY_REFUNDED")));
+        verify(refunds, never()).finishAttempt(anyString(), anyString(), any(), anyBoolean(), any());
+        verify(refunds, never()).finishOrder(anyString(), anyString(), any(), any());
+        verify(txns, never()).releaseRefund(anyString(), any(), any());
+        assertThat(published).isEmpty();
+        // 重放（同一退款单同一类型已登记）：不重复计数
+        when(exceptionRows.insertIgnore(any())).thenReturn(0);
+        engine.submit("RA1");
+        assertThat(meters.counter(RefundExceptions.METRIC, "type", "CHANNEL_ALREADY_REFUNDED")
+                        .count())
+                .isEqualTo(1.0);
+    }
+
+    @Test
+    void channelResultClosesWaitingExceptions() {
+        when(refunds.finishAttempt(eq("RA1"), eq("SUCCEEDED"), any(), anyBoolean(), any()))
+                .thenReturn(1);
+        engine.apply("RA1", "re_1", RefundChannelStatus.SUCCEEDED, null);
+        verify(exceptionRows).autoResolve(eq("RF1"), any());
     }
 
     @Test
@@ -198,5 +291,12 @@ class RefundEngineTest {
         verify(refunds, never()).finishOrder(anyString(), anyString(), any(), any());
         verify(txns, never()).releaseRefund(anyString(), any(), any());
         assertThat(published).isEmpty();
+        // 登记退款异常待办（后台可见、告警），不自动冲回
+        verify(exceptionRows)
+                .insertIgnore(argThat(e -> e.type.equals("FAILED_AFTER_SUCCEEDED")
+                        && e.failCode.equals("charge_for_pending_refund_disputed")));
+        assertThat(meters.counter(RefundExceptions.METRIC, "type", "FAILED_AFTER_SUCCEEDED")
+                        .count())
+                .isEqualTo(1.0);
     }
 }

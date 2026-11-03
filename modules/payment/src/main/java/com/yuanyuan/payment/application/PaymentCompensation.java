@@ -86,7 +86,7 @@ public class PaymentCompensation {
 
     /** 未提交的退款重发、处理中超时的退款查询；逐条容错（同 {@link #queryStaleTxns}）。 */
     public int queryStaleRefunds(LocalDateTime unsubmittedBefore, LocalDateTime pendingBefore) {
-        List<RefundAttemptRow> stale = refunds.findStaleAttempts(unsubmittedBefore, pendingBefore, BATCH);
+        List<RefundAttemptRow> stale = refunds.findStaleAttempts(unsubmittedBefore, pendingBefore, s.nowUtc(), BATCH);
         for (RefundAttemptRow a : stale) {
             try {
                 if (a.channelRefundId == null) {
