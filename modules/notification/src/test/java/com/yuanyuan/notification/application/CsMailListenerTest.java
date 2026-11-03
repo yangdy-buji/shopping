@@ -2,13 +2,11 @@ package com.yuanyuan.notification.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.cs.CaseCreated;
 import com.yuanyuan.events.cs.CaseReplied;
 import com.yuanyuan.events.cs.CaseResolved;
@@ -27,15 +25,13 @@ class CsMailListenerTest {
 
     static final Instant NOW = Instant.parse("2026-12-10T18:00:00Z");
 
-    ConsumedEventGuard guard = mock(ConsumedEventGuard.class);
     EventTemplateMappingMapper mappings = mock(EventTemplateMappingMapper.class);
     NotificationSendApi sender = mock(NotificationSendApi.class);
     RecipientResolver recipients = mock(RecipientResolver.class);
-    CsMailListener listener = new CsMailListener(guard, mappings, sender, recipients, "https://shop.test");
+    CsMailListener listener = new CsMailListener(mappings, sender, recipients, "https://shop.test");
 
     @BeforeEach
     void setUp() {
-        when(guard.firstTime(anyString(), anyString())).thenReturn(true);
         when(mappings.templates("CaseCreated", "BUYER")).thenReturn(List.of("CS_CASE_RECEIVED"));
         when(mappings.templates("CaseReplied", "BUYER")).thenReturn(List.of("CS_CASE_REPLIED"));
         when(mappings.templates("CaseResolved", "BUYER")).thenReturn(List.of("CS_CASE_RESOLVED"));
@@ -92,14 +88,18 @@ class CsMailListenerTest {
         verify(sender).sendNow(any());
     }
 
+    /** 重投（同一事件再到达）用同一 requestId：去重由发送日志承担（review 跟进 C，#190），监听器不再登记消费记录。 */
     @Test
-    void duplicateEventIsIgnored() {
-        when(guard.firstTime("dup", "notification.caseCreated")).thenReturn(false);
-        listener.on(new CaseCreated("dup", "CS1", NOW, "CS1", "INQUIRY", "OTHER", "WEB", "BUYER", 42, "", 0, "P3"));
-        when(guard.firstTime("dup2", "notification.caseReplied")).thenReturn(false);
-        listener.on(new CaseReplied("dup2", "CS1", NOW, "CS1", "BUYER", 42, "WEB", 1));
-        when(guard.firstTime("dup3", "notification.caseResolved")).thenReturn(false);
-        listener.on(new CaseResolved("dup3", "CS1", NOW, "CS1", "INQUIRY", 42, "BUYER", "ANSWERED", 1, 2, false));
-        verify(sender, never()).sendNow(any());
+    void redeliveryReusesTheSameRequestId() {
+        when(mappings.templates("CaseCreated", "BUYER")).thenReturn(List.of("CS_CASE_RECEIVED"));
+        CaseCreated e = new CaseCreated("dup", "CS1", NOW, "CS1", "INQUIRY", "OTHER", "WEB", "BUYER", 42, "", 0, "P3");
+        listener.on(e);
+        listener.on(e);
+        ArgumentCaptor<NotificationSendApi.SendNowCommand> c =
+                ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
+        verify(sender, org.mockito.Mockito.times(2)).sendNow(c.capture());
+        assertThat(c.getAllValues())
+                .extracting(NotificationSendApi.SendNowCommand::requestId)
+                .containsOnly("CS_CASE_RECEIVED:CS1");
     }
 }

@@ -2,7 +2,7 @@ package com.yuanyuan.notification.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.Money;
-import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.event.NoLockRetry;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
@@ -32,8 +32,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.annotation.Propagation;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -46,6 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 映射以 event_template_mapping 为准（停用即不发）；收件地址经 RecipientResolver 由用户模块解析，本模块不留存邮箱，发送日志只存地址哈希。
  */
 @Component
+@NoLockRetry
 class TradeMailListener {
 
     private static final Logger log = LoggerFactory.getLogger(TradeMailListener.class);
@@ -53,7 +53,6 @@ class TradeMailListener {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
 
-    private final ConsumedEventGuard guard;
     private final OrderDigestMapper digests;
     private final EventTemplateMappingMapper mappings;
     private final NotificationSendApi sender;
@@ -63,7 +62,6 @@ class TradeMailListener {
     private final String buyerBaseUrl;
 
     TradeMailListener(
-            ConsumedEventGuard guard,
             OrderDigestMapper digests,
             EventTemplateMappingMapper mappings,
             NotificationSendApi sender,
@@ -71,7 +69,6 @@ class TradeMailListener {
             IdGenerator ids,
             Clock clock,
             @Value("${shop.buyer.base-url:http://localhost:8000}") String buyerBaseUrl) {
-        this.guard = guard;
         this.digests = digests;
         this.mappings = mappings;
         this.sender = sender;
@@ -98,11 +95,8 @@ class TradeMailListener {
 
     record PaymentDigest(String brief) {}
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(OrderPaid e) {
-        if (!guard.firstTime(e.eventId(), "notification.orderPaid")) {
-            return;
-        }
         List<Line> lines = new ArrayList<>();
         for (OrderLineBrief l : e.lines()) {
             lines.add(new Line(l.title(), l.quantity().toString(), l.payAmount().toPlainString()));
@@ -127,12 +121,12 @@ class TradeMailListener {
                 e.orderCountInParent(),
                 JSON.writeValueAsString(d),
                 now());
-        afterCommit(e.parentOrderNo());
+        registered(e.parentOrderNo());
     }
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(PaySucceeded e) {
-        if (!"NORMAL".equals(e.bizType()) || !guard.firstTime(e.eventId(), "notification.paySucceeded")) {
+        if (!"NORMAL".equals(e.bizType())) {
             return;
         }
         String brief = e.cardLast4() == null || e.cardLast4().isBlank()
@@ -147,28 +141,16 @@ class TradeMailListener {
                 0,
                 JSON.writeValueAsString(new PaymentDigest(brief)),
                 now());
-        afterCommit(e.parentOrderNo());
+        registered(e.parentOrderNo());
     }
 
     /**
-     * 登记在本事务提交后再判断是否收齐：并发的 OrderPaid / PaySucceeded 各自在事务内看不到对方未提交的行，
-     * 提交后再读，最后提交的一方一定能看到全部登记。
+     * 监听器不开事务（review 跟进 C，变更 iteration-4 #190）：摘要登记（INSERT IGNORE，幂等）随语句自动提交，再判断是否收齐。
+     * 并发的 OrderPaid / PaySucceeded 中后写入的一方一定能读到全部登记；发送按 requestId 幂等，两方都尝试也只发一封。
+     * 发送异常照常抛出，由事件发布登记重投（登记幂等、发送日志去重）。
      */
-    private void afterCommit(String parentOrderNo) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    try {
-                        trySendConfirmation(parentOrderNo);
-                    } catch (RuntimeException ex) {
-                        log.warn("order confirmation send failed: parent={}", parentOrderNo, ex);
-                    }
-                }
-            });
-        } else {
-            trySendConfirmation(parentOrderNo);
-        }
+    private void registered(String parentOrderNo) {
+        trySendConfirmation(parentOrderNo);
     }
 
     /** 收齐全部子单与支付方式摘要后按父单发一封 ORDER_CONFIRMED。 */
@@ -265,19 +247,15 @@ class TradeMailListener {
     }
 
     /** 下单时登记父单号 → 买家（退款事件不带买家）。 */
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(OrderCreated e) {
-        if (!guard.firstTime(e.eventId(), "notification.orderCreated")) {
-            return;
-        }
         digests.insertIgnore(ids.nextId(), e.bizNo(), "", "CREATED", e.userId(), 0, "{}", now());
     }
 
     /** 关单后到账：支付侧全额自动退款（RefundSucceeded，refundBizType = PAID_AFTER_CLOSED）后给买家发说明邮件（决定 #63）。 */
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(RefundSucceeded e) {
-        if (!"PAID_AFTER_CLOSED".equals(e.refundBizType())
-                || !guard.firstTime(e.eventId(), "notification.paidAfterClosed")) {
+        if (!"PAID_AFTER_CLOSED".equals(e.refundBizType())) {
             return;
         }
         if (!mappings.templates("RefundSucceeded", "BUYER").contains("PAID_AFTER_CLOSED")) {

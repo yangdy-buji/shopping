@@ -1,6 +1,6 @@
 package com.yuanyuan.notification.application;
 
-import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.event.NoLockRetry;
 import com.yuanyuan.events.payment.DisputeEvidenceDue;
 import com.yuanyuan.events.payment.DisputeOpened;
 import com.yuanyuan.events.payment.EarlyFraudWarningReceived;
@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 
 /**
  * 拒付与早期欺诈预警的运营邮件（通知与统计 §2：DisputeOpened → 运营待办与邮件（含举证截止时间）；变更 iteration-4 #48）。
@@ -22,36 +23,31 @@ import org.springframework.stereotype.Component;
  * 运营待办由管理后台拒付列表（按举证截止排序）承担，不另建待办表。
  */
 @Component
+@NoLockRetry
 class DisputeMailListener {
 
     private static final Logger log = LoggerFactory.getLogger(DisputeMailListener.class);
     private static final DateTimeFormatter DUE =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneOffset.UTC);
 
-    private final ConsumedEventGuard guard;
     private final EventTemplateMappingMapper mappings;
     private final NotificationSendApi sender;
     private final String opsEmail;
     private final String adminBaseUrl;
 
     DisputeMailListener(
-            ConsumedEventGuard guard,
             EventTemplateMappingMapper mappings,
             NotificationSendApi sender,
             @Value("${shop.notification.ops-email:}") String opsEmail,
             @Value("${shop.admin.base-url:http://localhost:8001}") String adminBaseUrl) {
-        this.guard = guard;
         this.mappings = mappings;
         this.sender = sender;
         this.opsEmail = opsEmail;
         this.adminBaseUrl = adminBaseUrl;
     }
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(DisputeOpened e) {
-        if (!guard.firstTime(e.eventId(), "notification.disputeOpened")) {
-            return;
-        }
         Map<String, String> v = new LinkedHashMap<>();
         v.put("disputeNo", e.disputeNo());
         v.put("parentOrderNo", e.parentOrderNo());
@@ -66,11 +62,8 @@ class DisputeMailListener {
         send("DisputeOpened", "DISPUTE_OPENED", "DISPUTE_OPENED:" + e.disputeNo(), v);
     }
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(EarlyFraudWarningReceived e) {
-        if (!guard.firstTime(e.eventId(), "notification.earlyFraudWarning")) {
-            return;
-        }
         Map<String, String> v = new LinkedHashMap<>();
         v.put("parentOrderNo", e.parentOrderNo());
         v.put("fraudType", e.fraudType() == null ? "unknown" : e.fraudType());
@@ -79,11 +72,8 @@ class DisputeMailListener {
     }
 
     /** 举证截止前 3 天提醒（DisputeEvidenceDue → DISPUTE_EVIDENCE_DUE；变更 iteration-4 #132）。 */
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(DisputeEvidenceDue e) {
-        if (!guard.firstTime(e.eventId(), "notification.disputeEvidenceDue")) {
-            return;
-        }
         Map<String, String> v = new LinkedHashMap<>();
         v.put("disputeNo", e.disputeNo());
         v.put("parentOrderNo", e.parentOrderNo());

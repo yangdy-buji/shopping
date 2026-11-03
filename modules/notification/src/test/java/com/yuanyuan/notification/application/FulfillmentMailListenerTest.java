@@ -2,14 +2,12 @@ package com.yuanyuan.notification.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.yuanyuan.common.Quantity;
-import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.fulfillment.DelayNoticeSent;
 import com.yuanyuan.events.fulfillment.LineQuantity;
 import com.yuanyuan.events.fulfillment.PackageLineBrief;
@@ -29,16 +27,13 @@ import org.mockito.ArgumentCaptor;
 /** 履约邮件：模板选择、变量、映射停用与收件人缺失时不发。 */
 class FulfillmentMailListenerTest {
 
-    ConsumedEventGuard guard = mock(ConsumedEventGuard.class);
     EventTemplateMappingMapper mappings = mock(EventTemplateMappingMapper.class);
     NotificationSendApi sender = mock(NotificationSendApi.class);
     RecipientResolver recipients = mock(RecipientResolver.class);
-    FulfillmentMailListener listener =
-            new FulfillmentMailListener(guard, mappings, sender, recipients, "https://shop.test");
+    FulfillmentMailListener listener = new FulfillmentMailListener(mappings, sender, recipients, "https://shop.test");
 
     @BeforeEach
     void setUp() {
-        when(guard.firstTime(anyString(), anyString())).thenReturn(true);
         when(recipients.resolve(42L))
                 .thenReturn(Optional.of(new RecipientResolver.Recipient(42L, "a@b.test", null, "en-US")));
         when(mappings.templates("PackageShipped", "BUYER")).thenReturn(List.of("ORDER_SHIPPED"));
@@ -145,9 +140,6 @@ class FulfillmentMailListenerTest {
                 new ShipmentCancelRequired("e6", "DL1", Instant.now(), "O1", 42L, "DL1", List.of(), "SELLER_OVERDUE"));
         verify(sender).sendNow(any());
         when(mappings.templates("PackageShipped", "BUYER")).thenReturn(List.of());
-        listener.on(shipped(42L, null, null, null));
-        verify(sender).sendNow(any());
-        when(guard.firstTime(anyString(), anyString())).thenReturn(false);
         listener.on(shipped(42L, null, null, null));
         verify(sender).sendNow(any());
     }

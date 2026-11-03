@@ -1,6 +1,6 @@
 package com.yuanyuan.notification.application;
 
-import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.event.NoLockRetry;
 import com.yuanyuan.events.fulfillment.DelayNoticeSent;
 import com.yuanyuan.events.fulfillment.PackageLineBrief;
 import com.yuanyuan.events.fulfillment.PackageShipped;
@@ -23,6 +23,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 
 /**
  * 履约邮件（通知与统计 §2；设计变更 iteration-3 #55）：
@@ -34,6 +35,7 @@ import org.springframework.stereotype.Component;
  * 映射以 event_template_mapping 为准；收件人经 RecipientResolver 按 buyerId 解析，邮件内容只取事件负载；发送按 requestId 幂等。
  */
 @Component
+@NoLockRetry
 class FulfillmentMailListener {
 
     private static final Logger log = LoggerFactory.getLogger(FulfillmentMailListener.class);
@@ -41,30 +43,24 @@ class FulfillmentMailListener {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
     private static final Set<String> AUTO_CANCEL_REASONS = Set.of("DELAY_NOT_CONSENTED", "SELLER_OVERDUE");
 
-    private final ConsumedEventGuard guard;
     private final EventTemplateMappingMapper mappings;
     private final NotificationSendApi sender;
     private final RecipientResolver recipients;
     private final String buyerBaseUrl;
 
     FulfillmentMailListener(
-            ConsumedEventGuard guard,
             EventTemplateMappingMapper mappings,
             NotificationSendApi sender,
             RecipientResolver recipients,
             @Value("${shop.buyer.base-url:http://localhost:8000}") String buyerBaseUrl) {
-        this.guard = guard;
         this.mappings = mappings;
         this.sender = sender;
         this.recipients = recipients;
         this.buyerBaseUrl = buyerBaseUrl;
     }
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(PackageShipped e) {
-        if (!guard.firstTime(e.eventId(), "notification.packageShipped")) {
-            return;
-        }
         send(
                 "PackageShipped",
                 "ORDER_SHIPPED",
@@ -73,11 +69,8 @@ class FulfillmentMailListener {
                 shippedVariables(e, buyerBaseUrl));
     }
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(DelayNoticeSent e) {
-        if (!guard.firstTime(e.eventId(), "notification.delayNoticeSent")) {
-            return;
-        }
         String template = e.consentRequired() ? "SHIPMENT_DELAY_CONSENT_REQUIRED" : "SHIPMENT_DELAYED";
         send(
                 "DelayNoticeSent",
@@ -87,9 +80,9 @@ class FulfillmentMailListener {
                 delayVariables(e, buyerBaseUrl));
     }
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(ShipmentCancelRequired e) {
-        if (!AUTO_CANCEL_REASONS.contains(e.reason()) || !guard.firstTime(e.eventId(), "notification.shipmentCancel")) {
+        if (!AUTO_CANCEL_REASONS.contains(e.reason())) {
             return;
         }
         Map<String, String> v = new LinkedHashMap<>();
