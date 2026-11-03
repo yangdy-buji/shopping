@@ -545,9 +545,14 @@ export function createMockServer(options = {}) {
     return { currency_code: 'USD', value: `${sign}${(Math.abs(cents) / 100).toFixed(2)}` };
   }
 
+  /** ISO 8601，接受 PayPal 文档的 +0000 / -0700 写法（无冒号的时区偏移）。 */
+  function parseTime(s) {
+    return Date.parse(String(s || '').replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+  }
+
   function searchTransactions(url) {
-    const start = Date.parse(url.searchParams.get('start_date') || '');
-    const end = Date.parse(url.searchParams.get('end_date') || '');
+    const start = parseTime(url.searchParams.get('start_date'));
+    const end = parseTime(url.searchParams.get('end_date'));
     if (Number.isNaN(start) || Number.isNaN(end)) {
       throw badRequest('INVALID_REQUEST', 'start_date and end_date are required (ISO 8601).');
     }

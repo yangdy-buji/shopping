@@ -99,4 +99,25 @@ class ChannelPaymentService implements ChannelPaymentApi {
     public void detachPaymentMethod(String provider, String channelPaymentMethodId) {
         provider(provider).detachPaymentMethod(channelPaymentMethodId);
     }
+
+    @Override
+    public boolean isReady(String provider) {
+        PaymentProvider p = provider == null ? null : providers.get(provider);
+        return p != null && p.ready();
+    }
+
+    @Override
+    public Map<String, String> clientConfig(String provider) {
+        return provider(provider).clientConfig();
+    }
+
+    @Override
+    public WalletOrderView createWalletOrder(WalletOrderCommand cmd) {
+        return provider(cmd.provider()).createWalletOrder(cmd);
+    }
+
+    @Override
+    public WalletOrderView queryWalletOrder(String provider, String channelOrderId) {
+        return provider(provider).queryWalletOrder(channelOrderId);
+    }
 }

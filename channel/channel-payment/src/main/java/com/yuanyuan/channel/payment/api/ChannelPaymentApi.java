@@ -9,7 +9,7 @@ import java.util.Set;
 
 /**
  * 出站支付渠道接口（专题“系统交互”§2 ChannelPaymentApi；支付“渠道扩展：Provider SPI”）。只被 payment 模块调用（ArchUnit 守护）。
- * 渠道模块内部按 provider 路由到 PaymentProvider 实现（一期 stripe；paypal 为一期第二个渠道），所有写请求透传幂等键。
+ * 渠道模块内部按 provider 路由到 PaymentProvider 实现（stripe；paypal 为一期第二个渠道，迭代 5 切片 5E），所有写请求透传幂等键。
  * 金额只在与渠道交互的边界换算为最小货币单位。
  *
  * <p>迭代 2 范围：Stripe 卡、Apple Pay、Google Pay（先收集支付方式，服务端用 ConfirmationToken 确认）；开发期对接 stripe-mock。
@@ -83,6 +83,65 @@ public interface ChannelPaymentApi {
     default void detachPaymentMethod(String provider, String channelPaymentMethodId) {
         throw new UnsupportedOperationException("detachPaymentMethod");
     }
+
+    // ---------------------------------------------------------------- 迭代 5 切片 5E（PayPal，变更 iteration-5 #100–#119）
+
+    /**
+     * 渠道是否已配置可用（密钥齐全）。ChannelRouter 只把已就绪的渠道展示给收银台；未配置的渠道调用即报 CHANNEL_PAYMENT_UNAVAILABLE。
+     */
+    default boolean isReady(String provider) {
+        return false;
+    }
+
+    /**
+     * 前端加载渠道组件所需的公开参数（不含密钥）：PayPal 为 clientId 与 environment（live / sandbox / mock）。
+     */
+    default Map<String, String> clientConfig(String provider) {
+        return Map.of();
+    }
+
+    /**
+     * 钱包类渠道“先建单、买家在渠道批准、再扣款”的第一步（PayPal Orders v2 create，intent = CAPTURE）：落单前按结算会话的应付金额建渠道订单，
+     * 前端据 approveUrl / 渠道 JS SDK 让买家批准。幂等键 requestId（PayPal-Request-Id）。
+     */
+    default WalletOrderView createWalletOrder(WalletOrderCommand cmd) {
+        throw new UnsupportedOperationException("createWalletOrder");
+    }
+
+    /** 查询钱包订单（批准状态、金额、绑定的付款方标识与付款人身份），payment 落单后核对后再扣款。 */
+    default WalletOrderView queryWalletOrder(String provider, String channelOrderId) {
+        throw new UnsupportedOperationException("queryWalletOrder");
+    }
+
+    /**
+     * @param requestId 幂等键（PayPal-Request-Id）
+     * @param payerBinding 绑定付款方的不透明标识（payment 计算的 HMAC，不含个人信息），写入渠道订单的 custom_id，扣款前核对
+     * @param returnUrl 跳转式批准完成后的回跳地址（可空：弹窗 / JS SDK 不需要）
+     */
+    record WalletOrderCommand(
+            String provider,
+            String requestId,
+            Money amount,
+            String payerBinding,
+            String description,
+            String returnUrl,
+            String cancelUrl) {}
+
+    /**
+     * @param status 渠道订单状态原文（PayPal：CREATED / SAVED / APPROVED / VOIDED / COMPLETED / PAYER_ACTION_REQUIRED）
+     * @param approved 买家已批准、尚未扣款
+     * @param approveUrl 批准页地址（PayPal rel = approve）；已批准后为空
+     * @param payer 付款人身份（批准后才有）：fingerprint = "paypal:" + payer id，不含姓名与邮箱
+     */
+    record WalletOrderView(
+            String provider,
+            String channelOrderId,
+            String status,
+            boolean approved,
+            Money amount,
+            String payerBinding,
+            String approveUrl,
+            PaymentMethodPreview payer) {}
 
     /**
      * 渠道日结算批次。
@@ -187,7 +246,10 @@ public interface ChannelPaymentApi {
         }
     }
 
-    /** @param attemptNo Idempotency-Key，每次渠道请求新建 */
+    /**
+     * @param attemptNo Idempotency-Key，每次渠道请求新建
+     * @param channelChargeId 渠道扣款号（Stripe charge、PayPal capture id）；PayPal 退款按 capture 发起，为空时适配器按订单查询
+     */
     record ChannelRefundCommand(
             String provider,
             String attemptNo,
@@ -195,7 +257,21 @@ public interface ChannelPaymentApi {
             String channelPaymentId,
             Money amount,
             String reason,
-            Map<String, String> metadata) {}
+            Map<String, String> metadata,
+            String channelChargeId) {
+
+        /** 迭代 2 的构造器（无扣款号），保持源码兼容。 */
+        public ChannelRefundCommand(
+                String provider,
+                String attemptNo,
+                String refundNo,
+                String channelPaymentId,
+                Money amount,
+                String reason,
+                Map<String, String> metadata) {
+            this(provider, attemptNo, refundNo, channelPaymentId, amount, reason, metadata, null);
+        }
+    }
 
     record ChannelRefundResult(
             String channelRefundId, RefundChannelStatus status, Money amount, String channelFailCode) {}
