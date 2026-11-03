@@ -17,7 +17,7 @@
 ## 二、实现中的细化与偏差
 
 编号段：前置 #10–#19；切片 1 报表与对账 #20–#39；切片 2 支付加固与安全 #40–#59；切片 3 运维与上线 #60–#79；切片 4 前端合规与质量 #80–#99；切片 5 验收 #100–#119；上线前收尾 A 安全与售后 #120–#129。
-编号段：前置 #10–#19；切片 1 报表与对账 #20–#39；切片 2 支付加固与安全 #40–#59；切片 3 运维与上线 #60–#79；切片 4 前端合规与质量 #80–#99；切片 5 验收 #100–#119；上线前收尾 C 法律页面上线 #140–#149；上线前收尾 E 域名配置化 #170–#179；review 跟进 B 资金正确性 #180–#189；review 跟进 C #190–#199；review 跟进 D #200–#209。
+编号段：前置 #10–#19；切片 1 报表与对账 #20–#39；切片 2 支付加固与安全 #40–#59；切片 3 运维与上线 #60–#79；切片 4 前端合规与质量 #80–#99；切片 5 验收 #100–#119；上线前收尾 C 法律页面上线 #140–#149；上线前收尾 E 域名配置化 #170–#179；review 跟进 B 资金正确性 #180–#189；review 跟进 C #190–#199；review 跟进 D #200–#209；代码质量 · 枚举化 #210–#219；消息渠道 SPI #220–#229；提示文案 I18N #230–#239；review 跟进 C 残余风险 #240–#249；核心交易中文注释 #250–#259。
 
 ### 前置
 
@@ -223,3 +223,17 @@ money 组 review（PR #62）未处理项的跟进（分支 fix/review-money-foll
 | 203 | 开放接口限流 | 网关 `limit_req_zone $binary_remote_addr zone=shop_open`，`/open/`、`/skills/`、`/.well-known/agent-skills.json`、`/llms.txt` 在旧端口与域名方式都加 `limit_req … nodelay`，超限 429；`GATEWAY_OPEN_RATE` / `GATEWAY_OPEN_BURST`（缺省 10r/s、20，渲染脚本校验格式，非法拒绝启动）；Webhook 与 `/v3/api-docs/open` 不限流；`gateway-domain-check.sh` 新增 E 节与非法速率用例 | 开放平台按 IP / 凭证限流是通行做法（Shopify Admin API 漏桶、Amazon SP-API 令牌桶 + 突发）；后端按凭证的配额由开放接口自身负责，网关只挡匿名洪泛；Webhook 由渠道成批重投，不能限 | 总纲“开放平台”；非功能与安全基线（限流） | 待回写 |
 | 204 | 记录买家接受的条款版本（#147 待办） | 唯一来源 sys_config `site.legal.terms-version`（V202612218901，缺省 2026-11-02 与法律页面 Last updated 一致；`LegalVersions` 校验 `[A-Za-z0-9._-]{1,32}`，不合法回落缺省）；注册（`user.terms_version` 与 TERMS 同意记录）改读该配置（原读 `shop.legal.terms-version` 2026-11-01，已移除）；下单写 `parent_order.terms_version`（V202612218902，可空，接受时间即 created_at）。服务端按提交时的当前版本记录，`acceptedTermsVersions` 客户端字段仍不采信 | 亚马逊 Conditions of Use 以“使用即接受当时有效版本”为准，并按日期标识版本；服务端记录避免客户端缓存旧页面上报旧版本 | 隐私与合规（美国）“收集时告知”；交易 parent_order DDL（已改快照） | 待回写 |
 | 205 | 分页上限统一 100 | `PageQuery.MAX_SIZE` 200 → 100，超限按 100 截断不报错（size < 1 仍 400）；去掉接口层的 `Math.min(size, 100)`；依赖单页 200 的内部调用改为翻页且范围不变（结算可用券最多 2000 张、客服查券 2000 张、库存关键字查 offer 200 个）；买家端列表接口层仍限 50、搜索 ≤ 48 不变；OpenAPI 为 size 参数补“上限与截断”说明（不加 maximum，避免生成的客户端拒绝超限值） | Stripe / Shopify 列表 limit 上限 100 / 250，超限多为截断或报错，本项目已有接口取截断 | API 与鉴权规范 §分页（已改快照）；总纲 §11 PageQuery（已改快照） | 待回写 |
+
+### 消息渠道 SPI（#220–#229）
+
+用户建议（2026-11-02，已确认）：对外发送短信、邮件等通知定义成 SPI，可切换实现、可扩展多个渠道。落实设计 12 §3“渠道用 SPI（ChannelProvider）接入……按路由规则选供应商，更换供应商不改业务代码”。
+
+| # | 事项 | 实现 | 理由 | 回写位置 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 220 | 渠道 SPI 与路由 | channel-messaging api：`MessageChannel`（EMAIL / SMS / INBOX，与模板表 channel 取值一致）、SPI `ChannelProvider`（channel、code 供应商标识、capabilities 主题 / HTML、`send(OutboundMessage) → SendReceipt(channel, provider, providerMessageId)`）、路由门面 `MessageDispatcher`（`application/RoutingMessageDispatcher`）。路由配置 `shop.messaging.routes.<渠道>=<code>`（application.yml：email = `${MAIL_PROVIDER:smtp}`、sms = `${SMS_PROVIDER:}`）；同一渠道可注册多个供应商，改配置重启即切换；路由指向未注册的供应商 / 同渠道多个供应商却未配置 / 重复 code 一律启动失败；未配置且只有一个供应商时用它；路由会去掉供应商不支持的主题与 HTML | 设计 12 §3 与总纲“SPI 适配器与路由”；配置错误（拼错供应商）启动即暴露，不等到发信时 | 通知与统计 §3（补路由配置键与启动校验） | 待回写 |
+| 221 | 无供应商明确失败 | `MessagingError.CHANNEL_MESSAGING_NO_PROVIDER`（INTERNAL）：渠道没有可用供应商时发送抛业务异常，notification 发送日志记 FAILED 与该错误码，不静默丢弃（一期短信未接 Twilio，即此情形）；不写假的短信实现。指标 `shop_messaging_send_total{channel, provider, outcome = sent / rejected / error / no_provider}`，不含地址与正文；`OutboundMessage.toString` 不输出地址与正文 | 用户要求“不能静默丢弃”；指标按渠道 / 供应商可区分成功率 | 通知与统计 §3；非功能与安全基线 §3（指标） | 待回写 |
+| 222 | 通知按渠道分派 | `NotificationSendService` 去掉写死的 `"EMAIL"`：`channel` 不是已知渠道直接 `NOTIFY_CHANNEL_NOT_SUPPORTED`（不写日志，与原先对非 EMAIL 的行为一致）；已知渠道在发送日志占位后按渠道选通知模块内部投递器 `ChannelDeliverer`：EMAIL / SMS → `ExternalChannelDeliverer` → `MessageDispatcher`；投递器重叠启动失败。#190 的事务边界（占位与回写各 REQUIRES_NEW、渠道调用在事务外、按发送日志幂等与租约重占）不变 | 新渠道只加投递器 / 供应商，不改发送主流程 | 通知与统计 §3 / §6 | 待回写 |
+| 223 | 站内信扩展点 | INBOX 归 notification 自建（inbox_message 归属本模块，不在渠道模块实现）。inbox_message 表与写入尚未实现，本切片不伪造：INBOX 没有投递器 → 发送日志 FAILED + `NOTIFY_CHANNEL_NOT_SUPPORTED`；实现步骤写入 notification CLAUDE.md（建表登记归属 → `channels() = {INBOX}` 的投递器 → 预置 INBOX 模板） | 站内信随偏好与退订在后续迭代实现 | 通知与统计 §3、§5 | 待回写 |
+| 224 | 地址哈希按渠道 | `addressHash(channel, address)`：EMAIL 小写去空白（与原先一致），其他渠道去空白（短信由调用方给 E.164 号码） | 手机号不应小写化，发送日志与抑制名单按同一规则 | 通知与统计 §5（address_hash 注释） | 待回写 |
+| 225 | 去掉 EmailSender | 删除 `EmailSender`（不保留并行接口）：SMTP 实现改为 `infrastructure/SmtpEmailProvider`（EMAIL / code smtp，有 HTML 时发 multipart）；原 `shop.messaging.email.provider`（只是写入发送日志的标签）并入路由 `shop.messaging.routes.email`，环境变量仍为 `MAIL_PROVIDER`（默认 smtp；若设为未注册的供应商会启动失败）。核实 report 模块并未调用 EmailSender（只有 allowedDependencies 声明），无需迁移；集成测试的捕获替身改为 ChannelProvider（code = capture）+ `shop.messaging.routes.email=capture`，TradeChainIntegrationTest 断言 EMAIL 路由为 smtp | 用户要求不留两套实现；唯一业务调用方是 notification | 系统交互 §1（channel-messaging 对外接口） | 待回写 |
+| 226 | 剩余事项（记录） | ① 渠道没有模板时（如尚无 SMS 模板）在占位前抛 `NOTIFY_TEMPLATE_NOT_FOUND`，不写发送日志（原有行为）；② FAILED 为终态，同一 requestId 在供应商配置好后不自动重发；③ 退信 / 投诉 / STOP 回调与 Twilio 接入仍待账号与后续迭代 | — | — | 记录 |
