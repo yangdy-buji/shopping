@@ -12,7 +12,6 @@ import com.yuanyuan.user.infrastructure.UserRow;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 /** StepUpApi 实现：查看数字凭证前的邮箱验证码二次验证（迭代 5 切片 5A，变更 iteration-5 #11）。 */
@@ -27,7 +26,7 @@ class StepUpService implements StepUpApi {
     private final SecurityKeys keys;
     private final Clock clock;
 
-    StepUpService(UserMapper users, OtpService otp, @Lazy SecurityKeys keys, Clock clock) {
+    StepUpService(UserMapper users, OtpService otp, SecurityKeys keys, Clock clock) {
         this.users = users;
         this.otp = otp;
         this.keys = keys;

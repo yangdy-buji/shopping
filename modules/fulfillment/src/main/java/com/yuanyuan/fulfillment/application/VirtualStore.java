@@ -58,7 +58,7 @@ class VirtualStore {
             CredentialDeliveryMapper credentials,
             VirtualRefundFreezeMapper freezes,
             MerchantApi merchants,
-            @Lazy SecurityKeys keys,
+            SecurityKeys keys,
             @Lazy SecretCipher cipher) {
         this.s = s;
         this.items = items;
