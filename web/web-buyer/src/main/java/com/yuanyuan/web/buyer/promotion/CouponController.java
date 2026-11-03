@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
@@ -140,7 +141,9 @@ class CouponController {
             HttpServletRequest http) {
         long buyerId = Auth.buyer(http).accountId();
         if (req.code() == null || req.code().isBlank() || req.code().length() > 32) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Enter a valid promo code.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "enterAValidPromoCode"));
         }
         return item(coupons.redeemCode(new BuyerCouponApi.RedeemCodeCommand(
                 requestId(req.requestId(), idempotencyKey), buyerId, req.code(), client(http), req.challengeToken())));
@@ -159,7 +162,9 @@ class CouponController {
         try {
             t = CouponTab.valueOf(tab);
         } catch (IllegalArgumentException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "tab is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "tabIsInvalidLower"));
         }
         return coupons.myCoupons(buyerId, t, new PageQuery(page, Math.min(size, 50)))
                 .map(CouponController::item);
@@ -175,7 +180,9 @@ class CouponController {
             }
         }
         if (ids.size() > 500) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At most 500 offers per request.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "atMost500OffersPer"));
         }
         Map<String, List<PromotionTagItem>> out = new LinkedHashMap<>();
         coupons.promotionTags(ids)
@@ -219,7 +226,9 @@ class CouponController {
     private static String requestId(String requestId, String header) {
         String r = requestId != null && !requestId.isBlank() ? requestId : header;
         if (r == null || r.isBlank() || r.length() > 64) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "requestId is required (up to 64 characters).");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "requestIdUpTo64"));
         }
         return r;
     }
@@ -244,7 +253,9 @@ class CouponController {
             }
             return v;
         } catch (NumberFormatException | NullPointerException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, field + " is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldInvalid", field));
         }
     }
 }

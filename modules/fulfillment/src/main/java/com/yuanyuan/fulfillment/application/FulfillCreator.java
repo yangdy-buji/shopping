@@ -3,6 +3,7 @@ package com.yuanyuan.fulfillment.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.fulfillment.api.DelayConsent;
@@ -74,7 +75,9 @@ class FulfillCreator {
             return view(existing);
         }
         if (type != FulfillmentType.PHYSICAL) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Only PHYSICAL fulfillment is supported.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "onlyPHYSICALFulfillmentIsSupported"));
         }
         List<FulfillmentLineDto> goods = cmd.lines().stream()
                 .filter(l -> !"SERVICE".equals(l.itemType()))
@@ -135,7 +138,8 @@ class FulfillCreator {
         }
         if (byWarehouse.isEmpty() && !goods.isEmpty()) {
             throw new BizException(
-                    FulfillmentError.FUL_STATE_INVALID, "No stock allocation for order " + cmd.orderNo());
+                    FulfillmentError.FUL_STATE_INVALID,
+                    MessageText.variant(FulfillmentError.FUL_STATE_INVALID, "noAllocation", cmd.orderNo()));
         }
         return byWarehouse;
     }
@@ -288,11 +292,15 @@ class FulfillCreator {
                 || cmd.lines().isEmpty()
                 || cmd.shipTo() == null
                 || cmd.shipTo().zip() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "orderNo, lines and shipTo are required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "orderNoLinesAndShipToAre"));
         }
         for (FulfillmentLineDto l : cmd.lines()) {
             if (l.quantity() == null || !l.quantity().isPositive()) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "quantity must be positive.");
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "quantityMustBePositive"));
             }
         }
     }

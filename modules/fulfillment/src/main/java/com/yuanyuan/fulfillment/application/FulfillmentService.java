@@ -3,9 +3,9 @@ package com.yuanyuan.fulfillment.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
-import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.domain.DeliveryCalendar;
 import com.yuanyuan.fulfillment.domain.FreightCalculator;
 import com.yuanyuan.fulfillment.infrastructure.FreightTemplateRow;
@@ -179,16 +179,17 @@ class FulfillmentService implements FulfillmentApi {
         Map<Long, FreightTemplateRow> rows = new LinkedHashMap<>();
         for (FreightLine l : lines) {
             if (l.quantity() == null || !l.quantity().isPositive()) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "quantity must be positive.");
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "quantityMustBePositive"));
             }
             FreightTemplateRow t = templates.resolve(q.sellerId(), deliveryBy, l.freightTemplateId());
             if (t == null) {
-                return new FreightQuote(
+                return FreightQuote.undeliverable(
                         q.queryKey(),
                         q.sellerId(),
-                        false,
-                        Money.zero(),
-                        FulfillmentError.FUL_NO_FREIGHT_TEMPLATE.defaultMessage());
+                        UndeliverableReason.NO_FREIGHT_TEMPLATE,
+                        UndeliverableReason.NO_FREIGHT_TEMPLATE.text(null));
             }
             rows.putIfAbsent(t.id, t);
             byTemplate
@@ -200,7 +201,7 @@ class FulfillmentService implements FulfillmentApi {
             FreightCalculator.Result r =
                     FreightCalculator.charge(templates.model(rows.get(e.getKey())), level, state, e.getValue());
             if (!r.deliverable()) {
-                return new FreightQuote(q.queryKey(), q.sellerId(), false, Money.zero(), r.reason());
+                return FreightQuote.undeliverable(q.queryKey(), q.sellerId(), r.reason(), r.reasonText());
             }
             total = total.add(r.fee());
         }
@@ -218,7 +219,9 @@ class FulfillmentService implements FulfillmentApi {
     @Transactional(readOnly = true)
     public DeliveryEstimate estimateDelivery(EstimateDeliveryQuery query) {
         if (query == null || query.warehouses() == null || query.warehouses().isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At least one warehouse is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "atLeastOneWarehouseIs"));
         }
         Instant orderTime = query.orderTime() == null ? clock.instant() : query.orderTime();
         String level =

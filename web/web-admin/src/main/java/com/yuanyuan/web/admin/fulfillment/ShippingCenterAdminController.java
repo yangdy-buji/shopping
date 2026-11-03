@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
@@ -508,7 +509,9 @@ class ShippingCenterAdminController {
     ShipImportResult importTracking(@Valid @RequestBody ShipImportRequest req, HttpServletRequest http) {
         long operator = Auth.admin(http).accountId();
         if (req.csv().length() > 500_000) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "File is too large.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fileIsTooLarge"));
         }
         var r = seller.importTracking(new ImportTrackingCommand(SELLER, req.csv(), operator));
         tx.executeWithoutResult(s -> record(
@@ -555,7 +558,9 @@ class ShippingCenterAdminController {
             }
             return v;
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid warehouseId.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidWarehouseId"));
         }
     }
 
@@ -563,7 +568,9 @@ class ShippingCenterAdminController {
         try {
             return new PackageLine(Long.parseLong(i.itemId()), Quantity.of(i.quantity()));
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid item or quantity.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidItemOrQuantity"));
         }
     }
 
@@ -575,7 +582,9 @@ class ShippingCenterAdminController {
             }
             return v;
         } catch (NumberFormatException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid weight.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidWeight"));
         }
     }
 

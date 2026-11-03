@@ -42,3 +42,7 @@
 - `i18n.I18nConfiguration`（自动配置，先于 Boot 的 MessageSource / WebMvc 自动配置）：`messageSource`（basename `i18n/messages`，UTF-8、不回退系统 Locale、始终 MessageFormat）、`localeResolver`（Accept-Language，支持列表 `shop.i18n.supported-locales` 默认 en-US，第一个为默认）、`ShopMessages`（解析与回退，绝不返回空）
 - `GlobalExceptionHandler` 构造注入 `ShopMessages`，错误体 message 按请求 Locale 解析；日志记 code 与 key。malformed 与 405 文案进资源
 - 测试 `i18n/ShopMessagesTest`（测试资源 `i18n/messages_fr.properties` 证明加一个文件即生效、不支持语言回退英文、自定义文案原样返回）
+
+## 提示文案 I18N 第二阶段 · Y 组（变更 iteration-4 #274、#275）
+- `CsrfFilter(secure, ShopMessages, LocaleResolver)`：拒绝文案 key `COMMON_FORBIDDEN.sessionExpired`，Locale 由 localeResolver 解析（过滤器早于 DispatcherServlet），英文与 JSON 形状不变；测试 `CsrfFilterTest#rejectionMessageIsLocalized`
+- Bean Validation 字段消息：Boot 校验器已用同一 messageSource 插值，资源覆盖 `jakarta.validation.constraints.{NotBlank,NotEmpty,NotNull}.message`（新增约束注解时补 key）；测试 app `ValidationMessageI18nTest`

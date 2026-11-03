@@ -1,9 +1,11 @@
 package com.yuanyuan.cs.application;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.crypto.SecurityKeys;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.cs.api.BuyerCaseApi;
 import com.yuanyuan.cs.api.CaseChannel;
 import com.yuanyuan.cs.api.CaseDetailView;
@@ -59,7 +61,8 @@ class BuyerCaseService implements BuyerCaseApi {
     @Override
     public CaseSummaryView createComplaint(CreateComplaintCommand cmd) {
         throw new BizException(
-                CsError.CS_FEATURE_UNAVAILABLE, "Complaints arrive in a later iteration. Please contact support.");
+                CsError.CS_FEATURE_UNAVAILABLE,
+                MessageText.variant(CsError.CS_FEATURE_UNAVAILABLE, "complaintsArriveInALater"));
     }
 
     @Override
@@ -70,7 +73,8 @@ class BuyerCaseService implements BuyerCaseApi {
                 ? "OTHER"
                 : cmd.subType().trim().toUpperCase();
         if (!INQUIRY_SUBTYPES.contains(subType)) {
-            throw CsSupport.invalid("subType", "Unknown inquiry type.");
+            throw CsSupport.invalid(
+                    "subType", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownInquiryType"));
         }
         String subject = CsSupport.require(cmd.subject(), "subject", 255);
         String content = CsSupport.require(cmd.content(), "content", 2000);

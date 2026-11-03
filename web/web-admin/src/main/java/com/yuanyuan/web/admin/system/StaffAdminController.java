@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.user.api.AdminAccountApi;
@@ -113,7 +114,9 @@ class StaffAdminController {
     void disable(@PathVariable String accountId, HttpServletRequest http) {
         long self = Auth.admin(http).accountId();
         if (parse(accountId) == self) {
-            throw new BizException(CommonError.COMMON_FORBIDDEN, "You can't disable your own account.");
+            throw new BizException(
+                    CommonError.COMMON_FORBIDDEN,
+                    MessageText.variant(CommonError.COMMON_FORBIDDEN, "youCantDisableYourOwn"));
         }
         accounts.disable(parse(accountId), self);
     }

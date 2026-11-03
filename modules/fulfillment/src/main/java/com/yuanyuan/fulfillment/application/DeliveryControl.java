@@ -8,6 +8,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.InterceptLineOutcome;
 import com.yuanyuan.events.fulfillment.InterceptResult;
@@ -376,7 +377,9 @@ class DeliveryControl {
             u.set("label_attempts", 0).set("label_fail_reason", null).set("auto_label_at", relabelAt(d));
         }
         if (s.deliveries.update(null, u) == 0) {
-            throw new BizException(FulfillmentError.FUL_STATE_INVALID, "Shipment changed concurrently.");
+            throw new BizException(
+                    FulfillmentError.FUL_STATE_INVALID,
+                    MessageText.variant(FulfillmentError.FUL_STATE_INVALID, "shipmentChangedConcurrently"));
         }
         ReceiverChangeRow r = new ReceiverChangeRow();
         r.changeNo = cmd.changeNo();
@@ -530,7 +533,9 @@ class DeliveryControl {
     /** 补发明细：取原发货单行的商品快照，实付按补发数量比例折算（只用于保价与签名阈值，不涉及退款）。 */
     private void insertReshipItem(String deliveryNo, DeliveryItemRow o, ReshipAllocation a) {
         if (o == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown item " + a.itemId());
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownItem", a.itemId()));
         }
         creator.insertItem(
                 deliveryNo,

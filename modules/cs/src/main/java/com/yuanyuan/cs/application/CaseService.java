@@ -7,6 +7,7 @@ import static com.yuanyuan.cs.application.CsSupport.ldt;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.cs.api.CaseChannel;
 import com.yuanyuan.cs.api.CaseEventView;
@@ -272,7 +273,8 @@ class CaseService {
         CaseActionPolicy.requireOps("TRANSFER", CaseStatus.valueOf(r.status), instant(r.resolvedAt), now());
         String q = CsSupport.require(targetQueue, "targetQueue", 32);
         if (queues.countActive(q) == 0) {
-            throw CsSupport.invalid("targetQueue", "Unknown queue.");
+            throw CsSupport.invalid(
+                    "targetQueue", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownQueue"));
         }
         Instant now = now();
         String from = r.queueCode;
@@ -303,7 +305,8 @@ class CaseService {
                 ? CaseVisibility.INTERNAL
                 : CaseVisibility.parse(visibleTo)
                         .orElseThrow(() -> CsSupport.invalid(
-                                "visibleTo", "visibleTo must be INTERNAL, REQUESTER, SELLER or ALL."));
+                                "visibleTo",
+                                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "visibleToInvalid")));
         boolean reply = vis.visibleToRequester();
         CaseStatus status = CaseStatus.valueOf(r.status);
         Instant now = now();
@@ -325,14 +328,19 @@ class CaseService {
     @Transactional
     void changeStatus(String caseNo, CaseStatus target, long operatorId) {
         if (target == null) {
-            throw CsSupport.invalid("target", "target is required.");
+            throw CsSupport.invalid(
+                    "target", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "targetRequired"));
         }
         CaseRow r = require(caseNo);
         CaseStatus from = CaseStatus.valueOf(r.status);
         Instant now = now();
         switch (target) {
-            case RESOLVED -> throw CsSupport.invalid("target", "Use resolve to resolve a case.");
-            case REOPENED -> throw CsSupport.invalid("target", "Use reopen to reopen a case.");
+            case RESOLVED ->
+                throw CsSupport.invalid(
+                        "target", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "useResolve"));
+            case REOPENED ->
+                throw CsSupport.invalid(
+                        "target", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "useReopen"));
             case ASSIGNED -> CaseActionPolicy.requireOps("ASSIGN", from, instant(r.resolvedAt), now);
             case WAIT_REQUESTER, WAIT_INTERNAL, CLOSED ->
                 CaseActionPolicy.requireOps(target.name(), from, instant(r.resolvedAt), now);
@@ -367,7 +375,9 @@ class CaseService {
         Instant now = now();
         CaseActionPolicy.requireOps("RESOLVE", CaseStatus.valueOf(r.status), instant(r.resolvedAt), now);
         ResolutionCode code = ResolutionCode.parse(resolutionCode)
-                .orElseThrow(() -> CsSupport.invalid("resolutionCode", "Unknown resolution code."));
+                .orElseThrow(() -> CsSupport.invalid(
+                        "resolutionCode",
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownResolutionCode")));
         resolveInternal(r, code, CsSupport.optional(summary, "summary", 500), "AGENT", operatorId, now);
     }
 
@@ -440,7 +450,9 @@ class CaseService {
         String o = CsSupport.optional(orderNo, "orderNo", 32);
         String a = CsSupport.optional(aftersaleNo, "aftersaleNo", 32);
         if (o == null && a == null) {
-            throw CsSupport.invalid("orderNo", "orderNo or aftersaleNo is required.");
+            throw CsSupport.invalid(
+                    "orderNo",
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "orderNoOrAftersaleNoRequired"));
         }
         if (o != null) {
             if (!RequesterType.BUYER.name().equals(r.requesterType) || r.requesterId == 0) {

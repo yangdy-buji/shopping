@@ -6,6 +6,7 @@ import com.yuanyuan.aftersale.api.AftersaleStatus;
 import com.yuanyuan.aftersale.api.AftersaleType;
 import com.yuanyuan.aftersale.api.ReturnMethod;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -126,7 +127,9 @@ public final class AftersaleActionPolicy {
 
     public static void require(List<String> actions, String action) {
         if (!actions.contains(action)) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, action + " not allowed");
+            throw new BizException(
+                    AftersaleError.AFTERSALE_STATE_INVALID,
+                    MessageText.variant(AftersaleError.AFTERSALE_STATE_INVALID, "actionNotAllowed", action));
         }
     }
 }

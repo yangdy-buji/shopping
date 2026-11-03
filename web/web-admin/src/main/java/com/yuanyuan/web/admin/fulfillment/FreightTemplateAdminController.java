@@ -3,6 +3,7 @@ package com.yuanyuan.web.admin.fulfillment;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
@@ -122,7 +123,9 @@ class FreightTemplateAdminController {
     FreightTemplateSaved update(
             @PathVariable String templateId, @Valid @RequestBody FreightTemplateRequest req, HttpServletRequest http) {
         if (req.version() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "version is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "versionRequired"));
         }
         return save(id(templateId), req, http);
     }
@@ -145,7 +148,9 @@ class FreightTemplateAdminController {
         }
         return DeliveryBy.parse(value)
                 .orElseThrow(() -> new BizException(
-                        FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "deliveryBy must be PLATFORM or SELLER."));
+                        FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID,
+                        MessageText.variant(
+                                FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "deliveryByMustBePLATFORMOr")));
     }
 
     private FreightTemplateSaved save(Long id, FreightTemplateRequest req, HttpServletRequest http) {
@@ -215,7 +220,9 @@ class FreightTemplateAdminController {
         String a = m.amount().trim();
         if (!AMOUNT.matcher(a).matches()
                 || (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency()))) {
-            throw new BizException(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "Invalid amount.");
+            throw new BizException(
+                    FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID,
+                    MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "invalidAmount"));
         }
         return Money.usd(new BigDecimal(a));
     }
@@ -224,7 +231,9 @@ class FreightTemplateAdminController {
         try {
             return new BigDecimal(s.trim());
         } catch (NumberFormatException | NullPointerException e) {
-            throw new BizException(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "Invalid number.");
+            throw new BizException(
+                    FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID,
+                    MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "invalidNumber"));
         }
     }
 
@@ -236,7 +245,9 @@ class FreightTemplateAdminController {
             }
             return v;
         } catch (NumberFormatException | NullPointerException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid id.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidId"));
         }
     }
 

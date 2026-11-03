@@ -23,6 +23,7 @@ import com.yuanyuan.aftersale.domain.TimeoutRules;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.pricing.core.ComponentAmount;
 import java.time.Instant;
 import java.util.HashMap;
@@ -217,7 +218,9 @@ class SellerAftersaleService implements AftersaleSellerApi {
                     Initiator.SELLER,
                     Actor.seller(cmd.operatorId()));
             if (created == null) {
-                throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "nothing unshipped to refund");
+                throw new BizException(
+                        AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                        MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "nothingUnshippedToRefund"));
             }
             if (cmd.description() != null) {
                 store.log(

@@ -1,7 +1,9 @@
 package com.yuanyuan.cs.application;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.cs.api.CaseDetailView;
 import com.yuanyuan.cs.api.CaseStatus;
@@ -155,7 +157,9 @@ class OpsCaseService implements OpsCaseApi {
     }
 
     private static BizException unavailable() {
-        return new BizException(CsError.CS_FEATURE_UNAVAILABLE, "Complaints and reports arrive in a later iteration.");
+        return new BizException(
+                CsError.CS_FEATURE_UNAVAILABLE,
+                MessageText.variant(CsError.CS_FEATURE_UNAVAILABLE, "complaintsAndReportsArriveIn"));
     }
 
     @Override
@@ -197,7 +201,8 @@ class OpsCaseService implements OpsCaseApi {
                 ? "MANUAL"
                 : queue.assignMode().trim().toUpperCase();
         if (!List.of("ROUND_ROBIN", "LEAST_LOAD", "MANUAL").contains(mode)) {
-            throw CsSupport.invalid("assignMode", "Unknown assign mode.");
+            throw CsSupport.invalid(
+                    "assignMode", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownAssignMode"));
         }
         queues.upsert(
                 code,
@@ -213,7 +218,8 @@ class OpsCaseService implements OpsCaseApi {
     @Transactional
     public void saveSlaPolicy(SlaPolicyDto policy, long operatorId) {
         if (policy.priority() == null || policy.firstResponseMinutes() <= 0 || policy.resolveMinutes() <= 0) {
-            throw CsSupport.invalid("policy", "priority and positive minutes are required.");
+            throw CsSupport.invalid(
+                    "policy", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "slaPolicyRequired"));
         }
         SlaPolicyRow r = new SlaPolicyRow();
         r.id = ids.nextId();

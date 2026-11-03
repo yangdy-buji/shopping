@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.trade.api.CartAction;
 import com.yuanyuan.trade.api.CartApi;
@@ -97,7 +98,9 @@ class CartController {
             HttpServletRequest http,
             HttpServletResponse res) {
         if (req == null || req.offerId() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Choose an item.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "chooseAnItem"));
         }
         CartApi.CartOwner owner = web.owner(http, res, true).orElseThrow();
         String caller = owner.userId() != null
@@ -163,7 +166,9 @@ class CartController {
     @GetMapping("/purchase-limits")
     List<LimitResponse> purchaseLimits(@RequestParam List<String> offerIds, HttpServletRequest http) {
         if (offerIds.size() > 50) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Too many items.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "tooManyItems"));
         }
         Map<Long, PurchaseLimitApi.LimitView> m = limits.getLimitView(
                 offerIds.stream().map(s -> TradeRequests.id(s, "offerIds")).toList(), TradeWeb.buyerId(http));

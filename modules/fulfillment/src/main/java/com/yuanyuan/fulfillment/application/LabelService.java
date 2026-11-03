@@ -4,8 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.channel.logistics.api.AddressVerifier;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.DeliveryLabeled;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
@@ -348,8 +350,9 @@ class LabelService {
                                 || q.compareTo(open.getOrDefault(l.itemId(), BigDecimal.ZERO)) > 0
                                 || q.signum() <= 0) {
                             throw new BizException(
-                                    com.yuanyuan.common.CommonError.COMMON_INVALID_ARGUMENT,
-                                    "Package quantity exceeds what is left to ship.");
+                                    CommonError.COMMON_INVALID_ARGUMENT,
+                                    MessageText.variant(
+                                            CommonError.COMMON_INVALID_ARGUMENT, "packageQuantityExceedsWhatIs"));
                         }
                         lines.put(i, q);
                     }

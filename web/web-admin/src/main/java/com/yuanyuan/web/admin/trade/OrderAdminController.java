@@ -6,6 +6,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
@@ -382,7 +383,9 @@ class OrderAdminController {
             HttpServletRequest http) {
         SessionPrincipal p = Auth.admin(http);
         if (req == null || req.expectedVersion() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "expectedVersion is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "expectedVersionIsRequired"));
         }
         String requestId = idempotencyKey == null || idempotencyKey.isBlank()
                 ? java.util.UUID.randomUUID().toString()
@@ -415,7 +418,9 @@ class OrderAdminController {
 
     private static ReceiverSnapshot receiverOf(ReceiverRequest r) {
         if (r == null || blank(r.line1()) == null || blank(r.state()) == null || blank(r.zip()) == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Address is incomplete.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "addressIsIncomplete"));
         }
         return new ReceiverSnapshot(
                 r.name(),
@@ -477,7 +482,9 @@ class OrderAdminController {
         try {
             window = req.window() == null || req.window().isBlank() ? null : LimitWindow.valueOf(req.window());
         } catch (IllegalArgumentException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Window is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "windowIsInvalid"));
         }
         Set<com.yuanyuan.trade.api.CountDimension> dims = req.dimensions() == null
                 ? Set.of()
@@ -486,7 +493,9 @@ class OrderAdminController {
                             try {
                                 return com.yuanyuan.trade.api.CountDimension.valueOf(d);
                             } catch (IllegalArgumentException e) {
-                                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Dimension is invalid.");
+                                throw new BizException(
+                                        CommonError.COMMON_INVALID_ARGUMENT,
+                                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "dimensionIsInvalid"));
                             }
                         })
                         .collect(Collectors.toSet());
@@ -512,7 +521,9 @@ class OrderAdminController {
         try {
             return OrderStatus.valueOf(s);
         } catch (IllegalArgumentException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Status is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "statusIsInvalid"));
         }
     }
 
@@ -520,7 +531,9 @@ class OrderAdminController {
         try {
             return LimitScope.valueOf(s);
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Scope is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "scopeIsInvalid"));
         }
     }
 
@@ -531,7 +544,9 @@ class OrderAdminController {
         try {
             return new Quantity(new BigDecimal(s.trim()));
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Quantity is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "quantityIsInvalid"));
         }
     }
 
@@ -547,7 +562,9 @@ class OrderAdminController {
         try {
             return Long.parseLong(s.trim());
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Id is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "idIsInvalid"));
         }
     }
 }

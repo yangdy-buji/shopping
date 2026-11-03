@@ -15,6 +15,7 @@ import com.yuanyuan.channel.tax.infrastructure.TaxTransactionRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.FeatureFlags;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
@@ -195,7 +196,10 @@ public class TaxProviderService implements TaxProvider {
             txn = client.createTransaction(calculationId, orderNo);
         } catch (StripeApiException e) {
             if (e.unavailable()) {
-                throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "tax commit unavailable", e);
+                throw new BizException(
+                        TaxError.CHANNEL_TAX_UNAVAILABLE,
+                        MessageText.variant(TaxError.CHANNEL_TAX_UNAVAILABLE, "taxCommitUnavailable"),
+                        e);
             }
             throw new BizException(
                     TaxError.CHANNEL_TAX_CALCULATION_EXPIRED,
@@ -232,7 +236,9 @@ public class TaxProviderService implements TaxProvider {
         TaxTransactionRow txn = latestCommitted(orderNo);
         if (txn == null) {
             // 尚未提交（提交失败待重试，或降级估算待补算）：抛出让调用方稍后重试
-            throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "no committed tax transaction for order");
+            throw new BizException(
+                    TaxError.CHANNEL_TAX_UNAVAILABLE,
+                    MessageText.variant(TaxError.CHANNEL_TAX_UNAVAILABLE, "noCommittedTaxTransactionFor"));
         }
         StripeTaxClient client = stripe.orElseThrow(TaxProviderService::unavailable);
         Map<String, StripeTaxClient.TransactionLine> committed = committedLines(txn);
@@ -257,7 +263,10 @@ public class TaxProviderService implements TaxProvider {
                     txn.providerTxnId, refundNo, full, plan.lines(committed), plan.shipAmount(), plan.shipTax());
         } catch (StripeApiException e) {
             if (e.unavailable()) {
-                throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "tax reversal unavailable", e);
+                throw new BizException(
+                        TaxError.CHANNEL_TAX_UNAVAILABLE,
+                        MessageText.variant(TaxError.CHANNEL_TAX_UNAVAILABLE, "taxReversalUnavailable"),
+                        e);
             }
             throw new BizException(
                     TaxError.CHANNEL_TAX_REVERSE_INVALID, TaxError.CHANNEL_TAX_REVERSE_INVALID.defaultMessage(), e);
@@ -290,7 +299,7 @@ public class TaxProviderService implements TaxProvider {
         Money totalTax = Money.zero();
         for (TaxReverseLine l : lines) {
             if (l.taxableAmount().isNegative() || l.taxAmount().isNegative()) {
-                throw invalid("reverse amounts must be positive");
+                throw invalid(MessageText.variant(TaxError.CHANNEL_TAX_REVERSE_INVALID, "amountsPositive"));
             }
             totalTaxable = totalTaxable.plus(l.taxableAmount());
             totalTax = totalTax.plus(l.taxAmount());
@@ -298,7 +307,7 @@ public class TaxProviderService implements TaxProvider {
                 shipAmount = shipAmount.plus(l.taxableAmount());
                 shipTax = shipTax.plus(l.taxAmount());
             } else if (!committed.containsKey(l.lineRef())) {
-                throw invalid("unknown line reference");
+                throw invalid(MessageText.variant(TaxError.CHANNEL_TAX_REVERSE_INVALID, "unknownLine"));
             } else {
                 byRef.merge(l.lineRef(), new Money[] {l.taxableAmount(), l.taxAmount()}, (a, b) ->
                         new Money[] {a[0].plus(b[0]), a[1].plus(b[1])});
@@ -392,7 +401,10 @@ public class TaxProviderService implements TaxProvider {
         try {
             reversalId = client.createReversal(txn.providerTxnId, reference, true, List.of(), null, null);
         } catch (StripeApiException e) {
-            throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "tax reversal for address change failed", e);
+            throw new BizException(
+                    TaxError.CHANNEL_TAX_UNAVAILABLE,
+                    MessageText.variant(TaxError.CHANNEL_TAX_UNAVAILABLE, "taxReversalForAddressChange"),
+                    e);
         }
         reversals.markCompleted(row.id, row.version, reversalId, now());
         transactions.markReversed(txn.id, now());
@@ -410,7 +422,9 @@ public class TaxProviderService implements TaxProvider {
                 || g.estimated()
                 || g.calculationId() == null
                 || g.calculationId().isBlank()) {
-            throw new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "tax adjust needs the tax engine");
+            throw new BizException(
+                    TaxError.CHANNEL_TAX_UNAVAILABLE,
+                    MessageText.variant(TaxError.CHANNEL_TAX_UNAVAILABLE, "taxAdjustNeedsTheTax"));
         }
         return g;
     }
@@ -427,12 +441,14 @@ public class TaxProviderService implements TaxProvider {
         return v == null ? Money.zero() : Money.usd(v);
     }
 
-    private static BizException invalid(String message) {
+    private static BizException invalid(MessageText message) {
         return new BizException(TaxError.CHANNEL_TAX_REVERSE_INVALID, message);
     }
 
     private static BizException unavailable() {
-        return new BizException(TaxError.CHANNEL_TAX_UNAVAILABLE, "stripe tax is not configured");
+        return new BizException(
+                TaxError.CHANNEL_TAX_UNAVAILABLE,
+                MessageText.variant(TaxError.CHANNEL_TAX_UNAVAILABLE, "stripeTaxIsNotConfigured"));
     }
 
     private LocalDateTime now() {

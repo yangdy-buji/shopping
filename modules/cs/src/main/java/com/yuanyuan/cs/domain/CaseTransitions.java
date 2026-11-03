@@ -10,6 +10,7 @@ import static com.yuanyuan.cs.api.CaseStatus.WAIT_REQUESTER;
 import static com.yuanyuan.cs.api.CaseStatus.WAIT_SELLER;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.cs.api.CaseStatus;
 import com.yuanyuan.cs.api.CsError;
 import java.util.ArrayList;
@@ -42,7 +43,8 @@ public final class CaseTransitions {
 
     public static void require(CaseStatus from, CaseStatus to) {
         if (!canMoveTo(from, to)) {
-            throw new BizException(CsError.CS_CASE_STATE, "Case can't move from " + from + " to " + to + ".");
+            throw new BizException(
+                    CsError.CS_CASE_STATE, MessageText.variant(CsError.CS_CASE_STATE, "transition", from, to));
         }
     }
 

@@ -10,6 +10,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.cs.api.CompensationBearer;
 import com.yuanyuan.cs.api.CompensationSource;
@@ -83,18 +84,24 @@ class CompensationService {
 
     String create(CreateCompensationCommand cmd) {
         if (cmd.sourceType() == null || cmd.type() == null || cmd.bearer() == null) {
-            throw CsSupport.invalid("sourceType", "sourceType, type and bearer are required.");
+            throw CsSupport.invalid(
+                    "sourceType",
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "compensationFieldsRequired"));
         }
         if (cmd.sourceType() == CompensationSource.COMPLAINT_RULING) {
-            throw new BizException(CsError.CS_FEATURE_UNAVAILABLE, "Complaint rulings arrive in a later iteration.");
+            throw new BizException(
+                    CsError.CS_FEATURE_UNAVAILABLE,
+                    MessageText.variant(CsError.CS_FEATURE_UNAVAILABLE, "complaintRulingsArriveInA"));
         }
         Money amount = cmd.amount();
         if (amount == null || !amount.isPositive()) {
-            throw CsSupport.invalid("amount", "The compensation amount must be positive.");
+            throw CsSupport.invalid(
+                    "amount", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "compensationAmountPositive"));
         }
         BigDecimal value = amount.amount(); // Money 已规整为 USD、2 位小数
         if (value.compareTo(MAX_AMOUNT) > 0) {
-            throw CsSupport.invalid("amount", "The compensation amount is too large.");
+            throw CsSupport.invalid(
+                    "amount", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "compensationAmountTooLarge"));
         }
         String reason = CsSupport.require(cmd.reason(), "reason", 500);
         long userId = cmd.userId();
@@ -104,10 +111,14 @@ class CompensationService {
         if (caseNo != null) {
             CaseRow c = cases.require(caseNo);
             if (!RequesterType.BUYER.name().equals(c.requesterType) || c.requesterId == 0) {
-                throw CsSupport.invalid("caseNo", "Only cases raised by a buyer can be compensated.");
+                throw CsSupport.invalid(
+                        "caseNo",
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "compensationBuyerCaseOnly"));
             }
             if (userId != 0 && userId != c.requesterId) {
-                throw CsSupport.invalid("userId", "The buyer does not match the case.");
+                throw CsSupport.invalid(
+                        "userId",
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "compensationBuyerMismatch"));
             }
             userId = c.requesterId;
             if (orderNo == null) {
@@ -117,12 +128,14 @@ class CompensationService {
             cases.requireCompensable(c);
         }
         if (userId <= 0) {
-            throw CsSupport.invalid("userId", "userId is required.");
+            throw CsSupport.invalid(
+                    "userId", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "userIdRequired"));
         }
         String sourceNo = cmd.sourceNo();
         if (sourceNo == null || sourceNo.isBlank()) {
             if (cmd.sourceType() != CompensationSource.GOODWILL) {
-                throw CsSupport.invalid("sourceNo", "sourceNo is required.");
+                throw CsSupport.invalid(
+                        "sourceNo", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "sourceNoRequired"));
             }
             sourceNo = CsSupport.require(cmd.requestId(), "requestId", 64);
         }
@@ -401,13 +414,14 @@ class CompensationService {
     /** 替换某类型的阈值（两种出资方同一套）；双人复核由调用方完成。 */
     void saveRules(List<ApprovalRuleDto> dtos, long operatorId) {
         if (dtos == null || dtos.isEmpty()) {
-            throw CsSupport.invalid("rules", "rules are required.");
+            throw CsSupport.invalid("rules", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "rulesRequired"));
         }
         Instant now = clock.instant();
         for (CompensationType type :
                 dtos.stream().map(ApprovalRuleDto::type).distinct().toList()) {
             if (type == null) {
-                throw CsSupport.invalid("type", "type is required.");
+                throw CsSupport.invalid(
+                        "type", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "typeRequired"));
             }
             rules.disableType(type.name(), operatorId, ldt(now));
         }
@@ -416,7 +430,8 @@ class CompensationService {
                     || d.level() > 3
                     || d.maxAmount() == null
                     || !d.maxAmount().isPositive()) {
-                throw CsSupport.invalid("rules", "level must be 1–3 and maxAmount positive.");
+                throw CsSupport.invalid(
+                        "rules", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "compensationRuleLevel"));
             }
             for (CompensationBearer b : CompensationBearer.values()) {
                 ApprovalRuleRow row = new ApprovalRuleRow();

@@ -2,6 +2,8 @@ package com.yuanyuan.fulfillment.api;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.DefaultMessages;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
@@ -50,9 +52,60 @@ public interface FulfillmentApi {
             String serviceLevel,
             List<FreightLine> lines) {}
 
-    /** @param undeliverableReason 面向买家的英文提示（如 "This item can't be shipped to AK"） */
+    /**
+     * @param undeliverableReason 面向买家的英文提示（如 "This item can't be shipped to AK."），由 {@code undeliverableText} 按英文资源渲染，
+     *     保留给只认英文的调用方（交易计价当前原样转述）
+     * @param undeliverableCode 不可配送原因码（可配送为 null；旧构造器为 null）
+     * @param undeliverableText 文案 key（{@code price.warning.UNDELIVERABLE.<variant>}）与参数，调用方按请求 Locale 解析
+     *     （提示文案 I18N 第二阶段 Y 组，变更 iteration-4 #272）
+     */
     record FreightQuote(
-            String queryKey, long sellerId, boolean deliverable, Money freight, String undeliverableReason) {}
+            String queryKey,
+            long sellerId,
+            boolean deliverable,
+            Money freight,
+            String undeliverableReason,
+            UndeliverableReason undeliverableCode,
+            MessageText undeliverableText) {
+
+        /** 旧形态（只有英文文案，无原因码）。 */
+        public FreightQuote(
+                String queryKey, long sellerId, boolean deliverable, Money freight, String undeliverableReason) {
+            this(queryKey, sellerId, deliverable, freight, undeliverableReason, null, null);
+        }
+
+        /** 不可配送：英文文案由资源渲染，与原因码、key 一起返回。 */
+        public static FreightQuote undeliverable(
+                String queryKey, long sellerId, UndeliverableReason code, MessageText text) {
+            String english = DefaultMessages.find(text).orElse(null);
+            return new FreightQuote(queryKey, sellerId, false, Money.zero(), english, code, text);
+        }
+    }
+
+    /**
+     * 运费不可配送原因码。文案 key 为 {@code price.warning.UNDELIVERABLE.<variant>}（交易计价警告 UNDELIVERABLE 的变体，
+     * 见 i18n-plan.md §2.2），参数不含个人信息（服务级别、州代码）。
+     */
+    enum UndeliverableReason {
+        /** 卖家没有可用的运费模板。 */
+        NO_FREIGHT_TEMPLATE,
+        /** 模板没有该服务级别的规则；参数：服务级别（小写）。 */
+        SERVICE_LEVEL_UNAVAILABLE,
+        /** 命中不配送规则；参数：收货州（未知时用无参文案）。 */
+        REGION_RESTRICTED;
+
+        /** 该原因的文案 key 与参数。 */
+        public MessageText text(String arg) {
+            return switch (this) {
+                case NO_FREIGHT_TEMPLATE -> MessageText.of("price.warning.UNDELIVERABLE.noTemplate");
+                case SERVICE_LEVEL_UNAVAILABLE -> MessageText.of("price.warning.UNDELIVERABLE.serviceLevel", arg);
+                case REGION_RESTRICTED ->
+                    arg == null
+                            ? MessageText.of("price.warning.UNDELIVERABLE.regionUnknown")
+                            : MessageText.of("price.warning.UNDELIVERABLE.region", arg);
+            };
+        }
+    }
 
     record EstimateWarehouse(
             long warehouseId, String originZip, String timezone, LocalTime cutoffTime, int handlingDays) {}

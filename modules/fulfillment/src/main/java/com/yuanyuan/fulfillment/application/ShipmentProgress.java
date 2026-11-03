@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.fulfillment.LineQuantity;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.OrderShipped;
@@ -82,7 +83,9 @@ class ShipmentProgress {
         }
         if (!PackageStatus.LABELED.name().equals(p.status)) {
             if (PackageStatus.VOIDED.name().equals(p.status)) {
-                throw new BizException(FulfillmentError.FUL_STATE_INVALID, "This label has been voided.");
+                throw new BizException(
+                        FulfillmentError.FUL_STATE_INVALID,
+                        MessageText.variant(FulfillmentError.FUL_STATE_INVALID, "thisLabelHasBeenVoided"));
             }
             return result(p, d);
         }

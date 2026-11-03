@@ -2,6 +2,7 @@ package com.yuanyuan.web.admin.fulfillment;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi;
@@ -224,7 +225,9 @@ class ShippingSettingAdminController {
         try {
             return new BigDecimal(s.trim());
         } catch (NumberFormatException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid number.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidNumber"));
         }
     }
 

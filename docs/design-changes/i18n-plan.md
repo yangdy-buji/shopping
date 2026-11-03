@@ -166,3 +166,9 @@ PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args)   CheckoutPa
 | 第二阶段每迁移一个模块 | 把模块路径加进 include | 不变 |
 | 第二阶段完成 | 去掉 include 限制（全仓 ERROR）；补充拼接 / `String.formatted` 变体 | 追加“资源里没有被引用的 key”提示（防止死文案） |
 | 加第二种语言时 | — | 追加“新语言文件缺多少 key”的报告（不阻断，回退英文） |
+
+## 9. 第二阶段进度
+
+| 组 | 模块 | 状态 | 说明 |
+| --- | --- | --- | --- |
+| Y 组 | payment、fulfillment、aftersale、cs、settlement、report、notification、channel-*、web-admin、web-buyer、web-hook | 已完成（2026-11-03） | 238 处迁移、资源新增 211 条（区块“第二阶段 Y 组”）；`undeliverableReason` 改原因码 + key（trade 展示待跟进，见 iteration-4 #273）；CsrfFilter、Bean Validation 字段消息纳入资源（#274、#275）；semgrep include 扩到以上路径（#276）；重复 key 守护（#277）。report、notification、channel-payment、web-hook 本无字面量文案。设计变更 iteration-4 #270–#279 |

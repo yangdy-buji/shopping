@@ -3,6 +3,7 @@ package com.yuanyuan.web.buyer.catalog;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.search.api.FloorType;
 import com.yuanyuan.search.api.HomeApi;
@@ -227,7 +228,9 @@ class CatalogController {
             for (String part : s.split(",")) {
                 int i = part.indexOf(':');
                 if (i <= 0) {
-                    throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "attr must be attrId:valueId");
+                    throw new BizException(
+                            CommonError.COMMON_INVALID_ARGUMENT,
+                            MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "attrMustBeAttrIdValueId"));
                 }
                 out.computeIfAbsent(parseId(part.substring(0, i)), k -> new java.util.ArrayList<>())
                         .add(parseId(part.substring(i + 1)));
@@ -243,7 +246,9 @@ class CatalogController {
         try {
             return SortType.valueOf(s.strip().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "unknown sort");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownSort"));
         }
     }
 
@@ -255,7 +260,9 @@ class CatalogController {
         try {
             return Long.parseLong(id.strip());
         } catch (NumberFormatException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "invalid id");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidIdLower"));
         }
     }
 }

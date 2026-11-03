@@ -7,6 +7,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.PackageTrackingView;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.TrackingEventView;
@@ -273,7 +274,10 @@ class DeliveryQueries {
             case "DISPUTE_HOLD" -> w.isNotNull("dispute_hold").in("status", FulfillmentStore.UNSHIPPED);
             case "RESHIP" -> w.eq("delivery_type", "RESHIP");
             case "ALL" -> {}
-            default -> throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown tab.");
+            default ->
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownTab"));
         }
     }
 
@@ -345,7 +349,9 @@ class DeliveryQueries {
     @Transactional
     void saveRules(long sellerId, List<ShippingRuleDto> rules, int expectedVersion) {
         if (rules == null || rules.isEmpty()) {
-            throw new BizException(FulfillmentError.FUL_SHIPPING_RULE_INVALID, "At least one rule is required.");
+            throw new BizException(
+                    FulfillmentError.FUL_SHIPPING_RULE_INVALID,
+                    MessageText.variant(FulfillmentError.FUL_SHIPPING_RULE_INVALID, "atLeastOneRuleIs"));
         }
         for (ShippingRuleDto r : rules) {
             boolean ok = FulfillmentStore.names(Direction.values()).contains(r.direction())
@@ -365,7 +371,8 @@ class DeliveryQueries {
             boolean any = rules.stream().anyMatch(r -> dir.name().equals(r.direction()) && r.enabled());
             if (!any) {
                 throw new BizException(
-                        FulfillmentError.FUL_SHIPPING_RULE_INVALID, "Each direction needs an enabled rule.");
+                        FulfillmentError.FUL_SHIPPING_RULE_INVALID,
+                        MessageText.variant(FulfillmentError.FUL_SHIPPING_RULE_INVALID, "eachDirectionNeedsAnEnabled"));
             }
         }
         ensureSetting(sellerId);
@@ -426,7 +433,9 @@ class DeliveryQueries {
     @Transactional
     void savePresets(long sellerId, List<PackagingPresetDto> presets) {
         if (presets == null || presets.isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At least one box size is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "atLeastOneBoxSize"));
         }
         for (PackagingPresetDto p : presets) {
             if (p.code() == null
@@ -434,7 +443,9 @@ class DeliveryQueries {
                     || invalidDims(p.lengthIn(), p.widthIn(), p.heightIn())
                     || p.tareWeightOz() == null
                     || p.tareWeightOz().signum() < 0) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Box size is invalid.");
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "boxSizeIsInvalid"));
             }
         }
         s.presets.delete(new QueryWrapper<PackagingPresetRow>().eq("seller_id", sellerId));
@@ -482,7 +493,9 @@ class DeliveryQueries {
                 || d.coolingMinutes() > 1440
                 || !Set.of("PER_ORDER", "BATCH_AT_CUTOFF").contains(d.labelMode())
                 || !Set.of("SCAN", "FIRST_PICKUP", "EITHER").contains(d.shipTrigger())) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Setting is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "settingIsInvalid"));
         }
         ensureSetting(d.sellerId());
         int n = s.settings.update(

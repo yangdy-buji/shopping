@@ -3,6 +3,7 @@ package com.yuanyuan.cs.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.cs.api.CaseChannel;
 import com.yuanyuan.cs.api.CaseEventView;
 import com.yuanyuan.cs.api.CaseStatus;
@@ -49,11 +50,13 @@ final class CsSupport {
 
     static String require(String value, String field, int maxLength) {
         if (value == null || value.isBlank()) {
-            throw invalid(field, field + " is required.");
+            throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldRequired", field));
         }
         String v = value.trim();
         if (v.length() > maxLength) {
-            throw invalid(field, field + " is too long (max " + maxLength + ").");
+            throw invalid(
+                    field,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldTooLongMax", field, maxLength));
         }
         return v;
     }
@@ -65,7 +68,7 @@ final class CsSupport {
         return require(value, field, maxLength);
     }
 
-    static BizException invalid(String field, String message) {
+    static BizException invalid(String field, MessageText message) {
         return new BizException(CommonError.COMMON_INVALID_ARGUMENT, message, Map.of("field", field));
     }
 

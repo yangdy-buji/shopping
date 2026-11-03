@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
@@ -115,7 +116,9 @@ class RefundExceptionAdminController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         if (status != null && !status.isBlank() && !STATUSES.contains(status)) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown status.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownStatus"));
         }
         return exceptions
                 .listRefundExceptions(status, new PageQuery(page, size))
@@ -130,12 +133,16 @@ class RefundExceptionAdminController {
         long op = Auth.admin(http).accountId();
         long exceptionId = parseId(id);
         if (req == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "action is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "actionIsRequired"));
         }
         Action action = parseAction(req.action());
         String remark = req.remark() == null ? null : req.remark().strip();
         if (remark == null || remark.isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "remark is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "remarkIsRequired"));
         }
         RefundExceptionView v;
         try {
@@ -158,7 +165,9 @@ class RefundExceptionAdminController {
         try {
             return Long.parseLong(s.trim());
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid id.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidId"));
         }
     }
 
@@ -166,7 +175,9 @@ class RefundExceptionAdminController {
         try {
             return Action.valueOf(s == null ? "" : s.trim());
         } catch (IllegalArgumentException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown action.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownAction"));
         }
     }
 

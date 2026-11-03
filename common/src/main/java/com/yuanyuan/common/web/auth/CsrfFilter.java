@@ -1,6 +1,7 @@
 package com.yuanyuan.common.web.auth;
 
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.web.RequestPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -8,10 +9,14 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.http.ResponseCookie;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.LocaleResolver;
 
 /**
  * CSRF 双提交令牌（API 与鉴权规范 §7）：/api/buyer 与 /api/admin 的非安全方法要求请求头 X-XSRF-TOKEN 等于可读 Cookie XSRF-TOKEN。
@@ -40,14 +45,30 @@ public class CsrfFilter extends OncePerRequestFilter {
     /** 公开、可缓存的买家站运行时设置（法律页面开关、GA4 衡量 ID）。 */
     public static final String PUBLIC_SITE_PREFIX = "/api/buyer/v1/site/";
 
-    private static final String REJECTED_BODY = """
-            {"code":"COMMON_FORBIDDEN","message":"Your session has expired. Please refresh the page and try again."}\
-            """;
+    /** 拒绝时的文案 key（提示文案 I18N 第二阶段 Y 组，变更 iteration-4 #274）。 */
+    static final String REJECTED_KEY = "COMMON_FORBIDDEN.sessionExpired";
+
+    /** 资源缺失或未装配 ShopMessages 时的英文兜底（与资源逐字一致）。 */
+    static final String REJECTED_MESSAGE = "Your session has expired. Please refresh the page and try again.";
 
     private final boolean secureCookie;
+    private final ShopMessages messages;
+    private final LocaleResolver localeResolver;
 
+    /** 不解析资源（单测）：固定英文文案。 */
     public CsrfFilter(boolean secureCookie) {
+        this(secureCookie, null, null);
+    }
+
+    /**
+     * @param messages 文案解析；null 时用固定英文
+     * @param localeResolver 过滤器早于 DispatcherServlet，LocaleContextHolder 还不是按支持列表解析的 Locale，须用它自行解析；
+     *     null 时为 en-US
+     */
+    public CsrfFilter(boolean secureCookie, ShopMessages messages, LocaleResolver localeResolver) {
         this.secureCookie = secureCookie;
+        this.messages = messages;
+        this.localeResolver = localeResolver;
     }
 
     @Override
@@ -71,7 +92,8 @@ public class CsrfFilter extends OncePerRequestFilter {
                 }
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.setContentType("application/json");
-                response.getWriter().write(REJECTED_BODY);
+                response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                response.getWriter().write(rejectedBody(request));
                 return;
             }
         }
@@ -80,6 +102,38 @@ public class CsrfFilter extends OncePerRequestFilter {
             issue(response);
         }
         chain.doFilter(request, response);
+    }
+
+    /** 错误体与全局异常处理器同形（code、message）；message 按请求 Locale 解析，缺失时回退英文。 */
+    String rejectedBody(HttpServletRequest request) {
+        String message = REJECTED_MESSAGE;
+        if (messages != null) {
+            Locale locale = localeResolver == null ? Locale.US : localeResolver.resolveLocale(request);
+            message = messages.text(REJECTED_KEY, List.of(), REJECTED_MESSAGE, locale);
+        }
+        return "{\"code\":\"COMMON_FORBIDDEN\",\"message\":\"" + jsonEscape(message) + "\"}";
+    }
+
+    static String jsonEscape(String s) {
+        StringBuilder b = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"' -> b.append("\\\"");
+                case '\\' -> b.append("\\\\");
+                case '\n' -> b.append("\\n");
+                case '\r' -> b.append("\\r");
+                case '\t' -> b.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        b.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        b.append(c);
+                    }
+                }
+            }
+        }
+        return b.toString();
     }
 
     private void issue(HttpServletResponse response) {

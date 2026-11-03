@@ -3,6 +3,7 @@ package com.yuanyuan.web.admin.trade;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.idempotency.IdempotencyKey;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
 import java.util.function.Supplier;
@@ -30,7 +31,8 @@ class AdminIdempotency {
         }
         if (!IdempotencyKey.isValidClientKey(clientKey)) {
             throw new BizException(
-                    CommonError.COMMON_INVALID_ARGUMENT, "Idempotency-Key must be 8-64 characters of [A-Za-z0-9_-].");
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "idempotencyKeyFormat"));
         }
         IdempotencyKey key = new IdempotencyKey(caller, endpoint, clientKey);
         String fingerprint = Hashes.sha256Hex(json.writeValueAsString(body));

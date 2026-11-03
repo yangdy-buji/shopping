@@ -24,6 +24,7 @@ import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.Request;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.RiskApi.RefundRiskView;
@@ -80,7 +81,9 @@ class AftersaleApplications {
         if (store.misc.registerRequest(key, null, s.nowUtc()) == 0) {
             String owner = store.misc.requestOwner(key);
             if (owner == null) {
-                throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "request in progress");
+                throw new BizException(
+                        AftersaleError.AFTERSALE_STATE_INVALID,
+                        MessageText.variant(AftersaleError.AFTERSALE_STATE_INVALID, "requestInProgress"));
             }
             return owner;
         }
@@ -113,7 +116,9 @@ class AftersaleApplications {
     /** 申请建单与路由。 */
     Agg apply(ApplyInput in) {
         if (in.type() == null) {
-            throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "type required");
+            throw new BizException(
+                    AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                    MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "typeRequired"));
         }
         OrderContext ctx = facts.load(in.orderNo(), "", false);
         if (in.buyerId() != null && ctx.order().userId() != in.buyerId()) {
@@ -267,13 +272,17 @@ class AftersaleApplications {
     /** 申请行：买家只能按 GOODS 行申请（赠品随主商品带入）；数量为空取剩余全部。 */
     List<LineSpec> lines(OrderContext ctx, List<ItemApply> items, boolean byBuyer) {
         if (items == null || items.isEmpty()) {
-            throw new BizException(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "no items");
+            throw new BizException(
+                    AftersaleError.AFTERSALE_QUANTITY_EXCEEDED,
+                    MessageText.variant(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "noItems"));
         }
         List<LineSpec> out = new ArrayList<>();
         for (ItemApply i : items) {
             var it = ctx.item(i.itemId());
             if (byBuyer && it.itemType() != ItemType.GOODS) {
-                throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "item " + i.itemId());
+                throw new BizException(
+                        AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                        MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "item", i.itemId()));
             }
             Quantity q = i.quantity() == null ? ctx.line(i.itemId()).remainingQty() : i.quantity();
             out.add(new LineSpec(i.itemId(), q, i.amount()));

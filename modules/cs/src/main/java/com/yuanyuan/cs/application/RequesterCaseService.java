@@ -3,6 +3,8 @@ package com.yuanyuan.cs.application;
 import static com.yuanyuan.cs.application.CsSupport.instant;
 import static com.yuanyuan.cs.application.CsSupport.ldt;
 
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.cs.api.CaseStatus;
 import com.yuanyuan.cs.domain.CaseActionPolicy;
 import com.yuanyuan.cs.domain.CaseTransitions;
@@ -157,7 +159,7 @@ class RequesterCaseService {
         CaseActionPolicy.requireBuyer(
                 "RATE", CaseStatus.valueOf(r.status), instant(r.resolvedAt), r.satisfaction != null, now);
         if (score < 1 || score > 5) {
-            throw CsSupport.invalid("score", "score must be between 1 and 5.");
+            throw CsSupport.invalid("score", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "scoreRange"));
         }
         r.satisfaction = score;
         r.satisfactionComment = CsSupport.optional(comment, "comment", 500);

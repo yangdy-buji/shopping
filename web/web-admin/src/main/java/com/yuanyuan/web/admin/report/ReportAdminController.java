@@ -3,6 +3,7 @@ package com.yuanyuan.web.admin.report;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
@@ -358,7 +359,9 @@ class ReportAdminController {
         try {
             return LocalDate.parse(s.trim());
         } catch (DateTimeParseException | NullPointerException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "date must be yyyy-MM-dd");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "dateMustBeYyyyMM"));
         }
     }
 
@@ -369,7 +372,9 @@ class ReportAdminController {
         try {
             return Granularity.valueOf(s.trim().toUpperCase(java.util.Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "granularity must be MONTH or DAY");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "granularityMustBeMONTHOr"));
         }
     }
 }

@@ -10,6 +10,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
@@ -184,7 +185,9 @@ class PromotionAdminController {
         long pid = id(id);
         PromotionStatus target = enumOf(PromotionStatus.class, req.status(), "status");
         if (target == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "status is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "statusIsRequired"));
         }
         long operator = Auth.admin(http).accountId();
         audited(http, "promotion:promotion:status", "PROMOTION", pid, Map.of("status", target.name()), () -> {
@@ -288,7 +291,9 @@ class PromotionAdminController {
         long tid = id(id);
         TemplateStatus target = enumOf(TemplateStatus.class, req.status(), "status");
         if (target == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "status is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "statusIsRequired"));
         }
         long operator = Auth.admin(http).accountId();
         audited(http, "promotion:template:status", "COUPON_TEMPLATE", tid, Map.of("status", target.name()), () -> {

@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.cs.CompensationPaid;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
@@ -113,7 +114,9 @@ class RevenueLedgerListener {
             Money amount =
                     Money.of(nz(r.deferredBooked).subtract(nz(r.refundedBefore)).subtract(nz(r.disputeReversed)), cur);
             if (amount.isNegative()) {
-                throw new BizException(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order " + r.orderNo);
+                throw new BizException(
+                        SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED,
+                        MessageText.variant(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order", r.orderNo));
             }
             Journal j = PostingRules.forRecognition(r.orderNo, eventId, at, amount);
             r.recognitionJournalNo = j == null ? null : ledger.postNo(j);
@@ -159,14 +162,18 @@ class RevenueLedgerListener {
         if (recognized) {
             BigDecimal left = nz(r.recognized).subtract(nz(r.refundedAfter));
             if (revenue.compareTo(left) > 0) {
-                throw new BizException(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order " + r.orderNo);
+                throw new BizException(
+                        SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED,
+                        MessageText.variant(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order", r.orderNo));
             }
             r.refundedAfter = nz(r.refundedAfter).add(revenue);
         } else {
             BigDecimal left =
                     nz(r.deferredBooked).subtract(nz(r.refundedBefore)).subtract(nz(r.disputeReversed));
             if (revenue.compareTo(left) > 0) {
-                throw new BizException(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order " + r.orderNo);
+                throw new BizException(
+                        SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED,
+                        MessageText.variant(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order", r.orderNo));
             }
             r.refundedBefore = nz(r.refundedBefore).add(revenue);
         }
@@ -192,7 +199,9 @@ class RevenueLedgerListener {
     private RecognitionRow require(String orderNo) {
         RecognitionRow r = recognitions.lock(orderNo);
         if (r == null) {
-            throw new BizException(SettlementError.SETTLE_EVENT_OUT_OF_ORDER, "order " + orderNo);
+            throw new BizException(
+                    SettlementError.SETTLE_EVENT_OUT_OF_ORDER,
+                    MessageText.variant(SettlementError.SETTLE_EVENT_OUT_OF_ORDER, "order", orderNo));
         }
         return r;
     }

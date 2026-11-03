@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.inventory.api.StockManageApi;
@@ -286,7 +287,9 @@ class InventoryAdminController {
             HttpServletRequest http) {
         String requestId = req.requestId() != null && !req.requestId().isBlank() ? req.requestId() : idempotencyKey;
         if (requestId == null || requestId.isBlank()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "requestId or Idempotency-Key is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "requestIdOrIdempotencyKeyIs"));
         }
         long operator = Auth.admin(http).accountId();
         List<StockManageApi.AdjustmentLine> lines = req.lines().stream()
@@ -466,12 +469,16 @@ class InventoryAdminController {
 
     static long id(String s) {
         if (s == null || s.isEmpty() || s.length() > 19 || !s.chars().allMatch(c -> DIGITS.contains((char) c))) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid id.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidId"));
         }
         try {
             return Long.parseLong(s);
         } catch (NumberFormatException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid id.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidId"));
         }
     }
 
@@ -483,7 +490,9 @@ class InventoryAdminController {
         try {
             return new BigDecimal(s.trim());
         } catch (NumberFormatException | NullPointerException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid number.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidNumber"));
         }
     }
 

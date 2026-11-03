@@ -37,6 +37,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
@@ -250,7 +251,9 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
         for (LineSpec l : lines) {
             ItemForAftersale it = ctx.item(l.itemId());
             if (it.shippedAt() == null) {
-                throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "not shipped");
+                throw new BizException(
+                        AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                        MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "notShipped"));
             }
             Instant opens = ReturnPolicyEngine.inrOpensAt(
                     ctx.timing(l.itemId()), ctx.order().promisedDeliveryLatest(), cfg);

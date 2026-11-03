@@ -1,6 +1,7 @@
 package com.yuanyuan.cs.domain;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.cs.api.CaseStatus;
 import com.yuanyuan.cs.api.CsError;
 import java.time.Duration;
@@ -91,7 +92,9 @@ public final class CaseActionPolicy {
                 && (s == CaseStatus.RESOLVED || s == CaseStatus.CLOSED);
         return windowed
                 ? new BizException(CsError.CS_WINDOW_CLOSED)
-                : new BizException(CsError.CS_CASE_STATE, "Action " + action + " is not allowed in status " + s + ".");
+                : new BizException(
+                        CsError.CS_CASE_STATE,
+                        MessageText.variant(CsError.CS_CASE_STATE, "actionNotAllowed", action, s));
     }
 
     static boolean withinWindow(Instant resolvedAt, Instant now) {

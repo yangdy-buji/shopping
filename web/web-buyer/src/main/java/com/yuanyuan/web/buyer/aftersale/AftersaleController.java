@@ -13,6 +13,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
@@ -242,11 +243,15 @@ class AftersaleController {
                 || req.contentLength() == null
                 || req.contentLength() <= 0
                 || req.contentLength() > MAX_EVIDENCE_BYTES) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unsupported file.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unsupportedFile"));
         }
         ObjectStorage st = storage.getIfAvailable();
         if (st == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Uploads are not available.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "uploadsAreNotAvailable"));
         }
         String ext = switch (req.contentType()) {
             case "image/png" -> ".png";
@@ -276,13 +281,17 @@ class AftersaleController {
             return keys;
         }
         if (keys.size() > MAX_EVIDENCE_FILES) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Too many files.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "tooManyFiles"));
         }
         java.util.regex.Pattern own = java.util.regex.Pattern.compile("aftersale/\\d{4}/\\d{1,2}/" + buyerId
                 + "-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp|mp4)");
         for (String k : keys) {
             if (k == null || !own.matcher(k).matches()) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid evidence file.");
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidEvidenceFile"));
             }
         }
         return keys;
@@ -301,12 +310,16 @@ class AftersaleController {
 
     static List<ItemApply> items(List<AfsItemInput> in) {
         if (in == null || in.isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Please choose at least one item.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "pleaseChooseAtLeastOne"));
         }
         try {
             return in.stream().map(AfsItemInput::toApply).toList();
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Items are invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "itemsAreInvalid"));
         }
     }
 
@@ -323,7 +336,9 @@ class AftersaleController {
         try {
             return Long.parseLong(v);
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Id is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "idIsInvalid"));
         }
     }
 
@@ -331,7 +346,9 @@ class AftersaleController {
         try {
             return Enum.valueOf(type, v);
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, type.getSimpleName() + " is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldInvalid", type.getSimpleName()));
         }
     }
 }

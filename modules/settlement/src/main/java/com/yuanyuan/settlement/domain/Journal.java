@@ -2,6 +2,7 @@ package com.yuanyuan.settlement.domain;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.settlement.api.SettlementError;
 import java.time.Instant;
 import java.util.List;
@@ -13,7 +14,9 @@ public record Journal(String bizType, String bizNo, String sourceEventId, Instan
             String bizType, String bizNo, String sourceEventId, Instant occurredAt, List<Posting> all) {
         List<Posting> ps = all.stream().filter(p -> !p.amount().isZero()).toList();
         if (ps.isEmpty()) {
-            throw new BizException(SettlementError.SETTLE_LEDGER_UNBALANCED, "empty journal " + sourceEventId);
+            throw new BizException(
+                    SettlementError.SETTLE_LEDGER_UNBALANCED,
+                    MessageText.variant(SettlementError.SETTLE_LEDGER_UNBALANCED, "empty", sourceEventId));
         }
         Money zero = Money.zero(ps.getFirst().amount().currency());
         Money d = zero;
@@ -28,7 +31,12 @@ public record Journal(String bizType, String bizNo, String sourceEventId, Instan
         if (d.compareTo(c) != 0) {
             throw new BizException(
                     SettlementError.SETTLE_LEDGER_UNBALANCED,
-                    "journal %s debit %s != credit %s".formatted(sourceEventId, d.toPlainString(), c.toPlainString()));
+                    MessageText.variant(
+                            SettlementError.SETTLE_LEDGER_UNBALANCED,
+                            "debitCredit",
+                            sourceEventId,
+                            d.toPlainString(),
+                            c.toPlainString()));
         }
         return new Journal(bizType, bizNo, sourceEventId, occurredAt, ps);
     }

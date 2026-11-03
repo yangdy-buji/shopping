@@ -3,6 +3,7 @@ package com.yuanyuan.web.admin.cs;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.cs.api.CaseDetailView;
 import com.yuanyuan.cs.api.CaseEventView;
 import com.yuanyuan.cs.api.CaseSummaryView;
@@ -269,12 +270,12 @@ final class CsAdminDtos {
 
     static Money money(CsMoney m, String field) {
         if (m == null || m.amount() == null || m.amount().isBlank()) {
-            throw invalid(field, field + " is required.");
+            throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldRequired", field));
         }
         String a = m.amount().trim();
         if (!AMOUNT.matcher(a).matches()
                 || (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency()))) {
-            throw invalid(field, "Amount must be a USD value with at most 2 decimals.");
+            throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "usdAmountFormat"));
         }
         return Money.usd(new BigDecimal(a));
     }
@@ -287,7 +288,7 @@ final class CsAdminDtos {
             }
             return v;
         } catch (NumberFormatException e) {
-            throw invalid(field, field + " must be a positive id.");
+            throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldPositiveId", field));
         }
     }
 
@@ -298,11 +299,11 @@ final class CsAdminDtos {
         try {
             return Enum.valueOf(type, value.trim().toUpperCase());
         } catch (IllegalArgumentException e) {
-            throw invalid(field, "Unknown " + field + ".");
+            throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownField", field));
         }
     }
 
-    static BizException invalid(String field, String message) {
+    static BizException invalid(String field, MessageText message) {
         return new BizException(CommonError.COMMON_INVALID_ARGUMENT, message, Map.of("field", field));
     }
 }
