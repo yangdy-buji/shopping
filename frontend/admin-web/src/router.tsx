@@ -25,6 +25,9 @@ import { SubmissionsPage } from "./pages/listing/SubmissionsPage";
 import { SourcingRulesPage } from "./pages/warehouse/SourcingRulesPage";
 import { WarehousesPage } from "./pages/warehouse/WarehousesPage";
 import { FreightTemplatesPage } from "./pages/fulfillment/FreightTemplatesPage";
+import { CredentialPoolPage } from "./pages/fulfillment/CredentialPoolPage";
+import { StoresPage } from "./pages/fulfillment/StoresPage";
+import { VoucherDeskPage } from "./pages/fulfillment/VoucherDeskPage";
 import { ShippingCenterPage } from "./pages/fulfillment/ShippingCenterPage";
 import { LedgerPage } from "./pages/settlement/LedgerPage";
 import { FinanceReportsPage } from "./pages/settlement/FinanceReportsPage";
@@ -52,6 +55,9 @@ export const router = createBrowserRouter([
       { path: "warehouses", element: <WarehousesPage /> },
       { path: "sourcing-rules", element: <SourcingRulesPage /> },
       { path: "fulfillment/freight-templates", element: <FreightTemplatesPage /> },
+      { path: "fulfillment/vouchers", element: <VoucherDeskPage /> },
+      { path: "fulfillment/credentials", element: <CredentialPoolPage /> },
+      { path: "merchant/stores", element: <StoresPage /> },
       { path: "fulfillment/shipping", element: <ShippingCenterPage /> },
       { path: "prices", element: <PricesPage /> },
       { path: "categories", element: <CategoriesPage /> },

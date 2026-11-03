@@ -67,6 +67,9 @@ export const MENU: MenuNode[] = [
       { key: "shipping-center", label: "发货中心", path: "/fulfillment/shipping", permission: "fulfillment:ship" },
       { key: "freight-templates", label: "运费模板", path: "/fulfillment/freight-templates", permission: "fulfillment:setting" },
       { key: "shipping-settings", label: "物流与发货设置", path: "/fulfillment/settings", permission: "fulfillment:setting" },
+      { key: "voucher-desk", label: "核销台", path: "/fulfillment/vouchers", permission: "fulfillment:voucher:redeem" },
+      { key: "credential-pool", label: "凭证池", path: "/fulfillment/credentials", permission: "fulfillment:credential" },
+      { key: "stores", label: "门店管理", path: "/merchant/stores", permission: "merchant:store" },
     ],
   },
   {
