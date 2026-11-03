@@ -206,3 +206,4 @@ report:
   - consistency_diff
   - amount_check_diff
   - recon_daily_summary
+  - inventory_recon_diff

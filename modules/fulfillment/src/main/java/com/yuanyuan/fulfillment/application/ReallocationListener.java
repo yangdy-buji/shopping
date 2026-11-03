@@ -179,7 +179,7 @@ class ReallocationListener {
         if (s.deliveries.update(null, u) == 0) {
             throw new IllegalStateException("delivery changed concurrently: " + d.deliveryNo);
         }
-        log.info("delivery {} moved from warehouse {} to {}", d.deliveryNo, d.warehouseId, to);
+        log.info("delivery {} moved, warehouseId {} -> {}", d.deliveryNo, d.warehouseId, to);
     }
 
     /** 部分改派：原单扣件数，目标仓并入或新建改派拆出单。 */
@@ -239,7 +239,7 @@ class ReallocationListener {
                     take);
         }
         log.info(
-                "delivery {} split {} units of item {} to delivery {} at warehouse {}",
+                "delivery {} split {} units of item {} to delivery {}, warehouseId {}",
                 d.deliveryNo,
                 take.toPlainString(),
                 item.itemId,
