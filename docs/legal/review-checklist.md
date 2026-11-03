@@ -10,13 +10,13 @@
 | --- | --- | --- |
 | `site.legal.entity-name` | VoyageSeek LLC | 运营主体，出现在条款、隐私政策、收集时告知、联系页 |
 | `site.legal.contact-email` | support@voyageseekllc.com | 客服、隐私请求、仲裁退出、DMCA 通知、无障碍反馈共用 |
-| `site.legal.address` | （空） | 邮寄地址（一行）；为空时页面写“请通过邮箱联系，需要时提供邮寄地址”，不显示占位 |
+| `site.legal.address` | 30 N Gould St Ste N, Sheridan, WY 82801（用户 2026-11-03 提供，迁移 V202612222404） | 邮寄地址（一行）；为空时页面写“请通过邮箱联系，需要时提供邮寄地址”，不显示占位 |
 
 ## 通用（所有页面）
 
 - [ ] **★ 运营主体 “VoyageSeek LLC”**：这是推断，依据只有用户提供的告警邮箱域名 voyageseekllc.com；须确认法律全称、注册州，以及该实体确实是卖家与数据控制者。
 - [ ] **★ 联系邮箱 support@voyageseekllc.com**：推断值；须确认邮箱已开通、有人值守，因为仲裁退出、隐私请求与 DMCA 通知的法定时限都从这个邮箱收到时开始计算。
-- [ ] **邮寄地址**：当前未配置；CAN-SPAM 营销邮件要求有实体地址，部分州的隐私请求与 DMCA 指定代理也要求邮寄地址，开始发营销邮件或登记 DMCA 代理前必须配置。
+- [x] **邮寄地址**：已配置（2026-11-03，用户提供）。原说明：CAN-SPAM 营销邮件要求有实体地址，部分州的隐私请求与 DMCA 指定代理也要求邮寄地址，开始发营销邮件或登记 DMCA 代理前必须配置。
 - [ ] **品牌与主体的关系**：页面写 “Yuanyuan is operated by VoyageSeek LLC”；如果品牌另有持有人或 DBA 登记，措辞需要调整。
 - [ ] **生效日期**：页面统一显示 “Last updated: November 2, 2026”；正式上线时改为上线日，避免“上线前已生效”的歧义。
 
