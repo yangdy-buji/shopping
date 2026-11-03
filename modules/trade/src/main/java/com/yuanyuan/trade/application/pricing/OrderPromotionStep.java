@@ -93,7 +93,10 @@ public class OrderPromotionStep implements PriceStep {
                             new TradePricingFacts.PromoOutcome(
                                     q.promoCode().code(),
                                     q.promoCode().valid(),
-                                    q.promoCode().message()));
+                                    q.promoCode().message(),
+                                    q.promoCode().reason(),
+                                    q.promoCode().messageKey(),
+                                    q.promoCode().args()));
         }
         if (q.giftGroups() != null) {
             for (PromotionCalcApi.GiftGroup gg : q.giftGroups()) {

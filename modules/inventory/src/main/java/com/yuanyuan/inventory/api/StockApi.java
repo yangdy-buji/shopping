@@ -23,8 +23,14 @@ public interface StockApi {
      */
     SourceAndLockResult sourceAndLock(SourceAndLockCommand cmd);
 
-    /** 只读预演：不锁库存、不记 sourcing_log。 */
+    /** 只读预演：不锁库存、不记 sourcing_log。结果按 (卖家, 邮编前 3 位, 行) 进程内缓存 5 分钟。 */
     PreviewSourcingResult previewSourcing(PreviewSourcingQuery query);
+
+    /**
+     * 使预演缓存失效：清掉该卖家含任一给定 offer 的缓存条目（只清本实例）。交易提交时发现实际预占仓与预演分组不一致（换仓回滚）后调用，
+     * 买家立即重新确认时预演按当前库存重算（iteration-4 #295）。不在事务内生效、不回滚。
+     */
+    default void evictPreview(long sellerId, Set<Long> offerIds) {}
 
     /**
      * 释放预占（待支付取消、超时关单、下单失败与废单补偿）。幂等键 parentOrderNo（+ orderNos）；只释放 LOCKED 分配。

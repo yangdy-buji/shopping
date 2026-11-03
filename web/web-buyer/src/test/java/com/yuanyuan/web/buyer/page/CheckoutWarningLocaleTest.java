@@ -39,6 +39,54 @@ class CheckoutWarningLocaleTest {
         assertThat(en.messages()).extracting(PageView.PageMessage::level).containsExactly("WARN", "BLOCK");
     }
 
+    /** 结算变化提示与优惠码结果同样按页面 Locale 解析（第二阶段 · 交易 #291、#292）；旧式无 key 的原样展示；没有警告时也会解析。 */
+    @Test
+    void changesAndPromoCodesAreResolvedWithThePageLocale() {
+        StaticMessageSource source = new StaticMessageSource();
+        source.setAlwaysUseMessageFormat(true);
+        source.addMessage("price.change.FREIGHT_CHANGED.increase", Locale.FRENCH, "Livraison +{0} $");
+        source.addMessage("promo.code.APPLIED", Locale.FRENCH, "Code appliqué : {0}");
+        CheckoutPageAssembler assembler = new CheckoutPageAssembler(List.of(), new ShopMessages(source));
+        CheckoutApi.PriceChange keyed = CheckoutApi.PriceChange.keyed(
+                "FREIGHT_CHANGED", null, MessageText.of("price.change.FREIGHT_CHANGED.increase", "2.00"), null);
+        CheckoutApi.PriceChange legacy = new CheckoutApi.PriceChange("TAX_CHANGED", null, "Sales tax updated.", null);
+        CheckoutApi.PromoCodeView promo =
+                CheckoutApi.PromoCodeView.keyed("SAVE", true, MessageText.of("promo.code.APPLIED", "Spring"));
+        CheckoutApi.CheckoutResult r = new CheckoutApi.CheckoutResult(
+                "S1",
+                null,
+                1,
+                null,
+                "T",
+                null,
+                null,
+                List.of(),
+                null,
+                List.of(),
+                List.of(promo),
+                List.of(),
+                null,
+                0,
+                List.of(keyed, legacy),
+                List.of());
+
+        CheckoutApi.CheckoutResult fr = assembler.localized(r, "fr");
+        assertThat(fr.changes())
+                .extracting(CheckoutApi.PriceChange::message)
+                .containsExactly("Livraison +2.00 $", "Sales tax updated.");
+        assertThat(fr.promoCodes().getFirst().message()).isEqualTo("Code appliqué : Spring");
+        CheckoutApi.CheckoutResult en = assembler.localized(r, "en-US");
+        assertThat(en.changes())
+                .extracting(CheckoutApi.PriceChange::message)
+                .containsExactly("Shipping +$2.00", "Sales tax updated.");
+        assertThat(en.promoCodes().getFirst().message()).isEqualTo("Code applied: Spring");
+        assertThat(assembler
+                        .assemble(r, new ComponentProvider.PageContext(1L, "fr", Map.of()))
+                        .messages())
+                .extracting(PageView.PageMessage::text)
+                .containsExactly("Livraison +2.00 $", "Sales tax updated.");
+    }
+
     private static CheckoutApi.CheckoutResult result(List<PriceWarning> warnings) {
         return new CheckoutApi.CheckoutResult(
                 "S1", null, 1, null, "T", null, null, List.of(), null, List.of(), List.of(), warnings, null, 0,

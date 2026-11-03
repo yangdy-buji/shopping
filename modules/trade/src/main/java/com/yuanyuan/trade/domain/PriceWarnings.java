@@ -2,7 +2,9 @@ package com.yuanyuan.trade.domain;
 
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.pricing.core.PriceWarning;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -75,6 +77,22 @@ public final class PriceWarnings {
     /** 来自其他模块的自由文案（无 key，原样展示；第二阶段由提供方改为原因码）。 */
     public static PriceWarning literal(String code, String lineKey, String message) {
         return new PriceWarning(code, lineKey, message, isBlocking(code));
+    }
+
+    /**
+     * TRADE_SUBMIT_BLOCKED 的 details（计价流水线与结算页补充的阻断警告共用）：code、lineKey、reason（英文兜底，旧前端照常展示），
+     * 警告带 key 时追加 reasonKey 与 reasonArgs，接口层按 Locale 解析后改写 reason（提示文案 I18N 第二阶段 · 交易，iteration-4 #291）。
+     */
+    public static Map<String, Object> blockedDetails(PriceWarning w) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("code", w.code());
+        details.put("lineKey", w.lineKey() == null ? "" : w.lineKey());
+        details.put("reason", w.message());
+        if (w.messageKey() != null) {
+            details.put("reasonKey", w.messageKey());
+            details.put("reasonArgs", w.args());
+        }
+        return details;
     }
 
     public static Optional<PriceWarning> firstBlocking(List<PriceWarning> warnings) {

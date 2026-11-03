@@ -4,10 +4,12 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.payment.api.TxnStatus;
+import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.BuyerOrderTab;
 import com.yuanyuan.trade.api.CheckoutApi;
@@ -39,10 +41,20 @@ class OrderController {
 
     private final BuyerOrderApi orders;
     private final PaymentApi payment;
+    private final ShopMessages messages;
 
-    OrderController(BuyerOrderApi orders, PaymentApi payment) {
+    OrderController(BuyerOrderApi orders, PaymentApi payment, ShopMessages messages) {
         this.orders = orders;
         this.payment = payment;
+        this.messages = messages;
+    }
+
+    /** 可执行操作的不可用原因按请求 Locale 解析（reasonKey → 自带英文；没有 key 时原样返回，可用的动作 reason 为 null）。 */
+    String reason(ActionView a) {
+        if (a.reasonKey() == null) {
+            return a.reason();
+        }
+        return messages.text(a.reasonKey(), a.reasonArgs(), a.reason(), ShopMessages.currentLocale());
     }
 
     @Operation(summary = "订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片）")
@@ -61,14 +73,19 @@ class OrderController {
         }
         PageResult<BuyerOrderApi.OrderCardView> r = orders.list(userId, t, new PageQuery(page, Math.min(size, 50)));
         return new OrderResponses.OrderPageResponse(
-                r.items().stream().map(OrderResponses.OrderCardResponse::of).toList(), r.total(), r.page(), r.size());
+                r.items().stream()
+                        .map(c -> OrderResponses.OrderCardResponse.of(c, this::reason))
+                        .toList(),
+                r.total(),
+                r.page(),
+                r.size());
     }
 
     @Operation(summary = "订单详情（含可执行操作）")
     @GetMapping("/{orderNo}")
     OrderResponses.OrderDetailResponse detail(@PathVariable String orderNo, HttpServletRequest http) {
         return OrderResponses.OrderDetailResponse.of(
-                orders.detail(Auth.buyer(http).accountId(), orderNo));
+                orders.detail(Auth.buyer(http).accountId(), orderNo), this::reason);
     }
 
     @Operation(
@@ -251,7 +268,7 @@ class OrderController {
             }
         }
         List<OrderResponses.OrderDetailResponse> subs = subOrderNos(userId, parentOrderNo).stream()
-                .map(no -> OrderResponses.OrderDetailResponse.of(orders.detail(userId, no)))
+                .map(no -> OrderResponses.OrderDetailResponse.of(orders.detail(userId, no), this::reason))
                 .toList();
         return new OrderResponses.PaymentResultResponse(
                 status.name(),

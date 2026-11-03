@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
@@ -116,8 +117,26 @@ class TradeWeb {
                         .toString());
     }
 
-    /** 错误详情里的最新结算结果（CHECKOUT_VERSION_CONFLICT、TRADE_PRICE_CHANGED）转为组件树，前端直接重渲染。 */
+    /**
+     * 错误详情里的最新结算结果（CHECKOUT_VERSION_CONFLICT、TRADE_PRICE_CHANGED）转为组件树，前端直接重渲染；
+     * TRADE_SUBMIT_BLOCKED 的 details.reason 按 reasonKey 本地化（提示文案 I18N 第二阶段 · 交易 iteration-4 #291），
+     * reasonKey / reasonArgs 是内部字段，不下发。
+     */
     BizException withPage(BizException e, long userId) {
+        Object reasonKey = e.details().get("reasonKey");
+        if (reasonKey instanceof String key) {
+            Map<String, Object> details = new LinkedHashMap<>(e.details());
+            details.remove("reasonKey");
+            Object args = details.remove("reasonArgs");
+            List<String> list =
+                    args instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of();
+            Object fallback = details.get("reason");
+            details.put(
+                    "reason",
+                    checkoutPages.text(
+                            key, list, fallback == null ? null : fallback.toString(), ShopMessages.currentLocale()));
+            return e.withDetails(details);
+        }
         Object latest = e.details().get("latest");
         if (!(latest instanceof CheckoutApi.CheckoutResult r)) {
             return e;

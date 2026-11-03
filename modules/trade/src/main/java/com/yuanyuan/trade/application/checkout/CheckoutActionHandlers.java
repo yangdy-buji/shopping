@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
@@ -14,6 +15,7 @@ import com.yuanyuan.trade.api.CheckoutAction;
 import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.api.CheckoutApi.PriceChange;
 import com.yuanyuan.trade.api.CouponMode;
+import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.application.FieldWhitelist;
 import com.yuanyuan.trade.application.pricing.OfferCheckStep;
 import com.yuanyuan.trade.domain.CheckoutSession.Input;
@@ -42,12 +44,14 @@ final class CheckoutActionHandlers {
 
     static LineInput line(Input in, String lineKey) {
         return in.line(lineKey)
-                .orElseThrow(() -> new CheckoutActionHandler.Invalid("This item is no longer in your order."));
+                .orElseThrow(() -> new CheckoutActionHandler.Invalid(
+                        MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "lineGone")));
     }
 
     static void requireQuantity(Quantity q) {
         if (q == null || !q.isPositive() || !q.isWhole()) {
-            throw new CheckoutActionHandler.Invalid("Quantity must be a whole number greater than 0.");
+            throw new CheckoutActionHandler.Invalid(
+                    MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "quantity"));
         }
     }
 
@@ -87,11 +91,8 @@ final class CheckoutActionHandlers {
             Optional<Quantity> max = maxOf(ctx, a.lineKey());
             if (max.isPresent() && max.get().isPositive() && q.compareTo(max.get()) > 0) {
                 q = max.get();
-                notices.add(new PriceChange(
-                        "QTY_CAPPED",
-                        a.lineKey(),
-                        "We've updated the quantity to %s, the most you can buy.".formatted(q),
-                        null));
+                notices.add(PriceChange.keyed(
+                        "QTY_CAPPED", a.lineKey(), MessageText.of("price.change.QTY_CAPPED", String.valueOf(q)), null));
             }
             List<LineInput> lines = in.mutableLines();
             for (int i = 0; i < lines.size(); i++) {
@@ -131,11 +132,11 @@ final class CheckoutActionHandlers {
             OfferSnapshotView from = snaps.get(cur.offerId());
             OfferSnapshotView to = snaps.get(a.newOfferId());
             if (from == null || to == null || from.familyId() != to.familyId() || from.sellerId() != to.sellerId()) {
-                throw new Invalid("Choose another option of the same item.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "sameItemOption"));
             }
             // 与计价同一判定（不传地址，配送限制在重算时再给警告）：下架、gift_only、预售规格不能换入
             if (OfferCheckStep.verdict(to, null) != null) {
-                throw new Invalid("This option isn't available.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "optionUnavailable"));
             }
             List<LineInput> lines = in.mutableLines();
             Optional<LineInput> same = lines.stream()
@@ -156,11 +157,7 @@ final class CheckoutActionHandlers {
                 }
                 return new Outcome(
                         in.withLines(lines),
-                        List.of(new PriceChange(
-                                "MERGED",
-                                a.lineKey(),
-                                "This option was already in your order; quantities were combined.",
-                                null)));
+                        List.of(PriceChange.keyed("MERGED", a.lineKey(), MessageText.of("price.change.MERGED"), null)));
             }
             for (int i = 0; i < lines.size(); i++) {
                 if (lines.get(i).lineKey().equals(a.lineKey())) {
@@ -185,7 +182,7 @@ final class CheckoutActionHandlers {
         public Outcome apply(Input in, CheckoutAction.RemoveLine a, Context ctx) {
             line(in, a.lineKey());
             if (in.lines().size() <= 1) {
-                throw new Invalid("At least one item is required.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "lastLine"));
             }
             List<LineInput> lines = in.mutableLines();
             lines.removeIf(l -> l.lineKey().equals(a.lineKey()));
@@ -207,7 +204,7 @@ final class CheckoutActionHandlers {
         public Outcome apply(Input in, CheckoutAction.ChangeLineAttrs a, Context ctx) {
             line(in, a.lineKey());
             if (a.extAttrs() != null && !a.extAttrs().isEmpty()) {
-                throw new Invalid("Item options aren't available yet.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "lineAttrsUnavailable"));
             }
             return Outcome.of(in);
         }
@@ -236,15 +233,15 @@ final class CheckoutActionHandlers {
 
         public Outcome apply(Input in, CheckoutAction.SetAddress a, Context ctx) {
             if (a.address() != null) {
-                throw new Invalid("Please choose a saved address.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "savedAddressOnly"));
             }
             if (a.addressId() == null) {
-                throw new Invalid("Please choose an address.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "addressRequired"));
             }
             try {
                 buyers.addressForOrder(ctx.userId(), a.addressId());
             } catch (BizException e) {
-                throw new Invalid("This address isn't available.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "addressUnavailable"));
             }
             return Outcome.of(in.withAddress(a.addressId()));
         }
@@ -263,15 +260,17 @@ final class CheckoutActionHandlers {
 
         public Outcome apply(Input in, CheckoutAction.SetShipping a, Context ctx) {
             if (!SplitPlanner.PHYSICAL_METHODS.contains(a.method())) {
-                throw new Invalid("This shipping method isn't available.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "shippingMethodUnavailable"));
             }
             if (ctx.last() != null) {
                 CheckoutApi.SplitGroupView g = ctx.last().groups().stream()
                         .filter(x -> x.groupKey().equals(a.groupKey()))
                         .findFirst()
-                        .orElseThrow(() -> new Invalid("This shipment is no longer in your order."));
+                        .orElseThrow(() ->
+                                new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "shipmentGone")));
                 if (!g.shippingMethodOptions().contains(a.method())) {
-                    throw new Invalid("This shipping method isn't available for this shipment.");
+                    throw new Invalid(MessageText.variant(
+                            TradeError.CHECKOUT_ACTION_INVALID, "shippingMethodUnavailableForShipment"));
                 }
             }
             return Outcome.of(in.withShipping(a.groupKey(), a.method()));
@@ -355,7 +354,7 @@ final class CheckoutActionHandlers {
             Map<Long, CouponType> owned = slots.owned(ctx.userId());
             CouponType type = owned.get(a.couponId());
             if (type == null) {
-                throw new Invalid("This coupon isn't available.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "couponUnavailable"));
             }
             Long[] cur = CouponSlots.current(in, ctx, owned);
             if (type == CouponType.SHIPPING_OFF) {
@@ -393,7 +392,7 @@ final class CheckoutActionHandlers {
             } else if (Long.valueOf(a.couponId()).equals(cur[1])) {
                 cur[1] = null;
             } else {
-                throw new Invalid("This coupon isn't applied to your order.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "couponNotApplied"));
             }
             return Outcome.of(in.withCoupons(CouponMode.MANUAL, cur[0], cur[1]));
         }
@@ -412,7 +411,7 @@ final class CheckoutActionHandlers {
 
         public Outcome apply(Input in, CheckoutAction.SetCouponMode a, Context ctx) {
             if (a.mode() == null || a.mode() == CouponMode.MANUAL) {
-                throw new Invalid("Choose automatic coupons or no coupon.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "couponMode"));
             }
             return Outcome.of(in.withCoupons(a.mode(), null, null));
         }
@@ -433,7 +432,7 @@ final class CheckoutActionHandlers {
             // 优惠码统一大写、限长与字符集，同码去重并移到末尾（计价只用最后一个，见 CheckoutCalculator.price）
             String code = a.code() == null ? "" : a.code().trim().toUpperCase(java.util.Locale.ROOT);
             if (code.isEmpty() || code.length() > 32 || !code.matches("[A-Z0-9_-]+")) {
-                throw new Invalid("Enter a valid promo code.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "promoCodeFormat"));
             }
             List<String> codes = new ArrayList<>(in.promoCodes());
             codes.remove(code);
@@ -485,7 +484,7 @@ final class CheckoutActionHandlers {
         public Outcome apply(Input in, CheckoutAction.SetField a, Context ctx) {
             String path = a.path() == null ? "" : a.path();
             if (!path.startsWith("orderAttrs.") && !path.startsWith("groupAttrs.")) {
-                throw new Invalid("This field can't be changed.");
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "fieldNotChangeable"));
             }
             whitelist.validate(path, a.value()).ifPresent(r -> {
                 throw new Invalid(r);

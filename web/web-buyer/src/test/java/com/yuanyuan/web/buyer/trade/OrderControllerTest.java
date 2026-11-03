@@ -21,7 +21,10 @@ import org.junit.jupiter.api.Test;
 class OrderControllerTest {
 
     final BuyerOrderApi orders = mock(BuyerOrderApi.class);
-    final OrderController controller = new OrderController(orders, mock(PaymentApi.class));
+    final OrderController controller = new OrderController(
+            orders,
+            mock(PaymentApi.class),
+            new com.yuanyuan.common.i18n.ShopMessages(new org.springframework.context.support.StaticMessageSource()));
 
     static BuyerOrderApi.OrderCardView card(String orderNo, String parent) {
         return new BuyerOrderApi.OrderCardView(orderNo, parent, null, null, List.of(), null, List.of(), null);

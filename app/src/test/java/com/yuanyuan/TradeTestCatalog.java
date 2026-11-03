@@ -284,6 +284,11 @@ final class TradeTestCatalog {
         }
 
         @Override
+        public void evictPreview(long sellerId, java.util.Set<Long> offerIds) {
+            real().evictPreview(sellerId, offerIds);
+        }
+
+        @Override
         public void unlock(UnlockCommand cmd) {
             if (locks.containsKey(cmd.parentOrderNo())) {
                 unlocked.add(cmd.parentOrderNo());

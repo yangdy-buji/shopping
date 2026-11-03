@@ -3,6 +3,7 @@ package com.yuanyuan.promotion.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.promotion.api.PromotionCalcApi.PromoCodeOutcome;
 import com.yuanyuan.promotion.api.PromotionError;
 import com.yuanyuan.promotion.domain.CouponCandidate;
@@ -27,7 +28,13 @@ import org.springframework.stereotype.Component;
 class PromoCodeService implements PromoCodeValidator {
 
     static final int MAX_FAILURES_PER_HOUR = 10;
-    static final String MSG_INVALID = PromotionError.PROMO_CODE_INVALID.defaultMessage();
+
+    /** 不可用原因：原因码 + 文案 key（提示文案 I18N 第二阶段 · 交易，iteration-4 #292）。 */
+    record Problem(String reason, MessageText text) {}
+
+    static final Problem INVALID = new Problem("INVALID", MessageText.of(PromotionError.PROMO_CODE_INVALID));
+    static final Problem FULLY_REDEEMED =
+            new Problem("FULLY_REDEEMED", MessageText.variant(PromotionError.PROMO_CODE_INVALID, "fullyRedeemed"));
 
     private final PromoCodeMapper codes;
     private final CouponTemplateMapper templates;
@@ -56,10 +63,12 @@ class PromoCodeService implements PromoCodeValidator {
     public CodeCheck validate(String raw, Long buyerId, String clientKey, Instant now) {
         String code = normalize(raw);
         if (challengeRequired(buyerId, clientKey)) {
-            return invalid(code, PromotionError.PROMO_CODE_CHALLENGE_REQUIRED.defaultMessage());
+            return invalid(
+                    code,
+                    new Problem("CHALLENGE_REQUIRED", MessageText.of(PromotionError.PROMO_CODE_CHALLENGE_REQUIRED)));
         }
         PromoCodeRow row = find(code);
-        String problem = problem(row, buyerId, now);
+        Problem problem = problem(row, buyerId, now);
         if (problem != null) {
             recordFailure(buyerId, clientKey, code);
             return invalid(code, problem);
@@ -69,7 +78,11 @@ class PromoCodeService implements PromoCodeValidator {
                 ? null
                 : Money.usd(row.budget.subtract(row.usedAmount).max(BigDecimal.ZERO));
         CouponCandidate candidate = PromoSupport.templateCandidate(t, row.id, codeBudget, now);
-        return new CodeCheck(new PromoCodeOutcome(code, true, "Code applied: " + t.name), candidate);
+        // 模板名称是运营录入的展示名（不含个人信息）；可能为空时保持原拼接的 "null" 渲染
+        return new CodeCheck(
+                PromoCodeOutcome.of(
+                        code, true, "APPLIED", MessageText.of("promo.code.APPLIED", String.valueOf(t.name))),
+                candidate);
     }
 
     PromoCodeRow find(String code) {
@@ -79,43 +92,45 @@ class PromoCodeService implements PromoCodeValidator {
         return codes.selectOne(new QueryWrapper<PromoCodeRow>().eq("code", code));
     }
 
-    /** 不可用原因（英文，面向买家）；null 表示可用。 */
-    String problem(PromoCodeRow row, Long buyerId, Instant now) {
+    /** 不可用原因（原因码 + 文案 key）；null 表示可用。 */
+    Problem problem(PromoCodeRow row, Long buyerId, Instant now) {
         if (row == null || "DISABLED".equals(row.status)) {
-            return MSG_INVALID;
+            return INVALID;
         }
         if ("EXHAUSTED".equals(row.status) || (row.maxRedemptions != null && row.redeemedCount >= row.maxRedemptions)) {
-            return "This promo code has been fully redeemed.";
+            return FULLY_REDEEMED;
         }
         if (row.budget != null && row.usedAmount.compareTo(row.budget) >= 0) {
-            return "This promo code has been fully redeemed.";
+            return FULLY_REDEEMED;
         }
         CouponTemplateRow t = templates.selectById(row.templateId);
         if (t == null || !"ACTIVE".equals(t.status) || !"CODE".equals(t.distribution)) {
-            return MSG_INVALID;
+            return INVALID;
         }
         Instant[] window = PromoSupport.window(t, now);
         if ((window[0] != null && now.isBefore(window[0])) || (window[1] != null && !now.isBefore(window[1]))) {
-            return "This promo code has expired.";
+            return new Problem("EXPIRED", MessageText.variant(PromotionError.PROMO_CODE_INVALID, "expired"));
         }
         if (t.totalQuantity != null && t.issuedCount >= t.totalQuantity) {
-            return "This promo code has been fully redeemed.";
+            return FULLY_REDEEMED;
         }
         if (NewBuyers.newBuyerOnly(PromoSupport.audience(t)) && !newBuyers.isNew(buyerId)) {
-            return "This promo code is for new customers only.";
+            return new Problem(
+                    "NEW_CUSTOMERS_ONLY", MessageText.variant(PromotionError.PROMO_CODE_INVALID, "newCustomersOnly"));
         }
         if (buyerId != null) {
             int limit = t.perUserLimit == null || t.perUserLimit <= 0 ? 1 : t.perUserLimit;
             long held = catalog.heldByTemplate(buyerId, List.of(t.id)).getOrDefault(t.id, 0L);
             if (held >= limit) {
-                return "You have already used this promo code.";
+                return new Problem(
+                        "ALREADY_USED", MessageText.variant(PromotionError.PROMO_CODE_INVALID, "alreadyUsed"));
             }
         }
         return null;
     }
 
-    private static CodeCheck invalid(String code, String message) {
-        return new CodeCheck(new PromoCodeOutcome(code, false, message), null);
+    private static CodeCheck invalid(String code, Problem problem) {
+        return new CodeCheck(PromoCodeOutcome.of(code, false, problem.reason(), problem.text()), null);
     }
 
     boolean challengeRequired(Long buyerId, String clientKey) {

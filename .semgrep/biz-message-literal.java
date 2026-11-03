@@ -5,6 +5,9 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.pricing.core.PriceWarning;
+import com.yuanyuan.trade.api.ActionView;
+import com.yuanyuan.trade.api.CartApi;
+import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import java.util.Map;
 
@@ -43,6 +46,46 @@ class BizMessageLiteralFixture {
     PriceWarning variantLiteral(String lineKey) {
         // ruleid: biz-message-literal
         return PriceWarnings.variant(PriceWarnings.OUT_OF_STOCK, lineKey, "Only a few left.");
+    }
+
+    void formatted(String orderNo) {
+        // ruleid: biz-message-literal
+        throw new BizException(CommonError.COMMON_CONFLICT, "refund exceeds: order=%s".formatted(orderNo));
+    }
+
+    void stringFormat(String orderNo) {
+        // ruleid: biz-message-literal
+        throw new BizException(CommonError.COMMON_CONFLICT, String.format("order=%s", orderNo));
+    }
+
+    void ternary(boolean a) {
+        // ruleid: biz-message-literal
+        throw new BizException(CommonError.COMMON_CONFLICT, a ? "One." : "Two.");
+    }
+
+    CheckoutApi.PriceChange change() {
+        // ruleid: biz-message-literal
+        return new CheckoutApi.PriceChange("TAX_CHANGED", null, "Sales tax updated.", null);
+    }
+
+    CartApi.CartAdjustment adjustment(String lineKey) {
+        // ruleid: biz-message-literal
+        return new CartApi.CartAdjustment(lineKey, "MERGED", "Quantity updated in your cart.");
+    }
+
+    ActionView action(String code) {
+        // ruleid: biz-message-literal
+        return new ActionView(code, false, "Tracking isn't available yet.", null);
+    }
+
+    CheckoutApi.PriceChange keyedChange() {
+        // ok: biz-message-literal
+        return CheckoutApi.PriceChange.keyed("TAX_CHANGED", null, MessageText.of("price.change.TAX_CHANGED"), null);
+    }
+
+    ActionView enabledAction(ActionView a) {
+        // ok: biz-message-literal
+        return new ActionView(a.code(), true, a.reason(), null);
     }
 
     void byCode() {

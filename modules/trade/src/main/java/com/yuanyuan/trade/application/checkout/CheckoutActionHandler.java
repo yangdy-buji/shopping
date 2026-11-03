@@ -1,5 +1,7 @@
 package com.yuanyuan.trade.application.checkout;
 
+import com.yuanyuan.common.i18n.DefaultMessages;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.trade.api.CheckoutAction;
 import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.domain.CheckoutSession;
@@ -33,10 +35,20 @@ public interface CheckoutActionHandler<A extends CheckoutAction> {
     /** @param last 最近一次计算结果（会话旁缓存），可空 */
     record Context(long userId, CheckoutApi.CheckoutResult last) {}
 
-    /** 操作校验失败（CHECKOUT_ACTION_INVALID）。 */
+    /**
+     * 操作校验失败（CHECKOUT_ACTION_INVALID）。原因只给文案 key（提示文案 I18N 第二阶段 · 交易，iteration-4 #290）：
+     * {@link #getMessage()} 是基础资源文件的英文（错误体 details.reason 仍用它），{@link #text()} 供异常按 Locale 解析。
+     */
     final class Invalid extends RuntimeException {
-        public Invalid(String reason) {
-            super(reason);
+        private final transient MessageText text;
+
+        public Invalid(MessageText text) {
+            super(DefaultMessages.find(text).orElse(text.key()));
+            this.text = text;
+        }
+
+        public MessageText text() {
+            return text;
         }
     }
 }

@@ -90,22 +90,47 @@ public class CheckoutPageAssembler {
 
     /**
      * 计价警告文案按页面 Locale 解析（提示文案 I18N #233）：key → 警告自带的英文 message → 通用文案；
-     * 之后 messages 与 submitBar.blockReason 都取解析后的 message。
+     * 之后 messages 与 submitBar.blockReason 都取解析后的 message。第二阶段 · 交易（iteration-4 #291、#292）追加：
+     * 结算变化提示（PriceChange，price.change.*）与优惠码校验结果（PromoCodeView）同样按 key 解析；没有 key 的旧数据原样展示。
      */
     CheckoutApi.CheckoutResult localized(CheckoutApi.CheckoutResult r, String languageTag) {
-        if (r.warnings() == null || r.warnings().isEmpty()) {
-            return r;
-        }
         Locale locale = languageTag == null ? Locale.US : Locale.forLanguageTag(languageTag);
-        List<PriceWarning> warnings = r.warnings().stream()
-                .map(w -> new PriceWarning(
-                        w.code(),
-                        w.lineKey(),
-                        messages.text(w.messageKey(), w.args(), w.message(), locale),
-                        w.blocking(),
-                        w.messageKey(),
-                        w.args()))
-                .toList();
+        List<PriceWarning> warnings = r.warnings() == null
+                ? null
+                : r.warnings().stream()
+                        .map(w -> new PriceWarning(
+                                w.code(),
+                                w.lineKey(),
+                                messages.text(w.messageKey(), w.args(), w.message(), locale),
+                                w.blocking(),
+                                w.messageKey(),
+                                w.args()))
+                        .toList();
+        List<CheckoutApi.PriceChange> changes = r.changes() == null
+                ? null
+                : r.changes().stream()
+                        .map(c -> c.messageKey() == null
+                                ? c
+                                : new CheckoutApi.PriceChange(
+                                        c.code(),
+                                        c.lineKey(),
+                                        messages.text(c.messageKey(), c.args(), c.message(), locale),
+                                        c.amountDelta(),
+                                        c.messageKey(),
+                                        c.args()))
+                        .toList();
+        List<CheckoutApi.PromoCodeView> promoCodes = r.promoCodes() == null
+                ? null
+                : r.promoCodes().stream()
+                        .map(p -> p.messageKey() == null
+                                ? p
+                                : new CheckoutApi.PromoCodeView(
+                                        p.code(),
+                                        p.valid(),
+                                        messages.text(p.messageKey(), p.args(), p.message(), locale),
+                                        p.messageKey(),
+                                        p.args()))
+                        .toList();
         return new CheckoutApi.CheckoutResult(
                 r.sid(),
                 r.source(),
@@ -117,12 +142,17 @@ public class CheckoutPageAssembler {
                 r.groups(),
                 r.price(),
                 r.couponOptions(),
-                r.promoCodes(),
+                promoCodes,
                 warnings,
                 r.riskChallenge(),
                 r.requestSeq(),
-                r.changes(),
+                changes,
                 r.allowedActions());
+    }
+
+    /** 文案 key 按 Locale 解析（TRADE_SUBMIT_BLOCKED 的 details.reasonKey 等），缺 key 用 fallback。 */
+    public String text(String key, List<String> args, String fallback, Locale locale) {
+        return messages.text(key, args, fallback, locale);
     }
 
     static String componentOf(String lineKey) {

@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.infrastructure.OrderProgressMapper;
@@ -84,17 +85,24 @@ public class RefundLedger {
             BigDecimal original = progress.originalOf(orderNo, r.itemId, r.component, r.sourceId);
             BigDecimal refunded = progress.refundedOf(orderNo, r.itemId, r.component, r.sourceId);
             if (exceeds(original, refunded.add(r.amount))) {
+                // 参数为单号、行号与组件名（不含个人信息）；可能为空的保持原 %s / %d 的 "null" 渲染
                 throw new BizException(
                         TradeError.TRADE_STATUS_INVALID,
-                        "refund exceeds component balance: order=%s, item=%d, component=%s"
-                                .formatted(orderNo, r.itemId, r.component));
+                        MessageText.variant(
+                                TradeError.TRADE_STATUS_INVALID,
+                                "refundExceedsComponent",
+                                String.valueOf(orderNo),
+                                String.valueOf(r.itemId),
+                                String.valueOf(r.component)));
             }
         }
         merged.values().forEach(rows::insert);
         BigDecimal total = progress.refundedTotal(orderNo);
         if (progress.syncRefunded(orderNo, total, now) == 0) {
             throw new BizException(
-                    TradeError.TRADE_STATUS_INVALID, "refund exceeds order pay amount: order=%s".formatted(orderNo));
+                    TradeError.TRADE_STATUS_INVALID,
+                    MessageText.variant(
+                            TradeError.TRADE_STATUS_INVALID, "refundExceedsPayAmount", String.valueOf(orderNo)));
         }
         return true;
     }

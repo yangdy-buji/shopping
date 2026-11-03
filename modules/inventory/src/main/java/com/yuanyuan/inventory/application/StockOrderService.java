@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -237,8 +238,13 @@ class StockOrderService implements StockApi {
         }
         SourcingEngine.Outcome out = preview(query.sellerId(), query.shipToZip(), query.lines(), null);
         PreviewSourcingResult result = previewResult(query.lines(), out);
-        previewCache.put(key, result);
+        previewCache.put(query, key, result);
         return result;
+    }
+
+    @Override
+    public void evictPreview(long sellerId, Set<Long> offerIds) {
+        previewCache.evict(sellerId, offerIds);
     }
 
     /** 预演 / 模拟共用：行号即 itemId，赠品的主商品行为同 offer 的第一个非赠品行。 */

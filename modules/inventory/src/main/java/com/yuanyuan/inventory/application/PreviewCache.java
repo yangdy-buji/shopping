@@ -5,7 +5,10 @@ import com.yuanyuan.inventory.api.StockApi.PreviewSourcingResult;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
@@ -14,6 +17,10 @@ import org.springframework.stereotype.Component;
  * 选仓预演结果缓存 5 分钟（库存与仓储“交互校验补充：选仓预演”：按 offer + 邮编前 3 位缓存，详情页高并发不压库存库）。
  * 键为“商家 + 邮编前 3 位 + 全部行（offer、数量、主商品 offer，按请求顺序）”，同一组商品在同一邮编区命中；进程内缓存，多实例各自一份，
  * 预演本就允许与提交时的实际选仓不同（以 sourceAndLock 为准）。
+ *
+ * <p>失效（提示文案 I18N 第二阶段 · 交易顺带修复，iteration-4 #295）：交易提交时实际预占仓与预演分组不一致（换仓回滚、
+ * TRADE_PRICE_CHANGED）说明库存已变化，交易经 {@code StockApi.evictPreview} 按 (卖家, offer) 清掉含这些 offer 的条目，
+ * 买家立即重新确认时预演按当前库存重算。只清本实例（进程内缓存），多实例部署时其他实例的条目最多陈旧 5 分钟。
  *
  * <p>行不排序：{@code PreviewSourcingResult.allocations} 与请求行按位置一一对应（交易按位置把预演仓对应回计价行），
  * 换了顺序的同一组行若命中同一条缓存，会把仓对应到错误的行（交易缺陷修复 iteration-4 #280）。
@@ -24,7 +31,8 @@ class PreviewCache {
     static final Duration TTL = Duration.ofMinutes(5);
     static final int MAX_ENTRIES = 20_000;
 
-    private record Entry(PreviewSourcingResult result, Instant expiresAt) {}
+    /** @param offers 请求中出现的 offer（行与赠品的主商品），失效时按它匹配 */
+    private record Entry(PreviewSourcingResult result, Instant expiresAt, long sellerId, Set<Long> offers) {}
 
     private final Map<String, Entry> entries = new ConcurrentHashMap<>();
     private final Clock clock;
@@ -56,7 +64,7 @@ class PreviewCache {
         return e.result();
     }
 
-    void put(String key, PreviewSourcingResult result) {
+    void put(PreviewSourcingQuery query, String key, PreviewSourcingResult result) {
         Instant now = clock.instant();
         if (entries.size() >= MAX_ENTRIES) {
             entries.values().removeIf(e -> !now.isBefore(e.expiresAt()));
@@ -64,7 +72,25 @@ class PreviewCache {
                 entries.clear();
             }
         }
-        entries.put(key, new Entry(result, now.plus(TTL)));
+        Set<Long> offers = new HashSet<>();
+        query.lines().forEach(l -> {
+            offers.add(l.offerId());
+            if (l.parentOfferId() != null) {
+                offers.add(l.parentOfferId());
+            }
+        });
+        entries.put(key, new Entry(result, now.plus(TTL), query.sellerId(), Set.copyOf(offers)));
+    }
+
+    /** 清掉该卖家含任一给定 offer 的条目（只清本实例）；返回清掉的条数。 */
+    int evict(long sellerId, Collection<Long> offerIds) {
+        if (offerIds == null || offerIds.isEmpty()) {
+            return 0;
+        }
+        int before = entries.size();
+        entries.values()
+                .removeIf(e -> e.sellerId() == sellerId && offerIds.stream().anyMatch(e.offers()::contains));
+        return before - entries.size();
     }
 
     /** 测试与运维用：清空。 */

@@ -7,9 +7,8 @@ import com.yuanyuan.pricing.core.PriceWarning;
 import com.yuanyuan.pricing.core.PricingEngine;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.domain.DefaultOrderActionPolicy;
-import java.util.LinkedHashMap;
+import com.yuanyuan.trade.domain.PriceWarnings;
 import java.util.List;
-import java.util.Map;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -31,12 +30,10 @@ class TradeConfiguration {
     }
 
     static BizException blocked(PriceWarning w) {
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("code", w.code());
-        details.put("lineKey", w.lineKey() == null ? "" : w.lineKey());
-        details.put("reason", w.message());
         return new BizException(
-                TradeError.TRADE_SUBMIT_BLOCKED, TradeError.TRADE_SUBMIT_BLOCKED.defaultMessage(), details);
+                TradeError.TRADE_SUBMIT_BLOCKED,
+                TradeError.TRADE_SUBMIT_BLOCKED.defaultMessage(),
+                PriceWarnings.blockedDetails(w));
     }
 
     @Bean

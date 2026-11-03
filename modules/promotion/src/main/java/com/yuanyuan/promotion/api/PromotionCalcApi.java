@@ -2,6 +2,8 @@ package com.yuanyuan.promotion.api;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.DefaultMessages;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
 import java.time.Instant;
 import java.util.List;
@@ -180,8 +182,38 @@ public interface PromotionCalcApi {
     /** 凑单提示，如“再买 $6.03 减 $5”。 */
     record Nudge(PromoKind kind, Long promotionId, Money shortfall, Money reward, String text) {}
 
-    /** quote 只校验，不兑换、不占用；lock 时兑换并生成绑定券。 */
-    record PromoCodeOutcome(String code, boolean valid, String message) {}
+    /**
+     * quote 只校验，不兑换、不占用；lock 时兑换并生成绑定券。
+     *
+     * <p>提示文案 I18N 第二阶段 · 交易（iteration-4 #292）：营销给出原因码 {@code reason} 与文案 key + 参数，交易结算页与“兑换优惠码”接口按 Locale
+     * 解析；{@code message} 是构造时从基础资源文件取的英文兜底（结算结果缓存在 Redis，旧数据只有 message）。
+     *
+     * @param reason 原因码：APPLIED、INVALID、CHALLENGE_REQUIRED、FULLY_REDEEMED、EXPIRED、NEW_CUSTOMERS_ONLY、ALREADY_USED
+     * @param messageKey 文案 key（APPLIED 为 promo.code.APPLIED，其余为 PROMO_CODE_INVALID[.变体] / PROMO_CODE_CHALLENGE_REQUIRED）
+     * @param args 文案参数（APPLIED 为券模板名称，运营录入，不含个人信息）
+     */
+    record PromoCodeOutcome(
+            String code, boolean valid, String message, String reason, String messageKey, List<String> args) {
+        public PromoCodeOutcome {
+            args = args == null ? List.of() : List.copyOf(args);
+        }
+
+        /** 固定文案、无原因码与 key（旧签名）。 */
+        public PromoCodeOutcome(String code, boolean valid, String message) {
+            this(code, valid, message, null, null, List.of());
+        }
+
+        /** 按原因码与文案 key 构造，英文兜底取基础资源文件。 */
+        public static PromoCodeOutcome of(String code, boolean valid, String reason, MessageText text) {
+            return new PromoCodeOutcome(
+                    code, valid, DefaultMessages.find(text).orElse(null), reason, text.key(), text.args());
+        }
+
+        /** 文案 key 与参数；没有 key（旧数据）时为 null。 */
+        public MessageText text() {
+            return messageKey == null ? null : new MessageText(messageKey, args);
+        }
+    }
 
     record LockCommand(String parentOrderNo, QuoteRequest request, Money expectedDiscount) {}
 
