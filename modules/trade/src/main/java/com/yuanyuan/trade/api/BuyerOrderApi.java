@@ -40,6 +40,54 @@ public interface BuyerOrderApi {
      */
     CheckoutApi.SubmitOrderView pay(PayCommand cmd);
 
+    /**
+     * 再次购买（phase1-closeout A12，iteration-4 #335；06-交易“收据与再次购买”）：先过 OrderActionPolicy（REBUY），再把该子单仍在售的商品行
+     * 按原数量、当前价逐行加入买家购物车（与加购同一校验，数量按可售量与限购截断）；赠品行与服务行不单独加回。
+     * 下架、无货、限购已满等不能加入的行返回标题供提示。
+     */
+    default RebuyView rebuy(long userId, String orderNo) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /**
+     * 收据（iteration-4 #335）：付款后按订单快照即时生成（父单下全部子单的商品、单价、优惠、运费、销售税、州规定费用、应付与已退款），
+     * 不另存 PDF（设计 order_receipt + 对象存储 PDF 的偏差：一期由买家端渲染可打印页，浏览器另存为 PDF）。未付款 TRADE_ACTION_NOT_ALLOWED。
+     */
+    default ReceiptView receipt(long userId, String parentOrderNo) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /** @param unavailableTitles 未能加入购物车的商品标题 */
+    record RebuyView(int added, List<String> unavailableTitles) {}
+
+    /**
+     * @param receiptNo R + 父单号
+     * @param revision 1 为付款后首版，每有一笔退款记录 + 1（与设计 order_receipt.revision 同口径）
+     * @param giftOrder 礼物订单：买家端打印时可隐藏价格（一期仍返回金额）
+     * @param totals 父单合计（各子单相加）
+     */
+    record ReceiptView(
+            String receiptNo,
+            int revision,
+            String parentOrderNo,
+            Instant orderedAt,
+            Instant paidAt,
+            String paymentMethodBrief,
+            boolean giftOrder,
+            ReceiverSnapshot shipTo,
+            List<ReceiptOrder> orders,
+            PriceBreakdownView totals,
+            Money refunded) {}
+
+    /** 收据中的一张子单。 */
+    record ReceiptOrder(
+            String orderNo,
+            long sellerId,
+            OrderStatus status,
+            List<LineView> lines,
+            PriceBreakdownView price,
+            Money refunded) {}
+
     /** @param requestId 前端幂等键（Idempotency-Key），同一键重复调用复用支付尝试 */
     record PayCommand(
             long userId,

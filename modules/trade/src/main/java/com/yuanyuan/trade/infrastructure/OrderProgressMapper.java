@@ -226,6 +226,15 @@ public interface OrderProgressMapper {
     @Select("SELECT COALESCE(SUM(amount), 0) FROM order_refund_detail WHERE order_no = #{no}")
     BigDecimal refundedTotal(@Param("no") String orderNo);
 
+    /** 一组子单的退款记录笔数（按业务单号去重；收据版本 = 1 + 笔数，iteration-4 #335）。 */
+    @Select("""
+            <script>
+            SELECT COUNT(DISTINCT biz_no) FROM order_refund_detail WHERE order_no IN
+            <foreach collection="nos" item="n" open="(" separator="," close=")">#{n}</foreach>
+            </script>
+            """)
+    int countRefunds(@Param("nos") java.util.List<String> orderNos);
+
     @Select("SELECT COUNT(*) FROM order_refund_detail WHERE biz_no = #{bizNo} AND order_no = #{no}")
     int countRefundRows(@Param("bizNo") String bizNo, @Param("no") String orderNo);
 

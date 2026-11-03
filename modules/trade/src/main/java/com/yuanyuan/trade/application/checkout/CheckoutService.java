@@ -13,6 +13,7 @@ import com.yuanyuan.trade.api.CouponMode;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.application.cart.CartModel;
 import com.yuanyuan.trade.application.cart.CartStores;
+import com.yuanyuan.trade.application.order.RebuyReceiptService;
 import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.CheckoutSnapshot;
 import com.yuanyuan.trade.domain.TradeKeys;
@@ -57,6 +58,7 @@ class CheckoutService implements CheckoutApi {
     private final CheckoutCalculator calculator;
     private final CartStores carts;
     private final CheckoutApplicationService submitter;
+    private final RebuyReceiptService rebuys;
     private final StringRedisTemplate redis;
     private final Clock clock;
     private final Map<Class<?>, CheckoutActionHandler<?>> handlers = new HashMap<>();
@@ -66,6 +68,7 @@ class CheckoutService implements CheckoutApi {
             CheckoutCalculator calculator,
             CartStores carts,
             CheckoutApplicationService submitter,
+            RebuyReceiptService rebuys,
             StringRedisTemplate redis,
             Clock clock,
             List<CheckoutActionHandler<?>> handlers) {
@@ -73,6 +76,7 @@ class CheckoutService implements CheckoutApi {
         this.calculator = calculator;
         this.carts = carts;
         this.submitter = submitter;
+        this.rebuys = rebuys;
         this.redis = redis;
         this.clock = clock;
         handlers.forEach(h -> this.handlers.put(h.actionType(), h));
@@ -117,6 +121,32 @@ class CheckoutService implements CheckoutApi {
         return new SessionSource(lines, orderAttrs, cart.sellerAttrs);
     }
 
+    /**
+     * 再次购买直接结算（phase1-closeout A12，iteration-4 #335）：原订单须属于本人且 REBUY 可用，取商品行按原数量、当前价建结算行
+     * （键同立即购买），不可售的行由计价警告提示、买家可在结算页移除。
+     */
+    private SessionSource reorder(CreateSessionCommand cmd) {
+        if (cmd.reorderNo() == null || cmd.reorderNo().isBlank()) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "trade.reorderNoRequired"));
+        }
+        List<CheckoutSession.LineInput> lines = new ArrayList<>();
+        for (RebuyReceiptService.ReorderLine l : rebuys.reorderLines(cmd.userId(), cmd.reorderNo())) {
+            String key = TradeKeys.buyNowLineKey(l.offerId(), null, "", TradeKeys.attrKey(Map.of()));
+            if (lines.stream().anyMatch(x -> x.lineKey().equals(key))) {
+                continue;
+            }
+            lines.add(new CheckoutSession.LineInput(key, l.offerId(), null, l.quantity(), List.of(), Map.of(), null));
+        }
+        if (lines.isEmpty()) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "trade.buyNowItemRequired"));
+        }
+        return new SessionSource(lines, new LinkedHashMap<>(), Map.of());
+    }
+
     /** 立即购买：同一 offer + 方案 + 属性的重复行合并为一行；迭代 2 不支持附加服务。 */
     private SessionSource buyNow(CreateSessionCommand cmd) {
         List<CheckoutSession.LineInput> lines = new ArrayList<>();
@@ -157,10 +187,7 @@ class CheckoutService implements CheckoutApi {
         SessionSource src = switch (cmd.source()) {
             case FROM_CART -> fromCart(cmd);
             case BUY_NOW -> buyNow(cmd);
-            case REORDER ->
-                throw new BizException(
-                        TradeError.CHECKOUT_ACTION_UNSUPPORTED,
-                        MessageText.variant(TradeError.CHECKOUT_ACTION_UNSUPPORTED, "reorder"));
+            case REORDER -> reorder(cmd);
         };
         List<CheckoutSession.LineInput> lines = src.lines();
         Map<String, String> orderAttrs = src.orderAttrs();

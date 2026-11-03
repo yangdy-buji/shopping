@@ -20,6 +20,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -101,6 +102,64 @@ class OrderController {
             @RequestBody(required = false) TradeRequests.CancelRequest req,
             HttpServletRequest http) {
         orders.cancel(Auth.buyer(http).accountId(), orderNo, req == null ? null : req.reason());
+    }
+
+    record RebuyResponse(int added, List<String> unavailableTitles) {}
+
+    @Operation(summary = "再次购买：把该订单仍在售的商品按当前价加入购物车（赠品与服务不加回）；加不进的商品返回标题（iteration-4 #335）")
+    @PostMapping("/{orderNo}/rebuy")
+    RebuyResponse rebuy(@PathVariable String orderNo, HttpServletRequest http) {
+        BuyerOrderApi.RebuyView v = orders.rebuy(Auth.buyer(http).accountId(), orderNo);
+        return new RebuyResponse(v.added(), v.unavailableTitles());
+    }
+
+    record ReceiptOrderResponse(
+            String orderNo,
+            String status,
+            List<OrderResponses.LineResponse> lines,
+            OrderResponses.PriceResponse price,
+            OrderResponses.TradeMoney refunded) {}
+
+    record ReceiptResponse(
+            String receiptNo,
+            int revision,
+            String parentOrderNo,
+            java.time.Instant orderedAt,
+            java.time.Instant paidAt,
+            String paymentMethodBrief,
+            boolean giftOrder,
+            OrderResponses.ReceiverResponse shipTo,
+            List<ReceiptOrderResponse> orders,
+            OrderResponses.PriceResponse totals,
+            OrderResponses.TradeMoney refunded) {}
+
+    @Operation(summary = "收据（父单维度，付款后可用；按订单快照即时生成，含已退款；买家端渲染为可打印页，iteration-4 #335）")
+    @GetMapping("/parents/{parentOrderNo}/receipt")
+    ResponseEntity<ReceiptResponse> receipt(@PathVariable String parentOrderNo, HttpServletRequest http) {
+        BuyerOrderApi.ReceiptView r = orders.receipt(Auth.buyer(http).accountId(), parentOrderNo);
+        return ResponseEntity.ok()
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(new ReceiptResponse(
+                        r.receiptNo(),
+                        r.revision(),
+                        r.parentOrderNo(),
+                        r.orderedAt(),
+                        r.paidAt(),
+                        r.paymentMethodBrief(),
+                        r.giftOrder(),
+                        r.shipTo() == null ? null : OrderResponses.ReceiverResponse.of(r.shipTo()),
+                        r.orders().stream()
+                                .map(o -> new ReceiptOrderResponse(
+                                        o.orderNo(),
+                                        o.status().name(),
+                                        o.lines().stream()
+                                                .map(OrderResponses.LineResponse::of)
+                                                .toList(),
+                                        OrderResponses.PriceResponse.of(o.price()),
+                                        OrderResponses.TradeMoney.of(o.refunded())))
+                                .toList(),
+                        r.totals() == null ? null : OrderResponses.PriceResponse.of(r.totals()),
+                        OrderResponses.TradeMoney.of(r.refunded())));
     }
 
     record FeeDiffResponse(String orderNo, OrderResponses.TradeMoney freightDiff, OrderResponses.TradeMoney taxDiff) {}

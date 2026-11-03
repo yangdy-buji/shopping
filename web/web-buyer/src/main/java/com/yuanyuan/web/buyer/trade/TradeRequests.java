@@ -54,8 +54,13 @@ final class TradeRequests {
     record BuyNowLineRequest(String offerId, String quantity) {}
 
     /** @param source FROM_CART / BUY_NOW */
+    /** @param reorderNo REORDER 来源的原子单号（再次购买直接结算，iteration-4 #335） */
     record CreateSessionRequest(
-            String source, List<String> cartItemIds, List<BuyNowLineRequest> buyNowLines, String addressId) {}
+            String source,
+            List<String> cartItemIds,
+            List<BuyNowLineRequest> buyNowLines,
+            String addressId,
+            String reorderNo) {}
 
     record MoneyRequest(String amount, String currency) {}
 

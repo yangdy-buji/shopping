@@ -47,6 +47,7 @@ class BuyerOrderService implements BuyerOrderApi {
     private final CheckoutApplicationService checkout;
     private final OrderCancelService cancels;
     private final com.yuanyuan.trade.application.address.AddressChangeService addresses;
+    private final RebuyReceiptService rebuyReceipts;
     private final Clock clock;
 
     BuyerOrderService(
@@ -58,6 +59,7 @@ class BuyerOrderService implements BuyerOrderApi {
             CheckoutApplicationService checkout,
             OrderCancelService cancels,
             com.yuanyuan.trade.application.address.AddressChangeService addresses,
+            RebuyReceiptService rebuyReceipts,
             Clock clock) {
         this.orderMapper = orderMapper;
         this.orders = orders;
@@ -67,6 +69,7 @@ class BuyerOrderService implements BuyerOrderApi {
         this.checkout = checkout;
         this.cancels = cancels;
         this.addresses = addresses;
+        this.rebuyReceipts = rebuyReceipts;
         this.clock = clock;
     }
 
@@ -191,6 +194,16 @@ class BuyerOrderService implements BuyerOrderApi {
     @Override
     public AddressChangeResult changeAddress(ChangeAddressCommand cmd) {
         return addresses.changeByBuyer(cmd);
+    }
+
+    @Override
+    public RebuyView rebuy(long userId, String orderNo) {
+        return rebuyReceipts.rebuy(userId, owned(userId, orderNo));
+    }
+
+    @Override
+    public ReceiptView receipt(long userId, String parentOrderNo) {
+        return rebuyReceipts.receipt(userId, parentOrderNo);
     }
 
     private TradeOrderRow owned(long userId, String orderNo) {

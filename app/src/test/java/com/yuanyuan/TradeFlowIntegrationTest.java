@@ -2210,6 +2210,58 @@ class TradeFlowIntegrationTest {
         }
     }
 
+    /**
+     * 再次购买与收据（phase1-closeout A12，iteration-4 #335）：付款后订单详情出现 REBUY 与 DOWNLOAD_RECEIPT；收据按父单汇总、
+     * 版本 1；再次购买把商品按当前价加入购物车（下架的返回标题）；REORDER 来源直接建结算会话；别人的订单 404。
+     */
+    @Test
+    @Order(30)
+    void rebuyReceiptAndReorderCheckout() throws Exception {
+        JsonNode page = buyNow(caAddressId, OFFER_TWO_WAREHOUSES);
+        HttpResponse<String> ok = buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
+        assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
+        String parent = body(ok).get("parentOrderNo").asString();
+        String orderNo = body(ok).get("orderNos").get(0).asString();
+        publishPaid(parent, total(parent));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(body(buyer.get("/api/buyer/v1/orders/" + orderNo))
+                                .get("status")
+                                .asString())
+                        .isEqualTo("WAIT_SHIP"));
+        JsonNode detail = body(buyer.get("/api/buyer/v1/orders/" + orderNo));
+        assertThat(detail.get("actions").toString()).contains("REBUY").contains("DOWNLOAD_RECEIPT");
+
+        HttpResponse<String> receipt = buyer.get("/api/buyer/v1/orders/parents/" + parent + "/receipt");
+        assertThat(receipt.statusCode()).as(receipt.body()).isEqualTo(200);
+        JsonNode r = body(receipt);
+        assertThat(r.get("receiptNo").asString()).isEqualTo("R" + parent);
+        assertThat(r.get("revision").asInt()).isEqualTo(1);
+        assertThat(r.get("orders").size()).isEqualTo(1);
+        assertThat(new BigDecimal(r.get("totals").get("payAmount").get("amount").asString()))
+                .isEqualByComparingTo(new BigDecimal(payOf(page)));
+        assertThat(r.get("orders").get(0).get("lines").get(0).get("title").asString())
+                .isEqualTo("Desk Fan");
+
+        HttpResponse<String> rebuy = buyer.post("/api/buyer/v1/orders/" + orderNo + "/rebuy", "{}");
+        assertThat(rebuy.statusCode()).as(rebuy.body()).isEqualTo(200);
+        assertThat(body(rebuy).get("added").asInt()).isEqualTo(1);
+        assertThat(lines(body(buyer.get("/api/buyer/v1/cart"))).stream()
+                        .map(l -> l.get("data").get("offerId").asString()))
+                .contains(String.valueOf(OFFER_TWO_WAREHOUSES));
+
+        HttpResponse<String> reorder = buyer.post(
+                "/api/buyer/v1/checkout/sessions",
+                "{\"source\":\"REORDER\",\"reorderNo\":\"" + orderNo + "\",\"addressId\":\"" + caAddressId + "\"}");
+        assertThat(reorder.statusCode()).as(reorder.body()).isEqualTo(200);
+        assertThat(reorder.body()).contains("Desk Fan");
+
+        assertThat(buyer.post("/api/buyer/v1/orders/S0000000000000000000/rebuy", "{}")
+                        .statusCode())
+                .isEqualTo(404);
+    }
+
     void insertStock(long offer, long warehouse, int available) {
         jdbc.sql(
                         "INSERT INTO stock (id, seller_id, offer_id, product_id, warehouse_id, available, locked, committed, defective, safety_stock,"

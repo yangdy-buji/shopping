@@ -40,6 +40,8 @@ public final class BuiltinFlow {
      * 当前阶段的动作白名单（迭代 2：待支付可支付与取消，已发货可看物流；迭代 3：付款后取消、改地址与运营动作）。
      */
     public static Map<Viewer, Set<String>> stageActions(OrderStatus status) {
+        // 再次购买与收据（phase1-closeout A12，iteration-4 #335）：付款后各阶段可下载收据（是否已付由 hasReceipt 判定）；
+        // 再次购买在付款后各阶段与已关闭时可用（待支付时买家应直接去支付）
         return switch (status) {
             case WAIT_PAY ->
                 Map.of(
@@ -48,14 +50,24 @@ public final class BuiltinFlow {
             case WAIT_SHIP ->
                 Map.of(
                         Viewer.BUYER,
-                        Set.of(OrderActionCodes.CANCEL_AFTER_PAY, OrderActionCodes.MODIFY_ADDRESS),
+                        Set.of(
+                                OrderActionCodes.CANCEL_AFTER_PAY,
+                                OrderActionCodes.MODIFY_ADDRESS,
+                                OrderActionCodes.REBUY,
+                                OrderActionCodes.DOWNLOAD_RECEIPT),
                         Viewer.OPS,
                         Set.of(OrderActionCodes.CANCEL_BY_OPS, OrderActionCodes.MODIFY_ADDRESS));
             case SHIPPED ->
                 Map.of(
-                        Viewer.BUYER, Set.of(OrderActionCodes.VIEW_LOGISTICS),
-                        Viewer.OPS, Set.of(OrderActionCodes.COMPLETE_BY_OPS, OrderActionCodes.POSTPONE_COMPLETION));
-            default -> Map.of();
+                        Viewer.BUYER,
+                        Set.of(
+                                OrderActionCodes.VIEW_LOGISTICS,
+                                OrderActionCodes.REBUY,
+                                OrderActionCodes.DOWNLOAD_RECEIPT),
+                        Viewer.OPS,
+                        Set.of(OrderActionCodes.COMPLETE_BY_OPS, OrderActionCodes.POSTPONE_COMPLETION));
+            case COMPLETED -> Map.of(Viewer.BUYER, Set.of(OrderActionCodes.REBUY, OrderActionCodes.DOWNLOAD_RECEIPT));
+            case CLOSED -> Map.of(Viewer.BUYER, Set.of(OrderActionCodes.REBUY, OrderActionCodes.DOWNLOAD_RECEIPT));
         };
     }
 

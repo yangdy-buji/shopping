@@ -114,7 +114,8 @@ public class OrderViews {
                 instant(o.autoCompleteAt),
                 Boolean.TRUE.equals(o.autoCompleteHeld),
                 openAftersale,
-                disputeHold(o.orderNo)));
+                disputeHold(o.orderNo),
+                o.paidAt != null));
     }
 
     /** 子单拒付中（拒付台账有 OPEN 记录；迭代 4，变更 iteration-4 #46）。 */

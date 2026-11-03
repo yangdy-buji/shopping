@@ -84,7 +84,7 @@ class CheckoutController {
                         source,
                         cartItemIds,
                         buyNow,
-                        null,
+                        req.reorderNo(),
                         TradeRequests.optionalId(req.addressId(), "addressId"),
                         TradeWeb.deviceId(http),
                         http.getRemoteAddr())));
