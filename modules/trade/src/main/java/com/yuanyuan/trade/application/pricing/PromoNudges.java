@@ -19,8 +19,12 @@ public final class PromoNudges {
 
     /** 按卖家分组（保持营销给出的顺序）。 */
     public static Map<Long, List<PromoHint>> bySeller(PricingService.Priced priced) {
+        return bySeller(quote(priced));
+    }
+
+    static Map<Long, List<PromoHint>> bySeller(QuoteResult q) {
         Map<Long, List<PromoHint>> out = new LinkedHashMap<>();
-        for (Nudge n : nudges(priced)) {
+        for (Nudge n : nudges(q)) {
             out.computeIfAbsent(n.sellerId(), k -> new ArrayList<>()).add(hint(n));
         }
         return out;
@@ -28,8 +32,12 @@ public final class PromoNudges {
 
     /** PriceCalcApi.cart 的 hints。 */
     public static List<SellerPromoHint> sellerHints(PricingService.Priced priced) {
+        return sellerHints(quote(priced));
+    }
+
+    static List<SellerPromoHint> sellerHints(QuoteResult q) {
         List<SellerPromoHint> out = new ArrayList<>();
-        for (Nudge n : nudges(priced)) {
+        for (Nudge n : nudges(q)) {
             out.add(new SellerPromoHint(n.sellerId(), n.text(), n.shortfall(), n.messageKey(), n.args()));
         }
         return out;
@@ -46,11 +54,13 @@ public final class PromoNudges {
                 n.args());
     }
 
-    private static List<Nudge> nudges(PricingService.Priced priced) {
-        if (priced == null || priced.context() == null) {
-            return List.of();
-        }
-        QuoteResult q = priced.context().facts().quoteResult;
+    private static QuoteResult quote(PricingService.Priced priced) {
+        return priced == null || priced.context() == null
+                ? null
+                : priced.context().facts().quoteResult;
+    }
+
+    private static List<Nudge> nudges(QuoteResult q) {
         if (q == null || q.nudges() == null) {
             return List.of();
         }

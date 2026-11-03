@@ -64,9 +64,7 @@ class DeliveryPreviewService {
         String state = zones.stateOfZip(zip);
         if (state != null && MILITARY_STATES.contains(state)) {
             return undeliverable(
-                    offerId,
-                    PriceWarnings.SHIP_RESTRICTED,
-                    MessageText.of("price.warning.SHIP_RESTRICTED." + PriceWarnings.V_MILITARY));
+                    offerId, PriceWarnings.SHIP_RESTRICTED, MessageText.of("price.warning.SHIP_RESTRICTED.military"));
         }
         if (o.shipRestriction() != null
                 && o.shipRestriction().blockedStates() != null

@@ -41,7 +41,7 @@ export function usePurchaseLimit(offerId: string | undefined): PurchaseLimit | n
     if (!offerId) return;
     let alive = true;
     tradeApi.purchaseLimits([offerId]).then(
-      (list) => alive && setLimit(list.find((l) => l.offerId === offerId) ?? null),
+      (list) => alive && setLimit((Array.isArray(list) ? list : []).find((l) => l.offerId === offerId) ?? null),
       () => alive && setLimit(null),
     );
     return () => {

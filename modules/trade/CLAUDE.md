@@ -141,6 +141,7 @@
 ## 一期收尾 · 切片 P（变更 iteration-4 #360、#366）
 - `TradeInternalService.getRefundable` 的组件余额带出 order_amount_detail.purpose（赔付券拆分记账）
 - `CheckoutApi.PaymentMethodConfirmation` 追加 `savedMethodId`、`savePaymentMethod`（2 参构造器保留）与 `present()`；`CheckoutApplicationService.pay` 透传给 startPayment，使用已保存的卡时允许没有确认令牌
+
 ## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #330–#339）
 - 换仓直接落单：`CheckoutApplicationService.placeOrAbort` 捕获 WarehouseChanged → 清预演缓存 → `resubmitIfUnchanged`（复用风控结论按当前库存重算 SUBMIT，比 CONFIRM 快照 sameBuyerVisible、expectedPayAmount、各行预计送达 `sameDelivery`、无阻断）→ 同父单号再 place 一次；否则 TRADE_PRICE_CHANGED（#330）
 - 计价：`PriceCalcApi.display` 游客结果走 `application/pricing/DisplayPriceCache`（60 秒，PriceChanged 清 offer、PromotionChanged 全清，`@TransactionalEventListener` + common `LocalCacheInvalidation` 广播）；`PriceCalcApi.deliveryPreview`（`DeliveryPreviewService`：配送限制 → previewSourcing → calculateFreight → estimateDelivery，不锁库存）；凑单提示 `PromoNudges`（购物车店铺分组 `CartShopGroup.hints` / `PromoHint` 与 `PriceCalcApi.cart` 的 `SellerPromoHint` 同源）
