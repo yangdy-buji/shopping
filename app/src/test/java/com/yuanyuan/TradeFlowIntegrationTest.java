@@ -1947,6 +1947,40 @@ class TradeFlowIntegrationTest {
                             .single())
                     .isEqualTo(2L);
             assertAmountsConsistent(parent);
+            // 付款后 0 元赠品子单走完下游：两张子单都待发货、各发 OrderPaid、赠品分配扣减、确认邮件一封，
+            // 结算对全零子单不出凭证但建收入确认台账行（#287），所有监听都已完成（无反复重投）
+            publishPaid(parent, total(parent));
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+                assertThat(events.of(OrderPaid.class).stream()
+                                .filter(e -> e.parentOrderNo().equals(parent))
+                                .count())
+                        .isEqualTo(2);
+                assertThat(jdbc.sql("SELECT status FROM trade_order WHERE parent_order_no = ?")
+                                .param(parent)
+                                .query(String.class)
+                                .list())
+                        .containsOnly("WAIT_SHIP");
+                assertThat(jdbc.sql("SELECT status FROM order_allocation WHERE order_no = ?")
+                                .param(giftOrder)
+                                .query(String.class)
+                                .single())
+                        .isEqualTo("DEDUCTED");
+                assertThat(jdbc.sql("SELECT COUNT(*) FROM ledger_revenue_recognition WHERE order_no = ?")
+                                .param(giftOrder)
+                                .query(Long.class)
+                                .single())
+                        .isEqualTo(1L);
+                assertThat(jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                                        + " AND serialized_event LIKE ?")
+                                .param("%" + parent + "%")
+                                .query(Long.class)
+                                .single())
+                        .isZero();
+                assertThat(mail.sent.stream()
+                                .filter(m -> m.subject().equals("Order confirmed: " + parent))
+                                .count())
+                        .isEqualTo(1);
+            });
 
             // B：确认后第二个仓赠品售罄 → 只缺赠品，赠品分组整组放弃，不建空子单
             JsonNode again = buyNow(caAddressId, OFFER_MAIN_X);
@@ -2058,7 +2092,32 @@ class TradeFlowIntegrationTest {
                 .isEqualTo(1L);
         // 每次成功的加购都体现在数量上（修复前并发写回以后写者为准，数量会少）
         assertThat(cartQuantity(user, OFFER_MAIN_X)).isEqualByComparingTo(before.add(BigDecimal.valueOf(ok.get())));
+
+        // 确定性复现：事务 A 读到购物车后，另一个设备加购并提交；A 再按旧快照写回必须被拒绝（修复前会覆盖掉对方的加购）
+        BigDecimal beforeRace = cartQuantity(user, OFFER_MAIN_X);
+        tx.executeWithoutResult(s -> {
+            com.yuanyuan.trade.application.cart.CartModel snapshot = cartStores.loadUser(user);
+            Thread other = Thread.ofPlatform()
+                    .start(() -> carts.add(
+                            owner,
+                            new com.yuanyuan.trade.api.CartApi.AddCartItemCommand(
+                                    OFFER_MAIN_X, null, List.of(), com.yuanyuan.common.Quantity.ONE, Map.of())));
+            try {
+                other.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            com.yuanyuan.trade.application.cart.CartModel stale = snapshot.copy();
+            stale.lines.forEach(l -> l.quantity = l.quantity.plus(com.yuanyuan.common.Quantity.ONE));
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> cartStores.saveUser(user, snapshot, stale))
+                    .hasMessage("cart version changed");
+            s.setRollbackOnly();
+        });
+        assertThat(cartQuantity(user, OFFER_MAIN_X)).isEqualByComparingTo(beforeRace.add(BigDecimal.ONE));
     }
+
+    @Autowired
+    com.yuanyuan.trade.application.cart.CartStores cartStores;
 
     BigDecimal cartQuantity(long user, long offer) {
         return jdbc.sql("SELECT COALESCE(SUM(quantity), 0) FROM cart_item WHERE user_id = ? AND offer_id = ?")

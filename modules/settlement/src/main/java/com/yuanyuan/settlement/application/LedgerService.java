@@ -98,7 +98,9 @@ class LedgerService implements LedgerQueryApi {
     @ApplicationModuleListener
     void on(OrderPaid e) {
         try {
-            if (post(PostingRules.forOrderPaid(e))) {
+            // 全零子单不出凭证，但仍建收入确认台账行（INSERT IGNORE 幂等），后续发货转收入 / 退款按台账判定，不会因缺行重试
+            Journal j = PostingRules.forOrderPaid(e);
+            if (j == null || post(j)) {
                 Money deferred = PostingRules.deferredOf(e);
                 recognitions.insert(
                         e.bizNo(),

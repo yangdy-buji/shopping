@@ -297,7 +297,7 @@ money 组 review（PR #62）未处理项的跟进（分支 fix/review-money-foll
 
 ### 交易缺陷修复（注释审读发现）（#280–#289）
 
-修复 #251–#256 记录的缺陷。每项先写失败的测试复现再修；#280 的多仓集成测试在去掉修复后确认失败（提交返回 TRADE_PRICE_CHANGED）。本节未新增买家可见文案，没有 i18n 条目。
+修复 #251–#256 记录的缺陷。每项有测试复现；app `TradeFlowIntegrationTest` Order 26 / 27 在分别去掉 #280（赠品重拆）、#281（去掉被放弃赠品的金额）、#284（版本条件更新）、#287（全零子单不出凭证）的修复后都确认失败，恢复后通过。本节未新增买家可见文案，没有 i18n 条目。
 
 | # | 事项 | 实现 | 理由 / 主流做法依据 | 回写位置 | 状态 |
 | --- | --- | --- | --- | --- | --- |
@@ -308,3 +308,4 @@ money 组 review（PR #62）未处理项的跟进（分支 fix/review-money-foll
 | 284 | 登录购物车并发修改串行化（#255） | `CartStores.saveUser` 第一条语句按读到的版本条件递增 `UPDATE cart_meta SET version = version + 1 WHERE user_id = ? AND version = ?`（同时锁住该行），影响 0 行抛内部冲突使事务回滚；`CartService.mutate` 在事务外重读重试，最多 5 次（每次新事务——REPEATABLE READ 下同一事务重读仍是旧快照），仍冲突返回已有的 COMMON_CONFLICT（与游客购物车同一出口与文案）。cart_meta 行在事务外先 `INSERT IGNORE` 建好（避免两个首次写入并发插入时 S 锁升级互锁）；`deleteUserLines`（OrderCreated 删行）改为先递增版本再删行，与写回同一加锁顺序（cart_meta → cart_item） | 乐观并发与游客购物车（Redis Lua 比较 version）一致；冲突重试对买家透明，极端情况下返回可重试的冲突错误 | 交易“购物车刷新”；专题 09 §6、§7 | 已实现，待回写 |
 | 285 | 小问题收尾（#256 ②③⑤） | ② OrderPromotionStep 的运费按重量分摊改用 pricing-core `FreightSplitter.byWeight`（原内联实现保留在 FreightSplitterTest 中作对照，500 组随机输入逐分组相同；唯一差异是找不到行时原实现抛异常、库函数跳过，分组行恒在上下文中，不会走到）。③ 废单原因：提交时换仓记 PRICE_CHANGED（买家收到的就是 TRADE_PRICE_CHANGED，原记 STOCK_SHORT 与缺货混在一起）；风控 CHALLENGE 新增取值 RISK_CHALLENGE（原记 RISK_BLOCKED）。abort_reason 是 VARCHAR(32) 字符串、无枚举与报表读取方，前向兼容，无迁移；SubmitAborted 注释同步。⑤ 提交时价格比对由“只比应付总额”改为 `PriceSnapshot.sameBuyerVisible`：行集合、各行单价、商品金额、优惠、运费、运费优惠、税、州规定费用、应付任一变化都返回 TRADE_PRICE_CHANGED 让买家重新确认；只换了价格版本号或活动版本摘要、金额都没变时照常落单。变化原因为空时（如两行单价对调）记 PRICE_CHANGED | 亚马逊做法：下单前任何买家可见的价格项变化都要求重新确认（应付不变但单价涨、优惠等额增加也算）；版本号变化买家看不到，不打扰 | 交易“提交订单”第 2 步；专题 04 §4.2；专题 05 abort_reason 取值 | 已实现，待回写；比对口径变严请用户复核 |
 | 286 | 未实现功能评估（#256 ①），登记为后续项 | 详情页 60 秒匿名到手价缓存：`PriceCalcApi.display` 目前没有任何生产调用方（web-buyer 详情页未接入，只有 TradeFlowIntegrationTest 调用），在无流量的接口上加缓存与 PriceChanged / PromotionChanged 失效没有收益、徒增陈旧数据风险——随详情页接入预估到手价时一起做（进程内按 offerId 缓存匿名结果、监听两事件失效，多实例各自失效，最多陈旧 60 秒）。购物车凑单提示（CartPriceView.hints、CartShopGroup.promotionHints）：营销 `QuoteResult.nudges` 已算出差额，但 `Nudge` 不带卖家（多卖家时无法归到店铺），文案是营销侧英文字面量（违反 i18n 规则），需要改营销契约为 sellerId + key / 参数，不是小改动 | 工作量与收益评估 | 交易“计价子域”；iteration-2 #83 | 后续项 |
+| 287 | 全零子单付款不出凭证（#280 带出） | 赠品单独成组后会出现 0 元子单（原价与等额 GIFT_PROMO 相抵）。结算 `PostingRules.forOrderPaid` 对这类子单得出全零分录，`Journal.of` 去 0 后为空抛 SETTLE_LEDGER_UNBALANCED，OrderPaid 监听会反复重投。改为全零时返回 null（不出凭证），`LedgerService` 照常建收入确认台账行（INSERT IGNORE 幂等），后续发货转收入 / 退款按台账判定（转收入 0 不出凭证已有）。集成测试覆盖付款后 0 元赠品子单：待发货、OrderPaid、库存扣减、台账行、确认邮件一封、事件发布登记无未完成项 | 与 forRecognition / forAftersaleRefunded 的“0 不出凭证”同一口径；账本只记有金额的经济事项 | 资金与结算 §5 OrderPaid 分录 | 已实现，待回写 |
