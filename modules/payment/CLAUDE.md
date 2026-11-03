@@ -86,3 +86,6 @@
 - 已保存的支付方式：api `SavedMethodApi` → `application/SavedMethodService`（列表 / 设默认 / 删除先渠道 detach；`setupFor` 校验归属、确保渠道 Customer；`saveFromPayment` 同卡去重）；表 pay_customer、saved_payment_method，pay_transaction 追加 saved_method_id / setup_future_usage / channel_customer_id（V202612222005）；`CheckoutPaymentService` 支持 savedMethodId / savePaymentMethod（复用尝试须同一 setup；已保存卡 prepare 不 inspect、confirm 不带令牌）
 - 错误码追加 PAY_REVIEW_REQUIRED、PAY_REFUND_STATE、PAY_OFFLINE_REFUND_INVALID、PAY_RECONCILE_DIFF_NOT_FOUND / STATE、PAY_RECONCILE_INVALID、PAY_METHOD_NOT_FOUND
 - 测试：`application/PaymentOpsAdminServiceTest`、`ReconcileServiceTest`、`SavedMethodServiceTest`；`ReconcileJobTest`；app `PaymentFlowIntegrationTest` Order 13（线下退款）、14（日对账）、15（保存与使用已保存的卡，stripe-mock）、16（Balance Transactions 调用形态对 stripe-mock）
+
+## 一期收尾切片 O（2026-11-03，变更 iteration-4 #386）
+- `PaymentTodoCounts`（common `TodoCountApi`）：DISPUTE_EVIDENCE_DUE、REFUND_EXCEPTION_OPEN、RECONCILE_DIFF_OPEN（OPEN / RESOLVING）、REFUND_OFFLINE_PENDING

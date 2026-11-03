@@ -325,23 +325,34 @@ function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; 
   );
 }
 
-/** 发券：名单（每行或逗号分隔一个买家 id，异步执行）或单张补发（关联客服工单号）。 */
+/**
+ * 发券：名单（每行或逗号分隔一个买家 id，异步执行）、上传 CSV 名单（每行第一列为买家 id，首行可为表头，≤ 1 MB / 1 万人，变更 iteration-4 #385）
+ * 或单张补发（关联客服工单号）。人群发券（Segment）二期随人群服务。
+ */
 export function IssueModal({ template, onClose }: { template: TemplateItem; onClose: () => void }) {
   const { message } = App.useApp();
-  const [form] = Form.useForm<{ buyerIds: string; caseNo?: string; notify?: boolean }>();
+  const [form] = Form.useForm<{ source: string; buyerIds?: string; caseNo?: string; notify?: boolean }>();
   const [saving, setSaving] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const source = Form.useWatch("source", form) ?? "INPUT";
   const submit = async () => {
     const v = await form.validateFields().catch(() => null);
     if (!v) return;
-    const ids = v.buyerIds.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+    if (v.source === "FILE" && !file) {
+      message.error("请选择 CSV 文件");
+      return;
+    }
+    const ids = (v.buyerIds ?? "").split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
     setSaving(true);
     try {
+      const fileKey = v.source === "FILE" && file ? await promotionApi.uploadIssueList(file) : undefined;
       const r = await promotionApi.issue({
         batchNo: `ISS-${Date.now()}`,
         templateId: template.id,
-        buyerIds: ids.length > 1 ? ids : undefined,
-        buyerId: ids.length === 1 ? ids[0] : undefined,
-        caseNo: v.caseNo || undefined,
+        buyerIds: !fileKey && ids.length > 1 ? ids : undefined,
+        buyerId: !fileKey && ids.length === 1 ? ids[0] : undefined,
+        fileKey,
+        caseNo: fileKey ? undefined : v.caseNo || undefined,
         notifyByEmail: !!v.notify,
       });
       message.success(r.status === "DONE" ? `已发放 ${r.issued} 张，跳过 ${r.skipped} 张` : `已提交批次 ${r.batchNo}（${r.planned} 人）`);
@@ -354,13 +365,38 @@ export function IssueModal({ template, onClose }: { template: TemplateItem; onCl
   };
   return (
     <Modal open title={`发券：${template.name}`} onCancel={onClose} onOk={submit} confirmLoading={saving}>
-      <Form form={form} layout="vertical">
-        <Form.Item name="buyerIds" label="买家 ID（一个为单张补发，多个为批量）" rules={[{ required: true, message: "请输入买家 ID" }]}>
-          <Input.TextArea aria-label="买家 ID" rows={4} />
+      <Form form={form} layout="vertical" initialValues={{ source: "INPUT" }}>
+        <Form.Item name="source" label="名单来源">
+          <Radio.Group
+            options={[
+              { value: "INPUT", label: "输入买家 ID" },
+              { value: "FILE", label: "上传 CSV" },
+            ]}
+          />
         </Form.Item>
-        <Form.Item name="caseNo" label="客服工单号（单张补发可填）">
-          <Input aria-label="工单号" />
-        </Form.Item>
+        {source === "FILE" ? (
+          <Form.Item label="CSV 文件（每行第一列为买家 ID，首行可为表头，最多 1 万人、1 MB）">
+            <input
+              aria-label="名单文件"
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+          </Form.Item>
+        ) : (
+          <>
+            <Form.Item
+              name="buyerIds"
+              label="买家 ID（一个为单张补发，多个为批量）"
+              rules={[{ required: true, message: "请输入买家 ID" }]}
+            >
+              <Input.TextArea aria-label="买家 ID" rows={4} />
+            </Form.Item>
+            <Form.Item name="caseNo" label="客服工单号（单张补发可填）">
+              <Input aria-label="工单号" />
+            </Form.Item>
+          </>
+        )}
         <Form.Item name="notify" valuePropName="checked">
           <Checkbox>邮件通知买家（遵循营销同意）</Checkbox>
         </Form.Item>

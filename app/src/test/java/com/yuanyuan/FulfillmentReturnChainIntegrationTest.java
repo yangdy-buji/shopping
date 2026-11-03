@@ -21,6 +21,7 @@ import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.promotion.api.PromotionCalcApi;
 import com.yuanyuan.report.application.AmountCheckService;
 import com.yuanyuan.report.application.ConsistencyCheckService;
+import com.yuanyuan.report.application.InventoryReconService;
 import com.yuanyuan.report.application.ReconciliationService;
 import com.yuanyuan.settlement.api.LedgerQueryApi;
 import com.yuanyuan.trade.api.TradeInternalApi;
@@ -196,6 +197,9 @@ class FulfillmentReturnChainIntegrationTest {
 
     @Autowired
     ReconciliationService reconciliation;
+
+    @Autowired
+    InventoryReconService inventoryRecon;
 
     final JsonMapper json = JsonMapper.builder().build();
     final HttpClient raw = HttpClient.newHttpClient();
@@ -718,6 +722,9 @@ class FulfillmentReturnChainIntegrationTest {
         // 迭代 4：金额一致性巡检（父单应付 / 支付 / 渠道流水 / 账本；退款 = 交易退款账本 − 扣减项 / 退款单 / 渠道流水 / 账本）在真实链路上零差异
         assertThat(amountCheck.run(today)).isEmpty();
         assertThat(count("SELECT COUNT(*) FROM amount_check_diff")).isZero();
+        // 一期收尾切片 O（#383）：库存每日对账在真实链路（预占、扣减、出库、拦截释放、退货回补、补发）上零差异
+        assertThat(inventoryRecon.run(today)).as("inventory reconciliation").isEmpty();
+        inventoryReconFlagsSeededDiffs(today);
         var snapshot = reconciliation.snapshot(today);
         assertThat(snapshot.zeroDiff()).as(snapshot.toString()).isTrue();
         // 当日分录发生额：借贷不平时接口返回 500 SETTLE_LEDGER_UNBALANCED
@@ -732,6 +739,84 @@ class FulfillmentReturnChainIntegrationTest {
         }
         assertThat(debit).isEqualByComparingTo(credit);
         financeReportsAndReconciliationViaAdmin(today);
+        dashboardShowsTodosAndBusinessMetrics();
+    }
+
+    /**
+     * 一期收尾切片 O（变更 iteration-4 #386、#387）：工作台按权限返回全部待办卡片且各来源可用（计数非空），经营指标来自真实链路的
+     * OrderPaid / AftersaleRefunded 累加：今日订单数 = 已付子单数、GMV 与退款为正、支付成功率与退款率有值、类目下钻带名称。
+     */
+    void dashboardShowsTodosAndBusinessMetrics() throws Exception {
+        JsonNode d = adminOk("GET", "/api/admin/v1/dashboard", null);
+        java.util.Set<String> types = new java.util.HashSet<>();
+        for (JsonNode t : d.get("todos")) {
+            types.add(t.get("type").asString());
+            assertThat(t.get("count").isNull()).as(t.toString()).isFalse();
+        }
+        assertThat(types)
+                .contains(
+                        "LABEL_FAILED",
+                        "WAIT_SELLER_AUDIT",
+                        "STOCK_LOW",
+                        "REFUND_EXCEPTION_OPEN",
+                        "CASE_UNASSIGNED",
+                        "SUBMISSION_PENDING_REVIEW",
+                        "CONSISTENCY_DIFF_OPEN",
+                        "CLAIM_DEADLINE_SOON");
+        JsonNode today = d.get("metrics").get("today");
+        long paidToday = count(
+                "SELECT COUNT(*) FROM trade_order WHERE paid_at IS NOT NULL AND paid_at >= ?",
+                java.time.LocalDateTime.ofInstant(
+                        LocalDate.now(LA).atStartOfDay(LA).toInstant(), java.time.ZoneOffset.UTC));
+        assertThat(today.get("paidOrders").asLong()).isEqualTo(paidToday);
+        assertThat(money(today, "gmv")).isPositive();
+        assertThat(money(today, "refundAmount")).isPositive();
+        assertThat(new BigDecimal(today.get("paySuccessRate").asString())).isPositive();
+        assertThat(new BigDecimal(today.get("refundRate").asString())).isPositive();
+        assertThat(d.get("metrics").get("daily")).hasSize(7);
+        assertThat(d.get("metrics")
+                        .get("topCategories")
+                        .get(0)
+                        .get("categoryName")
+                        .asString())
+                .isNotBlank();
+    }
+
+    /**
+     * 库存对账发现人为造成的差异：库存行少一条流水（LEDGER 当日确认），committed 多出（COMMITTED 首日只记未确认，前一业务日也有才确认）；
+     * 复原后重跑同一业务日清掉未处置差异。
+     */
+    void inventoryReconFlagsSeededDiffs(LocalDate today) {
+        Map<String, Object> row = jdbc.sql("SELECT offer_id, warehouse_id FROM stock ORDER BY id LIMIT 1")
+                .query()
+                .singleRow();
+        long offer = ((Number) row.get("offer_id")).longValue();
+        long wh = ((Number) row.get("warehouse_id")).longValue();
+        jdbc.sql("UPDATE stock SET committed = committed + 1 WHERE offer_id = ? AND warehouse_id = ?")
+                .params(offer, wh)
+                .update();
+        try {
+            var diffs = inventoryRecon.run(today.minusDays(1));
+            assertThat(diffs).extracting(d -> d.type().name()).containsExactlyInAnyOrder("LEDGER", "COMMITTED");
+            assertThat(count(
+                            "SELECT COUNT(*) FROM inventory_recon_diff WHERE business_day = ? AND confirmed = 1",
+                            today.minusDays(1)))
+                    .isEqualTo(1);
+            inventoryRecon.run(today);
+            assertThat(count(
+                            "SELECT COUNT(*) FROM inventory_recon_diff WHERE business_day = ? AND confirmed = 1",
+                            today))
+                    .isEqualTo(2);
+            assertThat(inventoryRecon.openConfirmed()).isEqualTo(3);
+        } finally {
+            jdbc.sql("UPDATE stock SET committed = committed - 1 WHERE offer_id = ? AND warehouse_id = ?")
+                    .params(offer, wh)
+                    .update();
+        }
+        assertThat(inventoryRecon.run(today)).isEmpty();
+        assertThat(count("SELECT COUNT(*) FROM inventory_recon_diff WHERE business_day = ?", today))
+                .isZero();
+        jdbc.sql("DELETE FROM inventory_recon_diff").update();
     }
 
     /** 迭代 4 切片 1：财务报表、CSV 导出（审计）与每日对账汇总经管理后台接口，口径与账本交叉核对一致。 */

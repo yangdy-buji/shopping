@@ -34,6 +34,7 @@ import { PromotionsPage } from "./pages/promotion/PromotionsPage";
 import { CaseDetailPage } from "./pages/cs/CaseDetailPage";
 import { CasesPage } from "./pages/cs/CasesPage";
 import { CompensationsPage } from "./pages/cs/CompensationsPage";
+import { ShippingSettingsPage } from "./pages/fulfillment/ShippingSettingsPage";
 
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
@@ -73,6 +74,7 @@ export const router = createBrowserRouter([
       { path: "payment/refund-exceptions", element: <RefundExceptionsPage /> },
       { path: "payment/ops", element: <PaymentOpsPage /> },
       { path: "payment/reconcile", element: <ReconcilePage /> },
+      { path: "fulfillment/settings", element: <ShippingSettingsPage /> },
       { path: "403", element: <ForbiddenPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

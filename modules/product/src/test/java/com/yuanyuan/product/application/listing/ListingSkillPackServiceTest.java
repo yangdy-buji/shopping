@@ -85,7 +85,7 @@ class ListingSkillPackServiceTest {
                 .doesNotContain("<platform-domain>");
         assertThat(skill.contentType()).startsWith("text/markdown");
 
-        SkillFile zip = service.file("1.1.0", "listing-skill.zip", "https://open.example.com");
+        SkillFile zip = service.file("1.2.0", "listing-skill.zip", "https://open.example.com");
         List<String> names = new ArrayList<>();
         try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip.content()))) {
             for (ZipEntry e; (e = in.getNextEntry()) != null; ) {
@@ -127,7 +127,7 @@ class ListingSkillPackServiceTest {
                 .isEqualTo("application/json");
         assertThat(service.file("v1", "scripts/check_listing.py", "https://x").contentType())
                 .startsWith("text/x-python");
-        assertThat(service.currentVersion()).isEqualTo("1.1.0");
+        assertThat(service.currentVersion()).isEqualTo("1.2.0");
     }
 
     @Test

@@ -114,3 +114,9 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 ## 代码质量 · 枚举化（2026-11-02，变更 iteration-4 #210–#217）
 - 履约类型 / 配送方式用 shop-common-core 的 `FulfillmentType` / `DeliveryBy`：`SaveOfferCommand`、`OfferEditView`、`OfferSnapshotView`、`OfferBrief` 等 api 记录、`OfferRow.fulfillmentType`、`OfferShelfPolicy.Facts`；`offer.delivery_modes` 仍为 JSON 文本列，读经 `ProductSupport.readDeliveryModes`
 - `OfferShelfPolicy.PHASE1_FULFILLMENT`、`ListingValidator` 允许值与 JSON Schema 的 enum 由枚举生成（输出不变）；发品协议 `offer.fulfillmentType` / `offer.deliveryModes` 忽略大小写，规范化文档写大写；`ListingDocument` 保持原文字符串
+
+## 一期收尾切片 O（2026-11-03，变更 iteration-4 #384、#386）
+- 发品协议图片上传：`ListingProtocolApi.createImageUpload`（`ListingUploads`：uploadId `upl_` + 32 位十六进制，key `listing-upload/{sellerId}/{uploadId}`，JPEG / PNG / WebP ≤ 10 MB，15 分钟）；`HttpListingImageInspector.inspectUpload` 读回对象（`ObjectStorage.get`）按文件头与解码检查；`ObjectStorageListingImageStore.rehostUpload` 提交通过后转存到 `product/listing/{sha256}`（被覆盖不转存）；转存结果键 `ListingProtocolService.uploadKey`，`CatalogListingConverter.media` 按同一键取平台地址
+- 技能包 1.2.0（SKILL.md 上传说明）
+- `ProductTodoCounts`：SUBMISSION_PENDING_REVIEW、OFFER_CONTENT_PENDING、PRICE_APPROVAL_PENDING、LISTING_IN_REVIEW
+- 测试：`HttpListingImageInspectorTest#uploadedImagesAreInspectedPerSellerAndRehosted`；app `ListingCatalogIntegrationTest`（MinIO 真实上传、私有、校验失败、转存）

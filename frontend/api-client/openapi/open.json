@@ -46,6 +46,37 @@
         }
       }
     },
+    "/open/listing/v1/uploads": {
+      "post": {
+        "tags": [
+          "open-listing"
+        ],
+        "summary": "签发图片上传（预签名 PUT，15 分钟内有效；JPEG / PNG / WebP ≤ 10 MB）",
+        "operationId": "upload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadTicketView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/open/listing/v1/submissions": {
       "get": {
         "tags": [
@@ -414,6 +445,42 @@
         "properties": {
           "markdown": {
             "type": "string"
+          }
+        }
+      },
+      "UploadRequest": {
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "contentLength": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UploadTicketView": {
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string"
+          },
+          "uploadUrl": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

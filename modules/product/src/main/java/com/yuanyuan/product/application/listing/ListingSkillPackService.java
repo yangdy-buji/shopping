@@ -36,7 +36,7 @@ import org.springframework.stereotype.Service;
 @Service
 class ListingSkillPackService implements ListingSkillPackApi {
 
-    static final String VERSION = "1.1.0";
+    static final String VERSION = "1.2.0";
     static final String MAJOR_ALIAS = "v1";
     static final String ZIP = "listing-skill.zip";
     private static final String ROOT = "listing/skill/";

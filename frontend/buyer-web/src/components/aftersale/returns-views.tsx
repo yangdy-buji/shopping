@@ -4,6 +4,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { useEffect, useState } from "react";
 import { TrackEvent } from "@/components/consent/track-event";
 import { MoneyText } from "@/components/trade/parts";
+import { RedeliveryChoice } from "@/components/aftersale/redelivery-choice";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { refundParams } from "@/lib/analytics";
@@ -213,6 +214,16 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
             Submit tracking
           </Button>
         </section>
+      )}
+      {actions.has("CHOOSE_REDELIVERY") && (
+        <RedeliveryChoice
+          aftersaleNo={aftersaleNo}
+          deadline={s?.nodeDeadlineAt}
+          onDone={(msg) => {
+            setNotice(msg);
+            void load();
+          }}
+        />
       )}
       {actions.has("CHOOSE_RESOLUTION") && (
         <div className="flex gap-3">

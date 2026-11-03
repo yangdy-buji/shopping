@@ -13,6 +13,19 @@ ensure_secret() {
   fi
 }
 
+# 报表只读例外的同库只读账号 shop_report（迭代 4 #20；staging 自一期收尾切片 O #389 起同样创建）：
+# 幂等创建并与 secrets 中的 REPORT_DB_PASSWORD 同步、只授 SELECT。SQL 经 stdin 传入，密码不出现在进程参数里；
+# root 密码取 MySQL 容器自身的 MYSQL_ROOT_PASSWORD 环境变量。用法：ensure_report_user <mysql 容器名>
+ensure_report_user() {
+  local container=$1
+  [ -n "${REPORT_DB_PASSWORD:-}" ] || { echo "缺少 REPORT_DB_PASSWORD（secrets 文件）" >&2; return 1; }
+  docker exec -i "$container" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot' <<SQL
+CREATE USER IF NOT EXISTS 'shop_report'@'%' IDENTIFIED BY '${REPORT_DB_PASSWORD}';
+ALTER USER 'shop_report'@'%' IDENTIFIED BY '${REPORT_DB_PASSWORD}';
+GRANT SELECT ON shop.* TO 'shop_report'@'%';
+SQL
+}
+
 rand_b64() { openssl rand -base64 "$1"; }
 # 只含字母数字（可安全放进 SQL 字面量与 URL）
 rand_alnum() { openssl rand -base64 $(($1 * 2)) | tr -d '/+=\n' | cut -c1-"$1"; }

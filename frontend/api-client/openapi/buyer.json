@@ -1336,6 +1336,55 @@
         }
       }
     },
+    "/api/buyer/v1/aftersales/{aftersaleNo}/redelivery": {
+      "post": {
+        "tags": [
+          "buyer-aftersale"
+        ],
+        "summary": "退回发件人后选择：改地址免费重发（只一次）或退款",
+        "operationId": "redelivery",
+        "parameters": [
+          {
+            "name": "aftersaleNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfsRedeliveryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/aftersales/{aftersaleNo}/modify": {
       "post": {
         "tags": [
@@ -3790,6 +3839,20 @@
             "type": "string"
           },
           "trackingNo": {
+            "type": "string"
+          }
+        }
+      },
+      "AfsRedeliveryRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "reship": {
+            "type": "boolean"
+          },
+          "addressId": {
             "type": "string"
           }
         }

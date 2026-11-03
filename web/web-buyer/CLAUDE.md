@@ -74,3 +74,6 @@
 ## 一期收尾 · 切片 P（变更 iteration-4 #366）
 - `/api/buyer/v1/payment-methods`（GET 列表、POST `{id}/default`、DELETE `{id}`，`account/PaymentMethodController`）
 - 提交订单与重新支付的 paymentMethod 追加 `savedMethodId`（字符串）、`savePaymentMethod`（`TradeRequests.PaymentMethodRequest.toConfirmation`）
+
+## 一期收尾切片 O（2026-11-03，变更 iteration-4 #382）
+- `POST /aftersales/{no}/redelivery`（`aftersale/RedeliveryController`）：退回发件人地址原因后选择改地址免费重发（addressId 取自本人地址簿，经 `BuyerApi.addressForOrder` 解析）或退款；Idempotency-Key 或请求体 requestId

@@ -98,6 +98,15 @@ class AftersaleStateMachineTest {
         assertThat(AftersaleActionPolicy.buyer(
                         facts(WAIT_SELLER_AUDIT, "LOST_CHOICE", null, null, false, false, false, false)))
                 .containsExactly("CHOOSE_RESOLUTION");
+        // 退回发件人地址原因（变更 iteration-4 #382）：选择改地址重发或退款，也可联系客服
+        assertThat(AftersaleActionPolicy.buyer(
+                        facts(WAIT_SELLER_AUDIT, "RTS_CHOICE", null, null, false, false, false, false)))
+                .containsExactly("CHOOSE_REDELIVERY", "ESCALATE");
+        assertThat(new com.yuanyuan.aftersale.api.AftersaleBuyerApi.RedeliveryAddress(
+                                "Ann Buyer", "9 New St", "Apt 2", "Austin", "TX", "78701", "US", "+15125550100")
+                        .toString())
+                .doesNotContain("Ann", "New St", "Austin", "78701", "5550100")
+                .contains("state=TX", "zip=787**");
         assertThat(AftersaleActionPolicy.buyer(
                         facts(WAIT_BUYER_RETURN, "*", ReturnMethod.PREPAID_LABEL, null, true, false, false, false)))
                 .containsExactly("CANCEL", "DOWNLOAD_LABEL", "SUBMIT_RETURN");

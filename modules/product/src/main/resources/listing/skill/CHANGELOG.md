@@ -1,5 +1,8 @@
 # Changelog — listing-publisher
 
+## 1.2.0 — 2026-11-03
+- Image uploads: `POST /open/listing/v1/uploads` returns a presigned PUT URL and an uploadId (JPEG, PNG or WebP, max 10 MB, 15 minutes); reference it as `images[].uploadId`. Uploaded images are checked like URL images and stored on the platform when the submission passes.
+
 ## 1.1.0 — 2026-11-01
 - Templates no longer pre-fill compliance facts: required compliance fields are left empty with a REQUIRED comment, optional ones are commented out.
 - Examples are generated from the live category spec (examples/<categoryId>.md, fictional values that pass the validator); the static keyboard example that didn't match the real spec was removed. templates/README.md lists the bundled files.

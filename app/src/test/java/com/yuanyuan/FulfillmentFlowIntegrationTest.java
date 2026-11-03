@@ -32,6 +32,7 @@ import com.yuanyuan.events.fulfillment.ShipmentDelayed;
 import com.yuanyuan.events.fulfillment.ShipmentPickedUp;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
+import com.yuanyuan.events.inventory.AllocationReallocated;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.events.product.OfferChanged;
 import com.yuanyuan.events.trade.OrderClosed;
@@ -1110,6 +1111,116 @@ class FulfillmentFlowIntegrationTest {
             assertThat(t.trackingNo()).isNull();
             assertThat(t.trackStatus()).isEqualTo(TrackStatus.PRE_TRANSIT);
         });
+    }
+
+    /**
+     * 一期收尾切片 O（变更 iteration-4 #380、#381）：AllocationReallocated 更新未出库发货单的仓——整张原地改仓（已打面单作废回待打单）、
+     * 部分数量拆出到目标仓（split_by_reallocation，再改派并入原地改仓时 seq 避开唯一键）、发货单晚于改派建立则跳过、重放只处理一次；
+     * 理赔截止前 7 天提醒只提醒一次。
+     */
+    @Test
+    @Order(11)
+    void reallocationMovesUnshippedDeliveriesAndClaimDeadlineIsReminded() throws Exception {
+        long target = 9401L;
+        // 整张、待打单：原地改仓
+        Paid whole = paid("R1", "94110", "0.5", "10.00", DeliveryBy.PLATFORM, Instant.now(), null);
+        AllocationReallocated moved = reallocated(whole, target, 2, Instant.now());
+        publishInTx(moved);
+        await().atMost(Duration.ofSeconds(60))
+                .until(() -> ((Number) row(whole.deliveryNo()).get("warehouse_id")).longValue() == target);
+        assertThat(status(whole.deliveryNo())).isEqualTo("PENDING_LABEL");
+        // 重放同一事件不重复处理
+        publishInTx(moved);
+
+        // 已打单整张改派：作废面单、回到待打单
+        Paid labeled = paid(
+                "R2",
+                "94110",
+                "0.5",
+                "10.00",
+                DeliveryBy.PLATFORM,
+                Instant.now().minus(Duration.ofMinutes(40)),
+                null);
+        jobs.autoLabel();
+        assertThat(status(labeled.deliveryNo())).isEqualTo("LABELED");
+        publishInTx(reallocated(labeled, target, 2, Instant.now()));
+        await().atMost(Duration.ofSeconds(60)).until(() -> "PENDING_LABEL".equals(status(labeled.deliveryNo())));
+        assertThat(((Number) row(labeled.deliveryNo()).get("warehouse_id")).longValue())
+                .isEqualTo(target);
+        assertThat(jdbc.sql("SELECT status FROM package WHERE biz_no = ? AND direction = 'OUTBOUND'")
+                        .param(labeled.deliveryNo())
+                        .query(String.class)
+                        .list())
+                .containsOnly("VOIDED");
+
+        // 部分改派：原单扣 1 件，目标仓拆出单；剩余 1 件再改派 → 原单原地改仓，seq 避开拆出单
+        Paid part = paid("R3", "94110", "0.5", "10.00", DeliveryBy.PLATFORM, Instant.now(), null);
+        publishInTx(reallocated(part, target, 1, Instant.now()));
+        await().atMost(Duration.ofSeconds(60))
+                .until(() ->
+                        count("SELECT COUNT(*) FROM delivery_order WHERE order_no = '" + part.orderNo() + "'") == 2);
+        Map<String, Object> splitRow = jdbc.sql("SELECT * FROM delivery_order WHERE order_no = ? AND delivery_no <> ?")
+                .params(part.orderNo(), part.deliveryNo())
+                .query()
+                .singleRow();
+        assertThat(splitRow.get("split_by_reallocation")).isIn(true, 1, (byte) 1);
+        assertThat(splitRow.get("source_biz_no")).isEqualTo(part.deliveryNo());
+        assertThat(((Number) splitRow.get("warehouse_id")).longValue()).isEqualTo(target);
+        assertThat(itemQty(part.deliveryNo())).isEqualByComparingTo("1");
+        assertThat(itemQty((String) splitRow.get("delivery_no"))).isEqualByComparingTo("1");
+        assertThat(itemPay(part.deliveryNo()).add(itemPay((String) splitRow.get("delivery_no"))))
+                .isEqualByComparingTo("10.00");
+        publishInTx(reallocated(part, target, 1, Instant.now()));
+        await().atMost(Duration.ofSeconds(60))
+                .until(() -> ((Number) row(part.deliveryNo()).get("warehouse_id")).longValue() == target);
+        assertThat(((Number) row(part.deliveryNo()).get("seq")).intValue())
+                .isNotEqualTo(((Number) splitRow.get("seq")).intValue());
+
+        // 发货单晚于改派建立（建单时已按新分配拆仓）：不动
+        Paid late = paid("R4", "94110", "0.5", "10.00", DeliveryBy.PLATFORM, Instant.now(), null);
+        publishInTx(reallocated(late, target, 2, Instant.now().minus(Duration.ofHours(1))));
+        await().atMost(Duration.ofSeconds(60))
+                .until(() -> count("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                                + " AND listener_id LIKE '%ReallocationListener%'")
+                        == 0);
+        assertThat(((Number) row(late.deliveryNo()).get("warehouse_id")).longValue())
+                .isEqualTo(WH);
+
+        // 理赔截止提醒：7 天内未提交的提醒一次；已提交与较远的不提醒
+        Paid lost = shippedOrder("R6");
+        String lostPkg = packages(lost.orderNo()).get(0).get("packageNo").asString();
+        jdbc.sql(
+                        "UPDATE package SET status = 'LOST', claim_status = 'NONE', claim_deadline_at = ? WHERE package_no = ?")
+                .params(java.sql.Timestamp.from(Instant.now().plus(Duration.ofDays(3))), lostPkg)
+                .update();
+        jobs.claimDeadline();
+        Object first = pkg(lostPkg).get("claim_reminded_at");
+        assertThat(first).isNotNull();
+        jobs.claimDeadline();
+        assertThat(pkg(lostPkg).get("claim_reminded_at")).isEqualTo(first);
+    }
+
+    AllocationReallocated reallocated(Paid p, long to, int qty, Instant at) {
+        return new AllocationReallocated(
+                DomainEvent.newEventId(), p.orderNo(), at, p.orderNo(), p.itemId(), WH, to, BigDecimal.valueOf(qty));
+    }
+
+    void publishInTx(DomainEvent e) {
+        tx.executeWithoutResult(s -> publisher.publishEvent(e));
+    }
+
+    BigDecimal itemQty(String deliveryNo) {
+        return jdbc.sql("SELECT quantity FROM delivery_item WHERE delivery_no = ?")
+                .param(deliveryNo)
+                .query(BigDecimal.class)
+                .single();
+    }
+
+    BigDecimal itemPay(String deliveryNo) {
+        return jdbc.sql("SELECT pay_amount FROM delivery_item WHERE delivery_no = ?")
+                .param(deliveryNo)
+                .query(BigDecimal.class)
+                .single();
     }
 
     // ---------------------------------------------------------------- 工具

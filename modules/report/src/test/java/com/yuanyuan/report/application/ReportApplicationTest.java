@@ -364,11 +364,15 @@ class ReportApplicationTest {
         ConsistencyCheckService consistency = mock(ConsistencyCheckService.class);
         AmountCheckService amount = mock(AmountCheckService.class);
         ReconciliationService reconciliation = mock(ReconciliationService.class);
-        ReportJobs jobs = new ReportJobs(consistency, amount, reconciliation, new JobHeartbeat(registry), CLOCK);
+        InventoryReconService inventory = mock(InventoryReconService.class);
+        ReportJobs jobs =
+                new ReportJobs(consistency, amount, reconciliation, inventory, new JobHeartbeat(registry), CLOCK);
         jobs.consistencyCheck();
         jobs.amountCheck();
+        jobs.inventoryRecon();
         jobs.reconSummary();
         verify(consistency, times(1)).run(DAY);
+        verify(inventory).run(DAY);
         verify(amount).run(DAY);
         verify(reconciliation).snapshot(DAY);
     }

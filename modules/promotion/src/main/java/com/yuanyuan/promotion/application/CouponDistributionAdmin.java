@@ -5,6 +5,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
 import com.yuanyuan.promotion.api.CouponPurpose;
 import com.yuanyuan.promotion.api.CouponSource;
@@ -14,6 +15,7 @@ import com.yuanyuan.promotion.api.PromotionAdminApi.IssueCommand;
 import com.yuanyuan.promotion.api.PromotionAdminApi.IssueTarget;
 import com.yuanyuan.promotion.api.PromotionError;
 import com.yuanyuan.promotion.api.TemplateStatus;
+import com.yuanyuan.promotion.domain.BuyerIdCsv;
 import com.yuanyuan.promotion.infrastructure.CouponIssueBatchMapper;
 import com.yuanyuan.promotion.infrastructure.CouponIssueBatchRow;
 import com.yuanyuan.promotion.infrastructure.CouponMapper;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
@@ -46,6 +49,7 @@ class CouponDistributionAdmin {
     private final CouponIssuer issuer;
     private final IssueBatchRunner runner;
     private final BuyerCouponService buyerCoupons;
+    private final ObjectProvider<ObjectStorage> storage;
     private final Clock clock;
 
     CouponDistributionAdmin(
@@ -55,6 +59,7 @@ class CouponDistributionAdmin {
             CouponIssuer issuer,
             IssueBatchRunner runner,
             BuyerCouponService buyerCoupons,
+            ObjectProvider<ObjectStorage> storage,
             Clock clock) {
         this.templates = templates;
         this.coupons = coupons;
@@ -62,6 +67,7 @@ class CouponDistributionAdmin {
         this.issuer = issuer;
         this.runner = runner;
         this.buyerCoupons = buyerCoupons;
+        this.storage = storage;
         this.clock = clock;
     }
 
@@ -97,8 +103,10 @@ class CouponDistributionAdmin {
             }
             case IssueTarget.Segment s ->
                 throw invalid("target", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "audienceSegment"));
-            case IssueTarget.UploadedFile f ->
-                throw invalid("target", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "audienceFile"));
+            case IssueTarget.UploadedFile f -> {
+                buyers = uploadedBuyers(f.fileKey());
+                targetType = "FILE";
+            }
         }
         if (buyers.isEmpty() || buyers.size() > MAX_LIST_ISSUE) {
             throw invalid("target", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "buyerIdCount"));
@@ -123,6 +131,36 @@ class CouponDistributionAdmin {
             runner.run(b.batchNo);
         }
         return batchView(batches.selectById(cmd.batchNo()));
+    }
+
+    /** 名单 CSV 的对象 key 前缀（web-admin 签发预签名 PUT 时使用同一前缀）。 */
+    static final String FILE_PREFIX = com.yuanyuan.promotion.api.PromotionAdminApi.ISSUE_FILE_PREFIX;
+
+    /** 上传文件最大 1 MB（1 万个买家 id 约 200 KB）。 */
+    static final long MAX_FILE_BYTES = com.yuanyuan.promotion.api.PromotionAdminApi.ISSUE_FILE_MAX_BYTES;
+
+    /** 读取并解析上传的名单 CSV（变更 iteration-4 #385）：只接受本模块约定前缀的 key，读不到或超过 1 MB 视为文件不存在。 */
+    private List<Long> uploadedBuyers(String fileKey) {
+        ObjectStorage s = storage.getIfAvailable();
+        if (s == null || fileKey == null || !fileKey.startsWith(FILE_PREFIX) || fileKey.contains("..")) {
+            throw invalid("fileKey", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "audienceFileMissing"));
+        }
+        byte[] content;
+        try {
+            content = s.get(fileKey, MAX_FILE_BYTES).orElse(null);
+        } catch (RuntimeException e) {
+            // 对象存储不可用：按文件不可读提示重新上传（不暴露存储细节）
+            content = null;
+        }
+        if (content == null) {
+            throw invalid("fileKey", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "audienceFileMissing"));
+        }
+        try {
+            return BuyerIdCsv.parse(content);
+        } catch (BuyerIdCsv.BadLine e) {
+            throw invalid(
+                    "fileKey", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "audienceFileLine", e.line()));
+        }
     }
 
     public IssueBatchView getIssueBatch(Long sellerId, String batchNo) {

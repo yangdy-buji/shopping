@@ -47,3 +47,6 @@
 - 注意：模板按（template_code, channel）查找，渠道没有模板时在占位前抛 `NOTIFY_TEMPLATE_NOT_FOUND`（不写日志）；FAILED 是终态，同一 requestId 在供应商配置好后不会自动重发
 - 新增渠道 / 供应商的步骤见 channel-messaging CLAUDE.md
 - 测试：`NotificationSendServiceTest`（渠道分派、短信无供应商 FAILED、INBOX FAILED、未知渠道拒绝、地址哈希、投递器重叠）
+
+## 一期收尾切片 O（2026-11-03，变更 iteration-4 #392）
+- `application/AftersaleMailListener`：AftersaleCreated（systemTrigger = RETURN_TO_SENDER）→ AFTERSALE_RETURNED_TO_SENDER（映射 380、模板 380，V202612222105），只带订单号、售后单号与 /returns/{no} 链接；测试 `AftersaleMailListenerTest`

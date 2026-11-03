@@ -515,7 +515,7 @@ class ListingProtocolIntegrationTest {
                 .contains("http://localhost:" + port + "/open/listing/v1/spec");
         assertThat(skill.body()).doesNotContain("<platform-domain>");
         HttpResponse<byte[]> zip = anon.send(
-                HttpRequest.newBuilder(uri("/skills/listing/1.1.0/listing-skill.zip"))
+                HttpRequest.newBuilder(uri("/skills/listing/1.2.0/listing-skill.zip"))
                         .build(),
                 HttpResponse.BodyHandlers.ofByteArray());
         assertThat(zip.statusCode()).isEqualTo(200);

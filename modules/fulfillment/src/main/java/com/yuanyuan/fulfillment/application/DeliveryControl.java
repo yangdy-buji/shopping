@@ -176,7 +176,7 @@ class DeliveryControl {
     }
 
     /** 扣减后整理发货单：作废未出库面单，按剩余数量决定 INTERCEPTED / CANCELLED / SHIPPED / 回到待打单。返回作废的包裹号。 */
-    private List<String> settleAfterCut(DeliveryOrderRow d, String terminal) {
+    List<String> settleAfterCut(DeliveryOrderRow d, String terminal) {
         List<String> voided = new ArrayList<>();
         for (PackageRow p : s.packagesOf(d.deliveryNo)) {
             if (PackageStatus.LABELED.name().equals(p.status) && voids.request(p)) {
@@ -213,7 +213,7 @@ class DeliveryControl {
         return voided;
     }
 
-    private java.time.LocalDateTime relabelAt(DeliveryOrderRow d) {
+    java.time.LocalDateTime relabelAt(DeliveryOrderRow d) {
         return d.deliveryBy == DeliveryBy.PLATFORM && Boolean.TRUE.equals(s.setting(d.sellerId).autoLabelEnabled)
                 ? s.nowLdt()
                 : null;

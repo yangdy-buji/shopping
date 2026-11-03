@@ -1,0 +1,60 @@
+package com.yuanyuan.product.application;
+
+import com.yuanyuan.common.todo.TodoCountApi;
+import com.yuanyuan.common.todo.TodoScope;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/**
+ * 商品待办计数（通知与统计 §8 商品与发品协议行；管理后台 #1 自营运营；变更 iteration-4 #386）。只读本模块的表：
+ * SUBMISSION_PENDING_REVIEW 待审产品提交、OFFER_CONTENT_PENDING 待内容审核的商品、PRICE_APPROVAL_PENDING 待审批改价、
+ * LISTING_IN_REVIEW 审核中的发品提交（含超过审核时限的）。
+ */
+@Component
+class ProductTodoCounts implements TodoCountApi {
+
+    static final Set<String> TYPES =
+            Set.of("SUBMISSION_PENDING_REVIEW", "OFFER_CONTENT_PENDING", "PRICE_APPROVAL_PENDING", "LISTING_IN_REVIEW");
+
+    private static final String SELLER = " AND (:seller IS NULL OR seller_id = :seller)";
+
+    private final JdbcClient jdbc;
+
+    ProductTodoCounts(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public Set<String> types() {
+        return TYPES;
+    }
+
+    @Override
+    public Map<String, Long> countTodo(TodoScope scope, Long sellerId, List<String> types) {
+        Map<String, Long> out = new LinkedHashMap<>();
+        for (String t : requested(types)) {
+            String sql = switch (t) {
+                case "SUBMISSION_PENDING_REVIEW" -> "SELECT COUNT(*) FROM product_submission WHERE status = 'PENDING'";
+                case "OFFER_CONTENT_PENDING" ->
+                    "SELECT COUNT(*) FROM offer WHERE content_review_status = 'PENDING'" + " AND status <> 'BANNED'";
+                case "PRICE_APPROVAL_PENDING" ->
+                    "SELECT COUNT(*) FROM price_change_request WHERE status = 'PENDING_APPROVAL'";
+                case "LISTING_IN_REVIEW" -> "SELECT COUNT(*) FROM listing_submission WHERE status = 'IN_REVIEW'";
+                default -> null;
+            };
+            if (sql != null) {
+                out.put(
+                        t,
+                        jdbc.sql(sql + SELLER)
+                                .param("seller", sellerId)
+                                .query(Long.class)
+                                .single());
+            }
+        }
+        return out;
+    }
+}

@@ -23,6 +23,7 @@ public class FulfillmentJobs {
     static final String VOID_RETRY = "fulfillment.void-retry";
     static final String PICKUP_CHECK = "fulfillment.pickup-check";
     static final String LABEL_BATCH_PURGE = "fulfillment.label-batch-purge";
+    static final String CLAIM_DEADLINE = "fulfillment.claim-deadline";
 
     private final LabelService labels;
     private final DelayService delays;
@@ -30,6 +31,7 @@ public class FulfillmentJobs {
     private final VoidService voids;
     private final SellerShipService sellerShip;
     private final WarehouseOps warehouseOps;
+    private final ClaimDeadlineReminder claims;
     private final JobHeartbeat heartbeat;
 
     FulfillmentJobs(
@@ -39,6 +41,7 @@ public class FulfillmentJobs {
             VoidService voids,
             SellerShipService sellerShip,
             WarehouseOps warehouseOps,
+            ClaimDeadlineReminder claims,
             JobHeartbeat heartbeat) {
         this.labels = labels;
         this.delays = delays;
@@ -46,6 +49,7 @@ public class FulfillmentJobs {
         this.voids = voids;
         this.sellerShip = sellerShip;
         this.warehouseOps = warehouseOps;
+        this.claims = claims;
         this.heartbeat = heartbeat;
     }
 
@@ -119,5 +123,13 @@ public class FulfillmentJobs {
     public void labelBatchPurge() {
         warehouseOps.purgeLabelBatches();
         heartbeat.success(LABEL_BATCH_PURGE);
+    }
+
+    /** 承运商理赔截止前 7 天提醒（package.claim_deadline_at，idx_claim_deadline；ClaimDeadlineJob，变更 iteration-4 #381），洛杉矶 08:17。 */
+    @Scheduled(cron = "0 17 8 * * *", zone = "America/Los_Angeles")
+    @SchedulerLock(name = CLAIM_DEADLINE, lockAtMostFor = "PT30M")
+    public void claimDeadline() {
+        claims.remind(500);
+        heartbeat.success(CLAIM_DEADLINE);
     }
 }

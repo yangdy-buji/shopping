@@ -33,6 +33,7 @@ import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.ReasonDef;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
@@ -71,6 +72,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
     private final ReasonCatalog reasons;
     private final AftersaleViews views;
     private final FulfillmentApi fulfillment;
+    private final RedeliveryAddresses redelivery;
 
     BuyerAftersaleService(
             AftersaleSupport s,
@@ -80,7 +82,8 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             OrderFactsService facts,
             ReasonCatalog reasons,
             AftersaleViews views,
-            FulfillmentApi fulfillment) {
+            FulfillmentApi fulfillment,
+            RedeliveryAddresses redelivery) {
         this.s = s;
         this.store = store;
         this.flow = flow;
@@ -89,6 +92,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
         this.reasons = reasons;
         this.views = views;
         this.fulfillment = fulfillment;
+        this.redelivery = redelivery;
     }
 
     @Override
@@ -307,6 +311,43 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             flow.closer.openCase(a, "NOT_RECEIVED_REVIEW", "Package not received, needs review", Priority.P2);
         }
         return a.no();
+    }
+
+    @Override
+    @Transactional
+    public AftersaleView resolveReturnToSender(ResolveReturnToSenderCommand cmd) {
+        Agg a = owned(cmd.buyerId(), cmd.aftersaleNo(), true);
+        String key = key("RTS_CHOICE", cmd.buyerId(), cmd.requestId());
+        if (key != null && store.misc.registerRequest(AftersaleStore.truncate(key, 128), a.no(), s.nowUtc()) == 0) {
+            return views.buyerView(a);
+        }
+        AftersaleActionPolicy.require(AftersaleViews.buyerActions(a), AftersaleActionPolicy.CHOOSE_REDELIVERY);
+        Actor actor = Actor.buyer(cmd.buyerId());
+        if (cmd.reship()) {
+            RedeliveryAddress to = cmd.shipTo();
+            if (to == null
+                    || blank(to.name())
+                    || blank(to.street1())
+                    || blank(to.city())
+                    || blank(to.state())
+                    || blank(to.zip())) {
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(
+                                CommonError.COMMON_INVALID_ARGUMENT, "aftersale.redeliveryAddressRequired"));
+            }
+            // 退回的货已实物到仓：先按到仓回补，补发再按售后单号扣减（否则库存少一份）
+            flow.refund.restock(a);
+            redelivery.save(a.no(), to);
+            resolveLost(a, true, actor);
+        } else {
+            resolveLost(a, false, actor);
+        }
+        return views.buyerView(store.get(a.no()));
+    }
+
+    private static boolean blank(String v) {
+        return v == null || v.isBlank();
     }
 
     /** 丢件后买家选择：补发（RESHIP，金额 0）或退款。 */

@@ -34,3 +34,6 @@
 - `OpenIdempotency`：`IdempotencyStore.Begin`（sealed）用 switch + record 模式穷举
 - 风险（未改）：公开接口（spec、categories）与未认证请求不限流，限流只按已认证 Key；如需按 IP 限流须网关或设计决定
 
+
+## 一期收尾切片 O（2026-11-03，变更 iteration-4 #384）
+- `POST /open/listing/v1/uploads`（`listing/ListingUploadController`，listing:write，与校验共用限频）：图片预签名 PUT，返回 uploadId、uploadUrl、method、须带的 headers；文档用 images[].uploadId 引用（上文“未做：uploadImage”已交付，MCP 仍为迭代 5）

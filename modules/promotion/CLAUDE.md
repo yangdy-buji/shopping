@@ -57,3 +57,8 @@
 
 ## 提示文案 I18N 第二阶段 · 交易（2026-11-03，变更 iteration-4 #292）
 - `PromotionCalcApi.PromoCodeOutcome` 追加 `reason`（APPLIED / INVALID / CHALLENGE_REQUIRED / FULLY_REDEEMED / EXPIRED / NEW_CUSTOMERS_ONLY / ALREADY_USED）、`messageKey`、`args`；`PromoCodeOutcome.of(...)` 填英文兜底；`PromoCodeService.problem` 返回 `Problem(reason, MessageText)`；兑换优惠码失败的 PROMO_CODE_INVALID 带该 key。测试 `application/PromoCodeOutcomeTextTest`
+
+## 一期收尾切片 O（2026-11-03，变更 iteration-4 #385）
+- 上传文件发券：`IssueTarget.UploadedFile(fileKey)` 由 `CouponDistributionAdmin` 经 `ObjectStorage.get` 读回名单 CSV（前缀 `PromotionAdminApi.ISSUE_FILE_PREFIX`，≤ `ISSUE_FILE_MAX_BYTES` 1 MB），`domain/BuyerIdCsv` 解析（首列买家 id、表头、去重、坏行行号），之后与名单批次相同（target_type = FILE）；错误 key `PROMO_RULE_INVALID.audienceFileMissing` / `.audienceFileLine`
+- 人群发券（Segment）仍拒绝，二期随人群服务
+- 测试：`domain/BuyerIdCsvTest`、`application/PromotionAdminMessagesTest`

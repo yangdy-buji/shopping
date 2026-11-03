@@ -10,6 +10,7 @@ import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
 import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
 import com.yuanyuan.aftersale.application.InterceptFlow.InterceptOutcome;
 import com.yuanyuan.aftersale.application.OrderFactsService.OrderContext;
+import com.yuanyuan.aftersale.domain.AftersaleActionPolicy;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.BuyerRisk;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
@@ -234,6 +235,8 @@ class AftersaleEventListener {
         if (!guard.firstTime(e.eventId(), "aftersale.returnToSender")) {
             return;
         }
+        // 地址原因：7 天内可改地址免费重发一次（#382）；同一订单已重发过的、或拒收 / 无人领取，直接退款
+        boolean offerRedelivery = "ADDRESS".equals(e.returnReason()) && !redeliveredBefore(e.orderNo());
         systemSafe(
                 "RTS:" + e.packageNo(),
                 () -> systemShipped(
@@ -242,7 +245,7 @@ class AftersaleEventListener {
                         SystemTrigger.RETURN_TO_SENDER,
                         "RETURN_TO_SENDER",
                         e.warehouseId(),
-                        true));
+                        offerRedelivery ? AftersaleActionPolicy.RTS_CHOICE : null));
     }
 
     /** 判定丢件：建系统单等买家选择退款或补发（3 天未选默认退款），交易自行写 PACKAGE_LOST 暂停。 */
@@ -253,7 +256,13 @@ class AftersaleEventListener {
         }
         systemSafe(
                 "LOST:" + e.packageNo(),
-                () -> systemShipped(e.orderNo(), e.lines(), SystemTrigger.PACKAGE_LOST, "PACKAGE_LOST", null, false));
+                () -> systemShipped(
+                        e.orderNo(),
+                        e.lines(),
+                        SystemTrigger.PACKAGE_LOST,
+                        "PACKAGE_LOST",
+                        null,
+                        AftersaleActionPolicy.LOST_CHOICE));
     }
 
     @ApplicationModuleListener
@@ -316,14 +325,24 @@ class AftersaleEventListener {
 
     // ---------------------------------------------------------------- 系统建单
 
-    /** 已发货行的系统单：退回发件人直接退款；丢件等买家选择。 */
+    /** 同一订单已有退回发件人转重发的售后单：免费重发只给一次。 */
+    private boolean redeliveredBefore(String orderNo) {
+        return store.orders.listByOrder(orderNo).stream()
+                .anyMatch(o -> SystemTrigger.RETURN_TO_SENDER.name().equals(o.systemTrigger)
+                        && AftersaleType.RESHIP.name().equals(o.type));
+    }
+
+    /**
+     * 已发货行的系统单：choiceNode 为空直接退款（退回发件人非地址原因）；否则停在 WAIT_SELLER_AUDIT / choiceNode 等买家选择
+     * （LOST_CHOICE 丢件 3 天、RTS_CHOICE 退回发件人地址原因 7 天，超时按 aftersale_timeout_config 自动退款）。
+     */
     private String systemShipped(
             String orderNo,
             List<LineQuantity> lq,
             SystemTrigger trigger,
             String reasonCode,
             Long warehouse,
-            boolean refundNow) {
+            String choiceNode) {
         OrderContext ctx = facts.load(orderNo, "", false);
         List<LineSpec> lines = new ArrayList<>();
         for (LineQuantity l : lq) {
@@ -355,12 +374,11 @@ class AftersaleEventListener {
                 Actor.SYSTEM,
                 null,
                 warehouse));
-        if (refundNow) {
+        if (choiceNode == null) {
             flow.approve(a, null, Money.zero(), null, null, false, false, Actor.SYSTEM, trigger.name());
         } else {
-            Instant d =
-                    flow.timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_AUDIT.name(), "LOST_CHOICE", s.now());
-            store.touchNode(a, "LOST_CHOICE", d);
+            Instant d = flow.timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_AUDIT.name(), choiceNode, s.now());
+            store.touchNode(a, choiceNode, d);
         }
         return a.no();
     }
