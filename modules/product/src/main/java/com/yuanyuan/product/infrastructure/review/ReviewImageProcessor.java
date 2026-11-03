@@ -11,8 +11,11 @@ import java.util.Iterator;
 import java.util.Optional;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
+import javax.imageio.ImageReader;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
 
 /**
@@ -35,8 +38,8 @@ public final class ReviewImageProcessor {
             return Optional.empty();
         }
         try {
-            BufferedImage src = ImageIO.read(new ByteArrayInputStream(input));
-            if (src == null || (long) src.getWidth() * src.getHeight() > MAX_PIXELS) {
+            BufferedImage src = decode(input);
+            if (src == null) {
                 return Optional.empty();
             }
             double scale = Math.min(1.0, (double) MAX_EDGE / Math.max(src.getWidth(), src.getHeight()));
@@ -55,6 +58,39 @@ public final class ReviewImageProcessor {
             return Optional.of(jpeg(rgb));
         } catch (IOException | RuntimeException e) {
             return Optional.empty();
+        }
+    }
+
+    /**
+     * 先只读文件头里的尺寸（不解码像素），超过 {@link #MAX_PIXELS} 直接拒绝，防止高压缩比的“解压炸弹”在解码时分配 GB 级内存；
+     * 大图按最长边缩样解码（setSourceSubsampling），解码内存与 MAX_EDGE 成正比。
+     */
+    static BufferedImage decode(byte[] input) throws IOException {
+        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(input))) {
+            if (in == null) {
+                return null;
+            }
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) {
+                return null;
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, true, true);
+                long w = reader.getWidth(0);
+                long h = reader.getHeight(0);
+                if (w <= 0 || h <= 0 || w * h > MAX_PIXELS) {
+                    return null;
+                }
+                ImageReadParam param = reader.getDefaultReadParam();
+                int step = (int) Math.max(1, Math.ceil((double) Math.max(w, h) / MAX_EDGE));
+                if (step > 1) {
+                    param.setSourceSubsampling(step, step, 0, 0);
+                }
+                return reader.read(0, param);
+            } finally {
+                reader.dispose();
+            }
         }
     }
 

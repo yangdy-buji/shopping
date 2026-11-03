@@ -177,7 +177,9 @@ class CustomerReviewService implements CustomerReviewApi {
         syncMedia(saved.id(), keys);
         ReviewRow done = moderateAndPublish(saved);
         core.store.setEligibilityStatus(e.itemId(), "REVIEWED", now);
-        core.afterChange(done, wasPublished, ReviewCore.PUBLISHED.equals(done.status()), "EDIT_PENDING");
+        boolean nowPublished = ReviewCore.PUBLISHED.equals(done.status());
+        // 已发布 → 已发布（更新了星级或内容）也发 ReviewPublished：汇总已变，搜索按款重建评分
+        core.afterChange(done, wasPublished && !nowPublished, nowPublished, "EDIT_PENDING");
         return new SubmitResult(done.id(), ReviewStatus.valueOf(done.status()), updated);
     }
 

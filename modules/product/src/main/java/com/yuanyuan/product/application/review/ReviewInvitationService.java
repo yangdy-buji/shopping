@@ -18,7 +18,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>每单一个 ReviewInvitationDue（带可评价行与标题）；同款都已有本人主评时 alreadyReviewed = true（邮件改为“更新评价”）；</li>
  *   <li>买家点过“不再邀请评价”的只写 invited_at、不发事件；整单 invited_at 用条件更新，并发实例只有一方发；</li>
  *   <li>邀请对所有买家一致，不看任何评价倾向（FTC 16 CFR 465 不得选择性邀请）；</li>
- *   <li>到期：OPEN / REVIEWED 且 expires_at ≤ now → EXPIRED（读时也按 expires_at 判定）。</li>
+ *   <li>到期：OPEN / REVIEWED 且 expires_at ≤ now → EXPIRED（读时也按 expires_at 判定）；过期满 30 天的资格行与处理完满 2 年的举报删除
+ *       （data_inventory 留存口径）。</li>
  * </ul>
  * 每单一个短事务（TransactionTemplate），事件与 invited_at 同事务落库。
  */
@@ -101,6 +102,11 @@ class ReviewInvitationService {
             n = tx.execute(st -> core.store.expireEligibilities(core.now(), 500));
             total += n;
         } while (n == 500);
+        int purged;
+        do {
+            purged = tx.execute(st -> core.store.purgeExpired(core.now(), 500));
+            total += purged;
+        } while (purged >= 500);
         return total;
     }
 }

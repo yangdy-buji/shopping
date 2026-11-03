@@ -64,7 +64,7 @@ describe("JSON-LD aggregateRating", () => {
     );
     expect(disclosures({ incentivized: true, authorRelation: "EMPLOYEE" })).toEqual([
       "Employee review",
-      "Incentivized review: the reviewer received this product free or at a discount",
+      "Incentivized review: the reviewer received this product for free",
     ]);
     expect(disclosures({ incentivized: false, authorRelation: "BUYER" })).toEqual([]);
   });

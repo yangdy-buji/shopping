@@ -118,7 +118,7 @@ export function disclosures(r: Pick<ReviewItem, "incentivized" | "authorRelation
   const out: string[] = [];
   if (r.authorRelation === "EMPLOYEE") out.push("Employee review");
   if (r.authorRelation === "AFFILIATE") out.push("Written by an affiliate of the seller");
-  if (r.incentivized) out.push("Incentivized review: the reviewer received this product free or at a discount");
+  if (r.incentivized) out.push("Incentivized review: the reviewer received this product for free");
   return out;
 }
 

@@ -166,6 +166,19 @@ public class ReviewStore {
                          WHERE status IN ('OPEN', 'REVIEWED') AND expires_at <= :now LIMIT :lim""").param("now", now).param("lim", limit).update();
     }
 
+    /** 留存清理：过期满 30 天的资格行、处理完满 2 年的举报（data_inventory 口径）。返回删除行数。 */
+    public int purgeExpired(LocalDateTime now, int limit) {
+        int n = jdbc.sql("DELETE FROM review_eligibility WHERE status = 'EXPIRED' AND expires_at < :cut LIMIT :lim")
+                .param("cut", now.minusDays(30))
+                .param("lim", limit)
+                .update();
+        n += jdbc.sql("DELETE FROM review_report WHERE status <> 'OPEN' AND updated_at < :cut LIMIT :lim")
+                .param("cut", now.minusYears(2))
+                .param("lim", limit)
+                .update();
+        return n;
+    }
+
     /** 邀评候选：可评价、未邀请、已到邀请时点、未过期（按子单）。 */
     public List<String> inviteDueOrders(LocalDateTime dueBefore, LocalDateTime now, int limit) {
         return jdbc.sql("""

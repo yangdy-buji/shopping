@@ -532,6 +532,111 @@ class ReviewFlowIntegrationTest {
                 .isZero();
     }
 
+    // ---------------------------------------------------------------- 买家接口（真实 HTTP + 登录会话 + CSRF）
+
+    @Test
+    void buyerEndpointsOverHttp() throws Exception {
+        Family f = family();
+        Browser guest = new Browser();
+        assertThat(guest.send("GET", "/api/buyer/v1/reviews/pending", null).statusCode())
+                .as("游客访问待评价")
+                .isEqualTo(401);
+        Browser b = new Browser();
+        String email = "reviewer." + IDS.incrementAndGet() + "@example.test";
+        long uid = login(b, email);
+        String order = orderNo();
+        complete(uid, order, new Object[] {f.productA(), "GOODS", "12.00"});
+
+        JsonNode pending = json.readTree(
+                b.send("GET", "/api/buyer/v1/reviews/pending", null).body());
+        assertThat(pending.get(0).get("orderNo").asString()).isEqualTo(order);
+        String itemId = pending.get(0).get("itemId").asString();
+
+        byte[] photo = jpegWithExif();
+        HttpResponse<String> issued = b.send(
+                "POST",
+                "/api/buyer/v1/reviews/media-uploads",
+                "{\"contentType\":\"image/jpeg\",\"contentLength\":" + photo.length + "}");
+        assertThat(issued.statusCode()).as(issued.body()).isEqualTo(200);
+        JsonNode up = json.readTree(issued.body());
+        HttpResponse<String> put = anon.send(
+                HttpRequest.newBuilder(URI.create(up.get("uploadUrl").asString()))
+                        .header("Content-Type", "image/jpeg")
+                        .PUT(HttpRequest.BodyPublishers.ofByteArray(photo))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(put.statusCode()).isEqualTo(200);
+
+        HttpResponse<String> submitted = b.send(
+                "POST",
+                "/api/buyer/v1/reviews",
+                "{\"itemId\":\"" + itemId + "\",\"rating\":2,\"content\":\"Too heavy for hiking.\",\"imageKeys\":[\""
+                        + up.get("key").asString() + "\"]}");
+        assertThat(submitted.statusCode()).as(submitted.body()).isEqualTo(200);
+        String reviewId = json.readTree(submitted.body()).get("reviewId").asString();
+        assertThat(json.readTree(submitted.body()).get("status").asString()).isEqualTo("PUBLISHED");
+        long published = publishedEvents(reviewId);
+        assertThat(published).isPositive();
+
+        JsonNode mine =
+                json.readTree(b.send("GET", "/api/buyer/v1/reviews/mine", null).body());
+        assertThat(mine.get("items").get(0).get("images").get(0).get("status").asString())
+                .isEqualTo("PENDING");
+        assertThat(mine.get("items").get(0).get("images").get(0).get("url").asString())
+                .contains("X-Amz-Signature");
+
+        // 已发布 → 已发布的修改也发 ReviewPublished（搜索按款重建评分）
+        HttpResponse<String> edited = b.send(
+                "POST",
+                "/api/buyer/v1/reviews",
+                "{\"itemId\":\"" + itemId
+                        + "\",\"rating\":4,\"content\":\"Heavy, but it never leaks.\",\"imageKeys\":[\""
+                        + up.get("key").asString() + "\"]}");
+        assertThat(json.readTree(edited.body()).get("updated").asBoolean()).isTrue();
+        assertThat(publishedEvents(reviewId)).isGreaterThan(published);
+        assertThat(reviews.summary(f.familyId()).average()).isEqualByComparingTo("4.0");
+
+        // 非法 id 400；自己的评价不能投票
+        assertThat(b.send("POST", "/api/buyer/v1/reviews/abc/helpful", "{}").statusCode())
+                .isEqualTo(400);
+        assertThat(b.send("POST", "/api/buyer/v1/reviews/" + reviewId + "/helpful", "{}")
+                        .statusCode())
+                .isEqualTo(422);
+        assertThat(b.send("GET", "/api/buyer/v1/reviews/invitations", null).body())
+                .contains("\"optedOut\":false");
+
+        assertThat(b.send("DELETE", "/api/buyer/v1/reviews/" + reviewId, null).statusCode())
+                .isEqualTo(204);
+        assertThat(reviews.summary(f.familyId()).count()).isZero();
+        assertThat(json.readTree(guest.send("GET", "/api/buyer/v1/product-families/" + f.familyId() + "/reviews", null)
+                                .body())
+                        .get("total")
+                        .asLong())
+                .isZero();
+    }
+
+    long publishedEvents(String reviewId) {
+        return jdbc.sql(
+                        "SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE event_type LIKE '%ReviewPublished' AND serialized_event LIKE ?")
+                .param("%\"reviewId\":" + reviewId + ",%")
+                .query(Long.class)
+                .single();
+    }
+
+    long login(Browser b, String email) throws Exception {
+        HttpResponse<String> sent = b.send("POST", "/api/buyer/v1/auth/otp/send", "{\"email\":\"" + email + "\"}");
+        assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
+        String challengeId = json.readTree(sent.body()).get("challengeId").asString();
+        String code =
+                PrivacyRightsIntegrationTest.match(mail.to(email).getLast().subject(), "(\\d{6})");
+        HttpResponse<String> verified = b.send(
+                "POST",
+                "/api/buyer/v1/auth/otp/verify",
+                "{\"challengeId\":\"" + challengeId + "\",\"email\":\"" + email + "\",\"code\":\"" + code + "\"}");
+        assertThat(verified.statusCode()).as(verified.body()).isEqualTo(200);
+        return Long.parseLong(json.readTree(verified.body()).get("userId").asString());
+    }
+
     // ---------------------------------------------------------------- 6 邀评
 
     @Test
@@ -696,20 +801,29 @@ class ReviewFlowIntegrationTest {
         final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
 
         HttpResponse<String> post(String path, String body) throws Exception {
-            if (xsrf() == null) {
+            return send("POST", path, body);
+        }
+
+        HttpResponse<String> send(String method, String path, String body) throws Exception {
+            if (!"GET".equals(method) && xsrf() == null) {
                 http.send(
                         HttpRequest.newBuilder(uri("/api/buyer/v1/auth/providers"))
                                 .GET()
                                 .build(),
                         HttpResponse.BodyHandlers.ofString());
             }
-            return http.send(
-                    HttpRequest.newBuilder(uri(path))
-                            .header("Content-Type", "application/json")
-                            .header("X-XSRF-TOKEN", xsrf())
-                            .POST(HttpRequest.BodyPublishers.ofString(body))
-                            .build(),
-                    HttpResponse.BodyHandlers.ofString());
+            HttpRequest.Builder r = HttpRequest.newBuilder(uri(path))
+                    .header("Content-Type", "application/json")
+                    .header("User-Agent", "Mozilla/5.0 (Macintosh) Chrome/130.0")
+                    .method(
+                            method,
+                            body == null
+                                    ? HttpRequest.BodyPublishers.noBody()
+                                    : HttpRequest.BodyPublishers.ofString(body));
+            if (!"GET".equals(method)) {
+                r.header("X-XSRF-TOKEN", xsrf());
+            }
+            return http.send(r.build(), HttpResponse.BodyHandlers.ofString());
         }
 
         String xsrf() {

@@ -5,8 +5,8 @@ INSERT IGNORE INTO data_inventory (id, module, table_name, field_name, category,
   (270, 'product', 'review', 'user_id,author_name,content', 'COMMUNICATION', 0, 'until deleted by the buyer or account closure', 'ANONYMIZE', 1, 'product', NULL, UTC_TIMESTAMP(3)),
   (271, 'product', 'review_revision', 'content', 'COMMUNICATION', 0, 'until the review is deleted', 'DELETE', 1, 'product', NULL, UTC_TIMESTAMP(3)),
   (272, 'product', 'review_media', 'object_key,url', 'COMMUNICATION', 0, 'until the review is deleted', 'DELETE', 1, 'product', NULL, UTC_TIMESTAMP(3)),
-  (273, 'product', 'review_eligibility', 'user_id,order_no', 'COMMERCIAL', 0, '90 days after eligible', 'DELETE', 1, 'product', NULL, UTC_TIMESTAMP(3)),
-  (274, 'product', 'review_report', 'reporter_id', 'COMMUNICATION', 0, '2 years', 'DELETE', 1, 'product', NULL, UTC_TIMESTAMP(3)),
+  (273, 'product', 'review_eligibility', 'user_id,order_no', 'COMMERCIAL', 0, '30 days after the review period ends', 'DELETE', 1, 'product', NULL, UTC_TIMESTAMP(3)),
+  (274, 'product', 'review_report', 'reporter_id', 'COMMUNICATION', 0, '2 years after handled', 'DELETE', 1, 'product', NULL, UTC_TIMESTAMP(3)),
   (275, 'product', 'review_helpful_vote', 'user_id', 'COMMERCIAL', 0, 'until account closure', 'DELETE', 1, 'product', NULL, UTC_TIMESTAMP(3)),
   (276, 'product', 'review_invite_optout', 'user_id', 'CONSENT', 0, 'until account closure', 'DELETE', 1, 'product', NULL, UTC_TIMESTAMP(3));
 
