@@ -45,7 +45,7 @@
           "admin-system-config"
         ],
         "summary": "切换功能开关 / 修改灰度规则（规则整体替换，为空 = 全量；带 version；记审计；30 秒内全部实例生效）",
-        "operationId": "updateFlag",
+        "operationId": "systemUpdateFlag",
         "parameters": [
           {
             "name": "key",
@@ -86,7 +86,7 @@
           "admin-system-config"
         ],
         "summary": "修改运行参数（只限已登记的键，按类型校验，带 version；记审计；本实例立即生效，其他实例 30 秒内）",
-        "operationId": "updateConfig",
+        "operationId": "systemUpdateConfig",
         "parameters": [
           {
             "name": "key",
@@ -161,7 +161,7 @@
           "admin-risk"
         ],
         "summary": "修改风控阈值（热生效，最长 30 秒）",
-        "operationId": "updateConfig_1",
+        "operationId": "updateConfig",
         "parameters": [
           {
             "name": "key",
@@ -7062,7 +7062,7 @@
           "admin-system-config"
         ],
         "summary": "功能开关列表（feature_flag）",
-        "operationId": "listFlags",
+        "operationId": "systemListFlags",
         "responses": {
           "200": {
             "description": "OK",
@@ -7086,7 +7086,7 @@
           "admin-system-config"
         ],
         "summary": "运行参数列表（sys_config，敏感值掩码）",
-        "operationId": "listConfigs",
+        "operationId": "systemListConfigs",
         "responses": {
           "200": {
             "description": "OK",

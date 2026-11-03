@@ -107,13 +107,13 @@ class ConfigAdminController {
         }
     }
 
-    @Operation(summary = "运行参数列表（sys_config，敏感值掩码）")
+    @Operation(operationId = "systemListConfigs", summary = "运行参数列表（sys_config，敏感值掩码）")
     @GetMapping("/configs")
     List<ConfigItem> listConfigs() {
         return configs.listConfigs().stream().map(ConfigItem::of).toList();
     }
 
-    @Operation(summary = "修改运行参数（只限已登记的键，按类型校验，带 version；记审计；本实例立即生效，其他实例 30 秒内）")
+    @Operation(operationId = "systemUpdateConfig", summary = "修改运行参数（只限已登记的键，按类型校验，带 version；记审计；本实例立即生效，其他实例 30 秒内）")
     @PutMapping("/configs/{key}")
     ConfigChangeResult updateConfig(
             @PathVariable String key, @RequestBody UpdateConfigRequest req, HttpServletRequest http) {
@@ -130,13 +130,13 @@ class ConfigAdminController {
         return ConfigChangeResult.of(c);
     }
 
-    @Operation(summary = "功能开关列表（feature_flag）")
+    @Operation(operationId = "systemListFlags", summary = "功能开关列表（feature_flag）")
     @GetMapping("/feature-flags")
     List<FlagItem> listFlags() {
         return configs.listFlags().stream().map(FlagItem::of).toList();
     }
 
-    @Operation(summary = "切换功能开关 / 修改灰度规则（规则整体替换，为空 = 全量；带 version；记审计；30 秒内全部实例生效）")
+    @Operation(operationId = "systemUpdateFlag", summary = "切换功能开关 / 修改灰度规则（规则整体替换，为空 = 全量；带 version；记审计；30 秒内全部实例生效）")
     @PutMapping("/feature-flags/{key}")
     ConfigChangeResult updateFlag(
             @PathVariable String key, @RequestBody UpdateFlagRequest req, HttpServletRequest http) {

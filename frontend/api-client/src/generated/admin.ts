@@ -30,7 +30,7 @@ export interface paths {
         };
         get?: never;
         /** 切换功能开关 / 修改灰度规则（规则整体替换，为空 = 全量；带 version；记审计；30 秒内全部实例生效） */
-        put: operations["updateFlag"];
+        put: operations["systemUpdateFlag"];
         post?: never;
         delete?: never;
         options?: never;
@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         /** 修改运行参数（只限已登记的键，按类型校验，带 version；记审计；本实例立即生效，其他实例 30 秒内） */
-        put: operations["updateConfig"];
+        put: operations["systemUpdateConfig"];
         post?: never;
         delete?: never;
         options?: never;
@@ -81,7 +81,7 @@ export interface paths {
         };
         get?: never;
         /** 修改风控阈值（热生效，最长 30 秒） */
-        put: operations["updateConfig_1"];
+        put: operations["updateConfig"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2839,7 +2839,7 @@ export interface paths {
             cookie?: never;
         };
         /** 功能开关列表（feature_flag） */
-        get: operations["listFlags"];
+        get: operations["systemListFlags"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2856,7 +2856,7 @@ export interface paths {
             cookie?: never;
         };
         /** 运行参数列表（sys_config，敏感值掩码） */
-        get: operations["listConfigs"];
+        get: operations["systemListConfigs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7465,7 +7465,7 @@ export interface operations {
             };
         };
     };
-    updateFlag: {
+    systemUpdateFlag: {
         parameters: {
             query?: never;
             header?: never;
@@ -7491,7 +7491,7 @@ export interface operations {
             };
         };
     };
-    updateConfig: {
+    systemUpdateConfig: {
         parameters: {
             query?: never;
             header?: never;
@@ -7541,7 +7541,7 @@ export interface operations {
             };
         };
     };
-    updateConfig_1: {
+    updateConfig: {
         parameters: {
             query?: never;
             header?: never;
@@ -12274,7 +12274,7 @@ export interface operations {
             };
         };
     };
-    listFlags: {
+    systemListFlags: {
         parameters: {
             query?: never;
             header?: never;
@@ -12294,7 +12294,7 @@ export interface operations {
             };
         };
     };
-    listConfigs: {
+    systemListConfigs: {
         parameters: {
             query?: never;
             header?: never;

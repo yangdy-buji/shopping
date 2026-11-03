@@ -60,6 +60,7 @@ ADDRESS_VERIFIER=easypost              # 可选：买家地址校验也改走 Ea
 3. 轨迹：测试模式下 EasyPost 对测试面单与测试运单号推送模拟轨迹（推送节奏以实际为准，不能手动推进）。验证各状态映射时，用官方测试运单号单独建 tracker：`EZ1000000001`…`EZ7000000007`，依次对应 pre_transit、in_transit、out_for_delivery、delivered、return_to_sender、failure、unknown。
 4. 隧道终端和后端日志中应能看到 `POST /webhooks/logistics/easypost` 返回 2xx。验签失败多半是 `EASYPOST_WEBHOOK_SECRET` 与创建 webhook 时设置的值不一致。
 5. 作废：出库前拦截或改地址时调用 `POST /v2/shipments/{id}/refund`，结果先是 `submitted`，之后异步变为 `refunded` / `rejected`（生产环境 USPS 退费至少 15 天）。
+6. **核实退回发件人原因的取值（检查表 F1，变更 iteration-4 #394）**：用 `EZ5000000005`（return_to_sender）等测试轨迹及首批真实退回件，记录每条明细的 `status_detail` 与 `message`，对照履约 `domain/ReturnToSenderReasons` 的映射（status_detail：address_correction → 地址、refused → 拒收、expired → 无人领取；通用 return 时按承运商文字判定）。查询：`SELECT raw_code, description FROM tracking_event WHERE tracking_no = ? ORDER BY event_time`。实际取值与映射不符时补映射表与 `ReturnToSenderReasonsTest` 用例；地址原因的退回件售后应停在“等买家选择”（RTS_CHOICE）。
 
 事件中 `mode` 为 `test`。按设计，生产环境丢弃 test 事件，dev / staging 正常处理：开关为 `EASYPOST_ACCEPT_TEST_EVENTS`（`shop.channel.easypost.accept-test-events`，代码默认 false；compose 默认 true），生产部署必须为 false。
 
@@ -79,6 +80,8 @@ compose 的默认值就是模拟服务：`EASYPOST_BASE_URL=http://easypost-mock
 # 推进轨迹（dev 本机端口 12112，staging 22112）；投递带签名的 tracker.updated 到网关
 curl -X POST "http://localhost:12112/_mock/trackers/{运单号}/advance?status=in_transit"
 curl -X POST "http://localhost:12112/_mock/trackers/{运单号}/advance?status=delivered"
+# 退回发件人并指定原因（可选 status_detail / message；不带时判为其他原因、直接退款）
+curl -X POST "http://localhost:12112/_mock/trackers/{运单号}/advance?status=return_to_sender&status_detail=return&message=Return%20to%20Sender%20-%20Insufficient%20Address"
 # 作废结果（refund 申请后）
 curl -X POST "http://localhost:12112/_mock/shipments/{shp_id}/refund?status=refunded"
 # 最近的 webhook 投递记录

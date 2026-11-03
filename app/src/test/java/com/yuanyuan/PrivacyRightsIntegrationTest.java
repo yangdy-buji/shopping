@@ -625,7 +625,10 @@ class PrivacyRightsIntegrationTest {
             Browser b = new Browser();
             long uid =
                     login(b, "cards." + i + "." + UUID.randomUUID().toString().substring(0, 8) + "@example.test");
-            long customerId = uid * 10 + 1;
+            // id 基数用独立的正随机数（雪花 uid x 10 可能溢出为负，测不到“user_id 改为负数即去标识”）
+            long base = java.util.concurrent.ThreadLocalRandom.current()
+                    .nextLong(1_000_000_000L, 4_000_000_000_000_000_000L);
+            long customerId = base;
             customers[i] = customerId;
             LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
             jdbc.sql("INSERT INTO pay_customer (id, payer_type, user_id, provider, channel_customer_id, created_at)"
@@ -633,8 +636,8 @@ class PrivacyRightsIntegrationTest {
                     .params(customerId, uid, "cus_priv" + uid, now)
                     .update();
             for (String status : List.of("ACTIVE", "ACTIVE", "DETACHED")) {
-                long id = uid * 10
-                        + 2
+                long id = base
+                        + 1
                         + jdbc.sql("SELECT COUNT(*) FROM saved_payment_method WHERE user_id = ?")
                                 .param(uid)
                                 .query(Long.class)

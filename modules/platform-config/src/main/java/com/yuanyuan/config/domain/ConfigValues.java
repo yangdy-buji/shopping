@@ -18,9 +18,13 @@ public final class ConfigValues {
     private static final Pattern SENSITIVE =
             Pattern.compile("(secret|password|passwd|token|api-key|apikey|private-key)");
 
-    /** FAIL_ON_UNKNOWN_PROPERTIES 打开：开关规则写错字段名时拒绝，而不是静默当作全量开启。 */
+    /**
+     * FAIL_ON_UNKNOWN_PROPERTIES 打开：开关规则写错字段名时拒绝，而不是静默当作全量开启；FAIL_ON_TRAILING_TOKENS 打开：
+     * 合法 JSON 后面跟多余内容（如粘贴两段）时拒绝。
+     */
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
 
     private ConfigValues() {}

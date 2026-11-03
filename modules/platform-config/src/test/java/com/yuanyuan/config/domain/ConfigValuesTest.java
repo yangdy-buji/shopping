@@ -53,6 +53,12 @@ class ConfigValuesTest {
     }
 
     @Test
+    void jsonWithTrailingContentIsRejected() {
+        assertThat(ConfigValues.invalidReason("JSON", "{\"a\":1} x")).isEqualTo("json");
+        assertThat(ConfigValues.invalidRules("{\"percentage\":10} {}")).isEqualTo("rules");
+    }
+
+    @Test
     void nullAndTooLongValuesAreRejected() {
         assertThat(ConfigValues.invalidReason("STRING", null)).isNotNull();
         assertThat(ConfigValues.invalidReason("STRING", "x".repeat(2049))).isNotNull();
