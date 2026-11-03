@@ -38,6 +38,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-payment</artifactId>
     </dependency>
+    <!-- 隐私处理器回执与法律保留检查（user :: api，变更 iteration-4 #398） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>user</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-data-redis</artifactId>

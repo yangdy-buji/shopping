@@ -20,8 +20,8 @@ import org.springframework.stereotype.Component;
  * 隐私请求派发（隐私与合规“权利请求编排”第 3 步；一期收尾 A1，设计变更 iteration-4 #305）：验证通过后在提交的同一事务内
  * 按 data_inventory 登记各模块任务并发布 PrivacyRequestCreated（事件发布登记，与业务同事务落库）。
  * <ul>
- *   <li>访问 / 导出、删除：user、notification、cs 三个处理模块各一条 PENDING 任务；</li>
- *   <li>删除：data_inventory 中按法律或税务豁免保留的模块（交易、支付、履约、售后、结算）各登记一条 NOT_APPLICABLE 并写明保留原因，
+ *   <li>访问 / 导出、删除：user、notification、cs、payment 四个处理模块各一条 PENDING 任务（payment 为一期收尾切片 F #398）；</li>
+ *   <li>删除：data_inventory 中按法律或税务豁免保留的模块（交易、履约、售后、结算）各登记一条 NOT_APPLICABLE 并写明保留原因，
  *       不派发处理器（主流电商做法：订单与支付记录按会计、税务要求保留）；</li>
  *   <li>更正：只登记 user 的 CORRECT 任务（运营在后台核对更正后标记完成），不发事件。</li>
  * </ul>
