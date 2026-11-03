@@ -45,6 +45,16 @@ public interface ListingProtocolApi {
     /** 仅 IN_REVIEW 可撤回。 */
     SubmissionView withdraw(ListingCaller caller, String submissionNo);
 
+    /**
+     * 签发图片上传（预签名 PUT，15 分钟）：JPEG / PNG / WebP、≤ 10 MB，否则 PRODUCT_MEDIA_INVALID。上传后在文档 images[].uploadId 引用；
+     * uploadId 只对签发它的卖家有效（变更 iteration-4 #384）。
+     */
+    ImageUploadTicket createImageUpload(ListingCaller caller, String contentType, long contentLength);
+
+    /** 上传须带同样的 Content-Type 与 Content-Length 请求头，否则签名不匹配。 */
+    record ImageUploadTicket(
+            String uploadId, String uploadUrl, String contentType, long contentLength, Instant expiresAt) {}
+
     enum SubmissionStatus {
         SUBMITTED,
         VALIDATION_FAILED,

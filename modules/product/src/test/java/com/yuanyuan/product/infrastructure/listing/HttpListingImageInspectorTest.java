@@ -234,4 +234,42 @@ class HttpListingImageInspectorTest {
                 .isEqualTo("gif");
         assertThat(ObjectStorageListingImageStore.sniff(new byte[] {1})).isNull();
     }
+
+    /** 上传图片（变更 iteration-4 #384）：按卖家解析 key、读回检查、非图片与他人 uploadId 失败、转存与校验后被覆盖不转存。 */
+    @Test
+    void uploadedImagesAreInspectedPerSellerAndRehosted() throws Exception {
+        String id = "upl_" + "a".repeat(32);
+        String key = com.yuanyuan.product.application.listing.ListingUploads.key(7, id);
+        assertThat(key).isEqualTo("listing-upload/7/" + id);
+        assertThat(com.yuanyuan.product.application.listing.ListingUploads.key(7, "up_1"))
+                .isNull();
+        java.util.Map<String, byte[]> objects = new java.util.concurrent.ConcurrentHashMap<>();
+        objects.put(key, png(1200, 1200, Color.WHITE, Color.RED));
+        objects.put("listing-upload/7/upl_" + "b".repeat(32), "plain".getBytes());
+        ObjectStorage storage = mock(ObjectStorage.class);
+        when(storage.get(anyString(), org.mockito.ArgumentMatchers.anyLong()))
+                .thenAnswer(i -> java.util.Optional.ofNullable(objects.get((String) i.getArgument(0))));
+        when(storage.publicUrl(anyString())).thenAnswer(i -> "https://cdn.example.test/" + i.getArgument(0));
+        SafeImageFetcher fetcher = new SafeImageFetcher(true);
+        HttpListingImageInspector inspector = new HttpListingImageInspector(fetcher, storage);
+        ObjectStorageListingImageStore store = new ObjectStorageListingImageStore(fetcher, storage, inspector);
+
+        ImageCheck ok = inspector.inspectUpload(7, id);
+        assertThat(ok.fetched()).as(ok.reason()).isTrue();
+        assertThat(ok.width()).isEqualTo(1200);
+        assertThat(inspector.inspectUpload(8, id).fetched()).isFalse(); // 别的卖家
+        assertThat(inspector.inspectUpload(7, "upl_" + "b".repeat(32)).reason()).contains("not a JPEG");
+        assertThat(inspector.inspectUpload(7, "upl_" + "c".repeat(32)).reason()).contains("was not found");
+        assertThat(inspector.inspectUpload(7, "../etc/passwd").fetched()).isFalse();
+
+        String stored = store.rehostUpload(7, id).orElseThrow();
+        assertThat(stored)
+                .startsWith("https://cdn.example.test/product/listing/")
+                .endsWith(".png");
+        verify(storage).put(eq(stored.substring("https://cdn.example.test/".length())), eq("image/png"), any());
+        assertThat(store.rehostUpload(8, id)).isEmpty();
+        // 校验后被覆盖成另一张图：不转存
+        objects.put(key, png(900, 900, Color.WHITE, Color.RED));
+        assertThat(store.rehostUpload(7, id)).isEmpty();
+    }
 }

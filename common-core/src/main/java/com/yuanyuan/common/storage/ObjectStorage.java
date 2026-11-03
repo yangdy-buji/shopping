@@ -42,6 +42,14 @@ public interface ObjectStorage {
         throw new UnsupportedOperationException("presignGet not supported");
     }
 
+    /**
+     * 服务端读回对象（发品协议的上传图片在校验与转存时读取，变更 iteration-4 #384）。对象不存在或超过 maxBytes 时返回空。
+     * 只用于小文件；调用方须先确认 key 属于当前调用方（如按卖家分前缀）。
+     */
+    default java.util.Optional<byte[]> get(String key, long maxBytes) {
+        throw new UnsupportedOperationException("get not supported");
+    }
+
     record PresignedPut(String url, Instant expiresAt) {}
 
     record PresignedGet(String url, Instant expiresAt) {}

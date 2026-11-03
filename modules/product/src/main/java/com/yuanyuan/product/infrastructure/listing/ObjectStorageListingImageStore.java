@@ -54,6 +54,45 @@ class ObjectStorageListingImageStore implements ListingImageStore {
     }
 
     /**
+     * 上传图片转存到公开前缀（变更 iteration-4 #384）：读回私有上传对象，须与校验结果是同一张图（预签名 PUT 有效期内可能被覆盖），
+     * 写入 {@code product/listing/{sha256}.{ext}}。
+     */
+    @Override
+    public Optional<String> rehostUpload(long sellerId, String uploadId) {
+        byte[] bytes = inspector.uploadBytes(sellerId, uploadId);
+        String[] type = bytes == null ? null : sniff(bytes);
+        if (type == null) {
+            return Optional.empty();
+        }
+        ImageCheck now = HttpListingImageInspector.analyze(bytes);
+        ImageCheck validated = inspector.inspectUpload(sellerId, uploadId);
+        if (!sameImage(now, validated)) {
+            log.info("listing upload changed after validation uploadId={}", uploadId);
+            return Optional.empty();
+        }
+        String key = "product/listing/" + Hashes.sha256Hex(bytes) + "." + type[0];
+        try {
+            storage.put(key, type[1], bytes);
+        } catch (RuntimeException e) {
+            log.warn(
+                    "listing upload rehost failed key={} error={}",
+                    key,
+                    e.getClass().getSimpleName());
+            return Optional.empty();
+        }
+        return Optional.of(storage.publicUrl(key));
+    }
+
+    static boolean sameImage(ImageCheck now, ImageCheck validated) {
+        return now.fetched()
+                && validated.fetched()
+                && now.width() == validated.width()
+                && now.height() == validated.height()
+                && now.whiteBorderPermille() == validated.whiteBorderPermille()
+                && now.whiteCorners() == validated.whiteCorners();
+    }
+
+    /**
      * 转存的字节必须与校验时看到的是同一张图（对方可能在两次请求之间换图，而快速通道没有人工复核）：
      * 重新解码，尺寸与主图白底比例须与校验结果（同一检查器、缓存内即首次结果）一致。
      */

@@ -442,6 +442,71 @@ class ListingCatalogIntegrationTest {
                 "/api/admin/v1/listing/submissions/" + slow.get("submissionNo").asString() + "/approve",
                 null);
         assertThat(contentReview(slowOffer)).isEqualTo("APPROVED");
+
+        uploadedImagesAreCheckedAndRehosted(c, key, etag);
+    }
+
+    /**
+     * 一期收尾切片 O（变更 iteration-4 #384）：POST /open/listing/v1/uploads 签发预签名 PUT → 直传 MinIO（私有前缀，匿名读 403）→
+     * 文档用 uploadId 引用：不存在的 uploadId 校验失败；有效的通过校验，提交后转存到公开前缀，产品提交草稿的主图是平台地址且内容一致。
+     */
+    void uploadedImagesAreCheckedAndRehosted(Catalog c, String key, String etag) throws Exception {
+        byte[] bytes = png(Color.ORANGE);
+        HttpResponse<String> issued = anon.send(
+                HttpRequest.newBuilder(uri("/open/listing/v1/uploads"))
+                        .header("Authorization", "Bearer " + key)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                "{\"contentType\":\"image/png\",\"contentLength\":" + bytes.length + "}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(issued.statusCode()).as(issued.body()).isEqualTo(201);
+        JsonNode ticket = body(issued);
+        String uploadId = ticket.get("uploadId").asString();
+        assertThat(uploadId).matches("upl_[0-9a-f]{32}");
+        assertThat(ticket.get("headers").get("Content-Type").asString()).isEqualTo("image/png");
+        HttpResponse<String> put = anon.send(
+                HttpRequest.newBuilder(URI.create(ticket.get("uploadUrl").asString()))
+                        .header("Content-Type", "image/png")
+                        .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(put.statusCode()).as(put.body()).isEqualTo(200);
+        String base = "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000) + "/listing-test/";
+        assertThat(anonGet(base + "listing-upload/1/" + uploadId)).isEqualTo(403);
+        // 不支持的类型
+        assertThat(anon.send(
+                                HttpRequest.newBuilder(uri("/open/listing/v1/uploads"))
+                                        .header("Authorization", "Bearer " + key)
+                                        .header("Content-Type", "application/json")
+                                        .POST(HttpRequest.BodyPublishers.ofString(
+                                                "{\"contentType\":\"image/gif\",\"contentLength\":10}"))
+                                        .build(),
+                                HttpResponse.BodyHandlers.ofString())
+                        .statusCode())
+                .isEqualTo(400);
+
+        String uGtin = gtin("0081234567895");
+        String withUrl = single(c.leaf, etag, "ACME-U1", 1, "Acme", "U1", "ACME-U1-BLU", uGtin, "/u1/none.png", false);
+        String urlLine = "  - url: " + imageUrl("/u1/none.png");
+        assertThat(withUrl).contains(urlLine);
+        String missing = withUrl.replace(urlLine, "  - uploadId: upl_" + "0".repeat(32));
+        JsonNode invalid = body(open("POST", "/open/listing/v1/validate", key, missing));
+        assertThat(invalid.toString()).contains("IMAGE_FETCH_FAILED").contains("images[0].uploadId");
+
+        JsonNode up = body(submit(key, withUrl.replace(urlLine, "  - uploadId: " + uploadId)));
+        assertThat(up.get("status").asString()).as(up.toString()).isEqualTo("IN_REVIEW");
+        String payload = jdbc.sql("SELECT payload FROM product_submission WHERE id = ?")
+                .param(productSubmissionOf(up.get("submissionNo").asString()))
+                .query(String.class)
+                .single();
+        String main =
+                json.readTree(payload).get("variants").get(0).get("mainImage").asString();
+        assertThat(main).startsWith(base + "product/listing/").endsWith(".png");
+        HttpResponse<byte[]> fetched =
+                anon.send(HttpRequest.newBuilder(URI.create(main)).build(), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(fetched.statusCode()).isEqualTo(200);
+        assertThat(fetched.body()).isEqualTo(bytes);
     }
 
     // ---------------------------------------------------------------- 准备数据

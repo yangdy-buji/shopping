@@ -82,6 +82,27 @@ public class S3ObjectStorage implements ObjectStorage {
                         RequestBody.fromBytes(content));
     }
 
+    @Override
+    public java.util.Optional<byte[]> get(String key, long maxBytes) {
+        try {
+            long size =
+                    client().headObject(h -> h.bucket(props.bucket()).key(key)).contentLength();
+            if (size > maxBytes) {
+                return java.util.Optional.empty();
+            }
+            return java.util.Optional.of(
+                    client().getObjectAsBytes(g -> g.bucket(props.bucket()).key(key))
+                            .asByteArray());
+        } catch (software.amazon.awssdk.services.s3.model.NoSuchKeyException e) {
+            return java.util.Optional.empty();
+        } catch (software.amazon.awssdk.services.s3.model.S3Exception e) {
+            if (e.statusCode() == 404) {
+                return java.util.Optional.empty();
+            }
+            throw e;
+        }
+    }
+
     /** 服务端操作用的客户端（内部端点），首次使用时创建并复用。 */
     private S3Client client() {
         S3Client c = client;

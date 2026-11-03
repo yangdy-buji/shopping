@@ -399,11 +399,15 @@ class CatalogListingConverter implements ListingConverter {
         List<MediaInput> main = new ArrayList<>();
         List<MediaInput> gallery = new ArrayList<>();
         for (Image img : d.images()) {
-            if (img.url() == null
+            // 上传图片（uploadId，#384）只有转存后的平台地址；没有转存结果的跳过
+            String src = img.url() != null
+                    ? rehosted.getOrDefault(img.url(), img.url())
+                    : img.uploadId() == null ? null : rehosted.get(ListingProtocolService.uploadKey(img.uploadId()));
+            if (src == null
                     || (!img.variantSkus().isEmpty() && !img.variantSkus().contains(v.sellerSku()))) {
                 continue;
             }
-            MediaInput m = new MediaInput("IMAGE", rehosted.getOrDefault(img.url(), img.url()), img.altText());
+            MediaInput m = new MediaInput("IMAGE", src, img.altText());
             ("MAIN".equals(img.role()) ? main : gallery).add(m);
         }
         List<MediaInput> out = new ArrayList<>(main);

@@ -1,6 +1,8 @@
 package com.yuanyuan.product.infrastructure.listing;
 
+import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.product.application.listing.ListingImageInspector;
+import com.yuanyuan.product.application.listing.ListingUploads;
 import com.yuanyuan.product.domain.listing.ValidationLookups.ImageCheck;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -14,6 +16,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,6 +38,9 @@ class HttpListingImageInspector implements ListingImageInspector {
     }
 
     private final SafeImageFetcher fetcher;
+    /** 读回上传图片；单测按 URL 检查时可为空。 */
+    private final ObjectStorage storage;
+
     private final Map<String, Cached> cache = new LinkedHashMap<>(256, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Cached> eldest) {
@@ -45,13 +51,62 @@ class HttpListingImageInspector implements ListingImageInspector {
     private record Cached(ImageCheck check, Instant expiresAt) {}
 
     HttpListingImageInspector(SafeImageFetcher fetcher) {
-        this.fetcher = fetcher;
+        this(fetcher, null);
     }
 
+    @Autowired
+    HttpListingImageInspector(SafeImageFetcher fetcher, ObjectStorage storage) {
+        this.fetcher = fetcher;
+        this.storage = storage;
+    }
+
+    /**
+     * 上传图片（变更 iteration-4 #384）：uploadId 按卖家解析到私有 key（别的卖家的 uploadId 解析不到），服务端读回对象，
+     * 按文件头确认是 JPEG / PNG / GIF / WebP，再与 URL 图片同一套解码检查；结果按 key 缓存（成功 10 分钟、失败 60 秒）。
+     */
     @Override
     public ImageCheck inspectUpload(long sellerId, String uploadId) {
-        return ImageCheck.failed(
-                "uploadId " + uploadId + " was not found (image uploads are not available yet; use a public URL)");
+        String key = ListingUploads.key(sellerId, uploadId);
+        if (key == null || storage == null) {
+            return ImageCheck.failed("uploadId " + uploadId + " was not found; request an upload URL first");
+        }
+        String cacheKey = "upload:" + key;
+        Instant now = Instant.now();
+        synchronized (cache) {
+            Cached c = cache.get(cacheKey);
+            if (c != null && c.expiresAt().isAfter(now)) {
+                return c.check();
+            }
+        }
+        ImageCheck check = analyzeUpload(uploadBytes(sellerId, uploadId), uploadId);
+        synchronized (cache) {
+            cache.put(cacheKey, new Cached(check, now.plus(check.fetched() ? OK_TTL : FAILED_TTL)));
+        }
+        return check;
+    }
+
+    /** 读回上传对象；格式不合法、不存在或超过 10 MB 返回 null。 */
+    byte[] uploadBytes(long sellerId, String uploadId) {
+        String key = ListingUploads.key(sellerId, uploadId);
+        if (key == null || storage == null) {
+            return null;
+        }
+        try {
+            return storage.get(key, ListingUploads.MAX_BYTES).orElse(null);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    static ImageCheck analyzeUpload(byte[] bytes, String uploadId) {
+        if (bytes == null) {
+            return ImageCheck.failed("uploadId " + uploadId
+                    + " was not found (upload the file with the URL from POST /open/listing/v1/uploads, max 10 MB)");
+        }
+        if (ObjectStorageListingImageStore.sniff(bytes) == null) {
+            return ImageCheck.failed("the uploaded file is not a JPEG, PNG, GIF or WebP image");
+        }
+        return analyze(bytes);
     }
 
     @Override

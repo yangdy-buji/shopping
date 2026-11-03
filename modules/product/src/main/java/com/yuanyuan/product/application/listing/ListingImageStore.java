@@ -10,4 +10,9 @@ public interface ListingImageStore {
 
     /** 抓取并转存；返回平台公开地址。抓取失败或不是可接受的图片时为空。 */
     Optional<String> rehost(String externalUrl);
+
+    /** 上传图片（uploadId，按卖家解析）转存到公开前缀；返回平台公开地址，不存在或已被替换为空（变更 iteration-4 #384）。 */
+    default Optional<String> rehostUpload(long sellerId, String uploadId) {
+        return Optional.empty();
+    }
 }

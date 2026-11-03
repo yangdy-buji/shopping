@@ -59,6 +59,7 @@ class ListingProtocolService implements ListingProtocolApi {
     private final ListingConverter converter;
     private final ListingImageInspector images;
     private final ListingImageStore imageStore;
+    private final ListingUploads uploads;
     private final ListingSubmissions store;
     private final IdGenerator ids;
     private final TransactionTemplate tx;
@@ -72,6 +73,7 @@ class ListingProtocolService implements ListingProtocolApi {
             ListingConverter converter,
             ListingImageInspector images,
             ListingImageStore imageStore,
+            ListingUploads uploads,
             ListingSubmissions store,
             IdGenerator ids,
             TransactionTemplate tx,
@@ -80,6 +82,7 @@ class ListingProtocolService implements ListingProtocolApi {
         this.converter = converter;
         this.images = images;
         this.imageStore = imageStore;
+        this.uploads = uploads;
         this.store = store;
         this.ids = ids;
         this.tx = tx;
@@ -258,6 +261,18 @@ class ListingProtocolService implements ListingProtocolApi {
         };
     }
 
+    // ------------------------------------------------------------------ 图片上传
+
+    @Override
+    public ImageUploadTicket createImageUpload(ListingCaller caller, String contentType, long contentLength) {
+        return uploads.create(caller.sellerId(), contentType, contentLength);
+    }
+
+    /** 转存结果中上传图片的键（与 CatalogListingConverter.media 同一口径）。 */
+    public static String uploadKey(String uploadId) {
+        return "upload:" + uploadId;
+    }
+
     // ------------------------------------------------------------------ 提交
 
     @Override
@@ -297,7 +312,7 @@ class ListingProtocolService implements ListingProtocolApi {
         boolean publishIntent =
                 d.publish() && caller.scopes() != null && caller.scopes().contains(SCOPE_PUBLISH);
         // 通过校验的文档：外部图片在事务外转存到平台存储（网络 I/O 不放进事务）
-        Map<String, String> rehosted = passed ? rehostImages(parsed, v.doc()) : Map.of();
+        Map<String, String> rehosted = passed ? rehostImages(sellerId, parsed, v.doc()) : Map.of();
         try {
             return tx.execute(s -> persist(caller, markdown, sha, v, passed, publishIntent, rehosted));
         } catch (DuplicateKeyException e) {
@@ -313,11 +328,30 @@ class ListingProtocolService implements ListingProtocolApi {
      * 转存文档中的外部图片（原地址 → 平台地址）。校验之后图片又抓不到时不落记录，按 422 返回 IMAGE_FETCH_FAILED
      * （revision 未被占用，客户端修正后可用同一 revision 重试）。
      */
-    private Map<String, String> rehostImages(ListingMarkdownParser.Parsed parsed, ListingDocument d) {
+    private Map<String, String> rehostImages(long sellerId, ListingMarkdownParser.Parsed parsed, ListingDocument d) {
         Map<String, String> out = new java.util.LinkedHashMap<>();
         Issues failed = new Issues(parsed.fieldLines(), parsed.sectionLines());
         for (int i = 0; i < d.images().size(); i++) {
             String url = d.images().get(i).url();
+            String uploadId = d.images().get(i).uploadId();
+            if (url == null && uploadId != null) {
+                // 上传图片（#384）：键为 upload:{uploadId}，转换时按同一键取平台地址
+                String k = uploadKey(uploadId);
+                if (out.containsKey(k)) {
+                    continue;
+                }
+                Optional<String> stored = imageStore.rehostUpload(sellerId, uploadId);
+                if (stored.isPresent()) {
+                    out.put(k, stored.get());
+                } else {
+                    failed.field(
+                            IssueCode.IMAGE_FETCH_FAILED,
+                            "images[" + i + "].uploadId",
+                            "The uploaded image could not be stored; upload it again and use the new uploadId.",
+                            "an uploadId from POST /open/listing/v1/uploads");
+                }
+                continue;
+            }
             if (url == null || out.containsKey(url)) {
                 continue;
             }
