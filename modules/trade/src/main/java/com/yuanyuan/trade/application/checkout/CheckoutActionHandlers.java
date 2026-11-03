@@ -463,7 +463,8 @@ final class CheckoutActionHandlers {
     /**
      * SET_FIELD（NONE）：路径须在白名单内（orderAttrs.* / groupAttrs.{groupKey}.*），空串表示清空。
      * 白名单在 checkout_field_whitelist 表（路径模式、长度、类型、正则），防止前端写入任意扩展属性（专题 09 §4.4）。
-     * groupAttrs 按 groupKey 存，分组键因换仓变化后旧键上的参数不会被继承，落单时按新 groupKey 取不到（见 iteration-4 #254）。
+     * groupAttrs 按 groupKey 存；分组键因换仓变化后，由 CheckoutCalculator 按与配送方式相同的规则（同卖家、同履约类型）继承到新分组，
+     * 落单读计算后规范化的输入（iteration-4 #283）。
      */
     @Component
     static class SetField implements CheckoutActionHandler<CheckoutAction.SetField> {

@@ -57,3 +57,6 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 - domain 枚举 `LineItemType`（GOODS / GIFT / SERVICE）、`WarehouseStatus`（ACTIVE / SUSPENDED / CLOSED）；库与契约仍为字符串
 - Mapper 多行 SQL 改文本块
 - `SourcingSimulator`：选仓模拟与选仓日志查询（从 `WarehouseAdminService` 拆出，委托保留只读事务）；`SourcingEngine.run`、`RuleChainSourcing.run`（`allocateGifts`）、`StockReallocator.reallocate`、`StockReturns.deductForReship` 拆为私有方法
+
+## 交易缺陷修复（2026-11-03，变更 iteration-4 #280）
+- `PreviewCache` 键保留请求行顺序（不再排序）：`PreviewSourcingResult.allocations` 与请求行按位置对应，交易按位置把预演仓对应回计价行（含赠品行）；测试 `application/PreviewCacheTest`

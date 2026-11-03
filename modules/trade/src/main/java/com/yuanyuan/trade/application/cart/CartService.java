@@ -45,8 +45,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 任一操作抛异常则整批不写回。数量在每次变化后由 {@code cap} 按可售量与限购截断（截断而不是报错，记 adjustments 告知买家）。
  * 行状态（失效原因）、合计与优惠由 {@link CartViews} 用 CART 模式计价得出，与 PriceCalcApi.cart 同一引擎（不算运费与税）。
  *
- * <p>并发：游客购物车用 Redis Lua 比较 version 写回，冲突重读重试最多 5 次；登录购物车在本地事务内读改写，cart_meta.version 只做
- * 递增、不做比较（前端靠 version 丢弃过期响应）。两个设备同时修改时没有行锁串行化，后写者覆盖先写者的行（见 iteration-4 #255）。
+ * <p>并发：游客购物车用 Redis Lua 比较 version 写回；登录购物车在本地事务内读改写，写回的第一条语句按读到的 cart_meta.version
+ * 条件递增（影响 0 行即被并发修改，整个事务回滚）。两者冲突时都重读重试，最多 5 次，仍冲突返回 COMMON_CONFLICT（iteration-4 #284）。
+ * 前端另靠 version 丢弃过期响应。
  *
  * <p>事件：CartItemAdded / CartItemRemoved 在购物车写回事务之后另开短事务发布（Spring Modulith 事件发布登记），供营销 / 通知等外围使用；
  * 加购事件以 Redis SETNX trade:cart:added:{userId}:{offerId}（5 分钟）去重。
@@ -56,6 +57,8 @@ class CartService implements CartApi {
 
     static final int USER_MAX_LINES = 120;
     static final int GUEST_MAX_LINES = 50;
+    /** 购物车写回冲突时的最多尝试次数（登录与游客相同）。 */
+    static final int MAX_ATTEMPTS = 5;
     /** capFlags 位 1：不可加购（商品侧能力位）。 */
     static final long CAP_NO_CART = 1L << 1;
 
@@ -546,23 +549,33 @@ class CartService implements CartApi {
     }
 
     /**
-     * 读 → 改副本 → 写回。登录：一个本地事务内完成，差异写回并递增 cart_meta.version；游客：Redis 比较 version，冲突重读重试最多 5 次，
-     * 仍冲突返回 COMMON_CONFLICT。mutator 可能被执行多次（游客重试），不能有外部副作用。
+     * 读 → 改副本 → 写回。登录：每次尝试一个本地事务，写回时按读到的 cart_meta.version 条件递增，被并发修改则回滚重试
+     * （重试必须开新事务：REPEATABLE READ 下同一事务重读仍是旧快照）；游客：Redis 比较 version。都最多 5 次，仍冲突返回
+     * COMMON_CONFLICT。mutator 可能被执行多次，不能有外部副作用。
      */
     private Mutation mutate(CartOwner owner, Mutator mutator) {
         if (owner.userId() != null) {
-            return tx.execute(s -> {
-                CartModel before = stores.loadUser(owner.userId());
-                CartModel after = before.copy();
-                List<CartAdjustment> adj = new ArrayList<>();
-                CartModel.Line line = mutator.apply(after, adj);
-                Map<String, CartModel.Line> temp = new LinkedHashMap<>();
-                after.lines.stream().filter(l -> l.cartItemId == 0).forEach(l -> temp.put(l.lineKey, l));
-                stores.saveUser(owner.userId(), before, after);
-                return new Mutation(after, rekey(adj, temp), line);
-            });
+            // cart_meta 行先在事务外建好（INSERT IGNORE 自动提交）：事务内的版本条件更新总有行可比，不会因两个首次写入并发插入而互锁
+            stores.ensureUserMeta(owner.userId());
+            for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+                try {
+                    return tx.execute(s -> {
+                        CartModel before = stores.loadUser(owner.userId());
+                        CartModel after = before.copy();
+                        List<CartAdjustment> adj = new ArrayList<>();
+                        CartModel.Line line = mutator.apply(after, adj);
+                        Map<String, CartModel.Line> temp = new LinkedHashMap<>();
+                        after.lines.stream().filter(l -> l.cartItemId == 0).forEach(l -> temp.put(l.lineKey, l));
+                        stores.saveUser(owner.userId(), before, after);
+                        return new Mutation(after, rekey(adj, temp), line);
+                    });
+                } catch (CartStores.VersionConflict e) {
+                    // 已回滚，重读重试
+                }
+            }
+            throw conflict();
         }
-        for (int attempt = 0; attempt < 5; attempt++) {
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             CartModel before = stores.loadGuest(owner.guestCartToken());
             CartModel after = before.copy();
             List<CartAdjustment> adj = new ArrayList<>();
@@ -571,7 +584,11 @@ class CartService implements CartApi {
                 return new Mutation(after, adj, line);
             }
         }
-        throw new BizException(CommonError.COMMON_CONFLICT, "Your cart was updated elsewhere. Please try again.");
+        throw conflict();
+    }
+
+    private static BizException conflict() {
+        return new BizException(CommonError.COMMON_CONFLICT, "Your cart was updated elsewhere. Please try again.");
     }
 
     /** 新行落库后行键从临时键改为 cart_item_id：调整记录同步改写。 */

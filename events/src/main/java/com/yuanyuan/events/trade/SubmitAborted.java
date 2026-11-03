@@ -9,7 +9,8 @@ import java.util.List;
  * inventory（unlock）、promotion（release）、fulfillment（releaseByOrder）按父单号释放，空回滚并写 tombstone。bizNo = parentOrderNo。
  * 一期仍会在判定废单（如提交超时后判定）时发出，供 report 与二期业务事件 OrderSubmitAborted 映射。
  *
- * @param reason VALIDATION / PRICE_CHANGED / RISK_BLOCKED / STOCK_SHORT / PROMO_LOCK_FAILED / TX_ROLLBACK / TIMEOUT_JUDGED
+ * @param reason VALIDATION / PRICE_CHANGED（含提交时换仓）/ RISK_BLOCKED / RISK_CHALLENGE（迭代 4 #285 追加）/ STOCK_SHORT /
+ *     PROMO_LOCK_FAILED / TX_ROLLBACK / TIMEOUT_JUDGED
  * @param resources 已尝试占用的 resource_type（如 LIMIT_COUNTER、PROMOTION、STOCK、SLOT）
  */
 public record SubmitAborted(

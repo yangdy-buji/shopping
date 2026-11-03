@@ -103,8 +103,8 @@ public class CheckoutCalculator {
      * @param previous 上次结果（生成 changes 变化提示、配送方式继承）
      * @param notices 处理器产生的提示（如数量被截断），并入 changes
      * @param resultVersion 结果携带的会话版本（快照也记这个版本）
-     * @param knownVerdict 本会话已有的风控结论（刷新与操作复用，不重复计频）；为空时调 RiskApi.assess（创建会话与提交，每次新 requestId）。
-     *     注意：当前实现未使用该参数，每次计算都会调用 assess（见 iteration-4 #251）
+     * @param knownVerdict 本会话已有的风控结论（刷新与操作复用，不重复计频，变更 iteration-2 #92）；为空时调 RiskApi.assess
+     *     （创建会话与提交，每次新 requestId）。收货地址变了（地址是风控名单维度）时不复用，重新判定（iteration-4 #282）
      */
     public Calculation compute(
             CheckoutSession s,
@@ -131,8 +131,15 @@ public class CheckoutCalculator {
             input = input.withShippingMap(inherited);
             priced = price(s, input, mode, clientIp, reuse, receiver);
         }
-        RiskApi.RiskAssessment verdict =
-                assess(s, input, clientIp, priced.context().facts().lowStock, receiver);
+        // 子单参数（配送备注等）按与配送方式相同的规则继承；不影响金额，不需要重算（iteration-4 #283）
+        Map<String, Map<String, String>> attrs =
+                inheritByGroup(input.groupAttrs(), priced.context().groups(), previous);
+        if (!attrs.equals(input.groupAttrs())) {
+            input = input.withAttrs(input.orderAttrs(), attrs);
+        }
+        RiskApi.RiskAssessment verdict = reusable(knownVerdict, previous, input)
+                ? known(knownVerdict, previous)
+                : assess(s, input, clientIp, priced.context().facts().lowStock, receiver);
         String token = Hashes.randomToken();
         Instant now = clock.instant();
         CheckoutResult result =
@@ -213,6 +220,20 @@ public class CheckoutCalculator {
                 .orElse(null);
     }
 
+    /** 会话已有结论且收货地址未变时复用（刷新、改数量、换配送方式等重算不是新的业务尝试）。 */
+    static boolean reusable(String knownVerdict, CheckoutResult previous, CheckoutSession.Input input) {
+        return knownVerdict != null && previous != null && Objects.equals(previous.addressId(), input.addressId());
+    }
+
+    /** 由会话快照里的结论还原判定结果；CHALLENGE 沿用上次结果中的挑战方式。 */
+    static RiskApi.RiskAssessment known(String verdict, CheckoutResult previous) {
+        RiskApi.RiskVerdict v = RiskApi.RiskVerdict.valueOf(verdict);
+        String provider = v == RiskApi.RiskVerdict.CHALLENGE && previous != null && previous.riskChallenge() != null
+                ? previous.riskChallenge().type()
+                : null;
+        return new RiskApi.RiskAssessment(v, List.of(), 0, provider);
+    }
+
     /** 下单场景风控（SUBMIT_ORDER），带选仓预演的 lowStock（库存紧张时收紧）；不可用返回 null，按 ALLOW 处理。 */
     private RiskApi.RiskAssessment assess(
             CheckoutSession s, CheckoutSession.Input input, String ip, boolean lowStock, ReceiverSnapshot receiver) {
@@ -247,10 +268,18 @@ public class CheckoutCalculator {
             List<PriceResult.GroupResult> groupResults,
             List<SplitGroup> groups,
             CheckoutResult previous) {
-        Map<String, String> next = new LinkedHashMap<>();
+        return inheritByGroup(chosen, groups, previous);
+    }
+
+    /**
+     * 按分组键保存的买家选择（配送方式、子单参数）在分组键变化后的继承：仍存在的分组保留；已不存在的旧键由同卖家、同履约类型、
+     * 尚无选择的新分组继承（可能有多个新分组，各继承一份）；没有上次结果时丢弃失效键。
+     */
+    static <V> Map<String, V> inheritByGroup(Map<String, V> chosen, List<SplitGroup> groups, CheckoutResult previous) {
+        Map<String, V> next = new LinkedHashMap<>();
         Set<String> current = new java.util.HashSet<>();
         groups.forEach(g -> current.add(g.groupKey()));
-        for (Map.Entry<String, String> e : chosen.entrySet()) {
+        for (Map.Entry<String, V> e : chosen.entrySet()) {
             if (current.contains(e.getKey())) {
                 next.put(e.getKey(), e.getValue());
                 continue;

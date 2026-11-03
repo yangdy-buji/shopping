@@ -5,7 +5,6 @@ import com.yuanyuan.inventory.api.StockApi.PreviewSourcingResult;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -13,8 +12,11 @@ import org.springframework.stereotype.Component;
 
 /**
  * 选仓预演结果缓存 5 分钟（库存与仓储“交互校验补充：选仓预演”：按 offer + 邮编前 3 位缓存，详情页高并发不压库存库）。
- * 键为“商家 + 邮编前 3 位 + 全部行（offer、数量、主商品 offer）”，同一组商品在同一邮编区命中；进程内缓存，多实例各自一份，
+ * 键为“商家 + 邮编前 3 位 + 全部行（offer、数量、主商品 offer，按请求顺序）”，同一组商品在同一邮编区命中；进程内缓存，多实例各自一份，
  * 预演本就允许与提交时的实际选仓不同（以 sourceAndLock 为准）。
+ *
+ * <p>行不排序：{@code PreviewSourcingResult.allocations} 与请求行按位置一一对应（交易按位置把预演仓对应回计价行），
+ * 换了顺序的同一组行若命中同一条缓存，会把仓对应到错误的行（交易缺陷修复 iteration-4 #280）。
  */
 @Component
 class PreviewCache {
@@ -38,7 +40,6 @@ class PreviewCache {
                 .map(l -> l.offerId() + "x"
                         + l.quantity().value().stripTrailingZeros().toPlainString() + "p"
                         + (l.parentOfferId() == null ? "" : l.parentOfferId()))
-                .sorted(Comparator.naturalOrder())
                 .collect(Collectors.joining(","));
         return q.sellerId() + "|" + zip3 + "|" + lines;
     }

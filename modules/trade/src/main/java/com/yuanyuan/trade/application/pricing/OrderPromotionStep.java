@@ -4,8 +4,8 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.inventory.api.StockApi;
-import com.yuanyuan.pricing.core.Allocator;
 import com.yuanyuan.pricing.core.AmountComponent;
+import com.yuanyuan.pricing.core.FreightSplitter;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.PriceContext;
 import com.yuanyuan.pricing.core.PriceLine;
@@ -23,7 +23,6 @@ import com.yuanyuan.promotion.api.QuoteMode;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradePriceContext;
 import com.yuanyuan.trade.domain.TradePricingFacts;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -173,28 +172,13 @@ public class OrderPromotionStep implements PriceStep {
                 groups.forEach(g -> t.setGroupFreight(g.groupKey(), Money.zero(t.currency())));
                 continue;
             }
-            // 按分组总重量（weightLb × 数量）分摊；与 pricing-core FreightSplitter.byWeight 同一口径（全 0 时平均），此处为内联实现。
+            // 按分组总重量（weightLb × 数量）分摊，全 0 时平均：复用 pricing-core FreightSplitter（原内联实现与之同一口径，iteration-4 #285）。
             // 分组顺序决定尾差落点，SplitPlanner 的分组顺序是确定的，所以 CONFIRM 与 SUBMIT 结果一致
-            List<BigDecimal> weights = new ArrayList<>();
+            Map<String, Money> parts = FreightSplitter.byWeight(fq.freight(), groups, t.lines());
             for (SplitGroup g : groups) {
-                BigDecimal w = BigDecimal.ZERO;
-                for (String key : g.lineKeys()) {
-                    PriceLine l = t.line(key).orElseThrow();
-                    if (l.weightLb() != null) {
-                        w = w.add(l.weightLb().multiply(l.quantity().value()));
-                    }
-                }
-                weights.add(w);
-            }
-            if (weights.stream().allMatch(w -> w.signum() == 0)) {
-                weights.replaceAll(w -> BigDecimal.ONE);
-            }
-            List<Money> parts = Allocator.allocate(fq.freight(), weights);
-            for (int i = 0; i < groups.size(); i++) {
-                SplitGroup g = groups.get(i);
-                t.setGroupFreight(g.groupKey(), parts.get(i));
-                out.add(new PromotionCalcApi.FreightGroup(
-                        g.groupKey(), g.sellerId(), g.shippingMethod(), parts.get(i)));
+                Money part = parts.get(g.groupKey());
+                t.setGroupFreight(g.groupKey(), part);
+                out.add(new PromotionCalcApi.FreightGroup(g.groupKey(), g.sellerId(), g.shippingMethod(), part));
             }
         }
         return out;

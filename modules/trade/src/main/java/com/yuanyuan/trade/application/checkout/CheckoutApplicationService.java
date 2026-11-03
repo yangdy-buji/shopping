@@ -11,6 +11,7 @@ import com.yuanyuan.events.trade.SubmitAborted;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.payment.api.PaymentMethodType;
 import com.yuanyuan.payment.api.TxnStatus;
+import com.yuanyuan.pricing.core.PriceSnapshot;
 import com.yuanyuan.pricing.core.PriceWarning;
 import com.yuanyuan.pricing.core.PricingMode;
 import com.yuanyuan.promotion.api.PromotionCalcApi;
@@ -203,28 +204,23 @@ public class CheckoutApplicationService {
             throw new BizException(UserError.RISK_BLOCKED);
         }
         if (RiskApi.RiskVerdict.CHALLENGE.name().equals(verdict)) {
-            abort(parentOrderNo, s, cmd.submitToken(), "RISK_BLOCKED", attempt);
+            // 挑战与拒绝分开记，报表能区分（iteration-4 #285；submit_saga.abort_reason 为字符串，新增取值前向兼容）
+            abort(parentOrderNo, s, cmd.submitToken(), ABORT_RISK_CHALLENGE, attempt);
             throw new BizException(UserError.RISK_CHALLENGE_REQUIRED);
         }
-        // 价格比对：与本 token 的 CONFIRM 快照比较应付总额（PriceSnapshot.samePayAmount 只比 totals.pay），并与前端展示的
-        // expectedPayAmount 比较；不一致不静默改价，
+        // 价格比对：与本 token 的 CONFIRM 快照比较买家看得到的每一项价格（PriceSnapshot.sameBuyerVisible：行集合、各行单价、
+        // 商品金额、优惠、运费、运费优惠、税、州规定费用、应付），并与前端展示的 expectedPayAmount 比较；不一致不静默改价，
         // 返回 TRADE_PRICE_CHANGED（附最新结果、变化原因与新 token），买家确认后重提（06-交易“提交订单”第 2 步；专题 04 §4.2）。
-        // 应付总额不变时（如单价升、优惠等额增加）照常落单，订单金额以本次 SUBMIT 结果为准
-        // 快照过期（10 分钟）也按价格变化处理，原因 SNAPSHOT_EXPIRED
+        // 应付总额不变但构成变了（如单价升、优惠等额增加）也要买家重新确认（主流做法，iteration-4 #285）；只换了价格版本号或活动版本摘要、
+        // 金额都没变时买家看不到差别，照常落单。快照过期（10 分钟）也按价格变化处理，原因 SNAPSHOT_EXPIRED
         Money pay = calc.snapshot().payAmount();
         boolean changed = snapshot == null
-                || !snapshot.amounts().samePayAmount(calc.snapshot().amounts())
+                || !snapshot.amounts().sameBuyerVisible(calc.snapshot().amounts())
                 || (cmd.expectedPayAmount() != null && cmd.expectedPayAmount().compareTo(pay) != 0);
         if (changed) {
             persistLatest(s, calc);
             abort(parentOrderNo, s, cmd.submitToken(), "PRICE_CHANGED", attempt);
-            throw priceChanged(
-                    calc.result(),
-                    snapshot == null
-                            ? List.of("SNAPSHOT_EXPIRED")
-                            : snapshot.amounts().changesTo(calc.snapshot().amounts()).stream()
-                                    .map(Enum::name)
-                                    .toList());
+            throw priceChanged(calc.result(), changeReasons(snapshot, calc));
         }
         // 计价内的阻断警告已由 SUMMARY 步骤抛出（上面的 catch）；这里拦的是结算页补充的阻断警告（CheckoutViews：ADDRESS_REQUIRED、
         // RISK_*），它们不经计价流水线。ADDRESS_REQUIRED 单独映射错误码，前端引导选地址
@@ -249,6 +245,20 @@ public class CheckoutApplicationService {
         return calc;
     }
 
+    /** 风控 CHALLENGE 的废单原因（与 BLOCK 的 RISK_BLOCKED 区分；SubmitAborted.reason 取值追加，iteration-4 #285）。 */
+    static final String ABORT_RISK_CHALLENGE = "RISK_CHALLENGE";
+
+    /** 价格变化原因：快照过期为 SNAPSHOT_EXPIRED；否则取 PriceSnapshot.changesTo，为空（如只有行单价对调）时记 PRICE_CHANGED。 */
+    static List<String> changeReasons(CheckoutSnapshot snapshot, CheckoutCalculator.Calculation calc) {
+        if (snapshot == null) {
+            return List.of("SNAPSHOT_EXPIRED");
+        }
+        List<String> reasons = snapshot.amounts().changesTo(calc.snapshot().amounts()).stream()
+                .map(Enum::name)
+                .toList();
+        return reasons.isEmpty() ? List.of(PriceSnapshot.ChangeReason.PRICE_CHANGED.name()) : reasons;
+    }
+
     /** 落单（同一本地事务预占资源并写单）；预占换仓按价格变化处理，其余失败按原因记废单后原样抛出。 */
     private OrderPlacementService.Placed placeOrAbort(
             CheckoutSession s,
@@ -260,7 +270,9 @@ public class CheckoutApplicationService {
             return placement.place(s, calc, parentOrderNo, cmd.submitToken(), attempt);
         } catch (OrderPlacementService.WarehouseChanged e) {
             // 实际预占的发货仓与预拆单不同（库存在 CONFIRM 后变化）：事务已回滚、资源已释放；按 CONFIRM 重新计算并让买家确认
-            // （设计为“金额不变直接落单”，实现一律重新确认，变更 iteration-2 #86，待用户复核）。废单原因记 STOCK_SHORT
+            // （设计为“金额不变直接落单”，实现一律重新确认，变更 iteration-2 #86，待用户复核）。买家收到的是价格变化，
+            // 废单原因记 PRICE_CHANGED（不再记 STOCK_SHORT，报表区分换仓与缺货，iteration-4 #285）；
+            // 重算复用本次提交刚得到的风控结论，不再调一次风控（#282）
             CheckoutCalculator.Calculation fresh = calculator.compute(
                     s,
                     s.input(),
@@ -271,9 +283,10 @@ public class CheckoutApplicationService {
                     List.of(new CheckoutApi.PriceChange(
                             "GROUP_CHANGED", null, "Your items have been regrouped for shipping.", null)),
                     0,
-                    s.version());
+                    s.version(),
+                    calc.snapshot().riskVerdict());
             persistLatest(s, fresh);
-            abort(parentOrderNo, s, cmd.submitToken(), "STOCK_SHORT", attempt);
+            abort(parentOrderNo, s, cmd.submitToken(), "PRICE_CHANGED", attempt);
             throw priceChanged(fresh.result(), List.of("GROUP_CHANGED"));
         } catch (BizException e) {
             abort(parentOrderNo, s, cmd.submitToken(), abortReason(e), attempt);

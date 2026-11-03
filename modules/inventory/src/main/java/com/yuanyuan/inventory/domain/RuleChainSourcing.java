@@ -240,8 +240,8 @@ public final class RuleChainSourcing {
                 allocations.add(new Allocation(g, parentWh));
                 continue;
             }
-            // 否则另选：已用仓（不增加包裹）或未达上限时的新仓。注意：赠品落到与主商品不同的仓时，交易侧计价分组仍按主商品仓，
-            // 会被判为“换仓”（见交易 OrderPlacementService.lockStock 与 iteration-4 #252）
+            // 否则另选：已用仓（不增加包裹）或未达上限时的新仓。赠品落到与主商品不同的仓时，交易计价（GiftStep）用同形的
+            // previewSourcing 预演得到同一结果，把赠品单独成组（iteration-4 #280）
             List<Site> candidates = req.sites().stream()
                     .filter(s -> used.contains(s.warehouseId()) || used.size() < maxPackages)
                     .filter(s -> fits(s, g, remaining.get(s.warehouseId())))
