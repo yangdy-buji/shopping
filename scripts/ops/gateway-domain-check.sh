@@ -133,6 +133,8 @@ check "open /open/listing/v1/spec → web" 200 'svc=web .*uri=/open/listing/v1/s
 check "open /skills/listing/v1/… → web" 200 'svc=web .*uri=/skills/listing/v1/SKILL.md' "${R[@]}" $(rs $O) "https://$O:19443/skills/listing/v1/SKILL.md"
 check "open /.well-known/agent-skills.json → web" 200 'svc=web' "${R[@]}" $(rs $O) "https://$O:19443/.well-known/agent-skills.json"
 check "open /llms.txt → web" 200 'svc=web' "${R[@]}" $(rs $O) "https://$O:19443/llms.txt"
+check "open /mcp → web" 200 'svc=web .*uri=/mcp' "${R[@]}" $(rs $O) "https://$O:19443/mcp"
+check "www /mcp 不转后端（→ buyer-web）" 200 'svc=buyer-web' "${R[@]}" $(rs $S) "https://$S:19443/mcp"
 check "open /v3/api-docs/open → web" 200 'svc=web' "${R[@]}" $(rs $O) "https://$O:19443/v3/api-docs/open"
 check "open /v3/api-docs（汇总）404" 404 '' "${R[@]}" $(rs $O) "https://$O:19443/v3/api-docs"
 check "open /api/buyer 404" 404 '' "${R[@]}" $(rs $O) "https://$O:19443/api/buyer/v1/cart"

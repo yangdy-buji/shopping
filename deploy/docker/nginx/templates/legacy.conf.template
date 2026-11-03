@@ -19,7 +19,8 @@ server {
     location = /healthz  { proxy_pass http://$web_mgmt/actuator/health/readiness; }
     location /open/      { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /webhooks/  { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    # 发品协议技能包与 Agent 发现入口（域名方式下只在 open.{base}；设计变更 #58）
+    # 发品 MCP（变更 iteration-5 #60）、发品协议技能包与 Agent 发现入口（域名方式下只在 open.{base}；设计变更 #58）
+    location = /mcp                        { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /skills/                      { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location = /.well-known/agent-skills.json { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location = /llms.txt                   { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }

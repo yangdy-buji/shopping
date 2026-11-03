@@ -2,17 +2,13 @@ package com.yuanyuan.web.open.listing;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
-import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.ListingProtocolApi;
 import com.yuanyuan.product.api.ListingProtocolApi.ClientType;
-import com.yuanyuan.product.api.ListingProtocolApi.ListingCaller;
 import com.yuanyuan.product.api.ListingProtocolApi.SubmissionStatus;
-import com.yuanyuan.user.api.OpenApiKeyApi.ApiKeyPrincipal;
 import com.yuanyuan.web.open.auth.ApiKeyInterceptor;
 import com.yuanyuan.web.open.auth.OpenAccess;
-import com.yuanyuan.web.open.auth.OpenRateLimiter;
 import com.yuanyuan.web.open.listing.OpenListingViews.CategoryHitView;
 import com.yuanyuan.web.open.listing.OpenListingViews.MarkdownRequest;
 import com.yuanyuan.web.open.listing.OpenListingViews.SpecView;
@@ -25,8 +21,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -49,17 +43,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/open/listing/v1")
 class ListingOpenController {
 
-    private static final Pattern EXTERNAL_REF =
-            Pattern.compile("(?m)^externalRef:\\s*\"?([A-Za-z0-9._\\-]{1,64})\"?\\s*$");
+    private final ListingOpenService service;
 
-    private final ListingProtocolApi protocol;
-    private final OpenRateLimiter limiter;
-    private final OpenIdempotency idempotency;
-
-    ListingOpenController(ListingProtocolApi protocol, OpenRateLimiter limiter, OpenIdempotency idempotency) {
-        this.protocol = protocol;
-        this.limiter = limiter;
-        this.idempotency = idempotency;
+    ListingOpenController(ListingOpenService service) {
+        this.service = service;
     }
 
     @Operation(summary = "获取类目发品规范（公开；支持 If-None-Match，CDN 缓存 10 分钟）")
@@ -68,7 +55,7 @@ class ListingOpenController {
     ResponseEntity<SpecView> spec(
             @RequestParam long categoryId,
             @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
-        ListingProtocolApi.ListingSpec s = protocol.getSpec(categoryId, ifNoneMatch);
+        ListingProtocolApi.ListingSpec s = service.spec(categoryId, ifNoneMatch);
         ResponseEntity.BodyBuilder b = ResponseEntity.status(s.notModified() ? HttpStatus.NOT_MODIFIED : HttpStatus.OK)
                 .eTag("\"" + s.etag() + "\"")
                 .cacheControl(CacheControl.maxAge(Duration.ofMinutes(10)).cachePublic());
@@ -81,9 +68,7 @@ class ListingOpenController {
     ResponseEntity<List<CategoryHitView>> categories(
             @Parameter(description = "类目名称关键词，如 keyboard、fan") @RequestParam(required = false) String query,
             @Parameter(description = "返回条数，默认 10，最大 50（超过按 50）") @RequestParam(defaultValue = "10") int limit) {
-        List<CategoryHitView> hits = protocol.searchCategories(query, limit).stream()
-                .map(CategoryHitView::of)
-                .toList();
+        List<CategoryHitView> hits = service.categories(query, limit);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.maxAge(Duration.ofMinutes(10)).cachePublic())
                 .body(hits);
@@ -95,9 +80,7 @@ class ListingOpenController {
             value = "/validate",
             consumes = {"text/markdown", "text/plain"})
     ValidationView validate(@RequestBody String markdown, HttpServletRequest http) {
-        ApiKeyPrincipal p = ApiKeyInterceptor.principal(http);
-        limiter.validate(p.sellerId());
-        return ValidationView.of(protocol.validate(caller(p), markdown));
+        return service.validate(ApiKeyInterceptor.principal(http), ClientType.API, markdown);
     }
 
     @Operation(summary = "校验（dryRun）：JSON 请求体 {markdown}")
@@ -118,17 +101,7 @@ class ListingOpenController {
                     @RequestHeader(value = "Idempotency-Key", required = false)
                     String idempotencyKey,
             HttpServletRequest http) {
-        ApiKeyPrincipal p = ApiKeyInterceptor.principal(http);
-        SubmissionView v = idempotency.run(
-                "merchant-key:" + p.prefix(),
-                "POST /open/listing/v1/submissions",
-                idempotencyKey,
-                markdown,
-                SubmissionView.class,
-                () -> {
-                    limiter.submit(p.sellerId(), externalRef(markdown));
-                    return SubmissionView.of(protocol.submit(caller(p), markdown));
-                });
+        SubmissionView v = service.submit(ApiKeyInterceptor.principal(http), ClientType.API, markdown, idempotencyKey);
         return ResponseEntity.status(HttpStatus.CREATED).body(v);
     }
 
@@ -146,7 +119,7 @@ class ListingOpenController {
     @OpenAccess(scopes = {ListingProtocolApi.SCOPE_READ, ListingProtocolApi.SCOPE_WRITE})
     @GetMapping("/submissions/{submissionNo}")
     SubmissionView get(@PathVariable String submissionNo, HttpServletRequest http) {
-        return SubmissionView.of(protocol.getSubmission(caller(ApiKeyInterceptor.principal(http)), submissionNo));
+        return service.get(ApiKeyInterceptor.principal(http), ClientType.API, submissionNo);
     }
 
     @Operation(summary = "提交列表（按 externalRef、状态、时间筛选）")
@@ -160,11 +133,8 @@ class ListingOpenController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             HttpServletRequest http) {
-        return protocol.listSubmissions(
-                        caller(ApiKeyInterceptor.principal(http)),
-                        new ListingProtocolApi.SubmissionQuery(externalRef, status, from, to),
-                        new PageQuery(page, size))
-                .map(SubmissionView::of);
+        return service.list(
+                ApiKeyInterceptor.principal(http), ClientType.API, externalRef, status, from, to, page, size);
     }
 
     @Operation(summary = "撤回（仅 IN_REVIEW）")
@@ -174,18 +144,7 @@ class ListingOpenController {
             @PathVariable String submissionNo,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest http) {
-        ApiKeyPrincipal p = ApiKeyInterceptor.principal(http);
-        return idempotency.run(
-                "merchant-key:" + p.prefix(),
-                "POST /open/listing/v1/submissions/withdraw",
-                idempotencyKey,
-                submissionNo,
-                SubmissionView.class,
-                () -> SubmissionView.of(protocol.withdraw(caller(p), submissionNo)));
-    }
-
-    private static ListingCaller caller(ApiKeyPrincipal p) {
-        return new ListingCaller(p.sellerId(), ClientType.API, p.prefix(), p.scopes(), null, null);
+        return service.withdraw(ApiKeyInterceptor.principal(http), ClientType.API, submissionNo, idempotencyKey);
     }
 
     private static String markdown(MarkdownRequest req) {
@@ -195,14 +154,5 @@ class ListingOpenController {
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webOpen.markdownRequired"));
         }
         return req.markdown();
-    }
-
-    /** 限流用的 externalRef（只在头部里粗取；正式解析在商品模块）。 */
-    static String externalRef(String markdown) {
-        if (markdown == null) {
-            return null;
-        }
-        Matcher m = EXTERNAL_REF.matcher(markdown.length() > 8192 ? markdown.substring(0, 8192) : markdown);
-        return m.find() ? m.group(1) : null;
     }
 }

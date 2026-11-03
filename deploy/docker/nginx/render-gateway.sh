@@ -10,7 +10,7 @@
 #   GATEWAY_REALIP_FROM   可信上游网段，逗号或空格分隔
 #   GATEWAY_OPS_ALLOW     ops 主机允许的来源网段，逗号或空格分隔
 #   GATEWAY_S3_BUCKET     对象存储桶（缺省 shop-media）
-#   GATEWAY_OPEN_RATE     开放接口（/open/、/skills/、/.well-known/agent-skills.json、/llms.txt）每 IP 速率，如 10r/s、600r/m（缺省 10r/s）
+#   GATEWAY_OPEN_RATE     开放接口（/open/、/mcp、/skills/、/.well-known/agent-skills.json、/llms.txt）每 IP 速率，如 10r/s、600r/m（缺省 10r/s）
 #   GATEWAY_OPEN_BURST    开放接口每 IP 突发（缺省 20，超出返回 429）
 #   BUYER_WEB_PORT / ADMIN_WEB_PORT、SHOP_PUBLIC_PORT_SUFFIX
 # 配置不合法时退出非 0（容器启动失败，部署冒烟会暴露），不生成半套配置。

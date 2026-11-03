@@ -29,7 +29,7 @@ map $http_upgrade $shop_connection_upgrade {
     default upgrade;
     ""      "";
 }
-# 开放接口按来源 IP 限流（review 跟进 D #203）：/open/、/skills/、/.well-known/agent-skills.json、/llms.txt 共用一个区，
+# 开放接口按来源 IP 限流（review 跟进 D #203）：/open/、/mcp、/skills/、/.well-known/agent-skills.json、/llms.txt 共用一个区，
 # 旧端口方式与域名方式都生效（同一 IP 合并计数）；速率与突发由 GATEWAY_OPEN_RATE / GATEWAY_OPEN_BURST 配置（缺省 10r/s、20），
 # 超限 429。键为 realip 还原后的客户端地址（Cloudflare 网段已列入 GATEWAY_REALIP_FROM 时按真实买家 IP 计）。
 # Webhook（hooks / 8000 /webhooks/）不限流：Stripe、EasyPost 会成批重投，由后端验签与幂等兜底。

@@ -3,11 +3,8 @@ package com.yuanyuan.web.open.listing;
 import com.yuanyuan.product.api.ListingProtocolApi;
 import com.yuanyuan.product.api.ListingProtocolApi.ClientType;
 import com.yuanyuan.product.api.ListingProtocolApi.ImageUploadTicket;
-import com.yuanyuan.product.api.ListingProtocolApi.ListingCaller;
-import com.yuanyuan.user.api.OpenApiKeyApi.ApiKeyPrincipal;
 import com.yuanyuan.web.open.auth.ApiKeyInterceptor;
 import com.yuanyuan.web.open.auth.OpenAccess;
-import com.yuanyuan.web.open.auth.OpenRateLimiter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,12 +26,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/open/listing/v1")
 class ListingUploadController {
 
-    private final ListingProtocolApi protocol;
-    private final OpenRateLimiter limiter;
+    private final ListingOpenService service;
 
-    ListingUploadController(ListingProtocolApi protocol, OpenRateLimiter limiter) {
-        this.protocol = protocol;
-        this.limiter = limiter;
+    ListingUploadController(ListingOpenService service) {
+        this.service = service;
     }
 
     /** @param contentType image/jpeg、image/png 或 image/webp；contentLength 字节数（≤ 10 MB） */
@@ -57,10 +52,9 @@ class ListingUploadController {
     @OpenAccess(scopes = ListingProtocolApi.SCOPE_WRITE)
     @PostMapping(value = "/uploads", consumes = "application/json")
     ResponseEntity<UploadTicketView> upload(@RequestBody UploadRequest req, HttpServletRequest http) {
-        ApiKeyPrincipal p = ApiKeyInterceptor.principal(http);
-        limiter.validate(p.sellerId());
-        ImageUploadTicket t = protocol.createImageUpload(
-                new ListingCaller(p.sellerId(), ClientType.API, p.prefix(), p.scopes(), null, null),
+        ImageUploadTicket t = service.upload(
+                ApiKeyInterceptor.principal(http),
+                ClientType.API,
                 req == null ? null : req.contentType(),
                 req == null || req.contentLength() == null ? 0 : req.contentLength());
         return ResponseEntity.status(HttpStatus.CREATED).body(UploadTicketView.of(t));

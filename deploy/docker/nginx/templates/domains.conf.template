@@ -60,7 +60,7 @@ server {
     location /           { proxy_pass http://$admin_web; include /etc/nginx/conf.d/proxy.inc; }
 }
 
-# 开放平台：发品协议 /open/*（MCP 上线后同在 /open/ 下）、技能包、Agent 发现入口、llms.txt、开放接口 OpenAPI
+# 开放平台：发品协议 /open/*、发品 MCP（/mcp，设计“公网访问与发布”；变更 iteration-5 #60）、技能包、Agent 发现入口、llms.txt、开放接口 OpenAPI
 server {
     listen ${GW_LISTEN};
     server_name ${SHOP_HOST_OPEN};
@@ -70,6 +70,7 @@ server {
     add_header X-Content-Type-Options nosniff always;
 
     location /open/                           { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location = /mcp                           { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /skills/                         { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location = /.well-known/agent-skills.json { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location = /llms.txt                      { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
