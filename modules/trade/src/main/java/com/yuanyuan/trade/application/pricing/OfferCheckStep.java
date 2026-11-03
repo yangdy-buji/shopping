@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.application.pricing;
 
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.PriceContext;
 import com.yuanyuan.pricing.core.PriceLine;
@@ -90,7 +91,9 @@ public class OfferCheckStep implements PriceStep {
         if (o.saleMode() != SaleMode.IN_STOCK) {
             return PriceWarnings.SALE_MODE_UNSUPPORTED;
         }
-        if (receiver != null && "PHYSICAL".equals(o.fulfillmentType()) && blocks(o.shipRestriction(), receiver)) {
+        if (receiver != null
+                && o.fulfillmentType() == FulfillmentType.PHYSICAL
+                && blocks(o.shipRestriction(), receiver)) {
             return PriceWarnings.SHIP_RESTRICTED;
         }
         return null;

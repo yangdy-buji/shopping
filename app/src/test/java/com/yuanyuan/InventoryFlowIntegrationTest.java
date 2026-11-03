@@ -9,6 +9,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.events.inventory.StockLow;
 import com.yuanyuan.events.product.OfferChangeType;
@@ -718,7 +719,7 @@ class InventoryFlowIntegrationTest {
                 SELLER,
                 type,
                 productType,
-                "PLATFORM",
+                FulfillmentType.PHYSICAL,
                 false,
                 Set.of(),
                 1);

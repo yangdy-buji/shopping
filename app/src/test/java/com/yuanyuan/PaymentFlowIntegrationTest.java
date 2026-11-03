@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentQueryResult;
+import com.yuanyuan.channel.payment.api.ChannelPaymentError;
+import com.yuanyuan.channel.payment.api.ChannelStatus;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.paytoken.PayTokenSigner;
 import com.yuanyuan.common.paytoken.PayableToken;
 import com.yuanyuan.common.paytoken.PayerType;
@@ -62,12 +66,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
@@ -134,6 +140,14 @@ class PaymentFlowIntegrationTest {
         @Bean
         PaymentEvents paymentEvents() {
             return new PaymentEvents();
+        }
+
+        /** 渠道状态注入（stripe-mock 无状态）：默认全部委托真实的 channel-payment。 */
+        @Bean
+        @Primary
+        ChannelPaymentOverrides channelOverrides(
+                @Qualifier("channelPaymentService") com.yuanyuan.channel.payment.api.ChannelPaymentApi real) {
+            return new ChannelPaymentOverrides(real);
         }
     }
 
@@ -202,6 +216,9 @@ class PaymentFlowIntegrationTest {
 
     @Autowired
     PaymentEvents events;
+
+    @Autowired
+    ChannelPaymentOverrides channel;
 
     @Autowired
     org.springframework.data.redis.core.StringRedisTemplate redis;
@@ -790,6 +807,422 @@ class PaymentFlowIntegrationTest {
                 .isZero();
     }
 
+    // ---------------------------------------------------------------- review 跟进 B：放弃的 3DS（变更 iteration-4 #180、#181）
+
+    @Test
+    @Order(9)
+    void abandonedThreeDsIsCanceledAfterTheDeadlineWindowSoTheOrderCanClose() throws Exception {
+        resetFailureCounters();
+        channel.reset();
+        try {
+            // A：确认已提交、requires_action 事件已到（本地 PROCESSING），买家关掉 3DS 页面；渠道一直停在 requires_action
+            String a = parent();
+            PaymentStartView sa = start(a, "21.00");
+            String piA = channelPaymentId(sa.txnNo());
+            submitted(sa.txnNo(), "PROCESSING", Duration.ofMinutes(1));
+            channel.queries.put(piA, query(piA, ChannelStatus.REQUIRES_ACTION, null));
+            // 截止前（买家可能仍在完成 3DS）：不取消，PAYING
+            assertThat(payments.tryClose(a, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+            assertThat(channel.canceled).doesNotContain(piA);
+            // 截止已过但仍在交易两次顺延的窗口内（< 10 分钟）：仍 PAYING
+            expireAgo(a, Duration.ofMinutes(5));
+            assertThat(payments.tryClose(a, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+            // 两次顺延后（截止 + 10 分钟）：调渠道取消，取消成功按关单处理
+            expireAgo(a, Duration.ofMinutes(11));
+            assertThat(payments.tryClose(a, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.CLOSABLE);
+            assertThat(channel.canceled).contains(piA);
+            assertThat(txnStatus(sa.txnNo())).isEqualTo("CANCELED");
+            assertThat(payOrderStatus(a)).isEqualTo("CLOSED");
+
+            // B：requires_action 事件未到（本地仍 CREATED、已提交确认）：查询推进到 PROCESSING，同样到期后取消
+            String b = parent();
+            PaymentStartView sb = start(b, "22.00");
+            String piB = channelPaymentId(sb.txnNo());
+            submitted(sb.txnNo(), "CREATED", Duration.ofMinutes(1));
+            channel.queries.put(piB, query(piB, ChannelStatus.REQUIRES_ACTION, null));
+            assertThat(payments.tryClose(b, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+            assertThat(txnStatus(sb.txnNo())).isEqualTo("PROCESSING");
+            expireAgo(b, Duration.ofMinutes(11));
+            assertThat(payments.tryClose(b, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.CLOSABLE);
+            assertThat(txnStatus(sb.txnNo())).isEqualTo("CANCELED");
+
+            // C：本地 PROCESSING、渠道已回到 requires_payment_method（失败事件丢失）：没有进行中的买家动作，立即取消
+            String c = parent();
+            PaymentStartView sc = start(c, "23.00");
+            String piC = channelPaymentId(sc.txnNo());
+            submitted(sc.txnNo(), "PROCESSING", Duration.ofMinutes(1));
+            channel.queries.put(piC, query(piC, ChannelStatus.REQUIRES_PAYMENT_METHOD, null));
+            assertThat(payments.tryClose(c, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.CLOSABLE);
+            assertThat(txnStatus(sc.txnNo())).isEqualTo("CANCELED");
+
+            // D：渠道真正处理中（processing）：不取消，等渠道结果
+            String d = parent();
+            PaymentStartView sd = start(d, "24.00");
+            String piD = channelPaymentId(sd.txnNo());
+            submitted(sd.txnNo(), "PROCESSING", Duration.ofMinutes(1));
+            channel.queries.put(piD, query(piD, ChannelStatus.PROCESSING, null));
+            expireAgo(d, Duration.ofMinutes(30));
+            assertThat(payments.tryClose(d, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+            assertThat(channel.canceled).doesNotContain(piD);
+
+            // E：取消与到账竞态——取消时 3DS 恰好完成（渠道报状态不允许）：按已支付推进，PaySucceeded 只发一次，返回 PAYING
+            String e = parent();
+            PaymentStartView se = start(e, "25.00");
+            String piE = channelPaymentId(se.txnNo());
+            submitted(se.txnNo(), "PROCESSING", Duration.ofMinutes(1));
+            channel.queries.put(piE, query(piE, ChannelStatus.REQUIRES_ACTION, null));
+            channel.cancels.put(
+                    piE,
+                    ChannelPaymentOverrides.failWith(
+                            new BizException(ChannelPaymentError.CHANNEL_PAYMENT_STATE),
+                            () -> channel.queries.put(piE, query(piE, ChannelStatus.SUCCEEDED, Money.usd("25.00")))));
+            expireAgo(e, Duration.ofMinutes(11));
+            assertThat(payments.tryClose(e, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+            assertThat(payOrderStatus(e)).isEqualTo("PAID");
+            assertThat(txnStatus(se.txnNo())).isEqualTo("SUCCEEDED");
+            assertThat(events.of(PaySucceeded.class, e)).singleElement();
+            assertThat(payments.tryClose(e, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
+            assertThat(events.of(PaySucceeded.class, e)).hasSize(1);
+        } finally {
+            channel.reset();
+        }
+    }
+
+    @Test
+    @Order(10)
+    void staleInProgressAttemptIsReplacedSoTheBuyerCanPayWithAnotherCard() throws Exception {
+        resetFailureCounters();
+        channel.reset();
+        try {
+            // 渠道回到 requires_payment_method（上次确认失败但事件丢失）：取消旧尝试、新建尝试，不再一直 PAY_IN_PROGRESS
+            String a = parent();
+            PaymentStartView first = start(a, "31.00");
+            String pi1 = channelPaymentId(first.txnNo());
+            submitted(first.txnNo(), "PROCESSING", Duration.ofMinutes(1));
+            channel.queries.put(pi1, query(pi1, ChannelStatus.REQUIRES_PAYMENT_METHOD, null));
+            PaymentStartView second = start(a, "31.00");
+            assertThat(second.txnNo()).isNotEqualTo(first.txnNo());
+            assertThat(txnStatus(first.txnNo())).isEqualTo("CANCELED");
+            assertThat(channel.canceled).contains(pi1);
+
+            // 刚提交确认（请求可能仍在途，渠道暂时还是 requires_payment_method）：不取消，PAY_IN_PROGRESS
+            String f = parent();
+            PaymentStartView sf = start(f, "30.50");
+            String piF = channelPaymentId(sf.txnNo());
+            submitted(sf.txnNo(), "PROCESSING", Duration.ofSeconds(5));
+            channel.queries.put(piF, query(piF, ChannelStatus.REQUIRES_PAYMENT_METHOD, null));
+            assertThatThrownBy(() -> start(f, "30.50"))
+                    .extracting(x -> ((BizException) x).code())
+                    .isEqualTo("PAY_IN_PROGRESS");
+            assertThat(channel.canceled).doesNotContain(piF);
+
+            // requires_action 且刚提交确认（买家可能正在另一个窗口做 3DS）：不打断，PAY_IN_PROGRESS
+            String b = parent();
+            PaymentStartView sb = start(b, "32.00");
+            String piB = channelPaymentId(sb.txnNo());
+            submitted(sb.txnNo(), "PROCESSING", Duration.ofMinutes(1));
+            channel.queries.put(piB, query(piB, ChannelStatus.REQUIRES_ACTION, null));
+            assertThatThrownBy(() -> start(b, "32.00"))
+                    .extracting(x -> ((BizException) x).code())
+                    .isEqualTo("PAY_IN_PROGRESS");
+            // 超过陈旧阈值（5 分钟）：取消后换卡重付
+            submitted(sb.txnNo(), "PROCESSING", Duration.ofMinutes(6));
+            PaymentStartView sb2 = start(b, "32.00");
+            assertThat(sb2.txnNo()).isNotEqualTo(sb.txnNo());
+            assertThat(txnStatus(sb.txnNo())).isEqualTo("CANCELED");
+
+            // 取消时恰好已成功：按已支付推进，PAY_ALREADY_PAID，不新建尝试
+            String c = parent();
+            PaymentStartView sc = start(c, "33.00");
+            String piC = channelPaymentId(sc.txnNo());
+            submitted(sc.txnNo(), "PROCESSING", Duration.ofMinutes(6));
+            channel.queries.put(piC, query(piC, ChannelStatus.REQUIRES_ACTION, null));
+            channel.cancels.put(
+                    piC,
+                    ChannelPaymentOverrides.failWith(
+                            new BizException(ChannelPaymentError.CHANNEL_PAYMENT_STATE),
+                            () -> channel.queries.put(piC, query(piC, ChannelStatus.SUCCEEDED, Money.usd("33.00")))));
+            assertThatThrownBy(() -> start(c, "33.00"))
+                    .extracting(x -> ((BizException) x).code())
+                    .isEqualTo("PAY_ALREADY_PAID");
+            assertThat(txnCount(c)).isEqualTo(1);
+            assertThat(payOrderStatus(c)).isEqualTo("PAID");
+            assertThat(events.of(PaySucceeded.class, c)).singleElement();
+
+            // 取消时渠道不可用：旧尝试仍处理中，PAY_IN_PROGRESS（不新建，避免两笔都扣款）
+            String d = parent();
+            PaymentStartView sd = start(d, "34.00");
+            String piD = channelPaymentId(sd.txnNo());
+            submitted(sd.txnNo(), "PROCESSING", Duration.ofMinutes(6));
+            channel.queries.put(piD, query(piD, ChannelStatus.REQUIRES_ACTION, null));
+            channel.cancels.put(
+                    piD,
+                    ChannelPaymentOverrides.failWith(
+                            new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE), null));
+            assertThatThrownBy(() -> start(d, "34.00"))
+                    .extracting(x -> ((BizException) x).code())
+                    .isEqualTo("PAY_IN_PROGRESS");
+            assertThat(txnCount(d)).isEqualTo(1);
+        } finally {
+            channel.reset();
+        }
+    }
+
+    // ---------------------------------------------------------------- review 跟进 B：退款渠道调用不在调用方事务内（变更 iteration-4 #182）
+
+    @Test
+    @Order(11)
+    void refundCalledInsideACallerTransactionHitsTheChannelOnlyAfterCommit() throws Exception {
+        channel.reset();
+        try {
+            // 调用方事务内发起：退款单在独立事务登记，渠道请求推迟到调用方提交后（事务内返回处理中）
+            String bizNo = "AS-TX-" + uuid();
+            PaymentApi.RefundView inTx = tx.execute(st -> {
+                PaymentApi.RefundView v = payments.refund(new PaymentApi.RefundRequestCommand(
+                        RefundBizType.AFTERSALE, bizNo, paidPayNo, null, Money.usd("1.00"), "return"));
+                assertThat(channel.refundCalls).isEmpty();
+                return v;
+            });
+            assertThat(inTx.status()).isEqualTo(RefundStatus.PROCESSING);
+            assertThat(channel.refundCalls).singleElement().satisfies(c -> {
+                assertThat(c.refundNo()).isEqualTo(inTx.refundNo());
+                assertThat(c.inTransaction()).isFalse();
+            });
+            assertThat(payments.queryRefund(inTx.refundNo()).status()).isEqualTo(RefundStatus.SUCCEEDED);
+
+            // 人工重试（售后“退款失败重试”在自己的事务内转调）：同样提交后才调渠道
+            channel.refund = c -> new com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundResult(
+                    "re_fail_" + uuid(),
+                    com.yuanyuan.channel.payment.api.RefundChannelStatus.FAILED,
+                    Money.usd("1.00"),
+                    "insufficient_funds");
+            PaymentApi.RefundView failed = payments.refund(new PaymentApi.RefundRequestCommand(
+                    RefundBizType.AFTERSALE, "AS-TX-" + uuid(), paidPayNo, null, Money.usd("1.00"), "return"));
+            assertThat(failed.status()).isEqualTo(RefundStatus.FAILED);
+            channel.refund = null;
+            channel.refundCalls.clear();
+            tx.executeWithoutResult(st -> {
+                payments.retryRefund(failed.refundNo(), 7L);
+                assertThat(channel.refundCalls).isEmpty();
+            });
+            assertThat(channel.refundCalls)
+                    .singleElement()
+                    .satisfies(c -> assertThat(c.inTransaction()).isFalse());
+            assertThat(payments.queryRefund(failed.refundNo()).status()).isEqualTo(RefundStatus.SUCCEEDED);
+
+            // 调用方回滚：退款单已独立提交，不立即调渠道；由兜底任务按同一尝试补发（调用方重试时按幂等键拿回同一张退款单）
+            channel.refundCalls.clear();
+            String rolledBack = "AS-TX-" + uuid();
+            String refundNo = tx.execute(st -> {
+                String no = payments.refund(new PaymentApi.RefundRequestCommand(
+                                RefundBizType.AFTERSALE, rolledBack, paidPayNo, null, Money.usd("1.00"), "return"))
+                        .refundNo();
+                st.setRollbackOnly();
+                return no;
+            });
+            assertThat(channel.refundCalls).isEmpty();
+            assertThat(payments.queryRefund(refundNo).status()).isEqualTo(RefundStatus.PROCESSING);
+            compensation.queryStaleRefunds(
+                    java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusMinutes(1),
+                    java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(10));
+            assertThat(payments.queryRefund(refundNo).status()).isEqualTo(RefundStatus.SUCCEEDED);
+            assertThat(payments.refund(new PaymentApi.RefundRequestCommand(
+                                    RefundBizType.AFTERSALE, rolledBack, paidPayNo, null, Money.usd("1.00"), "return"))
+                            .refundNo())
+                    .isEqualTo(refundNo);
+        } finally {
+            channel.reset();
+        }
+    }
+
+    // ---------------------------------------------------------------- review 跟进 B：退款异常转人工（变更 iteration-4 #183–#185）
+
+    @Test
+    @Order(12)
+    void refundExceptionsAreQueuedForManualHandlingInsteadOfFailingSilently() throws Exception {
+        channel.reset();
+        try {
+            // 1. 渠道报已全额退款（charge_already_refunded）：不当作失败释放可退额度，退款单保持处理中，转人工
+            channel.refund = c -> {
+                throw new BizException(
+                        com.yuanyuan.channel.payment.api.ChannelPaymentError.CHANNEL_PAYMENT_ALREADY_REFUNDED);
+            };
+            BigDecimal refundingBefore = refunding(paidTxnNo);
+            PaymentApi.RefundView already = payments.refund(new PaymentApi.RefundRequestCommand(
+                    RefundBizType.AFTERSALE, "AS-EX-" + uuid(), paidPayNo, null, Money.usd("2.00"), "return"));
+            assertThat(already.status()).isEqualTo(RefundStatus.PROCESSING);
+            assertThat(refunding(paidTxnNo)).isEqualByComparingTo(refundingBefore.add(new BigDecimal("2.00")));
+            JsonNode open = exceptionOf(already.refundNo(), "OPEN");
+            assertThat(open.get("type").asString()).isEqualTo("CHANNEL_ALREADY_REFUNDED");
+            assertThat(open.get("refundStatus").asString()).isEqualTo("PROCESSING");
+            assertThat(open.get("amount").get("amount").asString()).isEqualTo("2.00");
+            assertThat(texts(open.get("allowedActions"))).containsExactlyInAnyOrder("MARK_SUCCEEDED", "MARK_FAILED");
+            // 已转人工：兜底任务不再自动重发
+            int calls = channel.refundCalls.size();
+            compensation.queryStaleRefunds(utcAgo(Duration.ofMinutes(-1)), utcAgo(Duration.ofMinutes(10)));
+            assertThat(channel.refundCalls).hasSize(calls);
+            // 不允许的动作 400；备注必填 400
+            String id = open.get("id").asString();
+            assertThat(resolve(id, "RESUBMIT", "check").statusCode()).isEqualTo(400);
+            assertThat(resolve(id, "MARK_FAILED", " ").statusCode()).isEqualTo(400);
+            // 渠道后台核对：这笔并未退到买家 → 标记失败：释放预留、退款单 FAILED，待办关闭并审计
+            HttpResponse<String> failed = resolve(id, "MARK_FAILED", "Stripe dashboard shows no refund");
+            assertThat(failed.statusCode()).as(failed.body()).isEqualTo(200);
+            assertThat(body(failed).get("status").asString()).isEqualTo("RESOLVED");
+            assertThat(payments.queryRefund(already.refundNo()).status()).isEqualTo(RefundStatus.FAILED);
+            assertThat(refunding(paidTxnNo)).isEqualByComparingTo(refundingBefore);
+            assertThat(resolve(id, "MARK_FAILED", "again").statusCode()).isEqualTo(409);
+            JsonNode audits =
+                    body(send("GET", "/api/admin/v1/system/audit-logs?action=payment:refund-exception:resolve", null));
+            assertThat(audits.get("total").asLong()).isGreaterThanOrEqualTo(2);
+            // 售后随后重试（新尝试），渠道仍报已全额退款：已处理的待办重新打开并指向新尝试，兜底任务仍不重发
+            String oldAttempt = open.get("attemptNo").asString();
+            payments.retryRefund(already.refundNo(), 9L);
+            JsonNode reopened = exceptionOf(already.refundNo(), "OPEN");
+            assertThat(reopened.get("id").asString()).isEqualTo(id);
+            assertThat(reopened.get("attemptNo").asString()).isNotEqualTo(oldAttempt);
+            int callsAfterRetry = channel.refundCalls.size();
+            compensation.queryStaleRefunds(utcAgo(Duration.ofMinutes(-1)), utcAgo(Duration.ofMinutes(10)));
+            assertThat(channel.refundCalls).hasSize(callsAfterRetry);
+
+            // 2. 渠道持续不可用：指数退避重发，超过上限转人工；人工按原尝试号重发后成功，待办关闭
+            channel.refund = c -> {
+                throw new BizException(
+                        com.yuanyuan.channel.payment.api.ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE);
+            };
+            PaymentApi.RefundView flaky = payments.refund(new PaymentApi.RefundRequestCommand(
+                    RefundBizType.AFTERSALE, "AS-EX-" + uuid(), paidPayNo, null, Money.usd("3.00"), "return"));
+            assertThat(flaky.status()).isEqualTo(RefundStatus.PROCESSING);
+            assertThat(jdbc.sql("SELECT retry_count FROM refund_attempt WHERE refund_no = ?")
+                            .param(flaky.refundNo())
+                            .query(Integer.class)
+                            .single())
+                    .isEqualTo(1);
+            // 未到下次重发时间：兜底任务不取
+            calls = channel.refundCalls.size();
+            compensation.queryStaleRefunds(utcAgo(Duration.ofMinutes(-1)), utcAgo(Duration.ofMinutes(10)));
+            assertThat(channel.refundCalls).hasSize(calls);
+            // 已重发到上限（模拟 10 次退避之后）：下一次失败转人工，不再安排重发
+            jdbc.sql("UPDATE refund_attempt SET retry_count = 10, next_retry_at = ? WHERE refund_no = ?")
+                    .params(utcAgo(Duration.ofMinutes(1)), flaky.refundNo())
+                    .update();
+            compensation.queryStaleRefunds(utcAgo(Duration.ofMinutes(-1)), utcAgo(Duration.ofMinutes(10)));
+            assertThat(channel.refundCalls).hasSize(calls + 1);
+            JsonNode exhausted = exceptionOf(flaky.refundNo(), "OPEN");
+            assertThat(exhausted.get("type").asString()).isEqualTo("RETRY_EXHAUSTED");
+            assertThat(exhausted.get("failCode").asString()).isEqualTo("CHANNEL_PAYMENT_UNAVAILABLE");
+            assertThat(payments.queryRefund(flaky.refundNo()).status()).isEqualTo(RefundStatus.PROCESSING);
+            channel.refund = null;
+            HttpResponse<String> resubmitted =
+                    resolve(exhausted.get("id").asString(), "RESUBMIT", "Stripe recovered, resubmit");
+            assertThat(resubmitted.statusCode()).as(resubmitted.body()).isEqualTo(200);
+            assertThat(payments.queryRefund(flaky.refundNo()).status()).isEqualTo(RefundStatus.SUCCEEDED);
+            assertThat(body(resubmitted).get("resolution").asString()).isEqualTo("RESUBMIT");
+
+            // 3. 退款成功后渠道又报失败（refund.updated → failed）：不自动冲回，登记待办（只允许“已知悉”），重放只登记一次
+            String rf = flaky.refundNo();
+            // stripe-mock 每次返回同一个退款号：换成唯一值，让 webhook 只命中这一笔
+            String reId = "re_" + uuid();
+            jdbc.sql("UPDATE refund_order SET channel_refund_id = ? WHERE refund_no = ?")
+                    .params(reId, rf)
+                    .update();
+            jdbc.sql("UPDATE refund_attempt SET channel_refund_id = ? WHERE refund_no = ?")
+                    .params(reId, rf)
+                    .update();
+            String payload = "{\"id\":\"evt_" + uuid() + "\",\"type\":\"refund.updated\",\"created\":"
+                    + Instant.now().getEpochSecond() + ",\"data\":{\"object\":{\"id\":\"" + reId
+                    + "\",\"object\":\"refund\",\"status\":\"failed\",\"failure_reason\":\"expired_or_canceled_card\","
+                    + "\"amount\":300,\"currency\":\"usd\",\"payment_intent\":\"" + channelPaymentId(paidTxnNo)
+                    + "\"}}}";
+            assertThat(webhook(payload).statusCode()).isEqualTo(200);
+            await().atMost(Duration.ofSeconds(60))
+                    .untilAsserted(
+                            () -> assertThat(count("SELECT COUNT(*) FROM pay_refund_exception WHERE refund_no = '" + rf
+                                            + "' AND type = 'FAILED_AFTER_SUCCEEDED'"))
+                                    .isEqualTo(1));
+            String replay = payload.replaceFirst("evt_[0-9a-f]+", "evt_" + uuid());
+            webhook(replay);
+            Thread.sleep(1000);
+            assertThat(count("SELECT COUNT(*) FROM pay_refund_exception WHERE refund_no = '" + rf + "'"))
+                    .isEqualTo(2); // RETRY_EXHAUSTED（已处理）+ FAILED_AFTER_SUCCEEDED
+            assertThat(payments.queryRefund(rf).status()).isEqualTo(RefundStatus.SUCCEEDED);
+            JsonNode reversed = exceptionOf(rf, "OPEN");
+            assertThat(reversed.get("type").asString()).isEqualTo("FAILED_AFTER_SUCCEEDED");
+            assertThat(texts(reversed.get("allowedActions"))).containsExactly("ACKNOWLEDGE");
+            HttpResponse<String> ack =
+                    resolve(reversed.get("id").asString(), "ACKNOWLEDGE", "finance will re-issue offline");
+            assertThat(ack.statusCode()).as(ack.body()).isEqualTo(200);
+            assertThat(body(ack).get("status").asString()).isEqualTo("RESOLVED");
+        } finally {
+            channel.reset();
+        }
+    }
+
+    static List<String> texts(JsonNode array) {
+        List<String> out = new java.util.ArrayList<>();
+        array.forEach(n -> out.add(n.asString()));
+        return out;
+    }
+
+    BigDecimal refunding(String txnNo) {
+        return jdbc.sql("SELECT refunding_amount FROM pay_transaction WHERE txn_no = ?")
+                .param(txnNo)
+                .query(BigDecimal.class)
+                .single();
+    }
+
+    /** 后台退款异常列表中该退款单的一条（按状态）。 */
+    JsonNode exceptionOf(String refundNo, String status) throws Exception {
+        HttpResponse<String> r =
+                send("GET", "/api/admin/v1/payment/refund-exceptions?status=" + status + "&size=200", null);
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        for (JsonNode n : body(r).get("items")) {
+            if (refundNo.equals(n.get("refundNo").asString())) {
+                return n;
+            }
+        }
+        throw new AssertionError("no " + status + " refund exception for " + refundNo + ": " + r.body());
+    }
+
+    HttpResponse<String> resolve(String id, String action, String remark) throws Exception {
+        return send(
+                "POST",
+                "/api/admin/v1/payment/refund-exceptions/" + id + "/resolve",
+                "{\"action\":\"" + action + "\",\"remark\":\"" + remark + "\"}");
+    }
+
+    /** 模拟已提交确认：尝试状态与确认提交时间（距今 ago）。 */
+    void submitted(String txnNo, String status, Duration ago) {
+        jdbc.sql("UPDATE pay_transaction SET status = ?, confirm_submitted_at = ?, updated_at = ?,"
+                        + " version = version + 1 WHERE txn_no = ?")
+                .params(status, utcAgo(ago), utcAgo(ago), txnNo)
+                .update();
+    }
+
+    /** 把支付单截止时间改到 ago 之前（交易已按截止调 tryClose 并顺延）。 */
+    void expireAgo(String parent, Duration ago) {
+        jdbc.sql("UPDATE pay_order SET expire_at = ? WHERE parent_order_no = ?")
+                .params(utcAgo(ago), parent)
+                .update();
+    }
+
+    long txnCount(String parent) {
+        return jdbc.sql("SELECT COUNT(*) FROM pay_transaction t JOIN pay_order o ON o.pay_no = t.pay_no"
+                        + " WHERE o.parent_order_no = ?")
+                .param(parent)
+                .query(Long.class)
+                .single();
+    }
+
+    static java.time.LocalDateTime utcAgo(Duration ago) {
+        return java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minus(ago).truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    static ChannelPaymentQueryResult query(String pi, ChannelStatus status, Money received) {
+        return new ChannelPaymentQueryResult(
+                pi, status, received, received, received == null ? null : "ch_" + uuid(), null, null, null, null);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     void resetFailureCounters() {
@@ -858,7 +1291,7 @@ class PaymentFlowIntegrationTest {
                 2,
                 BUYER,
                 1L,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 paidPayNo,
                 "ch_x",
                 Money.usd(pay),

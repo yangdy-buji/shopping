@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.promotion.api.Bearer;
 import com.yuanyuan.promotion.api.CouponPurpose;
 import com.yuanyuan.promotion.api.CouponStatus;
@@ -468,7 +469,7 @@ class QuoteEngineBranchTest {
                 null,
                 LineType.SERVICE,
                 "A",
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 false,
                 false,
                 Quantity.ONE,

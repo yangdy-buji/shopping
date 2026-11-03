@@ -3,6 +3,7 @@ package com.yuanyuan.product.domain.listing;
 import static com.yuanyuan.product.domain.listing.ListingValidator.CODE_PATTERN;
 import static com.yuanyuan.product.domain.listing.ListingValidator.MAX_VARIANTS;
 
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.domain.listing.ListingCatalog.Attribute;
 import com.yuanyuan.product.domain.listing.ListingCatalog.GtinMapping;
 import com.yuanyuan.product.domain.listing.ListingDocument.Variant;
@@ -49,7 +50,7 @@ final class VariantChecks extends ListingCheck {
         }
         boolean physical = doc.offer() == null
                 || doc.offer().fulfillmentType() == null
-                || "PHYSICAL".equals(doc.offer().fulfillmentType());
+                || FulfillmentType.parse(doc.offer().fulfillmentType()).orElse(null) == FulfillmentType.PHYSICAL;
         if (categoryUsable) {
             category.variantAttributes().forEach(a -> dims.put(a.code(), a));
         }

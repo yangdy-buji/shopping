@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.RefundSplitBrief;
 import com.yuanyuan.events.aftersale.RefundedItem;
@@ -125,7 +126,7 @@ class PromotionOrderListenerTest {
                 1,
                 42L,
                 1L,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 "PAY1",
                 "ch",
                 Money.usd("10.00"),
@@ -165,7 +166,7 @@ class PromotionOrderListenerTest {
                 1,
                 42L,
                 1L,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 "PAY1",
                 "ch",
                 Money.usd("10.00"),

@@ -1,6 +1,7 @@
 package com.yuanyuan.web.buyer.product;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.api.Compliance;
 import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.api.VariantAttr;
@@ -101,7 +102,7 @@ public record ProductPageView(
             String shopId,
             String shopName,
             String condition,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             Integer handlingDays,
             Returns returnPolicy,
             Warranty warranty,

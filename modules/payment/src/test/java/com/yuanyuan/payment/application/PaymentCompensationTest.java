@@ -103,7 +103,7 @@ class PaymentCompensationTest {
         RefundAttemptRow a2 = new RefundAttemptRow();
         a2.attemptNo = "RA2";
         a2.channelRefundId = "re_2";
-        when(refunds.findStaleAttempts(any(), any(), anyInt())).thenReturn(List.of(a1, a2));
+        when(refunds.findStaleAttempts(any(), any(), any(), anyInt())).thenReturn(List.of(a1, a2));
         doThrow(new IllegalStateException("broken row")).when(refundEngine).submit("RA1");
 
         assertThat(comp.queryStaleRefunds(BEFORE, BEFORE)).isEqualTo(2);

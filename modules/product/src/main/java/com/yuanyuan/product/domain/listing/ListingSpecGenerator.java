@@ -1,6 +1,8 @@
 package com.yuanyuan.product.domain.listing;
 
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.api.ListingProtocolApi;
 import com.yuanyuan.product.api.ListingProtocolApi.FieldDoc;
 import com.yuanyuan.product.domain.listing.ListingCatalog.Attribute;
@@ -402,12 +404,18 @@ public final class ListingSpecGenerator {
                 "batteries":{"type":"object","required":["type"],"properties":{"type":{"enum":["NONE","LITHIUM_ION","LITHIUM_METAL","ALKALINE"]},"packing":{"enum":["STANDALONE","IN_EQUIPMENT","WITH_EQUIPMENT"]},"contained":{"type":"boolean"},"wattHours":{"type":"number"}}},\
                 "children":{"type":"object","required":["isChildrenProduct"],"properties":{"isChildrenProduct":{"type":"boolean"},"cpsiaCertNo":{"type":"string"},"minAgeMonths":{"type":"integer","minimum":0}}}}},\
                 "shipRestriction":{"type":"object","properties":{"blockedStates":{"type":"array","items":{"type":"string","pattern":"^[A-Z]{2}$"}},"noPoBox":{"type":"boolean"},"noApoFpo":{"type":"boolean"}}},\
-                "offer":{"type":"object","required":["fulfillmentType"],"properties":{"itemCondition":{"enum":["NEW"]},"fulfillmentType":{"enum":["PHYSICAL","VOUCHER","CREDENTIAL"]},\
-                "deliveryModes":{"type":"array","items":{"enum":["PLATFORM","SELLER"]}},"freightTemplateId":$ID$,"warrantyTermsId":$ID$,\
+                "offer":{"type":"object","required":["fulfillmentType"],"properties":{"itemCondition":{"enum":["NEW"]},"fulfillmentType":{"enum":$FULFILLMENT_TYPES$},\
+                "deliveryModes":{"type":"array","items":{"enum":$DELIVERY_MODES$}},"freightTemplateId":$ID$,"warrantyTermsId":$ID$,\
                 "returnPolicy":{"type":"object","properties":{"returnable":{"type":"boolean"},"returnDays":{"type":"integer","minimum":1,"maximum":365},"buyerPaysReturnShipping":{"type":"boolean"}}},\
                 "titleSuffix":{"type":"string","maxLength":128}}},\
                 "serviceOptions":{"type":"array","items":{"type":"object","required":["serviceOfferId","mode"],"properties":{"serviceOfferId":$ID$,"mode":{"enum":["INCLUDED","OPTIONAL"]}}}},\
-                "publish":{"type":"boolean"}}}""".replace("$ID$", ID_SCHEMA);
+                "publish":{"type":"boolean"}}}""".replace("$ID$", ID_SCHEMA)
+                .replace("$FULFILLMENT_TYPES$", jsonArray(FulfillmentType.names()))
+                .replace("$DELIVERY_MODES$", jsonArray(DeliveryBy.names()));
+    }
+
+    private static String jsonArray(List<String> values) {
+        return values.stream().map(v -> "\"" + v + "\"").collect(Collectors.joining(",", "[", "]"));
     }
 
     /** 通用 Schema（技能包 reference/listing-md-v1.schema.json；类目相关部分放宽为任意对象，必填合规取决于类目）。 */

@@ -17,7 +17,7 @@
 - 客服邮件（迭代 3 切片 5，`application/CsMailListener`，变更 iteration-3 #125）：CaseCreated → CS_CASE_RECEIVED（CHAT 与非买家不发）、CaseReplied → CS_CASE_REPLIED（不含回复正文，只附工单链接 /account/cases/{caseNo}）、CaseResolved → CS_CASE_RESOLVED（撤回不发）；映射 120–122、模板 220–222（V202612085003）；测试 `CsMailListenerTest`
 - 履约邮件（迭代 3 切片 1，`application/FulfillmentMailListener`，变更 iteration-3 #55）：PackageShipped → ORDER_SHIPPED（逐包裹，requestId = ORDER_SHIPPED:包裹号）；DelayNoticeSent → SHIPMENT_DELAYED（视为同意型）/ SHIPMENT_DELAY_CONSENT_REQUIRED（须明确同意，requestId 带 deliveryNo:seq）；ShipmentCancelRequired（DELAY_NOT_CONSENTED / SELLER_OVERDUE）→ ORDER_AUTO_CANCELED。模板与映射由迁移 V202612081003 预置（映射 id 40–43、模板 140–143）
 - 拒付邮件（迭代 4 切片 2，`application/DisputeMailListener`，变更 iteration-4 #48）：DisputeOpened → DISPUTE_OPENED（拒付号、父单、金额、原因、举证截止、后台链接）、EarlyFraudWarningReceived → EARLY_FRAUD_WARNING；收件人 `shop.notification.ops-email`（OPS_EMAIL，为空不发）；映射 160–161、模板 260–261（V202612215006）
-- 偏好与退订、站内信随后续迭代
+- 偏好与退订、站内信随后续迭代（站内信的扩展点见下方“消息渠道 SPI”）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、merchant、channel-messaging。不调用 user：收件人信息经本模块 api 中的 `RecipientResolver` 接口获取，由用户模块实现（依赖倒置，设计变更 C1）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
@@ -37,3 +37,13 @@
 - 邮件监听器（Trade / Fulfillment / Cs / Dispute）为 `@ApplicationModuleListener(propagation = NOT_SUPPORTED)` + `@NoLockRetry`，不再登记 consumed_event，去重靠发送日志（requestId 由业务号 / 事件号构成）；`TradeMailListener` 摘要登记自动提交后直接判断是否收齐
 - 渠道临时异常抛出、占位保持 PENDING；重投时超过租约 2 分钟的 PENDING 条件更新重新占用，最多 5 次后 FAILED（NOTIFY_RETRY_EXHAUSTED）
 - 测试 `application/NotificationSendServiceTest`；app `AccountFlowIntegrationTest#sendNowInsideATransactionSendsOnlyAfterCommitAndOnce`
+
+## 消息渠道 SPI（2026-11-02，变更 iteration-4 #222–#224）
+- `NotificationSendService` 不再写死 EMAIL：`channel` 须为 `MessageChannel`（EMAIL / SMS / INBOX）之一，否则直接 `NOTIFY_CHANNEL_NOT_SUPPORTED`（不写日志）；已知渠道在占位后按渠道选内部投递器 `application/ChannelDeliverer`，仍在事务外调用（#190 不变）
+  - `ExternalChannelDeliverer`（EMAIL、SMS）→ channel-messaging `MessageDispatcher`（按 `shop.messaging.routes.*` 选供应商）；渠道无供应商（一期短信）→ 发送日志 FAILED + `CHANNEL_MESSAGING_NO_PROVIDER`
+  - INBOX：inbox_message 表与写入尚未实现（站内信随后续迭代），没有投递器 → 发送日志 FAILED + `NOTIFY_CHANNEL_NOT_SUPPORTED`。实现时：迁移建 inbox_message（登记 db/table-owners.yml 的 notification）→ 新增 `channels() = {INBOX}` 的投递器写表（`Delivery.messageNo` 作消息 id、按 recipientType / recipientId 归属）→ 预置 INBOX 模板
+  - 两个投递器渠道重叠启动失败
+- 地址哈希 `addressHash(channel, address)`：EMAIL 小写去空白（与抑制名单、用户模块一致），其他渠道去空白（短信由调用方给 E.164）
+- 注意：模板按（template_code, channel）查找，渠道没有模板时在占位前抛 `NOTIFY_TEMPLATE_NOT_FOUND`（不写日志）；FAILED 是终态，同一 requestId 在供应商配置好后不会自动重发
+- 新增渠道 / 供应商的步骤见 channel-messaging CLAUDE.md
+- 测试：`NotificationSendServiceTest`（渠道分派、短信无供应商 FAILED、INBOX FAILED、未知渠道拒绝、地址哈希、投递器重叠）

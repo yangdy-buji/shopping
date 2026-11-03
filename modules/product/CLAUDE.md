@@ -110,3 +110,7 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - 产品库：`ProductContentWriter`（变体与必填属性校验、属性 / 媒体整体替换、版本快照）、`ProductAttributeViews`（AttrValue / AttrDisplay / IndexAttrValue 读视图）；协作类不开事务，事务在 `ProductLibraryService`
 - 前台类目：`FrontendCategoryService`（从 `CategoryService` 拆出，`CatalogAdminService`、`ProductBuyerService`、`OfferInternalService` 直接注入）
 - `ListingProtocolService.persist`、`CatalogListingConverter.convert`、`SubmissionService.matchProducts` 拆为命名小方法（行为与问题顺序不变）
+
+## 代码质量 · 枚举化（2026-11-02，变更 iteration-4 #210–#217）
+- 履约类型 / 配送方式用 shop-common-core 的 `FulfillmentType` / `DeliveryBy`：`SaveOfferCommand`、`OfferEditView`、`OfferSnapshotView`、`OfferBrief` 等 api 记录、`OfferRow.fulfillmentType`、`OfferShelfPolicy.Facts`；`offer.delivery_modes` 仍为 JSON 文本列，读经 `ProductSupport.readDeliveryModes`
+- `OfferShelfPolicy.PHASE1_FULFILLMENT`、`ListingValidator` 允许值与 JSON Schema 的 enum 由枚举生成（输出不变）；发品协议 `offer.fulfillmentType` / `offer.deliveryModes` 忽略大小写，规范化文档写大写；`ListingDocument` 保持原文字符串

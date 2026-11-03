@@ -1,5 +1,7 @@
 package com.yuanyuan.aftersale.infrastructure;
 
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -19,8 +21,8 @@ public final class AftersaleRows {
         public String initiator;
         public String systemTrigger;
         public String type;
-        public String fulfillmentType;
-        public String deliveryBy;
+        public FulfillmentType fulfillmentType;
+        public DeliveryBy deliveryBy;
         public String reasonCode;
         public String responsibility;
         public String description;

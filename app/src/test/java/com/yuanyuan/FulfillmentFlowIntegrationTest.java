@@ -8,6 +8,8 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.fulfillment.DelayNoticeResponded;
 import com.yuanyuan.events.fulfillment.DelayNoticeSent;
 import com.yuanyuan.events.fulfillment.DeliveryLabeled;
@@ -82,7 +84,6 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
@@ -110,7 +111,12 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.flyway.enabled=true", "management.server.port=0"})
+        properties = {
+            "spring.flyway.enabled=true",
+            "management.server.port=0",
+            // 邮件路由到本类注册的捕获供应商（消息渠道 SPI，变更 iteration-4 #220）
+            "shop.messaging.routes.email=capture"
+        })
 @ActiveProfiles({"web", "test"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -156,7 +162,6 @@ class FulfillmentFlowIntegrationTest {
         }
 
         @Bean
-        @Primary
         AccountFlowIntegrationTest.CapturingEmailSender capturingEmailSender() {
             return new AccountFlowIntegrationTest.CapturingEmailSender();
         }
@@ -243,7 +248,7 @@ class FulfillmentFlowIntegrationTest {
                 SELLER,
                 OfferChangeType.CREATED,
                 "GOODS",
-                "PLATFORM",
+                FulfillmentType.PHYSICAL,
                 false,
                 Set.of(),
                 1)));
@@ -270,7 +275,7 @@ class FulfillmentFlowIntegrationTest {
     @Test
     @Order(1)
     void fulfillIsIdempotentAndWaitsForCoolingPeriod() {
-        Paid fresh = paid("A0", "94110", "0.5", "20.00", "PLATFORM", Instant.now(), null);
+        Paid fresh = paid("A0", "94110", "0.5", "20.00", DeliveryBy.PLATFORM, Instant.now(), null);
         var again = fulfillment.fulfill(command(
                 fresh.orderNo(),
                 fresh.parentOrderNo(),
@@ -278,7 +283,7 @@ class FulfillmentFlowIntegrationTest {
                 "94110",
                 "0.5",
                 "20.00",
-                "PLATFORM",
+                DeliveryBy.PLATFORM,
                 Instant.now(),
                 null));
         assertThat(again.deliveryNos()).containsExactly(fresh.deliveryNo());
@@ -298,7 +303,14 @@ class FulfillmentFlowIntegrationTest {
     @Test
     @Order(2)
     void autoLabelScanShipAndHandover() throws Exception {
-        main = paid("A1", "94110", "0.5", "20.00", "PLATFORM", Instant.now().minus(Duration.ofMinutes(31)), null);
+        main = paid(
+                "A1",
+                "94110",
+                "0.5",
+                "20.00",
+                DeliveryBy.PLATFORM,
+                Instant.now().minus(Duration.ofMinutes(31)),
+                null);
         jobs.autoLabel();
         assertThat(status(main.deliveryNo())).isEqualTo("LABELED");
         assertThat(events.of(DeliveryLabeled.class))
@@ -416,9 +428,9 @@ class FulfillmentFlowIntegrationTest {
     @Order(4)
     void labelFailuresAreClassifiedAndManualQueueRecovers() throws Exception {
         Instant due = Instant.now().minus(Duration.ofMinutes(40));
-        Paid broke = paid("B1", "00402", "0.5", "10.00", "PLATFORM", due, null);
-        Paid badAddress = paid("B2", "00000", "0.5", "10.00", "PLATFORM", due, null);
-        Paid noWeight = paid("B3", "94110", null, "10.00", "PLATFORM", due, null);
+        Paid broke = paid("B1", "00402", "0.5", "10.00", DeliveryBy.PLATFORM, due, null);
+        Paid badAddress = paid("B2", "00000", "0.5", "10.00", DeliveryBy.PLATFORM, due, null);
+        Paid noWeight = paid("B3", "94110", null, "10.00", DeliveryBy.PLATFORM, due, null);
         jobs.autoLabel();
         Map<String, Object> b1 = row(broke.deliveryNo());
         assertThat(b1.get("label_fail_reason")).isEqualTo("INSUFFICIENT_BALANCE");
@@ -505,7 +517,14 @@ class FulfillmentFlowIntegrationTest {
     @Test
     @Order(5)
     void holdInterceptAndReship() throws Exception {
-        Paid p = paid("C1", "94110", "0.5", "30.00", "PLATFORM", Instant.now().minus(Duration.ofMinutes(40)), null);
+        Paid p = paid(
+                "C1",
+                "94110",
+                "0.5",
+                "30.00",
+                DeliveryBy.PLATFORM,
+                Instant.now().minus(Duration.ofMinutes(40)),
+                null);
         fulfillment.holdDelivery("AS-C1", p.orderNo(), List.of(p.itemId()));
         jobs.autoLabel();
         assertThat(status(p.deliveryNo())).isEqualTo("PENDING_LABEL");
@@ -690,7 +709,14 @@ class FulfillmentFlowIntegrationTest {
     @Test
     @Order(7)
     void addressChangeRiskHoldAndRelease() throws Exception {
-        Paid p = paid("D1", "94110", "0.5", "10.00", "PLATFORM", Instant.now().minus(Duration.ofMinutes(40)), null);
+        Paid p = paid(
+                "D1",
+                "94110",
+                "0.5",
+                "10.00",
+                DeliveryBy.PLATFORM,
+                Instant.now().minus(Duration.ofMinutes(40)),
+                null);
         jobs.autoLabel();
         assertThat(status(p.deliveryNo())).isEqualTo("LABELED");
         var r = fulfillment.updateReceiver(
@@ -727,10 +753,10 @@ class FulfillmentFlowIntegrationTest {
     @Order(8)
     void ftcDelayNoticesConsentDeemedAndAutoCancel() throws Exception {
         Instant past = Instant.now().minus(Duration.ofHours(1));
-        Paid consent = paid("F1", "94110", "0.5", "10.00", "PLATFORM", Instant.now(), past);
-        Paid deemed = paid("F2", "94110", "0.5", "10.00", "PLATFORM", Instant.now(), past);
-        Paid express = paid("F3", "94110", "0.5", "10.00", "PLATFORM", Instant.now(), past);
-        Paid declined = paid("F4", "94110", "0.5", "10.00", "PLATFORM", Instant.now(), past);
+        Paid consent = paid("F1", "94110", "0.5", "10.00", DeliveryBy.PLATFORM, Instant.now(), past);
+        Paid deemed = paid("F2", "94110", "0.5", "10.00", DeliveryBy.PLATFORM, Instant.now(), past);
+        Paid express = paid("F3", "94110", "0.5", "10.00", DeliveryBy.PLATFORM, Instant.now(), past);
+        Paid declined = paid("F4", "94110", "0.5", "10.00", DeliveryBy.PLATFORM, Instant.now(), past);
         HttpResponse<String> reg = admin.post(
                 "/api/admin/v1/fulfillment/deliveries/" + express.deliveryNo() + "/ship-by",
                 "{\"newShipBy\":\"" + LocalDate.now().plusDays(60) + "\",\"reason\":\"backorder\"}");
@@ -860,8 +886,14 @@ class FulfillmentFlowIntegrationTest {
         assertThat(pkg(lostPkg).get("status")).isEqualTo("RECOVERED");
 
         // 已打单 48 小时未出库告警、作废重试、打印批次清理
-        Paid stale =
-                paid("E3", "94110", "0.5", "10.00", "PLATFORM", Instant.now().minus(Duration.ofMinutes(40)), null);
+        Paid stale = paid(
+                "E3",
+                "94110",
+                "0.5",
+                "10.00",
+                DeliveryBy.PLATFORM,
+                Instant.now().minus(Duration.ofMinutes(40)),
+                null);
         jobs.autoLabel();
         String stalePkg = packages(stale.orderNo()).get(0).get("packageNo").asString();
         jdbc.sql("UPDATE package SET labeled_at = ? WHERE package_no = ?")
@@ -909,7 +941,14 @@ class FulfillmentFlowIntegrationTest {
     @Test
     @Order(10)
     void paidOrderClosedCancelsUnshippedDeliveries() throws Exception {
-        Paid p = paid("G1", "94110", "0.5", "10.00", "PLATFORM", Instant.now().minus(Duration.ofMinutes(40)), null);
+        Paid p = paid(
+                "G1",
+                "94110",
+                "0.5",
+                "10.00",
+                DeliveryBy.PLATFORM,
+                Instant.now().minus(Duration.ofMinutes(40)),
+                null);
         jobs.autoLabel();
         tx.executeWithoutResult(s -> publisher.publishEvent(new OrderClosed(
                 DomainEvent.newEventId(),
@@ -928,7 +967,7 @@ class FulfillmentFlowIntegrationTest {
     @Test
     @Order(11)
     void sellerDeliveryManualShippingAndPickupCheck() throws Exception {
-        Paid p = paid("S1", "94110", "0.5", "10.00", "SELLER", Instant.now(), null);
+        Paid p = paid("S1", "94110", "0.5", "10.00", DeliveryBy.SELLER, Instant.now(), null);
         assertThat(status(p.deliveryNo())).isEqualTo("PENDING_SELLER_SHIP");
         JsonNode carriers = body(admin.get("/api/admin/v1/fulfillment/carriers"));
         assertThat(carriers.findValuesAsString("carrierCode")).contains("USPS", "UPS", "OTHER");
@@ -994,7 +1033,7 @@ class FulfillmentFlowIntegrationTest {
         assertThat(byLowerCarrier.get("items").findValuesAsString("deliveryNo")).contains(p.deliveryNo());
         assertThat(events.of(OrderShipped.class)).anySatisfy(e -> {
             assertThat(e.orderNo()).isEqualTo(p.orderNo());
-            assertThat(e.deliveryBy()).isEqualTo("SELLER");
+            assertThat(e.deliveryBy()).isEqualTo(DeliveryBy.SELLER);
         });
         jdbc.sql("UPDATE delivery_order SET shipped_at = ? WHERE delivery_no = ?")
                 .params(java.sql.Timestamp.from(Instant.now().minus(Duration.ofHours(130))), p.deliveryNo())
@@ -1054,7 +1093,14 @@ class FulfillmentFlowIntegrationTest {
                         .statusCode())
                 .isEqualTo(200);
         // 揽收前不展示运单号；截单批量打单
-        Paid p = paid("H1", "94110", "0.5", "10.00", "PLATFORM", Instant.now().minus(Duration.ofMinutes(50)), null);
+        Paid p = paid(
+                "H1",
+                "94110",
+                "0.5",
+                "10.00",
+                DeliveryBy.PLATFORM,
+                Instant.now().minus(Duration.ofMinutes(50)),
+                null);
         assertThat(row(p.deliveryNo()).get("auto_label_at")).isNotNull();
         jdbc.sql("UPDATE delivery_order SET auto_label_at = ? WHERE delivery_no = ?")
                 .params(java.sql.Timestamp.from(Instant.now().minus(Duration.ofMinutes(1))), p.deliveryNo())
@@ -1069,7 +1115,14 @@ class FulfillmentFlowIntegrationTest {
     // ---------------------------------------------------------------- 工具
 
     Paid shippedOrder(String suffix) throws Exception {
-        Paid p = paid(suffix, "94110", "0.5", "10.00", "PLATFORM", Instant.now().minus(Duration.ofMinutes(40)), null);
+        Paid p = paid(
+                suffix,
+                "94110",
+                "0.5",
+                "10.00",
+                DeliveryBy.PLATFORM,
+                Instant.now().minus(Duration.ofMinutes(40)),
+                null);
         jobs.autoLabel();
         String tracking = packages(p.orderNo()).get(0).get("trackingNo").asString();
         assertThat(admin.post("/api/admin/v1/fulfillment/outbound/scan", "{\"trackingNo\":\"" + tracking + "\"}")
@@ -1083,7 +1136,7 @@ class FulfillmentFlowIntegrationTest {
             String zip,
             String weightLb,
             String pay,
-            String deliveryBy,
+            DeliveryBy deliveryBy,
             Instant paidAt,
             Instant promised) {
         String orderNo = "OFF" + suffix;
@@ -1116,7 +1169,7 @@ class FulfillmentFlowIntegrationTest {
             String zip,
             String weightLb,
             String pay,
-            String deliveryBy,
+            DeliveryBy deliveryBy,
             Instant paidAt,
             Instant promised) {
         return new FulfillCommand(
@@ -1125,7 +1178,7 @@ class FulfillmentFlowIntegrationTest {
                 0,
                 SELLER,
                 buyerId,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 deliveryBy,
                 List.of(new FulfillmentLineDto(
                         itemId,

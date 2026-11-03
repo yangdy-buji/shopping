@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -28,7 +30,7 @@ class PriceValidatorTest {
                 "IN_STOCK",
                 null,
                 Quantity.of(1),
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 "txcd",
                 1L,
                 BigDecimal.ONE,
@@ -39,7 +41,8 @@ class PriceValidatorTest {
     }
 
     static SplitGroup group(String key, String... lines) {
-        return new SplitGroup(key, 1, "PHYSICAL", 1L, "90001", "CA", "PLATFORM", "STANDARD", List.of(lines));
+        return new SplitGroup(
+                key, 1, FulfillmentType.PHYSICAL, 1L, "90001", "CA", DeliveryBy.PLATFORM, "STANDARD", List.of(lines));
     }
 
     static DefaultPriceContext ctx(PricingMode mode, PriceLine... lines) {
@@ -287,7 +290,7 @@ class PriceValidatorTest {
                 null,
                 null,
                 Quantity.of(2),
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 null,
                 null,
                 null,

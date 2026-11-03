@@ -2,7 +2,8 @@ package com.yuanyuan.notification.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import com.yuanyuan.channel.messaging.api.EmailSender;
+import com.yuanyuan.channel.messaging.api.MessageChannel;
+import com.yuanyuan.channel.messaging.api.SendReceipt;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.notification.api.NotificationError;
@@ -17,7 +18,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -41,6 +45,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       事件发布登记重投时，超过 {@link #CLAIM_LEASE} 的 PENDING 以条件更新重新占用再发，最多 {@link #MAX_ATTEMPTS} 次，之后置 FAILED。</li>
  * </ul>
  * 仍可能重复的窗口：渠道已受理、回写 SENT 之前进程退出（邮件渠道没有幂等键，一期接受）。
+ *
+ * <p>渠道分派（消息渠道 SPI，变更 iteration-4 #222）：按发送日志的渠道选 {@link ChannelDeliverer}。EMAIL / SMS 经 channel-messaging
+ * 路由到配置的供应商；没有投递器（INBOX 尚未实现）或没有供应商（一期短信）时抛业务异常，发送日志记 FAILED 与错误码，不静默丢弃。
+ * 渠道名不是已知渠道（EMAIL / SMS / INBOX）时直接拒绝（NOTIFY_CHANNEL_NOT_SUPPORTED），不写发送日志。
  */
 @Service
 class NotificationSendService implements NotificationSendApi {
@@ -61,7 +69,7 @@ class NotificationSendService implements NotificationSendApi {
     private final NotificationTemplateMapper templates;
     private final SendLogMapper sendLogs;
     private final SuppressionMapper suppression;
-    private final EmailSender email;
+    private final Map<MessageChannel, ChannelDeliverer> deliverers = new EnumMap<>(MessageChannel.class);
     private final Clock clock;
     private final TransactionTemplate txNew;
 
@@ -69,13 +77,19 @@ class NotificationSendService implements NotificationSendApi {
             NotificationTemplateMapper templates,
             SendLogMapper sendLogs,
             SuppressionMapper suppression,
-            EmailSender email,
+            List<ChannelDeliverer> deliverers,
             Clock clock,
             PlatformTransactionManager tm) {
         this.templates = templates;
         this.sendLogs = sendLogs;
         this.suppression = suppression;
-        this.email = email;
+        for (ChannelDeliverer d : deliverers) {
+            for (MessageChannel c : d.channels()) {
+                if (this.deliverers.putIfAbsent(c, d) != null) {
+                    throw new IllegalStateException("duplicate notification deliverer for channel " + c);
+                }
+            }
+        }
         this.clock = clock;
         this.txNew = new TransactionTemplate(tm);
         this.txNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -83,9 +97,7 @@ class NotificationSendService implements NotificationSendApi {
 
     @Override
     public SendResult sendNow(SendNowCommand cmd) {
-        if (!"EMAIL".equals(cmd.channel())) {
-            throw new BizException(NotificationError.NOTIFY_CHANNEL_NOT_SUPPORTED);
-        }
+        channelOf(cmd.channel());
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 && TransactionSynchronizationManager.isSynchronizationActive()) {
             SendLogRow existing = findExisting(cmd);
@@ -159,15 +171,22 @@ class NotificationSendService implements NotificationSendApi {
         NotificationTemplateRow tpl = template(cmd.templateCode(), cmd.channel(), row.templateVersion);
         String subject = TemplateRenderer.render(tpl.subject, cmd.variables());
         String body = TemplateRenderer.render(tpl.body, cmd.variables());
+        MessageChannel channel = channelOf(cmd.channel());
         try {
-            EmailSender.EmailResult r = email.send(new EmailSender.EmailMessage(cmd.address(), subject, body));
+            ChannelDeliverer deliverer = deliverers.get(channel);
+            if (deliverer == null) {
+                throw new BizException(NotificationError.NOTIFY_CHANNEL_NOT_SUPPORTED);
+            }
+            SendReceipt r = deliverer.deliver(new ChannelDeliverer.Delivery(
+                    channel, row.messageNo, cmd.recipientType(), cmd.recipientId(), cmd.address(), subject, body));
             finish(row, SENT, r.provider(), r.providerMessageId(), "");
         } catch (BizException e) {
             // 渠道明确拒绝（地址无效、未配置等）：终态 FAILED，不再重试
             log.warn(
-                    "notification send failed: messageNo={}, template={}, code={}",
+                    "notification send failed: messageNo={}, template={}, channel={}, code={}",
                     row.messageNo,
                     row.templateCode,
+                    channel,
                     e.code());
             finish(row, FAILED, "", "", e.code());
         }
@@ -177,7 +196,7 @@ class NotificationSendService implements NotificationSendApi {
 
     private SendLogRow newRow(SendNowCommand cmd) {
         NotificationTemplateRow tpl = template(cmd.templateCode(), cmd.channel(), null);
-        String addressHash = Hashes.emailHash(cmd.address());
+        String addressHash = addressHash(channelOf(cmd.channel()), cmd.address());
         LocalDateTime now = now();
         SendLogRow row = new SendLogRow();
         row.messageNo = newMessageNo();
@@ -273,6 +292,27 @@ class NotificationSendService implements NotificationSendApi {
         return templates.selectList(q.orderByDesc("version").last("LIMIT 1")).stream()
                 .findFirst()
                 .orElseThrow(() -> new BizException(NotificationError.NOTIFY_TEMPLATE_NOT_FOUND));
+    }
+
+    /** 渠道名 → 枚举；不是已知渠道直接拒绝（调用方参数错误）。 */
+    static MessageChannel channelOf(String channel) {
+        if (channel != null) {
+            for (MessageChannel c : MessageChannel.values()) {
+                if (c.name().equals(channel)) {
+                    return c;
+                }
+            }
+        }
+        throw new BizException(NotificationError.NOTIFY_CHANNEL_NOT_SUPPORTED);
+    }
+
+    /**
+     * 地址哈希（发送日志与抑制名单共用）：邮箱小写去空白（与用户模块的邮箱哈希一致）；手机号去空白（调用方给 E.164）；
+     * 站内信没有地址，按收件人身份由调用方传入的标识取哈希。
+     */
+    static String addressHash(MessageChannel channel, String address) {
+        String a = address == null ? "" : address;
+        return channel == MessageChannel.EMAIL ? Hashes.emailHash(a) : Hashes.sha256Hex(a.trim());
     }
 
     /** 消息号：M + 15 位十六进制随机数（长度固定）。 */

@@ -3,6 +3,8 @@ package com.yuanyuan.search.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.inventory.api.StockQueryApi.OfferStockView;
 import com.yuanyuan.product.api.PriceQueryApi.ProductPriceSummaryView;
 import com.yuanyuan.search.application.SearchCatalogSource.AttrValue;
@@ -24,7 +26,15 @@ class ItemDocumentFactoryTest {
 
     static OfferForIndex offer(long id, boolean gift, boolean searchable, boolean priceHidden, Instant onShelf) {
         return new OfferForIndex(
-                id, 1, gift, searchable, priceHidden, "PHYSICAL", List.of("PLATFORM"), id == 2, onShelf);
+                id,
+                1,
+                gift,
+                searchable,
+                priceHidden,
+                FulfillmentType.PHYSICAL,
+                List.of(DeliveryBy.PLATFORM),
+                id == 2,
+                onShelf);
     }
 
     static ProductForIndex product(String status, String type, List<OfferForIndex> offers) {
@@ -78,7 +88,7 @@ class ItemDocumentFactoryTest {
         assertThat(d.firstOnShelfTime()).isEqualTo(early);
         assertThat(d.frontendCategoryIds()).containsExactly(100L, 101L);
         assertThat(d.sellerIds()).containsExactly(1L);
-        assertThat(d.deliveryModes()).containsExactly("PLATFORM");
+        assertThat(d.deliveryModes()).containsExactly(DeliveryBy.PLATFORM);
         assertThat(d.attrs())
                 .singleElement()
                 .extracting(ItemDocument.Attr::attrName)

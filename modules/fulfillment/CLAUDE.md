@@ -79,3 +79,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 ## review 跟进 D（2026-11-02，变更 iteration-4 #201、#202）
 - `FulfillmentError.FUL_SHIP_QUANTITY_INVALID`（422）：商家发货包裹行数量非正或超出未发数量（原误用 FUL_AFTERSALE_HOLD）；CSV 导入归入 FORMAT_INVALID
 - 发货中心承运商筛选 `DeliveryQueries.carrierFilter`：先转大写再走白名单；单测 `DeliveryCarrierFilterTest`
+
+## 代码质量 · 枚举化（2026-11-02，变更 iteration-4 #210–#217）
+- `FulfillCommand.fulfillmentType` / `deliveryBy`、`FulfillmentView.type`、`FreightTemplateDto.deliveryBy`、`FreightQuery.deliveryBy`、事件 deliveryBy 及 Row（fulfillment_order、delivery_order、freight_template）改为 `FulfillmentType` / `DeliveryBy`；空值默认用 `orPhysical` / `orPlatform`；`QueryWrapper` 条件传 `.name()`
+- 运费模板配送方的合法性由类型保证（删除 `DELIVERY_BY` 集合），字符串解析与报错（FUL_FREIGHT_TEMPLATE_INVALID）在 web-admin 控制器

@@ -1,6 +1,8 @@
 package com.yuanyuan.search.application;
 
 import com.yuanyuan.common.CursorPage;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
@@ -72,8 +74,8 @@ public interface SearchCatalogSource {
             boolean giftOnly,
             boolean searchable,
             boolean priceHidden,
-            String fulfillmentType,
-            List<String> deliveryModes,
+            FulfillmentType fulfillmentType,
+            List<DeliveryBy> deliveryModes,
             boolean hasInstallService,
             Instant firstOnShelfAt) {}
 

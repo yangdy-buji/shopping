@@ -57,7 +57,7 @@
 
 ## 支付渠道故障
 
-告警：`shop-payment-success-drop`（P1，技术口径支付成功率 15 分钟 < 95%）、`shop-checkout-5xx`。
+告警：`shop-payment-success-drop`（P1，技术口径支付成功率 15 分钟 < 95%）、`shop-checkout-5xx`、`shop-payment-channel-auth`（P1，渠道鉴权 / 权限失败）、`shop-payment-backfill-truncated`（P2，事件补拉截断）。
 
 1. 区分买家原因与渠道原因：看板“支付结果（按原因）”，`class="technical"` 的 `CHANNEL_ERROR` / `UNKNOWN` 激增才是渠道问题；`CARD_DECLINED`、`RISK_BLOCKED` 激增是风控 / 欺诈问题（见 [拒付激增](#拒付激增)）。
 2. 确认 Stripe 状态：Stripe Status 页面；Stripe Dashboard → Developers → Logs / Webhooks（失败的 webhook 投递）。
@@ -67,6 +67,8 @@
    - 漏掉的 webhook 由 `payment.event-backfill`（每小时）补拉最近 2 小时事件，`payment.channel-event-retry` 重试失败事件；超过 2 小时的中断，在管理后台按父单号查询支付结果或联系后端手动触发补拉；
    - 超时关单与到账竞态由支付侧自动处理（关单后到账自动全额退款 PAID_AFTER_CLOSED）。
 5. PayPal 加入后可切换渠道（一期只有 Stripe）。
+6. 鉴权失败（`shop_payment_channel_errors_total{kind="auth"}`，日志 “stripe authentication / permission failed”）：API Key 失效、轮换后未重启生效或受限 Key 缺权限。核对 secrets 中 `STRIPE_API_KEY` 与 Stripe Dashboard → Developers → API keys，修复后重启 web 与 worker。期间的退款保持处理中按退避自动重发（最多约 5 小时，超限进入[退款异常](#退款异常成功后又失败--重发超限--渠道已退)），支付尝试由兜底查询推进，无需手工补单。限流（`kind="rate_limited"`）同样按退避重发，持续出现时检查是否有任务异常放大请求量。
+7. 补拉截断（日志 “stripe event backfill truncated”）：Stripe 事件列表按时间倒序，截断丢的是窗口里最早的事件。到 Stripe Dashboard → Developers → Events 按时间核对，对缺失的事件在 Webhooks 页面“重新发送”，或在中断结束后缩小窗口手动触发补拉；同时查明事件量暴增原因（异常重试、攻击、批量操作）。
 
 ## 税务降级
 
@@ -121,6 +123,20 @@
 1. 售后“退款失败”列表与支付退款单状态：`permanent=true` 为渠道明确拒绝（如原卡已销户、超过可退期限），`false` 为可重试（网络、渠道 5xx）。
 2. 可重试的由 `payment.pending-refund-query` 与 `aftersale.compensate` 自动补偿；永久失败的在售后详情“退款失败重试”或转线下退款（记录线下凭证）。
 3. 退款失败不影响已拦截的货（先锁货再退钱）；超过 3 个工作日未退成须联系买家说明。
+
+## 退款异常（成功后又失败 / 重发超限 / 渠道已退）
+
+告警：`shop-refund-exception`（P2，1 小时内新增退款异常待办，标签 `type`）。系统对以下三类退款**不自动处理**，统一进入管理后台“资金与风控 · 退款异常”（权限点 `payment:refund:exception`，预置财务角色已授予），处理须填核对备注，记审计 `payment:refund-exception:resolve`。
+
+| 类型 | 含义 | 钱的状态 | 处理 |
+| --- | --- | --- | --- |
+| FAILED_AFTER_SUCCEEDED（成功后又失败） | Stripe 先报退款 succeeded，后又报 failed（常见：卡已注销、发卡行退回） | 本地已记退款成功、已发 RefundSucceeded、账本已记 REFUND，但款没到买家 | 不自动冲回账本（需财务口径）：财务联系买家，线下重新退款（或原卡外的方式）并按财务流程冲账，处理后点“已知悉” |
+| RETRY_EXHAUSTED（重发超限） | 渠道持续不可用 / 限流 / 鉴权失败，按 1、2、4 … 分钟（单次最长 1 小时）退避自动重发 10 次仍未成功 | 退款单处理中，可退额度仍被占用（请求可能已到达渠道，不能释放） | 先在 Stripe Dashboard → Payments 按退款单号（metadata.refund_no）核对：未退且渠道已恢复 → “重新提交”（同一幂等键，24 小时内不会重复退款；超过 24 小时须先确认渠道确无此退款）；渠道已退 → “标记已退款”；渠道明确失败 → “标记退款失败”（释放额度，售后可再发起） |
+| CHANNEL_ALREADY_REFUNDED（渠道已全额退款） | 退款请求被 Stripe 以 charge_already_refunded 拒绝 | 退款单处理中、额度未释放（防止再退一次） | 在 Stripe 后台核对这笔扣款的退款记录：确为本单应退的钱（如先前尝试已成功、或客服在 Stripe 后台手工退过）→ “标记已退款”（记 REFUND 流水、发 RefundSucceeded）；否则 → “标记退款失败”并查明谁在渠道侧退了款 |
+
+1. 渠道结果晚到（webhook / 兜底查询）时，“重发超限”“渠道已退”两类待办自动关闭（处理结果显示“渠道结果到达自动关闭”）；“成功后又失败”必须人工确认。
+2. 同一退款单同一类型只登记一次（webhook 重放、补拉不会重复告警）；告警按 1 小时增量触发，未处理的待办以后台列表为准，每日早晚各看一次。
+3. 标记成功 / 失败与渠道回执走同一推进逻辑，售后、交易随 RefundSucceeded / RefundFailed 自动联动，不要直接改表。
 
 ## webhook 验签失败
 

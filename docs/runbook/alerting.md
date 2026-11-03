@@ -88,6 +88,9 @@ staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scr
 | shop-consistency-diff | P2 | 钱货巡检有未处理差异（`trade_consistency_open`，迁到报表模块后为 `report_consistency_open`） | [对账与巡检](incidents.md#对账与巡检差异) |
 | shop-reconcile-diff | P2 | 金额一致性巡检（`report_amount_check_open`）或每日对账汇总（`report_recon_total_diffs`）有未处理差异（报表模块，切片 1） | 同上 |
 | shop-refund-failed | P2 | 30 分钟内有退款失败 | [退款失败](incidents.md#退款失败) |
+| shop-refund-exception | P2 | 1 小时内新增退款异常待办（`shop_payment_refund_exceptions_total{type}`：成功后又失败 / 自动重发超限 / 渠道已全额退款；首次登记才计数） | [退款异常](incidents.md#退款异常成功后又失败--重发超限--渠道已退) |
+| shop-payment-channel-auth | P1 | 10 分钟内出现支付渠道鉴权 / 权限失败（`shop_payment_channel_errors_total{kind="auth"}`） | [支付渠道故障](incidents.md#支付渠道故障) |
+| shop-payment-backfill-truncated | P2 | 渠道事件补拉超过 50 页被截断（`shop_payment_event_backfill_truncated_total`） | 同上 |
 | shop-dispute-surge | P2 | 24 小时拒付率（正式拒付开立数 / 支付成功数）> 0.75%（Stripe 预警线）且开立 ≥ 3 笔；或 24 小时开立 ≥ 10 笔（不论比率） | [拒付激增](incidents.md#拒付激增) |
 | shop-dispute-rate-critical | P1 | 24 小时拒付率 > 0.9%（Visa VDMP 预警线）且开立 ≥ 5 笔 | 同上 |
 | shop-webhook-signature | P2 | 某 webhook 10 分钟内 400 / 401 > 10%（且 ≥ 3 次） | [验签失败](incidents.md#webhook-验签失败) |

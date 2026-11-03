@@ -4,6 +4,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -59,7 +60,7 @@ public interface SellerFulfillmentApi {
             String status,
             Integer version,
             Long operatorId,
-            String deliveryBy) {
+            DeliveryBy deliveryBy) {
 
         /** 追加 deliveryBy 前的构造器（保持源码兼容），配送方按 PLATFORM。 */
         public FreightTemplateDto(
@@ -72,7 +73,7 @@ public interface SellerFulfillmentApi {
                 String status,
                 Integer version,
                 Long operatorId) {
-            this(id, sellerId, name, chargeMode, isDefault, rules, status, version, operatorId, "PLATFORM");
+            this(id, sellerId, name, chargeMode, isDefault, rules, status, version, operatorId, DeliveryBy.PLATFORM);
         }
     }
 
@@ -205,7 +206,7 @@ public interface SellerFulfillmentApi {
     record DeliveryOrderRowView(
             String deliveryNo,
             String orderNo,
-            String deliveryBy,
+            DeliveryBy deliveryBy,
             String deliveryType,
             String itemsSummary,
             String shipToCityState,

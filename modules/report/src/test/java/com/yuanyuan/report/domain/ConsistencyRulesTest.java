@@ -2,6 +2,7 @@ package com.yuanyuan.report.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.common.model.DeliveryBy;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,7 +26,7 @@ class ConsistencyRulesTest {
         return new ConsistencyRules.Facts(
                 "SHIPPED",
                 "PAID",
-                "PLATFORM",
+                DeliveryBy.PLATFORM,
                 d("50.00"),
                 d("0"),
                 "NONE",
@@ -76,7 +77,7 @@ class ConsistencyRulesTest {
         return new ConsistencyRules.Facts(
                 (String) a[0],
                 (String) a[1],
-                (String) a[2],
+                (DeliveryBy) a[2],
                 (BigDecimal) a[3],
                 (BigDecimal) a[4],
                 (String) a[5],
@@ -360,7 +361,7 @@ class ConsistencyRulesTest {
         assertThat(ConsistencyRules.check(
                         with(healthy(), a -> {
                             a[0] = "WAIT_SHIP";
-                            a[2] = "SELLER";
+                            a[2] = DeliveryBy.SELLER;
                             a[12] = NOW.minus(Duration.ofDays(6));
                             a[19] = List.of();
                             return a;
@@ -371,7 +372,7 @@ class ConsistencyRulesTest {
         assertThat(ConsistencyRules.check(
                         with(healthy(), a -> {
                             a[0] = "WAIT_SHIP";
-                            a[2] = "SELLER";
+                            a[2] = DeliveryBy.SELLER;
                             a[12] = NOW.minus(Duration.ofDays(2));
                             a[19] = List.of();
                             return a;
@@ -466,7 +467,7 @@ class ConsistencyRulesTest {
                                         List.of(new ConsistencyRules.ClearanceFact("SETTLEABLE")),
                                         null)),
                                 a -> {
-                                    a[2] = "SELLER";
+                                    a[2] = DeliveryBy.SELLER;
                                     return a;
                                 }),
                         DUR,
@@ -480,7 +481,7 @@ class ConsistencyRulesTest {
                                         List.of(new ConsistencyRules.ClearanceFact("SETTLEABLE")),
                                         null)),
                                 a -> {
-                                    a[2] = "SELLER";
+                                    a[2] = DeliveryBy.SELLER;
                                     a[9] = NOW.minus(Duration.ofDays(1));
                                     return a;
                                 }),

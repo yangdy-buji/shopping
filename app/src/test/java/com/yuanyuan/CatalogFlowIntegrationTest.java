@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.events.product.OfferChanged;
@@ -567,7 +568,7 @@ class CatalogFlowIntegrationTest {
                 .batchGetOfferSnapshot(List.of(Long.parseLong(offer1)))
                 .getFirst();
         assertThat(snap.taxCode()).isEqualTo("txcd_99999999");
-        assertThat(snap.deliveryModes()).containsExactly("PLATFORM");
+        assertThat(snap.deliveryModes()).containsExactly(DeliveryBy.PLATFORM);
         assertThat(snap.returnPolicy().returnDays()).isEqualTo(30);
         OfferInternalApi.ProductIndexView index = internalApi.getProductForIndex(Long.parseLong(blackProduct));
         assertThat(index.categoryPathNames()).containsExactly("Appliances", "Window Air Conditioners");

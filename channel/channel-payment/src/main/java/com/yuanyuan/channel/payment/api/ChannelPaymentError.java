@@ -16,7 +16,24 @@ public enum ChannelPaymentError implements ErrorCode {
     CHANNEL_PAYMENT_TOKEN_INVALID(
             ErrorCategory.INVALID_ARGUMENT, "Your payment details have expired. Please re-enter them."),
     /** webhook 验签失败或时间戳超出容忍窗口。 */
-    CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID(ErrorCategory.INVALID_ARGUMENT, "Invalid webhook signature.");
+    CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID(ErrorCategory.INVALID_ARGUMENT, "Invalid webhook signature."),
+    /**
+     * 渠道限流（HTTP 429）：请求未被渠道执行，可按同一幂等键退避重发（review 跟进 B 追加，变更 iteration-4 #184）。
+     * 与 UNAVAILABLE 同为暂时性错误，调用方给买家的提示相同。
+     */
+    CHANNEL_PAYMENT_RATE_LIMITED(
+            ErrorCategory.UNAVAILABLE, "The payment service is temporarily unavailable. Please try again."),
+    /**
+     * 渠道鉴权 / 权限失败（API Key 失效、轮换未生效、权限不足）：请求未被执行，属于配置故障，所有渠道调用都会失败，须立即告警处理；
+     * 调用方按暂时性错误保留重试（修复密钥后自动恢复）。
+     */
+    CHANNEL_PAYMENT_AUTH_FAILED(
+            ErrorCategory.UNAVAILABLE, "The payment service is temporarily unavailable. Please try again."),
+    /**
+     * 退款时渠道报该笔已全额退款（Stripe charge_already_refunded）：钱已经退出去（可能是本系统先前的尝试或渠道后台人工退款），
+     * 不能当作“退款失败”释放可退额度，须转人工核对（review 跟进 B 追加，原映射为 STATE）。
+     */
+    CHANNEL_PAYMENT_ALREADY_REFUNDED(ErrorCategory.CONFLICT, "This payment has already been refunded.");
 
     private final ErrorCategory category;
     private final String message;

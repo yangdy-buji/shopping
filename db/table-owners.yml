@@ -144,6 +144,7 @@ payment:
   - pay_dispute
   - pay_dispute_evidence
   - pay_fraud_warning
+  - pay_refund_exception
 channel-payment:
   - payment_webhook_inbox
 settlement:

@@ -12,7 +12,9 @@ public interface NotificationSendApi {
     SendResult sendNow(SendNowCommand cmd);
 
     /**
-     * @param channel EMAIL（一期）
+     * @param channel EMAIL / SMS / INBOX（channel-messaging 的 MessageChannel 名称）。一期只有邮件有供应商与模板；
+     *     短信没有供应商、站内信尚未实现时记 FAILED（CHANNEL_MESSAGING_NO_PROVIDER / NOTIFY_CHANNEL_NOT_SUPPORTED）；
+     *     其他取值抛 NOTIFY_CHANNEL_NOT_SUPPORTED
      * @param recipientType BUYER / ADMIN
      * @param address 收件地址（明文只用于本次发送，日志只存哈希）
      */

@@ -1,5 +1,7 @@
 package com.yuanyuan.product.domain.listing;
 
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.api.ListingProtocolApi.IssueSeverity;
 import com.yuanyuan.product.domain.listing.ListingCatalog.Category;
 import com.yuanyuan.product.domain.listing.ListingDocument.AttrValue;
@@ -32,8 +34,8 @@ public final class ListingValidator {
     static final List<String> IMAGE_SOURCES =
             List.of("MANUFACTURER", "OWN_PHOTO", "SUPPLIER_LICENSED", "BRAND_PROVIDED");
     static final List<String> CONDITIONS = List.of("NEW");
-    static final List<String> FULFILLMENT_TYPES = List.of("PHYSICAL", "VOUCHER", "CREDENTIAL");
-    static final List<String> DELIVERY_MODES = List.of("PLATFORM", "SELLER");
+    static final List<String> FULFILLMENT_TYPES = FulfillmentType.names();
+    static final List<String> DELIVERY_MODES = DeliveryBy.names();
     static final List<String> SERVICE_MODES = List.of("INCLUDED", "OPTIONAL");
     static final List<String> NET_UNITS = List.of("OZ", "FL_OZ", "LB", "CT");
     static final List<String> PROP65_TYPES = List.of("CANCER", "REPRO", "BOTH");

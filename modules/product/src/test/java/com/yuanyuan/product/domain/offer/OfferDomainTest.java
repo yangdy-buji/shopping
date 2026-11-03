@@ -3,6 +3,8 @@ package com.yuanyuan.product.domain.offer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.api.BrandAuthStatus;
 import com.yuanyuan.product.api.ContentReviewStatus;
 import com.yuanyuan.product.api.ItemCondition;
@@ -13,6 +15,7 @@ import com.yuanyuan.product.api.SaleMode;
 import com.yuanyuan.product.api.ShelfBlocker;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -28,7 +31,7 @@ class OfferDomainTest {
                 ContentReviewStatus.APPROVED,
                 true,
                 true,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 SaleMode.IN_STOCK,
                 ItemCondition.NEW,
                 RETURNS,
@@ -58,11 +61,11 @@ class OfferDomainTest {
                 ContentReviewStatus.PENDING,
                 false,
                 false,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 SaleMode.PRE_ORDER,
                 ItemCondition.USED,
                 new ReturnPolicy(true, 0, false, "v1"),
-                List.of("SELLER", "DRONE"),
+                Arrays.asList(DeliveryBy.SELLER, null),
                 null,
                 null,
                 null,
@@ -91,7 +94,7 @@ class OfferDomainTest {
                 ContentReviewStatus.REJECTED,
                 false,
                 null,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 r.saleMode(),
                 r.condition(),
                 null,
@@ -110,7 +113,7 @@ class OfferDomainTest {
                 r.contentReviewStatus(),
                 true,
                 true,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 r.saleMode(),
                 r.condition(),
                 RETURNS,
@@ -129,7 +132,7 @@ class OfferDomainTest {
                 ContentReviewStatus.PENDING,
                 false,
                 false,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 r.saleMode(),
                 r.condition(),
                 RETURNS,
@@ -146,7 +149,7 @@ class OfferDomainTest {
                 ContentReviewStatus.APPROVED,
                 true,
                 null,
-                "VOUCHER",
+                FulfillmentType.VOUCHER,
                 r.saleMode(),
                 r.condition(),
                 RETURNS,
@@ -162,7 +165,7 @@ class OfferDomainTest {
                 ContentReviewStatus.APPROVED,
                 true,
                 null,
-                "VOUCHER",
+                FulfillmentType.VOUCHER,
                 r.saleMode(),
                 r.condition(),
                 RETURNS,
@@ -179,7 +182,7 @@ class OfferDomainTest {
                 ContentReviewStatus.APPROVED,
                 true,
                 null,
-                "ON_SITE_SERVICE",
+                null,
                 r.saleMode(),
                 r.condition(),
                 new ReturnPolicy(false, 0, false, "v1"),
