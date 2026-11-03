@@ -59,6 +59,34 @@ class ReportAdminController {
         this.tx = tx;
     }
 
+    /** 按支付方式拆分的一行（迭代 5 切片 5E）；businessDay 为空表示期间合计。 */
+    record ReportPaymentMethodRow(
+            LocalDate businessDay,
+            String provider,
+            String method,
+            int payments,
+            ReportMoney collected,
+            ReportMoney refunded,
+            ReportMoney fees,
+            ReportMoney disputes,
+            ReportMoney net) {
+        static ReportPaymentMethodRow of(FinanceReportApi.PaymentMethodRow x) {
+            return new ReportPaymentMethodRow(
+                    x.businessDay(),
+                    x.provider(),
+                    x.method(),
+                    x.payments(),
+                    ReportMoney.of(x.collected()),
+                    ReportMoney.of(x.refunded()),
+                    ReportMoney.of(x.fees()),
+                    ReportMoney.of(x.disputes()),
+                    ReportMoney.of(x.net()));
+        }
+    }
+
+    record ReportPaymentMethods(
+            LocalDate from, LocalDate to, List<ReportPaymentMethodRow> rows, List<ReportPaymentMethodRow> totals) {}
+
     record ReportMoney(String amount, String currency) {
         static ReportMoney of(Money m) {
             return m == null
@@ -251,6 +279,17 @@ class ReportAdminController {
                 ReportCrossCheck.of(r.checks()));
     }
 
+    @Operation(operationId = "financePaymentMethods", summary = "按支付方式拆分（每个业务日 × 渠道 × 支付方式：收款、退款、手续费、拒付净扣回、净额；另给期间合计）")
+    @GetMapping("/finance/payment-methods")
+    ReportPaymentMethods paymentMethods(@RequestParam String from, @RequestParam String to) {
+        FinanceReportApi.PaymentMethodReport r = finance.paymentMethods(date(from), date(to));
+        return new ReportPaymentMethods(
+                r.from(),
+                r.to(),
+                r.rows().stream().map(ReportPaymentMethodRow::of).toList(),
+                r.totals().stream().map(ReportPaymentMethodRow::of).toList());
+    }
+
     @Operation(summary = "账本科目余额（期初、本期借贷、期末；balanced = false 表示借贷不平，CSV 导出会失败）")
     @GetMapping("/finance/ledger-balances")
     ReportLedgerBalance ledgerBalances(@RequestParam String from, @RequestParam String to) {
@@ -274,8 +313,9 @@ class ReportAdminController {
     }
 
     @Operation(
-            summary = "导出 CSV（type：sales-tax / daily-revenue / ledger-balances；记审计 report:finance:export；"
-                    + "响应头 X-Content-SHA256 为文件摘要）")
+            summary =
+                    "导出 CSV（type：sales-tax / daily-revenue / ledger-balances / payment-methods；记审计 report:finance:export；"
+                            + "响应头 X-Content-SHA256 为文件摘要）")
     @GetMapping("/finance/{type}.csv")
     ResponseEntity<byte[]> export(
             @PathVariable String type,
@@ -287,6 +327,7 @@ class ReportAdminController {
             case "sales-tax" -> ReportType.SALES_TAX_BY_STATE;
             case "daily-revenue" -> ReportType.DAILY_REVENUE_REFUND;
             case "ledger-balances" -> ReportType.LEDGER_BALANCE;
+            case "payment-methods" -> ReportType.PAYMENT_METHOD;
             default -> throw new BizException(CommonError.COMMON_NOT_FOUND);
         };
         LocalDate f = date(from);

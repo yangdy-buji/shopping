@@ -178,6 +178,20 @@ case "${EASYPOST_API_KEY:-}" in
   *) WARNINGS+=("EASYPOST_API_KEY 不是 EZAK 开头：请在 EasyPost Dashboard 确认是 Production key") ;;
 esac
 need EASYPOST_WEBHOOK_SECRET "EasyPost 生产 webhook 的 webhook_secret（创建 webhook 时设置）" '.{16,}'
+# PayPal（迭代 5 切片 5E）：可选渠道。未配置时收银台不展示 PayPal（只告警）；配置了就必须是生产凭证且三项齐全
+if [ -n "${PAYPAL_CLIENT_ID:-}" ] || [ -n "${PAYPAL_CLIENT_SECRET:-}" ]; then
+  need PAYPAL_CLIENT_ID "PayPal Live REST 应用 Client ID" '.'
+  need PAYPAL_CLIENT_SECRET "PayPal Live REST 应用 Secret" '.'
+  need PAYPAL_WEBHOOK_ID "PayPal Live webhook ID（开发者后台创建 /webhooks/paypal 时得到）" '^[A-Z0-9-]+$'
+  case "${PAYPAL_CLIENT_ID:-}" in
+    mock_*) MISSING+=("PAYPAL_CLIENT_ID：仍是模拟阶段的占位值") ;;
+  esac
+  case "${PAYPAL_WEBHOOK_ID:-}" in
+    WH-MOCK-*) MISSING+=("PAYPAL_WEBHOOK_ID：仍是模拟阶段的占位值") ;;
+  esac
+else
+  WARNINGS+=("PAYPAL_CLIENT_ID 未配置：收银台不展示 PayPal（docs/runbook/paypal-test-mode.md“切到生产”）")
+fi
 need MAIL_HOST "业务邮件 SMTP 主机（SES：email-smtp.<region>.amazonaws.com）" '^[A-Za-z0-9.-]+$'
 [ "${MAIL_HOST:-}" = "mailpit" ] && MISSING+=("MAIL_HOST：生产不启动 Mailpit，须为 SES SMTP 端点")
 need MAIL_USERNAME "SES SMTP 用户名" '.'
@@ -195,6 +209,7 @@ must_equal SECURE_COOKIES true "公网 https，会话 Cookie 加 Secure"
 must_equal ADDRESS_VERIFIER easypost "生产用 EasyPost 地址校验"
 must_equal STRIPE_BASE_URL https://api.stripe.com "真实 Stripe"
 must_equal EASYPOST_BASE_URL https://api.easypost.com "真实 EasyPost"
+must_equal PAYPAL_BASE_URL https://api-m.paypal.com "真实 PayPal（不是沙箱或 paypal-mock）"
 must_equal OPENSEARCH_REPLICAS 0 "单节点 OpenSearch 只能 0 副本"
 [ "${SWAGGER_UI_ENABLED:-false}" = "true" ] && MISSING+=("SWAGGER_UI_ENABLED：生产不得开启")
 

@@ -42,6 +42,67 @@ import java.util.TreeMap;
  */
 public final class FinanceReports {
 
+    /**
+     * 按支付方式拆分（迭代 5 切片 5E）：按业务日 × 渠道 × 支付方式汇总资金流水，另给期间合计。手续费：流出为正、流入（退回）为负；
+     * 拒付：DISPUTE 为正、DISPUTE_REVERSAL 为负；提现（PAYOUT）不属于任何支付方式，不列入。
+     */
+    public static com.yuanyuan.report.api.FinanceReportApi.PaymentMethodReport paymentMethods(
+            java.time.LocalDate from, java.time.LocalDate to, java.util.List<FinanceRows.PayFlowTotal> totals) {
+        record Key(java.time.LocalDate day, String provider, String method) {}
+        java.util.Map<Key, java.math.BigDecimal[]> acc = new java.util.TreeMap<>(
+                java.util.Comparator.comparing((Key k) -> k.day() == null ? java.time.LocalDate.MIN : k.day())
+                        .thenComparing(Key::provider)
+                        .thenComparing(Key::method));
+        for (FinanceRows.PayFlowTotal t : totals) {
+            if ("PAYOUT".equals(t.type())) {
+                continue;
+            }
+            java.time.LocalDate day = BusinessDay.of(t.dayStart());
+            String provider = t.provider() == null ? "" : t.provider();
+            String method = t.method() == null ? "UNKNOWN" : t.method();
+            for (Key k : java.util.List.of(new Key(day, provider, method), new Key(null, provider, method))) {
+                java.math.BigDecimal[] v = acc.computeIfAbsent(k, x -> new java.math.BigDecimal[] {
+                    java.math.BigDecimal.ZERO,
+                    java.math.BigDecimal.ZERO,
+                    java.math.BigDecimal.ZERO,
+                    java.math.BigDecimal.ZERO,
+                    java.math.BigDecimal.ZERO
+                });
+                switch (t.type()) {
+                    case "COLLECT" -> {
+                        v[0] = v[0].add(java.math.BigDecimal.valueOf(t.count()));
+                        v[1] = v[1].add(t.amount());
+                    }
+                    case "REFUND" -> v[2] = v[2].add(t.amount());
+                    case "FEE" -> v[3] = t.direction() < 0 ? v[3].add(t.amount()) : v[3].subtract(t.amount());
+                    case "DISPUTE" -> v[4] = v[4].add(t.amount());
+                    case "DISPUTE_REVERSAL" -> v[4] = v[4].subtract(t.amount());
+                    default -> {
+                        // 其他类型不计入
+                    }
+                }
+            }
+        }
+        java.util.List<com.yuanyuan.report.api.FinanceReportApi.PaymentMethodRow> rows = new java.util.ArrayList<>();
+        java.util.List<com.yuanyuan.report.api.FinanceReportApi.PaymentMethodRow> sums = new java.util.ArrayList<>();
+        acc.forEach((k, v) -> {
+            com.yuanyuan.report.api.FinanceReportApi.PaymentMethodRow row =
+                    new com.yuanyuan.report.api.FinanceReportApi.PaymentMethodRow(
+                            k.day(),
+                            k.provider(),
+                            k.method(),
+                            v[0].intValue(),
+                            com.yuanyuan.common.Money.usd(v[1]),
+                            com.yuanyuan.common.Money.usd(v[2]),
+                            com.yuanyuan.common.Money.usd(v[3]),
+                            com.yuanyuan.common.Money.usd(v[4]),
+                            com.yuanyuan.common.Money.usd(
+                                    v[1].subtract(v[2]).subtract(v[3]).subtract(v[4])));
+            (k.day() == null ? sums : rows).add(row);
+        });
+        return new com.yuanyuan.report.api.FinanceReportApi.PaymentMethodReport(from, to, rows, sums);
+    }
+
     public static final String SALES_TAX_PAYABLE = "SALES_TAX_PAYABLE";
     public static final String DEFERRED_REVENUE = "DEFERRED_REVENUE";
     public static final String SELF_REVENUE = "SELF_REVENUE";

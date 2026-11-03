@@ -193,6 +193,9 @@ class PayPalFlowIntegrationTest {
     @Autowired
     ChannelPaymentOverrides channel;
 
+    @Autowired
+    com.yuanyuan.report.api.FinanceReportApi finance;
+
     final JsonMapper json = JsonMapper.builder().build();
     final HttpClient http = HttpClient.newHttpClient();
 
@@ -458,6 +461,34 @@ class PayPalFlowIntegrationTest {
         compensation.backfill(Duration.ofHours(2));
         assertThat(count("SELECT COUNT(*) FROM channel_event WHERE provider = 'paypal'"))
                 .isEqualTo(after);
+    }
+
+    /** 财务报表按支付方式拆分（iteration-4 #21 推后项）：PayPal 一行的收款、退款、手续费与拒付净额。 */
+    @Test
+    @Order(9)
+    void financeReportSplitsByPaymentMethod() {
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("America/Los_Angeles"));
+        var r = finance.paymentMethods(today.minusDays(1), today.plusDays(1));
+        assertThat(r.totals())
+                .filteredOn(x -> "paypal".equals(x.provider()))
+                .singleElement()
+                .satisfies(x -> {
+                    assertThat(x.method()).isEqualTo("PAYPAL");
+                    assertThat(x.payments()).isEqualTo(2);
+                    assertThat(x.collected()).isEqualTo(Money.usd("115.00"));
+                    assertThat(x.refunded()).isEqualTo(Money.usd("30.00"));
+                    // 3.98 + 15.00 × 3.49% + 0.49 = 3.98 + 1.01
+                    assertThat(x.fees()).isEqualTo(Money.usd("4.99"));
+                    // 拒付扣回后卖家胜诉返还：净 0
+                    assertThat(x.disputes()).isEqualTo(Money.usd("0.00"));
+                    assertThat(x.net()).isEqualTo(Money.usd("80.01"));
+                });
+        var csv = finance.exportCsv(
+                com.yuanyuan.report.api.FinanceReportApi.ReportType.PAYMENT_METHOD,
+                today.minusDays(1),
+                today.plusDays(1),
+                null);
+        assertThat(csv.content()).startsWith("business_day,provider,method").contains("TOTAL,paypal,PAYPAL,2,115.00");
     }
 
     // ---------------------------------------------------------------- 工具

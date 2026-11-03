@@ -66,6 +66,13 @@ class FinanceReportService implements FinanceReportApi {
     }
 
     @Override
+    public PaymentMethodReport paymentMethods(LocalDate from, LocalDate to) {
+        validate(from, to);
+        return FinanceReports.paymentMethods(
+                from, to, queries.payFlowTotals(BusinessDay.start(from), BusinessDay.end(to)));
+    }
+
+    @Override
     public LedgerBalanceReport ledgerBalances(LocalDate from, LocalDate to) {
         validate(from, to);
         Instant f = BusinessDay.start(from);
@@ -184,6 +191,47 @@ class FinanceReportService implements FinanceReportApi {
                 }
                 csv.row("TOTAL", "", "", a(r.totalDebit()), a(r.totalCredit()), a(r.closingTotal()), "USD");
                 name = "ledger-balance";
+            }
+            case PAYMENT_METHOD -> {
+                PaymentMethodReport r = paymentMethods(from, to);
+                csv.header(
+                        "business_day",
+                        "provider",
+                        "method",
+                        "payments",
+                        "collected",
+                        "refunded",
+                        "fees",
+                        "disputes",
+                        "net",
+                        "currency");
+                for (PaymentMethodRow x : r.rows()) {
+                    csv.row(
+                            x.businessDay(),
+                            x.provider(),
+                            x.method(),
+                            x.payments(),
+                            a(x.collected()),
+                            a(x.refunded()),
+                            a(x.fees()),
+                            a(x.disputes()),
+                            a(x.net()),
+                            "USD");
+                }
+                for (PaymentMethodRow x : r.totals()) {
+                    csv.row(
+                            "TOTAL",
+                            x.provider(),
+                            x.method(),
+                            x.payments(),
+                            a(x.collected()),
+                            a(x.refunded()),
+                            a(x.fees()),
+                            a(x.disputes()),
+                            a(x.net()),
+                            "USD");
+                }
+                name = "payment-methods";
             }
             default -> throw new IllegalArgumentException(type.name());
         }

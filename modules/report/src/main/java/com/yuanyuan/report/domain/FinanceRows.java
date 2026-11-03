@@ -12,6 +12,20 @@ public final class FinanceRows {
     public record PostingLine(
             Instant occurredAt, String bizType, String accountCode, String direction, BigDecimal amount) {}
 
+    /**
+     * 支付资金流水按业务日 + 渠道 + 支付方式 + 流水类型 + 方向聚合（迭代 5 切片 5E）。
+     *
+     * @param direction 1 = 流入平台渠道余额，-1 = 流出
+     */
+    public record PayFlowTotal(
+            Instant dayStart,
+            String provider,
+            String method,
+            String type,
+            int direction,
+            int count,
+            BigDecimal amount) {}
+
     /** 截至某时点的科目累计借贷。 */
     public record AccountTotal(String accountCode, BigDecimal debit, BigDecimal credit) {}
 
