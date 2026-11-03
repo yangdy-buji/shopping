@@ -1046,11 +1046,6 @@ class AftersaleFlowIntegrationTest {
     }
 
     /**
-     * 退款率口径（迭代 3 #143 → 迭代 4 #122，参考亚马逊）：发货前取消不计入退款率，也不留在分母里。
-     * 同一买家先在冷静期取消一笔大额订单，再下一单并退货：仍是 LOW、仍享首扫即退；发货后的退款照常计入。
-     */
-    @Test
-    /**
      * 退货面单在售后单行锁之外购买（变更 iteration-4 #193）：购买期间买家撤销不会被行锁挡住；
      * 撤销时还没有面单，关闭流程不作废，回写阶段发现单已关闭，自行作废刚买的面单。
      */
@@ -1101,6 +1096,11 @@ class AftersaleFlowIntegrationTest {
         assertThat(((Number) shipment.get("label_voided")).intValue()).isEqualTo(1);
     }
 
+    /**
+     * 退款率口径（迭代 3 #143 → 迭代 4 #122，参考亚马逊）：发货前取消不计入退款率，也不留在分母里。
+     * 同一买家先在冷静期取消一笔大额订单，再下一单并退货：仍是 LOW、仍享首扫即退；发货后的退款照常计入。
+     */
+    @Test
     @Order(12)
     void cancellationBeforeShipmentDoesNotCountTowardsRefundRate() {
         long user = nextUser();

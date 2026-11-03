@@ -126,7 +126,9 @@ class NotificationSendServiceTest {
         when(email.send(any())).thenThrow(new BizException(CommonError.COMMON_INVALID_ARGUMENT));
         assertThat(service.sendNow(cmd).status()).isEqualTo("FAILED");
 
-        org.mockito.Mockito.doThrow(new IllegalStateException("timeout")).when(email).send(any());
+        org.mockito.Mockito.doThrow(new IllegalStateException("timeout"))
+                .when(email)
+                .send(any());
         assertThatThrownBy(() -> service.sendNow(
                         new SendNowCommand("R2", "AUTH_OTP", "EMAIL", "BUYER", 7L, "a@example.com", Map.of())))
                 .isInstanceOf(IllegalStateException.class);
