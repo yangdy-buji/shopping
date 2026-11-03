@@ -65,6 +65,7 @@ export const MENU: MenuNode[] = [
       { key: "orders", label: "订单查询", path: "/orders", permission: "trade:order:read" },
       { key: "shipping-center", label: "发货中心", path: "/fulfillment/shipping", permission: "fulfillment:ship" },
       { key: "freight-templates", label: "运费模板", path: "/fulfillment/freight-templates", permission: "fulfillment:setting" },
+      { key: "shipping-settings", label: "物流与发货设置", path: "/fulfillment/settings", permission: "fulfillment:setting" },
     ],
   },
   {
