@@ -297,11 +297,16 @@ class PaymentFlowIntegrationTest {
             assertThat(e.channelChargeId()).startsWith("ch_");
             assertThat(e.bizNo()).isEqualTo(paidParent);
         });
-        assertThat(events.of(PayFlowRecorded.class, paidParent)).singleElement().satisfies(e -> {
-            assertThat(e.type()).isEqualTo("COLLECT");
-            assertThat(e.direction()).isEqualTo(1);
-            assertThat(e.amount()).isEqualTo(Money.usd("109.59"));
-        });
+        // 收款手续费 FEE 由成功后的渠道查询另记（切片 P #363，stripe-mock 样例手续费可能为 0），这里只看收款流水
+        assertThat(events.of(PayFlowRecorded.class, paidParent).stream()
+                        .filter(e -> !"FEE".equals(e.type()))
+                        .toList())
+                .singleElement()
+                .satisfies(e -> {
+                    assertThat(e.type()).isEqualTo("COLLECT");
+                    assertThat(e.direction()).isEqualTo(1);
+                    assertThat(e.amount()).isEqualTo(Money.usd("109.59"));
+                });
 
         PaymentApi.PayOrderView v = payments.queryByParentOrder(paidParent);
         assertThat(v.status()).isEqualTo(PayOrderStatus.PAID);
@@ -549,7 +554,9 @@ class PaymentFlowIntegrationTest {
             assertThat(e.amount()).isEqualTo(Money.usd("40.00"));
             assertThat(e.bizNo()).isEqualTo(start.txnNo());
         });
-        assertThat(events.of(PayFlowRecorded.class, p))
+        assertThat(events.of(PayFlowRecorded.class, p).stream()
+                        .filter(e -> !"FEE".equals(e.type()))
+                        .toList())
                 .extracting(PayFlowRecorded::type)
                 .containsExactlyInAnyOrder("COLLECT", "REFUND");
         assertThat(jdbc.sql("SELECT refunded_amount FROM pay_transaction WHERE txn_no = ?")
@@ -1585,6 +1592,24 @@ class PaymentFlowIntegrationTest {
         } finally {
             channel.reset();
         }
+    }
+
+    /** A18：真实 Stripe 适配器对 stripe-mock 的 Balance Transactions 调用形态（created 范围、expand data.source、翻页参数被接受且能解析）。 */
+    @Test
+    @Order(16)
+    void settlementFetchCallShapeIsAcceptedByStripeMock() {
+        channel.reset();
+        java.time.LocalDate day =
+                java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1);
+        var batch = channel.fetchSettlement("stripe", day);
+        assertThat(batch.provider()).isEqualTo("stripe");
+        assertThat(batch.day()).isEqualTo(day);
+        assertThat(batch.lines()).allSatisfy(l -> {
+            assertThat(l.type()).isIn("CHARGE", "REFUND", "DISPUTE", "PAYOUT", "ADJUSTMENT");
+            assertThat(l.balanceTxnId()).isNotBlank();
+            assertThat(l.channelRef()).isNotBlank();
+            assertThat(l.gross()).isNotNull();
+        });
     }
 
     static List<String> texts(JsonNode array) {

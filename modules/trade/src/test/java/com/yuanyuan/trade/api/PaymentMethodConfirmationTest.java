@@ -9,12 +9,17 @@ class PaymentMethodConfirmationTest {
 
     @Test
     void presentWithTokenOrSavedCard() {
-        assertThat(new CheckoutApi.PaymentMethodConfirmation("CARD", "ctoken").present()).isTrue();
-        assertThat(new CheckoutApi.PaymentMethodConfirmation("CARD", " ").present()).isFalse();
-        assertThat(new CheckoutApi.PaymentMethodConfirmation("CARD", null).present()).isFalse();
+        assertThat(new CheckoutApi.PaymentMethodConfirmation("CARD", "ctoken").present())
+                .isTrue();
+        assertThat(new CheckoutApi.PaymentMethodConfirmation("CARD", " ").present())
+                .isFalse();
+        assertThat(new CheckoutApi.PaymentMethodConfirmation("CARD", null).present())
+                .isFalse();
         var saved = new CheckoutApi.PaymentMethodConfirmation("CARD", null, 7L, false);
         assertThat(saved.present()).isTrue();
-        assertThat(new CheckoutApi.PaymentMethodConfirmation("CARD", "c").savePaymentMethod()).isFalse();
-        assertThat(new CheckoutApi.PaymentMethodConfirmation("CARD", "c").savedMethodId()).isNull();
+        assertThat(new CheckoutApi.PaymentMethodConfirmation("CARD", "c").savePaymentMethod())
+                .isFalse();
+        assertThat(new CheckoutApi.PaymentMethodConfirmation("CARD", "c").savedMethodId())
+                .isNull();
     }
 }
