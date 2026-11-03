@@ -25,6 +25,8 @@
     PUT /api/admin/v1/fulfillment/settings 调为 1 分钟并在 finally 中按读到的原值恢复（同迭代 2 --fast-timeout 的做法）。
     B 场景在调短之前执行（默认冷静期内一键取消）。
   - 每个场景一个新买家：退款滥用判定按账号退款率计，同一买家连续退款会让后面的退货转人工（风控的正确行为，不是本演示要核对的）。
+    退款滥用另按合并身份（地址、设备、支付方式）统计（iteration-4 #323），所以每个场景的收货地址也不同；
+    stripe-mock 卡指纹相同，dev 环境不按卡关联（RISK_IDENTITY_LINK_TYPES=ADDRESS,DEVICE，#393）。
 
 凭据（不写入仓库、不打印）：
   - 管理员密码：DEMO_ADMIN_PASSWORD，缺省读 ~/.config/yuanyuan/dev.secrets 的 BOOTSTRAP_ADMIN_PASSWORD
@@ -382,7 +384,7 @@ class Demo:
         self.buyer.post(
             "/api/buyer/v1/addresses",
             {"address": {"receiverName": "Demo Buyer", "phone": "+13035550100", "country": "US", "region": "CO", "city": "Denver",
-                         "line1": f"{1000 + int(self.tag, 16) % 8000} Glenarm Pl", "postalCode": "80202"},
+                         "line1": f"{1000 + (int(self.tag, 16) + ord(scenario[0])) % 8000} Glenarm Pl", "postalCode": "80202"},
              "verified": False, "isDefault": True},
         )
         print(f"  买家 {email}（OTP 验证码从 Mailpit 读取），科罗拉多收货地址")
