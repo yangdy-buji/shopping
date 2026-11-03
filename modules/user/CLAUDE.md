@@ -81,4 +81,5 @@
 - `BuyerLookupApi.buyerIdByEmailHash`（#310，`user.email_hash` 生成列）
 - 错误码追加 PRIVACY_REQUEST_NOT_FOUND / STATE / ALREADY_EXTENDED / TASKS_PENDING / EXPORT_UNAVAILABLE / HOLD_NOT_FOUND / INPUT_INVALID、AUTH_REAUTH_REQUIRED、USER_CLOSURE_BLOCKED、USER_EMAIL_CHANGE_INVALID、USER_EMAIL_TAKEN
 - 迁移：V202612222302（email_hash）、V202612222304（隐私派发）、V202612222306（改邮箱）、V202612222307（合并身份）
+- 工作台待办 `application/PrivacyTodoCounts`（TodoCountApi：PRIVACY_REQUEST_DUE_SOON，#326）
 - 测试：`domain/PhaseOneUserRulesTest`、`application/RiskUnitTest`（令牌放行）；app `PrivacyRightsIntegrationTest`、`RiskIntegrationTest#signalsOnlyRecordReasonsWhenHumanVerificationIsOff`

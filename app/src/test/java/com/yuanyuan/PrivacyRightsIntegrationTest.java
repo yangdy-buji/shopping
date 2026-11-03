@@ -740,6 +740,15 @@ class PrivacyRightsIntegrationTest {
         jdbc.sql("UPDATE privacy_request SET due_at = DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 3 DAY) WHERE request_no = ?")
                 .param(no)
                 .update();
+        // 工作台待办计数（用户模块的 TodoCountApi 实现，变更 iteration-4 #326）
+        com.yuanyuan.common.todo.TodoCountApi todo =
+                appContext.getBeansOfType(com.yuanyuan.common.todo.TodoCountApi.class).values().stream()
+                        .filter(t -> t.types().contains("PRIVACY_REQUEST_DUE_SOON"))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(todo.countTodo(com.yuanyuan.common.todo.TodoScope.OPS, 1L, List.of())
+                        .get("PRIVACY_REQUEST_DUE_SOON"))
+                .isGreaterThanOrEqualTo(1L);
         Object privacyJobs = job("com.yuanyuan.user.application.PrivacyJobs");
         invoke(privacyJobs, "remindDue");
         invoke(privacyJobs, "remindDue");
