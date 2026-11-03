@@ -119,10 +119,37 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
     /** 渠道日结算明细：非空时由它应答（stripe-mock 的余额交易是固定样例，无法与本地数据对应），为空委托 stripe-mock。 */
     public volatile Function<java.time.LocalDate, SettlementBatchView> settlement;
 
+    /** 绕过 {@link #settlement} 直接取真实渠道明细（PayPal 用例把今天的明细当作昨天的批次）。 */
+    public SettlementBatchView realFetch(String provider, java.time.LocalDate day) {
+        return real.fetchSettlement(provider, day);
+    }
+
     @Override
     public SettlementBatchView fetchSettlement(String provider, java.time.LocalDate day) {
         Function<java.time.LocalDate, SettlementBatchView> f = settlement;
         return f != null ? f.apply(day) : real.fetchSettlement(provider, day);
+    }
+
+    // ---------- 迭代 5 切片 5E：渠道就绪、前端参数与 PayPal 钱包订单一律委托真实实现 ----------
+
+    @Override
+    public boolean isReady(String provider) {
+        return real.isReady(provider);
+    }
+
+    @Override
+    public Map<String, String> clientConfig(String provider) {
+        return real.clientConfig(provider);
+    }
+
+    @Override
+    public WalletOrderView createWalletOrder(WalletOrderCommand cmd) {
+        return real.createWalletOrder(cmd);
+    }
+
+    @Override
+    public WalletOrderView queryWalletOrder(String provider, String channelOrderId) {
+        return real.queryWalletOrder(provider, channelOrderId);
     }
 
     @Override

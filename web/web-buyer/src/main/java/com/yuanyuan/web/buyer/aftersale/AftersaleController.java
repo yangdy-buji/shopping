@@ -1,6 +1,7 @@
 package com.yuanyuan.web.buyer.aftersale;
 
 import com.yuanyuan.aftersale.api.AftersaleBuyerApi;
+import com.yuanyuan.aftersale.api.AftersaleDetailView;
 import com.yuanyuan.aftersale.api.AftersaleListQuery;
 import com.yuanyuan.aftersale.api.AftersaleStatus;
 import com.yuanyuan.aftersale.api.AftersaleType;
@@ -58,10 +59,15 @@ class AftersaleController {
 
     private final AftersaleBuyerApi aftersale;
     private final ObjectProvider<ObjectStorage> storage;
+    private final com.yuanyuan.trade.api.BuyerOrderApi orders;
 
-    AftersaleController(AftersaleBuyerApi aftersale, ObjectProvider<ObjectStorage> storage) {
+    AftersaleController(
+            AftersaleBuyerApi aftersale,
+            ObjectProvider<ObjectStorage> storage,
+            com.yuanyuan.trade.api.BuyerOrderApi orders) {
         this.aftersale = aftersale;
         this.storage = storage;
+        this.orders = orders;
     }
 
     record AfsMoneyInput(String amount, String currency) {
@@ -177,7 +183,18 @@ class AftersaleController {
     @Operation(summary = "售后详情（进度时间线、退货方式与标签、退款金额）")
     @GetMapping("/{aftersaleNo}")
     AfsDetail detail(@PathVariable String aftersaleNo, HttpServletRequest http) {
-        return AfsDetail.of(aftersale.detail(buyer(http), aftersaleNo));
+        long userId = buyer(http);
+        AftersaleDetailView d = aftersale.detail(userId, aftersaleNo);
+        return AfsDetail.of(d, refundTo(userId, d.summary().orderNo()));
+    }
+
+    /** 退款去向（原路退回）：订单的付款方式摘要；查不到时为空，不影响详情。 */
+    private String refundTo(long userId, String orderNo) {
+        try {
+            return orderNo == null ? null : orders.detail(userId, orderNo).paymentMethodBrief();
+        } catch (BizException e) {
+            return null;
+        }
     }
 
     @Operation(summary = "撤销（待审核、待寄回、已拒绝时；作废未使用的退货面单）")

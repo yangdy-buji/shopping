@@ -41,6 +41,14 @@ public interface BuyerOrderApi {
     CheckoutApi.SubmitOrderView pay(PayCommand cmd);
 
     /**
+     * 重新支付选 PayPal（迭代 5 切片 5E）：校验仍可支付后按父单应付金额经支付建 PayPal 订单（绑定买家），买家批准后带订单号调 {@link #pay}。
+     * 不可支付时 TRADE_PAY_DEADLINE_PASSED / TRADE_STATUS_INVALID。每次调用都是新的 PayPal 订单（幂等键带随机串）。
+     */
+    default CheckoutApi.WalletOrderView createPayPalOrder(long userId, String parentOrderNo) {
+        throw new UnsupportedOperationException("createPayPalOrder");
+    }
+
+    /**
      * 再次购买（phase1-closeout A12，iteration-4 #335；06-交易“收据与再次购买”）：先过 OrderActionPolicy（REBUY），再把该子单仍在售的商品行
      * 按原数量、当前价逐行加入买家购物车（与加购同一校验，数量按可售量与限购截断）；赠品行与服务行不单独加回。
      * 下架、无货、限购已满等不能加入的行返回标题供提示。

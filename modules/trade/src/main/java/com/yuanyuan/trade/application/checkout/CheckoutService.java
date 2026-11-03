@@ -457,4 +457,9 @@ class CheckoutService implements CheckoutApi {
     public SubmitResultView getSubmitResult(long userId, String submitToken) {
         return submitter.getSubmitResult(userId, submitToken);
     }
+
+    @Override
+    public WalletOrderView createPayPalOrder(long userId, String sid, String submitToken) {
+        return submitter.createPayPalOrder(owned(userId, sid), submitToken);
+    }
 }
