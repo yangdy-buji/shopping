@@ -68,3 +68,6 @@
 - 面单购买占位：return_shipment `label_claim_token` / `label_claim_until`（V202612219601）。`ReturnFlow.ensureLabel` ①段条件更新抢占（`AftersaleMiscMapper.claimLabel`），没抢到返回当前行（无面单 = 生成中）；②失败、③回写后按令牌释放（`releaseLabelClaim`）；租约 sys_config `aftersale.label-claim-lease`（缺省 5 分钟），过期可接管，履约 / 渠道按幂等键先查已购
 - 重试退款卡单：aftersale_order `refund_retry_at` / `refund_retry_by`（idx_refund_retry）；`RefundFlow.retry` 占位时记录，调支付在 `outsideTx`；`aftersale.compensate` 追加 `RefundFlow.reconcileStuckRetries`（阈值 sys_config `aftersale.refund-retry-stuck`，缺省 10 分钟）：按 `PaymentApi.queryRefund` 对账推进成功 / 续期 / 置失败 / 补调 `retryRefund`
 - 测试：app `AftersaleFlowIntegrationTest#concurrentLabelRequestsBuyTheLabelOnlyOnce`、`#stuckRefundRetryIsReconciledByTheCompensationJob`；`AftersaleTestDoubles.Payment` 追加 `refundStates`（queryRefund）与 `crashRetryNext`
+
+## 一期收尾 · 切片 P（变更 iteration-4 #360）
+- aftersale_refund_split 追加 purpose（V202612222001）：拆分时从 `ComponentAmount.purpose` 写入，`AftersaleRefunded` 的 `RefundSplitBrief.purpose` 带出（结算据此把赔付券冲回负债）

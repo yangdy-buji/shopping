@@ -63,3 +63,9 @@
 
 ## 交易缺陷修复（2026-11-03，变更 iteration-4 #287）
 - `PostingRules.forOrderPaid` 对全零子单（赠品异仓单独成组的 0 元子单）返回 null、不出凭证；`LedgerService` 仍建收入确认台账行。测试 `domain/PostingRulesTest#zeroGiftOrderPaidPostsNothing`、app `TradeFlowIntegrationTest` Order 26
+
+## 一期收尾 · 切片 P（变更 iteration-4 #360、#362、#365）
+- 赔付券退款拆分：`PostingRules.breakdown` 把 COUPON 且 purpose = COMPENSATION 的拆分单列（`RefundBreakdown.compensation`），收入 / 合同负债按不含赔付券的毛额冲减，另贷 COMPENSATION_COUPON_LIABILITY；purpose 为空的旧事件按营销券处理
+- 线下退款：provider = offline 的 PayFlowRecorded 现金科目为 PLATFORM_BANK（`PostingRules.clearing`）
+- PAYOUT：借 PLATFORM_BANK 贷 PLATFORM_CLEARING:{渠道}（凭证 PAYOUT / 提现号）
+- 测试 `domain/RevenuePostingRulesTest#compensationCouponSplitRestoresLiabilityInsteadOfRevenue`、`domain/PostingRulesTest#offlineRefundCreditsBank`

@@ -133,11 +133,7 @@ class CheckoutController {
                     req.acceptedTermsVersions() == null ? List.of() : req.acceptedTermsVersions(),
                     req.captchaToken(),
                     Boolean.TRUE.equals(req.marketingSmsOptIn()),
-                    req.paymentMethod() == null
-                            ? null
-                            : new CheckoutApi.PaymentMethodConfirmation(
-                                    req.paymentMethod().methodType(),
-                                    req.paymentMethod().confirmationRef()),
+                    req.paymentMethod() == null ? null : req.paymentMethod().toConfirmation(),
                     TradeWeb.deviceId(http),
                     http.getRemoteAddr(),
                     http.getSession(false) == null

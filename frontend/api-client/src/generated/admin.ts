@@ -1287,6 +1287,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/payment/refunds/{refundNo}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 退款失败重试（新建渠道尝试） */
+        post: operations["paymentOpsRetryRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/refunds/{refundNo}/offline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记线下退款（支票 CHECK / 银行转账 BANK_TRANSFER，填支票号或转账流水号），待另一人复核 */
+        post: operations["paymentOpsRequestOfflineRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/refunds/{refundNo}/offline/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复核线下退款（复核人不能是登记人）：通过 → 线下已退款并通知售后；驳回 → 回到退款失败 */
+        post: operations["paymentOpsReviewOfflineRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/payment/refund-exceptions/{id}/resolve": {
         parameters: {
             query?: never;
@@ -1298,6 +1349,57 @@ export interface paths {
         put?: never;
         /** 处理退款异常（ACKNOWLEDGE 已知悉 / RESUBMIT 按原尝试号重发 / MARK_SUCCEEDED、MARK_FAILED 按渠道后台核对结果推进；备注必填） */
         post: operations["resolveRefundException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/reconcile/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 手动对账（某渠道某个已过去的 UTC 日；可重跑，已处置的差异保留） */
+        post: operations["paymentReconcileRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/reconcile/diffs/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复核差异手工处置（复核人不能是发起人） */
+        post: operations["paymentReconcileReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/reconcile/diffs/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发起差异手工处置（处置说明必填），等待另一人复核 */
+        post: operations["paymentReconcileResolve"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2999,6 +3101,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/payment/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 退款单搜索（keyword：退款单号 / 支付单号 / 业务单号 / 交易流水号 / 渠道退款 ID） */
+        get: operations["paymentOpsSearchRefunds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/refunds/{refundNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 退款单详情（每次渠道尝试、线下退款登记、可执行操作） */
+        get: operations["paymentOpsGetRefund"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/payment/refund-exceptions": {
         parameters: {
             query?: never;
@@ -3008,6 +3144,108 @@ export interface paths {
         };
         /** 退款异常待办（status：OPEN / RESOLVED，空 = 全部） */
         get: operations["listRefundExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/reconcile/diffs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 对账差异（status：PENDING_NEXT_DAY / OPEN / AUTO_FIXED / RESOLVING / RESOLVED / IGNORED；day 为 UTC 日 yyyy-MM-dd） */
+        get: operations["paymentReconcileDiffs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/reconcile/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 对账待办计数（待处理、待复核、待次日复核） */
+        get: operations["paymentReconcileCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/reconcile/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 对账批次（按日期倒序） */
+        get: operations["paymentReconcileBatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 支付单搜索（keyword：支付单号 / 父单号 / 尝试流水号 / 渠道 PaymentIntent 或 Charge ID；from、to 为洛杉矶业务日 yyyy-MM-dd） */
+        get: operations["paymentOpsSearchPayOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/orders/{payNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 支付单详情（支付尝试、资金流水、退款单） */
+        get: operations["paymentOpsGetPayOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/payment/ops-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 待办计数：失败待处理的退款、待复核的线下退款 */
+        get: operations["paymentOpsCounts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4223,6 +4461,75 @@ export interface components {
             avgChangePct?: string;
             flagged?: components["schemas"]["PriceItemResultItem"][];
         };
+        OfflineRefundInfo: {
+            channel?: string;
+            offlineRef?: string;
+            remark?: string;
+            requestedBy?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            approvedBy?: string;
+            /** Format: date-time */
+            reviewedAt?: string;
+        };
+        PayMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        PayRefundDetail: {
+            refund?: components["schemas"]["PayRefundRow"];
+            parentOrderNo?: string;
+            reason?: string;
+            attempts?: components["schemas"]["RefundAttemptRow"][];
+            offline?: components["schemas"]["OfflineRefundInfo"];
+            allowedActions?: string[];
+        };
+        PayRefundRow: {
+            refundNo?: string;
+            payNo?: string;
+            txnNo?: string;
+            bizType?: string;
+            bizNo?: string;
+            amount?: components["schemas"]["PayMoney"];
+            provider?: string;
+            method?: string;
+            status?: string;
+            failCode?: string;
+            /** Format: int32 */
+            attemptCount?: number;
+            channelRefundId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
+        RefundAttemptRow: {
+            attemptNo?: string;
+            /** Format: int32 */
+            seq?: number;
+            status?: string;
+            channelRefundId?: string;
+            failCode?: string;
+            permanentFailure?: boolean;
+            /** Format: int32 */
+            retryCount?: number;
+            /** Format: date-time */
+            nextRetryAt?: string;
+            operatorId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        OfflineRefundRequest: {
+            channel?: string;
+            offlineRef?: string;
+            remark?: string;
+        };
+        OfflineRefundReviewRequest: {
+            approved?: boolean;
+            remark?: string;
+        };
         RefundExceptionResolveRequest: {
             action?: string;
             remark?: string;
@@ -4252,6 +4559,63 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             allowedActions?: string[];
+        };
+        ReconcileRunRequest: {
+            provider?: string;
+            day?: string;
+        };
+        ReconcileBatch: {
+            provider?: string;
+            /** Format: date */
+            day?: string;
+            status?: string;
+            /** Format: int32 */
+            lineCount?: number;
+            /** Format: int32 */
+            diffCount?: number;
+            /** Format: int32 */
+            autoCount?: number;
+            failCode?: string;
+            /** Format: date-time */
+            fetchedAt?: string;
+            /** Format: date-time */
+            reconciledAt?: string;
+        };
+        ReconcileReviewRequest: {
+            approved?: boolean;
+        };
+        ReconcileDiff: {
+            id?: string;
+            provider?: string;
+            /** Format: date */
+            day?: string;
+            diffType?: string;
+            flowType?: string;
+            channelRef?: string;
+            balanceTxnId?: string;
+            flowNo?: string;
+            channelAmount?: components["schemas"]["ReconcileMoney"];
+            localAmount?: components["schemas"]["ReconcileMoney"];
+            status?: string;
+            note?: string;
+            /** Format: date-time */
+            dueAt?: string;
+            proposedStatus?: string;
+            resolution?: string;
+            resolvedBy?: string;
+            approvedBy?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ReconcileMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        ReconcileResolveRequest: {
+            ignore?: boolean;
+            resolution?: string;
         };
         DisputeAssembleRequest: {
             overwrite?: boolean;
@@ -5670,6 +6034,15 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
+        PageResultPayRefundRow: {
+            items?: components["schemas"]["PayRefundRow"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
         PageResultRefundExceptionRow: {
             items?: components["schemas"]["RefundExceptionRow"][];
             /** Format: int64 */
@@ -5678,6 +6051,105 @@ export interface components {
             page?: number;
             /** Format: int32 */
             size?: number;
+        };
+        PageResultReconcileDiff: {
+            items?: components["schemas"]["ReconcileDiff"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        ReconcileCounts: {
+            /** Format: int64 */
+            open?: number;
+            /** Format: int64 */
+            resolving?: number;
+            /** Format: int64 */
+            pendingNextDay?: number;
+        };
+        PageResultReconcileBatch: {
+            items?: components["schemas"]["ReconcileBatch"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        PageResultPayOrderRow: {
+            items?: components["schemas"]["PayOrderRow"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        PayOrderRow: {
+            payNo?: string;
+            parentOrderNo?: string;
+            status?: string;
+            amount?: components["schemas"]["PayMoney"];
+            paidAmount?: components["schemas"]["PayMoney"];
+            refundedAmount?: components["schemas"]["PayMoney"];
+            paidTxnNo?: string;
+            /** Format: int32 */
+            attemptCount?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            paidAt?: string;
+            /** Format: date-time */
+            closedAt?: string;
+        };
+        PayFlowRow: {
+            flowNo?: string;
+            type?: string;
+            /** Format: int32 */
+            direction?: number;
+            amount?: components["schemas"]["PayMoney"];
+            provider?: string;
+            channelRef?: string;
+            bizNo?: string;
+            reconciled?: boolean;
+            /** Format: date-time */
+            occurredAt?: string;
+        };
+        PayOrderDetail: {
+            order?: components["schemas"]["PayOrderRow"];
+            transactions?: components["schemas"]["PayTxnRow"][];
+            flows?: components["schemas"]["PayFlowRow"][];
+            refunds?: components["schemas"]["PayRefundRow"][];
+        };
+        PayTxnRow: {
+            txnNo?: string;
+            provider?: string;
+            method?: string;
+            status?: string;
+            amount?: components["schemas"]["PayMoney"];
+            refundedAmount?: components["schemas"]["PayMoney"];
+            refundingAmount?: components["schemas"]["PayMoney"];
+            disputeLostAmount?: components["schemas"]["PayMoney"];
+            refundHold?: boolean;
+            cardBrand?: string;
+            cardLast4?: string;
+            failCode?: string;
+            channelFailCode?: string;
+            channelPaymentId?: string;
+            channelChargeId?: string;
+            savedMethod?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            succeededAt?: string;
+        };
+        PaymentOpsCounts: {
+            /** Format: int64 */
+            failedRefunds?: number;
+            /** Format: int64 */
+            offlinePending?: number;
         };
         PageResultDisputeRow: {
             items?: components["schemas"]["DisputeRow"][];
@@ -8704,6 +9176,80 @@ export interface operations {
             };
         };
     };
+    paymentOpsRetryRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refundNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PayRefundDetail"];
+                };
+            };
+        };
+    };
+    paymentOpsRequestOfflineRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refundNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineRefundRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PayRefundDetail"];
+                };
+            };
+        };
+    };
+    paymentOpsReviewOfflineRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refundNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineRefundReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PayRefundDetail"];
+                };
+            };
+        };
+    };
     resolveRefundException: {
         parameters: {
             query?: never;
@@ -8726,6 +9272,82 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RefundExceptionRow"];
+                };
+            };
+        };
+    };
+    paymentReconcileRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileRunRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReconcileBatch"];
+                };
+            };
+        };
+    };
+    paymentReconcileReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReconcileDiff"];
+                };
+            };
+        };
+    };
+    paymentReconcileResolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReconcileDiff"];
                 };
             };
         };
@@ -11381,6 +12003,55 @@ export interface operations {
             };
         };
     };
+    paymentOpsSearchRefunds: {
+        parameters: {
+            query?: {
+                keyword?: string;
+                status?: string;
+                bizType?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultPayRefundRow"];
+                };
+            };
+        };
+    };
+    paymentOpsGetRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refundNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PayRefundDetail"];
+                };
+            };
+        };
+    };
     listRefundExceptions: {
         parameters: {
             query?: {
@@ -11402,6 +12073,148 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResultRefundExceptionRow"];
+                };
+            };
+        };
+    };
+    paymentReconcileDiffs: {
+        parameters: {
+            query?: {
+                provider?: string;
+                day?: string;
+                status?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultReconcileDiff"];
+                };
+            };
+        };
+    };
+    paymentReconcileCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReconcileCounts"];
+                };
+            };
+        };
+    };
+    paymentReconcileBatches: {
+        parameters: {
+            query?: {
+                provider?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultReconcileBatch"];
+                };
+            };
+        };
+    };
+    paymentOpsSearchPayOrders: {
+        parameters: {
+            query?: {
+                keyword?: string;
+                status?: string;
+                from?: string;
+                to?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultPayOrderRow"];
+                };
+            };
+        };
+    };
+    paymentOpsGetPayOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PayOrderDetail"];
+                };
+            };
+        };
+    };
+    paymentOpsCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PaymentOpsCounts"];
                 };
             };
         };

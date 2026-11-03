@@ -137,3 +137,7 @@
 - 换仓回滚（WarehouseChanged）后 `OrderPlacementService.evictPreviews(calc)` 经 `StockApi.evictPreview` 清库存选仓预演缓存，再按 CONFIRM 重算（#295）
 - 未迁移的展示标签（订单状态 / 副标题、购物车失效短标签、券不可用原因、ActionPermission.reason）见 #299
 - 测试 `domain/TradeMessagesTextTest`（新 key 与原英文逐条比对）、`application/pricing/UndeliverableWarningTest`；app `TradeFlowIntegrationTest` Order 28（换仓回滚后立即重新确认成功）
+
+## 一期收尾 · 切片 P（变更 iteration-4 #360、#366）
+- `TradeInternalService.getRefundable` 的组件余额带出 order_amount_detail.purpose（赔付券拆分记账）
+- `CheckoutApi.PaymentMethodConfirmation` 追加 `savedMethodId`、`savePaymentMethod`（2 参构造器保留）与 `present()`；`CheckoutApplicationService.pay` 透传给 startPayment，使用已保存的卡时允许没有确认令牌

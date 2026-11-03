@@ -8,6 +8,7 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeFundsView;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeQueryResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.FrontAction;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.PaymentMethodPreview;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.SettlementLineView;
 import com.yuanyuan.channel.payment.api.ChannelPaymentError;
 import com.yuanyuan.channel.payment.api.ChannelStatus;
 import com.yuanyuan.channel.payment.api.FailReason;
@@ -113,6 +114,11 @@ final class StripeJson {
             JsonNode bt = charge.path("balance_transaction");
             balanceTxn = bt.isObject() ? text(bt, "id") : textOrNull(bt);
         }
+        Money fee = null;
+        if (charge.isObject() && charge.path("balance_transaction").isObject()) {
+            // 收款手续费（queryPayment 展开 latest_charge.balance_transaction 时有；切片 P A18）
+            fee = money(charge.path("balance_transaction"), "fee");
+        }
         JsonNode err = pi.path("last_payment_error");
         PaymentMethodPreview pm = null;
         JsonNode pmNode = pi.path("payment_method");
@@ -128,7 +134,48 @@ final class StripeJson {
                 balanceTxn,
                 s == ChannelStatus.FAILED ? failCode(err) : null,
                 s == ChannelStatus.FAILED ? failReason(err) : null,
-                pm);
+                pm,
+                fee,
+                idOf(pi.path("customer")));
+    }
+
+    // ---------- 余额交易（日对账，切片 P A18） ----------
+
+    /**
+     * Balance Transaction → 标准化结算明细。类型按 reporting_category（缺失时按 type）：charge / payment → CHARGE；refund / payment_refund → REFUND；
+     * dispute / dispute_reversal → DISPUTE；payout → PAYOUT；其余（refund_failure、stripe_fee、调整等）→ ADJUSTMENT。
+     * channelRef 取 source（charge / refund / dispute / payout ID），没有 source 时用余额交易 ID。
+     */
+    static SettlementLineView settlementLine(JsonNode bt) {
+        String id = text(bt, "id");
+        String category = text(bt, "reporting_category");
+        String type = text(bt, "type");
+        String key = category != null ? category : type;
+        String std = switch (key == null ? "" : key) {
+            case "charge", "payment" -> "CHARGE";
+            case "refund", "payment_refund" -> "REFUND";
+            case "dispute", "dispute_reversal" -> "DISPUTE";
+            case "payout" -> "PAYOUT";
+            default -> "ADJUSTMENT";
+        };
+        String cur = text(bt, "currency");
+        long amount = bt.path("amount").asLong(0L);
+        long fee = bt.path("fee").asLong(0L);
+        long net = bt.path("net").isNumber() ? bt.path("net").asLong() : amount - fee;
+        JsonNode src = bt.path("source");
+        String source = idOf(src);
+        String paymentIntent = src.isObject() ? idOf(src.path("payment_intent")) : null;
+        long created = bt.path("created").asLong(0L);
+        return new SettlementLineView(
+                source != null ? source : id,
+                id,
+                std,
+                signed(amount, cur),
+                signed(fee, cur),
+                signed(net, cur),
+                Instant.ofEpochSecond(created),
+                key,
+                paymentIntent);
     }
 
     // ---------- 支付方式预览（ConfirmationToken.payment_method_preview 或 PaymentMethod） ----------

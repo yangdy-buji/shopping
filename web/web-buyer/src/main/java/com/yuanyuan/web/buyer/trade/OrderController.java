@@ -231,11 +231,7 @@ class OrderController {
         CheckoutApi.SubmitOrderView v = orders.pay(new BuyerOrderApi.PayCommand(
                 userId,
                 parentOrderNo,
-                req.paymentMethod() == null
-                        ? null
-                        : new CheckoutApi.PaymentMethodConfirmation(
-                                req.paymentMethod().methodType(),
-                                req.paymentMethod().confirmationRef()),
+                req.paymentMethod() == null ? null : req.paymentMethod().toConfirmation(),
                 req.captchaToken(),
                 idempotencyKey,
                 http.getRemoteAddr(),

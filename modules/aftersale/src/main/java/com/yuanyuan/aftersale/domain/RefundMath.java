@@ -234,7 +234,7 @@ public final class RefundMath {
             if (inflight != null) {
                 refunded = refunded.plus(inflight);
             }
-            out.add(new ComponentBalance(c.component(), c.sourceId(), c.bearer(), c.original(), refunded));
+            out.add(new ComponentBalance(c.component(), c.sourceId(), c.bearer(), c.original(), refunded, c.purpose()));
         }
         return out;
     }

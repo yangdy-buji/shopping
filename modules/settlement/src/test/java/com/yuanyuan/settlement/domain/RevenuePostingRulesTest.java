@@ -93,6 +93,41 @@ class RevenuePostingRulesTest {
         assertThat(amount(before, "SELF_REVENUE", "D")).isEqualTo(Money.zero());
     }
 
+    /**
+     * 赔付券拆分（变更 iteration-4 #360）：同一行营销券 -0.68 冲减收入，赔付券 -2.00（purpose = COMPENSATION）不冲减收入，
+     * 而是贷记 COMPENSATION_COUPON_LIABILITY（与付款时借记对称）；收入按不含赔付券的毛额冲减，借贷平衡。
+     */
+    @Test
+    void compensationCouponSplitRestoresLiabilityInsteadOfRevenue() {
+        AftersaleRefunded e = refunded(
+                "11.35",
+                "0",
+                "0",
+                List.of(
+                        s("ITEM_PRICE", "13.00"),
+                        s("COUPON", "-0.68"),
+                        new RefundSplitBrief(1L, "COUPON", "77", "PLATFORM", Money.usd("-2.00"), "COMPENSATION"),
+                        new RefundSplitBrief(1L, "TAX", "", null, Money.usd("1.03"), null)),
+                List.of());
+        PostingRules.RefundBreakdown b = PostingRules.breakdown(e);
+        assertThat(b.revenue()).isEqualTo(Money.usd("12.32"));
+        assertThat(b.compensation()).isEqualTo(Money.usd("2.00"));
+        Journal j = PostingRules.forAftersaleRefunded(e, b, true);
+        assertThat(amount(j, "SELF_REVENUE", "D")).isEqualTo(Money.usd("12.32"));
+        assertThat(amount(j, "SALES_TAX_PAYABLE", "D")).isEqualTo(Money.usd("1.03"));
+        assertThat(amount(j, "REFUND_SUSPENSE", "C")).isEqualTo(Money.usd("11.35"));
+        assertThat(amount(j, "COMPENSATION_COUPON_LIABILITY", "C")).isEqualTo(Money.usd("2.00"));
+        // 旧事件（purpose 为空）仍按营销券冲减收入
+        AftersaleRefunded legacy = refunded(
+                "11.35",
+                "0",
+                "0",
+                List.of(s("ITEM_PRICE", "13.00"), s("COUPON", "-0.68"), s("COUPON", "-2.00"), s("TAX", "1.03")),
+                List.of());
+        assertThat(PostingRules.breakdown(legacy).revenue()).isEqualTo(Money.usd("10.32"));
+        assertThat(PostingRules.breakdown(legacy).compensation()).isEqualTo(Money.zero());
+    }
+
     @Test
     void giftDeductionStaysInRevenueAndFreightSplitsCount() {
         AftersaleRefunded e = refunded(

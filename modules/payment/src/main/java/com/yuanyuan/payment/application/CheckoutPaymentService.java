@@ -64,6 +64,7 @@ class CheckoutPaymentService {
     private final PaymentResultProcessor results;
     private final PayTokens tokens;
     private final PayRedis redis;
+    private final SavedMethodService savedMethods;
 
     CheckoutPaymentService(
             PaySupport s,
@@ -72,7 +73,8 @@ class CheckoutPaymentService {
             ChannelPaymentApi channels,
             PaymentResultProcessor results,
             PayTokens tokens,
-            PayRedis redis) {
+            PayRedis redis,
+            SavedMethodService savedMethods) {
         this.s = s;
         this.orders = orders;
         this.txns = txns;
@@ -80,6 +82,7 @@ class CheckoutPaymentService {
         this.results = results;
         this.tokens = tokens;
         this.redis = redis;
+        this.savedMethods = savedMethods;
     }
 
     // ---------- startPayment ----------
@@ -93,12 +96,16 @@ class CheckoutPaymentService {
             throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
         }
         PayOrderRow order = ensureOrder(token);
+        // 已保存的支付方式（切片 P A28）：校验归属、确保渠道 Customer（事务外）；只对买家付款开放
+        SavedMethodService.Setup setup = "BUYER".equals(order.payerType)
+                ? savedMethods.setupFor(PROVIDER, order.userId, cmd.savedMethodId(), cmd.savePaymentMethod())
+                : SavedMethodService.Setup.NONE;
         String lock = redis.tryLock(order.payNo, LOCK_TTL);
         if (lock == null) {
             throw new BizException(PaymentError.PAY_IN_PROGRESS);
         }
         try {
-            return startLocked(order.payNo, method, cmd);
+            return startLocked(order.payNo, method, cmd, setup);
         } finally {
             redis.unlock(order.payNo, lock);
         }
@@ -142,7 +149,8 @@ class CheckoutPaymentService {
         });
     }
 
-    private PaymentStartView startLocked(String payNo, PaymentMethodType method, StartPaymentCommand cmd) {
+    private PaymentStartView startLocked(
+            String payNo, PaymentMethodType method, StartPaymentCommand cmd, SavedMethodService.Setup setup) {
         PayOrderRow order = orders.findByPayNo(payNo);
         List<PayTransactionRow> all = txns.listByPayNo(payNo);
         // 处理中不重入：先按渠道状态刷新；已没有进行中买家动作的陈旧尝试取消（见 settleInProgress），其余仍处理中提示“上一笔支付处理中”
@@ -153,9 +161,9 @@ class CheckoutPaymentService {
         }
         all = txns.listByPayNo(payNo);
         assertNoneInFlight(all);
-        // 复用优先：同一 provider、金额一致、可继续确认（CREATED 或非风控失败）的尝试返回原前端动作
+        // 复用优先：同一 provider、金额一致、可继续确认（CREATED 或非风控失败）且保存 / 使用的卡一致的尝试返回原前端动作
         for (PayTransactionRow t : all) {
-            if (reusable(t, order.amount) && t.clientSecretEnc != null) {
+            if (reusable(t, order.amount) && sameSetup(t, setup) && t.clientSecretEnc != null) {
                 return startView(order, t, tokens.decrypt(t.clientSecretEnc));
             }
         }
@@ -170,7 +178,7 @@ class CheckoutPaymentService {
         // 取消被拒（刚成功）时 cancelQuietly 已按渠道状态推进：再核对一次，避免在已成功 / 处理中的尝试旁再建一笔
         all = txns.listByPayNo(payNo);
         assertNoneInFlight(all);
-        PayTransactionRow t = newTxn(order, method, all.size() + 1, cmd);
+        PayTransactionRow t = newTxn(order, method, all.size() + 1, cmd, setup);
         Money amount = PaymentMappings.money(order.amount, order.currency);
         ChannelPaymentResult res;
         try {
@@ -183,9 +191,11 @@ class CheckoutPaymentService {
                             com.yuanyuan.channel.payment.api.PaymentMethodType.CARD,
                             com.yuanyuan.channel.payment.api.PaymentMethodType.APPLE_PAY,
                             com.yuanyuan.channel.payment.api.PaymentMethodType.GOOGLE_PAY),
-                    null,
-                    null,
-                    null,
+                    setup.channelCustomerId(),
+                    setup.channelPaymentMethodId(),
+                    "ON_SESSION".equals(setup.setupFutureUsage())
+                            ? com.yuanyuan.channel.payment.api.SetupFutureUsage.ON_SESSION
+                            : null,
                     CaptureMode.AUTOMATIC,
                     null,
                     order.parentOrderNo,
@@ -206,7 +216,18 @@ class CheckoutPaymentService {
         return statusOk && PROVIDER.equals(t.provider) && t.channelPaymentId != null && t.amount.compareTo(amount) == 0;
     }
 
-    private PayTransactionRow newTxn(PayOrderRow order, PaymentMethodType method, int seq, StartPaymentCommand cmd) {
+    /** 复用的尝试须与本次保存 / 使用的卡一致（PaymentIntent 的 customer、payment_method、setup_future_usage 创建后不再改）。 */
+    static boolean sameSetup(PayTransactionRow t, SavedMethodService.Setup setup) {
+        return java.util.Objects.equals(t.savedMethodId, setup.savedMethodId())
+                && java.util.Objects.equals(t.setupFutureUsage, setup.setupFutureUsage());
+    }
+
+    private PayTransactionRow newTxn(
+            PayOrderRow order,
+            PaymentMethodType method,
+            int seq,
+            StartPaymentCommand cmd,
+            SavedMethodService.Setup setup) {
         PayTransactionRow t = new PayTransactionRow();
         t.id = s.ids.nextId();
         t.txnNo = s.no("TXN");
@@ -223,6 +244,9 @@ class CheckoutPaymentService {
         t.refundHold = false;
         t.clientIp = cmd.clientIp();
         t.sessionId = cmd.sessionId();
+        t.savedMethodId = setup.savedMethodId();
+        t.setupFutureUsage = setup.setupFutureUsage();
+        t.channelCustomerId = setup.channelCustomerId();
         t.createdAt = s.nowUtc();
         t.updatedAt = t.createdAt;
         t.version = 0;
@@ -240,7 +264,7 @@ class CheckoutPaymentService {
                 PaymentMappings.instant(order.expireAt),
                 true,
                 new FrontAction("CLIENT_SECRET", clientSecret),
-                List.of());
+                "BUYER".equals(order.payerType) ? savedMethods.listSavedMethods(order.userId) : List.of());
     }
 
     // ---------- preparePaymentMethod ----------
@@ -267,6 +291,9 @@ class CheckoutPaymentService {
                 && (cmd.captchaToken() == null || cmd.captchaToken().isBlank())) {
             return new PaymentMethodPreviewView(t.txnNo, null, null, null, true);
         }
+        if (t.savedMethodId != null) {
+            return prepareSaved(order, t);
+        }
         PaymentMethodPreview p;
         try {
             p = channels.inspectPaymentMethod(t.provider, cmd.confirmationToken());
@@ -290,6 +317,20 @@ class CheckoutPaymentService {
         return new PaymentMethodPreviewView(t.txnNo, identity, brand, last4, false);
     }
 
+    /** 已保存的卡：不 inspect 确认令牌，支付方式身份与品牌尾号取自保存记录（保存时已按同一 HMAC 计算）。 */
+    private PaymentMethodPreviewView prepareSaved(PayOrderRow order, PayTransactionRow t) {
+        SavedMethodService.Setup saved = savedMethods.setupFor(PROVIDER, order.userId, t.savedMethodId, false);
+        if (saved.identity() == null) {
+            throw new BizException(PaymentError.PAY_METHOD_NOT_FOUND);
+        }
+        if (redis.level(List.of(new PayRedis.Dim("FINGERPRINT", saved.identity()))) == PayRedis.Level.BLOCK) {
+            throw new BizException(PaymentError.PAY_CAPTCHA_REQUIRED);
+        }
+        s.tx(st -> txns.updatePaymentMethod(
+                t.txnNo, saved.method(), saved.identity(), saved.brand(), saved.last4(), s.nowUtc()));
+        return new PaymentMethodPreviewView(t.txnNo, saved.identity(), saved.brand(), saved.last4(), false);
+    }
+
     // ---------- confirmPayment ----------
 
     PaymentConfirmView confirm(ConfirmPaymentCommand cmd) {
@@ -300,7 +341,12 @@ class CheckoutPaymentService {
             throw new BizException(PaymentError.PAY_DEADLINE_EXCEEDED);
         }
         tokens.verifyRisk(cmd.riskTicket(), order.parentOrderNo, t.txnNo, t.cardFingerprint, now);
-        String tokenHash = cmd.confirmationToken() == null ? null : Hashes.sha256Hex(cmd.confirmationToken());
+        // 已保存的卡没有确认令牌：幂等键用保存记录 ID（同一尝试只能用创建时绑定的那张卡）
+        boolean saved = t.savedMethodId != null
+                && (cmd.confirmationToken() == null || cmd.confirmationToken().isBlank());
+        String tokenHash = saved
+                ? Hashes.sha256Hex("saved:" + t.savedMethodId)
+                : cmd.confirmationToken() == null ? null : Hashes.sha256Hex(cmd.confirmationToken());
         if (tokenHash == null) {
             throw new BizException(PaymentError.PAY_TOKEN_INVALID);
         }
@@ -327,8 +373,8 @@ class CheckoutPaymentService {
         }
         ChannelPaymentResult res;
         try {
-            res = channels.confirmPayment(
-                    new ChannelConfirmCommand(t.provider, t.txnNo, t.channelPaymentId, cmd.confirmationToken()));
+            res = channels.confirmPayment(new ChannelConfirmCommand(
+                    t.provider, t.txnNo, t.channelPaymentId, saved ? null : cmd.confirmationToken()));
         } catch (BizException e) {
             if (ChannelPaymentError.CHANNEL_PAYMENT_STATE.code().equals(e.code())) {
                 refresh(txns.findByTxnNo(t.txnNo));

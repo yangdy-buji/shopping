@@ -395,9 +395,7 @@ public class CheckoutApplicationService {
      */
     public SubmitOrderView pay(PayRequest req) {
         PayableToken token = issue(req.parentOrderNo(), req.userId(), req.amount(), req.payDeadline());
-        if (req.paymentMethod() == null
-                || req.paymentMethod().confirmationRef() == null
-                || req.paymentMethod().confirmationRef().isBlank()) {
+        if (req.paymentMethod() == null || !req.paymentMethod().present()) {
             return new SubmitOrderView(
                     req.parentOrderNo(),
                     req.orderNos(),
@@ -413,7 +411,13 @@ public class CheckoutApplicationService {
         try {
             PaymentMethodType method = methodOf(req.paymentMethod().methodType());
             PaymentApi.PaymentStartView start = payment.startPayment(new PaymentApi.StartPaymentCommand(
-                    req.requestId(), token, method, null, false, req.clientIp(), req.sessionId()));
+                    req.requestId(),
+                    token,
+                    method,
+                    req.paymentMethod().savedMethodId(),
+                    req.paymentMethod().savePaymentMethod(),
+                    req.clientIp(),
+                    req.sessionId()));
             payNo = start.payNo();
             String no = payNo;
             // 先记支付单号（短事务），便于关单前 tryClose 与订单页查询；即使后续步骤失败也保留

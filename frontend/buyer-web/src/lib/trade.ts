@@ -52,7 +52,12 @@ export const tradeApi = {
     }),
   submit: (
     sid: string,
-    body: { expectVersion: number; submitToken: string; expectedPayAmount: MoneyData; paymentMethod: { methodType: string; confirmationRef: string } },
+    body: {
+      expectVersion: number;
+      submitToken: string;
+      expectedPayAmount: MoneyData;
+      paymentMethod: { methodType: string; confirmationRef?: string; savedMethodId?: string; savePaymentMethod?: boolean };
+    },
   ) => request<SubmitResponse>(`${BUYER}/checkout/sessions/${encodeURIComponent(sid)}/submit`, { method: "POST", body }),
   submitResult: (token: string) => request<SubmitResultResponse>(`${BUYER}/checkout/submit-results/${encodeURIComponent(token)}`),
   orders: (tab: string, page = 1) => request<OrderPage>(`${BUYER}/orders?tab=${tab}&page=${page}&size=20`),

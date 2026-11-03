@@ -10,7 +10,9 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeEvidenceCommand;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeQueryResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.PaymentMethodPreview;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.SettlementBatchView;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -46,6 +48,15 @@ public interface PaymentProvider {
 
     /** 接受拒付（迭代 4）。 */
     DisputeQueryResult acceptDispute(String channelDisputeId);
+
+    /** 渠道日结算明细（切片 P A18）。 */
+    SettlementBatchView fetchSettlement(LocalDate day);
+
+    /** 确保付款方在渠道有 Customer（切片 P A28），返回 Customer ID。 */
+    String ensureCustomer(String payerRef);
+
+    /** 解除已保存的支付方式（切片 P A28）。 */
+    void detachPaymentMethod(String channelPaymentMethodId);
 
     /** 验签并解析；验签失败抛 CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID。 */
     ParsedWebhook parseWebhook(Map<String, String> headers, byte[] body);

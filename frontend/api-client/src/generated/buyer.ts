@@ -75,6 +75,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/payment-methods/{id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 设为默认 */
+        post: operations["savedPaymentMethodSetDefault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
         parameters: {
             query?: never;
@@ -723,6 +740,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/payment-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 已保存的支付方式（默认在前，过期的不列） */
+        get: operations["savedPaymentMethodList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders": {
         parameters: {
             query?: never;
@@ -1151,6 +1185,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/payment-methods/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除（先在支付渠道解除关联；被订阅使用时 PAY_METHOD_IN_USE） */
+        delete: operations["savedPaymentMethodDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/auth/sessions/{sessionId}": {
         parameters: {
             query?: never;
@@ -1257,6 +1308,8 @@ export interface components {
         PaymentMethodRequest: {
             methodType?: string;
             confirmationRef?: string;
+            savedMethodId?: string;
+            savePaymentMethod?: boolean;
         };
         SubmitResponse: {
             parentOrderNo?: string;
@@ -1732,6 +1785,18 @@ export interface components {
             dueAt?: string;
             /** Format: date-time */
             completedAt?: string;
+        };
+        SavedPaymentMethod: {
+            id?: string;
+            method?: string;
+            brand?: string;
+            last4?: string;
+            /** Format: int32 */
+            expMonth?: number;
+            /** Format: int32 */
+            expYear?: number;
+            isDefault?: boolean;
+            usedBySubscription?: boolean;
         };
         ActionResponse: {
             code?: string;
@@ -2339,6 +2404,26 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ConsentResponse"];
                 };
+            };
+        };
+    };
+    savedPaymentMethodSetDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -3347,6 +3432,26 @@ export interface operations {
             };
         };
     };
+    savedPaymentMethodList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SavedPaymentMethod"][];
+                };
+            };
+        };
+    };
     list_3: {
         parameters: {
             query?: {
@@ -3900,6 +4005,26 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["AfsEligibility"];
                 };
+            };
+        };
+    };
+    savedPaymentMethodDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

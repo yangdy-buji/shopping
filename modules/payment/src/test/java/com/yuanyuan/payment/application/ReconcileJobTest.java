@@ -1,0 +1,58 @@
+package com.yuanyuan.payment.application;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.yuanyuan.channel.payment.api.ChannelPaymentError;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.config.FeatureFlags;
+import com.yuanyuan.common.job.JobHeartbeat;
+import com.yuanyuan.payment.infrastructure.ChannelEventMapper;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+
+/** 对账任务（切片 P，变更 iteration-4 #364、#368）：开关关闭只写心跳；打开时对前一 UTC 日；渠道失败不写心跳。 */
+class ReconcileJobTest {
+
+    final ReconcileService service = mock(ReconcileService.class);
+    final JobHeartbeat heartbeat = mock(JobHeartbeat.class);
+    final FeatureFlags flags = mock(FeatureFlags.class);
+    final PaySupport s = new PaySupport(
+            () -> 1L,
+            Clock.fixed(Instant.parse("2026-11-21T03:00:00Z"), ZoneOffset.UTC),
+            e -> {},
+            mock(ChannelEventMapper.class),
+            mock(PlatformTransactionManager.class));
+    final ReconcileJob job = new ReconcileJob(service, s, heartbeat, flags);
+
+    @Test
+    void flagOffOnlyBeats() {
+        when(flags.isOn(ReconcileJob.FLAG)).thenReturn(false);
+        job.run();
+        verify(service, never()).runReconcile(anyString(), any());
+        verify(heartbeat).success(ReconcileJob.NAME);
+    }
+
+    @Test
+    void flagOnReconcilesYesterdayAndSkipsHeartbeatOnFailure() {
+        when(flags.isOn(ReconcileJob.FLAG)).thenReturn(true);
+        job.run();
+        verify(service).runReconcile("stripe", LocalDate.parse("2026-11-20"));
+        verify(heartbeat).success(ReconcileJob.NAME);
+
+        JobHeartbeat beats = mock(JobHeartbeat.class);
+        ReconcileService failing = mock(ReconcileService.class);
+        when(failing.runReconcile(anyString(), any()))
+                .thenThrow(new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE));
+        new ReconcileJob(failing, s, beats, flags).run();
+        verify(beats, never()).success(anyString());
+    }
+}

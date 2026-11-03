@@ -1,0 +1,86 @@
+import { request, type AdminComponents } from "@yuanyuan/api-client";
+import { qs } from "../../api";
+
+type S = AdminComponents["schemas"];
+export type PayOrderRow = S["PayOrderRow"];
+export type PayOrderDetail = S["PayOrderDetail"];
+export type PayRefundRow = S["PayRefundRow"];
+export type PayRefundDetail = S["PayRefundDetail"];
+export type ReconcileBatch = S["ReconcileBatch"];
+export type ReconcileDiff = S["ReconcileDiff"];
+
+export const PAY_STATUS: Record<string, { label: string; color: string }> = {
+  WAIT_PAY: { label: "待支付", color: "default" },
+  PAID: { label: "已支付", color: "green" },
+  CLOSED: { label: "已关闭", color: "default" },
+};
+
+export const REFUND_STATUS: Record<string, { label: string; color: string }> = {
+  PROCESSING: { label: "处理中", color: "blue" },
+  SUCCEEDED: { label: "已退款", color: "green" },
+  FAILED: { label: "退款失败", color: "red" },
+  OFFLINE_PENDING: { label: "线下退款待复核", color: "orange" },
+  OFFLINE_DONE: { label: "线下已退款", color: "green" },
+};
+
+export const DIFF_STATUS: Record<string, { label: string; color: string }> = {
+  PENDING_NEXT_DAY: { label: "待次日复核", color: "default" },
+  OPEN: { label: "待处理", color: "red" },
+  AUTO_FIXED: { label: "已自动补单", color: "blue" },
+  RESOLVING: { label: "待复核", color: "orange" },
+  RESOLVED: { label: "已处理", color: "green" },
+  IGNORED: { label: "已忽略", color: "default" },
+};
+
+export const DIFF_TYPE: Record<string, string> = {
+  CHANNEL_ONLY: "渠道有、我方无",
+  LOCAL_ONLY: "我方有、渠道无",
+  AMOUNT_MISMATCH: "金额不一致",
+  FEE_MISMATCH: "手续费不一致",
+};
+
+export const OFFLINE_CHANNELS = [
+  { value: "CHECK", label: "支票" },
+  { value: "BANK_TRANSFER", label: "银行转账" },
+];
+
+export const money = (m?: { amount?: string } | null) => (m?.amount ? `$${m.amount}` : "—");
+export const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+
+const base = "/api/admin/v1/payment";
+
+/** 支付与退款（payment:read；重试与线下退款 payment:refund:manage；对账处置 payment:reconcile）。 */
+export const paymentOpsApi = {
+  orders: (q: { keyword?: string; status?: string; page: number }) =>
+    request<S["PageResultPayOrderRow"]>(`${base}/orders?${qs({ ...q, size: 20 })}`),
+  order: (payNo: string) => request<PayOrderDetail>(`${base}/orders/${encodeURIComponent(payNo)}`),
+  refunds: (q: { keyword?: string; status?: string; page: number }) =>
+    request<S["PageResultPayRefundRow"]>(`${base}/refunds?${qs({ ...q, size: 20 })}`),
+  refund: (no: string) => request<PayRefundDetail>(`${base}/refunds/${encodeURIComponent(no)}`),
+  counts: () => request<S["PaymentOpsCounts"]>(`${base}/ops-counts`),
+  retry: (no: string) =>
+    request<PayRefundDetail>(`${base}/refunds/${encodeURIComponent(no)}/retry`, { method: "POST", body: {} }),
+  requestOffline: (no: string, body: { channel: string; offlineRef: string; remark?: string }) =>
+    request<PayRefundDetail>(`${base}/refunds/${encodeURIComponent(no)}/offline`, { method: "POST", body }),
+  reviewOffline: (no: string, approved: boolean) =>
+    request<PayRefundDetail>(`${base}/refunds/${encodeURIComponent(no)}/offline/review`, {
+      method: "POST",
+      body: { approved },
+    }),
+  batches: (page: number) => request<S["PageResultReconcileBatch"]>(`${base}/reconcile/batches?${qs({ page, size: 20 })}`),
+  diffs: (q: { status?: string; day?: string; page: number }) =>
+    request<S["PageResultReconcileDiff"]>(`${base}/reconcile/diffs?${qs({ ...q, size: 20 })}`),
+  reconcileCounts: () => request<S["ReconcileCounts"]>(`${base}/reconcile/counts`),
+  run: (day: string) =>
+    request<ReconcileBatch>(`${base}/reconcile/runs`, { method: "POST", body: { provider: "stripe", day } }),
+  resolveDiff: (id: string, ignore: boolean, resolution: string) =>
+    request<ReconcileDiff>(`${base}/reconcile/diffs/${encodeURIComponent(id)}/resolve`, {
+      method: "POST",
+      body: { ignore, resolution },
+    }),
+  reviewDiff: (id: string, approved: boolean) =>
+    request<ReconcileDiff>(`${base}/reconcile/diffs/${encodeURIComponent(id)}/review`, {
+      method: "POST",
+      body: { approved },
+    }),
+};

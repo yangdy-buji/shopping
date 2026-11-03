@@ -48,7 +48,25 @@ public enum PaymentError implements ErrorCode {
     PAY_REFUND_EXCEPTION_STATE(ErrorCategory.CONFLICT, "This refund exception has already been handled."),
     /** 该类退款异常不支持此处理动作。 */
     PAY_REFUND_EXCEPTION_ACTION_INVALID(
-            ErrorCategory.INVALID_ARGUMENT, "This action is not allowed for the refund exception.");
+            ErrorCategory.INVALID_ARGUMENT, "This action is not allowed for the refund exception."),
+    // ---- 切片 P 追加（变更 iteration-4 #361–#366）：线下退款、对账差异、已保存的支付方式 ----
+    /** 资金操作须双人复核：须先有发起，复核人不能是发起人（线下退款、对账差异处置）。 */
+    PAY_REVIEW_REQUIRED(ErrorCategory.FORBIDDEN, "A different reviewer must approve this action."),
+    /** 退款单当前状态不允许该操作（如非失败状态发起重试或线下退款、非待复核状态复核）。 */
+    PAY_REFUND_STATE(ErrorCategory.CONFLICT, "This refund can no longer be changed."),
+    /** 线下退款登记缺少渠道（支票 / 银行转账）或流水号。 */
+    PAY_OFFLINE_REFUND_INVALID(
+            ErrorCategory.INVALID_ARGUMENT, "Choose check or bank transfer and enter the reference number."),
+    /** 对账差异不存在。 */
+    PAY_RECONCILE_DIFF_NOT_FOUND(ErrorCategory.NOT_FOUND, "Reconciliation difference not found."),
+    /** 对账差异当前状态不允许该操作（已处置、待复核中再次处置等）。 */
+    PAY_RECONCILE_DIFF_STATE(ErrorCategory.CONFLICT, "This reconciliation difference can no longer be changed."),
+    /** 对账参数不合法（渠道不支持、日期不是过去的日子）。 */
+    PAY_RECONCILE_INVALID(
+            ErrorCategory.INVALID_ARGUMENT, "Reconciliation can only run for a past day of a supported channel."),
+    /** 已保存的支付方式不存在、已删除或不属于当前买家。 */
+    PAY_METHOD_NOT_FOUND(
+            ErrorCategory.NOT_FOUND, "This saved card is no longer available. Please choose another payment method.");
 
     private final ErrorCategory category;
     private final String message;

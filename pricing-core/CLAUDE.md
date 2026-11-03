@@ -34,3 +34,6 @@ GIFT 按 giftLines 以 giftLineKey `addLine`（单价 = unitValue）并把赠品
 
 ## 提示文案 I18N（变更 iteration-4 #233）
 - `PriceWarning` 追加 `messageKey`、`args`（4 参构造器保留，旧 JSON 可读）；`keyed(code, lineKey, blocking, MessageText)` 构造时填英文兜底，接口层按 Locale 解析；`key(code, variant)` = `price.warning.CODE[.variant]`。分组级 TAX_ESTIMATED 用 `price.warning.TAX_ESTIMATED.group`
+
+## 一期收尾 · 切片 P（变更 iteration-4 #360）
+- `ComponentBalance` / `ComponentAmount` 追加 `purpose`（券用途，旧构造器保留），`RefundCalculator.split` 透传；测试 `RefundCalculatorTest#splitKeepsCouponPurpose`

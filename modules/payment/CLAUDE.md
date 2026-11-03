@@ -78,3 +78,11 @@
 - 退款异常待办：表 pay_refund_exception；`application/RefundExceptions`（登记 + 指标 shop_payment_refund_exceptions_total{type}）、`application/RefundExceptionService`（api `RefundExceptionAdminApi`：列表、处理 ACKNOWLEDGE / RESUBMIT / MARK_SUCCEEDED / MARK_FAILED）；类型 FAILED_AFTER_SUCCEEDED（不自动冲回）、RETRY_EXHAUSTED、CHANNEL_ALREADY_REFUNDED；渠道结果到达自动关闭后两类；后两类处理后再次发生时重新打开（`RefundExceptionMapper.reopen`）
 - 错误码追加 PAY_REFUND_EXCEPTION_NOT_FOUND / STATE / ACTION_INVALID
 - 测试：`application/RefundEngineTest`（退避、超限、渠道已退、成功后又失败、自动关闭）、`application/RefundExceptionServiceTest`（类型与动作、状态校验、重新提交）；app `PaymentFlowIntegrationTest` Order 9–12
+
+## 一期收尾 · 切片 P（资金与支付，变更 iteration-4 #360–#367）
+- 线下退款与“支付与退款”后台：api `PaymentOpsAdminApi` → `application/PaymentOpsAdminService`（支付单 / 退款单查询、失败重试转调 retryRefund、线下退款登记 FAILED → OFFLINE_PENDING 并重新预留、复核 → OFFLINE_DONE + REFUND 流水 provider = offline + RefundSucceeded(OFFLINE)，驳回释放预留）；双人复核统一校验 `domain/DualControl`（PAY_REVIEW_REQUIRED）。refund_order 线下列（V202612222002）
+- 收款手续费：`application/PostPaymentService`（收款推进提交后事务外 queryPayment，展开 latest_charge.balance_transaction 取 fee → FEE 流水 channel_ref = charge id）；同时负责保存本次的卡
+- 渠道日对账：api `ReconcileAdminApi` → `application/ReconcileService`；任务 `application/ReconcileJob`（payment.reconcile，UTC 03:00 对前一 UTC 日；功能开关 payment.reconcile 默认关闭，关闭只写心跳，#368）；表 settlement_batch / settlement_line / reconcile_diff（V202612222004，pay_flow 补 idx_reconcile）；自动补单（漏处理的支付 / 退款事件、漏记的手续费）记 AUTO_FIXED，跨日先 PENDING_NEXT_DAY，次日复核转 OPEN；PAYOUT 按渠道明细补写流水；差异处置双人复核
+- 已保存的支付方式：api `SavedMethodApi` → `application/SavedMethodService`（列表 / 设默认 / 删除先渠道 detach；`setupFor` 校验归属、确保渠道 Customer；`saveFromPayment` 同卡去重）；表 pay_customer、saved_payment_method，pay_transaction 追加 saved_method_id / setup_future_usage / channel_customer_id（V202612222005）；`CheckoutPaymentService` 支持 savedMethodId / savePaymentMethod（复用尝试须同一 setup；已保存卡 prepare 不 inspect、confirm 不带令牌）
+- 错误码追加 PAY_REVIEW_REQUIRED、PAY_REFUND_STATE、PAY_OFFLINE_REFUND_INVALID、PAY_RECONCILE_DIFF_NOT_FOUND / STATE、PAY_RECONCILE_INVALID、PAY_METHOD_NOT_FOUND
+- 测试：`application/PaymentOpsAdminServiceTest`、`ReconcileServiceTest`、`SavedMethodServiceTest`；`ReconcileJobTest`；app `PaymentFlowIntegrationTest` Order 13（线下退款）、14（日对账）、15（保存与使用已保存的卡，stripe-mock）、16（Balance Transactions 调用形态对 stripe-mock）

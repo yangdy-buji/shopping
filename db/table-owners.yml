@@ -145,6 +145,11 @@ payment:
   - pay_dispute_evidence
   - pay_fraud_warning
   - pay_refund_exception
+  - settlement_batch
+  - settlement_line
+  - reconcile_diff
+  - pay_customer
+  - saved_payment_method
 channel-payment:
   - payment_webhook_inbox
 settlement:

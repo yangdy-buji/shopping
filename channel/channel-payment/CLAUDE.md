@@ -48,3 +48,8 @@
 - 错误码追加：`CHANNEL_PAYMENT_ALREADY_REFUNDED`（charge_already_refunded，原映射 STATE）、`CHANNEL_PAYMENT_AUTH_FAILED`（401 / 403）、`CHANNEL_PAYMENT_RATE_LIMITED`（429），后两者类别 UNAVAILABLE
 - 指标：`shop_payment_channel_errors_total{provider, kind}`（auth / rate_limited / unavailable）、`shop_payment_event_backfill_truncated_total`（listEvents 超过 `MAX_EVENT_PAGES` 50 页截断，同时记 error 日志）；MeterRegistry 由 `PaymentChannelConfiguration` 传入（可为空）
 - 测试：`StripePaymentProviderTest#translatesAlreadyRefundedAuthAndRateLimit`、`#countsChannelErrorsByKind`
+
+## 一期收尾 · 切片 P（变更 iteration-4 #363–#366）
+- `ChannelPaymentApi` 追加 default `fetchSettlement`（`SettlementBatchView` / `SettlementLineView`）、`ensureCustomer`、`detachPaymentMethod`；`ChannelPaymentQueryResult` 追加 `fee`、`channelCustomerId`（旧构造器保留）；`ChannelConfirmCommand.confirmationToken` 为空表示用已保存的卡直接确认（幂等键 txnNo:saved）
+- `StripePaymentProvider`：Balance Transactions 按 UTC 日 created 翻页（expand data.source，超过 100 页报错）、Customer 创建（只带 metadata payer_ref，不传个人信息）、PaymentMethod detach（已解除视为成功）；queryPayment 展开 latest_charge.balance_transaction
+- `StripeJson.settlementLine`（reporting_category → CHARGE / REFUND / DISPUTE / PAYOUT / ADJUSTMENT）；录制样例 `src/test/resources/stripe/balance_transactions_2026-11-20.json`，测试 `StripeJsonTest#settlementLinesFromRecordedBalanceTransactions`、`#queryResultReadsFeeAndCustomer`

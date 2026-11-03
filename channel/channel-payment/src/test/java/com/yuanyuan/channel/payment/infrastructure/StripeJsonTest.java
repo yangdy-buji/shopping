@@ -81,6 +81,52 @@ class StripeJsonTest {
         assertThat(plain.amountReceived()).isNull();
     }
 
+    /** 收款手续费与 Customer（切片 P A18 / A28）：latest_charge.balance_transaction 展开时带 fee。 */
+    @Test
+    void queryResultReadsFeeAndCustomer() {
+        var q = StripeJson.queryResult(
+                StripeJson.parse("{\"id\":\"pi_1\",\"status\":\"succeeded\",\"currency\":\"usd\","
+                        + "\"amount\":10959,\"amount_received\":10959,\"customer\":\"cus_1\",\"latest_charge\":{\"id\":\"ch_1\","
+                        + "\"balance_transaction\":{\"id\":\"txn_1\",\"fee\":348,\"currency\":\"usd\"}}}"));
+        assertThat(q.fee()).isEqualTo(Money.usd("3.48"));
+        assertThat(q.channelCustomerId()).isEqualTo("cus_1");
+        var noFee = StripeJson.queryResult(StripeJson.parse("{\"id\":\"pi_2\",\"status\":\"succeeded\","
+                + "\"latest_charge\":{\"id\":\"ch_2\",\"balance_transaction\":\"txn_2\"}}"));
+        assertThat(noFee.fee()).isNull();
+        assertThat(noFee.balanceTxnId()).isEqualTo("txn_2");
+    }
+
+    /** 录制的 Balance Transactions 列表（样例响应，src/test/resources/stripe）：类型映射、来源 ID、带符号金额与手续费。 */
+    @Test
+    void settlementLinesFromRecordedBalanceTransactions() throws Exception {
+        String body;
+        try (var in = getClass().getResourceAsStream("/stripe/balance_transactions_2026-11-20.json")) {
+            body = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        var lines = new java.util.ArrayList<com.yuanyuan.channel.payment.api.ChannelPaymentApi.SettlementLineView>();
+        for (var bt : StripeJson.parse(body).path("data")) {
+            lines.add(StripeJson.settlementLine(bt));
+        }
+        assertThat(lines)
+                .extracting(l -> l.type())
+                .containsExactly("CHARGE", "REFUND", "DISPUTE", "PAYOUT", "ADJUSTMENT");
+        var charge = lines.get(0);
+        assertThat(charge.channelRef()).isEqualTo("ch_3Sample0001");
+        assertThat(charge.channelPaymentId()).isEqualTo("pi_3Sample0001");
+        assertThat(charge.balanceTxnId()).isEqualTo("txn_charge_1");
+        assertThat(charge.gross()).isEqualTo(Money.usd("109.59"));
+        assertThat(charge.fee()).isEqualTo(Money.usd("3.48"));
+        assertThat(charge.net()).isEqualTo(Money.usd("106.11"));
+        assertThat(charge.occurredAt()).isEqualTo(java.time.Instant.ofEpochSecond(1763640000L));
+        assertThat(lines.get(1).gross()).isEqualTo(Money.usd("-10.99"));
+        assertThat(lines.get(1).channelRef()).isEqualTo("re_3Sample0002");
+        assertThat(lines.get(2).reportingCategory()).isEqualTo("dispute");
+        assertThat(lines.get(2).fee()).isEqualTo(Money.usd("15.00"));
+        assertThat(lines.get(3).channelRef()).isEqualTo("po_3Sample0004");
+        // 没有 source 的余额交易用自身 ID
+        assertThat(lines.get(4).channelRef()).isEqualTo("txn_misc_1");
+    }
+
     @Test
     void confirmationTokenPreviewForCardWalletAndBank() {
         var card = StripeJson.confirmationTokenPreview(

@@ -7,12 +7,15 @@ import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.RateLimitException;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.exception.StripeException;
+import com.stripe.model.BalanceTransaction;
 import com.stripe.model.Event;
 import com.stripe.model.PaymentIntent;
 import com.stripe.model.StripeCollection;
 import com.stripe.net.ApiResource;
 import com.stripe.net.RequestOptions;
 import com.stripe.net.Webhook;
+import com.stripe.param.BalanceTransactionListParams;
+import com.stripe.param.CustomerCreateParams;
 import com.stripe.param.DisputeUpdateParams;
 import com.stripe.param.EventListParams;
 import com.stripe.param.PaymentIntentConfirmParams;
@@ -31,6 +34,8 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeEvidenceCommand
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeQueryResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.FrontAction;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.PaymentMethodPreview;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.SettlementBatchView;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.SettlementLineView;
 import com.yuanyuan.channel.payment.api.ChannelPaymentError;
 import com.yuanyuan.channel.payment.api.ChannelStatus;
 import com.yuanyuan.channel.payment.api.FailReason;
@@ -41,6 +46,8 @@ import com.yuanyuan.common.crypto.Hashes;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -159,13 +166,19 @@ class StripePaymentProvider implements PaymentProvider {
 
     @Override
     public ChannelPaymentResult confirm(ChannelConfirmCommand cmd) {
-        PaymentIntentConfirmParams.Builder b =
-                PaymentIntentConfirmParams.builder().setConfirmationToken(cmd.confirmationToken());
+        PaymentIntentConfirmParams.Builder b = PaymentIntentConfirmParams.builder();
+        boolean saved =
+                cmd.confirmationToken() == null || cmd.confirmationToken().isBlank();
+        if (!saved) {
+            b.setConfirmationToken(cmd.confirmationToken());
+        }
         if (props.returnUrl() != null && !props.returnUrl().isBlank()) {
             b.setReturnUrl(props.returnUrl());
         }
-        String key =
-                cmd.txnNo() + ":" + Hashes.sha256Hex(cmd.confirmationToken()).substring(0, 16);
+        // 已保存的卡：PaymentIntent 创建时已带 customer 与 payment_method，直接确认（切片 P A28）
+        String key = saved
+                ? cmd.txnNo() + ":saved"
+                : cmd.txnNo() + ":" + Hashes.sha256Hex(cmd.confirmationToken()).substring(0, 16);
         try {
             PaymentIntent pi = client().v1().paymentIntents().confirm(cmd.channelPaymentId(), b.build(), idem(key));
             return StripeJson.paymentResult(json(pi));
@@ -187,8 +200,9 @@ class StripePaymentProvider implements PaymentProvider {
 
     @Override
     public ChannelPaymentQueryResult queryPayment(String channelPaymentId) {
+        // latest_charge.balance_transaction 取收款手续费（切片 P A18）；payment_method 取保存卡所需的品牌、尾号与有效期（A28）
         PaymentIntentRetrieveParams params = PaymentIntentRetrieveParams.builder()
-                .addExpand("latest_charge")
+                .addExpand("latest_charge.balance_transaction")
                 .addExpand("payment_method")
                 .build();
         PaymentIntent pi =
@@ -296,6 +310,74 @@ class StripePaymentProvider implements PaymentProvider {
     @Override
     public DisputeQueryResult acceptDispute(String channelDisputeId) {
         return StripeJson.disputeResult(json(call(() -> client().v1().disputes().close(channelDisputeId))));
+    }
+
+    /** 日对账翻页上限（每页 100 条）：单日 1 万笔余额交易以内；超过即报错由任务重试 / 人工处理，不静默截断。 */
+    static final int MAX_SETTLEMENT_PAGES = 100;
+
+    /**
+     * 渠道日结算明细（切片 P A18）：按 UTC 日 [day, day + 1) 的 created 翻页拉取 Balance Transactions，逐笔转为标准化明细。
+     * 超过翻页上限抛渠道不可用（不能用不完整的明细对账）。
+     */
+    @Override
+    public SettlementBatchView fetchSettlement(LocalDate day) {
+        long from = day.atStartOfDay(ZoneOffset.UTC).toEpochSecond();
+        long to = day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toEpochSecond();
+        List<SettlementLineView> lines = new ArrayList<>();
+        String after = null;
+        for (int page = 0; page < MAX_SETTLEMENT_PAGES; page++) {
+            BalanceTransactionListParams.Builder b = BalanceTransactionListParams.builder()
+                    .setLimit(100L)
+                    .addExpand("data.source")
+                    .setCreated(BalanceTransactionListParams.Created.builder()
+                            .setGte(from)
+                            .setLt(to)
+                            .build());
+            if (after != null) {
+                b.setStartingAfter(after);
+            }
+            BalanceTransactionListParams params = b.build();
+            StripeCollection<BalanceTransaction> col =
+                    call(() -> client().v1().balanceTransactions().list(params));
+            JsonNode body = StripeJson.parse(col.getLastResponse().body());
+            JsonNode data = body.path("data");
+            for (JsonNode bt : data) {
+                lines.add(StripeJson.settlementLine(bt));
+                after = StripeJson.text(bt, "id");
+            }
+            if (!body.path("has_more").asBoolean(false) || data.isEmpty()) {
+                return new SettlementBatchView(StripeJson.PROVIDER, day, lines);
+            }
+        }
+        log.error(
+                "stripe settlement for {} exceeds {} pages; refusing to reconcile a partial batch",
+                day,
+                MAX_SETTLEMENT_PAGES);
+        throw new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE);
+    }
+
+    /** 建 Customer（切片 P A28）：不传邮箱、姓名等个人信息，metadata 只放 payer_ref；Idempotency-Key = "cus:" + payerRef。 */
+    @Override
+    public String ensureCustomer(String payerRef) {
+        CustomerCreateParams params = CustomerCreateParams.builder()
+                .putMetadata("payer_ref", payerRef)
+                .build();
+        return StripeJson.text(
+                json(call(() -> client().v1().customers().create(params, idem("cus:" + payerRef)))), "id");
+    }
+
+    /** 解除已保存的卡（切片 P A28）：已解除或不存在（resource_missing / 状态不符）视为成功。 */
+    @Override
+    public void detachPaymentMethod(String channelPaymentMethodId) {
+        try {
+            call(() -> client().v1().paymentMethods().detach(channelPaymentMethodId));
+        } catch (BizException e) {
+            if (ChannelPaymentError.CHANNEL_PAYMENT_TOKEN_INVALID.code().equals(e.code())
+                    || ChannelPaymentError.CHANNEL_PAYMENT_STATE.code().equals(e.code())) {
+                return;
+            }
+            throw e;
+        }
     }
 
     /** Stripe dispute evidence 的文本字段白名单（文件类字段一期不传）。 */

@@ -14,6 +14,7 @@ import { CouponSection } from "./coupon-section";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
 import { publishableKey } from "@/lib/stripe";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
+import { NEW_CARD, paymentMethodBody, SavedPaymentPicker, type PaymentChoice } from "./saved-payment-methods";
 import { GENERIC_ERROR } from "@/lib/copy";
 
 interface Summary {
@@ -39,6 +40,7 @@ export function CheckoutView({ sid }: { sid: string }) {
   const [priceChanged, setPriceChanged] = useState(false);
   const [paying, setPaying] = useState(false);
   const payment = useRef<PaymentHandle>(null);
+  const [choice, setChoice] = useState<PaymentChoice>(NEW_CARD);
   const router = useRouter();
 
   useEffect(() => {
@@ -80,9 +82,10 @@ export function CheckoutView({ sid }: { sid: string }) {
     setPaying(true);
     setNotice(null);
     try {
-      const token = await payment.current.createConfirmationToken();
-      if (!token.token) {
-        setNotice(token.error ?? "Please check your payment details.");
+      // 已保存的卡不经 Payment Element 生成确认令牌（切片 P A28）
+      const token = choice.savedMethodId ? { token: undefined } : await payment.current.createConfirmationToken();
+      if (!choice.savedMethodId && !token.token) {
+        setNotice(("error" in token && token.error) || "Please check your payment details.");
         return;
       }
       // 支付路由不加载分析脚本：事件先入队，离开支付页后补发（lib/analytics）
@@ -91,7 +94,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         expectVersion: page.version ?? 0,
         submitToken: bar.submitToken ?? "",
         expectedPayAmount: summary.payAmount,
-        paymentMethod: { methodType: "CARD", confirmationRef: token.token },
+        paymentMethod: paymentMethodBody(choice, token.token),
       });
       if (r.paymentStatus === "REQUIRES_ACTION" && r.nextActionClientSecret) {
         await payment.current.handleNextAction(r.nextActionClientSecret);
@@ -122,7 +125,10 @@ export function CheckoutView({ sid }: { sid: string }) {
         <GiftSection component={page.components?.["giftOptions"]} apply={apply} />
         <section aria-labelledby="payment-heading" className="space-y-3 rounded-lg border border-line p-4">
           <h2 id="payment-heading" className="font-semibold">Payment</h2>
-          <PaymentForm ref={payment} amount={summary.payAmount?.amount ?? "0"} />
+          <SavedPaymentPicker value={choice} onChange={setChoice} />
+          <div hidden={!!choice.savedMethodId}>
+            <PaymentForm ref={payment} amount={summary.payAmount?.amount ?? "0"} saveCard={choice.saveCard} />
+          </div>
         </section>
       </div>
       <aside aria-label="Order summary" className="h-fit space-y-3 rounded-lg border border-line p-4">

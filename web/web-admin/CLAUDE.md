@@ -80,3 +80,8 @@
 
 ## 提示文案 I18N 第二阶段 · Y 组（变更 iteration-4 #270、#271）
 - 入参校验文案改为 `MessageText.variant`（`cs/CsAdminDtos.invalid` 收 MessageText）；测试 `AdminMessageTextTest`（反射调用各控制器的解析方法，英文逐字不变、key 正确）
+
+## 一期收尾 · 切片 P（变更 iteration-4 #361–#367）
+- `/api/admin/v1/payment/orders`、`/orders/{payNo}`、`/refunds`、`/refunds/{no}`、`/ops-counts`（payment:read）；`/refunds/{no}/retry`、`/refunds/{no}/offline`、`/refunds/{no}/offline/review`（payment:refund:manage，复核人 ≠ 登记人）（`payment/PaymentOpsAdminController`，DTO 以 Pay 前缀命名）
+- `/api/admin/v1/payment/reconcile/batches`、`/diffs`、`/counts`（payment:read）；`/runs`、`/diffs/{id}/resolve`、`/diffs/{id}/review`（payment:reconcile）（`payment/ReconcileAdminController`，DTO 以 Reconcile 前缀命名）
+- 审计 payment:refund:retry / offline-request / offline-review、payment:reconcile:run / resolve / review（调用后单独事务，失败也记）；operationId 显式命名

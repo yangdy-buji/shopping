@@ -3377,6 +3377,119 @@
         }
       }
     },
+    "/api/admin/v1/payment/refunds/{refundNo}/retry": {
+      "post": {
+        "tags": [
+          "admin-payment-ops"
+        ],
+        "summary": "退款失败重试（新建渠道尝试）",
+        "operationId": "paymentOpsRetryRefund",
+        "parameters": [
+          {
+            "name": "refundNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayRefundDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/refunds/{refundNo}/offline": {
+      "post": {
+        "tags": [
+          "admin-payment-ops"
+        ],
+        "summary": "登记线下退款（支票 CHECK / 银行转账 BANK_TRANSFER，填支票号或转账流水号），待另一人复核",
+        "operationId": "paymentOpsRequestOfflineRefund",
+        "parameters": [
+          {
+            "name": "refundNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfflineRefundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayRefundDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/refunds/{refundNo}/offline/review": {
+      "post": {
+        "tags": [
+          "admin-payment-ops"
+        ],
+        "summary": "复核线下退款（复核人不能是登记人）：通过 → 线下已退款并通知售后；驳回 → 回到退款失败",
+        "operationId": "paymentOpsReviewOfflineRefund",
+        "parameters": [
+          {
+            "name": "refundNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfflineRefundReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayRefundDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/payment/refund-exceptions/{id}/resolve": {
       "post": {
         "tags": [
@@ -3411,6 +3524,119 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/RefundExceptionRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/reconcile/runs": {
+      "post": {
+        "tags": [
+          "admin-payment-reconcile"
+        ],
+        "summary": "手动对账（某渠道某个已过去的 UTC 日；可重跑，已处置的差异保留）",
+        "operationId": "paymentReconcileRun",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconcileRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileBatch"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/reconcile/diffs/{id}/review": {
+      "post": {
+        "tags": [
+          "admin-payment-reconcile"
+        ],
+        "summary": "复核差异手工处置（复核人不能是发起人）",
+        "operationId": "paymentReconcileReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconcileReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileDiff"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/reconcile/diffs/{id}/resolve": {
+      "post": {
+        "tags": [
+          "admin-payment-reconcile"
+        ],
+        "summary": "发起差异手工处置（处置说明必填），等待另一人复核",
+        "operationId": "paymentReconcileResolve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconcileResolveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileDiff"
                 }
               }
             }
@@ -7638,6 +7864,105 @@
         }
       }
     },
+    "/api/admin/v1/payment/refunds": {
+      "get": {
+        "tags": [
+          "admin-payment-ops"
+        ],
+        "summary": "退款单搜索（keyword：退款单号 / 支付单号 / 业务单号 / 交易流水号 / 渠道退款 ID）",
+        "operationId": "paymentOpsSearchRefunds",
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bizType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultPayRefundRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/refunds/{refundNo}": {
+      "get": {
+        "tags": [
+          "admin-payment-ops"
+        ],
+        "summary": "退款单详情（每次渠道尝试、线下退款登记、可执行操作）",
+        "operationId": "paymentOpsGetRefund",
+        "parameters": [
+          {
+            "name": "refundNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayRefundDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/payment/refund-exceptions": {
       "get": {
         "tags": [
@@ -7683,6 +8008,275 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/PageResultRefundExceptionRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/reconcile/diffs": {
+      "get": {
+        "tags": [
+          "admin-payment-reconcile"
+        ],
+        "summary": "对账差异（status：PENDING_NEXT_DAY / OPEN / AUTO_FIXED / RESOLVING / RESOLVED / IGNORED；day 为 UTC 日 yyyy-MM-dd）",
+        "operationId": "paymentReconcileDiffs",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultReconcileDiff"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/reconcile/counts": {
+      "get": {
+        "tags": [
+          "admin-payment-reconcile"
+        ],
+        "summary": "对账待办计数（待处理、待复核、待次日复核）",
+        "operationId": "paymentReconcileCounts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileCounts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/reconcile/batches": {
+      "get": {
+        "tags": [
+          "admin-payment-reconcile"
+        ],
+        "summary": "对账批次（按日期倒序）",
+        "operationId": "paymentReconcileBatches",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultReconcileBatch"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/orders": {
+      "get": {
+        "tags": [
+          "admin-payment-ops"
+        ],
+        "summary": "支付单搜索（keyword：支付单号 / 父单号 / 尝试流水号 / 渠道 PaymentIntent 或 Charge ID；from、to 为洛杉矶业务日 yyyy-MM-dd）",
+        "operationId": "paymentOpsSearchPayOrders",
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultPayOrderRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/orders/{payNo}": {
+      "get": {
+        "tags": [
+          "admin-payment-ops"
+        ],
+        "summary": "支付单详情（支付尝试、资金流水、退款单）",
+        "operationId": "paymentOpsGetPayOrder",
+        "parameters": [
+          {
+            "name": "payNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/payment/ops-counts": {
+      "get": {
+        "tags": [
+          "admin-payment-ops"
+        ],
+        "summary": "待办计数：失败待处理的退款、待复核的线下退款",
+        "operationId": "paymentOpsCounts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentOpsCounts"
                 }
               }
             }
@@ -11440,6 +12034,192 @@
           }
         }
       },
+      "OfflineRefundInfo": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "offlineRef": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PayMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "PayRefundDetail": {
+        "type": "object",
+        "properties": {
+          "refund": {
+            "$ref": "#/components/schemas/PayRefundRow"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundAttemptRow"
+            }
+          },
+          "offline": {
+            "$ref": "#/components/schemas/OfflineRefundInfo"
+          },
+          "allowedActions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PayRefundRow": {
+        "type": "object",
+        "properties": {
+          "refundNo": {
+            "type": "string"
+          },
+          "payNo": {
+            "type": "string"
+          },
+          "txnNo": {
+            "type": "string"
+          },
+          "bizType": {
+            "type": "string"
+          },
+          "bizNo": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PayMoney"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "failCode": {
+            "type": "string"
+          },
+          "attemptCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "channelRefundId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RefundAttemptRow": {
+        "type": "object",
+        "properties": {
+          "attemptNo": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "channelRefundId": {
+            "type": "string"
+          },
+          "failCode": {
+            "type": "string"
+          },
+          "permanentFailure": {
+            "type": "boolean"
+          },
+          "retryCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextRetryAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "operatorId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OfflineRefundRequest": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "offlineRef": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          }
+        }
+      },
+      "OfflineRefundReviewRequest": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "remark": {
+            "type": "string"
+          }
+        }
+      },
       "RefundExceptionResolveRequest": {
         "type": "object",
         "properties": {
@@ -11523,6 +12303,151 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "ReconcileRunRequest": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string"
+          }
+        }
+      },
+      "ReconcileBatch": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "diffCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "autoCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failCode": {
+            "type": "string"
+          },
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reconciledAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReconcileReviewRequest": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReconcileDiff": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "diffType": {
+            "type": "string"
+          },
+          "flowType": {
+            "type": "string"
+          },
+          "channelRef": {
+            "type": "string"
+          },
+          "balanceTxnId": {
+            "type": "string"
+          },
+          "flowNo": {
+            "type": "string"
+          },
+          "channelAmount": {
+            "$ref": "#/components/schemas/ReconcileMoney"
+          },
+          "localAmount": {
+            "$ref": "#/components/schemas/ReconcileMoney"
+          },
+          "status": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedStatus": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "resolvedBy": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReconcileMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "ReconcileResolveRequest": {
+        "type": "object",
+        "properties": {
+          "ignore": {
+            "type": "boolean"
+          },
+          "resolution": {
+            "type": "string"
           }
         }
       },
@@ -15674,6 +16599,29 @@
           }
         }
       },
+      "PageResultPayRefundRow": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayRefundRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PageResultRefundExceptionRow": {
         "type": "object",
         "properties": {
@@ -15694,6 +16642,268 @@
           "size": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "PageResultReconcileDiff": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconcileDiff"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ReconcileCounts": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resolving": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pendingNextDay": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultReconcileBatch": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconcileBatch"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PageResultPayOrderRow": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayOrderRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PayOrderRow": {
+        "type": "object",
+        "properties": {
+          "payNo": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PayMoney"
+          },
+          "paidAmount": {
+            "$ref": "#/components/schemas/PayMoney"
+          },
+          "refundedAmount": {
+            "$ref": "#/components/schemas/PayMoney"
+          },
+          "paidTxnNo": {
+            "type": "string"
+          },
+          "attemptCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PayFlowRow": {
+        "type": "object",
+        "properties": {
+          "flowNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PayMoney"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "channelRef": {
+            "type": "string"
+          },
+          "bizNo": {
+            "type": "string"
+          },
+          "reconciled": {
+            "type": "boolean"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PayOrderDetail": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/PayOrderRow"
+          },
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayTxnRow"
+            }
+          },
+          "flows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayFlowRow"
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayRefundRow"
+            }
+          }
+        }
+      },
+      "PayTxnRow": {
+        "type": "object",
+        "properties": {
+          "txnNo": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PayMoney"
+          },
+          "refundedAmount": {
+            "$ref": "#/components/schemas/PayMoney"
+          },
+          "refundingAmount": {
+            "$ref": "#/components/schemas/PayMoney"
+          },
+          "disputeLostAmount": {
+            "$ref": "#/components/schemas/PayMoney"
+          },
+          "refundHold": {
+            "type": "boolean"
+          },
+          "cardBrand": {
+            "type": "string"
+          },
+          "cardLast4": {
+            "type": "string"
+          },
+          "failCode": {
+            "type": "string"
+          },
+          "channelFailCode": {
+            "type": "string"
+          },
+          "channelPaymentId": {
+            "type": "string"
+          },
+          "channelChargeId": {
+            "type": "string"
+          },
+          "savedMethod": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "succeededAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PaymentOpsCounts": {
+        "type": "object",
+        "properties": {
+          "failedRefunds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "offlinePending": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
