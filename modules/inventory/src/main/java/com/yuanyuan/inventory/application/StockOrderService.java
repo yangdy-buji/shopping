@@ -3,6 +3,7 @@ package com.yuanyuan.inventory.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.inventory.api.InventoryError;
@@ -17,6 +18,7 @@ import com.yuanyuan.inventory.infrastructure.InventoryMiscMapper;
 import com.yuanyuan.inventory.infrastructure.OrderAllocationMapper;
 import com.yuanyuan.inventory.infrastructure.OrderAllocationRow;
 import com.yuanyuan.inventory.infrastructure.StockLogMapper;
+import com.yuanyuan.inventory.infrastructure.StockLogRow;
 import com.yuanyuan.inventory.infrastructure.StockMapper;
 import com.yuanyuan.inventory.infrastructure.StockRow;
 import com.yuanyuan.inventory.infrastructure.WarehouseRow;
@@ -25,6 +27,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Currency;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -509,6 +512,31 @@ class StockOrderService implements StockApi {
                         now);
             }
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ShippedCost> shippedCosts(String deliveryNo) {
+        if (deliveryNo == null || deliveryNo.isBlank()) {
+            return List.of();
+        }
+        List<ShippedCost> out = new ArrayList<>();
+        for (StockLogRow l : logs.shipLogs(deliveryNo)) {
+            BigDecimal qty = l.deltaCommitted.negate();
+            out.add(new ShippedCost(
+                    l.itemId,
+                    l.offerId,
+                    l.warehouseId,
+                    new Quantity(qty),
+                    l.unitCost,
+                    l.unitCost == null ? null : costOf(l.unitCost, qty, misc.costCurrency(l.offerId))));
+        }
+        return out;
+    }
+
+    /** 单位成本（4 位）× 数量，按 Money 规则取 2 位（四舍五入）。 */
+    static Money costOf(BigDecimal unitCost, BigDecimal qty, String currency) {
+        return Money.of(unitCost.multiply(qty), Currency.getInstance(currency == null ? "USD" : currency));
     }
 
     // ---------------------------------------------------------------- 回补、补发（实现见 StockReturns）

@@ -39,7 +39,7 @@ import org.springframework.stereotype.Component;
  *       shippedBeforeRefund 不参与；冲减超过可冲余额 SETTLE_REFUND_EXCEEDS_BOOKED（消费失败告警）
  *   <li>面单费 ShippingLabelCharged、赔付 CompensationPaid 直接按规则出凭证（以 eventId 幂等）
  * </ul>
- * 只处理自营子单（一期平台是唯一卖家）。自营 COGS 需库存出库成本，迭代 3 不记（变更 #31）。
+ * 只处理自营子单（一期平台是唯一卖家）。自营 COGS 见 {@link CogsLedgerListener}（变更 iteration-4 #400）。
  */
 @Component
 class RevenueLedgerListener {

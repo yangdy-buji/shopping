@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.fulfillment.LineQuantity;
@@ -30,9 +31,12 @@ import com.yuanyuan.fulfillment.infrastructure.PackageRow;
 import com.yuanyuan.fulfillment.infrastructure.TrackingEventMapper;
 import com.yuanyuan.fulfillment.infrastructure.TrackingEventRow;
 import com.yuanyuan.inventory.api.StockApi;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -163,6 +167,11 @@ class ShipmentProgress {
                 pis.stream()
                         .map(pi -> new StockApi.ShipLine(pi.itemId, d.warehouseId, new Quantity(pi.quantity)))
                         .toList()));
+        // 出库成本（库存 SHIP 流水上的移动加权成本）随 PackageShipped 带给结算确认自营 COGS（变更 iteration-4 #400）
+        Map<Long, StockApi.ShippedCost> costs = new HashMap<>();
+        for (StockApi.ShippedCost c : stock.shippedCosts(packageNo)) {
+            costs.merge(c.itemId(), c, ShipmentProgress::mergeCost);
+        }
         List<DeliveryItemRow> items = s.items(d.deliveryNo);
         boolean all = items.stream().allMatch(i -> FulfillmentStore.remaining(i).signum() <= 0);
         LocalDateTime atLdt = s.ldt(at);
@@ -183,7 +192,7 @@ class ShipmentProgress {
                                         DeliveryStatus.PARTIALLY_SHIPPED)));
         FulfillmentOrderRow fo =
                 s.orders.selectOne(new QueryWrapper<FulfillmentOrderRow>().eq("fulfillment_no", d.fulfillmentNo));
-        publishShipped(p, d, pis, items, all, at);
+        publishShipped(p, d, pis, items, costs, all, at);
         if (fo != null) {
             recompute(d.orderNo);
         }
@@ -196,6 +205,7 @@ class ShipmentProgress {
             DeliveryOrderRow d,
             List<PackageItemRow> pis,
             List<DeliveryItemRow> items,
+            Map<Long, StockApi.ShippedCost> costs,
             boolean all,
             Instant at) {
         String packageNo = p.packageNo;
@@ -220,12 +230,15 @@ class ShipmentProgress {
                 pis.stream()
                         .map(pi -> {
                             DeliveryItemRow i = byId.get(pi.itemId);
+                            StockApi.ShippedCost c = costs.get(pi.itemId);
                             return new PackageLineBrief(
                                     pi.itemId,
                                     i == null ? 0 : i.offerId,
                                     i == null ? 0 : i.productId,
                                     i == null ? "" : i.title,
-                                    new Quantity(pi.quantity));
+                                    new Quantity(pi.quantity),
+                                    c == null ? null : c.unitCost(),
+                                    c == null ? null : c.cost());
                         })
                         .toList()));
         if (all && "RESHIP".equals(d.deliveryType)) {
@@ -244,6 +257,28 @@ class ShipmentProgress {
                             .filter(Objects::nonNull)
                             .toList()));
         }
+    }
+
+    /** 同一订单行多条出库流水（多仓）合并：数量相加，成本只加有成本的部分，单位成本按有成本的数量加权。 */
+    static StockApi.ShippedCost mergeCost(StockApi.ShippedCost a, StockApi.ShippedCost b) {
+        Money cost = a.cost() == null
+                ? b.cost()
+                : b.cost() == null ? a.cost() : a.cost().plus(b.cost());
+        BigDecimal unit;
+        if (a.unitCost() == null || b.unitCost() == null) {
+            unit = a.unitCost() == null ? b.unitCost() : a.unitCost();
+        } else {
+            BigDecimal qa = a.quantity().value();
+            BigDecimal qb = b.quantity().value();
+            unit = a.unitCost().multiply(qa).add(b.unitCost().multiply(qb)).divide(qa.add(qb), 4, RoundingMode.HALF_UP);
+        }
+        return new StockApi.ShippedCost(
+                a.itemId(),
+                a.offerId(),
+                a.warehouseId(),
+                new Quantity(a.quantity().value().add(b.quantity().value())),
+                unit,
+                cost);
     }
 
     /** 重算子单：满足即发 OrderShipped(allShipped) / OrderDelivered，各只发一次。在调用方事务内。 */

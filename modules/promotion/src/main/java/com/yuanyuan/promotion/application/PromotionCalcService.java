@@ -528,17 +528,16 @@ public class PromotionCalcService implements PromotionCalcApi {
                 }
             }
         }
+        Map<Long, BigDecimal> thisRefund = new LinkedHashMap<>();
         for (PromotionUsageRow u : rows) {
             BigDecimal amt = refunded.getOrDefault(u.refId, BigDecimal.ZERO);
             if (u.codeId != null) {
                 amt = amt.add(refunded.getOrDefault(u.codeId, BigDecimal.ZERO));
             }
+            thisRefund.put(u.id, amt);
             if (amt.signum() > 0) {
                 usages.addRefunded(u.id, amt, now);
             }
-        }
-        if (!notice.wholeOrderFullyRefunded()) {
-            return;
         }
         Map<Long, CouponTemplateRow> templates = catalog.templatesById(rows.stream()
                 .filter(u -> u.templateId != null)
@@ -550,21 +549,59 @@ public class PromotionCalcService implements PromotionCalcApi {
                 continue;
             }
             CouponTemplateRow t = templates.get(u.templateId);
-            if (t == null || !Boolean.TRUE.equals(t.returnOnRefund)) {
+            boolean compensation = CouponPurpose.COMPENSATION.name().equals(u.purpose)
+                    || (t != null && CouponPurpose.COMPENSATION.name().equals(t.purpose));
+            BigDecimal amt = thisRefund.getOrDefault(u.id, BigDecimal.ZERO);
+            // 赔付券此前已部分退款并补发过：整单退完时不再整张返还原券（否则买家所得超过负债），改为补发本次退回部分
+            boolean reissuedBefore = compensation && u.refundedAmount != null && u.refundedAmount.signum() > 0;
+            boolean returnOriginal = notice.wholeOrderFullyRefunded()
+                    && t != null
+                    && Boolean.TRUE.equals(t.returnOnRefund)
+                    && !reissuedBefore;
+            if (returnOriginal) {
+                if (coupons.returnAfterRefund(u.refId, notice.parentOrderNo(), now) == 1) {
+                    usages.transit(u.id, UsageStatus.USED.name(), UsageStatus.RETURNED.name(), now);
+                    events.publishEvent(new CouponReturned(
+                            DomainEvent.newEventId(),
+                            String.valueOf(u.refId),
+                            clock.instant(),
+                            u.refId,
+                            u.buyerId,
+                            notice.parentOrderNo(),
+                            notice.aftersaleNo()));
+                }
                 continue;
             }
-            if (coupons.returnAfterRefund(u.refId, notice.parentOrderNo(), now) == 1) {
-                usages.transit(u.id, UsageStatus.USED.name(), UsageStatus.RETURNED.name(), now);
-                events.publishEvent(new CouponReturned(
-                        DomainEvent.newEventId(),
-                        String.valueOf(u.refId),
-                        clock.instant(),
-                        u.refId,
-                        u.buyerId,
-                        notice.parentOrderNo(),
-                        notice.aftersaleNo()));
+            if (compensation && t != null && amt.signum() > 0) {
+                reissueCompensation(u, t, amt, notice.aftersaleNo());
             }
         }
+    }
+
+    /**
+     * 赔付券退款补发（检查表 D5 用户决定补发；变更 iteration-4 #400）：退款中赔付券（purpose = COMPENSATION）拆回的金额，结算已在退款凭证里
+     * 贷回 COMPENSATION_COUPON_LIABILITY（#360）；原券不返还时补发一张等额赔付券，使负债与券一一对应。补发本身不再记账（负债已由退款凭证贷回，
+     * 再走 CompensationPaid 会重复）。模板沿用原券模板，有效期沿用原券的天数（取不到按 365 天，同赔付券默认）。
+     * 幂等：同一售后单只进入一次（promotion_refund），券批次 REISSUE:{售后单号}:{原券 id} + 买家唯一键兜底。
+     */
+    private void reissueCompensation(PromotionUsageRow u, CouponTemplateRow t, BigDecimal amount, String aftersaleNo) {
+        String batchNo = "REISSUE:" + aftersaleNo + ":" + u.refId;
+        if (coupons.selectCount(new QueryWrapper<CouponRow>()
+                        .eq("issue_batch_no", batchNo)
+                        .eq("buyer_id", u.buyerId))
+                > 0) {
+            return;
+        }
+        CouponRow original = coupons.selectById(u.refId);
+        int days = 365;
+        if (original != null && original.validFrom != null && original.validTo != null) {
+            long span = Duration.between(original.validFrom, original.validTo).toDays();
+            if (span > 0) {
+                days = (int) Math.min(span, 3650);
+            }
+        }
+        issuer.issue(new CouponIssuer.Spec(
+                t, u.buyerId, CouponSource.COMPENSATION, null, batchNo, null, amount, days, null, null, false, true));
     }
 
     /** 有占用的父单（OrderPaid 时才记录订单行，供退款判定）。 */

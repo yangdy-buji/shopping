@@ -415,6 +415,16 @@ class FulfillmentReturnChainIntegrationTest {
         assertBalanced(List.of(revenue));
         assertThat(posting(revenue, "DEFERRED_REVENUE", "D"))
                 .isEqualByComparingTo(posting(revenue, "SELF_REVENUE", "C"));
+        // 自营 COGS（检查表 D3，变更 iteration-4 #400）：包裹出库按 SHIP 流水的移动加权成本（入库单价 15.00）借 SELF_COGS 贷 INVENTORY_ASSET
+        String packageNo = pkg.get("packageNo").asString();
+        assertThat(dec("SELECT unit_cost FROM stock_log WHERE biz_type = 'SHIP' AND biz_no = ?", packageNo))
+                .isEqualByComparingTo("15.00");
+        JsonNode cogs = await().atMost(Duration.ofSeconds(20))
+                .ignoreExceptions()
+                .until(() -> journals(packageNo, "COGS").get(0), j -> true);
+        assertBalanced(List.of(cogs));
+        assertThat(posting(cogs, "SELF_COGS", "D")).isEqualByComparingTo("15.00");
+        assertThat(posting(cogs, "INVENTORY_ASSET", "C")).isEqualByComparingTo("15.00");
 
         // 轨迹：模拟服务推进 + 自签 webhook → 揽收、签收 → OrderDelivered、行签收时间
         advance(tracking, "in_transit");
@@ -479,6 +489,15 @@ class FulfillmentReturnChainIntegrationTest {
                 .untilAsserted(() ->
                         assertThat(stock(kettle, "available")).isEqualByComparingTo(available.add(BigDecimal.ONE)));
         assertThat(stock(kettle, "defective")).isEqualByComparingTo("0");
+        // 退货入仓可售：RESTORE 流水按原出库成本记 unit_cost，ReturnRestocked → 冲回 COGS（借 INVENTORY_ASSET 贷 SELF_COGS）
+        assertThat(dec("SELECT unit_cost FROM stock_log WHERE biz_type = 'RESTORE' AND biz_no = ?", no))
+                .isEqualByComparingTo("15.00");
+        JsonNode cogsBack = await().atMost(Duration.ofSeconds(20))
+                .ignoreExceptions()
+                .until(() -> journals(no, "COGS").get(0), j -> true);
+        assertBalanced(List.of(cogsBack));
+        assertThat(posting(cogsBack, "INVENTORY_ASSET", "D")).isEqualByComparingTo("15.00");
+        assertThat(posting(cogsBack, "SELF_COGS", "C")).isEqualByComparingTo("15.00");
         // 交易：退款账本、部分退款（运费未退）、交付后不关单
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             Map<String, Object> t =

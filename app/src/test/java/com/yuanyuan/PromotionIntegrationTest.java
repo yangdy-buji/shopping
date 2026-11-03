@@ -701,6 +701,64 @@ class PromotionIntegrationTest {
         assertThat(calc.checkIdentityOnPay("PI" + buyer2, null).allowed()).isTrue();
     }
 
+    // ---------------------------------------------------------------- 6b. 赔付券部分退款补发（检查表 D5，变更 iteration-4 #400）
+
+    @Test
+    @Order(6)
+    void compensationCouponPartialRefundReissuesAnEqualCoupon() {
+        long buyer = next();
+        BuyerCouponApi.CouponView comp = admin.issueCompensationCoupon(
+                new PromotionAdminApi.CompensationCouponCommand("CMR" + buyer, buyer, Money.usd("10.00"), null, 0));
+        List<QuoteLine> lines = List.of(line("A", 1L, "30.00", 1), line("B", 1L, "30.00", 1));
+        String parent = "PCR" + buyer;
+        QuoteResult q = calc.quote(request(QuoteMode.CONFIRM, buyer, lines, List.of(), null, null));
+        assertThat(q.chosen().couponId()).isEqualTo(comp.couponId());
+        calc.lock(new LockCommand(
+                parent, request(QuoteMode.SUBMIT, buyer, lines, List.of(), null, null), q.totalDiscount()));
+        calc.markUsed(parent);
+        assertThat(couponStatus(comp.couponId())).isEqualTo("USED");
+
+        // 部分退款（B 行，赔付券分摊 5.00）：原券不返还，补发一张 5.00 赔付券；同一售后单重放不重复
+        PromotionCalcApi.RefundNotice partial = new PromotionCalcApi.RefundNotice(
+                parent,
+                "ASR1-" + buyer,
+                false,
+                List.of(new PromotionCalcApi.LineAllocation(
+                        "B", PromoKind.COUPON, null, comp.couponId(), Money.usd("5.00"), Bearer.PLATFORM, null)));
+        calc.onRefund(partial);
+        calc.onRefund(partial);
+        assertThat(couponStatus(comp.couponId())).isEqualTo("USED");
+        List<java.util.Map<String, Object>> reissued = jdbc.sql(
+                        "SELECT face_value, status, template_id, valid_from, valid_to FROM coupon WHERE buyer_id = ? AND issue_batch_no = ?")
+                .params(buyer, "REISSUE:ASR1-" + buyer + ":" + comp.couponId())
+                .query()
+                .listOfRows();
+        assertThat(reissued).singleElement().satisfies(r -> {
+            assertThat((BigDecimal) r.get("face_value")).isEqualByComparingTo("5.00");
+            assertThat(r.get("status")).isEqualTo("AVAILABLE");
+            assertThat(((Number) r.get("template_id")).longValue()).isEqualTo(1L);
+        });
+        assertThat(events.of(CouponIssued.class))
+                .anyMatch(e -> e.buyerId() == buyer
+                        && e.purpose().equals("COMPENSATION")
+                        && e.faceValue().equals(Money.usd("5.00")));
+
+        // 之后整单退完（模板 returnOnRefund）：此前已补发，不整张返还原券，补发本次 5.00
+        calc.onRefund(new PromotionCalcApi.RefundNotice(
+                parent,
+                "ASR2-" + buyer,
+                true,
+                List.of(new PromotionCalcApi.LineAllocation(
+                        "A", PromoKind.COUPON, null, comp.couponId(), Money.usd("5.00"), Bearer.PLATFORM, null))));
+        assertThat(couponStatus(comp.couponId())).isEqualTo("USED");
+        assertThat(jdbc.sql(
+                                "SELECT COALESCE(SUM(face_value), 0) FROM coupon WHERE buyer_id = ? AND issue_batch_no LIKE 'REISSUE:%'")
+                        .param(buyer)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("10.00");
+    }
+
     // ---------------------------------------------------------------- 7. 新客券与生命周期
 
     @Test

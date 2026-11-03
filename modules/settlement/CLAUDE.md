@@ -24,7 +24,7 @@
 - 账本仍完全事件驱动，不新增写接口：OrderShipped（默认，发货时转收入）或 OrderDelivered（sys_config 切换签收时）→ 借 DEFERRED_REVENUE 贷 SELF_REVENUE；AftersaleRefunded（按结算自身是否已记该子单转收入凭证决定冲合同负债或收入，事件的 shippedBeforeRefund 仅供参考；税、面单费、赠品扣减）；OrderAdjustmentRefunded（改地址差额）；ShippingLabelCharged（SELF_LOGISTICS_COST / LOGISTICS_PAYABLE）；CompensationPaid（COMPENSATION_EXPENSE / COMPENSATION_COUPON_LIABILITY）
 - `LedgerQueryApi` 追加只读 `revenueRecognition(orderNo)`（default）→ `RevenueRecognitionView`；枚举 `RecognitionPoint`（SHIPPED / DELIVERED）
 - `SettlementError` 追加 SETTLE_EVENT_OUT_OF_ORDER、SETTLE_REFUND_EXCEEDS_BOOKED
-- 待确认：逐包裹还是按子单转收入、自营 COGS（需库存出库成本）推后（变更 #31）
+- 待确认：逐包裹还是按子单转收入（变更 #31）；自营 COGS 已于切片 D 实现（见文末）
 
 ## 实现（迭代 2 切片 3）
 - `domain.PostingRules`（纯函数记账规则）、`Journal`（去 0 分录 + 借贷平衡校验）、`Posting`（负数金额反向记）
@@ -35,7 +35,7 @@
 - `domain.PostingRules` 追加：`forRecognition`（借 DEFERRED_REVENUE 贷 SELF_REVENUE，0 不出凭证）、`breakdown` / `forAftersaleRefunded`（R = 拆分 − 税 − 赠品扣减 − 上架费；借收入或合同负债与应交税，贷 REFUND_SUSPENSE 与 SELF_LOGISTICS_COST）、`forAdjustmentRefunded`（改地址差额）、`forShippingLabel`、`forCompensation`、`deferredOf`
 - `application.RevenueLedgerListener`：OrderShipped / OrderDelivered（首个事件到达时按 sys_config settlement.revenue-recognition-point 锁定确认时点，满足即转收入）、AftersaleRefunded / OrderAdjustmentRefunded（按台账判定冲收入或合同负债，超额 SETTLE_REFUND_EXCEEDS_BOOKED）、ShippingLabelCharged、CompensationPaid；付款凭证未到 SETTLE_EVENT_OUT_OF_ORDER 重试
 - 台账表 ledger_revenue_recognition（V202612084002，回填迭代 2 子单），`LedgerService.revenueRecognition` 读它
-- 凭证 bizType：PAY / REVENUE / REFUND / ADJUSTMENT（bizNo = 子单号）、LOGISTICS（包裹号）、COMPENSATION（赔付单号）；自营 COGS 不记
+- 凭证 bizType：PAY / REVENUE / REFUND / ADJUSTMENT（bizNo = 子单号）、LOGISTICS（包裹号）、COMPENSATION（赔付单号）；自营 COGS 见文末切片 D（COGS / 包裹号或售后单号）
 - 测试：`domain/RevenuePostingRulesTest`（资金页 §5.5 示例的自营口径黄金用例）、app `TradeFlowIntegrationTest` Order 20–22（转收入、退款、改地址差额借贷平衡）
 
 ## 依赖的模块
@@ -69,3 +69,11 @@
 - 线下退款：provider = offline 的 PayFlowRecorded 现金科目为 PLATFORM_BANK（`PostingRules.clearing`）
 - PAYOUT：借 PLATFORM_BANK 贷 PLATFORM_CLEARING:{渠道}（凭证 PAYOUT / 提现号）
 - 测试 `domain/RevenuePostingRulesTest#compensationCouponSplitRestoresLiabilityInsteadOfRevenue`、`domain/PostingRulesTest#offlineRefundCreditsBank`
+
+## 用户决定落地 · 切片 D（2026-11-03，自营 COGS，检查表 D3，变更 iteration-4 #400、#401）
+- `PostingRules.forShipmentCost(PackageShipped)`：自营包裹按行成本合计借 SELF_COGS、贷 INVENTORY_ASSET（凭证 COGS / 包裹号）；无成本的行不计，合计 0 不出凭证
+- `PostingRules.forReturnRestocked(ReturnRestocked)`：resellable 时按原出库成本借 INVENTORY_ASSET、贷 SELF_COGS（凭证 COGS / 售后单号）；残次、无成本、非自营不记
+- `application/CogsLedgerListener` 订阅两事件（eventId 幂等），无成本打告警日志（包裹号 / 售后单号 + offerId）
+- 已知限制：采购入库、盘点、残次处置不记账，INVENTORY_ASSET 为贷方余额（待财务录期初，#401）；成本按包裹出库确认，与收入确认时点可能不同
+- 赔付券补发（D5，#402）不在本模块记账：退款凭证已贷回 COMPENSATION_COUPON_LIABILITY（#360），不订阅 CouponIssued
+- 测试 `domain/CogsPostingRulesTest`；app `FulfillmentReturnChainIntegrationTest` 场景 A

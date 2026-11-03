@@ -100,3 +100,6 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 退回原因：`domain/ReturnToSenderReasons`（status_detail 精确匹配 → 承运商文字：拒收 > 无人领取 > 地址短语；从新到旧回看最近 20 条轨迹）；`ShipmentProgress.returnReason` 在仓库扫到退回件时判定 ReturnToSenderReceived.returnReason（原先写死 OTHER）。取值待 EasyPost 测试 key 核实
 - easypost-mock `advance` 可带 `status_detail` / `message`
 - 测试：`domain/ReturnToSenderReasonsTest`、`application/ShipmentProgressReturnReasonTest`；app `FulfillmentReturnChainIntegrationTest#returnToSenderForAnAddressProblemOffersRedeliveryButRefusalRefunds`（webhook → 售后 RTS_CHOICE / 拒收直接退款）
+
+## 用户决定落地 · 切片 D（2026-11-03，自营 COGS，变更 iteration-4 #400）
+- `ShipmentProgress.shipPackage`：`stock.ship` 后同一事务调 `StockApi.shippedCosts(包裹号)`，按订单行合并（多仓数量相加、成本加总、单位成本按数量加权，`mergeCost`）写进 `PackageLineBrief.unitCost / cost`（只追加字段，无成本为空）；结算据此记 COGS
