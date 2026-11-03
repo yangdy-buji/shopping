@@ -41,6 +41,15 @@ public interface InventoryMiscMapper {
     @Select("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = #{offerId}")
     BigDecimal avgCost(@Param("offerId") long offerId);
 
+    /** 批量读移动加权成本（offer_id、avg_unit_cost、currency）。 */
+    @Select("""
+            <script>
+            SELECT offer_id AS offerId, avg_unit_cost AS avgUnitCost, currency FROM offer_cost WHERE offer_id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
+            """)
+    java.util.List<java.util.Map<String, Object>> avgCosts(@Param("ids") java.util.List<Long> offerIds);
+
     @Select("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = #{offerId} FOR UPDATE")
     BigDecimal lockAvgCost(@Param("offerId") long offerId);
 

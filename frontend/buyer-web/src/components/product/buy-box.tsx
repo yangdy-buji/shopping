@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { AddToCart } from "./add-to-cart";
+import { DeliveryEstimateBox } from "./buy-box-estimates";
 import type { ProductOffer, ProductPage } from "@/lib/product";
 
 /**
@@ -32,6 +33,9 @@ export function BuyBox({ page, offer }: { page: ProductPage; offer: ProductOffer
             This item can&apos;t be added to your cart right now.
           </p>
         </div>
+      )}
+      {inStock && offer?.offerId && offer.fulfillmentType === "PHYSICAL" && (
+        <DeliveryEstimateBox offerId={offer.offerId} />
       )}
       {offer && (
         <dl className="space-y-2 text-sm">

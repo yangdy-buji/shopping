@@ -351,6 +351,19 @@ class TradeChainIntegrationTest {
         });
         assertThat(stock(offerA, nj, "locked")).isEqualByComparingTo("0");
         assertThat(stock(offerB, tx, "locked")).isEqualByComparingTo("0");
+        // 商品订阅 OrderPaid 累计当日净销量（price_daily.units_sold 的来源，iteration-4 #338）
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(jdbc.sql("SELECT COALESCE(SUM(units_sold), 0) FROM offer_daily_sales WHERE offer_id = ?")
+                            .param(offerA)
+                            .query(java.math.BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo("1");
+            assertThat(jdbc.sql("SELECT COALESCE(SUM(units_sold), 0) FROM offer_daily_sales WHERE offer_id = ?")
+                            .param(offerB)
+                            .query(java.math.BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo("2");
+        });
         assertThat(stock(offerA, nj, "available")).isEqualByComparingTo("49");
         assertThat(stock(offerB, tx, "available")).isEqualByComparingTo("48");
         assertThat(events.of(OrderPaid.class).stream()

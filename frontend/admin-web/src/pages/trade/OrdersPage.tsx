@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { Button, Card, Descriptions, Drawer, Form, Input, Select, Space, Table, Tag, Timeline } from "antd";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Card, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tag, Timeline, message } from "antd";
 import { useState } from "react";
 import { tradeAdminApi, type OrderFilter, type OrderRow } from "../../api";
 import { RecognitionCard } from "../settlement/RecognitionCard";
@@ -55,9 +55,13 @@ export function OrdersPage() {
             options={Object.entries(ORDER_STATUS).map(([value, s]) => ({ value, label: s.label }))}
           />
         </Form.Item>
-        <Button type="primary" htmlType="submit">
-          查询
-        </Button>
+        <Space>
+          <Button type="primary" htmlType="submit">
+            查询
+          </Button>
+          {/* 导出按当前筛选（已点“查询”的条件），买家掩码、邮编只留前 3 位，最多 10000 行（iteration-4 #336） */}
+          <Button href={tradeAdminApi.ordersCsvUrl(filter)}>导出 CSV</Button>
+        </Space>
       </Form>
       <Table<OrderRow>
         rowKey="orderNo"
@@ -133,6 +137,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
               ))}
             </Descriptions>
           )}
+          <RemarksCard orderNo={orderNo} />
           <RecognitionCard orderNo={orderNo} />
           <Card size="small" title="状态日志">
             <Timeline
@@ -144,5 +149,46 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
         </Space>
       )}
     </Drawer>
+  );
+}
+
+/** 内部备注（仅商家与平台可见，只追加；写入需 trade:order:operate，失败按后端原因提示）。 */
+export function RemarksCard({ orderNo }: { orderNo: string }) {
+  const client = useQueryClient();
+  const [text, setText] = useState("");
+  const remarks = useQuery({ queryKey: ["admin-order-remarks", orderNo], queryFn: () => tradeAdminApi.remarks(orderNo) });
+  const add = useMutation({
+    mutationFn: () => tradeAdminApi.addRemark(orderNo, text),
+    onSuccess: () => {
+      setText("");
+      void client.invalidateQueries({ queryKey: ["admin-order-remarks", orderNo] });
+    },
+    onError: (e: Error) => void message.error(e.message),
+  });
+  return (
+    <Card size="small" title="内部备注">
+      <List
+        size="small"
+        locale={{ emptyText: "暂无备注" }}
+        dataSource={Array.isArray(remarks.data) ? remarks.data : []}
+        renderItem={(r) => (
+          <List.Item>
+            {r.content}（{r.createdAt ? new Date(r.createdAt).toLocaleString("zh-CN") : ""} · 员工 {r.operatorId}）
+          </List.Item>
+        )}
+      />
+      <Space.Compact style={{ width: "100%", marginTop: 8 }}>
+        <Input
+          aria-label="新备注"
+          maxLength={1000}
+          value={text}
+          placeholder="仅商家与平台可见"
+          onChange={(e) => setText(e.target.value)}
+        />
+        <Button type="primary" disabled={!text.trim()} loading={add.isPending} onClick={() => add.mutate()}>
+          添加
+        </Button>
+      </Space.Compact>
+    </Card>
   );
 }

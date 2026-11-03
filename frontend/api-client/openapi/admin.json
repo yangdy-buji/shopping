@@ -3827,6 +3827,79 @@
         }
       }
     },
+    "/api/admin/v1/orders/{orderNo}/remarks": {
+      "get": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "订单内部备注（仅商家与平台可见）",
+        "operationId": "remarks",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderRemarkItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "追加订单内部备注（1–1000 字符，只追加不修改；审计 trade.order.remark）",
+        "operationId": "addRemark",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderRemarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderRemarkItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/orders/{orderNo}/postpone-completion": {
       "post": {
         "tags": [
@@ -8561,6 +8634,83 @@
         }
       }
     },
+    "/api/admin/v1/orders.csv": {
+      "get": {
+        "tags": [
+          "admin-trade"
+        ],
+        "summary": "导出订单 CSV（筛选同订单列表；最多 10000 行；记审计 trade:order:export；响应头 X-Content-SHA256）",
+        "operationId": "export_1",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "parentOrderNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "statuses",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "createdFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "createdTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/listing/submissions": {
       "get": {
         "tags": [
@@ -12577,6 +12727,32 @@
         "properties": {
           "approved": {
             "type": "boolean"
+          }
+        }
+      },
+      "OrderRemarkRequest": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderRemarkItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "operatorId": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

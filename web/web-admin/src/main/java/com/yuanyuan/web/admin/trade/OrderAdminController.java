@@ -518,7 +518,7 @@ class OrderAdminController {
         return new LimitIdResponse(String.valueOf(id));
     }
 
-    private static OrderStatus status(String s) {
+    static OrderStatus status(String s) {
         try {
             return OrderStatus.valueOf(s);
         } catch (IllegalArgumentException e) {
@@ -555,11 +555,11 @@ class OrderAdminController {
         return q == null ? null : q.toString();
     }
 
-    private static String blank(String s) {
+    static String blank(String s) {
         return s == null || s.isBlank() ? null : s.trim();
     }
 
-    private static long id(String s) {
+    static long id(String s) {
         try {
             return Long.parseLong(s.trim());
         } catch (RuntimeException e) {

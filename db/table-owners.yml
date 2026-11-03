@@ -65,6 +65,7 @@ inventory:
   - stock_velocity
   - zip3_region
 product:
+  - offer_daily_sales
   - offer_price
   - price_guardrail
   - price_change_request
@@ -105,6 +106,7 @@ trade:
   - order_log
   - auto_complete_hold
   - order_address_change
+  - order_remark
   - trade_consistency_diff
   - submit_saga
   - purchase_limit

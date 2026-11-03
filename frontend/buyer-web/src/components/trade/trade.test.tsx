@@ -261,6 +261,12 @@ describe("CheckoutView", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
   });
 
+  it("再次购买的会话过期回到订单列表", async () => {
+    serve(session, { path: "/api/buyer/v1/checkout/sessions/sid-2", status: 410, body: { code: "CHECKOUT_SESSION_EXPIRED", message: "expired", details: { source: "REORDER" } } });
+    render(<CheckoutView sid="sid-2" />);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/orders"));
+  });
+
   it("新增地址后设为本次收货地址", async () => {
     serve(
       session,
@@ -568,13 +574,32 @@ describe("Orders", () => {
   });
 });
 
+describe("RepayView 已保存的卡", () => {
+  it("重新支付默认用默认卡：不生成确认令牌，提交 savedMethodId", async () => {
+    serve(
+      { path: "/api/buyer/v1/payment-methods", body: [{ id: "77", brand: "visa", last4: "4242", expMonth: 12, expYear: 2030, isDefault: true }] },
+      { path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", payAmount: { amount: "12.00", currency: "USD" }, orders: [] } },
+      { method: "POST", path: "/api/buyer/v1/orders/parents/P1/pay", body: { parentOrderNo: "P1", paymentStatus: "SUCCEEDED" } },
+    );
+    stripe.createConfirmationToken.mockClear();
+    render(<RepayView parent="P1" />);
+    await screen.findByText(/4242/);
+    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P1"));
+    expect(stripe.createConfirmationToken).not.toHaveBeenCalled();
+    expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/pay"))?.body).toEqual({
+      paymentMethod: { methodType: "CARD", savedMethodId: "77" },
+    });
+  });
+});
+
 describe("AddToCart", () => {
   it("加购成功提示；被调整时显示原因", async () => {
     serve({ method: "POST", path: "/api/buyer/v1/cart/items", body: cartPage() });
     render(<AddToCart offerId="7001" returnTo="/p/x-1" />);
     fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
     expect(await screen.findByText(/Only 10 available\./)).toBeTruthy();
-    expect(calls[0].body).toEqual({ offerId: "7001", quantity: "1" });
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ offerId: "7001", quantity: "1" });
   });
 
   it("立即购买：未登录跳登录页，登录后进入结算", async () => {

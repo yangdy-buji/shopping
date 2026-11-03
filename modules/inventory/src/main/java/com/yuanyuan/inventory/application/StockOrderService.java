@@ -244,7 +244,9 @@ class StockOrderService implements StockApi {
 
     @Override
     public void evictPreview(long sellerId, Set<Long> offerIds) {
+        // 本实例立即清，再经 Redis pub/sub 广播给其他实例（PreviewCache 订阅，iteration-4 #333）
         previewCache.evict(sellerId, offerIds);
+        previewCache.broadcastEvict(sellerId, offerIds);
     }
 
     /** 预演 / 模拟共用：行号即 itemId，赠品的主商品行为同 offer 的第一个非赠品行。 */

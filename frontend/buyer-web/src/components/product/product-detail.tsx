@@ -1,6 +1,7 @@
 import { TrackEvent } from "@/components/consent/track-event";
 import { ClaimableCoupons, PromotionTags } from "@/components/promotion/coupons";
 import { BuyBox } from "./buy-box";
+import { EstimatedPrice } from "./buy-box-estimates";
 import { PriceBlock } from "./price-block";
 import { ProductGallery, type GalleryImage } from "./product-gallery";
 import { SimilarItems } from "./similar-items";
@@ -42,6 +43,7 @@ export function ProductDetail({ page }: { page: ProductPage }) {
             </p>
           )}
           <PriceBlock offer={offer} />
+          {offer?.offerId && offer.price?.unitPrice && !offer.priceHidden && <EstimatedPrice offerId={offer.offerId} />}
           {offer?.offerId && <PromotionTags offerId={offer.offerId} />}
           <VariantSelector groups={variantGroups(page)} />
           <BuyBox page={page} offer={offer} />

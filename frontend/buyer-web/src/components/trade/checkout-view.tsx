@@ -46,7 +46,9 @@ export function CheckoutView({ sid }: { sid: string }) {
   useEffect(() => {
     tradeApi.session(sid).then(setPage, (e) => {
       if (e instanceof ApiError && e.code === "CHECKOUT_SESSION_EXPIRED") {
-        router.replace(e.details?.source === "BUY_NOW" ? "/" : "/cart");
+        // 会话过期按来源回到入口：立即购买回首页、再次购买回订单列表、其余回购物车
+        const source = e.details?.source;
+        router.replace(source === "BUY_NOW" ? "/" : source === "REORDER" ? "/orders" : "/cart");
         return;
       }
       setError(e);

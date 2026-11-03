@@ -9,6 +9,7 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.product.PriceApprovalRequested;
+import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.product.api.ChangeRequestStatus;
 import com.yuanyuan.product.api.ChangeSource;
 import com.yuanyuan.product.api.GuardrailHit;
@@ -46,7 +47,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 改价（所有入口共用）：校验 offer → 结构校验（窗口、重叠）→ 护栏 → 落改价单 → 未触发护栏即写入。
- * 护栏只作用于 REGULAR / SALE；比较基准是当前标准售价，成本取当前 COST 行。
+ * 护栏只作用于 REGULAR / SALE；比较基准是当前标准售价，成本取库存移动加权成本（没有入库记录时取当前 COST 行，iteration-4 #338）。
  */
 @Service
 class PriceChangeService implements PriceSellerApi {
@@ -63,6 +64,7 @@ class PriceChangeService implements PriceSellerApi {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final StockQueryApi stock;
 
     PriceChangeService(
             PricedOffers offers,
@@ -74,7 +76,9 @@ class PriceChangeService implements PriceSellerApi {
             OfferPriceMapper prices,
             ApplicationEventPublisher events,
             TransactionTemplate tx,
-            Clock clock) {
+            Clock clock,
+            StockQueryApi stock) {
+        this.stock = stock;
         this.offers = offers;
         this.store = store;
         this.writer = writer;
@@ -328,6 +332,8 @@ class PriceChangeService implements PriceSellerApi {
         Map<Long, PricedOffer> found =
                 offers.find(items.stream().map(PriceItem::offerId).distinct().toList());
         Map<Long, List<PriceLine>> lines = store.lines(found.keySet(), now);
+        // 成本优先取库存移动加权成本（入库调整单维护），没有入库记录时退回 COST 价格行（iteration-4 #338）
+        Map<Long, Money> avgCosts = found.isEmpty() ? Map.of() : stock.averageCosts(List.copyOf(found.keySet()));
         List<Guardrail> rails = guardrails.all();
         List<Evaluation> out = new ArrayList<>();
         for (PriceItem item : items) {
@@ -345,9 +351,11 @@ class PriceChangeService implements PriceSellerApi {
                 Money regular = EffectivePriceResolver.pick(current, PriceType.REGULAR, now)
                         .map(PriceLine::amount)
                         .orElse(null);
-                Money cost = EffectivePriceResolver.pick(current, PriceType.COST, now)
-                        .map(PriceLine::amount)
-                        .orElse(null);
+                Money cost = avgCosts.containsKey(item.offerId())
+                        ? avgCosts.get(item.offerId())
+                        : EffectivePriceResolver.pick(current, PriceType.COST, now)
+                                .map(PriceLine::amount)
+                                .orElse(null);
                 Guardrail g = Guardrail.nearest(rails, item.offerId(), offer.categoryId());
                 hits = g.evaluate(regular, item.amount(), cost);
                 if (Guardrail.blocks(hits)) {

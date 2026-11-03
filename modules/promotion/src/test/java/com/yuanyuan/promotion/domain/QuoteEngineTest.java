@@ -235,6 +235,10 @@ class QuoteEngineTest {
                 assertThat(n.shortfall()).isEqualTo(Money.usd("6.03"));
                 assertThat(n.reward()).isEqualTo(Money.usd("5.00"));
                 assertThat(n.text()).isEqualTo("Spend $6.03 more to save $5.00");
+                // 卖家与文案 key + 参数（iteration-4 #331）
+                assertThat(n.sellerId()).isEqualTo(1L);
+                assertThat(n.messageKey()).isEqualTo("promo.nudge.ORDER_PROMO");
+                assertThat(n.args()).containsExactly("6.03", "5.00");
             });
         }
 
@@ -795,6 +799,9 @@ class QuoteEngineTest {
             assertThat(r.nudges()).anySatisfy(n -> {
                 assertThat(n.kind()).isEqualTo(PromoKind.SHIPPING_PROMO);
                 assertThat(n.shortfall()).isEqualTo(Money.usd("5.00"));
+                assertThat(n.sellerId()).isEqualTo(1L);
+                assertThat(n.messageKey()).isEqualTo("promo.nudge.SHIPPING_PROMO");
+                assertThat(n.text()).isEqualTo("Spend $5.00 more for free shipping");
             });
         }
 

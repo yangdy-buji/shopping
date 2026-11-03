@@ -1491,6 +1491,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/orders/{orderNo}/remarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 订单内部备注（仅商家与平台可见） */
+        get: operations["remarks"];
+        put?: never;
+        /** 追加订单内部备注（1–1000 字符，只追加不修改；审计 trade.order.remark） */
+        post: operations["addRemark"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/orders/{orderNo}/postpone-completion": {
         parameters: {
             query?: never;
@@ -3356,6 +3374,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/orders.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 导出订单 CSV（筛选同订单列表；最多 10000 行；记审计 trade:order:export；响应头 X-Content-SHA256） */
+        get: operations["export_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/listing/submissions": {
         parameters: {
             query?: never;
@@ -4678,6 +4713,16 @@ export interface components {
         };
         DisputeReviewRequest: {
             approved?: boolean;
+        };
+        OrderRemarkRequest: {
+            content?: string;
+        };
+        OrderRemarkItem: {
+            id?: string;
+            operatorId?: string;
+            content?: string;
+            /** Format: date-time */
+            createdAt?: string;
         };
         PostponeRequest: {
             /** Format: int32 */
@@ -9576,6 +9621,54 @@ export interface operations {
             };
         };
     };
+    remarks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderRemarkItem"][];
+                };
+            };
+        };
+    };
+    addRemark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderRemarkRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderRemarkItem"];
+                };
+            };
+        };
+    };
     postponeCompletion: {
         parameters: {
             query?: never;
@@ -12459,6 +12552,33 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["OrderLogItem"][];
+                };
+            };
+        };
+    };
+    export_1: {
+        parameters: {
+            query?: {
+                orderNo?: string;
+                parentOrderNo?: string;
+                userId?: string;
+                statuses?: string[];
+                createdFrom?: string;
+                createdTo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
                 };
             };
         };

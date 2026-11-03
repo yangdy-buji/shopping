@@ -27,6 +27,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>inventory</artifactId>
     </dependency>
+    <!-- 上架前置条件读运费模板是否可用（SellerFulfillmentApi.listFreightTemplates，只读；iteration-4 #337） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>fulfillment</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.baomidou</groupId>
       <artifactId>mybatis-plus-spring-boot4-starter</artifactId>

@@ -12,6 +12,7 @@ import com.yuanyuan.product.domain.price.PriceLine;
 import com.yuanyuan.product.domain.price.ReferencePrice;
 import com.yuanyuan.product.domain.price.ReferencePriceCalculator;
 import com.yuanyuan.product.domain.price.ReferencePriceCalculator.DailyRecord;
+import com.yuanyuan.product.infrastructure.price.OfferDailySalesMapper;
 import com.yuanyuan.product.infrastructure.price.OfferPriceMapper;
 import com.yuanyuan.product.infrastructure.price.OfferPriceRow;
 import com.yuanyuan.product.infrastructure.price.OfferReferencePriceMapper;
@@ -54,6 +55,7 @@ public class PriceSnapshotService {
     private final PricedOffers offers;
     private final StockQueryApi stock;
     private final TransactionTemplate tx;
+    private final OfferDailySalesMapper sales;
 
     PriceSnapshotService(
             OfferPriceMapper prices,
@@ -62,7 +64,9 @@ public class PriceSnapshotService {
             PriceStore store,
             PricedOffers offers,
             StockQueryApi stock,
-            TransactionTemplate tx) {
+            TransactionTemplate tx,
+            OfferDailySalesMapper sales) {
+        this.sales = sales;
         this.prices = prices;
         this.daily = daily;
         this.references = references;
@@ -129,7 +133,9 @@ public class PriceSnapshotService {
             d.currency = p.regularPrice().currency().getCurrencyCode();
             d.onSale = p.onSale();
             d.onShelf = onShelf;
-            d.unitsSold = BigDecimal.ZERO;
+            // 当日净销量（OrderPaid − 退款，DailySalesListener 累计，iteration-4 #338）
+            BigDecimal sold = sales.unitsSold(offerId, bizDate);
+            d.unitsSold = sold == null ? BigDecimal.ZERO : sold;
             d.createdAt = PriceStore.utc(now);
             daily.upsert(d);
         });

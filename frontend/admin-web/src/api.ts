@@ -37,6 +37,7 @@ export type OrderRow = S["OrderRow"];
 export type OrderPage = S["OrderPage"];
 export type OrderDetail = S["OrderDetail"];
 export type OrderLogItem = S["OrderLogItem"];
+export type OrderRemarkItem = S["OrderRemarkItem"];
 export type AddressChangePreview = S["AddressChangePreviewJson"];
 export type AddressChangeResult = S["AddressChangeResultJson"];
 export type ReceiverInput = S["ReceiverRequest"];
@@ -57,6 +58,13 @@ export const tradeAdminApi = {
     request<OrderPage>(`/api/admin/v1/orders?${qs({ orderNo: f.orderNo, parentOrderNo: f.parentOrderNo, userId: f.userId, statuses: f.status, page, size })}`),
   order: (orderNo: string) => request<OrderDetail>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}`),
   logs: (orderNo: string) => request<OrderLogItem[]>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}/logs`),
+  /** 内部备注（仅商家与平台可见；iteration-4 #336）。 */
+  remarks: (orderNo: string) => request<OrderRemarkItem[]>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}/remarks`),
+  addRemark: (orderNo: string, content: string) =>
+    request<OrderRemarkItem>(`/api/admin/v1/orders/${encodeURIComponent(orderNo)}/remarks`, { method: "POST", body: { content } }),
+  /** 订单 CSV 下载地址（筛选同列表；浏览器带会话 Cookie 直接 GET，后端记审计，最多 10000 行）。 */
+  ordersCsvUrl: (f: OrderFilter) =>
+    `/api/admin/v1/orders.csv?${qs({ orderNo: f.orderNo, parentOrderNo: f.parentOrderNo, userId: f.userId, statuses: f.status })}`,
   limits: (scope: string, scopeId: string) => request<LimitItem[]>(`/api/admin/v1/purchase-limits?${qs({ scope, scopeId })}`),
   saveLimit: (body: LimitRequest) =>
     request<S["LimitIdResponse"]>("/api/admin/v1/purchase-limits", { method: "POST", body, idempotencyKey: newIdempotencyKey() }),

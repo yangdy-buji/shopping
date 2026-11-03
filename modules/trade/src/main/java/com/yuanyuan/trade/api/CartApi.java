@@ -94,8 +94,47 @@ public interface CartApi {
         }
     }
 
-    /** @param promotionHints 凑单与活动提示（迭代 2 营销空实现为空） */
-    record CartShopGroup(long sellerId, String shopName, List<CartLineView> lines, List<String> promotionHints) {}
+    /**
+     * @param promotionHints 凑单提示的英文兜底文案（与 {@code hints} 一一对应；旧调用方只读这个）
+     * @param hints 结构化凑单提示（营销 Nudge：差额、可得优惠、文案 key + 参数；web-buyer 按 Locale 解析，iteration-4 #331）
+     */
+    record CartShopGroup(
+            long sellerId,
+            String shopName,
+            List<CartLineView> lines,
+            List<String> promotionHints,
+            List<PromoHint> hints) {
+        public CartShopGroup {
+            promotionHints = promotionHints == null ? List.of() : List.copyOf(promotionHints);
+            hints = hints == null ? List.of() : List.copyOf(hints);
+        }
+
+        /** 旧签名：无结构化提示。 */
+        public CartShopGroup(long sellerId, String shopName, List<CartLineView> lines, List<String> promotionHints) {
+            this(sellerId, shopName, lines, promotionHints, List.of());
+        }
+    }
+
+    /**
+     * 凑单提示（购物车店铺分组、PriceCalcApi.cart 共用）。
+     *
+     * @param kind ORDER_PROMO（满减差额）/ SHIPPING_PROMO（满额包邮差额；CART 模式不算运费优惠，购物车里不会出现）
+     * @param shortfall 还差多少达到下一档
+     * @param reward 达到后的优惠（满减为档位优惠额，包邮为运费）
+     * @param message 英文兜底
+     */
+    record PromoHint(
+            String kind,
+            Long promotionId,
+            Money shortfall,
+            Money reward,
+            String message,
+            String messageKey,
+            List<String> args) {
+        public PromoHint {
+            args = args == null ? List.of() : List.copyOf(args);
+        }
+    }
 
     /**
      * @param lineKey 登录购物车为 cart_item_id；游客为 offerId-planId-serviceKey-attrKey

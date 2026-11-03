@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.api;
 
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import java.time.Duration;
@@ -80,6 +81,53 @@ public interface OpsOrderApi {
     }
 
     /** @param receiver 新收件信息（含明文个人信息，toString 已掩码） */
+    // ---------------- phase1-closeout A13（iteration-4 #336）：内部备注与订单导出 ----------------
+
+    /**
+     * 追加内部备注（仅商家与平台可见，买家不可见）：1–1000 字符，只追加不修改；审计 trade.order.remark 与写入同一事务（审计只记长度，不记内容）。
+     */
+    default OrderRemarkView addRemark(long opsId, String orderNo, String content) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /** 子单的内部备注（按时间正序）。 */
+    default List<OrderRemarkView> remarks(String orderNo) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /**
+     * 按与 {@link #search} 相同的筛选导出订单行（同步，一期不建 order_export_task；设计“异步任务 + 24 小时链接”的偏差见 #336）。
+     * 超过 maxRows 抛 COMMON_INVALID_ARGUMENT（请缩小时间范围）。买家标识掩码，收货地只给州与邮编前 3 位；明文导出不提供。
+     */
+    default List<OrderExportRow> export(OpsOrderQuery query, int maxRows) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    record OrderRemarkView(long id, String orderNo, long operatorId, String content, Instant createdAt) {}
+
+    /** 导出行：金额与报表同口径（子单金额字段，优惠为正数），时间 UTC。 */
+    record OrderExportRow(
+            String orderNo,
+            String parentOrderNo,
+            OrderStatus status,
+            String buyerMasked,
+            int itemCount,
+            Money itemAmount,
+            Money discount,
+            Money freight,
+            Money shippingDiscount,
+            Money tax,
+            Money regulatoryFee,
+            Money payAmount,
+            Money refundedAmount,
+            String shipToState,
+            String shipToZip3,
+            Instant createdAt,
+            Instant paidAt,
+            Instant shippedAt,
+            Instant deliveredAt,
+            Instant closedAt) {}
+
     record ChangeAddressByOpsCommand(
             String requestId,
             long opsId,

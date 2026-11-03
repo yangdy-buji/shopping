@@ -148,7 +148,9 @@ export function CartView() {
 }
 
 function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof usePage>["page"]>; shop: PageComponent; apply: (a: Action[]) => void }) {
-  const d = data<{ shopName?: string; deliveryNote?: string }>(shop);
+  const d = data<{ shopName?: string; deliveryNote?: string; promotionHints?: { kind?: string; text?: string }[] }>(shop);
+  // 凑单提示（营销满减差额，文案已按页面语言解析，iteration-4 #331）
+  const hints = (d.promotionHints ?? []).filter((h) => h.text);
   const select = findAction(shop, "SELECT_SHOP");
   const note = findAction(shop, "SET_FIELD");
   return (
@@ -164,6 +166,13 @@ function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof 
         )}
         <h2 className="font-semibold">{d.shopName ?? "Yuanyuan"}</h2>
       </div>
+      {hints.length > 0 && (
+        <ul className="space-y-1 text-sm text-success-700" aria-label="Promotions">
+          {hints.map((h) => (
+            <li key={h.text}>{h.text}</li>
+          ))}
+        </ul>
+      )}
       {children(page, shop.id ?? "").map((l) => (
         <CartLine key={l.id} page={page} line={l} apply={apply} />
       ))}

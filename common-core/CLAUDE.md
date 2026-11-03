@@ -31,3 +31,6 @@
 ## 一期收尾切片 O（2026-11-03，变更 iteration-4 #384、#386）
 - `common.todo`：`TodoCountApi`（types / countTodo / requested）与 `TodoScope`（通知与统计 §8 统一待办计数；各模块实现、web-admin 聚合）
 - `ObjectStorage.get(key, maxBytes)`（default 抛 Unsupported，S3 实现在 shop-common）：服务端读回小文件（发品上传图片、发券名单）
+
+## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #336）
+- `common.csv.Csv`：RFC 4180 CSV 生成与防公式注入（与 report.domain.Csv 同一实现，供接口层导出复用）；测试 `csv/CsvTest`

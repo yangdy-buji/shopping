@@ -290,6 +290,37 @@
         }
       }
     },
+    "/api/buyer/v1/orders/{orderNo}/rebuy": {
+      "post": {
+        "tags": [
+          "buyer-order"
+        ],
+        "summary": "再次购买：把该订单仍在售的商品按当前价加入购物车（赠品与服务不加回）；加不进的商品返回标题（iteration-4 #335）",
+        "operationId": "rebuy",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
       "post": {
         "tags": [
@@ -2025,6 +2056,37 @@
         }
       }
     },
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/receipt": {
+      "get": {
+        "tags": [
+          "buyer-order"
+        ],
+        "summary": "收据（父单维度，付款后可用；按订单快照即时生成，含已退款；买家端渲染为可打印页，iteration-4 #335）",
+        "operationId": "receipt",
+        "parameters": [
+          {
+            "name": "parentOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/orders/parents/{parentOrderNo}/payment-result": {
       "get": {
         "tags": [
@@ -2088,6 +2150,84 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/AddressChangePreviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/offers/{offerId}/price-estimate": {
+      "get": {
+        "tags": [
+          "buyer-product"
+        ],
+        "summary": "详情页预估到手价（DISPLAY 计价；游客 60 秒缓存；以结算页为准）；无有效价时 204",
+        "operationId": "price",
+        "parameters": [
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceEstimateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/offers/{offerId}/delivery-estimate": {
+      "get": {
+        "tags": [
+          "buyer-product"
+        ],
+        "summary": "详情页按邮编预计送达（选仓预演 + 履约时效，不锁库存）；不可配送时 deliverable = false 并给原因",
+        "operationId": "delivery",
+        "parameters": [
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "zip",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quantity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryEstimateResponse"
                 }
               }
             }
@@ -2948,6 +3088,21 @@
           }
         }
       },
+      "RebuyResponse": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unavailableTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "DelayRespondRequest": {
         "type": "object",
         "properties": {
@@ -3334,6 +3489,9 @@
             }
           },
           "addressId": {
+            "type": "string"
+          },
+          "reorderNo": {
             "type": "string"
           }
         }
@@ -4819,6 +4977,73 @@
           }
         }
       },
+      "ReceiptOrderResponse": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineResponse"
+            }
+          },
+          "price": {
+            "$ref": "#/components/schemas/PriceResponse"
+          },
+          "refunded": {
+            "$ref": "#/components/schemas/TradeMoney"
+          }
+        }
+      },
+      "ReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "receiptNo": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "orderedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paymentMethodBrief": {
+            "type": "string"
+          },
+          "giftOrder": {
+            "type": "boolean"
+          },
+          "shipTo": {
+            "$ref": "#/components/schemas/ReceiverResponse"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptOrderResponse"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PriceResponse"
+          },
+          "refunded": {
+            "$ref": "#/components/schemas/TradeMoney"
+          }
+        }
+      },
       "PaymentResultResponse": {
         "type": "object",
         "properties": {
@@ -4888,6 +5113,72 @@
           },
           "taxDiff": {
             "$ref": "#/components/schemas/TradeMoney"
+          }
+        }
+      },
+      "PriceEstimateResponse": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "regularPrice": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "effectivePrice": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "estimatedFinalPrice": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "hasDiscount": {
+            "type": "boolean"
+          },
+          "couponClaimRequired": {
+            "type": "boolean"
+          },
+          "couponTemplateId": {
+            "type": "string"
+          },
+          "promotionTags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DeliveryEstimateResponse": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "shippable": {
+            "type": "boolean"
+          },
+          "deliverable": {
+            "type": "boolean"
+          },
+          "earliest": {
+            "type": "string",
+            "format": "date"
+          },
+          "latest": {
+            "type": "string",
+            "format": "date"
+          },
+          "beforeCutoff": {
+            "type": "boolean"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },

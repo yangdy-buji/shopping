@@ -218,6 +218,9 @@ class TradeFlowIntegrationTest {
     TransactionTemplate tx;
 
     @Autowired
+    com.yuanyuan.common.cache.LocalCacheInvalidation cacheInvalidation;
+
+    @Autowired
     AccountFlowIntegrationTest.CapturingEmailSender mail;
 
     @Autowired
@@ -2138,15 +2141,15 @@ class TradeFlowIntegrationTest {
     }
 
     static final long OFFER_TWO_WAREHOUSES = 7404L; // 奥克兰仓与第二个仓（Order 26 建的 EWR9）都有货
+    static final long OFFER_TWO_WAREHOUSES_SLOW = 7405L; // 同上，Order 29 用（独立的预演缓存条目）
 
     /**
-     * 选仓预演缓存在换仓回滚后失效（iteration-4 #295），真实库存与真实 PreviewCache（不经 SwitchableStock 的多仓模拟）：
-     * 确认时预演分到奥克兰仓并缓存 → 奥克兰仓售罄 → 提交时实际分到第二个仓，换仓回滚 409 TRADE_PRICE_CHANGED →
-     * 买家按返回的最新页面立即重新确认，提交成功且子单在第二个仓。修复前最新页面与重新确认都拿 5 分钟内的旧预演，反复 409。
+     * 提交时只换了仓、买家看得到的金额与预计送达都没变（iteration-2 #86 → iteration-4 #330）：不再回滚让买家重新确认，
+     * 按重算结果直接落单，子单落在实际预占的仓。确认后把仓 1 清空模拟“库存在确认后变化”。
      */
     @Test
     @Order(28)
-    void reconfirmRightAfterAWarehouseSwitchSucceeds() throws Exception {
+    void warehouseSwitchWithSameAmountsAndDeliveryPlacesDirectly() throws Exception {
         catalog.put(new TradeTestCatalog.Item(OFFER_TWO_WAREHOUSES, 8404L, 9404L, "Desk Fan", "40.00", "White"));
         insertStock(OFFER_TWO_WAREHOUSES, 1L, 100);
         insertStock(OFFER_TWO_WAREHOUSES, 2L, 100);
@@ -2154,20 +2157,9 @@ class TradeFlowIntegrationTest {
         String sid = page.get("sid").asString();
         setAvailable(OFFER_TWO_WAREHOUSES, 1L, 0);
 
-        HttpResponse<String> changed = buyer.post(
-                "/api/buyer/v1/checkout/sessions/" + sid + "/submit",
-                submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
-        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(409);
-        JsonNode err = body(changed);
-        assertThat(err.get("code").asString()).isEqualTo("TRADE_PRICE_CHANGED");
-        assertThat(err.get("details").get("reasons").toString()).contains("GROUP_CHANGED");
-        JsonNode latest = err.get("details").get("latest");
-        // 结算变化提示仍是同样的英文（price.change.GROUP_CHANGED，#291）
-        assertThat(latest.get("messages").toString()).contains("Your items have been regrouped for shipping.");
-
         HttpResponse<String> ok = buyer.post(
                 "/api/buyer/v1/checkout/sessions/" + sid + "/submit",
-                submitBody(latest.get("version").asLong(), submitToken(latest), payOf(latest), "tok_success"));
+                submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
         assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
         String parent = body(ok).get("parentOrderNo").asString();
         assertThat(jdbc.sql("SELECT warehouse_id FROM trade_order WHERE parent_order_no = ?")
@@ -2175,6 +2167,209 @@ class TradeFlowIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isEqualTo(2L);
+        assertThat(new BigDecimal(body(ok).get("payAmount").get("amount").asString()))
+                .isEqualByComparingTo(new BigDecimal(payOf(page)));
+        assertAmountsConsistent(parent);
+    }
+
+    /**
+     * 换仓后预计送达变了（仓 2 多 4 天在途）：仍回滚并要求重新确认（TRADE_PRICE_CHANGED，GROUP_CHANGED），
+     * 结算变化提示同样的英文（price.change.GROUP_CHANGED，#291）；买家立即用新 token 重新提交成功（预演缓存已清，#295）。
+     */
+    @Test
+    @Order(29)
+    void warehouseSwitchThatChangesDeliveryRequiresReconfirmation() throws Exception {
+        catalog.put(new TradeTestCatalog.Item(OFFER_TWO_WAREHOUSES_SLOW, 8405L, 9405L, "Floor Fan", "40.00", "White"));
+        insertStock(OFFER_TWO_WAREHOUSES_SLOW, 1L, 100);
+        insertStock(OFFER_TWO_WAREHOUSES_SLOW, 2L, 100);
+        fulfillment.extraDaysByWarehouse.put(2L, 4);
+        try {
+            JsonNode page = buyNow(caAddressId, OFFER_TWO_WAREHOUSES_SLOW);
+            String sid = page.get("sid").asString();
+            setAvailable(OFFER_TWO_WAREHOUSES_SLOW, 1L, 0);
+
+            HttpResponse<String> changed = buyer.post(
+                    "/api/buyer/v1/checkout/sessions/" + sid + "/submit",
+                    submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
+            assertThat(changed.statusCode()).as(changed.body()).isEqualTo(409);
+            JsonNode err = body(changed);
+            assertThat(err.get("code").asString()).isEqualTo("TRADE_PRICE_CHANGED");
+            assertThat(err.get("details").get("reasons").toString()).contains("GROUP_CHANGED");
+            JsonNode latest = err.get("details").get("latest");
+            assertThat(latest.get("messages").toString()).contains("Your items have been regrouped for shipping.");
+
+            HttpResponse<String> ok = buyer.post(
+                    "/api/buyer/v1/checkout/sessions/" + sid + "/submit",
+                    submitBody(latest.get("version").asLong(), submitToken(latest), payOf(latest), "tok_success"));
+            assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
+            String parent = body(ok).get("parentOrderNo").asString();
+            assertThat(jdbc.sql("SELECT warehouse_id FROM trade_order WHERE parent_order_no = ?")
+                            .param(parent)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(2L);
+        } finally {
+            fulfillment.extraDaysByWarehouse.clear();
+        }
+    }
+
+    /**
+     * 再次购买与收据（phase1-closeout A12，iteration-4 #335）：付款后订单详情出现 REBUY 与 DOWNLOAD_RECEIPT；收据按父单汇总、
+     * 版本 1；再次购买把商品按当前价加入购物车（下架的返回标题）；REORDER 来源直接建结算会话；别人的订单 404。
+     */
+    @Test
+    @Order(30)
+    void rebuyReceiptAndReorderCheckout() throws Exception {
+        JsonNode page = buyNow(caAddressId, OFFER_TWO_WAREHOUSES);
+        HttpResponse<String> ok = buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
+        assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
+        String parent = body(ok).get("parentOrderNo").asString();
+        String orderNo = body(ok).get("orderNos").get(0).asString();
+        publishPaid(parent, total(parent));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(body(buyer.get("/api/buyer/v1/orders/" + orderNo))
+                                .get("status")
+                                .asString())
+                        .isEqualTo("WAIT_SHIP"));
+        JsonNode detail = body(buyer.get("/api/buyer/v1/orders/" + orderNo));
+        assertThat(detail.get("actions").toString()).contains("REBUY").contains("DOWNLOAD_RECEIPT");
+
+        HttpResponse<String> receipt = buyer.get("/api/buyer/v1/orders/parents/" + parent + "/receipt");
+        assertThat(receipt.statusCode()).as(receipt.body()).isEqualTo(200);
+        JsonNode r = body(receipt);
+        assertThat(r.get("receiptNo").asString()).isEqualTo("R" + parent);
+        assertThat(r.get("revision").asInt()).isEqualTo(1);
+        assertThat(r.get("orders").size()).isEqualTo(1);
+        assertThat(new BigDecimal(r.get("totals").get("payAmount").get("amount").asString()))
+                .isEqualByComparingTo(new BigDecimal(payOf(page)));
+        assertThat(r.get("orders").get(0).get("lines").get(0).get("title").asString())
+                .isEqualTo("Desk Fan");
+
+        HttpResponse<String> rebuy = buyer.post("/api/buyer/v1/orders/" + orderNo + "/rebuy", "{}");
+        assertThat(rebuy.statusCode()).as(rebuy.body()).isEqualTo(200);
+        assertThat(body(rebuy).get("added").asInt()).isEqualTo(1);
+        assertThat(lines(body(buyer.get("/api/buyer/v1/cart"))).stream()
+                        .map(l -> l.get("data").get("offerId").asString()))
+                .contains(String.valueOf(OFFER_TWO_WAREHOUSES));
+
+        HttpResponse<String> reorder = buyer.post(
+                "/api/buyer/v1/checkout/sessions",
+                "{\"source\":\"REORDER\",\"reorderNo\":\"" + orderNo + "\",\"addressId\":\"" + caAddressId + "\"}");
+        assertThat(reorder.statusCode()).as(reorder.body()).isEqualTo(200);
+        assertThat(reorder.body()).contains("Desk Fan");
+
+        assertThat(buyer.post("/api/buyer/v1/orders/S0000000000000000000/rebuy", "{}")
+                        .statusCode())
+                .isEqualTo(404);
+    }
+
+    /**
+     * 管理后台订单内部备注与 CSV 导出（phase1-closeout A13，iteration-4 #336）：备注只追加、审计只记长度；导出与列表同筛选、
+     * 买家掩码、邮编只留前 3 位、记审计 trade:order:export；空备注 400。
+     */
+    @Test
+    @Order(31)
+    void adminRemarksAndCsvExport() throws Exception {
+        String orderNo = jdbc.sql("SELECT order_no FROM trade_order WHERE parent_order_no = ?")
+                .param(paidParent)
+                .query(String.class)
+                .list()
+                .getFirst();
+        HttpResponse<String> added = admin.post(
+                "/api/admin/v1/orders/" + orderNo + "/remarks", "{\"content\":\"Buyer called about gift wrap\"}");
+        assertThat(added.statusCode()).as(added.body()).isEqualTo(200);
+        assertThat(admin.post("/api/admin/v1/orders/" + orderNo + "/remarks", "{\"content\":\"  \"}")
+                        .statusCode())
+                .isEqualTo(400);
+        JsonNode remarks = body(admin.get("/api/admin/v1/orders/" + orderNo + "/remarks"));
+        assertThat(remarks.size()).isEqualTo(1);
+        assertThat(remarks.get(0).get("content").asString()).isEqualTo("Buyer called about gift wrap");
+        assertThat(jdbc.sql("SELECT detail FROM operation_log WHERE action = 'trade.order.remark' AND target_id = ?")
+                        .param(orderNo)
+                        .query(String.class)
+                        .single())
+                .doesNotContain("gift wrap");
+
+        HttpResponse<String> csv = admin.get("/api/admin/v1/orders.csv?parentOrderNo=" + paidParent);
+        assertThat(csv.statusCode()).as(csv.body()).isEqualTo(200);
+        assertThat(csv.headers().firstValue("Content-Type").orElse("")).startsWith("text/csv");
+        String[] rows = csv.body().split("\r\n");
+        assertThat(rows[0]).startsWith("order_no,parent_order_no,status,buyer");
+        assertThat(rows).hasSizeGreaterThan(1);
+        assertThat(csv.body())
+                .contains(orderNo)
+                .contains(",TX,733,")
+                .doesNotContain("73301")
+                .doesNotContain("trade.buyer@example.test");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM operation_log WHERE action = 'trade:order:export'")
+                        .query(Long.class)
+                        .single())
+                .isGreaterThanOrEqualTo(1L);
+    }
+
+    /**
+     * 详情页预估到手价与按邮编预计送达（iteration-4 #332–#334），经真实 HTTP：游客结果缓存，PriceChanged（提交后）失效并经 Redis 广播；
+     * 预计送达可配送给窗口、受限州给原因、邮编格式 400；有 Redis 时装配的是 Redis pub/sub 实现且广播能回到订阅者。
+     */
+    @Test
+    @Order(32)
+    void productPageEstimatesAndCacheInvalidation() throws Exception {
+        assertThat(cacheInvalidation).isInstanceOf(com.yuanyuan.common.cache.RedisCacheInvalidation.class);
+        List<String> received = new CopyOnWriteArrayList<>();
+        cacheInvalidation.subscribe("test.roundtrip", received::add);
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            cacheInvalidation.broadcast("test.roundtrip", "ping");
+            assertThat(received).contains("ping");
+        });
+
+        Browser guest = new Browser();
+        catalog.put(new TradeTestCatalog.Item(OFFER_A, 8001L, 9001L, "Air Purifier", "129.00", "White"));
+        JsonNode first = body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/price-estimate"));
+        assertThat(first.get("effectivePrice").get("amount").asString()).isEqualTo("129.00");
+        catalog.put(new TradeTestCatalog.Item(OFFER_A, 8001L, 9001L, "Air Purifier", "119.00", "White"));
+        // 未发事件前仍是缓存（60 秒）
+        assertThat(body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/price-estimate"))
+                        .get("effectivePrice")
+                        .get("amount")
+                        .asString())
+                .isEqualTo("129.00");
+        tx.executeWithoutResult(st -> publisher.publishEvent(new com.yuanyuan.events.product.PriceChanged(
+                UUID.randomUUID().toString(),
+                String.valueOf(OFFER_A),
+                Instant.now(),
+                OFFER_A,
+                8001L,
+                1L,
+                "REGULAR",
+                Money.usd("129.00"),
+                Money.usd("119.00"),
+                2,
+                Instant.now())));
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/price-estimate"))
+                                .get("effectivePrice")
+                                .get("amount")
+                                .asString())
+                        .isEqualTo("119.00"));
+        catalog.put(new TradeTestCatalog.Item(OFFER_A, 8001L, 9001L, "Air Purifier", "129.00", "White"));
+
+        JsonNode eta = body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/delivery-estimate?zip=94105"));
+        assertThat(eta.get("shippable").asBoolean()).isTrue();
+        assertThat(eta.get("deliverable").asBoolean()).as(eta.toString()).isTrue();
+        assertThat(eta.get("earliest").asString()).isNotBlank();
+        fulfillment.blockedStates.add("CA");
+        try {
+            JsonNode blocked = body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/delivery-estimate?zip=94105"));
+            assertThat(blocked.get("deliverable").asBoolean()).isFalse();
+            assertThat(blocked.get("reason").asString()).contains("CA");
+        } finally {
+            fulfillment.blockedStates.clear();
+        }
+        assertThat(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/delivery-estimate?zip=941")
+                        .statusCode())
+                .isEqualTo(400);
     }
 
     void insertStock(long offer, long warehouse, int available) {

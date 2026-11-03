@@ -5,8 +5,10 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.product.OfferChangeType;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.product.api.BatchResult;
 import com.yuanyuan.product.api.ContentReviewStatus;
@@ -38,6 +40,8 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
@@ -48,6 +52,10 @@ import tools.jackson.core.type.TypeReference;
  */
 @Service
 public class OfferShelfService {
+
+    private static final Logger log = LoggerFactory.getLogger(OfferShelfService.class);
+
+    private final SellerFulfillmentApi fulfillment;
 
     static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
 
@@ -64,7 +72,9 @@ public class OfferShelfService {
             ProductSubmissionMapper submissions,
             PriceQueryApi prices,
             StockQueryApi stock,
+            SellerFulfillmentApi fulfillment,
             ProductSupport support) {
+        this.fulfillment = fulfillment;
         this.offers = offers;
         this.products = products;
         this.submissions = submissions;
@@ -95,21 +105,52 @@ public class OfferShelfService {
                                 StockQueryApi.OfferStockView::offerId,
                                 StockQueryApi.OfferStockView::inStock,
                                 (a, b) -> a));
+        Map<Long, List<SellerFulfillmentApi.FreightTemplateDto>> templates = new LinkedHashMap<>();
         Map<Long, List<ShelfBlocker>> out = new LinkedHashMap<>();
         for (OfferRow o : rows) {
             ProductRow p = o.productId == null ? null : productById.get(o.productId);
+            Boolean freight = o.fulfillmentType == FulfillmentType.PHYSICAL ? freightAvailable(o, templates) : null;
             out.put(
                     o.id,
-                    OfferShelfPolicy.evaluate(facts(o, p, Boolean.TRUE.equals(priced.get(o.id)), inStock.get(o.id))));
+                    OfferShelfPolicy.evaluate(
+                            facts(o, p, Boolean.TRUE.equals(priced.get(o.id)), inStock.get(o.id), freight)));
         }
         return out;
+    }
+
+    /**
+     * 实物 offer 是否有可用运费模板（iteration-4 #337，与计价 FreightTemplates 解析同口径）：offer 指定的模板启用且配送方一致，
+     * 或卖家该配送方有启用的默认模板（指定模板停用 / 不存在时计价也回落到默认模板）。按卖家只查一次；查询失败返回 null（不阻断）。
+     */
+    private Boolean freightAvailable(OfferRow o, Map<Long, List<SellerFulfillmentApi.FreightTemplateDto>> cache) {
+        List<SellerFulfillmentApi.FreightTemplateDto> list;
+        try {
+            list = cache.computeIfAbsent(o.sellerId, fulfillment::listFreightTemplates);
+        } catch (RuntimeException e) {
+            log.warn("freight templates unavailable for seller {}: {}", o.sellerId, e.toString());
+            return null;
+        }
+        DeliveryBy by = DeliveryBy.fromModes(support.readDeliveryModes(o.deliveryModes));
+        return availableTemplate(list, o.freightTemplateId, by);
+    }
+
+    static boolean availableTemplate(
+            List<SellerFulfillmentApi.FreightTemplateDto> list, Long templateId, DeliveryBy by) {
+        for (SellerFulfillmentApi.FreightTemplateDto t : list) {
+            boolean active = "ACTIVE".equals(t.status());
+            boolean sameBy = DeliveryBy.orPlatform(t.deliveryBy()) == by;
+            if (active && sameBy && (t.isDefault() || (templateId != null && templateId.equals(t.id())))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public List<ShelfBlocker> blockers(OfferRow row) {
         return blockers(List.of(row)).get(row.id);
     }
 
-    private OfferShelfPolicy.Facts facts(OfferRow o, ProductRow p, boolean priced, Boolean inStock) {
+    private OfferShelfPolicy.Facts facts(OfferRow o, ProductRow p, boolean priced, Boolean inStock, Boolean freight) {
         boolean physical = o.fulfillmentType == FulfillmentType.PHYSICAL;
         return new OfferShelfPolicy.Facts(
                 OfferStatus.valueOf(o.status),
@@ -125,7 +166,8 @@ public class OfferShelfService {
                 support.read(o.fulfillmentConfig, MAP),
                 o.handlingDays,
                 p == null ? null : p.weightLb,
-                o.capFlags == null ? 0 : o.capFlags);
+                o.capFlags == null ? 0 : o.capFlags,
+                freight);
     }
 
     private Map<Long, ProductRow> productsOf(Collection<OfferRow> rows) {

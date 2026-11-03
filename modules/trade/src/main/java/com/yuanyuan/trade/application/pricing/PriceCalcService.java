@@ -17,19 +17,28 @@ import org.springframework.stereotype.Service;
 /**
  * 计价子域对外接口（专题“价格与金额一致性”§6.2）：DISPLAY 详情页预估到手价、CART 购物车小计，与结算同一引擎（不算运费与税）。
  * 迭代 2 营销为空实现，estimatedFinalPrice = effectivePrice。匿名结果的 60 秒缓存未做：价格模块不做本地缓存、详情页每次取当前价（迭代 1 #34、#90），
- * 营销真实规则（迭代 3）上线时与 PromotionChanged 失效一起加入（变更 #83）。
+ * 营销真实规则（迭代 3）上线时与 PromotionChanged 失效一起加入（变更 #83）。—— 已实现：{@link DisplayPriceCache}（iteration-4 #332）。
  *
  * <p>现状补充（核心交易中文注释，iteration-4 #250）：迭代 3 起营销 quote 已接入真实规则，display 的 estimatedFinalPrice 已扣除满减与券；
- * 但 60 秒匿名缓存与 PromotionChanged 失效仍未实现，每次请求都会完整跑一遍 DISPLAY 计价（商品快照、取价、营销 quote）。
+ * 游客结果按 offer 缓存 60 秒（{@link DisplayPriceCache}），登录买家每次完整跑一遍 DISPLAY 计价（商品快照、取价、营销 quote）。
  * DISPLAY / CART 只跑到优惠券（不跑 LIMIT_CHECK、SPLIT、运费、TAX），无副作用。
  */
 @Service
 class PriceCalcService implements PriceCalcApi {
 
     private final PricingService pricing;
+    private final DisplayPriceCache cache;
+    private final DeliveryPreviewService delivery;
 
-    PriceCalcService(PricingService pricing) {
+    PriceCalcService(PricingService pricing, DisplayPriceCache cache, DeliveryPreviewService delivery) {
         this.pricing = pricing;
+        this.cache = cache;
+        this.delivery = delivery;
+    }
+
+    @Override
+    public DeliveryPreviewView deliveryPreview(long offerId, String zip, Quantity quantity) {
+        return delivery.preview(offerId, zip, quantity);
     }
 
     /**
@@ -39,39 +48,59 @@ class PriceCalcService implements PriceCalcApi {
     @Override
     public List<DisplayPriceView> display(DisplayPriceQuery query) {
         List<DisplayPriceView> out = new ArrayList<>();
+        boolean anonymous = query.userId() == null;
         for (Long offerId : query.offerIds()) {
-            List<PriceLine> lines = List.of(PricingService.line("d-" + offerId, offerId, null, Quantity.ONE));
-            PricingService.Priced priced =
-                    pricing.price(PricingMode.DISPLAY, query.userId(), lines, TradePricingInput.empty());
-            CouponHint hint = hint(priced.context().facts().quoteResult);
-            List<String> tags = new ArrayList<>();
-            var q = priced.context().facts().quoteResult;
-            if (q != null && q.applied() != null) {
-                for (var a : q.applied()) {
-                    if (a.kind() == com.yuanyuan.promotion.api.PromoKind.ORDER_PROMO && a.name() != null) {
-                        tags.add(a.name());
-                    }
+            if (anonymous) {
+                // 游客结果按 offer 缓存 60 秒（PriceChanged / PromotionChanged 失效，iteration-4 #332）
+                java.util.Optional<DisplayPriceView> hit = cache.get(offerId);
+                if (hit != null) {
+                    hit.ifPresent(out::add);
+                    continue;
                 }
             }
-            for (PriceResult.LineResult lr : priced.result().lines()) {
-                // BasePriceStep 对无有效价的行写 0 价、版本 0 并告警；详情页不展示这种行
-                if (lr.priceVersion() == 0 && lr.unitPrice().isZero()) {
-                    continue; // 无有效价格
-                }
-                // 单件计价，所以单价 − 行优惠（满减 + 券分摊）即单件到手价
-                Money finalPrice = lr.unitPrice().minus(lr.discountAmount());
-                out.add(new DisplayPriceView(
-                        lr.offerId(),
-                        lr.regularPrice(),
-                        lr.unitPrice(),
-                        finalPrice,
-                        tags,
-                        hint,
-                        lr.priceVersion(),
-                        hint != null && !hint.claimed()));
+            DisplayPriceView view = displayOne(offerId, query.userId());
+            if (anonymous) {
+                cache.put(offerId, view);
+            }
+            if (view != null) {
+                out.add(view);
             }
         }
         return out;
+    }
+
+    /** 单个 offer 单件计价（DISPLAY）；无有效价返回 null。 */
+    private DisplayPriceView displayOne(long offerId, Long userId) {
+        List<PriceLine> lines = List.of(PricingService.line("d-" + offerId, offerId, null, Quantity.ONE));
+        PricingService.Priced priced = pricing.price(PricingMode.DISPLAY, userId, lines, TradePricingInput.empty());
+        CouponHint hint = hint(priced.context().facts().quoteResult);
+        List<String> tags = new ArrayList<>();
+        var q = priced.context().facts().quoteResult;
+        if (q != null && q.applied() != null) {
+            for (var a : q.applied()) {
+                if (a.kind() == com.yuanyuan.promotion.api.PromoKind.ORDER_PROMO && a.name() != null) {
+                    tags.add(a.name());
+                }
+            }
+        }
+        for (PriceResult.LineResult lr : priced.result().lines()) {
+            // BasePriceStep 对无有效价的行写 0 价、版本 0 并告警；详情页不展示这种行
+            if (lr.priceVersion() == 0 && lr.unitPrice().isZero()) {
+                continue; // 无有效价格
+            }
+            // 单件计价，所以单价 − 行优惠（满减 + 券分摊）即单件到手价
+            Money finalPrice = lr.unitPrice().minus(lr.discountAmount());
+            return new DisplayPriceView(
+                    lr.offerId(),
+                    lr.regularPrice(),
+                    lr.unitPrice(),
+                    finalPrice,
+                    tags,
+                    hint,
+                    lr.priceVersion(),
+                    hint != null && !hint.claimed());
+        }
+        return null;
     }
 
     /**
@@ -104,8 +133,8 @@ class PriceCalcService implements PriceCalcApi {
     }
 
     /**
-     * 购物车小计（CART 模式）：只计已勾选行；不算运费与税。hints（按卖家的凑单提示 SellerPromoHint）当前恒为空列表，
-     * 设计中的“凑单差额”尚未实现（购物车页 CartViews 也走自己的 CART 计价，不经本方法）。
+     * 购物车小计（CART 模式）：只计已勾选行；不算运费与税。hints 为营销给出的按卖家凑单提示（满减差额，文案 key + 参数），
+     * 与购物车页 CartViews 同一来源（{@link PromoNudges}，iteration-4 #331）。
      */
     @Override
     public CartPriceView cart(Long userId, List<CartLineInput> lines) {
@@ -119,11 +148,15 @@ class PriceCalcService implements PriceCalcApi {
             Money zero = Money.zero();
             return new CartPriceView(zero, zero, zero, zero, List.of());
         }
-        return summarize(pricing.price(PricingMode.CART, userId, selected, TradePricingInput.empty())
-                .result());
+        PricingService.Priced priced = pricing.price(PricingMode.CART, userId, selected, TradePricingInput.empty());
+        return summarize(priced.result(), PromoNudges.sellerHints(priced));
     }
 
     static CartPriceView summarize(PriceResult r) {
+        return summarize(r, List.of());
+    }
+
+    static CartPriceView summarize(PriceResult r, List<SellerPromoHint> hints) {
         Money orderPromo = Money.zero();
         Money coupon = Money.zero();
         for (AmountDetail d : r.details()) {
@@ -138,6 +171,6 @@ class PriceCalcService implements PriceCalcApi {
                 orderPromo,
                 coupon,
                 r.totals().item().minus(r.totals().discount()),
-                List.of());
+                hints);
     }
 }

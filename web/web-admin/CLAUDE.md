@@ -90,3 +90,6 @@
 - `GET /api/admin/v1/dashboard`（`dashboard/DashboardController`，@StaffOnly）：`TodoCatalog` 按权限过滤待办卡片，`TodoAggregator` 并行聚合全部 `TodoCountApi`（单来源 2 秒超时、失败降级不缓存、成功缓存 30 秒）；指标来自 report `OpsDashboardApi`，只给 trade:order:read 或 settlement:read；DTO 以 Dash 前缀命名。单测 `dashboard/TodoAggregatorTest`
 - `POST /api/admin/v1/promotion/issues/uploads`（`promotion/IssueFileController`，promotion:issue）：名单 CSV 预签名 PUT；`POST /issues` 的 `PromoIssueRequest` 追加 fileKey（保留 6 参数构造器）
 - 物流与发货设置页只用已有的 `/fulfillment/settings*` 接口
+
+## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #336）
+- `trade/OrderRemarkExportController`：`GET/POST /orders/{orderNo}/remarks`（读 trade:order:read、写 trade:order:operate，审计在交易内）、`GET /orders.csv`（trade:order:read，筛选同订单列表，同步上限 10000 行，掩码、防公式注入，审计 trade:order:export，X-Content-SHA256）

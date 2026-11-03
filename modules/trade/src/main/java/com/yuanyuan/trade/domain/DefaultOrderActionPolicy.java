@@ -75,6 +75,15 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
                                 MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "trackingUnavailable"));
             case OrderActionCodes.CANCEL_AFTER_PAY, OrderActionCodes.CANCEL_BY_OPS -> cancelAfterPay(actionCode, ctx);
             case OrderActionCodes.MODIFY_ADDRESS -> modifyAddress(ctx);
+            // 再次购买：把仍在售的商品按当前价加入购物车（不可售的由执行侧逐行跳过并提示），阶段白名单内即可用
+            case OrderActionCodes.REBUY -> new ActionView(actionCode, true, null, null);
+            // 收据：付款后才有（已关闭的订单若曾付款，收据含退款记录）
+            case OrderActionCodes.DOWNLOAD_RECEIPT ->
+                ctx.hasReceipt()
+                        ? new ActionView(actionCode, true, null, null)
+                        : disabled(
+                                actionCode,
+                                MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "receiptUnavailable"));
             case OrderActionCodes.COMPLETE_BY_OPS -> {
                 if (ctx.status() != OrderStatus.SHIPPED) {
                     yield disabled(
@@ -203,6 +212,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
      * @param packageOutbound 本子单（或改地址时父单下任一实物子单）已有包裹出库
      * @param hasOpenAftersale 已有付款后取消请求或进行中的售后
      * @param disputeHold 子单处于拒付中（trade_order_dispute 有 OPEN 记录，迭代 4）
+     * @param hasReceipt 已付款（收据按订单快照即时生成，iteration-4 #335）
      */
     public record OrderFacts(
             FulfillmentType fulfillmentType,
@@ -214,7 +224,34 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
             Instant autoCompleteAt,
             boolean autoCompleteHeld,
             boolean hasOpenAftersale,
-            boolean disputeHold) {
+            boolean disputeHold,
+            boolean hasReceipt) {
+
+        /** 迭代 4 口径（无收据事实）。 */
+        public OrderFacts(
+                FulfillmentType fulfillmentType,
+                OrderStatus status,
+                Instant payDeadline,
+                int addressChangeCount,
+                int addressVersion,
+                boolean packageOutbound,
+                Instant autoCompleteAt,
+                boolean autoCompleteHeld,
+                boolean hasOpenAftersale,
+                boolean disputeHold) {
+            this(
+                    fulfillmentType,
+                    status,
+                    payDeadline,
+                    addressChangeCount,
+                    addressVersion,
+                    packageOutbound,
+                    autoCompleteAt,
+                    autoCompleteHeld,
+                    hasOpenAftersale,
+                    disputeHold,
+                    false);
+        }
 
         /** 迭代 3 口径（无拒付事实）。 */
         public OrderFacts(
@@ -237,6 +274,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
                     autoCompleteAt,
                     autoCompleteHeld,
                     hasOpenAftersale,
+                    false,
                     false);
         }
     }
@@ -257,7 +295,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
                 f.autoCompleteHeld(),
                 null,
                 f.hasOpenAftersale(),
-                false,
+                f.hasReceipt(),
                 List.of());
     }
 }

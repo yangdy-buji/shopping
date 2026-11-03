@@ -18,6 +18,35 @@ public interface PriceCalcApi {
     CartPriceView cart(Long userId, List<CartLineInput> lines);
 
     /**
+     * 详情页按邮编预计送达（phase1-closeout A10，iteration-4 #334）：选仓预演（不锁库存）+ 履约时效，与结算页同一口径
+     * （SplitStep 的预演与 estimateDelivery，配送方式 STANDARD）；配送限制、无仓可发、无运费模板或地区不可配送时 deliverable = false 并给原因。
+     * 只读、无副作用。邮编只用于计算，不落日志。
+     */
+    DeliveryPreviewView deliveryPreview(long offerId, String zip, Quantity quantity);
+
+    /**
+     * @param shippable false 表示非实物（券、凭证、服务），无需配送，其余字段为空
+     * @param earliest 预计最早送达（收货地业务日），不可配送或无法估算时为空
+     * @param reasonCode 不可配送原因码（price.warning 的码：UNDELIVERABLE / SHIP_RESTRICTED / OUT_OF_STOCK）
+     * @param reasonKey 原因文案 key（调用方按 Locale 解析），reason 为英文兜底
+     */
+    record DeliveryPreviewView(
+            long offerId,
+            boolean shippable,
+            boolean deliverable,
+            java.time.LocalDate earliest,
+            java.time.LocalDate latest,
+            boolean beforeCutoff,
+            String reasonCode,
+            String reasonKey,
+            List<String> reasonArgs,
+            String reason) {
+        public DeliveryPreviewView {
+            reasonArgs = reasonArgs == null ? List.of() : List.copyOf(reasonArgs);
+        }
+    }
+
+    /**
      * @param lineKey 游客购物车由前端传入
      * @param quantity 设计为 int；数量统一用 Quantity（总纲 §11，变更 #26）
      */
@@ -52,5 +81,19 @@ public interface PriceCalcApi {
             Money estimatedSubtotal,
             List<SellerPromoHint> hints) {}
 
-    record SellerPromoHint(long sellerId, String text, Money gapToNextTier) {}
+    /**
+     * 按卖家的凑单提示（iteration-4 #331）：text 为英文兜底，messageKey + args 供调用方按 Locale 解析。
+     *
+     * @param gapToNextTier 还差多少达到下一档
+     */
+    record SellerPromoHint(long sellerId, String text, Money gapToNextTier, String messageKey, List<String> args) {
+        public SellerPromoHint {
+            args = args == null ? List.of() : List.copyOf(args);
+        }
+
+        /** 旧签名：无文案 key。 */
+        public SellerPromoHint(long sellerId, String text, Money gapToNextTier) {
+            this(sellerId, text, gapToNextTier, null, List.of());
+        }
+    }
 }

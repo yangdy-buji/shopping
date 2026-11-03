@@ -56,7 +56,8 @@ class PriceValidationMessagesTest {
             mock(OfferPriceMapper.class),
             mock(ApplicationEventPublisher.class),
             mock(TransactionTemplate.class),
-            Clock.systemUTC());
+            Clock.systemUTC(),
+            mock(com.yuanyuan.inventory.api.StockQueryApi.class));
 
     private static void expect(ThrowingCallable call, String key, String message) {
         assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class, e -> {

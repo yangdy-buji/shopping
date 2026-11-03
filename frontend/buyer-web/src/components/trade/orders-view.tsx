@@ -11,7 +11,9 @@ import { groupByParent, statusText, tradeApi, type BuyerActionCode, type OrderDe
 import { ShipmentTracking } from "./tracking-view";
 import { AddressChangePanel } from "./address-change";
 import { MoneyText } from "./parts";
+import { GENERIC_ERROR } from "@/lib/copy";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
+import { NEW_CARD, paymentMethodBody, SavedPaymentPicker, type PaymentChoice } from "./saved-payment-methods";
 
 /** 订单列表页签（交易 BuyerOrderTab）。 */
 const TABS = [
@@ -140,6 +142,8 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const cancel = action("CANCEL");
   const cancelAfterPay = action("CANCEL_AFTER_PAY");
   const modifyAddress = action("MODIFY_ADDRESS");
+  const rebuy = action("REBUY");
+  const receipt = action("DOWNLOAD_RECEIPT");
   const p = order.price;
   const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
 
@@ -154,6 +158,23 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
       );
     } catch (e) {
       setNotice(errorMessage(e, CANCEL_FAILED_TEXT));
+    }
+  };
+
+  /** 再次购买：加入购物车后提示；有未能加入的商品时列出标题。 */
+  const doRebuy = async () => {
+    try {
+      const r = await tradeApi.rebuy(orderNo);
+      const skipped = r.unavailableTitles ?? [];
+      setNotice(
+        (r.added ?? 0) > 0
+          ? `Added ${r.added} item${r.added === 1 ? "" : "s"} to your cart.` +
+              (skipped.length > 0 ? ` Not available: ${skipped.join(", ")}.` : "")
+          : "These items aren't available right now.",
+      );
+      if ((r.added ?? 0) > 0) router.push("/cart");
+    } catch (e) {
+      setNotice(errorMessage(e, GENERIC_ERROR));
     }
   };
 
@@ -253,6 +274,16 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
             {cancelLabel(cancelAfterPay.deadline)}
           </Button>
         )}
+        {rebuy?.enabled && (
+          <Button variant="secondary" onClick={doRebuy}>
+            Buy it again
+          </Button>
+        )}
+        {receipt?.enabled && order.parentOrderNo && (
+          <Button asChild variant="ghost">
+            <a href={`/orders/receipt/${encodeURIComponent(order.parentOrderNo)}`}>View receipt</a>
+          </Button>
+        )}
         {modifyAddress?.enabled && !changingAddress && (
           <Button variant="secondary" onClick={() => setChangingAddress(true)}>
             Change address
@@ -295,6 +326,8 @@ export function RepayView({ parent }: { parent: string }) {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 重新支付也可用已保存的卡（切片 P A28 的后续，接在订单“去支付”页）
+  const [choice, setChoice] = useState<PaymentChoice>(NEW_CARD);
   const payment = useRef<PaymentHandle>(null);
   const router = useRouter();
 
@@ -316,12 +349,12 @@ export function RepayView({ parent }: { parent: string }) {
     setBusy(true);
     setNotice(null);
     try {
-      const token = await payment.current.createConfirmationToken();
-      if (!token.token) {
-        setNotice(token.error ?? "Please check your payment details.");
+      const token = choice.savedMethodId ? { token: undefined } : await payment.current.createConfirmationToken();
+      if (!choice.savedMethodId && !token.token) {
+        setNotice(("error" in token && token.error) || "Please check your payment details.");
         return;
       }
-      const r = await tradeApi.pay(parent, token.token);
+      const r = await tradeApi.pay(parent, paymentMethodBody(choice, token.token));
       if (r.paymentStatus === "REQUIRES_ACTION" && r.nextActionClientSecret) {
         await payment.current.handleNextAction(r.nextActionClientSecret);
       }
@@ -340,7 +373,10 @@ export function RepayView({ parent }: { parent: string }) {
         Order {parent} · <MoneyText value={{ amount, currency: "USD" }} />
       </p>
       {notice && <p role="alert" className="text-sm text-danger-600">{notice}</p>}
-      <PaymentForm ref={payment} amount={amount} />
+      <SavedPaymentPicker value={choice} onChange={setChoice} />
+      <div hidden={!!choice.savedMethodId}>
+        <PaymentForm ref={payment} amount={amount} saveCard={choice.saveCard} />
+      </div>
       <Button loading={busy} onClick={pay}>
         Pay
       </Button>

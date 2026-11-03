@@ -62,3 +62,6 @@
 - 上传文件发券：`IssueTarget.UploadedFile(fileKey)` 由 `CouponDistributionAdmin` 经 `ObjectStorage.get` 读回名单 CSV（前缀 `PromotionAdminApi.ISSUE_FILE_PREFIX`，≤ `ISSUE_FILE_MAX_BYTES` 1 MB），`domain/BuyerIdCsv` 解析（首列买家 id、表头、去重、坏行行号），之后与名单批次相同（target_type = FILE）；错误 key `PROMO_RULE_INVALID.audienceFileMissing` / `.audienceFileLine`
 - 人群发券（Segment）仍拒绝，二期随人群服务
 - 测试：`domain/BuyerIdCsvTest`、`application/PromotionAdminMessagesTest`
+
+## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #331）
+- `PromotionCalcApi.Nudge` 追加 `sellerId`、`messageKey`、`args`（5 参构造器保留）与 `Nudge.keyed` / `message()`；`QuoteEngine.thresholdNudge` 与 `ShippingPromoStage` 改用 key `promo.nudge.ORDER_PROMO` / `promo.nudge.SHIPPING_PROMO`（去掉英文字面量，英文逐字不变）；测试 `QuoteEngineTest` 追加断言
