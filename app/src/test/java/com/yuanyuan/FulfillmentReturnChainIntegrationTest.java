@@ -281,11 +281,14 @@ class FulfillmentReturnChainIntegrationTest {
     /**
      * 每个场景一个新买家：退款滥用判定按账号的退款率计（risk.refund.rate 0.5 且 ≥ $200 列入名单、medium-rate 0.3 不再“低风险”），
      * 同一买家连续退款会让后面的退货转人工、不再首扫即退——那是风控的正确行为，但不是本场景要核对的。
+     * 退款风险按合并身份统计（共享地址的账号合并计数，变更 iteration-4 #323），每个场景的地址也各不相同（line2 = 场景）。
      */
     void newBuyer(String scenario) throws Exception {
+        // stripe-mock 的测试卡指纹固定，各场景的买家会经支付方式身份合并；本类核对的是单个买家的退款链路，场景间不应互相影响
+        jdbc.sql("DELETE FROM risk_identity_link").update();
         buyer = new Browser();
         login(buyer, "exit3." + scenario + "." + tag + "@example.test");
-        addressId = createAddress(buyer);
+        addressId = createAddress(buyer, "Unit " + scenario.toUpperCase(java.util.Locale.ROOT));
     }
 
     // ---------------------------------------------------------------- B. 冷静期内取消立即退款
@@ -1263,11 +1266,12 @@ class FulfillmentReturnChainIntegrationTest {
         assertThat(verified.statusCode()).as(verified.body()).isEqualTo(200);
     }
 
-    String createAddress(Browser b) throws Exception {
+    String createAddress(Browser b, String line2) throws Exception {
         HttpResponse<String> r = b.post(
                 "/api/buyer/v1/addresses",
                 "{\"address\":{\"receiverName\":\"Exit Buyer\",\"phone\":\"+13035550100\",\"country\":\"US\","
-                        + "\"region\":\"CO\",\"city\":\"Denver\",\"line1\":\"1600 Glenarm Pl\",\"postalCode\":\"80202\"},"
+                        + "\"region\":\"CO\",\"city\":\"Denver\",\"line1\":\"1600 Glenarm Pl\",\"line2\":\"" + line2
+                        + "\",\"postalCode\":\"80202\"},"
                         + "\"verified\":false}");
         assertThat(r.statusCode()).as(r.body()).isEqualTo(201);
         return body(r).get("id").asString();
