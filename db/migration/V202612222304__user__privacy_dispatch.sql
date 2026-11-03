@@ -27,7 +27,7 @@ CREATE TABLE data_inventory (
   table_name             VARCHAR(64)   NOT NULL,
   field_name             VARCHAR(255)  NOT NULL COMMENT '字段（逗号分隔）',
   category               VARCHAR(32)   NOT NULL COMMENT 'IDENTIFIER / CONTACT / ADDRESS / COMMERCIAL / PAYMENT / DEVICE / COMMUNICATION / CONSENT / SECURITY',
-  sensitive              TINYINT       NOT NULL DEFAULT 0,
+  is_sensitive           TINYINT       NOT NULL DEFAULT 0,
   retention              VARCHAR(64)   NOT NULL COMMENT '留存期限（隐私与合规“留存期限”建议值）',
   deletion_method        VARCHAR(16)   NOT NULL COMMENT 'DELETE / ANONYMIZE / RETAIN',
   legal_hold_applicable  TINYINT       NOT NULL DEFAULT 1,
@@ -61,7 +61,7 @@ ALTER TABLE privacy_request
 
 -- 个人数据清单（上线前合规清单要求逐字段登记；含点名补登的 auth_session（设备与地区）、open_api_key、legal_hold）。
 -- 订单、发货、售后、支付与账本记录按法律或税务豁免保留（7 年，主流电商做法），删除请求不派发处理器，在回执中注明。
-INSERT INTO data_inventory (id, module, table_name, field_name, category, sensitive, retention, deletion_method, legal_hold_applicable, handler, retained_reason, created_at) VALUES
+INSERT INTO data_inventory (id, module, table_name, field_name, category, is_sensitive, retention, deletion_method, legal_hold_applicable, handler, retained_reason, created_at) VALUES
   (1,  'user', 'user', 'email,phone,nickname,avatar_url,password_hash', 'IDENTIFIER', 0, 'until account closure', 'ANONYMIZE', 1, 'user', NULL, UTC_TIMESTAMP(3)),
   (2,  'user', 'user_identity', 'provider,provider_subject', 'IDENTIFIER', 0, 'until account closure', 'DELETE', 1, 'user', NULL, UTC_TIMESTAMP(3)),
   (3,  'user', 'user_address', 'receiver_name,phone,address_line1,address_line2,city,region,postal_code', 'ADDRESS', 0, 'until account closure', 'DELETE', 1, 'user', NULL, UTC_TIMESTAMP(3)),

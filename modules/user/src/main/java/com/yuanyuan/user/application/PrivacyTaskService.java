@@ -48,6 +48,8 @@ class PrivacyTaskService implements PrivacyTaskApi, LegalHoldApi {
                 || r.status() == TaskStatus.PENDING) {
             throw new BizException(UserError.PRIVACY_INPUT_INVALID);
         }
+        // 同一请求的回执串行化（各模块并发回执时，后提交者能读到先提交者的结果并完成请求）
+        store.lockRequest(r.requestNo());
         store.report(
                 r.requestNo(),
                 r.module(),

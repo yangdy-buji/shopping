@@ -20,9 +20,6 @@ public interface ContactMapper {
             @Param("emailHash") String emailHash,
             @Param("now") LocalDateTime now);
 
-    @Select("SELECT contact_cipher FROM cs_contact WHERE case_no = #{caseNo}")
-    byte[] cipherOf(@Param("caseNo") String caseNo);
-
     @Select("SELECT case_no FROM cs_contact WHERE email_hash = #{emailHash} ORDER BY created_at LIMIT 500")
     List<String> casesByEmailHash(@Param("emailHash") String emailHash);
 

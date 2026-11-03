@@ -23,8 +23,15 @@ class GuestContacts {
     private final SecretCipher cipher;
     private final JsonMapper json;
     private final Clock clock;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
-    GuestContacts(ContactMapper contacts, @Lazy SecretCipher cipher, JsonMapper json, Clock clock) {
+    GuestContacts(
+            ContactMapper contacts,
+            @Lazy SecretCipher cipher,
+            JsonMapper json,
+            Clock clock,
+            org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+        this.jdbc = jdbc;
         this.contacts = contacts;
         this.cipher = cipher;
         this.json = json;
@@ -48,7 +55,14 @@ class GuestContacts {
     }
 
     ContactView reveal(String caseNo) {
-        byte[] c = caseNo == null ? null : contacts.cipherOf(caseNo);
+        // MyBatis 把单列 VARBINARY 按集合映射，这里用 JdbcClient 读字节
+        byte[] c = caseNo == null
+                ? null
+                : jdbc.sql("SELECT contact_cipher FROM cs_contact WHERE case_no = :no")
+                        .param("no", caseNo)
+                        .query((rs, i) -> rs.getBytes(1))
+                        .optional()
+                        .orElse(null);
         if (c == null) {
             return null;
         }

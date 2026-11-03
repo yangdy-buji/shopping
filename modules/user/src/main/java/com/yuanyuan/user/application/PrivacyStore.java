@@ -121,10 +121,23 @@ class PrivacyStore {
                 .update();
     }
 
+    /**
+     * 全部任务结清。锁定读（FOR SHARE）读最新已提交的任务状态：多个模块的回执在各自事务里并发提交时，普通快照读看不到对方
+     * 刚提交的回执，会导致谁都不去完成请求；调用方先 {@link #lockRequest} 串行化同一请求的回执。
+     */
     boolean allSettled(String requestNo) {
         Integer open = jdbc.sql("""
-                        SELECT COUNT(*) FROM privacy_task WHERE request_no = :no AND status IN ('PENDING', 'FAILED')""").param("no", requestNo).query(Integer.class).single();
+                        SELECT COUNT(*) FROM privacy_task WHERE request_no = :no AND status IN ('PENDING', 'FAILED')
+                           FOR SHARE""").param("no", requestNo).query(Integer.class).single();
         return open == 0;
+    }
+
+    /** 锁定请求行（同一请求的回执、完成、驳回串行化）。 */
+    void lockRequest(String requestNo) {
+        jdbc.sql("SELECT id FROM privacy_request WHERE request_no = :no FOR UPDATE")
+                .param("no", requestNo)
+                .query(Long.class)
+                .optional();
     }
 
     /** 失败或仍待处理的模块（重新派发用）。 */
@@ -138,7 +151,7 @@ class PrivacyStore {
 
     List<InventoryRow> inventory() {
         return jdbc.sql("""
-                        SELECT module, table_name, field_name, category, sensitive = 1 AS sensitive, retention, deletion_method,
+                        SELECT module, table_name, field_name, category, is_sensitive = 1 AS `sensitive`, retention, deletion_method,
                                legal_hold_applicable = 1 AS legal_hold_applicable, handler, retained_reason
                           FROM data_inventory ORDER BY module, id""").query(InventoryRow.class).list();
     }

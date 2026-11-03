@@ -494,10 +494,11 @@ class AccountFlowIntegrationTest {
                         .statusCode())
                 .isEqualTo(400);
 
-        // 登录买家：删除请求登录即验证、45 天期限、回执邮件、同一 requestId 幂等
+        // 登录买家：更正请求登录即验证、45 天期限、回执邮件、同一 requestId 幂等
+        // （删除请求会派发并去标识化账号，见 PrivacyRightsIntegrationTest；更正请求由运营处理、不派发事件，便于继续用这个账号）
         String email = "privacy.flow@example.test";
         loginBuyer(guest, email);
-        String del = "{\"requestId\":\"u-del-" + visitor + "\",\"type\":\"DELETE\"}";
+        String del = "{\"requestId\":\"u-del-" + visitor + "\",\"type\":\"CORRECT\"}";
         HttpResponse<String> deleted = guest.post("/api/buyer/v1/privacy/requests", del);
         assertThat(deleted.statusCode()).as(deleted.body()).isEqualTo(200);
         String requestNo = body(deleted).get("requestNo").asString();
@@ -507,7 +508,7 @@ class AccountFlowIntegrationTest {
                         .asString())
                 .isEqualTo(requestNo);
         assertThat(mail.last(email).subject()).contains(requestNo);
-        assertThat(mail.last(email).textBody()).contains("delete");
+        assertThat(mail.last(email).textBody()).contains("correct");
         assertThat(jdbc.sql("SELECT TIMESTAMPDIFF(DAY, received_at, due_at) FROM privacy_request WHERE request_no = ?")
                         .param(requestNo)
                         .query(Integer.class)

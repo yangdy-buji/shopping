@@ -367,6 +367,8 @@ class PrivacyAdminService implements PrivacyAdminApi {
     }
 
     private com.yuanyuan.user.infrastructure.PrivacyRequestRow requireOpen(String requestNo) {
+        // 与模块回执串行化（PrivacyTaskService.reportTask 同样先锁请求行）
+        store.lockRequest(requestNo);
         com.yuanyuan.user.infrastructure.PrivacyRequestRow r = require(requestNo);
         if (!PrivacyRequestStatus.RECEIVED.name().equals(r.status)
                 && !PrivacyRequestStatus.IN_PROGRESS.name().equals(r.status)) {
