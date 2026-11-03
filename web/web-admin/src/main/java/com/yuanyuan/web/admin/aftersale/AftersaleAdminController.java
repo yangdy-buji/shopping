@@ -126,7 +126,7 @@ class AftersaleAdminController {
                         null,
                         null,
                         keyword,
-                        new PageQuery(page, Math.min(size, 100))));
+                        new PageQuery(page, size)));
         return new AfsPage(r.items().stream().map(AfsSummary::of).toList(), r.total(), r.page(), r.size());
     }
 

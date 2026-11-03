@@ -46,8 +46,12 @@ class BizExceptionTest {
         assertThat(new PageQuery(3, 20).offset()).isEqualTo(40);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new PageQuery(0, 20))
                 .isInstanceOf(BizException.class);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new PageQuery(1, 201))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new PageQuery(1, 0))
                 .isInstanceOf(BizException.class);
+        // 超过上限按 100 截断，不报错
+        assertThat(new PageQuery(1, 201).size()).isEqualTo(PageQuery.MAX_SIZE).isEqualTo(100);
+        assertThat(new PageQuery(2, 500).offset()).isEqualTo(100);
+        assertThat(new PageQuery(1, 100).size()).isEqualTo(100);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new CursorQuery(null, 51))
                 .isInstanceOf(BizException.class);
         assertThat(new CursorQuery(" ", 10).firstPage()).isTrue();

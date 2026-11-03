@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
@@ -270,13 +271,22 @@ final class CheckoutActionHandlers {
             this.coupons = coupons;
         }
 
+        /** 可用券最多读 2000 张（与客服补偿查券同一范围）。 */
+        private static final int MAX_OWNED_PAGES = 2000 / PageQuery.MAX_SIZE;
+
         Map<Long, CouponType> owned(long userId) {
             Map<Long, CouponType> out = new LinkedHashMap<>();
-            for (BuyerCouponApi.CouponView c : coupons.myCoupons(
-                            userId, CouponTab.AVAILABLE, new PageQuery(1, PageQuery.MAX_SIZE))
-                    .items()) {
-                if (c.status() == CouponStatus.AVAILABLE) {
-                    out.put(c.couponId(), c.type());
+            // 翻页读完可用券（最多 MAX_OWNED_PAGES 页）：PageQuery 上限改为 100 后单页不再覆盖 200 张
+            for (int page = 1; page <= MAX_OWNED_PAGES; page++) {
+                PageResult<BuyerCouponApi.CouponView> p =
+                        coupons.myCoupons(userId, CouponTab.AVAILABLE, new PageQuery(page, PageQuery.MAX_SIZE));
+                for (BuyerCouponApi.CouponView c : p.items()) {
+                    if (c.status() == CouponStatus.AVAILABLE) {
+                        out.put(c.couponId(), c.type());
+                    }
+                }
+                if ((long) page * PageQuery.MAX_SIZE >= p.total()) {
+                    break;
                 }
             }
             return out;
