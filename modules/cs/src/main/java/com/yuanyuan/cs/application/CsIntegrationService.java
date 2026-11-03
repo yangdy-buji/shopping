@@ -18,6 +18,7 @@ import com.yuanyuan.cs.infrastructure.BindingMapper;
 import com.yuanyuan.cs.infrastructure.CaseRow;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.BuyerOrderTab;
+import com.yuanyuan.user.api.BuyerLookupApi;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,7 +35,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 外部客服工具接入（设计 §3.1；变更 iteration-3 #19、#20；用户决定 #3）：
  * <ul>
  *   <li>onTicketEvent：按 provider + ticketId 查绑定，无则建 INQUIRY 工单（渠道 CHAT）并绑定；买家令牌优先识别买家（令牌中的订单号须属于该买家），
- *       未识别为 GUEST（按邮箱匹配买家需用户模块按邮箱哈希查账号的只读接口，契约中没有，推后，变更 #133）；坐席消息记首次响应、客户消息记请求方回复、
+ *       其次按邮箱哈希经用户模块 BuyerLookupApi 识别（iteration-4 #310），仍未识别为 GUEST 并把联系方式加密存 cs_contact；坐席消息记首次响应、客户消息记请求方回复、
  *       关闭会话按 ANSWERED 结案；事务提交后经 channel-open 把工单号与状态回写外部工具</li>
  *   <li>侧栏：lookupForTool 经 channel-open 验签后返回工单上下文与关联键；订单 / 物流 / 售后摘要由 web-admin 聚合并脱敏</li>
  * </ul>
@@ -50,6 +51,8 @@ class CsIntegrationService implements CsIntegrationApi, CsSidebarApi {
     private final BindingMapper bindings;
     private final SupportToolApi tools;
     private final BuyerOrderApi orders;
+    private final BuyerLookupApi lookup;
+    private final GuestContacts guestContacts;
 
     CsIntegrationService(
             CaseService cases,
@@ -57,7 +60,11 @@ class CsIntegrationService implements CsIntegrationApi, CsSidebarApi {
             BuyerCaseService buyers,
             BindingMapper bindings,
             SupportToolApi tools,
-            BuyerOrderApi orders) {
+            BuyerOrderApi orders,
+            BuyerLookupApi lookup,
+            GuestContacts guestContacts) {
+        this.lookup = lookup;
+        this.guestContacts = guestContacts;
         this.cases = cases;
         this.requester = requester;
         this.buyers = buyers;
@@ -110,6 +117,12 @@ class CsIntegrationService implements CsIntegrationApi, CsSidebarApi {
     private CaseRow openForTicket(String provider, String ticketId, ExternalTicketEvent e) {
         BuyerToken.Claims claims = e.buyerToken() == null ? null : buyers.verifyToken(e.buyerToken());
         long buyerId = claims == null ? 0 : claims.buyerId();
+        boolean byEmail = false;
+        if (buyerId == 0 && e.customerEmailHash() != null) {
+            // 没有买家令牌时按邮箱哈希识别买家（主流客服工具按客户邮箱关联账号；变更 iteration-4 #310）
+            buyerId = lookup.buyerIdByEmailHash(e.customerEmailHash()).orElse(0L);
+            byEmail = buyerId > 0;
+        }
         String orderNo = null;
         String parent = null;
         long sellerId = 0;
@@ -154,6 +167,14 @@ class CsIntegrationService implements CsIntegrationApi, CsSidebarApi {
                 null,
                 null));
         bindings.insertIgnore(provider, ticketId, o.row().caseNo, CsSupport.ldt(cases.now()));
+        if (o.created() && buyerId == 0 && e.customerEmailHash() != null) {
+            // 未识别的站外请求方：联系方式加密存 cs_contact（工具侧拿得到邮箱时一并存密文；email_hash 供隐私请求与检索）
+            guestContacts.save(
+                    o.row().caseNo,
+                    e.customerEmailHash(),
+                    snap == null ? null : snap.customerEmail(),
+                    snap == null ? null : snap.customerName());
+        }
         if (o.created()) {
             cases.timeline(
                     o.row().caseNo,
@@ -163,7 +184,9 @@ class CsIntegrationService implements CsIntegrationApi, CsSidebarApi {
                     null,
                     "SYSTEM",
                     0,
-                    buyerId > 0 ? "Buyer identified by contact token" : "Requester not identified",
+                    buyerId == 0
+                            ? "Requester not identified"
+                            : byEmail ? "Buyer identified by email" : "Buyer identified by contact token",
                     provider + ":" + ticketId,
                     CaseVisibility.INTERNAL,
                     cases.now());

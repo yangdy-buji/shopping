@@ -14,6 +14,11 @@ export const privacyApi = {
   mine: () => request<PrivacyRequestItem[]>(`${BASE}/requests`),
 };
 
+/** 访问 / 导出请求完成后 30 天内的数据下载地址（JSON 附件，浏览器带会话 Cookie 直接下载）。 */
+export function exportUrl(requestNo: string): string {
+  return `${BASE}/requests/${encodeURIComponent(requestNo)}/export`;
+}
+
 export const REQUEST_TYPE_TEXT: Record<PrivacyRequestType, string> = {
   ACCESS: "Know what personal information you have about me",
   EXPORT: "Get a copy of my personal information",

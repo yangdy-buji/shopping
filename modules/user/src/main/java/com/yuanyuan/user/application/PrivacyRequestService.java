@@ -57,6 +57,8 @@ class PrivacyRequestService implements PrivacyRequestApi {
     private final IdGenerator ids;
     private final Clock clock;
     private final String buyerBaseUrl;
+    private final PrivacyDispatcher dispatcher;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     PrivacyRequestService(
             PrivacyRequestMapper requests,
@@ -65,7 +67,11 @@ class PrivacyRequestService implements PrivacyRequestApi {
             NotificationSendApi notifications,
             IdGenerator ids,
             Clock clock,
-            @Value("${shop.buyer.base-url:http://localhost:8000}") String buyerBaseUrl) {
+            @Value("${shop.buyer.base-url:http://localhost:8000}") String buyerBaseUrl,
+            PrivacyDispatcher dispatcher,
+            org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+        this.dispatcher = dispatcher;
+        this.jdbc = jdbc;
         this.requests = requests;
         this.users = users;
         this.consents = consents;
@@ -101,6 +107,14 @@ class PrivacyRequestService implements PrivacyRequestApi {
         Instant received = clock.instant();
         LocalDateTime now = LocalDateTime.ofInstant(received, ZoneOffset.UTC);
         boolean optOut = c.type() == PrivacyRequestType.OPT_OUT_SALE;
+        if (optOut) {
+            // 同一主体重复退出（变更 iteration-4 #303）：不再每次新建一行，重新写一次同意（状态不变时不追加证据）后返回已有请求
+            PrivacyRequestRow done = completedOptOut(c.userId(), visitorId);
+            if (done != null) {
+                applyOptOut(c, visitorId);
+                return result(done);
+            }
+        }
         long id = ids.nextId();
         PrivacyRequestRow row = new PrivacyRequestRow();
         row.id = id;
@@ -133,13 +147,10 @@ class PrivacyRequestService implements PrivacyRequestApi {
         }
 
         if (optOut) {
-            ConsentSource source = c.gpc() ? ConsentSource.GPC : ConsentSource.FORM;
-            if (c.userId() != null) {
-                optOut(ConsentApi.SUBJECT_USER, String.valueOf(c.userId()), source, c);
-            }
-            if (visitorId != null) {
-                optOut(ConsentApi.SUBJECT_VISITOR, visitorId, source, c);
-            }
+            applyOptOut(c, visitorId);
+        } else {
+            // 登录态已验证：按 data_inventory 派发各模块任务并发布 PrivacyRequestCreated（同一事务，变更 iteration-4 #305）
+            dispatcher.dispatch(row);
         }
         if (user != null && user.email != null) {
             sendReceipt(row, c.type(), user);
@@ -164,6 +175,105 @@ class PrivacyRequestService implements PrivacyRequestApi {
                         instant(r.dueAt),
                         instant(r.completedAt)))
                 .toList();
+    }
+
+    @Override
+    public UserDataExport exportData(long userId, String requestNo) {
+        PrivacyRequestRow r = requests.selectOne(new QueryWrapper<PrivacyRequestRow>().eq("request_no", requestNo));
+        Instant now = clock.instant();
+        if (r == null
+                || !Objects.equals(r.subjectUserId, userId)
+                || !PrivacyRules.exportAvailable(
+                        PrivacyRequestType.valueOf(r.type), r.status, instant(r.completedAt), now)) {
+            throw new BizException(UserError.PRIVACY_EXPORT_UNAVAILABLE);
+        }
+        UserRow u = users.selectById(userId);
+        if (u == null) {
+            throw new BizException(UserError.PRIVACY_EXPORT_UNAVAILABLE);
+        }
+        ExportProfile profile = new ExportProfile(
+                u.id,
+                u.email,
+                phoneOf(userId),
+                u.nickname,
+                u.registerSource,
+                u.termsVersion,
+                instant(u.createdAt),
+                instant(u.lastLoginAt));
+        List<ExportAddress> addresses = jdbc.sql("""
+                        SELECT receiver_name, phone, address_line1, address_line2, city, region, postal_code, country,
+                               is_default = 1 AS is_default
+                          FROM user_address WHERE user_id = :id AND deleted = 0 ORDER BY id""")
+                .param("id", userId)
+                .query((rs, i) -> new ExportAddress(
+                        rs.getString("receiver_name"),
+                        rs.getString("phone"),
+                        rs.getString("address_line1"),
+                        rs.getString("address_line2"),
+                        rs.getString("city"),
+                        rs.getString("region"),
+                        rs.getString("postal_code"),
+                        rs.getString("country"),
+                        rs.getBoolean("is_default")))
+                .list();
+        List<ExportConsent> consents = jdbc.sql("""
+                        SELECT purpose, status, source, text_version, created_at FROM consent_record
+                         WHERE subject_type = 'USER' AND subject_id = :sid ORDER BY created_at DESC LIMIT 500""")
+                .param("sid", String.valueOf(userId))
+                .query((rs, i) -> new ExportConsent(
+                        rs.getString("purpose"),
+                        rs.getString("status"),
+                        rs.getString("source"),
+                        rs.getString("text_version"),
+                        ts(rs.getTimestamp("created_at"))))
+                .list();
+        List<ExportSession> sessions = jdbc.sql("""
+                        SELECT device_label, ip_region, created_at, last_seen_at, revoked_at FROM auth_session
+                         WHERE account_type = 'BUYER' AND account_id = :id ORDER BY created_at DESC LIMIT 200""")
+                .param("id", userId)
+                .query((rs, i) -> new ExportSession(
+                        rs.getString("device_label"),
+                        rs.getString("ip_region"),
+                        ts(rs.getTimestamp("created_at")),
+                        ts(rs.getTimestamp("last_seen_at")),
+                        ts(rs.getTimestamp("revoked_at"))))
+                .list();
+        return new UserDataExport(requestNo, now, profile, addresses, consents, sessions, listMine(userId));
+    }
+
+    private String phoneOf(long userId) {
+        return jdbc.sql("SELECT phone FROM `user` WHERE id = :id")
+                .param("id", userId)
+                .query(String.class)
+                .optional()
+                .orElse(null);
+    }
+
+    private static Instant ts(java.sql.Timestamp t) {
+        return t == null ? null : t.toLocalDateTime().toInstant(ZoneOffset.UTC);
+    }
+
+    private void applyOptOut(SubmitPrivacyRequestCommand c, String visitorId) {
+        ConsentSource source = c.gpc() ? ConsentSource.GPC : ConsentSource.FORM;
+        if (c.userId() != null) {
+            optOut(ConsentApi.SUBJECT_USER, String.valueOf(c.userId()), source, c);
+        }
+        if (visitorId != null) {
+            optOut(ConsentApi.SUBJECT_VISITOR, visitorId, source, c);
+        }
+    }
+
+    /** 已完成的退出请求：登录买家按账号，游客按访客 id。 */
+    private PrivacyRequestRow completedOptOut(Long userId, String visitorId) {
+        QueryWrapper<PrivacyRequestRow> q = new QueryWrapper<PrivacyRequestRow>()
+                .eq("`type`", PrivacyRequestType.OPT_OUT_SALE.name())
+                .eq("status", PrivacyRequestStatus.COMPLETED.name());
+        if (userId != null) {
+            q.eq("subject_user_id", userId);
+        } else {
+            q.isNull("subject_user_id").eq("subject_visitor_id", visitorId);
+        }
+        return requests.selectOne(q.orderByDesc("received_at").last("LIMIT 1"));
     }
 
     private void optOut(String subjectType, String subjectId, ConsentSource source, SubmitPrivacyRequestCommand c) {

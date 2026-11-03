@@ -26,8 +26,9 @@ public interface RiskApi {
      * 只判定不处置；幂等键 requestId（同一 requestId 重复调用返回首次结论、不重复计频）；耗时目标 &lt; 30ms，
      * 超时或 Redis / 库故障按 ALLOW 降级（原因码 RISK_DEGRADED）并告警。
      *
-     * <p>迭代 2 未启用人机验证：CHALLENGE 时 {@code challengeProvider} 为 null，调用方须把 CHALLENGE 当作“稍后再试”拒绝
-     * （抛 {@code RISK_CHALLENGE_REQUIRED}，429），不得放行；BLOCK 抛 {@code RISK_BLOCKED}（403，不透露命中原因）。
+     * <p>人机验证未启用（默认）时 CHALLENGE 的 {@code challengeProvider} 为 null，调用方须把 CHALLENGE 当作“稍后再试”拒绝
+     * （抛 {@code RISK_CHALLENGE_REQUIRED}，429），不得放行；启用后为 TURNSTILE，调用方返回 RISK_CHALLENGE_REQUIRED（带 challengeProvider），
+     * 前端完成挑战后带令牌重试，经 {@link #verifyChallenge} 通过才放行；BLOCK 抛 {@code RISK_BLOCKED}（403，不透露命中原因）。
      * 见 docs/design-changes/iteration-2.md #72。
      *
      * <p>不要在持有数据库事务时调用：求值与判定记录（独立事务）各需一个连接，连接池紧张时求值超时会按 ALLOW 放行。
@@ -36,10 +37,19 @@ public interface RiskApi {
     RiskAssessment assess(RiskAssessRequest request);
 
     /**
-     * 校验人机验证令牌（Turnstile / hCaptcha），通过后回写 risk_decision.challenge_passed。
-     * 迭代 2 未接入人机验证，恒返回 false（不回写），调用方按 {@link #assess} 的口径降级。
+     * 校验人机验证令牌（Cloudflare Turnstile，经 channel-open），通过后回写该 requestId 的 CHALLENGE 判定 challenge_passed。
+     * 人机验证未启用（shop.channel.turnstile.enabled = false，默认）时恒返回 false（不回写），调用方按 {@link #assess} 的口径
+     * 降级为“稍后再试”。令牌一次性；调用方在 CHALLENGE 且带令牌时调用，通过即放行本次请求（BLOCK 不受影响）。
      */
     boolean verifyChallenge(String requestId, String challengeToken, String ip);
+
+    /** 人机验证的前端配置（provider 与公开站点 key；未启用时都为 null），web-buyer 站点设置下发。 */
+    default ChallengeConfig challengeConfig() {
+        return new ChallengeConfig(null, null);
+    }
+
+    /** @param provider TURNSTILE 或 null；@param siteKey 公开站点 key */
+    record ChallengeConfig(String provider, String siteKey) {}
 
     /** 取合并身份键；paymentIdentity 由交易在 checkPaymentRisk 时传入。 */
     IdentityKeys identityKeys(Long buyerId, Long addressId, String deviceId, PaymentIdentity paymentIdentity);

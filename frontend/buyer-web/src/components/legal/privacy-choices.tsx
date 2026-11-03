@@ -7,6 +7,7 @@ import { useConsent } from "@/components/consent/consent-provider";
 import { Button } from "@/components/ui/button";
 import { readBrowserConsent } from "@/lib/consent";
 import {
+  exportUrl,
   newRequestId,
   privacyApi,
   REQUEST_STATUS_TEXT,
@@ -21,7 +22,8 @@ import { useSession } from "@/lib/session";
  * Your Privacy Choices（隐私与合规“隐私选择”；买家端 #19、#20）：
  * - 退出出售 / 共享：游客可直接提交（无需登录），同时把本浏览器的广告类同意关闭；GPC 时显示“已识别”；
  * - 敏感个人信息：说明平台不出于需要“限制”权利的目的使用；
- * - 访问 / 导出 / 更正 / 删除：须登录（登录即邮箱验证码验证身份），提交后显示请求号与 45 天期限，列出我的请求。
+ * - 访问 / 导出 / 更正：须登录（登录即邮箱验证码验证身份），提交后显示请求号与 45 天期限，列出我的请求；完成的访问 / 导出 30 天内可下载；
+ * - 删除：即注销账号，统一走账号页的注销流程（二次确认、15 分钟内登录过、没有未完结订单；设计变更 iteration-4 #316、#317）。
  */
 export function PrivacyChoicesPanel() {
   const consent = useConsent();
@@ -187,11 +189,20 @@ function RightsRequestForm() {
             ))}
           </select>
         </div>
+        {type === "DELETE" && (
+          <p role="note" className="rounded border border-line p-3 text-sm" data-testid="delete-goes-to-close">
+            Deleting your personal information closes your account. You can review what happens and confirm on the{" "}
+            <Link className="text-brand-600 underline" href="/account/close">
+              Close your account
+            </Link>{" "}
+            page.
+          </p>
+        )}
         <p id="rights-note" className="text-sm text-ink-muted">
           We may keep records we are required to keep by law (for example, order and tax records). To correct your
           name, addresses or email you can also edit them in your account.
         </p>
-        <Button type="submit" loading={busy}>
+        <Button type="submit" loading={busy} disabled={type === "DELETE"}>
           Submit request
         </Button>
       </form>
@@ -209,7 +220,14 @@ function RightsRequestForm() {
                 <span>
                   {i.requestNo} · {REQUEST_TYPE_TEXT[i.type as PrivacyRequestType] ?? i.type}
                 </span>
-                <span>{REQUEST_STATUS_TEXT[i.status ?? ""] ?? i.status}</span>
+                <span className="flex items-center gap-3">
+                  {REQUEST_STATUS_TEXT[i.status ?? ""] ?? i.status}
+                  {i.downloadable && i.requestNo && (
+                    <a className="text-brand-600 underline" href={exportUrl(i.requestNo)} download>
+                      Download your data
+                    </a>
+                  )}
+                </span>
               </li>
             ))}
           </ul>

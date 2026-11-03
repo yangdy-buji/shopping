@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { accountApi, type SessionItem } from "@/lib/account";
 
-/** 账号概览：地址入口、登录设备列表与远程登出、登出全部设备。 */
+/** 账号概览：地址、券、客服、消息、改邮箱 / 隐私选择 / 注销入口、登录设备列表与远程登出、登出全部设备。 */
 export function AccountOverview() {
   const router = useRouter();
   const [sessions, setSessions] = useState<SessionItem[] | null>(null);
@@ -60,6 +60,30 @@ export function AccountOverview() {
         ·{" "}
         <Link href="/account/cases/new" className="underline">
           Contact us
+        </Link>
+      </section>
+      <section aria-labelledby="msg-h" className="space-y-2">
+        <h2 id="msg-h" className="text-lg font-semibold">
+          Messages
+        </h2>
+        <Link href="/account/messages" className="underline">
+          Your messages
+        </Link>
+      </section>
+      <section aria-labelledby="sec-h" className="space-y-2">
+        <h2 id="sec-h" className="text-lg font-semibold">
+          Sign-in and privacy
+        </h2>
+        <Link href="/account/email" className="underline">
+          Change your email
+        </Link>{" "}
+        ·{" "}
+        <Link href="/privacy-choices" className="underline">
+          Your privacy choices
+        </Link>{" "}
+        ·{" "}
+        <Link href="/account/close" className="underline">
+          Close your account
         </Link>
       </section>
       <section aria-labelledby="dev-h" className="space-y-3">

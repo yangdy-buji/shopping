@@ -56,7 +56,7 @@ final class ArchitectureRules {
                 channelOnlyFrom(root, "logistics", "fulfillment", "user"),
                 channelOnlyFrom(root, "tax", "trade"),
                 channelOnlyFrom(root, "messaging", "notification", "report"),
-                channelOnlyFrom(root, "open", "cs"),
+                channelOnlyFrom(root, "open", "cs", "user"),
                 noClasses()
                         .that()
                         .resideInAPackage(root + ".config..")

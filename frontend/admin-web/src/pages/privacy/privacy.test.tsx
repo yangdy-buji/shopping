@@ -1,0 +1,135 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { App as AntApp } from "antd";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { filterMenu, MENU } from "../../menu";
+import { calls, lastDialog, renderPage, serve } from "../../test-utils";
+import { GuestContact } from "../cs/CaseDetailPage";
+import { dueTag } from "./privacyApi";
+import { PrivacyPage, PrivacyRequestPage } from "./PrivacyPage";
+
+/** 隐私与同意（管理后台 #14，privacy:handle；一期收尾 A1，设计变更 iteration-4 #305–#309）。 */
+const requests = {
+  items: [
+    { requestNo: "PR-1", type: "ACCESS", userId: "9", channel: "ACCOUNT", status: "IN_PROGRESS", receivedAt: "2026-11-01T00:00:00Z", dueAt: "2026-12-16T00:00:00Z", daysLeft: 3 },
+    { requestNo: "PR-2", type: "DELETE", userId: "8", channel: "ACCOUNT", status: "IN_PROGRESS", receivedAt: "2026-10-01T00:00:00Z", dueAt: "2026-11-15T00:00:00Z", daysLeft: -2 },
+  ],
+  total: 2,
+  page: 1,
+  size: 20,
+};
+
+const detail = {
+  summary: { requestNo: "PR-1", type: "CORRECT", userId: "9", channel: "ACCOUNT", verificationStatus: "VERIFIED", status: "IN_PROGRESS", receivedAt: "2026-11-01T00:00:00Z", dueAt: "2026-12-16T00:00:00Z", daysLeft: 3 },
+  legalHold: false,
+  tasks: [{ module: "user", action: "CORRECT", status: "PENDING", attempts: 0 }],
+};
+
+describe("隐私与同意", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("菜单只对 privacy:handle 可见", () => {
+    const keys = (nodes: ReturnType<typeof filterMenu>): string[] => nodes.flatMap((n) => [n.key, ...keys(n.children ?? [])]);
+    expect(keys(filterMenu(MENU, new Set(["privacy:handle"])))).toContain("privacy");
+    expect(keys(filterMenu(MENU, new Set(["cs:case"])))).not.toContain("privacy");
+  });
+
+  it("期限标签：临期橙色、超期红色", () => {
+    expect(dueTag(3, true)).toEqual({ text: "剩 3 天", color: "orange" });
+    expect(dueTag(20, true).color).toBe("default");
+    expect(dueTag(-2, true)).toEqual({ text: "超期 2 天", color: "red" });
+    expect(dueTag(5, false).text).toBe("-");
+  });
+
+  it("请求列表：临期与超期标记，链接到详情", async () => {
+    serve({ path: "/api/admin/v1/privacy/requests", body: requests });
+    renderPage(<PrivacyPage />);
+    expect(await screen.findByText("剩 3 天")).toBeTruthy();
+    expect(screen.getByText("超期 2 天")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "PR-1" }).getAttribute("href")).toBe("/privacy/requests/PR-1");
+    expect(calls[0].path).toContain("status=IN_PROGRESS");
+  });
+
+  it("详情：标记更正任务完成、延期需填原因", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/privacy/requests/PR-1/tasks/mark", body: detail },
+      { method: "POST", path: "/api/admin/v1/privacy/requests/PR-1/extend", body: detail },
+      { path: "/api/admin/v1/privacy/requests/PR-1", body: detail },
+    );
+    renderDetail();
+    expect(await screen.findByText("待处理")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "标记结果" }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("说明"), { target: { value: "Name corrected" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /确\s*定/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/tasks/mark"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/tasks/mark"))!.body).toEqual({
+      module: "user",
+      action: "CORRECT",
+      status: "DONE",
+      note: "Name corrected",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /延\s*期/ }));
+    const ext = await lastDialog();
+    fireEvent.change(within(ext).getByLabelText(/原因/), { target: { value: "Need documents" } });
+    fireEvent.click(within(ext).getByRole("button", { name: /确\s*定/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/extend"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/extend"))!.body).toEqual({ days: 45, reason: "Need documents" });
+  });
+
+  it("游客工单：填写理由后查看联系方式", async () => {
+    serve({
+      method: "POST",
+      path: "/api/admin/v1/cs/cases/CS9/contact/reveal",
+      body: { caseNo: "CS9", email: "guest@example.test", name: "Gus" },
+    });
+    renderPage(<GuestContact caseNo="CS9" />);
+    fireEvent.click(screen.getByRole("button", { name: "查看联系方式" }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("查看理由"), { target: { value: "Reply to accessibility feedback" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /查\s*看/ }));
+    expect((await screen.findByTestId("guest-contact")).textContent).toContain("guest@example.test");
+    expect(calls[0].body).toEqual({ reason: "Reply to accessibility feedback" });
+  });
+
+  it("法律保留：建立", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/privacy/holds", body: { holdNo: "LH1" } },
+      { path: "/api/admin/v1/privacy/holds", body: [{ holdNo: "LH0", scopeType: "USER", scopeId: "9", reason: "Litigation", createdAt: "2026-11-01T00:00:00Z" }] },
+      { path: "/api/admin/v1/privacy/requests", body: requests },
+    );
+    renderPage(<PrivacyPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "法律保留" }));
+    expect(await screen.findByText("USER：9")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "建立法律保留" }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("编号"), { target: { value: "S123" } });
+    fireEvent.change(within(dialog).getByLabelText("原因"), { target: { value: "Regulator inquiry" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /建\s*立/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/api/admin/v1/privacy/holds")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ scopeType: "USER", scopeId: "S123", reason: "Regulator inquiry" });
+  });
+});
+
+function renderDetail() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <AntApp>
+        <MemoryRouter initialEntries={["/privacy/requests/PR-1"]}>
+          <Routes>
+            <Route path="/privacy/requests/:requestNo" element={<PrivacyRequestPage />} />
+          </Routes>
+        </MemoryRouter>
+      </AntApp>
+    </QueryClientProvider>,
+  );
+}

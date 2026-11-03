@@ -93,3 +93,6 @@
 
 ## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #336）
 - `trade/OrderRemarkExportController`：`GET/POST /orders/{orderNo}/remarks`（读 trade:order:read、写 trade:order:operate，审计在交易内）、`GET /orders.csv`（trade:order:read，筛选同订单列表，同步上限 10000 行，掩码、防公式注入，审计 trade:order:export，X-Content-SHA256）
+## 一期收尾切片 U（变更 iteration-4 #304、#309）
+- `/api/admin/v1/privacy`（`system/PrivacyAdminController`，privacy:handle）：requests（列表 / 详情 / extend / complete / reject / retry / tasks/mark）、holds（列表 / 建立 / release）、consents（记审计 privacy:consent:view）、inventory；写操作审计在用户模块内
+- `POST /api/admin/v1/cs/cases/{caseNo}/contact/reveal`（`cs/GuestContactAdminController`，cs:case；理由必填，审计 cs:contact:view）

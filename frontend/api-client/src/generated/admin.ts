@@ -1168,6 +1168,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/privacy/requests/{requestNo}/tasks/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 标记任务结果（人工处理，如更正请求已在后台完成）：status = DONE / NOT_APPLICABLE / FAILED */
+        post: operations["markTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/privacy/requests/{requestNo}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重新派发待处理 / 失败的任务 */
+        post: operations["retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/privacy/requests/{requestNo}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 驳回（原因必填，通知买家） */
+        post: operations["reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/privacy/requests/{requestNo}/extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 延期一次（1–45 天，原因必填，通知买家） */
+        post: operations["extend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/privacy/requests/{requestNo}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 人工完成（全部任务结清后；说明进入完成通知） */
+        post: operations["complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/privacy/holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 法律保留列表 */
+        get: operations["holds"];
+        put?: never;
+        /** 建立法律保留（scopeType = USER / ORDER / CASE，原因必填） */
+        post: operations["createHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/privacy/holds/{holdNo}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 解除法律保留（原因必填） */
+        post: operations["releaseHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/prices/sales": {
         parameters: {
             query?: never;
@@ -1725,7 +1845,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 驳回（须按字段或章节标注 Issue） */
-        post: operations["reject"];
+        post: operations["reject_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2230,6 +2350,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/cs/cases/{caseNo}/contact/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 查看游客工单的联系方式（理由必填，解密，记审计 cs:contact:view）；不是站外请求方的工单 404 */
+        post: operations["reveal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cs/cases/{caseNo}/assign": {
         parameters: {
             query?: never;
@@ -2500,7 +2637,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 拒绝（须填理由；买家可修改重提或联系客服） */
-        post: operations["reject_1"];
+        post: operations["reject_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3068,6 +3205,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/privacy/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 隐私请求列表（status、type、dueWithinDays 只看 N 天内到期的进行中请求、requestNo） */
+        get: operations["list_5"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/privacy/requests/{requestNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 隐私请求详情（含各模块任务与保留例外、法律保留标记） */
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/privacy/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 个人数据清单（只读） */
+        get: operations["inventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/privacy/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 同意记录查询（subjectType = USER 买家 id / VISITOR 访客 id；记审计 privacy:consent:view） */
+        get: operations["consents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/prices/offers/{offerId}": {
         parameters: {
             query?: never;
@@ -3348,7 +3553,7 @@ export interface paths {
             cookie?: never;
         };
         /** 订单详情（收货人默认脱敏，持有 user:read 显示明文） */
-        get: operations["detail"];
+        get: operations["detail_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3399,7 +3604,7 @@ export interface paths {
             cookie?: never;
         };
         /** 发品提交记录列表 */
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3637,7 +3842,7 @@ export interface paths {
             cookie?: never;
         };
         /** 工单详情（时间线、赔付、可执行动作）与侧栏（订单、物流、售后、赔付摘要，个人信息脱敏）；每次查看记审计 */
-        get: operations["detail_1"];
+        get: operations["detail_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3671,7 +3876,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后队列与列表（queue：POLICY_REVIEW / NOT_RECEIVED_REVIEW / WAIT_INSPECT / RESHIP / INTERCEPT_FAILED / REFUND_FAILED / ALL） */
-        get: operations["list_6"];
+        get: operations["list_7"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3688,7 +3893,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后详情（含内部备注、风控标记与退款拆分） */
-        get: operations["detail_2"];
+        get: operations["detail_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4489,6 +4694,88 @@ export interface components {
             };
             evidenceUrls?: string[];
         };
+        PrivacyTaskMarkRequest: {
+            module?: string;
+            action?: string;
+            status?: string;
+            note?: string;
+        };
+        PrivacyRequestDetail: {
+            summary?: components["schemas"]["PrivacyRequestRow"];
+            extensionReason?: string;
+            rejectReason?: string;
+            completionNote?: string;
+            /** Format: int64 */
+            handlerId?: number;
+            legalHold?: boolean;
+            tasks?: components["schemas"]["TaskView"][];
+        };
+        PrivacyRequestRow: {
+            requestNo?: string;
+            /** @enum {string} */
+            type?: "ACCESS" | "DELETE" | "CORRECT" | "EXPORT" | "OPT_OUT_SALE";
+            /** Format: int64 */
+            userId?: number;
+            channel?: string;
+            jurisdiction?: string;
+            verificationStatus?: string;
+            /** @enum {string} */
+            status?: "RECEIVED" | "IN_PROGRESS" | "COMPLETED" | "REJECTED";
+            /** Format: date-time */
+            receivedAt?: string;
+            /** Format: date-time */
+            dueAt?: string;
+            /** Format: date-time */
+            extendedDueAt?: string;
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: int64 */
+            daysLeft?: number;
+        };
+        TaskView: {
+            module?: string;
+            action?: string;
+            status?: string;
+            retainedReason?: string;
+            /** Format: int32 */
+            affectedRows?: number;
+            /** Format: int32 */
+            attempts?: number;
+            lastError?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        PrivacyReasonRequest: {
+            reason?: string;
+        };
+        PrivacyExtendRequest: {
+            /** Format: int32 */
+            days?: number;
+            reason?: string;
+        };
+        PrivacyNoteRequest: {
+            note?: string;
+        };
+        PrivacyHoldRequest: {
+            scopeType?: string;
+            scopeId?: string;
+            reason?: string;
+        };
+        LegalHoldView: {
+            holdNo?: string;
+            scopeType?: string;
+            scopeId?: string;
+            reason?: string;
+            /** Format: int64 */
+            createdBy?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int64 */
+            releasedBy?: number;
+            /** Format: date-time */
+            releasedAt?: string;
+            releaseReason?: string;
+        };
         PriceSaleRequest: {
             requestId?: string;
             offerId?: string;
@@ -5165,6 +5452,14 @@ export interface components {
         CsLinkRequest: {
             orderNo?: string;
             aftersaleNo?: string;
+        };
+        GuestContactRevealRequest: {
+            reason?: string;
+        };
+        GuestContactView: {
+            caseNo?: string;
+            email?: string;
+            name?: string;
         };
         CsAssignRequest: {
             assigneeId?: string;
@@ -5978,6 +6273,49 @@ export interface components {
             page?: number;
             /** Format: int32 */
             size?: number;
+        };
+        PageResultPrivacyRequestRow: {
+            items?: components["schemas"]["PrivacyRequestRow"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        DataInventoryItem: {
+            module?: string;
+            tableName?: string;
+            fieldName?: string;
+            category?: string;
+            sensitive?: boolean;
+            retention?: string;
+            deletionMethod?: string;
+            legalHoldApplicable?: boolean;
+            handler?: string;
+            retainedReason?: string;
+        };
+        ConsentLookup: {
+            subjectType?: string;
+            subjectId?: string;
+            current?: components["schemas"]["ConsentStateView"][];
+            records?: components["schemas"]["ConsentRecordView"][];
+        };
+        ConsentRecordView: {
+            purpose?: string;
+            status?: string;
+            source?: string;
+            textVersion?: string;
+            ipMasked?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ConsentStateView: {
+            purpose?: string;
+            status?: string;
+            textVersion?: string;
+            /** Format: date-time */
+            updatedAt?: string;
         };
         PriceEffectiveItem: {
             unitPrice?: components["schemas"]["PriceMoney"];
@@ -9159,6 +9497,204 @@ export interface operations {
             };
         };
     };
+    markTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyTaskMarkRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyRequestDetail"];
+                };
+            };
+        };
+    };
+    retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyRequestDetail"];
+                };
+            };
+        };
+    };
+    reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyRequestDetail"];
+                };
+            };
+        };
+    };
+    extend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyExtendRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyRequestDetail"];
+                };
+            };
+        };
+    };
+    complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyRequestDetail"];
+                };
+            };
+        };
+    };
+    holds: {
+        parameters: {
+            query?: {
+                activeOnly?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LegalHoldView"][];
+                };
+            };
+        };
+    };
+    createHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyHoldRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LegalHoldView"];
+                };
+            };
+        };
+    };
+    releaseHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holdNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LegalHoldView"];
+                };
+            };
+        };
+    };
     scheduleSale: {
         parameters: {
             query?: never;
@@ -10012,7 +10548,7 @@ export interface operations {
             };
         };
     };
-    reject: {
+    reject_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -10839,6 +11375,32 @@ export interface operations {
             };
         };
     };
+    reveal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestContactRevealRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GuestContactView"];
+                };
+            };
+        };
+    };
     assign: {
         parameters: {
             query?: never;
@@ -11285,7 +11847,7 @@ export interface operations {
             };
         };
     };
-    reject_1: {
+    reject_2: {
         parameters: {
             query?: never;
             header?: {
@@ -12123,6 +12685,99 @@ export interface operations {
             };
         };
     };
+    list_5: {
+        parameters: {
+            query?: {
+                status?: string;
+                type?: string;
+                dueWithinDays?: number;
+                requestNo?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultPrivacyRequestRow"];
+                };
+            };
+        };
+    };
+    detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyRequestDetail"];
+                };
+            };
+        };
+    };
+    inventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DataInventoryItem"][];
+                };
+            };
+        };
+    };
+    consents: {
+        parameters: {
+            query: {
+                subjectType?: string;
+                subjectId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConsentLookup"];
+                };
+            };
+        };
+    };
     offer: {
         parameters: {
             query?: never;
@@ -12512,7 +13167,7 @@ export interface operations {
             };
         };
     };
-    detail: {
+    detail_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -12583,7 +13238,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: {
                 submissionNo?: string;
@@ -12926,7 +13581,7 @@ export interface operations {
             };
         };
     };
-    detail_1: {
+    detail_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -12971,7 +13626,7 @@ export interface operations {
             };
         };
     };
-    list_6: {
+    list_7: {
         parameters: {
             query?: {
                 queue?: string;
@@ -13000,7 +13655,7 @@ export interface operations {
             };
         };
     };
-    detail_2: {
+    detail_3: {
         parameters: {
             query?: never;
             header?: never;

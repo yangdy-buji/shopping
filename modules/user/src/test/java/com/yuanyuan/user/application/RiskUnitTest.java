@@ -108,5 +108,29 @@ class RiskUnitTest {
                 .isInstanceOfSatisfying(
                         BizException.class,
                         e -> assertThat(e.details()).containsEntry("challengeProvider", "TURNSTILE"));
+
+        // 人机验证启用（变更 iteration-4 #300）：带令牌且校验通过放行，校验失败仍要求挑战；BLOCK 不受令牌影响
+        when(api.verifyChallenge("r1", "good", null)).thenReturn(true);
+        when(api.verifyChallenge("r1", "bad", null)).thenReturn(false);
+        assertThat(gate.require(req, "good").verdict()).isEqualTo(RiskVerdict.CHALLENGE);
+        assertThatThrownBy(() -> gate.require(req, "bad"))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.details()).containsEntry("riskRequestId", "r1"));
+        when(api.assess(req)).thenReturn(new RiskAssessment(RiskVerdict.BLOCK, List.of("BLOCKLIST_IP"), 100, null));
+        assertThatThrownBy(() -> gate.require(req, "good")).hasFieldOrPropertyWithValue("code", "RISK_BLOCKED");
+    }
+
+    @Test
+    void challengeWithoutProviderIgnoresTokens() {
+        RiskApi api = mock(RiskApi.class);
+        RiskGate gate = new RiskGate(api);
+        RiskApi.RiskAssessRequest req = new RiskApi.RiskAssessRequest(
+                "r2", RiskScene.SEND_OTP, "VISITOR", "x", null, null, null, null, null, Map.of());
+        when(api.assess(req)).thenReturn(new RiskAssessment(RiskVerdict.CHALLENGE, List.of("VELOCITY_IP"), 60, null));
+        when(api.verifyChallenge("r2", "good", null)).thenReturn(true);
+        assertThatThrownBy(() -> gate.require(req, "good"))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.details()).containsEntry("retryAfterSeconds", RiskGate.RETRY_AFTER_SECONDS));
     }
 }

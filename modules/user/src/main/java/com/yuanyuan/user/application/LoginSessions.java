@@ -159,6 +159,18 @@ class LoginSessions {
                         .set("revoked_at", now()));
     }
 
+    /** 除当前设备记录外全部登出（改邮箱完成后轮换会话：其他设备下线，当前会话由接口层换新 id；变更 iteration-4 #315）。 */
+    void revokeOthers(String accountType, long accountId, long keepAuthSessionId) {
+        List<AuthSessionRow> live = sessions.selectList(new QueryWrapper<AuthSessionRow>()
+                .eq("account_type", accountType)
+                .eq("account_id", accountId)
+                .isNull("revoked_at")
+                .ne("id", keepAuthSessionId));
+        for (AuthSessionRow r : live) {
+            terminate(r);
+        }
+    }
+
     private void terminate(AuthSessionRow r) {
         for (String id : store.liveSessionIds(r.accountType + ":" + r.accountId)) {
             if (Hashes.sha256Hex(id).equals(r.sessionIdHash)) {

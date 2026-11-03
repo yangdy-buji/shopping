@@ -11,8 +11,9 @@ export type SessionItem = S["SessionItem"];
 /** 账号相关接口（浏览器直接调用同域 /api/buyer，带会话 Cookie 与 XSRF 头）。 */
 export const accountApi = {
   providers: () => request<S["ProvidersResponse"]>("/api/buyer/v1/auth/providers"),
-  sendOtp: (email: string) => request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { email } }),
-  verifyOtp: (body: { challengeId: string; email: string; code: string; marketingEmailOptIn: boolean }) =>
+  sendOtp: (email: string, challengeToken?: string) =>
+    request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { email, challengeToken } }),
+  verifyOtp: (body: { challengeId: string; email: string; code: string; marketingEmailOptIn: boolean; challengeToken?: string }) =>
     request<BuyerSession>("/api/buyer/v1/auth/otp/verify", { method: "POST", body }),
   confirmSocialBind: (challengeId: string, code: string) =>
     request<BuyerSession>("/api/buyer/v1/auth/social/bind", { method: "POST", body: { challengeId, code } }),
@@ -27,7 +28,24 @@ export const accountApi = {
   updateAddress: (id: string, address: AddressDto, verified: boolean, isDefault: boolean, version: number) =>
     request<AddressResponse>(`/api/buyer/v1/addresses/${id}`, { method: "PUT", body: { address, verified, isDefault, version } }),
   deleteAddress: (id: string) => request<void>(`/api/buyer/v1/addresses/${id}`, { method: "DELETE" }),
+  // 更换邮箱（一期收尾 A2，设计变更 iteration-4 #314、#315）
+  emailChangeStart: () => request<S["EmailChangeStartResponse"]>("/api/buyer/v1/auth/email-change/start", { method: "POST" }),
+  emailChangeConfirmCurrent: (body: { changeNo: string; challengeId: string; code: string; newEmail: string }) =>
+    request<S["EmailChangeStepResponse"]>("/api/buyer/v1/auth/email-change/confirm-current", { method: "POST", body }),
+  emailChangeConfirmNew: (body: { changeNo: string; challengeId: string; code: string }) =>
+    request<BuyerSession>("/api/buyer/v1/auth/email-change/confirm-new", { method: "POST", body }),
+  emailChangeUndo: (token: string) =>
+    request<S["EmailChangeUndoResponse"]>("/api/buyer/v1/auth/email-change/undo", { method: "POST", body: { token } }),
+  // 注销（一期收尾 A2，设计变更 iteration-4 #316、#317）
+  closureCheck: () => request<S["ClosureCheckResponse"]>("/api/buyer/v1/account/closure-check"),
+  closeAccount: (requestId: string) =>
+    request<S["CloseAccountResponse"]>("/api/buyer/v1/account/close", { method: "POST", body: { requestId, confirm: true } }),
 };
+
+/** 敏感操作要求重新登录（AUTH_REAUTH_REQUIRED）时去登录页，登录后回到当前页。 */
+export function reauthUrl(returnTo: string): string {
+  return `/login?next=${encodeURIComponent(safeNext(returnTo))}&reauth=1`;
+}
 
 /** 只允许站内相对路径，防开放重定向（与后端 safeNext 一致）。 */
 export function safeNext(next: string | null | undefined): string {

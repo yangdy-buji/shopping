@@ -36,7 +36,24 @@ public enum UserError implements ErrorCode {
     USER_PRIVACY_SIGN_IN_REQUIRED(
             ErrorCategory.UNAUTHENTICATED,
             "Please sign in so we can verify your identity before submitting this request."),
-    USER_PRIVACY_REQUEST_INVALID(ErrorCategory.INVALID_ARGUMENT, "Please choose a valid request type.");
+    USER_PRIVACY_REQUEST_INVALID(ErrorCategory.INVALID_ARGUMENT, "Please choose a valid request type."),
+    // ---- 一期收尾 A1 / A2（设计变更 iteration-4 #305–#309、#314–#318） ----
+    PRIVACY_REQUEST_NOT_FOUND(ErrorCategory.NOT_FOUND, "Privacy request not found."),
+    /** 状态不允许该操作（已完成 / 已驳回的请求不能再处理）。 */
+    PRIVACY_REQUEST_STATE(ErrorCategory.CONFLICT, "This privacy request can't be changed in its current status."),
+    PRIVACY_ALREADY_EXTENDED(ErrorCategory.CONFLICT, "This request has already been extended once."),
+    PRIVACY_TASKS_PENDING(ErrorCategory.CONFLICT, "Some modules have not finished processing this request yet."),
+    PRIVACY_EXPORT_UNAVAILABLE(ErrorCategory.NOT_FOUND, "This data download is not available."),
+    PRIVACY_HOLD_NOT_FOUND(ErrorCategory.NOT_FOUND, "Legal hold not found."),
+    PRIVACY_INPUT_INVALID(ErrorCategory.INVALID_ARGUMENT, "Please check the request details."),
+    /** 敏感操作（改邮箱、注销）要求 15 分钟内登录或重新验证。 */
+    AUTH_REAUTH_REQUIRED(ErrorCategory.UNAUTHENTICATED, "For your security, please sign in again to continue."),
+    /** 有未完结的订单或售后时不能注销。 */
+    USER_CLOSURE_BLOCKED(
+            ErrorCategory.BUSINESS_RULE,
+            "You have orders or returns in progress. You can close your account after they are completed."),
+    USER_EMAIL_CHANGE_INVALID(ErrorCategory.BUSINESS_RULE, "This email change request is invalid or has expired."),
+    USER_EMAIL_TAKEN(ErrorCategory.CONFLICT, "That email address can't be used. Please choose another one.");
 
     private final ErrorCategory category;
     private final String message;

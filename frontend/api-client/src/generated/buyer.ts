@@ -177,6 +177,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/inbox/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 标记已读（ids 为空 = 全部已读；只影响自己的未读消息） */
+        post: operations["markRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/inbox/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 全部已读 */
+        post: operations["markAllRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/csp-reports": {
         parameters: {
             query?: never;
@@ -187,6 +221,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 游客联系表单：建客服工单并发送不含正文的受理回执；按 IP 与邮箱限频，启用人机验证时须带令牌；幂等键 requestId 或 Idempotency-Key */
+        post: operations["contact"];
         delete?: never;
         options?: never;
         head?: never;
@@ -517,6 +568,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/auth/email-change/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 撤销邮箱更换（原邮箱邮件中的一次性链接，7 天内有效，免登录）：恢复原邮箱并登出全部设备 */
+        post: operations["undo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/email-change/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 开始更换邮箱：向当前邮箱发验证码（要求 15 分钟内登录过，否则 401 AUTH_REAUTH_REQUIRED） */
+        post: operations["start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/email-change/confirm-new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 校验新邮箱验证码并完成更换：其他设备登出，当前会话换新 id，新旧邮箱各发一封安全提醒 */
+        post: operations["confirmNew"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/email-change/confirm-current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 校验当前邮箱验证码并登记新邮箱，向新邮箱发验证码 */
+        post: operations["confirmCurrent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/aftersales": {
         parameters: {
             query?: never;
@@ -689,6 +808,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/account/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 注销账户：提交已验证的删除请求并登出（15 分钟内登录过；有未完结订单或售后 422 USER_CLOSURE_BLOCKED）；幂等键 requestId */
+        post: operations["close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/site/settings": {
         parameters: {
             query?: never;
@@ -766,6 +902,23 @@ export interface paths {
         };
         /** 详情页路由判定（slug、变体参数、状态），不含价格与库存；供买家端 301 / 410 / 404 判定 */
         get: operations["route"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/privacy/requests/{requestNo}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载访问 / 导出请求的数据（JSON，完成后 30 天内；只能下载自己的请求） */
+        get: operations["export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -944,6 +1097,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 站内信列表（新到旧，size ≤ 50） */
+        get: operations["list_4"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/inbox/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 未读站内信数（顶栏角标） */
+        get: operations["unread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/cs/compensations": {
         parameters: {
             query?: never;
@@ -1108,7 +1295,7 @@ export interface paths {
             cookie?: never;
         };
         /** 购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车 */
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1262,6 +1449,23 @@ export interface paths {
         };
         /** 订单行可申请的售后类型、原因、可退上限、退货方式与须退赠品（只读） */
         get: operations["eligibility"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/account/closure-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 注销前检查：未完结订单 / 售后、是否需要重新登录 */
+        get: operations["check"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1428,6 +1632,27 @@ export interface components {
             addressVersion?: number;
             refundAmount?: components["schemas"]["TradeMoney"];
             refundNo?: string;
+        };
+        MarkReadRequest: {
+            ids?: string[];
+        };
+        MarkReadResponse: {
+            /** Format: int32 */
+            marked?: number;
+        };
+        ContactRequest: {
+            requestId?: string;
+            email?: string;
+            name?: string;
+            topic?: string;
+            orderNo?: string;
+            subject?: string;
+            content?: string;
+            challengeToken?: string;
+        };
+        ContactResponse: {
+            caseNo?: string;
+            created?: boolean;
         };
         CaseContactToken: {
             token?: string;
@@ -1635,14 +1860,45 @@ export interface components {
             email: string;
             code: string;
             marketingEmailOptIn?: boolean;
+            challengeToken?: string;
         };
         SendOtpRequest: {
             email: string;
+            challengeToken?: string;
         };
         SendOtpResponse: {
             challengeId?: string;
             /** Format: int32 */
             cooldownSeconds?: number;
+        };
+        EmailChangeUndoRequest: {
+            token?: string;
+        };
+        EmailChangeUndoResponse: {
+            reverted?: boolean;
+        };
+        EmailChangeStartResponse: {
+            changeNo?: string;
+            challengeId?: string;
+            maskedEmail?: string;
+            /** Format: int32 */
+            cooldownSeconds?: number;
+        };
+        EmailChangeNewRequest: {
+            changeNo?: string;
+            challengeId?: string;
+            code?: string;
+        };
+        EmailChangeCurrentRequest: {
+            changeNo?: string;
+            challengeId?: string;
+            code?: string;
+            newEmail?: string;
+        };
+        EmailChangeStepResponse: {
+            changeNo?: string;
+            challengeId?: string;
+            maskedEmail?: string;
         };
         AfsApplyRequest: {
             requestId?: string;
@@ -1728,12 +1984,25 @@ export interface components {
             residential?: boolean;
             messages?: string[];
         };
+        CloseAccountRequest: {
+            requestId?: string;
+            confirm?: boolean;
+            jurisdiction?: string;
+        };
+        CloseAccountResponse: {
+            requestNo?: string;
+            status?: string;
+            /** Format: date-time */
+            dueAt?: string;
+        };
         SiteSettingsResponse: {
             legalPages?: boolean;
             ga4MeasurementId?: string;
             legalEntityName?: string;
             legalContactEmail?: string;
             legalAddress?: string;
+            challengeProvider?: string;
+            challengeSiteKey?: string;
         };
         LimitResponse: {
             offerId?: string;
@@ -1881,6 +2150,117 @@ export interface components {
             dueAt?: string;
             /** Format: date-time */
             completedAt?: string;
+            downloadable?: boolean;
+        };
+        ExportAddress: {
+            receiverName?: string;
+            phone?: string;
+            line1?: string;
+            line2?: string;
+            city?: string;
+            region?: string;
+            postalCode?: string;
+            country?: string;
+            isDefault?: boolean;
+        };
+        ExportCase: {
+            caseNo?: string;
+            type?: string;
+            subject?: string;
+            status?: string;
+            orderNo?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ExportConsent: {
+            purpose?: string;
+            status?: string;
+            source?: string;
+            textVersion?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ExportMessage: {
+            title?: string;
+            body?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            read?: boolean;
+        };
+        ExportOrder: {
+            orderNo?: string;
+            parentOrderNo?: string;
+            status?: string;
+            payAmount?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            items?: string[];
+        };
+        ExportProfile: {
+            /** Format: int64 */
+            userId?: number;
+            email?: string;
+            phone?: string;
+            nickname?: string;
+            registerSource?: string;
+            termsVersion?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            lastLoginAt?: string;
+        };
+        ExportReturn: {
+            aftersaleNo?: string;
+            orderNo?: string;
+            type?: string;
+            status?: string;
+            refundTotal?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        ExportSession: {
+            deviceLabel?: string;
+            ipRegion?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            lastSeenAt?: string;
+            /** Format: date-time */
+            revokedAt?: string;
+        };
+        PrivacyDataExport: {
+            requestNo?: string;
+            /** Format: date-time */
+            generatedAt?: string;
+            account?: components["schemas"]["UserDataExport"];
+            messages?: components["schemas"]["ExportMessage"][];
+            supportRequests?: components["schemas"]["ExportCase"][];
+            orders?: components["schemas"]["ExportOrder"][];
+            returns?: components["schemas"]["ExportReturn"][];
+        };
+        PrivacyRequestView: {
+            requestNo?: string;
+            /** @enum {string} */
+            type?: "ACCESS" | "DELETE" | "CORRECT" | "EXPORT" | "OPT_OUT_SALE";
+            verificationStatus?: string;
+            /** @enum {string} */
+            status?: "RECEIVED" | "IN_PROGRESS" | "COMPLETED" | "REJECTED";
+            /** Format: date-time */
+            receivedAt?: string;
+            /** Format: date-time */
+            dueAt?: string;
+            /** Format: date-time */
+            completedAt?: string;
+        };
+        UserDataExport: {
+            requestNo?: string;
+            /** Format: date-time */
+            generatedAt?: string;
+            profile?: components["schemas"]["ExportProfile"];
+            addresses?: components["schemas"]["ExportAddress"][];
+            consents?: components["schemas"]["ExportConsent"][];
+            sessions?: components["schemas"]["ExportSession"][];
+            privacyRequests?: components["schemas"]["PrivacyRequestView"][];
         };
         SavedPaymentMethod: {
             id?: string;
@@ -2081,6 +2461,29 @@ export interface components {
             beforeCutoff?: boolean;
             reasonCode?: string;
             reason?: string;
+        };
+        InboxItem: {
+            id?: string;
+            category?: string;
+            title?: string;
+            body?: string;
+            link?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            read?: boolean;
+        };
+        InboxPage: {
+            items?: components["schemas"]["InboxItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        UnreadCount: {
+            /** Format: int64 */
+            unread?: number;
         };
         CaseCompensation: {
             compensationNo?: string;
@@ -2378,6 +2781,11 @@ export interface components {
             name?: string;
             responsibility?: string;
             requireEvidence?: boolean;
+        };
+        ClosureCheckResponse: {
+            canClose?: boolean;
+            blockers?: string[];
+            reauthRequired?: boolean;
         };
     };
     responses: never;
@@ -2702,6 +3110,50 @@ export interface operations {
             };
         };
     };
+    markRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkReadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MarkReadResponse"];
+                };
+            };
+        };
+    };
+    markAllRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MarkReadResponse"];
+                };
+            };
+        };
+    };
     report: {
         parameters: {
             query?: never;
@@ -2723,6 +3175,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    contact: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ContactResponse"];
+                };
             };
         };
     };
@@ -3211,6 +3689,98 @@ export interface operations {
             };
         };
     };
+    undo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeUndoRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailChangeUndoResponse"];
+                };
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailChangeStartResponse"];
+                };
+            };
+        };
+    };
+    confirmNew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeNewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerSessionResponse"];
+                };
+            };
+        };
+    };
+    confirmCurrent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeCurrentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailChangeStepResponse"];
+                };
+            };
+        };
+    };
     list_1: {
         parameters: {
             query?: {
@@ -3515,6 +4085,32 @@ export interface operations {
             };
         };
     };
+    close: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CloseAccountResponse"];
+                };
+            };
+        };
+    };
     settings: {
         parameters: {
             query?: never;
@@ -3625,6 +4221,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Route"];
+                };
+            };
+        };
+    };
+    export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyDataExport"];
                 };
             };
         };
@@ -3855,6 +4473,51 @@ export interface operations {
             };
         };
     };
+    list_4: {
+        parameters: {
+            query?: {
+                unreadOnly?: boolean;
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InboxPage"];
+                };
+            };
+        };
+    };
+    unread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UnreadCount"];
+                };
+            };
+        };
+    };
     compensations: {
         parameters: {
             query?: never;
@@ -4063,7 +4726,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -4270,6 +4933,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AfsEligibility"];
+                };
+            };
+        };
+    };
+    check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ClosureCheckResponse"];
                 };
             };
         };

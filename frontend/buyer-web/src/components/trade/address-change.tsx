@@ -2,6 +2,7 @@
 
 import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
 import { useEffect, useRef, useState } from "react";
+import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { accountApi, type AddressResponse } from "@/lib/account";
 import { tradeApi, type AddressChangePreview } from "@/lib/trade";
@@ -68,6 +69,8 @@ export function AddressChangePanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const key = useRef(newIdempotencyKey());
+  // 改地址风控 CHALLENGE（启用人机验证时）：完成挑战后带令牌重试（设计变更 iteration-4 #300）
+  const challenge = useChallenge();
   /** 试算请求序号：连续点选地址时只采用最后一次的结果，避免先发后到的试算覆盖当前选择（退款额与按钮可用性） */
   const previewSeq = useRef(0);
 
@@ -96,7 +99,8 @@ export function AddressChangePanel({
     setBusy(true);
     setError(null);
     try {
-      const r = await tradeApi.changeAddress(parentOrderNo, selected, preview.addressVersion ?? 1, key.current);
+      const r = await tradeApi.changeAddress(parentOrderNo, selected, preview.addressVersion ?? 1, key.current, challenge.token);
+      challenge.reset();
       const refund = r.refundAmount?.amount && r.refundAmount.amount !== "0.00" ? r.refundAmount : null;
       onDone(
         refund
@@ -105,6 +109,10 @@ export function AddressChangePanel({
       );
     } catch (e) {
       key.current = newIdempotencyKey();
+      if (challenge.handle(e)) {
+        setError("Please complete the security check, then confirm again.");
+        return;
+      }
       setError(errorMessage(e, "We couldn't change the address."));
     } finally {
       setBusy(false);
@@ -165,7 +173,8 @@ export function AddressChangePanel({
       )}
       {error && <p role="alert" className="text-sm text-danger-600">{error}</p>}
       <div className="flex gap-3">
-        <Button loading={busy} disabled={!preview?.modifiable} onClick={confirm}>
+        {challenge.widget}
+        <Button loading={busy} disabled={!preview?.modifiable || (challenge.required && !challenge.token)} onClick={confirm}>
           Use this address
         </Button>
         <Button variant="secondary" onClick={onClose}>

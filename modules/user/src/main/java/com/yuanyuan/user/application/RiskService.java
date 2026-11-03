@@ -1,6 +1,7 @@
 package com.yuanyuan.user.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.channel.open.api.HumanVerificationApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.SecurityKeys;
@@ -8,6 +9,7 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.domain.ChargebackRiskRules;
+import com.yuanyuan.user.domain.RiskSignalRules;
 import com.yuanyuan.user.domain.RiskValues;
 import com.yuanyuan.user.domain.VelocityRules;
 import com.yuanyuan.user.domain.VelocityRules.Rule;
@@ -85,6 +87,8 @@ class RiskService implements RiskApi, DisposableBean {
     private final JsonMapper json;
     private final Clock clock;
     private final ObjectProvider<MeterRegistry> meters;
+    private final HumanVerificationApi human;
+    private final RiskSignals signals;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     RiskService(
@@ -101,7 +105,11 @@ class RiskService implements RiskApi, DisposableBean {
             Clock clock,
             ObjectProvider<MeterRegistry> meters,
             RefundRiskService refundRisks,
-            ChargebackRiskService chargebacks) {
+            ChargebackRiskService chargebacks,
+            HumanVerificationApi human,
+            RiskSignals signals) {
+        this.human = human;
+        this.signals = signals;
         this.refundRisks = refundRisks;
         this.chargebacks = chargebacks;
         this.config = config;
@@ -139,7 +147,7 @@ class RiskService implements RiskApi, DisposableBean {
         }
         RiskAssessment previous = findPrevious(req.requestId());
         if (previous != null) {
-            return previous;
+            return withProvider(previous);
         }
         RiskAssessment result;
         Duration timeout = config.timeout();
@@ -157,7 +165,19 @@ class RiskService implements RiskApi, DisposableBean {
             Thread.currentThread().interrupt();
             result = degraded(req, "interrupted");
         }
-        return persist(req, result);
+        return withProvider(persist(req, result));
+    }
+
+    /**
+     * 人机验证启用时（Turnstile，一期收尾 A6，变更 iteration-4 #300）CHALLENGE 带上 challengeProvider，调用方据此让前端完成挑战后
+     * 带令牌重试（verifyChallenge）；关闭时保持 null，仍按“稍后再试”处置（iteration-2 #72）。
+     */
+    private RiskAssessment withProvider(RiskAssessment a) {
+        String provider = human.provider();
+        if (a.verdict() != RiskVerdict.CHALLENGE || provider == null || provider.equals(a.challengeProvider())) {
+            return a;
+        }
+        return new RiskAssessment(a.verdict(), a.reasonCodes(), a.score(), provider);
     }
 
     private RiskAssessment findPrevious(String requestId) {
@@ -220,6 +240,17 @@ class RiskService implements RiskApi, DisposableBean {
         }
         int score = score(verdict);
         Long buyer = buyerId(req);
+        // 上线加固信号（一期收尾 A7，变更 iteration-4 #320–#322）
+        Signals sig = signals(req, buyer);
+        reasons.addAll(sig.reasons());
+        if (human.provider() != null) {
+            // 只有启用人机验证时信号才升级为 CHALLENGE（买家能通过挑战继续）；关闭时 CHALLENGE 等于“稍后再试”的拒绝，
+            // 新账号下单、一次性邮箱发码会被误伤，因此只记原因码与分数（变更 iteration-4 #324）
+            verdict = VelocityRules.max(verdict, sig.verdict());
+            score = Math.max(score(verdict), score) + sig.extraScore();
+        } else {
+            score = score + sig.extraScore();
+        }
         if (req.scene() == RiskScene.CONFIRM_PAYMENT && buyer != null) {
             // 拒付 / 早期欺诈预警历史提高付款风险分（参考 Stripe Radar；变更 iteration-4 #133）
             ChargebackRiskRules.Result cb = chargebacks.assess(buyer);
@@ -230,6 +261,61 @@ class RiskService implements RiskApi, DisposableBean {
             }
         }
         return new RiskAssessment(verdict, List.copyOf(reasons), score, null);
+    }
+
+    record Signals(List<String> reasons, RiskVerdict verdict, int extraScore) {}
+
+    /**
+     * 信号：一次性邮箱（发码 / 注册的游客 → CHALLENGE）；注册时长（下单 / 付款 / 领券 / 兑换码时新账号加分，下单且库存紧张时 CHALLENGE）；
+     * 近 24 小时未付关单（下单）与付款失败（下单 / 付款确认）达到阈值 → CHALLENGE。阈值 sys_config risk.signal.*。
+     */
+    Signals signals(RiskAssessRequest req, Long buyer) {
+        List<String> reasons = new ArrayList<>();
+        RiskVerdict v = RiskVerdict.ALLOW;
+        int extra = 0;
+        RiskScene scene = req.scene();
+        if ((scene == RiskScene.SEND_OTP || scene == RiskScene.SIGN_UP)
+                && buyer == null
+                && signals.disposable(req.email())) {
+            reasons.add(RiskSignalRules.DISPOSABLE_EMAIL);
+            v = RiskVerdict.CHALLENGE;
+        }
+        if (buyer != null
+                && (scene == RiskScene.SUBMIT_ORDER
+                        || scene == RiskScene.CONFIRM_PAYMENT
+                        || scene == RiskScene.CLAIM_COUPON
+                        || scene == RiskScene.REDEEM_CODE)) {
+            java.time.Instant created = jdbc.sql("SELECT created_at FROM `user` WHERE id = :id")
+                    .param("id", buyer)
+                    .query(LocalDateTime.class)
+                    .optional()
+                    .map(t -> t.toInstant(ZoneOffset.UTC))
+                    .orElse(null);
+            Duration threshold = Duration.ofHours(signals.threshold("risk.signal.new-account-hours", 24));
+            if (RiskSignalRules.newAccount(created, clock.instant(), threshold)) {
+                reasons.add(RiskSignalRules.NEW_ACCOUNT);
+                extra += RiskSignalRules.NEW_ACCOUNT_SCORE;
+                Map<String, String> attrs = req.attributes() == null ? Map.of() : req.attributes();
+                if (scene == RiskScene.SUBMIT_ORDER && "true".equals(attrs.get(ATTR_LOW_STOCK))) {
+                    v = VelocityRules.max(v, RiskVerdict.CHALLENGE);
+                }
+            }
+        }
+        if (buyer != null && scene == RiskScene.SUBMIT_ORDER) {
+            long closes = signals.last24h(RiskSignals.KIND_UNPAID_CLOSE, buyer);
+            if (RiskSignalRules.reached(closes, signals.threshold("risk.signal.unpaid-closes-24h", 5))) {
+                reasons.add(RiskSignalRules.UNPAID_CLOSES);
+                v = VelocityRules.max(v, RiskVerdict.CHALLENGE);
+            }
+        }
+        if (buyer != null && (scene == RiskScene.SUBMIT_ORDER || scene == RiskScene.CONFIRM_PAYMENT)) {
+            long fails = signals.last24h(RiskSignals.KIND_PAY_FAIL, buyer);
+            if (RiskSignalRules.reached(fails, signals.threshold("risk.signal.pay-failures-24h", 5))) {
+                reasons.add(RiskSignalRules.PAY_FAILURES);
+                v = VelocityRules.max(v, RiskVerdict.CHALLENGE);
+            }
+        }
+        return new Signals(reasons, v, extra);
     }
 
     /** 本次请求可得的各类身份的规范化值（与黑名单写入同一套规范化）。 */
@@ -330,6 +416,7 @@ class RiskService implements RiskApi, DisposableBean {
                     return first;
                 }
             }
+            linkIdentities(req);
         } catch (RuntimeException e) {
             log.warn(
                     "risk decision not recorded: scene={} cause={}",
@@ -337,6 +424,37 @@ class RiskService implements RiskApi, DisposableBean {
                     e.getClass().getSimpleName());
         }
         return result;
+    }
+
+    /**
+     * 合并身份关联（变更 iteration-4 #323）：买家请求带的地址 / 设备 / 支付方式身份登记到 risk_identity_link，退款风险据此合并同一身份下的账号。
+     * 写入失败只告警。
+     */
+    private void linkIdentities(RiskAssessRequest req) {
+        Long buyer = buyerId(req);
+        if (buyer == null) {
+            return;
+        }
+        try {
+            Map<BlockType, String> values = identityValues(req);
+            LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+            for (BlockType t : List.of(BlockType.ADDRESS, BlockType.DEVICE, BlockType.CARD)) {
+                String n = values.get(t);
+                if (n == null) {
+                    continue;
+                }
+                newTx.executeWithoutResult(st -> jdbc.sql("""
+                                INSERT INTO risk_identity_link (identity_type, identity_hash, user_id, first_seen_at, last_seen_at)
+                                VALUES (:t, :h, :u, :now, :now) ON DUPLICATE KEY UPDATE last_seen_at = VALUES(last_seen_at)""")
+                        .param("t", t.name())
+                        .param("h", RiskValues.hash(keys.hmacKey(), t, n))
+                        .param("u", buyer)
+                        .param("now", now)
+                        .update());
+            }
+        } catch (RuntimeException e) {
+            log.warn("risk identity link not recorded: cause={}", e.getClass().getSimpleName());
+        }
     }
 
     private RiskAssessment view(RiskDecisionRow row) {
@@ -350,10 +468,36 @@ class RiskService implements RiskApi, DisposableBean {
 
     // ---------- 其余接口 ----------
 
-    /** 迭代 2 未接入 Turnstile / hCaptcha：恒为 false，不回写 challenge_passed（设计变更 #72）。 */
+    /**
+     * 人机验证（变更 iteration-4 #300）：未启用恒 false（不回写）；启用时经 channel-open 校验令牌（一次性，Cloudflare 防重放），
+     * 通过后条件回写本 requestId 的 CHALLENGE 判定 challenge_passed = 1（只认 decision = CHALLENGE 且尚未回写的记录；
+     * 没有判定记录的调用方自有计数场景（如营销优惠码）只返回校验结果）。
+     */
     @Override
     public boolean verifyChallenge(String requestId, String challengeToken, String ip) {
-        return false;
+        if (!human.enabled()) {
+            return false;
+        }
+        HumanVerificationApi.Verification v = human.verify(challengeToken, ip);
+        if (!v.success()) {
+            return false;
+        }
+        if (requestId != null && !requestId.isBlank()) {
+            try {
+                newTx.executeWithoutResult(
+                        st -> jdbc.sql("""
+                                UPDATE risk_decision SET challenge_passed = 1
+                                 WHERE request_id = :requestId AND decision = 'CHALLENGE' AND challenge_passed IS NULL""").param("requestId", requestId).update());
+            } catch (RuntimeException e) {
+                log.warn("challenge_passed not recorded: cause={}", e.getClass().getSimpleName());
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public ChallengeConfig challengeConfig() {
+        return new ChallengeConfig(human.provider(), human.siteKey());
     }
 
     /** 各哈希与同类型黑名单的 value_hash 相同，调用方可直接用于合并计数。 */

@@ -71,3 +71,15 @@
 
 ## 一期收尾 · 切片 P（变更 iteration-4 #361、#364）
 - 权限点追加 payment:read（支付与退款查看）、payment:refund:manage（退款重试与线下退款）、payment:reconcile（渠道对账与差异处置）；迁移 V202612222003 授给预置角色财务
+## 一期收尾切片 U（变更 iteration-4 #300–#325）
+- 依赖追加 channel-open（人机验证 `HumanVerificationApi`）；本节以上“依赖的模块”中 config、notification、channel-logistics 不变
+- 人机验证（#300、#301）：`RiskService.verifyChallenge` 启用时经 channel-open 校验令牌并条件回写 challenge_passed；CHALLENGE 在启用时带 challengeProvider = TURNSTILE；`RiskApi.challengeConfig()`；`RiskGate.require(request, challengeToken)`（SEND_OTP、SIGN_UP 带令牌通过即放行）；`AuthApi.SendOtpCommand` / `VerifyOtpCommand` 追加 challengeToken
+- 风控信号（#320–#324，`application/RiskSignals`、`domain/RiskSignalRules`）：未付关单 / 付款失败小时桶计数（OrderCreated 登记父单 → 买家）、一次性邮箱（`resources/risk/disposable-email-domains.txt` + sys_config risk.disposable-domains）、注册时长；只有人机验证启用时才升 CHALLENGE。退款风险按合并身份统计（表 risk_identity_link，判定落库时登记，`RefundRiskService.linkedAccounts`）
+- 隐私请求派发（#305–#309、#318、#319）：表 privacy_task、data_inventory（预置清单）、legal_hold；`PrivacyDispatcher`（提交同一事务登记任务、发布 `PrivacyRequestCreated`）、`UserPrivacyHandler`（user + notification 任务；删除执行器 `erase` 供删除请求与注销共用：先发 ACCOUNT_CLOSED 再去标识化）、`PrivacyTaskService`（`PrivacyTaskApi.reportTask`、`LegalHoldApi`；回执先锁请求行，结清判断用锁定读）、`PrivacyAdminService`（`PrivacyAdminApi`：列表、详情、延期、驳回、重派、标记、完成、法律保留、同意查询、数据清单，审计 privacy:*）、`PrivacyMails`、`PrivacyStore`；`PrivacyRequestApi.exportData`（访问 / 导出完成后 30 天内）；退出请求同一主体合并（#303）
+- 定时任务（worker）：`user.privacy-due-reminder`（每小时，到期前 7 天提醒运营一次，延期后按新截止再提醒）、`user.privacy-retention`（每日，验证码 / 改邮箱记录 30 天、设备记录、风控合并身份、同意证据、隐私请求）
+- 改邮箱（#314、#315）：表 email_change_request；`EmailChangeApi`（start → confirmCurrent → confirmNew → revert），`LoginSessions.revokeOthers`
+- `BuyerLookupApi.buyerIdByEmailHash`（#310，`user.email_hash` 生成列）
+- 错误码追加 PRIVACY_REQUEST_NOT_FOUND / STATE / ALREADY_EXTENDED / TASKS_PENDING / EXPORT_UNAVAILABLE / HOLD_NOT_FOUND / INPUT_INVALID、AUTH_REAUTH_REQUIRED、USER_CLOSURE_BLOCKED、USER_EMAIL_CHANGE_INVALID、USER_EMAIL_TAKEN
+- 迁移：V202612222302（email_hash）、V202612222304（隐私派发）、V202612222306（改邮箱）、V202612222307（合并身份）
+- 工作台待办 `application/PrivacyTodoCounts`（TodoCountApi：PRIVACY_REQUEST_DUE_SOON，#326）
+- 测试：`domain/PhaseOneUserRulesTest`、`application/RiskUnitTest`（令牌放行）；app `PrivacyRightsIntegrationTest`、`RiskIntegrationTest#signalsOnlyRecordReasonsWhenHumanVerificationIsOff`

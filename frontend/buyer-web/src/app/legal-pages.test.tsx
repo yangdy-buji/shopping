@@ -314,7 +314,7 @@ describe("Your Privacy Choices", () => {
     }
   });
 
-  it("登录买家：提交删除请求，显示请求号与期限，并列出我的请求", async () => {
+  it("登录买家：提交导出请求，显示请求号与期限，并列出我的请求；完成后可下载", async () => {
     let mine: unknown[] = [];
     serve(
       { path: "/api/buyer/v1/auth/session", body: { userId: "9", displayName: "Ann" } },
@@ -333,17 +333,36 @@ describe("Your Privacy Choices", () => {
         <PrivacyChoicesPanel />
       </ConsentProvider>,
     );
-    fireEvent.click(await screen.findByLabelText("Delete my personal information"));
+    fireEvent.click(await screen.findByLabelText("Get a copy of my personal information"));
     fireEvent.change(screen.getByLabelText("State of residence (optional)"), { target: { value: "CA" } });
-    mine = [{ requestNo: "PR-9", type: "DELETE", status: "IN_PROGRESS", verificationStatus: "VERIFIED" }];
+    mine = [{ requestNo: "PR-9", type: "EXPORT", status: "COMPLETED", verificationStatus: "VERIFIED", downloadable: true }];
     fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
     expect(await screen.findByText(/Request PR-9 received\. We will respond by February 4, 2027/)).toBeTruthy();
-    await waitFor(() => expect(screen.getByText(/PR-9 · Delete my personal information/)).toBeTruthy());
-    expect(screen.getByText("In progress")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/PR-9 · Get a copy of my personal information/)).toBeTruthy());
+    expect(screen.getByText("Completed")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Download your data" }).getAttribute("href")).toBe(
+      "/api/buyer/v1/privacy/requests/PR-9/export",
+    );
     expect(calls.find((c) => c.method === "POST" && c.path === "/api/buyer/v1/privacy/requests")?.body).toMatchObject({
-      type: "DELETE",
+      type: "EXPORT",
       jurisdiction: "CA",
     });
+  });
+
+  it("登录买家：删除请求引导到注销页（同一套二次确认与前置检查），不在这里直接提交", async () => {
+    serve(
+      { path: "/api/buyer/v1/auth/session", body: { userId: "9", displayName: "Ann" } },
+      { path: "/api/buyer/v1/privacy/requests", body: [] },
+    );
+    render(
+      <ConsentProvider legalPages>
+        <PrivacyChoicesPanel />
+      </ConsentProvider>,
+    );
+    fireEvent.click(await screen.findByLabelText("Delete my personal information"));
+    expect(screen.getByTestId("delete-goes-to-close")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Close your account" }).getAttribute("href")).toBe("/account/close");
+    expect((screen.getByRole("button", { name: "Submit request" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("登录买家：提交失败时提示原因", async () => {

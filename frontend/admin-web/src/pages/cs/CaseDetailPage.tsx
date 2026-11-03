@@ -82,6 +82,7 @@ export function CaseDetailPage() {
             </Descriptions.Item>
             <Descriptions.Item label="请求方">
               {d.requesterType} {d.requesterId !== "0" ? d.requesterId : ""}
+              {d.requesterType === "GUEST" && <GuestContact caseNo={s.caseNo ?? ""} />}
             </Descriptions.Item>
             <Descriptions.Item label="处理人">{s.assigneeId ?? "未分派"}</Descriptions.Item>
             <Descriptions.Item label="订单 / 售后">
@@ -384,5 +385,39 @@ export function CompensateModal({ detail, onClose, onDone }: { detail: CaseDetai
         </Form.Item>
       </Form>
     </Modal>
+  );
+}
+
+/** 游客工单的联系方式：默认不显示，填写理由后查看（记审计）；坐席用此邮箱在系统外回复（一期收尾 A5，设计变更 iteration-4 #304）。 */
+export function GuestContact({ caseNo }: { caseNo: string }) {
+  const { message } = App.useApp();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [contact, setContact] = useState<{ email?: string; name?: string } | null>(null);
+  const reveal = () =>
+    csApi.revealContact(caseNo, reason).then(
+      (c) => {
+        setContact(c);
+        setOpen(false);
+      },
+      (e) => message.error(errorText(e, "查看失败")),
+    );
+  if (contact) {
+    return (
+      <span style={{ marginLeft: 8 }} data-testid="guest-contact">
+        {contact.name ? `${contact.name} · ` : ""}
+        {contact.email ?? "（无邮箱）"}
+      </span>
+    );
+  }
+  return (
+    <>
+      <Button size="small" style={{ marginLeft: 8 }} onClick={() => setOpen(true)}>
+        查看联系方式
+      </Button>
+      <Modal title="查看联系方式（记审计）" open={open} onCancel={() => setOpen(false)} okText="查看" onOk={reveal} okButtonProps={{ disabled: !reason.trim() }}>
+        <Input.TextArea aria-label="查看理由" rows={2} maxLength={255} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Modal>
+    </>
   );
 }

@@ -103,6 +103,7 @@ export const MENU: MenuNode[] = [
       { key: "audit", label: "审计日志", path: "/system/audit", permission: "system:audit" },
       { key: "config", label: "参数与功能开关", path: "/system/config", permission: "system:config" },
       { key: "open-api-keys", label: "发品协议 API Key", path: "/system/open-api-keys", permission: "open:manage" },
+      { key: "privacy", label: "隐私与同意", path: "/privacy", permission: "privacy:handle" },
     ],
   },
 ];

@@ -35,6 +35,7 @@ import { CaseDetailPage } from "./pages/cs/CaseDetailPage";
 import { CasesPage } from "./pages/cs/CasesPage";
 import { CompensationsPage } from "./pages/cs/CompensationsPage";
 import { ShippingSettingsPage } from "./pages/fulfillment/ShippingSettingsPage";
+import { PrivacyPage, PrivacyRequestPage } from "./pages/privacy/PrivacyPage";
 
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
@@ -60,6 +61,8 @@ export const router = createBrowserRouter([
       { path: "system/audit", element: <AuditPage /> },
       { path: "system/open-api-keys", element: <ApiKeysPage /> },
       { path: "risk", element: <RiskPage /> },
+      { path: "privacy", element: <PrivacyPage /> },
+      { path: "privacy/requests/:requestNo", element: <PrivacyRequestPage /> },
       { path: "orders", element: <OrdersPage /> },
       { path: "cs/cases", element: <CasesPage /> },
       { path: "cs/cases/:caseNo", element: <CaseDetailPage /> },

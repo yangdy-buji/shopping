@@ -37,3 +37,7 @@
 ## 全面 review（2026-11-02，分支 refactor/review-reverse）
 - `SharedSecretSigner`：超出 Instant 范围的时间戳按验签失败（400，此前 500）；签名比对小写化用 Locale.ROOT；测试 `domain/SharedSecretSignerTest`
 - `SupportProvider.callsExternal()`（default true，桩为 false）决定调用日志记 STUBBED / OK，路由层不再硬编码 STUB
+
+## 一期收尾切片 U（变更 iteration-4 #300）
+- `HumanVerificationApi`（Cloudflare Turnstile）：`infrastructure/TurnstileVerifier` + `HumanVerificationConfiguration`，配置 shop.channel.turnstile.*（TURNSTILE_ENABLED / SITE_KEY / SECRET_KEY / VERIFY_URL，默认关闭）；只被用户模块风控调用（ArchUnit `channelOnlyFrom(open)` 追加 user）
+- 测试 `infrastructure/TurnstileVerifierTest`（本地桩服务，官方测试 secret 通过 / 失败、不可达按失败）

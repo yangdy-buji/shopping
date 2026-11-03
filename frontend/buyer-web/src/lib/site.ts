@@ -15,6 +15,8 @@ export interface SiteSettings {
   legalPages: boolean;
   ga4MeasurementId?: string;
   legal: LegalIdentity;
+  /** 人机验证（Cloudflare Turnstile）公开站点 key；未启用为 undefined（设计变更 iteration-4 #300）。 */
+  challengeSiteKey?: string;
 }
 
 /**
@@ -58,6 +60,10 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         contactEmail: email && EMAIL.test(email) ? email : DEFAULT_LEGAL_IDENTITY.contactEmail,
         address: text(s?.legalAddress),
       },
+      challengeSiteKey:
+        s?.challengeProvider === "TURNSTILE" && typeof s?.challengeSiteKey === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(s.challengeSiteKey)
+          ? s.challengeSiteKey
+          : undefined,
     };
   } catch {
     return DEFAULT_SITE_SETTINGS;

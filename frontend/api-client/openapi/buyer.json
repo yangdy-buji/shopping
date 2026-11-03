@@ -493,6 +493,58 @@
         }
       }
     },
+    "/api/buyer/v1/inbox/read": {
+      "post": {
+        "tags": [
+          "buyer-inbox"
+        ],
+        "summary": "标记已读（ids 为空 = 全部已读；只影响自己的未读消息）",
+        "operationId": "markRead",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkReadResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/inbox/read-all": {
+      "post": {
+        "tags": [
+          "buyer-inbox"
+        ],
+        "summary": "全部已读",
+        "operationId": "markAllRead",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkReadResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/csp-reports": {
       "post": {
         "tags": [
@@ -521,6 +573,47 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cs/contact": {
+      "post": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "游客联系表单：建客服工单并发送不含正文的受理回执；按 IP 与邮箱限频，启用人机验证时须带令牌；幂等键 requestId 或 Idempotency-Key",
+        "operationId": "contact",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1227,6 +1320,120 @@
         }
       }
     },
+    "/api/buyer/v1/auth/email-change/undo": {
+      "post": {
+        "tags": [
+          "buyer-auth"
+        ],
+        "summary": "撤销邮箱更换（原邮箱邮件中的一次性链接，7 天内有效，免登录）：恢复原邮箱并登出全部设备",
+        "operationId": "undo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeUndoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangeUndoResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/auth/email-change/start": {
+      "post": {
+        "tags": [
+          "buyer-auth"
+        ],
+        "summary": "开始更换邮箱：向当前邮箱发验证码（要求 15 分钟内登录过，否则 401 AUTH_REAUTH_REQUIRED）",
+        "operationId": "start",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangeStartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/auth/email-change/confirm-new": {
+      "post": {
+        "tags": [
+          "buyer-auth"
+        ],
+        "summary": "校验新邮箱验证码并完成更换：其他设备登出，当前会话换新 id，新旧邮箱各发一封安全提醒",
+        "operationId": "confirmNew",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeNewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerSessionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/auth/email-change/confirm-current": {
+      "post": {
+        "tags": [
+          "buyer-auth"
+        ],
+        "summary": "校验当前邮箱验证码并登记新邮箱，向新邮箱发验证码",
+        "operationId": "confirmCurrent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeCurrentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangeStepResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/aftersales": {
       "get": {
         "tags": [
@@ -1708,6 +1915,47 @@
         }
       }
     },
+    "/api/buyer/v1/account/close": {
+      "post": {
+        "tags": [
+          "buyer-account"
+        ],
+        "summary": "注销账户：提交已验证的删除请求并登出（15 分钟内登录过；有未完结订单或售后 422 USER_CLOSURE_BLOCKED）；幂等键 requestId",
+        "operationId": "close",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseAccountResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/site/settings": {
       "get": {
         "tags": [
@@ -1874,6 +2122,37 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/Route"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/privacy/requests/{requestNo}/export": {
+      "get": {
+        "tags": [
+          "buyer-privacy"
+        ],
+        "summary": "下载访问 / 导出请求的数据（JSON，完成后 30 天内；只能下载自己的请求）",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "requestNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyDataExport"
                 }
               }
             }
@@ -2228,6 +2507,80 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/DeliveryEstimateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/inbox": {
+      "get": {
+        "tags": [
+          "buyer-inbox"
+        ],
+        "summary": "站内信列表（新到旧，size ≤ 50）",
+        "operationId": "list_4",
+        "parameters": [
+          {
+            "name": "unreadOnly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 50; larger values are truncated to 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/inbox/unread-count": {
+      "get": {
+        "tags": [
+          "buyer-inbox"
+        ],
+        "summary": "未读站内信数（顶栏角标）",
+        "operationId": "unread",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCount"
                 }
               }
             }
@@ -2631,7 +2984,7 @@
           "buyer-cart"
         ],
         "summary": "购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车",
-        "operationId": "list_4",
+        "operationId": "list_5",
         "responses": {
           "200": {
             "description": "OK",
@@ -2890,6 +3243,27 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/AfsEligibility"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/account/closure-check": {
+      "get": {
+        "tags": [
+          "buyer-account"
+        ],
+        "summary": "注销前检查：未完结订单 / 售后、是否需要重新登录",
+        "operationId": "check",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureCheckResponse"
                 }
               }
             }
@@ -3269,6 +3643,66 @@
           },
           "refundNo": {
             "type": "string"
+          }
+        }
+      },
+      "MarkReadRequest": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MarkReadResponse": {
+        "type": "object",
+        "properties": {
+          "marked": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ContactRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "challengeToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ContactResponse": {
+        "type": "object",
+        "properties": {
+          "caseNo": {
+            "type": "string"
+          },
+          "created": {
+            "type": "boolean"
           }
         }
       },
@@ -3857,6 +4291,9 @@
           },
           "marketingEmailOptIn": {
             "type": "boolean"
+          },
+          "challengeToken": {
+            "type": "string"
           }
         },
         "required": [
@@ -3871,6 +4308,9 @@
           "email": {
             "type": "string",
             "minLength": 1
+          },
+          "challengeToken": {
+            "type": "string"
           }
         },
         "required": [
@@ -3886,6 +4326,85 @@
           "cooldownSeconds": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "EmailChangeUndoRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "EmailChangeUndoResponse": {
+        "type": "object",
+        "properties": {
+          "reverted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EmailChangeStartResponse": {
+        "type": "object",
+        "properties": {
+          "changeNo": {
+            "type": "string"
+          },
+          "challengeId": {
+            "type": "string"
+          },
+          "maskedEmail": {
+            "type": "string"
+          },
+          "cooldownSeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EmailChangeNewRequest": {
+        "type": "object",
+        "properties": {
+          "changeNo": {
+            "type": "string"
+          },
+          "challengeId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "EmailChangeCurrentRequest": {
+        "type": "object",
+        "properties": {
+          "changeNo": {
+            "type": "string"
+          },
+          "challengeId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "newEmail": {
+            "type": "string"
+          }
+        }
+      },
+      "EmailChangeStepResponse": {
+        "type": "object",
+        "properties": {
+          "changeNo": {
+            "type": "string"
+          },
+          "challengeId": {
+            "type": "string"
+          },
+          "maskedEmail": {
+            "type": "string"
           }
         }
       },
@@ -4151,6 +4670,35 @@
           }
         }
       },
+      "CloseAccountRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "jurisdiction": {
+            "type": "string"
+          }
+        }
+      },
+      "CloseAccountResponse": {
+        "type": "object",
+        "properties": {
+          "requestNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "SiteSettingsResponse": {
         "type": "object",
         "properties": {
@@ -4167,6 +4715,12 @@
             "type": "string"
           },
           "legalAddress": {
+            "type": "string"
+          },
+          "challengeProvider": {
+            "type": "string"
+          },
+          "challengeSiteKey": {
             "type": "string"
           }
         }
@@ -4616,6 +5170,330 @@
           "completedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "downloadable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ExportAddress": {
+        "type": "object",
+        "properties": {
+          "receiverName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ExportCase": {
+        "type": "object",
+        "properties": {
+          "caseNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExportConsent": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "textVersion": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExportMessage": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "read": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ExportOrder": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "payAmount": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ExportProfile": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "registerSource": {
+            "type": "string"
+          },
+          "termsVersion": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastLoginAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExportReturn": {
+        "type": "object",
+        "properties": {
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "refundTotal": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExportSession": {
+        "type": "object",
+        "properties": {
+          "deviceLabel": {
+            "type": "string"
+          },
+          "ipRegion": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PrivacyDataExport": {
+        "type": "object",
+        "properties": {
+          "requestNo": {
+            "type": "string"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "account": {
+            "$ref": "#/components/schemas/UserDataExport"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportMessage"
+            }
+          },
+          "supportRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportCase"
+            }
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportOrder"
+            }
+          },
+          "returns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportReturn"
+            }
+          }
+        }
+      },
+      "PrivacyRequestView": {
+        "type": "object",
+        "properties": {
+          "requestNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ACCESS",
+              "DELETE",
+              "CORRECT",
+              "EXPORT",
+              "OPT_OUT_SALE"
+            ]
+          },
+          "verificationStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RECEIVED",
+              "IN_PROGRESS",
+              "COMPLETED",
+              "REJECTED"
+            ]
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UserDataExport": {
+        "type": "object",
+        "properties": {
+          "requestNo": {
+            "type": "string"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ExportProfile"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportAddress"
+            }
+          },
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportConsent"
+            }
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportSession"
+            }
+          },
+          "privacyRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivacyRequestView"
+            }
           }
         }
       },
@@ -5179,6 +6057,65 @@
           },
           "reason": {
             "type": "string"
+          }
+        }
+      },
+      "InboxItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "read": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InboxPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UnreadCount": {
+        "type": "object",
+        "properties": {
+          "unread": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -6060,6 +6997,23 @@
             "type": "string"
           },
           "requireEvidence": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ClosureCheckResponse": {
+        "type": "object",
+        "properties": {
+          "canClose": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reauthRequired": {
             "type": "boolean"
           }
         }

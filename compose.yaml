@@ -83,6 +83,10 @@ x-backend: &backend
     STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     # 外部客服工具桩的共享密钥：由部署脚本首次生成（存在仓库外的 secrets 文件）；未配置时客服 webhook 与工具侧栏一律拒绝
     SUPPORT_TOOL_STUB_SECRET: ${SUPPORT_TOOL_STUB_SECRET:-}
+    # 人机验证（Cloudflare Turnstile）：默认关闭；开启时 site key 与 secret 同时配置（一期收尾 A6）
+    TURNSTILE_ENABLED: ${TURNSTILE_ENABLED:-false}
+    TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+    TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
     # 运营告警邮箱（拒付、欺诈预警等运营通知）；dev / staging 发到 Mailpit 的占位地址，生产在 env 文件中配置
     OPS_EMAIL: ${OPS_EMAIL:-}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

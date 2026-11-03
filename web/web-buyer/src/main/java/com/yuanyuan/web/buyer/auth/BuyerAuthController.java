@@ -66,7 +66,8 @@ class BuyerAuthController {
         this.secureCookies = secureCookies;
     }
 
-    record SendOtpRequest(@NotBlank String email) {}
+    /** @param challengeToken 返回 RISK_CHALLENGE_REQUIRED（带 challengeProvider）后完成人机验证得到的令牌，可空 */
+    record SendOtpRequest(@NotBlank String email, String challengeToken) {}
 
     /** challengeId 为字符串：雪花 id 超出 JavaScript 安全整数范围。 */
     record SendOtpResponse(String challengeId, int cooldownSeconds) {}
@@ -75,7 +76,8 @@ class BuyerAuthController {
             @NotBlank String challengeId,
             @NotBlank String email,
             @NotBlank String code,
-            Boolean marketingEmailOptIn) {}
+            Boolean marketingEmailOptIn,
+            String challengeToken) {}
 
     record BuyerSessionResponse(String userId, String displayName, boolean newlyRegistered) {}
 
@@ -85,7 +87,8 @@ class BuyerAuthController {
     @PostMapping("/otp/send")
     SendOtpResponse sendOtp(@Valid @RequestBody SendOtpRequest req, HttpServletRequest http, HttpServletResponse res) {
         String device = deviceId(http, res);
-        AuthApi.SendOtpResult r = auth.sendOtp(new AuthApi.SendOtpCommand(req.email(), clientIp(http), device));
+        AuthApi.SendOtpResult r =
+                auth.sendOtp(new AuthApi.SendOtpCommand(req.email(), clientIp(http), device, req.challengeToken()));
         return new SendOtpResponse(String.valueOf(r.challengeId()), r.cooldownSeconds());
     }
 
@@ -102,7 +105,8 @@ class BuyerAuthController {
                 privacyVersion,
                 Boolean.TRUE.equals(req.marketingEmailOptIn()),
                 clientIp(http),
-                http.getHeader("User-Agent")));
+                http.getHeader("User-Agent"),
+                req.challengeToken()));
         establish(r, http, res);
         return new BuyerSessionResponse(String.valueOf(r.userId()), r.displayName(), r.newlyRegistered());
     }

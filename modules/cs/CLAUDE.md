@@ -55,3 +55,10 @@
 
 ## 一期收尾切片 O（2026-11-03，变更 iteration-4 #386）
 - `CsTodoCounts`（common `TodoCountApi`）：CASE_UNASSIGNED、CASE_SLA_BREACHING（2 小时内到时限，含已超时）、COMPENSATION_PENDING_APPROVAL
+## 一期收尾切片 U（变更 iteration-4 #304、#306、#308、#310）
+- 依赖追加 notification（游客受理回执 sendNow），以上“依赖的模块”其余不变
+- `GuestContactApi`（submit：GUEST 工单 + cs_contact 密文 + 不含正文的回执；revealContact）→ `application/GuestContactService`、`GuestContacts`（cs_contact 读写，密文读取用 JdbcClient）
+- 外部客服工具：没有买家令牌时按邮箱哈希经 user `BuyerLookupApi` 识别买家；未识别的 GUEST 工单写 cs_contact
+- 隐私：`application/CsPrivacyHandler` 消费 PrivacyRequestCreated（EXPORT 统计；DELETE 匿名化买家与同邮箱哈希站外工单、删 cs_contact、提交后通知外部工具删会话；法律保留跳过）经 `PrivacyTaskApi.reportTask` 回执
+- 定时任务 `cs.retention-anonymize`（worker，每日：结案 2 年的工单匿名化）
+- 测试：app `PrivacyRightsIntegrationTest`（游客表单、注销匿名化、留存任务）

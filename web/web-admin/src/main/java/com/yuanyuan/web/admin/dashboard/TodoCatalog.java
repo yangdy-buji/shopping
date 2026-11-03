@@ -152,5 +152,12 @@ final class TodoCatalog {
                     "ADMIN",
                     "库存对账差异",
                     List.of(Permissions.INVENTORY_ADJUST, Permissions.SYSTEM_CONFIG),
-                    "/inventory"));
+                    "/inventory"),
+            // 隐私请求：进行中且 7 天内到期 / 已超期（用户模块 PrivacyTodoCounts；切片 U，变更 iteration-4 #326）
+            new Entry(
+                    "PRIVACY_REQUEST_DUE_SOON",
+                    "ADMIN",
+                    "隐私请求 7 天内到期 / 已超期",
+                    List.of(Permissions.PRIVACY_HANDLE),
+                    "/privacy"));
 }
