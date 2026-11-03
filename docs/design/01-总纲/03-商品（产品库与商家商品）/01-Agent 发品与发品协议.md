@@ -15,3 +15,12 @@
 - **GTIN 与包装尺寸**：品牌商品找不到可核实的 GTIN 时省略并告知商家，仍可提交（按品牌 + 型号 + 变体匹配，未命中进人工审核）；包装重量与尺寸可取自包装标签、零售商页面结构化数据、厂商规格表。
 - **公网 OpenAPI**：网关只转发 /v3/api-docs/open。
 - **技能包版本**：只托管当前版本（不可变版本目录随“技能包发布”上线）。
+
+## 迭代 4 实现细化（2026-11，以代码与迁移脚本为准）
+
+明细见代码库 docs/design-changes/iteration-4.md。
+
+- **字段大小写（#213）**：offer.fulfillmentType / offer.deliveryModes 忽略大小写，并在校验后的规范化文档中写成大写；其他枚举字段仍区分大小写。JSON Schema 的 enum、校验器允许值与上架允许值改由枚举生成，规范输出逐字节不变（技能包版本不变）。小写现被接受，**请用户复核**。
+- **错误文案（#262、#265）**：LISTING_REVISION_CONFLICT 的 message 用 key 变体 sameRevision / expected（参数为 revision、externalRef）；details 中 Issue 的英文 message 属于协议内容（与技能包、JSON Schema 同口径），保持英文、不做多语言。
+- **限流（#203）**：/skills/、/.well-known/agent-skills.json、/llms.txt 与 /open/ 一起在网关按 IP 限流（默认 10 r/s、突发 20，超限 429）。
+

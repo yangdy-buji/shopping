@@ -105,3 +105,24 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 
 - webhook 先验签、再落收件箱表（唯一约束去重）、立即返回 2xx，业务处理由异步事件完成；验签失败返回 400 并告警。
 - webhook 路径不走会话与 CSRF，在 WAF 中单独设置规则（允许渠道的请求体大小与频率）。
+
+## 迭代 4 实现细化（2026-11，以代码与迁移脚本为准）
+
+明细见代码库 docs/design-changes/iteration-4.md。
+
+- **§7 / §8 来源 IP 与转发头（#120、#160，取代 #54）**：server.forward-headers-strategy = none，由 common TrustedProxyFilter（最先执行）处理：TCP 对端不在可信网段 → 删除全部转发头（Forwarded、X-Forwarded-*），来源 IP / 协议 / 主机取直连值；对端可信 → 合并 X-Forwarded-For，从右往左跳过可信地址取第一个不可信地址（全部可信取最左；遇非 IP 字面量停在报告它的一跳），改写 XFF 为该值并丢弃 Forwarded 与 X-Forwarded-Prefix，再由 ForwardedHeaderFilter 推导 scheme / host / port。可信网段 shop.security.trusted-proxies（TRUSTED_PROXIES，CIDR 逗号分隔），默认 127.0.0.0/8、::1、172.16.0.0/12、192.168.0.0/16，不含 10.0.0.0/8，生产填负载均衡所在子网。接口代码仍取 getRemoteAddr()。网关为边缘节点：realip（set_real_ip_from = GATEWAY_REALIP_FROM，real_ip_recursive on）还原客户端地址后以 $remote_addr 覆盖 X-Forwarded-For，清空客户端自带的 Forwarded / X-Forwarded-Port / X-Forwarded-Prefix；X-Real-IP 仅供排障、后端不采信。
+- **§7 / §8 规范化路径（全面 review PR #66、#67）**：鉴权拦截、CSRF 与会话 Cookie 选择一律按 common RequestPaths.of(request) 判断接口区域（解码、去分号路径参数、合并重复斜杠、去 context path，与 Spring MVC 处理器匹配同口径）；禁止用 getRequestURI() 原始串做前缀判断（分号参数与百分号编码可绕过），semgrep 规则 request-uri-in-security 防回归。
+- **§7 Cookie 与 CORS（#178）**：会话、XSRF、购物车、设备 Cookie 均 host-only（不带 Domain），买家与后台 Cookie 不跨子域共享；不新增 CORS，唯一跨源请求是浏览器到 media 对象存储（由对象存储应答）。
+- **§4 分页（#205）**：size 上限 100（管理后台表格同），超过截断、不报错；OpenAPI 的 size 参数写明上限与截断，不加 maximum。
+- **§6 OpenAPI 与枚举（#214）**：只在响应 DTO 上加 enum（admin OfferItem / OfferDetail 的 fulfillmentType、deliveryModes，FreightTemplateItem.deliveryBy，ShipDeliveryRow.deliveryBy；buyer 商品详情 Offer.fulfillmentType）；请求体保持 string（请求加 enum 属破坏性变更），服务端按枚举忽略大小写解析。
+- **§9 开放接口限流（#203）**：网关按来源 IP 对 /open/、/skills/ 等限流（默认 10 r/s、突发 20，超限 429）；Webhook 不限流。
+- **§3 提示文案 I18N（#230–#236、#239、#260、#263、#265、#270、#271、#274、#275、#277）**：
+  - 错误体结构 {code, message, details}、状态码、code 不变；“message 是可直接展示的英文文案”补充为：来源为资源文件 i18n/messages*.properties，由全局异常处理器按 Accept-Language 本地化，一期只有 en-US；前端仍按 code 分支、展示后端已本地化的 message。日志记 code 与 key，不记本地化文本。
+  - Locale：AcceptHeaderLocaleResolver，支持列表 shop.i18n.supported-locales（默认 en-US，第一个为默认），不支持的语言回退 en-US；messageSource 不回退系统 Locale，一律按 MessageFormat。
+  - 回退链：异常携带的 key → 异常自带英文 → 以错误码为 key → ErrorCode.defaultMessage() → 通用文案，绝不返回空。
+  - key 规范：错误默认文案 = 错误码；同码其他文案 CODE.variant（小驼峰）；共用错误码（COMMON_* 及他模块的码）写 CODE.<模块>.<变体>（如 COMMON_INVALID_ARGUMENT.webAdmin.invalidId），避免同名不同文；计价警告 price.warning.CODE[.variant]；同模块同码同文案共用一个 key；资源重复 key 由测试拒绝。
+  - CSRF 拒绝与字段校验同样本地化：CsrfFilter 用 key COMMON_FORBIDDEN.common.sessionExpired，JSON 形状与英文不变；Bean Validation 沿用 Hibernate Validator 标准 key（{jakarta.validation.constraints.X.message}），资源文件覆盖项目用到的 NotBlank / NotEmpty / NotNull（偏离 i18n 规划的 validation.size 写法，注解无需改）。
+  - 进度：第一阶段机制与计价警告；第二阶段 X 组（商品、发品、搜索、营销、库存、用户、商家、平台配置、web-open）与 Y 组（支付、履约、售后、客服、结算、报表、通知、各渠道、web-admin / web-buyer / web-hook）已迁移。保持原样（记录）：营销 PromoCodeOutcome.message（随交易迁移）、风控配置 JSON 解析错误原文、发品协议 Issue 文案（协议内容，保持英文）。
+
+- **第二阶段 · 交易（#290–#299）**：交易模块全部提示与错误文案改为资源 key（新增 key 前缀：结算变化提示 `price.change.CODE[.variant]`、购物车调整提示 `cart.adjustment.CODE[.variant]`、优惠码结果 `promo.code.*`；共用错误码 `CODE.trade.变体`）。`CheckoutApi.PriceChange`、`CartApi.CartAdjustment`、订单可执行操作 `ActionView` 增加 `messageKey` / `args`（`reasonKey` / `reasonArgs`），构造时仍填英文 message 以兼容 Redis 中的旧结算数据；TRADE_SUBMIT_BLOCKED 的 `details.reason` 同样按 key 解析。营销 `PromoCodeOutcome` 增加原因码（APPLIED / INVALID / CHALLENGE_REQUIRED / FULLY_REDEEMED / EXPIRED / NEW_CUSTOMERS_ONLY / ALREADY_USED）与 key，交易按 key 转述；履约不可配送原因按原因码渲染。web-buyer 按 Accept-Language 解析以上文案，对外错误体与英文不变。semgrep `biz-message-literal` 覆盖全仓主代码。仍保持英文的展示用标签（订单状态与副标题、购物车失效短标签、券不可用原因）与 buyer-web 的 next-intl 一并作为后续“展示文案”切片（#299）。
+
