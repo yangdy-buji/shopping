@@ -94,6 +94,43 @@ class AdminMessageTextTest {
         assertThat(e.messageArgs()).containsExactly("type");
     }
 
+    @Test
+    void warehouseInput() throws Exception {
+        String w = P + "inventory.WarehouseAdminController";
+        Object cutoff = record(w + "$WarehouseSaveRequest", java.util.Map.of("cutoffTime", "25:99"));
+        expect(w, "command", "cutoffTime must be HH:mm.", "COMMON_INVALID_ARGUMENT.cutoffTimeMustBeHHMm", cutoff, 1L);
+        Object controller = newInstance(
+                w, new Object[Class.forName(w).getDeclaredConstructors()[0].getParameterCount()]);
+        expectOn(
+                controller,
+                "updateWarehouse",
+                "version is required.",
+                "COMMON_INVALID_ARGUMENT.versionRequired",
+                "1",
+                record(w + "$WarehouseSaveRequest", java.util.Map.of()),
+                null);
+    }
+
+    /** 按组件名填值，其余为类型默认值（null / 0 / false）。 */
+    static Object record(String cls, java.util.Map<String, Object> values) throws Exception {
+        Class<?> type = Class.forName(cls);
+        var cs = type.getRecordComponents();
+        Class<?>[] types = Arrays.stream(cs)
+                .map(java.lang.reflect.RecordComponent::getType)
+                .toArray(Class<?>[]::new);
+        Object[] args = new Object[cs.length];
+        for (int i = 0; i < cs.length; i++) {
+            Object v = values.get(cs[i].getName());
+            if (v == null && types[i].isPrimitive()) {
+                v = types[i] == boolean.class ? (Object) false : types[i] == long.class ? (Object) 0L : (Object) 0;
+            }
+            args[i] = v;
+        }
+        Constructor<?> c = type.getDeclaredConstructor(types);
+        c.setAccessible(true);
+        return c.newInstance(args);
+    }
+
     // ---------------------------------------------------------------- 反射
 
     static BizException expect(String cls, String method, String english, String key, Object... args) throws Exception {

@@ -2,8 +2,6 @@ package com.yuanyuan.cs.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mock;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.cs.api.CompensationBearer;
@@ -19,13 +17,13 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 客服配置与赔付入参文案（提示文案 I18N 第二阶段 Y 组，设计变更 iteration-4 #270）：英文与迁移前逐字一致，异常带 {@code CODE.variant} key。
- * 校验都在方法开头、早于任何依赖调用，用不经构造器的实例（Mockito CALLS_REAL_METHODS）直接调用。
+ * 校验都在方法开头、早于任何依赖调用，用不经构造器的实例（依赖全为 null）直接调用。
  */
 class CsMessageTextTest {
 
     @Test
     void configurationAndCompensationInput() throws Exception {
-        OpsCaseService ops = mock(OpsCaseService.class, CALLS_REAL_METHODS);
+        OpsCaseService ops = bare(OpsCaseService.class);
         BizException queue = catchThrowableOfType(
                 BizException.class, () -> ops.saveQueue(new QueueDto("Q", "N", null, "RANDOM", null, true), 1));
         assertThat(queue).hasMessage("Unknown assign mode.");
@@ -37,7 +35,7 @@ class CsMessageTextTest {
                 () -> ops.saveSlaPolicy(new SlaPolicyDto("S", null, null, "*", 0, 0, false, null), 1));
         assertThat(sla).hasMessage("priority and positive minutes are required.");
 
-        CompensationService comp = mock(CompensationService.class, CALLS_REAL_METHODS);
+        CompensationService comp = bare(CompensationService.class);
         BizException missing = catchThrowableOfType(
                 BizException.class, () -> comp.create(record(CreateCompensationCommand.class, Map.of())));
         assertThat(missing).hasMessage("sourceType, type and bearer are required.");
@@ -67,5 +65,13 @@ class CsMessageTextTest {
             args[i] = v;
         }
         return type.getDeclaredConstructor(types).newInstance(args);
+    }
+
+    /** 依赖全为 null 的实例（不用 Mockito 内联 mock：重定义类会让 JaCoCo 丢失该类在同一 JVM 中的覆盖率数据）。 */
+    @SuppressWarnings("unchecked")
+    static <T> T bare(Class<T> type) throws Exception {
+        var c = type.getDeclaredConstructors()[0];
+        c.setAccessible(true);
+        return (T) c.newInstance(new Object[c.getParameterCount()]);
     }
 }

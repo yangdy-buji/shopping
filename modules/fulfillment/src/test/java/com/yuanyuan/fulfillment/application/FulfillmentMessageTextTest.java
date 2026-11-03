@@ -1,8 +1,6 @@
 package com.yuanyuan.fulfillment.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mock;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.BatchLabelCommand;
@@ -18,22 +16,22 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 履约入参校验文案（提示文案 I18N 第二阶段 Y 组，设计变更 iteration-4 #270）：英文与迁移前逐字一致，异常带 {@code CODE.variant} key。
- * 校验都在方法开头、早于任何依赖调用，用不经构造器的实例（Mockito CALLS_REAL_METHODS，依赖字段为空）直接调用。
+ * 校验都在方法开头、早于任何依赖调用，用不经构造器的实例（依赖全为 null）直接调用。
  */
 class FulfillmentMessageTextTest {
 
     @Test
     void selectionLimitsAndSettings() throws Exception {
-        WarehouseOps ops = mock(WarehouseOps.class, CALLS_REAL_METHODS);
+        WarehouseOps ops = bare(WarehouseOps.class);
         expect(() -> ops.mergeLabels(1, List.of(), 1), "Select 1 to 200 packages.", "select1To200Packages");
 
-        SellerFulfillmentService seller = mock(SellerFulfillmentService.class, CALLS_REAL_METHODS);
+        SellerFulfillmentService seller = bare(SellerFulfillmentService.class);
         expect(
                 () -> seller.batchCreateLabels(new BatchLabelCommand(1, List.of(), List.of(), 1)),
                 "Select 1 to 100 shipments.",
                 "select1To100Shipments");
 
-        DeliveryQueries queries = mock(DeliveryQueries.class, CALLS_REAL_METHODS);
+        DeliveryQueries queries = bare(DeliveryQueries.class);
         expect(() -> queries.savePresets(1, List.of()), "At least one box size is required.", "atLeastOneBoxSize");
         FulfillmentSettingDto bad = record(FulfillmentSettingDto.class, Map.of("coolingMinutes", -1));
         expect(() -> queries.saveSetting(bad), "Setting is invalid.", "settingIsInvalid");
@@ -81,5 +79,13 @@ class FulfillmentMessageTextTest {
             args[i] = v;
         }
         return type.getDeclaredConstructor(types).newInstance(args);
+    }
+
+    /** 依赖全为 null 的实例（不用 Mockito 内联 mock：重定义类会让 JaCoCo 丢失该类在同一 JVM 中的覆盖率数据）。 */
+    @SuppressWarnings("unchecked")
+    static <T> T bare(Class<T> type) throws Exception {
+        var c = type.getDeclaredConstructors()[0];
+        c.setAccessible(true);
+        return (T) c.newInstance(new Object[c.getParameterCount()]);
     }
 }

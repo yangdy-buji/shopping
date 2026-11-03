@@ -61,6 +61,21 @@ class BuyerMessageTextTest {
         assertThat(s.details()).containsEntry("field", "statuses");
     }
 
+    @Test
+    void cartInput() throws Exception {
+        String c = P + "trade.CartController";
+        Object cart = newInstance(
+                c, new Object[Class.forName(c).getDeclaredConstructors()[0].getParameterCount()]);
+        expectOn(cart, "add", "Choose an item.", "COMMON_INVALID_ARGUMENT.chooseAnItem", null, null, null, null);
+        expectOn(
+                cart,
+                "purchaseLimits",
+                "Too many items.",
+                "COMMON_INVALID_ARGUMENT.tooManyItems",
+                java.util.Collections.nCopies(51, "1"),
+                null);
+    }
+
     // ---------------------------------------------------------------- 反射
 
     static BizException expect(String cls, String method, String english, String key, Object... args) throws Exception {
