@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.application.order;
 
+import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.AftersaleReshipped;
@@ -12,6 +13,7 @@ import com.yuanyuan.trade.api.AutoCompleteHoldReason;
 import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.OrderTrigger;
+import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.OrderProgressMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
@@ -75,6 +77,10 @@ class OrderAftersaleListener {
         if (!guard.firstTime(e.eventId(), "trade.aftersaleStatusChanged")) {
             return;
         }
+        // 锁序约定：先锁子单行再写订单行（与 AftersaleRefunded → RefundLedger.record 一致），否则两个监听并发时互相死锁
+        if (progress.lockOrder(e.orderNo()) == null) {
+            return;
+        }
         LocalDateTime now = now();
         if (e.itemIds() != null && !e.itemIds().isEmpty()) {
             if (TERMINAL.contains(e.to())) {
@@ -96,6 +102,10 @@ class OrderAftersaleListener {
     void on(AftersaleRefunded e) {
         if (!guard.firstTime(e.eventId(), "trade.aftersaleRefunded")) {
             return;
+        }
+        // 先锁子单行（锁序约定见 OrderProgressMapper.lockOrder；RefundLedger.record 内的再次加锁是同一事务的重入）
+        if (progress.lockOrder(e.orderNo()) == null) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
         }
         TradeOrderRow o = orders.requireOrder(e.orderNo());
         LocalDateTime now = now();
