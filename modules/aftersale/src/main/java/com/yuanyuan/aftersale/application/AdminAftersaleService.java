@@ -11,7 +11,6 @@ import com.yuanyuan.aftersale.api.AftersaleView;
 import com.yuanyuan.aftersale.api.Initiator;
 import com.yuanyuan.aftersale.application.AftersaleApplications.ApplyInput;
 import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
-import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
 import com.yuanyuan.aftersale.domain.ForceRefundReviewRule;
 import com.yuanyuan.aftersale.domain.ForceRefundReviewStatus;
 import com.yuanyuan.aftersale.domain.TimeoutAction;
@@ -204,11 +203,10 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
                         .no());
     }
 
+    /** 不加 @Transactional：RefundFlow.retry 自己管理短事务，调支付在事务与售后单行锁之外（变更 iteration-4 #194）。 */
     @Override
-    @Transactional
     public AftersaleView retryRefund(String aftersaleNo, long operatorId) {
-        Agg a = store.lock(aftersaleNo);
-        flow.refund.retry(a, operatorId);
+        flow.refund.retry(aftersaleNo, operatorId);
         return views.sellerView(store.get(aftersaleNo));
     }
 
