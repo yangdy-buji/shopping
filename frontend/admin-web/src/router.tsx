@@ -27,6 +27,7 @@ import { LedgerPage } from "./pages/settlement/LedgerPage";
 import { FinanceReportsPage } from "./pages/settlement/FinanceReportsPage";
 import { ReconciliationPage } from "./pages/settlement/ReconciliationPage";
 import { DisputesPage } from "./pages/payment/DisputesPage";
+import { RefundExceptionsPage } from "./pages/payment/RefundExceptionsPage";
 import { PromotionsPage } from "./pages/promotion/PromotionsPage";
 import { CaseDetailPage } from "./pages/cs/CaseDetailPage";
 import { CasesPage } from "./pages/cs/CasesPage";
@@ -67,6 +68,7 @@ export const router = createBrowserRouter([
       { path: "settlement/reports", element: <FinanceReportsPage /> },
       { path: "settlement/reconciliation", element: <ReconciliationPage /> },
       { path: "payment/disputes", element: <DisputesPage /> },
+      { path: "payment/refund-exceptions", element: <RefundExceptionsPage /> },
       { path: "403", element: <ForbiddenPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

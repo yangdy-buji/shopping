@@ -12,6 +12,7 @@ import com.yuanyuan.events.payment.RefundFailed;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.payment.api.PaymentError;
 import com.yuanyuan.payment.api.RefundBizType;
+import com.yuanyuan.payment.api.RefundExceptionAdminApi.Type;
 import com.yuanyuan.payment.domain.PaymentMappings;
 import com.yuanyuan.payment.infrastructure.PayOrderMapper;
 import com.yuanyuan.payment.infrastructure.PayOrderRow;
@@ -20,6 +21,8 @@ import com.yuanyuan.payment.infrastructure.PayTransactionRow;
 import com.yuanyuan.payment.infrastructure.RefundMapper;
 import com.yuanyuan.payment.infrastructure.RefundRows.RefundAttemptRow;
 import com.yuanyuan.payment.infrastructure.RefundRows.RefundOrderRow;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -44,19 +47,38 @@ class RefundEngine {
     private final PayOrderMapper orders;
     private final PayTransactionMapper txns;
     private final RefundMapper refunds;
+    /**
+     * 渠道暂时性错误（请求未被执行或结果未知，可按同一 attemptNo 重发）：5xx / 超时、限流、鉴权失败（修复密钥后自动恢复）。
+     */
+    private static final Set<String> TRANSIENT = Set.of(
+            ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE.code(),
+            ChannelPaymentError.CHANNEL_PAYMENT_RATE_LIMITED.code(),
+            ChannelPaymentError.CHANNEL_PAYMENT_AUTH_FAILED.code());
+    /**
+     * 自动重发上限与指数退避（1、2、4 … 分钟，单次最长 1 小时）：10 次合计约 5 小时，远小于 Stripe 幂等键 24 小时有效期——
+     * 超过 24 小时再用同一 attemptNo 重发，渠道不再识别为同一请求，可能退两次。超限转人工（退款异常 RETRY_EXHAUSTED）。
+     */
+    static final int MAX_AUTO_RETRIES = 10;
+
+    static final Duration RETRY_BASE = Duration.ofMinutes(1);
+    static final Duration RETRY_CAP = Duration.ofHours(1);
+
     private final ChannelPaymentApi channels;
+    private final RefundExceptions exceptions;
 
     RefundEngine(
             PaySupport s,
             PayOrderMapper orders,
             PayTransactionMapper txns,
             RefundMapper refunds,
-            ChannelPaymentApi channels) {
+            ChannelPaymentApi channels,
+            RefundExceptions exceptions) {
         this.s = s;
         this.orders = orders;
         this.txns = txns;
         this.refunds = refunds;
         this.channels = channels;
+        this.exceptions = exceptions;
     }
 
     record Created(RefundOrderRow refund, String attemptNo) {}
@@ -165,14 +187,39 @@ class RefundEngine {
                     r.reason,
                     Map.of("refund_no", r.refundNo, "biz_type", r.bizType)));
         } catch (BizException e) {
-            if (ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE.code().equals(e.code())) {
-                log.warn("refund {} attempt {} channel unavailable, will retry", r.refundNo, attemptNo);
+            if (ChannelPaymentError.CHANNEL_PAYMENT_ALREADY_REFUNDED.code().equals(e.code())) {
+                // 渠道说这笔已全额退款：钱已经出去了（本系统先前的尝试、或渠道后台人工退款），不能当失败释放可退额度再退一次。
+                // 退款单与预留保持处理中，转人工到渠道后台核对后标记成功 / 失败
+                s.tx(st -> exceptions.open(r, attemptNo, Type.CHANNEL_ALREADY_REFUNDED, e.code()));
+                return;
+            }
+            if (TRANSIENT.contains(e.code())) {
+                retryLater(a, r, e.code());
                 return;
             }
             apply(attemptNo, null, RefundChannelStatus.FAILED, e.code());
             return;
         }
         apply(attemptNo, res.channelRefundId(), res.status(), res.channelFailCode());
+    }
+
+    /** 渠道暂不可用：按指数退避安排下次重发（兜底任务按 next_retry_at 取）；超过上限转人工，预留不释放（请求可能已到达渠道）。 */
+    private void retryLater(RefundAttemptRow a, RefundOrderRow r, String code) {
+        int n = (a.retryCount == null ? 0 : a.retryCount) + 1;
+        if (n > MAX_AUTO_RETRIES) {
+            s.tx(st -> exceptions.open(r, a.attemptNo, Type.RETRY_EXHAUSTED, code));
+            return;
+        }
+        LocalDateTime now = s.nowUtc();
+        LocalDateTime next = now.plus(backoff(n));
+        s.tx(st -> refunds.scheduleRetry(a.attemptNo, n, next, now));
+        log.warn("refund {} attempt {} channel {} (retry {} at {})", r.refundNo, a.attemptNo, code, n, next);
+    }
+
+    /** 第 n 次重发前的等待：RETRY_BASE × 2^(n−1)，不超过 RETRY_CAP。 */
+    static Duration backoff(int n) {
+        Duration d = RETRY_BASE.multipliedBy(1L << Math.min(Math.max(n - 1, 0), 20));
+        return d.compareTo(RETRY_CAP) > 0 ? RETRY_CAP : d;
     }
 
     /** 退款处理中超时：按渠道退款 ID 查询并推进。 */
@@ -205,6 +252,7 @@ class RefundEngine {
                         return null;
                     }
                     refunds.finishOrder(r.refundNo, "SUCCEEDED", null, s.nowUtc());
+                    exceptions.autoResolve(r.refundNo);
                     txns.confirmRefund(r.txnNo, r.amount, s.nowUtc());
                     orders.addRefunded(r.payNo, r.txnNo, r.amount, s.nowUtc());
                     PayOrderRow o = orders.findByPayNo(r.payNo);
@@ -238,17 +286,15 @@ class RefundEngine {
                     boolean permanent = failCode != null && PERMANENT.contains(failCode);
                     if (refunds.finishAttempt(attemptNo, "FAILED", failCode, permanent, s.nowUtc()) == 0) {
                         if ("SUCCEEDED".equals(a.status)) {
-                            // Stripe 退款可能在 succeeded 之后转为 failed（款未退到买家）：本地已记成功、已发 RefundSucceeded，
-                            // 自动冲回需要设计决定（账本冲销、交易退款状态），这里只告警转人工，不能静默忽略
-                            log.error(
-                                    "refund {} attempt {} reported FAILED after SUCCEEDED, manual handling required: code={}",
-                                    r.refundNo,
-                                    attemptNo,
-                                    failCode);
+                            // Stripe 退款可能在 succeeded 之后转为 failed（款未退到买家）：本地已记成功、已发 RefundSucceeded、账本已记退款。
+                            // 自动冲回需要财务口径（账本冲销、交易退款状态、是否重新退款），一期不自动处理：登记退款异常待办（后台可见、告警），
+                            // 财务线下处理后标记（变更 iteration-4 #183）
+                            exceptions.open(r, attemptNo, Type.FAILED_AFTER_SUCCEEDED, failCode);
                         }
                         return null;
                     }
                     refunds.finishOrder(r.refundNo, "FAILED", failCode, s.nowUtc());
+                    exceptions.autoResolve(r.refundNo);
                     txns.releaseRefund(r.txnNo, r.amount, s.nowUtc());
                     PayOrderRow o = orders.findByPayNo(r.payNo);
                     log.error("refund {} failed: code={} permanent={}", r.refundNo, failCode, permanent);
