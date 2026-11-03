@@ -24,6 +24,12 @@ public final class AftersaleActionPolicy {
     public static final String ESCALATE = "ESCALATE";
     /** 丢件后选择退款或补发（reportNotReceived(preferReship)）。 */
     public static final String CHOOSE_RESOLUTION = "CHOOSE_RESOLUTION";
+    /** 退回发件人（地址原因）7 天内选择改地址免费重发或退款（resolveReturnToSender，变更 iteration-4 #382）。 */
+    public static final String CHOOSE_REDELIVERY = "CHOOSE_REDELIVERY";
+    /** 系统单等买家选择的细分节点：丢件。 */
+    public static final String LOST_CHOICE = "LOST_CHOICE";
+    /** 系统单等买家选择的细分节点：退回发件人（地址原因）。 */
+    public static final String RTS_CHOICE = "RTS_CHOICE";
     // 管理后台
     public static final String APPROVE = "APPROVE";
     public static final String REJECT = "REJECT";
@@ -54,8 +60,11 @@ public final class AftersaleActionPolicy {
         List<String> out = new ArrayList<>();
         switch (f.status()) {
             case WAIT_SELLER_AUDIT -> {
-                if ("LOST_CHOICE".equals(f.subNode())) {
+                if (LOST_CHOICE.equals(f.subNode())) {
                     out.add(CHOOSE_RESOLUTION);
+                } else if (RTS_CHOICE.equals(f.subNode())) {
+                    out.add(CHOOSE_REDELIVERY);
+                    out.add(ESCALATE);
                 } else {
                     out.add(CANCEL);
                     out.add(MODIFY);

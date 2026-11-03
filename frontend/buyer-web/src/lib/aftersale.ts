@@ -36,6 +36,13 @@ export const aftersaleApi = {
       body: { reason },
       idempotencyKey: newIdempotencyKey(),
     }),
+  /** 退回发件人（地址原因）后选择：改地址免费重发（addressId 取自地址簿）或退款（变更 iteration-4 #382）。 */
+  redelivery: (no: string, reship: boolean, addressId?: string) =>
+    request<AfsResult>(`${BUYER}/${encodeURIComponent(no)}/redelivery`, {
+      method: "POST",
+      body: { reship, addressId },
+      idempotencyKey: newIdempotencyKey(),
+    }),
   /** 凭证上传：先签发预签名 PUT，再由浏览器直传对象存储，申请时提交 fileKey。 */
   upload: async (file: File): Promise<string> => {
     const put = await request<{ fileKey?: string; uploadUrl?: string }>(`${BUYER}/evidence-uploads`, {

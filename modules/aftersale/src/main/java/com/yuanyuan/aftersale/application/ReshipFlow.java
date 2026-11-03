@@ -37,6 +37,7 @@ class ReshipFlow {
     private final RefundFlow refund;
     private final StockApi stock;
     private final FulfillmentApi fulfillment;
+    private final RedeliveryAddresses redelivery;
 
     ReshipFlow(
             AftersaleSupport s,
@@ -44,13 +45,15 @@ class ReshipFlow {
             OrderFactsService facts,
             RefundFlow refund,
             StockApi stock,
-            FulfillmentApi fulfillment) {
+            FulfillmentApi fulfillment,
+            RedeliveryAddresses redelivery) {
         this.s = s;
         this.store = store;
         this.facts = facts;
         this.refund = refund;
         this.stock = stock;
         this.fulfillment = fulfillment;
+        this.redelivery = redelivery;
     }
 
     // ================================================================ 补发
@@ -86,7 +89,8 @@ class ReshipFlow {
                             .map(x -> new ReshipAllocation(
                                     x.itemId(), x.warehouse().id(), x.quantity()))
                             .toList(),
-                    null));
+                    // 退回发件人改地址重发（#382）：新地址；其余沿用原收货地址
+                    redelivery.load(no)));
             a.o.reshipDeliveryNo = v.deliveryNos() == null || v.deliveryNos().isEmpty()
                     ? null
                     : v.deliveryNos().getFirst();

@@ -1930,6 +1930,120 @@ class AftersaleFlowIntegrationTest {
         });
     }
 
+    /**
+     * 一期收尾切片 O（变更 iteration-4 #382）：退回发件人且原因是地址问题 → 不立即退款，停在 RTS_CHOICE 等买家 7 天内选择；
+     * 选改地址重发：退回的货先按到仓回补、再按补发扣减，补发发货单带新地址（密文落库），金额 0；同一订单第二次地址原因退回直接退款；
+     * 另一单 7 天未选 → 超时任务维持仅退款。
+     */
+    @Test
+    @Order(33)
+    void addressReturnToSenderOffersOneFreeRedeliveryWithinSevenDays() throws Exception {
+        long user = nextUser();
+        long a = nextItem();
+        long b = nextItem();
+        Seeded o = seed(
+                user,
+                "SHIPPED",
+                daysAgo(10),
+                null,
+                "7.00",
+                new Line(a, "GOODS", 1, "15.00", "1.20"),
+                new Line(b, "GOODS", 1, "25.00", "2.00"));
+        publish(new ReturnToSenderReceived(
+                DomainEvent.newEventId(),
+                "PKA1",
+                Instant.now(),
+                o.orderNo(),
+                "D1",
+                "PKA1",
+                88L,
+                List.of(new LineQuantity(a, Quantity.ONE)),
+                "ADDRESS"));
+        String no = aftersaleOfOrder(o.orderNo());
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(row(no).get("sub_node")).isEqualTo("RTS_CHOICE"));
+        assertThat(status(no)).isEqualTo("WAIT_SELLER_AUDIT");
+        assertThat(buyer.detail(user, no).actions()).contains("CHOOSE_REDELIVERY");
+        assertThat(((LocalDateTime) row(no).get("node_deadline_at")))
+                .isAfter(LocalDateTime.now(ZoneOffset.UTC).plusDays(6));
+        // 缺地址拒绝；别人的单 404
+        assertThatThrownBy(() -> buyer.resolveReturnToSender(
+                        new AftersaleBuyerApi.ResolveReturnToSenderCommand(rid(), user, no, true, null)))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> buyer.resolveReturnToSender(
+                        new AftersaleBuyerApi.ResolveReturnToSenderCommand(rid(), user + 1, no, false, null)))
+                .isInstanceOf(BizException.class);
+        int restoredBefore = stock.restored.size();
+        AftersaleBuyerApi.RedeliveryAddress to = new AftersaleBuyerApi.RedeliveryAddress(
+                "Ann Buyer", "9 New St", null, "Austin", "TX", "78701", "US", "+15125550100");
+        buyer.resolveReturnToSender(new AftersaleBuyerApi.ResolveReturnToSenderCommand(rid(), user, no, true, to));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(row(no).get("reship_delivery_no")).isNotNull());
+        assertThat(row(no).get("type")).isEqualTo("RESHIP");
+        assertThat(row(no).get("reship_ship_to")).isNotNull();
+        assertThat(new String((byte[]) row(no).get("reship_ship_to"), java.nio.charset.StandardCharsets.ISO_8859_1))
+                .doesNotContain("New St");
+        assertThat(stock.restored.subList(restoredBefore, stock.restored.size()))
+                .anySatisfy(r -> {
+                    assertThat(r.aftersaleNo()).isEqualTo(no);
+                    assertThat(r.warehouseId()).isEqualTo(88L);
+                    assertThat(r.resellable()).isTrue();
+                });
+        assertThat(stock.calls).anySatisfy(c -> {
+            assertThat(c.method()).isEqualTo("deductForReship");
+            assertThat(((StockApi.ReshipDeductCommand) c.args()[0]).aftersaleNo())
+                    .isEqualTo(no);
+        });
+        assertThat(FULFILLMENT.calls).anySatisfy(c -> {
+            assertThat(c.method()).isEqualTo("createReshipDelivery");
+            FulfillmentApi.ReshipCommand cmd = (FulfillmentApi.ReshipCommand) c.args()[0];
+            assertThat(cmd.aftersaleNo()).isEqualTo(no);
+            assertThat(cmd.shipTo().zip()).isEqualTo("78701");
+        });
+
+        // 同一订单再次地址原因退回：免费重发只给一次，直接退款
+        publish(new ReturnToSenderReceived(
+                DomainEvent.newEventId(),
+                "PKA2",
+                Instant.now(),
+                o.orderNo(),
+                "D2",
+                "PKA2",
+                88L,
+                List.of(new LineQuantity(b, Quantity.ONE)),
+                "ADDRESS"));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() ->
+                        jdbc.sql("SELECT COUNT(*) FROM aftersale_order WHERE order_no = ? AND status = 'REFUNDING'")
+                                        .param(o.orderNo())
+                                        .query(Long.class)
+                                        .single()
+                                == 1L);
+
+        // 另一单：7 天未选 → 超时维持仅退款
+        long user2 = nextUser();
+        long c = nextItem();
+        Seeded o2 = seed(user2, "SHIPPED", daysAgo(10), null, "0", new Line(c, "GOODS", 1, "30.00", "0"));
+        publish(new ReturnToSenderReceived(
+                DomainEvent.newEventId(),
+                "PKA3",
+                Instant.now(),
+                o2.orderNo(),
+                "D3",
+                "PKA3",
+                88L,
+                List.of(new LineQuantity(c, Quantity.ONE)),
+                "ADDRESS"));
+        String idle = aftersaleOfOrder(o2.orderNo());
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(row(idle).get("sub_node")).isEqualTo("RTS_CHOICE"));
+        expire(idle);
+        runJob("timeout");
+        awaitStatus(idle, AftersaleStatus.REFUNDING);
+        assertThat(refundTotal(idle)).isEqualByComparingTo("30.00");
+    }
+
     // ================================================================ 5. 系统事件、赠品、超时、代客
 
     @Test

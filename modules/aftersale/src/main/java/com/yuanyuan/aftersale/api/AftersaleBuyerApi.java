@@ -33,6 +33,12 @@ public interface AftersaleBuyerApi {
      */
     AftersaleView reportNotReceived(ReportNotReceivedCommand cmd);
 
+    /**
+     * 退回发件人（地址原因）的系统单在 7 天内（WAIT_SELLER_AUDIT / RTS_CHOICE，买家动作 CHOOSE_REDELIVERY）选择：reship = true 改到 shipTo
+     * 免费重发一次（转 RESHIP，金额 0；退回的货先按到仓回补再按补发扣减），false 立即退款。超时未选按原设计维持仅退款（变更 iteration-4 #382）。
+     */
+    AftersaleView resolveReturnToSender(ResolveReturnToSenderCommand cmd);
+
     /** 只允许在 WAIT_SELLER_AUDIT / WAIT_BUYER_RETURN / REJECTED 撤销；撤销时作废未使用的退货面单。 */
     AftersaleView cancel(CancelAftersaleCommand cmd);
 
@@ -103,6 +109,21 @@ public interface AftersaleBuyerApi {
             List<String> evidenceFileKeys) {}
 
     record CancelAftersaleCommand(String requestId, long buyerId, String aftersaleNo) {}
+
+    /** @param shipTo reship = true 时必填（web-buyer 按买家地址簿解析） */
+    record ResolveReturnToSenderCommand(
+            String requestId, long buyerId, String aftersaleNo, boolean reship, RedeliveryAddress shipTo) {}
+
+    /** 重发收货地址（含个人信息：只在内存与密文列中出现，不进日志与事件）。 */
+    record RedeliveryAddress(
+            String name,
+            String street1,
+            String street2,
+            String city,
+            String state,
+            String zip,
+            String country,
+            String phone) {}
 
     record ModifyAftersaleCommand(
             String requestId,
