@@ -3,7 +3,7 @@ package com.yuanyuan;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.yuanyuan.channel.messaging.api.EmailSender;
+import com.yuanyuan.channel.messaging.api.OutboundMessage;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.model.DeliveryBy;
@@ -66,7 +66,12 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.flyway.enabled=true", "management.server.port=0"})
+        properties = {
+            "spring.flyway.enabled=true",
+            "management.server.port=0",
+            // 邮件路由到本类注册的捕获供应商（消息渠道 SPI，变更 iteration-4 #220）
+            "shop.messaging.routes.email=capture"
+        })
 @ActiveProfiles({"web", "test"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -93,7 +98,6 @@ class TradeFlowIntegrationTest {
         }
 
         @Bean
-        @Primary
         AccountFlowIntegrationTest.CapturingEmailSender capturingEmailSender() {
             return new AccountFlowIntegrationTest.CapturingEmailSender();
         }
@@ -601,7 +605,7 @@ class TradeFlowIntegrationTest {
                 .extracting(OrderPaid.AmountDetailBrief::component)
                 .contains("ITEM_PRICE", "FREIGHT", "TAX");
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
-            EmailSender.EmailMessage m = mail.last("trade.buyer@example.test");
+            OutboundMessage m = mail.last("trade.buyer@example.test");
             assertThat(m.subject()).isEqualTo("Order confirmed: " + paidParent);
             assertThat(m.textBody())
                     .contains("Air Purifier")
@@ -671,7 +675,7 @@ class TradeFlowIntegrationTest {
                                 .count())
                         .isEqualTo(1);
             });
-            EmailSender.EmailMessage m = mail.last("trade.buyer@example.test");
+            OutboundMessage m = mail.last("trade.buyer@example.test");
             assertThat(m.textBody())
                     .contains("2 shipments")
                     .contains("HEPA Filter")

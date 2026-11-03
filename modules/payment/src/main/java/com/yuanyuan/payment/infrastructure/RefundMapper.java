@@ -77,14 +77,42 @@ public interface RefundMapper {
             @Param("permanent") boolean permanent,
             @Param("now") LocalDateTime now);
 
-    /** 兜底：未拿到渠道退款 ID 的尝试（渠道调用失败或进程中断）按同一 attemptNo 重发；处理中超时的按渠道退款 ID 查询。 */
-    @Select("SELECT * FROM refund_attempt WHERE status = 'PROCESSING' AND ((channel_refund_id IS NULL AND created_at <"
-            + " #{unsubmittedBefore}) OR (channel_refund_id IS NOT NULL AND updated_at < #{pendingBefore}))"
-            + " ORDER BY id LIMIT #{limit}")
+    /**
+     * 兜底：未拿到渠道退款 ID 的尝试（渠道调用失败或进程中断）按同一 attemptNo 重发；处理中超时的按渠道退款 ID 查询。
+     * 渠道暂不可用后按 next_retry_at 退避；已转人工（有未处理的退款异常）的退款不再自动处理。
+     */
+    @Select("""
+            SELECT a.* FROM refund_attempt a
+            WHERE a.status = 'PROCESSING'
+              AND ((a.channel_refund_id IS NULL AND a.created_at < #{unsubmittedBefore})
+                OR (a.channel_refund_id IS NOT NULL AND a.updated_at < #{pendingBefore}))
+              AND (a.next_retry_at IS NULL OR a.next_retry_at <= #{now})
+              AND NOT EXISTS (SELECT 1 FROM pay_refund_exception e WHERE e.refund_no = a.refund_no AND e.status = 'OPEN')
+            ORDER BY a.id LIMIT #{limit}
+            """)
     List<RefundAttemptRow> findStaleAttempts(
             @Param("unsubmittedBefore") LocalDateTime unsubmittedBefore,
             @Param("pendingBefore") LocalDateTime pendingBefore,
+            @Param("now") LocalDateTime now,
             @Param("limit") int limit);
+
+    /** 渠道暂不可用：记重发次数与下次重发时间（仍处理中才更新）。 */
+    @Update("""
+            UPDATE refund_attempt SET retry_count = #{retryCount}, next_retry_at = #{nextRetryAt}, updated_at = #{now}
+            WHERE attempt_no = #{attemptNo} AND status = 'PROCESSING'
+            """)
+    int scheduleRetry(
+            @Param("attemptNo") String attemptNo,
+            @Param("retryCount") int retryCount,
+            @Param("nextRetryAt") LocalDateTime nextRetryAt,
+            @Param("now") LocalDateTime now);
+
+    /** 重新提交前清零自动重发计数（人工 RESUBMIT）。 */
+    @Update("""
+            UPDATE refund_attempt SET retry_count = 0, next_retry_at = NULL, updated_at = #{now}
+            WHERE attempt_no = #{attemptNo} AND status = 'PROCESSING'
+            """)
+    int resetRetry(@Param("attemptNo") String attemptNo, @Param("now") LocalDateTime now);
 
     /** 人工重试：FAILED 的退款单回到 PROCESSING（尝试次数 + 1）；影响 0 行表示状态已变。 */
     @Update("UPDATE refund_order SET status = 'PROCESSING', fail_code = NULL, finished_at = NULL,"

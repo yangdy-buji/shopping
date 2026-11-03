@@ -3,7 +3,8 @@ package com.yuanyuan;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.yuanyuan.channel.messaging.api.EmailSender;
+import com.yuanyuan.channel.messaging.api.MessageChannel;
+import com.yuanyuan.channel.messaging.api.MessageDispatcher;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.config.application.DbSysConfig;
@@ -215,7 +216,7 @@ class TradeChainIntegrationTest {
         expected.put(PriceQueryApi.class, "com.yuanyuan.product.");
         expected.put(PromotionCalcApi.class, "com.yuanyuan.promotion.");
         expected.put(LedgerQueryApi.class, "com.yuanyuan.settlement.");
-        expected.put(EmailSender.class, "com.yuanyuan.channel.messaging.");
+        expected.put(MessageDispatcher.class, "com.yuanyuan.channel.messaging.");
         expected.forEach((api, pkg) -> {
             Map<String, ?> beans = ctx.getBeansOfType(api);
             assertThat(beans).as(api.getSimpleName()).hasSize(1);
@@ -225,6 +226,9 @@ class TradeChainIntegrationTest {
                     .startsWith(pkg)
                     .doesNotContain("Stub", "Pending", "Test");
         });
+        // 邮件渠道路由到真实的 SMTP 供应商（消息渠道 SPI，变更 iteration-4 #220）
+        assertThat(ctx.getBean(MessageDispatcher.class).routeOf(MessageChannel.EMAIL))
+                .contains("smtp");
     }
 
     // ---------------------------------------------------------------- 1. 后台准备：两仓、商品、价格、库存、运费模板

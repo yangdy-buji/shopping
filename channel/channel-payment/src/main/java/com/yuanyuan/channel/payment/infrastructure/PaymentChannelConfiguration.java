@@ -1,6 +1,8 @@
 package com.yuanyuan.channel.payment.infrastructure;
 
 import com.yuanyuan.channel.payment.domain.PaymentProvider;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,15 +23,18 @@ class PaymentChannelConfiguration {
             @Value("${shop.channel.stripe.read-timeout-ms:10000}") int readTimeoutMs,
             @Value("${shop.channel.stripe.max-network-retries:1}") int maxNetworkRetries,
             @Value("${shop.channel.stripe.webhook-tolerance-seconds:300}") long toleranceSeconds,
-            @Value("${shop.channel.stripe.return-url:}") String returnUrl) {
-        return new StripePaymentProvider(new StripeProperties(
-                apiKey,
-                baseUrl,
-                webhookSecret,
-                connectTimeoutMs,
-                readTimeoutMs,
-                maxNetworkRetries,
-                toleranceSeconds,
-                returnUrl));
+            @Value("${shop.channel.stripe.return-url:}") String returnUrl,
+            ObjectProvider<MeterRegistry> meters) {
+        return new StripePaymentProvider(
+                new StripeProperties(
+                        apiKey,
+                        baseUrl,
+                        webhookSecret,
+                        connectTimeoutMs,
+                        readTimeoutMs,
+                        maxNetworkRetries,
+                        toleranceSeconds,
+                        returnUrl),
+                meters.getIfAvailable());
     }
 }

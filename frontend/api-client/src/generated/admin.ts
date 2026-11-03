@@ -1287,6 +1287,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/payment/refund-exceptions/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 处理退款异常（ACKNOWLEDGE 已知悉 / RESUBMIT 按原尝试号重发 / MARK_SUCCEEDED、MARK_FAILED 按渠道后台核对结果推进；备注必填） */
+        post: operations["resolveRefundException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/payment/disputes/{disputeNo}/evidence/submit": {
         parameters: {
             query?: never;
@@ -2982,6 +2999,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/payment/refund-exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 退款异常待办（status：OPEN / RESOLVED，空 = 全部） */
+        get: operations["listRefundExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/payment/disputes": {
         parameters: {
             query?: never;
@@ -4188,6 +4222,36 @@ export interface components {
             affectedOffers?: number;
             avgChangePct?: string;
             flagged?: components["schemas"]["PriceItemResultItem"][];
+        };
+        RefundExceptionResolveRequest: {
+            action?: string;
+            remark?: string;
+        };
+        RefundExceptionMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        RefundExceptionRow: {
+            id?: string;
+            refundNo?: string;
+            attemptNo?: string;
+            type?: string;
+            failCode?: string;
+            amount?: components["schemas"]["RefundExceptionMoney"];
+            bizType?: string;
+            bizNo?: string;
+            payNo?: string;
+            txnNo?: string;
+            refundStatus?: string;
+            status?: string;
+            resolution?: string;
+            remark?: string;
+            resolvedBy?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            allowedActions?: string[];
         };
         DisputeAssembleRequest: {
             overwrite?: boolean;
@@ -5605,6 +5669,15 @@ export interface components {
             reason?: string;
             /** Format: date-time */
             createdAt?: string;
+        };
+        PageResultRefundExceptionRow: {
+            items?: components["schemas"]["RefundExceptionRow"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
         };
         PageResultDisputeRow: {
             items?: components["schemas"]["DisputeRow"][];
@@ -8631,6 +8704,32 @@ export interface operations {
             };
         };
     };
+    resolveRefundException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundExceptionResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RefundExceptionRow"];
+                };
+            };
+        };
+    };
     submitEvidence: {
         parameters: {
             query?: never;
@@ -11278,6 +11377,31 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResultPriceApprovalItem"];
+                };
+            };
+        };
+    };
+    listRefundExceptions: {
+        parameters: {
+            query?: {
+                status?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultRefundExceptionRow"];
                 };
             };
         };

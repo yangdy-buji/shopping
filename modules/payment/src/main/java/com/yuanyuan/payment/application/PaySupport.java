@@ -119,7 +119,13 @@ class PaySupport {
         return true;
     }
 
-    /** 当前事务提交后执行（渠道调用不放在数据库事务里）；没有事务时立即执行。异常只记录，由兜底任务补偿。 */
+    /**
+     * 当前事务提交后执行（渠道调用不放在数据库事务里）；没有实际事务时立即执行。异常只记录，由兜底任务补偿。
+     *
+     * <p>挂在 afterCompletion(COMMITTED) 而不是 afterCommit：调用方本身可能正处在另一个同步回调的 afterCommit 阶段
+     * （如售后在事务提交回调里调 PaymentApi.refund），此时新登记的同步收不到 afterCommit（Spring 已在遍历快照），
+     * 但随后的 afterCompletion 会重新取同步列表，仍能执行；回滚时不执行（由兜底任务按尝试号补发）。
+     */
     void afterCommit(String what, Runnable r) {
         Runnable safe = () -> {
             try {
@@ -128,11 +134,14 @@ class PaySupport {
                 log.warn("after-commit task {} failed, left for compensation job: {}", what, e.toString());
             }
         };
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
-                public void afterCommit() {
-                    safe.run();
+                public void afterCompletion(int status) {
+                    if (status == STATUS_COMMITTED) {
+                        safe.run();
+                    }
                 }
             });
         } else {

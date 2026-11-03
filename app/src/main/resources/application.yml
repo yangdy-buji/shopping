@@ -157,7 +157,11 @@ shop:
   messaging:
     email:
       from: ${MAIL_FROM:Yuanyuan <no-reply@yuanyuan.local>}
-      provider: ${MAIL_PROVIDER:smtp}
+    # 消息渠道 SPI 路由（变更 iteration-4 #220）：渠道 → 供应商标识（ChannelProvider.code）。指向未注册的供应商启动失败；
+    # 未配置且该渠道只有一个供应商时用它；没有供应商的渠道（一期短信）发送即 CHANNEL_MESSAGING_NO_PROVIDER，发送日志记 FAILED
+    routes:
+      email: ${MAIL_PROVIDER:smtp}
+      sms: ${SMS_PROVIDER:}
   channel:
     logistics:
       # stub（默认，EasyPost 测试 key 到位前）| easypost

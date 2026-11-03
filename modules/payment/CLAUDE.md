@@ -69,3 +69,12 @@
 - `ChannelEventProcessor`：事件类型按 `StandardEventType` 容错解析，处理状态 `ProcessStatus` 枚举（库中存名称）；`DisputeProcessor.apply` 拆为 newRow / openIfFormal / mergeChannelFields / close
 - refund_order 补索引 idx_status_finished、idx_updated（V202612218201，供 report 只读查询）
 - 测试：`application/PaymentCompensationTest`、`application/PaymentResultProcessorTest`、`RefundEngineTest#failedAfterSucceededChangesNothing`
+
+## review 跟进 B 资金正确性（2026-11-02，分支 fix/review-money-followup，变更 iteration-4 #180–#188）
+- 放弃的 3DS：`PayCloseService.settle` 按渠道状态分支，REQUIRES_ACTION 在支付截止 + 10 分钟（`ABANDONED_ACTION_WINDOW`，与交易顺延 2 × 5 分钟对齐）后取消 PaymentIntent 并关单；REQUIRES_PAYMENT_METHOD / FAILED 取消后可关；取消被拒（刚成功）按已支付推进
+- `CheckoutPaymentService.startPayment`：陈旧的进行中尝试（渠道回到 requires_payment_method，且确认提交超过 `CONFIRM_IN_FLIGHT` 30 秒，或 requires_action 且确认提交超过 `STALE_ACTION` 5 分钟）取消后新建；取消后复查，已成功 → PAY_ALREADY_PAID、仍处理中 → PAY_IN_PROGRESS
+- `PaymentApiService.refund` / `retryRefund`：渠道请求经 `PaySupport.afterCommit` 推迟到调用方事务提交后（无事务立即执行）；`afterCommit` 挂 afterCompletion(COMMITTED)
+- 退款重发：暂时性错误（UNAVAILABLE / RATE_LIMITED / AUTH_FAILED）指数退避（1 分钟起、单次 ≤ 1 小时）最多 10 次（`RefundEngine.MAX_AUTO_RETRIES`），refund_attempt.retry_count / next_retry_at（V202612219201）；charge_already_refunded（`CHANNEL_PAYMENT_ALREADY_REFUNDED`）不释放预留
+- 退款异常待办：表 pay_refund_exception；`application/RefundExceptions`（登记 + 指标 shop_payment_refund_exceptions_total{type}）、`application/RefundExceptionService`（api `RefundExceptionAdminApi`：列表、处理 ACKNOWLEDGE / RESUBMIT / MARK_SUCCEEDED / MARK_FAILED）；类型 FAILED_AFTER_SUCCEEDED（不自动冲回）、RETRY_EXHAUSTED、CHANNEL_ALREADY_REFUNDED；渠道结果到达自动关闭后两类；后两类处理后再次发生时重新打开（`RefundExceptionMapper.reopen`）
+- 错误码追加 PAY_REFUND_EXCEPTION_NOT_FOUND / STATE / ACTION_INVALID
+- 测试：`application/RefundEngineTest`（退避、超限、渠道已退、成功后又失败、自动关闭）、`application/RefundExceptionServiceTest`（类型与动作、状态校验、重新提交）；app `PaymentFlowIntegrationTest` Order 9–12

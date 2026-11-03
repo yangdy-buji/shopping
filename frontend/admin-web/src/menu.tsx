@@ -86,6 +86,7 @@ export const MENU: MenuNode[] = [
       { key: "finance-reports", label: "财务报表", path: "/settlement/reports", permission: "settlement:read" },
       { key: "reconciliation", label: "每日对账", path: "/settlement/reconciliation", permission: "settlement:read" },
       { key: "disputes", label: "拒付", path: "/payment/disputes", permission: "payment:dispute" },
+      { key: "refund-exceptions", label: "退款异常", path: "/payment/refund-exceptions", permission: "payment:refund:exception" },
       { key: "risk-control", label: "用户与风控", path: "/risk", permission: "risk:manage" },
     ],
   },

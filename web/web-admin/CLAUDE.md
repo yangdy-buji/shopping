@@ -70,6 +70,8 @@
   `payment/DisputeEvidenceAssembler.build` 按证据分段拆为私有方法
 - 分页：PageQuery 统一上限 200（超出 400）；部分接口另按 100 截断（`Math.min(size, 100)`），两种口径并存，未统一（改变对外行为）
 
+## review 跟进 B 资金正确性（变更 iteration-4 #185）
+- `/api/admin/v1/payment/refund-exceptions`（`payment/RefundExceptionAdminController`，payment:refund:exception）：`GET`（status = OPEN / RESOLVED）、`POST {id}/resolve`（{action, remark}，备注必填）；审计 payment:refund-exception:resolve（支付侧执行后单独事务记录，失败也记）；DTO 以 RefundException 前缀命名。集成测试见 app `PaymentFlowIntegrationTest` Order 12
 ## review 跟进 D（2026-11-02，变更 iteration-4 #205）
 - 分页 size 上限由 `PageQuery`（100，超限截断）统一处理，接口层不再写 `Math.min(size, 100)`；库存关键字查 offer 按 100 翻页取最多 200 个
 
