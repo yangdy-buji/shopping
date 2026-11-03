@@ -36,7 +36,10 @@ public final class TransientLockRetryInterceptor implements MethodInterceptor {
 
     private final int maxAttempts;
     private final long baseBackoffMillis;
-    private final Map<Method, Boolean> excluded = new ConcurrentHashMap<>();
+    private final Map<ExclusionKey, Boolean> excluded = new ConcurrentHashMap<>();
+
+    /** 缓存键：同一方法被不同子类继承时，类级注解可能不同。 */
+    private record ExclusionKey(Method method, Class<?> targetClass) {}
 
     public TransientLockRetryInterceptor(int maxAttempts, long baseBackoffMillis) {
         if (maxAttempts < 1) {
@@ -78,8 +81,10 @@ public final class TransientLockRetryInterceptor implements MethodInterceptor {
     private boolean isExcluded(MethodInvocation invocation) {
         Method method = invocation.getMethod();
         Object target = invocation.getThis();
-        return excluded.computeIfAbsent(method, m -> {
-            Class<?> type = target == null ? m.getDeclaringClass() : AopUtils.getTargetClass(target);
+        Class<?> targetClass = target == null ? method.getDeclaringClass() : AopUtils.getTargetClass(target);
+        return excluded.computeIfAbsent(new ExclusionKey(method, targetClass), k -> {
+            Method m = k.method();
+            Class<?> type = k.targetClass();
             Method specific = AopUtils.getMostSpecificMethod(m, type);
             return AnnotatedElementUtils.hasAnnotation(specific, NoLockRetry.class)
                     || AnnotatedElementUtils.hasAnnotation(m, NoLockRetry.class)

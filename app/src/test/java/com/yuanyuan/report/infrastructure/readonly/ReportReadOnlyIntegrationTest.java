@@ -255,6 +255,26 @@ class ReportReadOnlyIntegrationTest {
         assertIndexUsable("order_tax_recalc", "paid_at", "idx_paid");
         assertIndexUsable("ledger_journal", "occurred_at", "idx_occurred");
         assertIndexUsable("refund_order", "updated_at", "idx_updated");
+        // 真实的按业务日聚合 SQL：派生表 JOIN 之外的整体区间条件让 ledger_journal / trade_order 走范围索引
+        CrossModuleQueries.DayBuckets d =
+                CrossModuleQueries.dayBuckets(BusinessDay.start(today.minusDays(30)), BusinessDay.end(today));
+        Object[] args = d.paramsWith(
+                BusinessDay.utc(BusinessDay.start(today.minusDays(30))), BusinessDay.utc(BusinessDay.end(today)));
+        assertPlanCanUse(CrossModuleQueries.postingsSql(d), args, "idx_occurred");
+        assertPlanCanUse(CrossModuleQueries.taxDayTotalsSql(d), args, "idx_paid");
+    }
+
+    private void assertPlanCanUse(String sql, Object[] args, String index) {
+        List<Map<String, Object>> plan =
+                jdbc.sql("EXPLAIN " + sql).params(args).query().listOfRows();
+        assertThat(plan)
+                .as("plan of %s", sql)
+                .anySatisfy(row -> assertThat(row.entrySet().stream()
+                                .filter(e -> e.getKey().equalsIgnoreCase("possible_keys"))
+                                .map(e -> String.valueOf(e.getValue()))
+                                .findFirst()
+                                .orElse(""))
+                        .contains(index));
     }
 
     private void assertIndexUsable(String table, String column, String index) {

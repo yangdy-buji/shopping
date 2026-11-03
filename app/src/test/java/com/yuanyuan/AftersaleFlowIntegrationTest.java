@@ -1020,10 +1020,13 @@ class AftersaleFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() ->
                         assertThat(row(v2.aftersaleNo()).get("refund_status")).isEqualTo("OFFLINE_PENDING"));
-        // 支付拒绝重试（变更 iteration-4 #194）：调支付在事务外，拒绝时恢复重试前的 refund_status 并照旧同步报错
+        // 支付拒绝重试（变更 iteration-4 #194）：调支付在售后单行锁外，拒绝时恢复重试前的 refund_status 并照旧同步报错；
+        // 像管理后台控制器一样包在外层事务里（与审计同事务），占位用独立事务，恢复时不会等外层持有的行锁
         PAYMENT.rejectRetryNext = true;
-        assertThatThrownBy(() -> admin.retryRefund(v2.aftersaleNo(), 5L))
+        long started = System.nanoTime();
+        assertThatThrownBy(() -> tx.executeWithoutResult(st -> admin.retryRefund(v2.aftersaleNo(), 5L)))
                 .hasFieldOrPropertyWithValue("code", "PAY_REFUND_ON_HOLD");
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(10));
         assertThat(row(v2.aftersaleNo()).get("refund_status")).isEqualTo("OFFLINE_PENDING");
         assertThat(admin.retryRefund(v2.aftersaleNo(), 5L).status()).isEqualTo(AftersaleStatus.REFUNDING);
         assertThat(row(v2.aftersaleNo()).get("refund_status")).isEqualTo("PROCESSING");

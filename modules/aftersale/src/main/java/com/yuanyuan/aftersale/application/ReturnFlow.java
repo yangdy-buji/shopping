@@ -135,16 +135,18 @@ class ReturnFlow {
      * 生成预付面单（幂等：已有面单直接返回）；面单费按责任计入从退款扣除的面单费或卖家承担运费。
      *
      * <p>三段（review 跟进 C，变更 iteration-4 #193）：外部面单购买（EasyPost）不在售后单行锁内——
-     * ① 短事务锁行、校验并组装请求；② 事务外调履约 createReturnLabel（履约按“售后单号#1”幂等，并发或重试拿到同一张面单）；
+     * ① 短事务锁行、校验并组装请求；② 挂起事务后调履约 createReturnLabel（履约按“售后单号#1”幂等：已写包裹直接返回，
+     * 渠道层按同一键登记、重试先查上次是否已买到）；
      * ③ 短事务重新锁行回写。②期间售后单被关闭或改为买家自寄时，关闭 / 自寄看不到面单而不会作废它，所以③发现不再需要时自行作废。
-     * 剩余风险：②成功后、③之前进程退出，面单已买未回写；下次 ensureLabel（买家查看面单、补偿）按幂等键取回同一张面单。
+     * 剩余风险：②成功后、③之前进程退出，面单已买未回写，下次 ensureLabel（买家查看面单）按幂等键取回同一张面单；
+     * 两个 ensureLabel 同时进入②（例如首次购买失败后买家多个标签页同时查看面单）不再被行锁串行，渠道登记是先查后写，可能各买一张（#198）。
      */
     ReturnShipmentRow ensureLabel(String no) {
         LabelRequest req = s.txNew(st -> labelRequest(store.lock(no)));
         if (req.command() == null) {
             return req.current();
         }
-        ReturnLabelView v = fulfillment.createReturnLabel(req.command());
+        ReturnLabelView v = s.outsideTx(st -> fulfillment.createReturnLabel(req.command()));
         return s.txNew(st -> {
             Agg a = store.lock(no);
             ReturnShipmentRow r = a.shipment;

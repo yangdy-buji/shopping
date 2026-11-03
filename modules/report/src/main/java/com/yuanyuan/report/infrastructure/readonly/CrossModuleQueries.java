@@ -44,13 +44,8 @@ public class CrossModuleQueries {
      */
     public List<PostingLine> postings(Instant from, Instant to) {
         DayBuckets d = dayBuckets(from, to);
-        return jdbc.sql("""
-                        SELECT d.s AS day_start, j.biz_type, p.account_code, p.direction, SUM(p.amount) AS amount
-                        FROM %s
-                        JOIN ledger_journal j ON j.occurred_at >= d.s AND j.occurred_at < d.e
-                        JOIN ledger_posting p ON p.journal_no = j.journal_no
-                        GROUP BY d.s, j.biz_type, p.account_code, p.direction""".formatted(d.table()))
-                .params(d.args())
+        return jdbc.sql(postingsSql(d))
+                .params(d.paramsWith(utc(from), utc(to)))
                 .query((rs, n) -> new PostingLine(
                         instant(rs, "day_start"),
                         rs.getString("biz_type"),
@@ -91,7 +86,37 @@ public class CrossModuleQueries {
      */
     public List<TaxDayTotal> taxDayTotals(Instant from, Instant to) {
         DayBuckets d = dayBuckets(from, to);
-        return jdbc.sql("""
+        return jdbc.sql(taxDayTotalsSql(d))
+                .params(d.paramsWith(utc(from), utc(to)))
+                .query((rs, n) -> new TaxDayTotal(
+                        instant(rs, "day_start"),
+                        nullToEmpty(rs.getString("state")),
+                        rs.getInt("orders"),
+                        rs.getInt("estimated_orders"),
+                        nz(rs.getBigDecimal("taxable")),
+                        nz(rs.getBigDecimal("exempt")),
+                        nz(rs.getBigDecimal("tax")),
+                        nz(rs.getBigDecimal("fee"))))
+                .list();
+    }
+
+    /**
+     * 分录按业务日聚合的 SQL（参数：业务日分桶，随后 from、to）。外层再带一次整体区间条件：只靠与派生表的非等值 JOIN 限定时，
+     * 优化器可能选 hash join 扫全部历史凭证；有了区间条件 ledger_journal 一定走 idx_occurred 的范围扫描。
+     */
+    static String postingsSql(DayBuckets d) {
+        return """
+                SELECT d.s AS day_start, j.biz_type, p.account_code, p.direction, SUM(p.amount) AS amount
+                FROM %s
+                JOIN ledger_journal j ON j.occurred_at >= d.s AND j.occurred_at < d.e
+                JOIN ledger_posting p ON p.journal_no = j.journal_no
+                WHERE j.occurred_at >= ? AND j.occurred_at < ?
+                GROUP BY d.s, j.biz_type, p.account_code, p.direction""".formatted(d.table());
+    }
+
+    /** 付款子单按业务日 + 州汇总的 SQL（参数：业务日分桶，随后 from、to；内层子查询带整体区间条件走 idx_paid）。 */
+    static String taxDayTotalsSql(DayBuckets d) {
+        return """
                         SELECT d.s AS day_start, x.state, COUNT(DISTINCT x.order_no) AS orders,
                         COUNT(DISTINCT CASE WHEN x.tax_estimated = 1 THEN x.order_no END) AS estimated_orders,
                         SUM(CASE WHEN x.tax > 0 THEN x.net ELSE 0 END) AS taxable,
@@ -107,18 +132,7 @@ public class CrossModuleQueries {
                               WHERE o.paid_at >= ? AND o.paid_at < ?
                               GROUP BY o.order_no, state, o.paid_at, o.tax_estimated, COALESCE(ad.item_id, 0)) x
                         ON x.paid_at >= d.s AND x.paid_at < d.e
-                        GROUP BY d.s, x.state""".formatted(d.table()))
-                .params(d.paramsWith(utc(from), utc(to)))
-                .query((rs, n) -> new TaxDayTotal(
-                        instant(rs, "day_start"),
-                        nullToEmpty(rs.getString("state")),
-                        rs.getInt("orders"),
-                        rs.getInt("estimated_orders"),
-                        nz(rs.getBigDecimal("taxable")),
-                        nz(rs.getBigDecimal("exempt")),
-                        nz(rs.getBigDecimal("tax")),
-                        nz(rs.getBigDecimal("fee"))))
-                .list();
+                        GROUP BY d.s, x.state""".formatted(d.table());
     }
 
     /** [from, to) 内写入交易退款账本的退款（不含关单后到账的全额退回：那笔从未计入销售），按子单 + 退款单汇总。 */
