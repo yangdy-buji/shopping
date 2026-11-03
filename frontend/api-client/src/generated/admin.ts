@@ -787,6 +787,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/recalls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 召回单列表 */
+        get: operations["list_1"];
+        put?: never;
+        /** 发起召回：按产品（封禁产品与全部 offer）或按 offer；同一事务发 ProductRecallOpened */
+        post: operations["open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/recalls/{recallNo}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 结束召回（公告标注已结束；已开放的召回售后资格不收回） */
+        post: operations["close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/recalls/{recallNo}/advance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 立即推进触达一轮（扫描已付款订单行并发送召回通知；与定时任务同一实现） */
+        post: operations["advance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/purchase-limits": {
         parameters: {
             query?: never;
@@ -1773,7 +1825,7 @@ export interface paths {
             cookie?: never;
         };
         /** 商品列表（状态、审核状态、类目、关键词：SKU / 标题） */
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         /** 新建 offer（productId 为匹配到的产品，或 submissionId 关联待审核产品）；requestId 幂等 */
         post: operations["create_2"];
@@ -2135,7 +2187,7 @@ export interface paths {
             cookie?: never;
         };
         /** 运费模板列表（含已停用） */
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         /** 新建运费模板 */
         post: operations["create_3"];
@@ -2426,7 +2478,7 @@ export interface paths {
             cookie?: never;
         };
         /** 楼层列表（全部状态，按排序） */
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         /** 新建楼层（草稿，排在最后） */
         post: operations["create_4"];
@@ -2890,7 +2942,7 @@ export interface paths {
             cookie?: never;
         };
         /** 补算记录（status：PENDING 等 Stripe Tax 可用 / QUOTED 已重算待提交 / COMMITTED 已提交；orderNo 可为子单或父单号） */
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3137,6 +3189,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/recalls/{recallNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 召回单详情与进度看板（触达数、申请数、完成数） */
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/promotion/stats": {
         parameters: {
             query?: never;
@@ -3281,7 +3350,7 @@ export interface paths {
             cookie?: never;
         };
         /** 隐私请求列表（status、type、dueWithinDays 只看 N 天内到期的进行中请求、requestNo） */
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3298,7 +3367,7 @@ export interface paths {
             cookie?: never;
         };
         /** 隐私请求详情（含各模块任务与保留例外、法律保留标记） */
-        get: operations["detail"];
+        get: operations["detail_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3621,7 +3690,7 @@ export interface paths {
             cookie?: never;
         };
         /** 订单详情（收货人默认脱敏，持有 user:read 显示明文） */
-        get: operations["detail_1"];
+        get: operations["detail_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3672,7 +3741,7 @@ export interface paths {
             cookie?: never;
         };
         /** 发品提交记录列表 */
-        get: operations["list_6"];
+        get: operations["list_7"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3910,7 +3979,7 @@ export interface paths {
             cookie?: never;
         };
         /** 工单详情（时间线、赔付、可执行动作）与侧栏（订单、物流、售后、赔付摘要，个人信息脱敏）；每次查看记审计 */
-        get: operations["detail_2"];
+        get: operations["detail_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3944,7 +4013,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后队列与列表（queue：POLICY_REVIEW / NOT_RECEIVED_REVIEW / WAIT_INSPECT / RESHIP / INTERCEPT_FAILED / REFUND_FAILED / ALL） */
-        get: operations["list_7"];
+        get: operations["list_8"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3961,7 +4030,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后详情（含内部备注、风控标记与退款拆分） */
-        get: operations["detail_3"];
+        get: operations["detail_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4610,6 +4679,83 @@ export interface components {
         };
         RiskRemoveBlockRequest: {
             reason?: string;
+        };
+        RecallOpenRequest: {
+            requestId?: string;
+            productIds?: string[];
+            offerIds?: string[];
+            title?: string;
+            hazard?: string;
+            /** @enum {string} */
+            remedy?: "REFUND" | "REPLACE" | "REPAIR";
+            cpscRef?: string;
+            noticeUrl?: string;
+            noticeText?: string;
+        };
+        RecallOpenResponse: {
+            recallNo?: string;
+        };
+        RecallCloseRequest: {
+            /** Format: int32 */
+            version?: number;
+        };
+        RecallItem: {
+            recallNo?: string;
+            title?: string;
+            productIds?: string[];
+            offerIds?: string[];
+            cpscRef?: string;
+            hazard?: string;
+            /** @enum {string} */
+            remedy?: "REFUND" | "REPLACE" | "REPAIR";
+            noticeUrl?: string;
+            noticeText?: string;
+            /** @enum {string} */
+            status?: "OPEN" | "CLOSED";
+            products?: components["schemas"]["RecallProductItem"][];
+            createdBy?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            closedAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        RecallProductItem: {
+            productId?: string;
+            title?: string;
+            mainImage?: string;
+        };
+        RecallDetail: {
+            recall?: components["schemas"]["RecallItem"];
+            progress?: components["schemas"]["RecallProgressItem"];
+        };
+        RecallProgressItem: {
+            noticeStatus?: string;
+            /** Format: int32 */
+            scanRound?: number;
+            /** Format: int64 */
+            affectedOrders?: number;
+            /** Format: int64 */
+            affectedLines?: number;
+            /** Format: int64 */
+            notifiedOrders?: number;
+            /** Format: int64 */
+            reachedBuyers?: number;
+            /** Format: int64 */
+            closedUnpaidOrders?: number;
+            /** Format: date-time */
+            rescanAt?: string;
+            /** Format: date-time */
+            lastRunAt?: string;
+            /** Format: int64 */
+            eligibleLines?: number;
+            /** Format: int64 */
+            autoRefundLines?: number;
+            /** Format: int64 */
+            claimedLines?: number;
+            /** Format: int64 */
+            completedLines?: number;
         };
         LimitRequest: {
             id?: string;
@@ -6069,6 +6215,15 @@ export interface components {
             netRevenue?: components["schemas"]["ReportMoney"];
             deferredOpening?: components["schemas"]["ReportMoney"];
             deferredClosing?: components["schemas"]["ReportMoney"];
+        };
+        PageResultRecallItem: {
+            items?: components["schemas"]["RecallItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
         };
         LimitItem: {
             id?: string;
@@ -8900,6 +9055,105 @@ export interface operations {
             };
         };
     };
+    list_1: {
+        parameters: {
+            query?: {
+                status?: "OPEN" | "CLOSED";
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultRecallItem"];
+                };
+            };
+        };
+    };
+    open: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecallOpenRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecallOpenResponse"];
+                };
+            };
+        };
+    };
+    close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recallNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecallCloseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecallItem"];
+                };
+            };
+        };
+    };
+    advance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recallNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecallDetail"];
+                };
+            };
+        };
+    };
     limits: {
         parameters: {
             query?: {
@@ -10518,7 +10772,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: {
                 status?: "DRAFT" | "ON_SHELF" | "OFF_SHELF" | "BANNED";
@@ -11131,7 +11385,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -11588,7 +11842,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: {
                 page?: string;
@@ -12341,7 +12595,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: {
                 status?: string;
@@ -12693,6 +12947,28 @@ export interface operations {
             };
         };
     };
+    detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recallNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecallDetail"];
+                };
+            };
+        };
+    };
     stats: {
         parameters: {
             query: {
@@ -12888,7 +13164,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: {
                 status?: string;
@@ -12916,7 +13192,7 @@ export interface operations {
             };
         };
     };
-    detail: {
+    detail_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -13370,7 +13646,7 @@ export interface operations {
             };
         };
     };
-    detail_1: {
+    detail_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -13441,7 +13717,7 @@ export interface operations {
             };
         };
     };
-    list_6: {
+    list_7: {
         parameters: {
             query?: {
                 submissionNo?: string;
@@ -13784,7 +14060,7 @@ export interface operations {
             };
         };
     };
-    detail_2: {
+    detail_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -13829,7 +14105,7 @@ export interface operations {
             };
         };
     };
-    list_7: {
+    list_8: {
         parameters: {
             query?: {
                 queue?: string;
@@ -13858,7 +14134,7 @@ export interface operations {
             };
         };
     };
-    detail_3: {
+    detail_4: {
         parameters: {
             query?: never;
             header?: never;

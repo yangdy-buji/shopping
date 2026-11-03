@@ -2010,6 +2010,173 @@
         }
       }
     },
+    "/api/admin/v1/recalls": {
+      "get": {
+        "tags": [
+          "admin-recall"
+        ],
+        "summary": "召回单列表",
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "CLOSED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultRecallItem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-recall"
+        ],
+        "summary": "发起召回：按产品（封禁产品与全部 offer）或按 offer；同一事务发 ProductRecallOpened",
+        "operationId": "open",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallOpenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecallOpenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/recalls/{recallNo}/close": {
+      "post": {
+        "tags": [
+          "admin-recall"
+        ],
+        "summary": "结束召回（公告标注已结束；已开放的召回售后资格不收回）",
+        "operationId": "close",
+        "parameters": [
+          {
+            "name": "recallNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallCloseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecallItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/recalls/{recallNo}/advance": {
+      "post": {
+        "tags": [
+          "admin-recall"
+        ],
+        "summary": "立即推进触达一轮（扫描已付款订单行并发送召回通知；与定时任务同一实现）",
+        "operationId": "advance",
+        "parameters": [
+          {
+            "name": "recallNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecallDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/purchase-limits": {
       "get": {
         "tags": [
@@ -4514,7 +4681,7 @@
           "admin-offer"
         ],
         "summary": "商品列表（状态、审核状态、类目、关键词：SKU / 标题）",
-        "operationId": "list_1",
+        "operationId": "list_2",
         "parameters": [
           {
             "name": "status",
@@ -5408,7 +5575,7 @@
           "admin-freight"
         ],
         "summary": "运费模板列表（含已停用）",
-        "operationId": "list_2",
+        "operationId": "list_3",
         "responses": {
           "200": {
             "description": "OK",
@@ -6101,7 +6268,7 @@
           "admin-cms"
         ],
         "summary": "楼层列表（全部状态，按排序）",
-        "operationId": "list_3",
+        "operationId": "list_4",
         "parameters": [
           {
             "name": "page",
@@ -7178,7 +7345,7 @@
           "admin-settlement-tax-recalc"
         ],
         "summary": "补算记录（status：PENDING 等 Stripe Tax 可用 / QUOTED 已重算待提交 / COMMITTED 已提交；orderNo 可为子单或父单号）",
-        "operationId": "list_4",
+        "operationId": "list_5",
         "parameters": [
           {
             "name": "status",
@@ -7846,6 +8013,37 @@
         }
       }
     },
+    "/api/admin/v1/recalls/{recallNo}": {
+      "get": {
+        "tags": [
+          "admin-recall"
+        ],
+        "summary": "召回单详情与进度看板（触达数、申请数、完成数）",
+        "operationId": "detail",
+        "parameters": [
+          {
+            "name": "recallNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecallDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/promotion/stats": {
       "get": {
         "tags": [
@@ -8269,7 +8467,7 @@
           "admin-privacy"
         ],
         "summary": "隐私请求列表（status、type、dueWithinDays 只看 N 天内到期的进行中请求、requestNo）",
-        "operationId": "list_5",
+        "operationId": "list_6",
         "parameters": [
           {
             "name": "status",
@@ -8346,7 +8544,7 @@
           "admin-privacy"
         ],
         "summary": "隐私请求详情（含各模块任务与保留例外、法律保留标记）",
-        "operationId": "detail",
+        "operationId": "detail_1",
         "parameters": [
           {
             "name": "requestNo",
@@ -9218,7 +9416,7 @@
           "admin-trade"
         ],
         "summary": "订单详情（收货人默认脱敏，持有 user:read 显示明文）",
-        "operationId": "detail_1",
+        "operationId": "detail_2",
         "parameters": [
           {
             "name": "orderNo",
@@ -9360,7 +9558,7 @@
           "admin-listing"
         ],
         "summary": "发品提交记录列表",
-        "operationId": "list_6",
+        "operationId": "list_7",
         "parameters": [
           {
             "name": "submissionNo",
@@ -10117,7 +10315,7 @@
           "admin-cs"
         ],
         "summary": "工单详情（时间线、赔付、可执行动作）与侧栏（订单、物流、售后、赔付摘要，个人信息脱敏）；每次查看记审计",
-        "operationId": "detail_2",
+        "operationId": "detail_3",
         "parameters": [
           {
             "name": "caseNo",
@@ -10189,7 +10387,7 @@
           "admin-aftersale"
         ],
         "summary": "售后队列与列表（queue：POLICY_REVIEW / NOT_RECEIVED_REVIEW / WAIT_INSPECT / RESHIP / INTERCEPT_FAILED / REFUND_FAILED / ALL）",
-        "operationId": "list_7",
+        "operationId": "list_8",
         "parameters": [
           {
             "name": "queue",
@@ -10273,7 +10471,7 @@
           "admin-aftersale"
         ],
         "summary": "售后详情（含内部备注、风控标记与退款拆分）",
-        "operationId": "detail_3",
+        "operationId": "detail_4",
         "parameters": [
           {
             "name": "aftersaleNo",
@@ -12264,6 +12462,218 @@
         "properties": {
           "reason": {
             "type": "string"
+          }
+        }
+      },
+      "RecallOpenRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "offerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "hazard": {
+            "type": "string"
+          },
+          "remedy": {
+            "type": "string",
+            "enum": [
+              "REFUND",
+              "REPLACE",
+              "REPAIR"
+            ]
+          },
+          "cpscRef": {
+            "type": "string"
+          },
+          "noticeUrl": {
+            "type": "string"
+          },
+          "noticeText": {
+            "type": "string"
+          }
+        }
+      },
+      "RecallOpenResponse": {
+        "type": "object",
+        "properties": {
+          "recallNo": {
+            "type": "string"
+          }
+        }
+      },
+      "RecallCloseRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RecallItem": {
+        "type": "object",
+        "properties": {
+          "recallNo": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "offerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cpscRef": {
+            "type": "string"
+          },
+          "hazard": {
+            "type": "string"
+          },
+          "remedy": {
+            "type": "string",
+            "enum": [
+              "REFUND",
+              "REPLACE",
+              "REPAIR"
+            ]
+          },
+          "noticeUrl": {
+            "type": "string"
+          },
+          "noticeText": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecallProductItem"
+            }
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RecallProductItem": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "mainImage": {
+            "type": "string"
+          }
+        }
+      },
+      "RecallDetail": {
+        "type": "object",
+        "properties": {
+          "recall": {
+            "$ref": "#/components/schemas/RecallItem"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/RecallProgressItem"
+          }
+        }
+      },
+      "RecallProgressItem": {
+        "type": "object",
+        "properties": {
+          "noticeStatus": {
+            "type": "string"
+          },
+          "scanRound": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "affectedOrders": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "affectedLines": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notifiedOrders": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reachedBuyers": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "closedUnpaidOrders": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rescanAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastRunAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "eligibleLines": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "autoRefundLines": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "claimedLines": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completedLines": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -16522,6 +16932,29 @@
           },
           "deferredClosing": {
             "$ref": "#/components/schemas/ReportMoney"
+          }
+        }
+      },
+      "PageResultRecallItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecallItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

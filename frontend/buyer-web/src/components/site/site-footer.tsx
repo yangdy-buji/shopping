@@ -41,6 +41,12 @@ export function SiteFooter({ legalPages }: { legalPages: boolean }) {
               </li>
             )}
             <li>
+              {/* 召回公告始终可见（安全信息，不受法律页面开关影响；变更 iteration-5 #72） */}
+              <Link href="/recalls" className="text-ink underline hover:text-brand-700">
+                Product Recalls
+              </Link>
+            </li>
+            <li>
               <CookieSettingsButton />
             </li>
           </ul>

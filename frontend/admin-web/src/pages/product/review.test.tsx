@@ -33,9 +33,9 @@ describe("商品审核", () => {
     vi.unstubAllGlobals();
   });
 
-  it("菜单：商品审核需要 product:review", () => {
+  it("菜单：商品审核与召回单需要 product:review", () => {
     const menu = filterMenu(MENU, new Set(["product:review"]));
-    expect(menu[1].children?.map((c) => c.key)).toEqual(["product-reviews"]);
+    expect(menu[1].children?.map((c) => c.key)).toEqual(["product-reviews", "recalls"]);
   });
 
   it("产品提交：通过与驳回（须填原因）", async () => {

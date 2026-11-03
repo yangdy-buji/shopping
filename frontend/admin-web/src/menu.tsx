@@ -35,6 +35,7 @@ export const MENU: MenuNode[] = [
       { key: "offers", label: "商品管理", path: "/offers", permission: "product:offer" },
       { key: "prices", label: "价格管理", path: "/prices", permission: "product:price" },
       { key: "product-reviews", label: "商品审核", path: "/product-reviews", permission: "product:review" },
+      { key: "recalls", label: "召回单", path: "/recalls", permission: "product:review" },
       { key: "listing-submissions", label: "发品提交记录", path: "/listing/submissions", permission: "listing:submission" },
       { key: "inventory", label: "库存调整", path: "/inventory", permission: "inventory:adjust" },
     ],

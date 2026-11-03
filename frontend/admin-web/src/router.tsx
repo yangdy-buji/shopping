@@ -8,6 +8,8 @@ import { InventoryPage } from "./pages/inventory/InventoryPage";
 import { PricesPage } from "./pages/price/PricesPage";
 import { CategoriesPage } from "./pages/product/CategoriesPage";
 import { OffersPage } from "./pages/product/OffersPage";
+import { RecallDetailPage } from "./pages/product/RecallDetailPage";
+import { RecallsPage } from "./pages/product/RecallsPage";
 import { ReviewPage } from "./pages/product/ReviewPage";
 import { HomeConfigPage } from "./pages/cms/HomeConfigPage";
 import { AccountsPage } from "./pages/system/AccountsPage";
@@ -55,6 +57,8 @@ export const router = createBrowserRouter([
       { path: "categories", element: <CategoriesPage /> },
       { path: "offers", element: <OffersPage /> },
       { path: "product-reviews", element: <ReviewPage /> },
+      { path: "recalls", element: <RecallsPage /> },
+      { path: "recalls/:recallNo", element: <RecallDetailPage /> },
       { path: "cms/home", element: <HomeConfigPage /> },
       { path: "promotion", element: <PromotionsPage /> },
       { path: "system/accounts", element: <AccountsPage /> },

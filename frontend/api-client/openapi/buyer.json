@@ -1915,6 +1915,47 @@
         }
       }
     },
+    "/api/buyer/v1/account/recalls/claims": {
+      "post": {
+        "tags": [
+          "buyer-recall"
+        ],
+        "summary": "领取召回补救（退款免退货 / 换新 / 维修）；requestId 或 Idempotency-Key 幂等",
+        "operationId": "claim_1",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallClaimRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecallMyLine"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/account/close": {
       "post": {
         "tags": [
@@ -1970,6 +2011,73 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/SiteSettingsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/recalls": {
+      "get": {
+        "tags": [
+          "buyer-recall"
+        ],
+        "summary": "召回公告列表（进行中在前）",
+        "operationId": "list_3",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecallNoticeView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/recalls/{recallNo}": {
+      "get": {
+        "tags": [
+          "buyer-recall"
+        ],
+        "summary": "召回公告详情",
+        "operationId": "detail",
+        "parameters": [
+          {
+            "name": "recallNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecallNoticeView"
                 }
               }
             }
@@ -2057,7 +2165,7 @@
           "buyer-product"
         ],
         "summary": "商品详情：产品 + offers + 有效价 + 可售 + 店铺名 + 同款变体；v 为空或不属于该款时取默认变体",
-        "operationId": "detail",
+        "operationId": "detail_1",
         "parameters": [
           {
             "name": "familyId",
@@ -2190,7 +2298,7 @@
           "buyer-order"
         ],
         "summary": "订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片）",
-        "operationId": "list_3",
+        "operationId": "list_4",
         "parameters": [
           {
             "name": "tab",
@@ -2242,7 +2350,7 @@
           "buyer-order"
         ],
         "summary": "订单详情（含可执行操作）",
-        "operationId": "detail_1",
+        "operationId": "detail_2",
         "parameters": [
           {
             "name": "orderNo",
@@ -2520,7 +2628,7 @@
           "buyer-inbox"
         ],
         "summary": "站内信列表（新到旧，size ≤ 50）",
-        "operationId": "list_4",
+        "operationId": "list_5",
         "parameters": [
           {
             "name": "unreadOnly",
@@ -2618,7 +2726,7 @@
           "buyer-cs"
         ],
         "summary": "服务单详情（只含对买家可见的记录）",
-        "operationId": "detail_2",
+        "operationId": "detail_3",
         "parameters": [
           {
             "name": "caseNo",
@@ -2984,7 +3092,7 @@
           "buyer-cart"
         ],
         "summary": "购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车",
-        "operationId": "list_5",
+        "operationId": "list_6",
         "responses": {
           "200": {
             "description": "OK",
@@ -3155,7 +3263,7 @@
           "buyer-aftersale"
         ],
         "summary": "售后详情（进度时间线、退货方式与标签、退款金额）",
-        "operationId": "detail_3",
+        "operationId": "detail_4",
         "parameters": [
           {
             "name": "aftersaleNo",
@@ -3243,6 +3351,40 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/AfsEligibility"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/account/recalls": {
+      "get": {
+        "tags": [
+          "buyer-recall"
+        ],
+        "summary": "我受召回影响的商品（含已系统退款与已领取的）",
+        "operationId": "list_7",
+        "parameters": [
+          {
+            "name": "recallNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecallMyLine"
+                  }
                 }
               }
             }
@@ -4670,6 +4812,91 @@
           }
         }
       },
+      "RecallClaimRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "recallNo": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "choice": {
+            "type": "string"
+          }
+        }
+      },
+      "RecallMyLine": {
+        "type": "object",
+        "properties": {
+          "recallNo": {
+            "type": "string"
+          },
+          "recallTitle": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "itemTitle": {
+            "type": "string"
+          },
+          "remedy": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ELIGIBLE",
+              "AUTO_REFUND",
+              "CLAIMED",
+              "SKIPPED"
+            ]
+          },
+          "claimable": {
+            "type": "boolean"
+          },
+          "claimedRemedy": {
+            "type": "string"
+          },
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "aftersaleStatus": {
+            "type": "string",
+            "enum": [
+              "INTERCEPTING",
+              "WAIT_SELLER_AUDIT",
+              "WAIT_BUYER_RETURN",
+              "WAIT_SELLER_RECEIVE",
+              "REJECTED",
+              "INTERVENING",
+              "REFUNDING",
+              "REFUNDED",
+              "RESHIPPING",
+              "RESHIPPED",
+              "CLOSED"
+            ]
+          },
+          "caseNo": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "claimedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CloseAccountRequest": {
         "type": "object",
         "properties": {
@@ -4722,6 +4949,72 @@
           },
           "challengeSiteKey": {
             "type": "string"
+          }
+        }
+      },
+      "RecallNoticeProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "mainImage": {
+            "type": "string"
+          }
+        }
+      },
+      "RecallNoticeView": {
+        "type": "object",
+        "properties": {
+          "recallNo": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "hazard": {
+            "type": "string"
+          },
+          "remedy": {
+            "type": "string",
+            "enum": [
+              "REFUND",
+              "REPLACE",
+              "REPAIR"
+            ]
+          },
+          "cpscRef": {
+            "type": "string"
+          },
+          "noticeUrl": {
+            "type": "string"
+          },
+          "noticeText": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecallNoticeProduct"
+            }
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
