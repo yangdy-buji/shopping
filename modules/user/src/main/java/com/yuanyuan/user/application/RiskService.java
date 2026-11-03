@@ -243,8 +243,14 @@ class RiskService implements RiskApi, DisposableBean {
         // 上线加固信号（一期收尾 A7，变更 iteration-4 #320–#322）
         Signals sig = signals(req, buyer);
         reasons.addAll(sig.reasons());
-        verdict = VelocityRules.max(verdict, sig.verdict());
-        score = Math.max(score(verdict), score) + sig.extraScore();
+        if (human.provider() != null) {
+            // 只有启用人机验证时信号才升级为 CHALLENGE（买家能通过挑战继续）；关闭时 CHALLENGE 等于“稍后再试”的拒绝，
+            // 新账号下单、一次性邮箱发码会被误伤，因此只记原因码与分数（变更 iteration-4 #324）
+            verdict = VelocityRules.max(verdict, sig.verdict());
+            score = Math.max(score(verdict), score) + sig.extraScore();
+        } else {
+            score = score + sig.extraScore();
+        }
         if (req.scene() == RiskScene.CONFIRM_PAYMENT && buyer != null) {
             // 拒付 / 早期欺诈预警历史提高付款风险分（参考 Stripe Radar；变更 iteration-4 #133）
             ChargebackRiskRules.Result cb = chargebacks.assess(buyer);

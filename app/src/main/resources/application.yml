@@ -201,6 +201,14 @@ shop:
       stub:
         secret: ${SUPPORT_TOOL_STUB_SECRET:}
         tolerance-seconds: 300
+    turnstile:
+      # 人机验证 Cloudflare Turnstile（channel-open，一期收尾 A6，变更 iteration-4 #300）：默认关闭，关闭时风控 CHALLENGE 按“稍后再试”处置。
+      # 开发 / 测试可用官方测试 key：site 1x00000000000000000000AA；secret 1x0000000000000000000000000000000AA（总是通过）。
+      # 生产 site key 与 secret 属外部条件（Cloudflare 站点）；secret 只来自环境变量 / Secrets Manager
+      enabled: ${TURNSTILE_ENABLED:false}
+      site-key: ${TURNSTILE_SITE_KEY:}
+      secret-key: ${TURNSTILE_SECRET_KEY:}
+      verify-url: ${TURNSTILE_VERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
   oidc:
     google:
       client-id: ${GOOGLE_CLIENT_ID:}

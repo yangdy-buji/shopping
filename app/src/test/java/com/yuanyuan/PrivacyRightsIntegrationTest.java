@@ -72,7 +72,8 @@ import tools.jackson.databind.json.JsonMapper;
             "shop.messaging.routes.email=capture",
             "shop.channel.turnstile.enabled=true",
             "shop.channel.turnstile.site-key=1x00000000000000000000AA",
-            "shop.channel.turnstile.secret-key=1x0000000000000000000000000000000AA"
+            "shop.channel.turnstile.secret-key=1x0000000000000000000000000000000AA",
+            "shop.notification.ops-email=privacy-ops@example.test"
         })
 @ActiveProfiles({"web", "test"})
 class PrivacyRightsIntegrationTest {
@@ -196,6 +197,9 @@ class PrivacyRightsIntegrationTest {
 
     @Autowired
     RiskApi risk;
+
+    @Autowired
+    org.springframework.context.ApplicationContext appContext;
 
     final JsonMapper json = JsonMapper.builder().build();
 
@@ -698,6 +702,147 @@ class PrivacyRightsIntegrationTest {
                         .asBoolean())
                 .as("令牌一次性")
                 .isFalse();
+    }
+
+    // ---------------------------------------------------------------- worker 任务
+
+    Object job(String className) throws Exception {
+        return appContext.getAutowireCapableBeanFactory().createBean(Class.forName(className));
+    }
+
+    void invoke(Object target, String method, Object... args) throws Exception {
+        for (java.lang.reflect.Method m : target.getClass().getMethods()) {
+            if (m.getName().equals(method) && m.getParameterCount() == args.length) {
+                m.setAccessible(true);
+                m.invoke(target, args);
+                return;
+            }
+        }
+        for (java.lang.reflect.Method m : target.getClass().getDeclaredMethods()) {
+            if (m.getName().equals(method) && m.getParameterCount() == args.length) {
+                m.setAccessible(true);
+                m.invoke(target, args);
+                return;
+            }
+        }
+        throw new AssertionError("no method " + method);
+    }
+
+    @Test
+    void dueReminderAndRetentionJobsRespectExtensionsAndLegalHolds() throws Exception {
+        String ops = "privacy-ops@example.test";
+        Browser b = new Browser();
+        long uid = login(b, "due." + UUID.randomUUID().toString().substring(0, 8) + "@example.test");
+        String no = body(b.post(
+                        "/api/buyer/v1/privacy/requests", "{\"requestId\":\"due-" + uid + "\",\"type\":\"CORRECT\"}"))
+                .get("requestNo")
+                .asString();
+        jdbc.sql("UPDATE privacy_request SET due_at = DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 3 DAY) WHERE request_no = ?")
+                .param(no)
+                .update();
+        Object privacyJobs = job("com.yuanyuan.user.application.PrivacyJobs");
+        invoke(privacyJobs, "remindDue");
+        invoke(privacyJobs, "remindDue");
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(mail.to(ops).stream()
+                                .filter(m -> m.subject().contains(no))
+                                .count())
+                        .isEqualTo(1));
+        // 延期清空提醒标记；新的截止临近时再提醒一次
+        privacyAdmin.extend(no, 10, "Need documents", 1L);
+        jdbc.sql(
+                        "UPDATE privacy_request SET extended_due_at = DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 2 DAY) WHERE request_no = ?")
+                .param(no)
+                .update();
+        invoke(privacyJobs, "remindDue");
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(mail.to(ops).stream()
+                                .filter(m -> m.subject().contains(no))
+                                .count())
+                        .isEqualTo(2));
+
+        // 用户留存：过期验证码、过期设备记录（法律保留的账号跳过）、被取代 4 年以上的同意证据
+        long held = 930_001L;
+        long free = 930_002L;
+        privacyAdmin.createHold("USER", String.valueOf(held), "Audit", 1L);
+        LocalDateTime old = LocalDateTime.now(ZoneOffset.UTC).minusYears(2);
+        for (long u : List.of(held, free)) {
+            jdbc.sql(
+                            "INSERT INTO auth_session (id, account_type, account_id, session_id_hash, revoke_token_hash, expires_at,"
+                                    + " created_at) VALUES (?, 'BUYER', ?, ?, ?, ?, ?)")
+                    .params(940_000L + u, u, "s".repeat(63) + (u % 10), "r".repeat(63) + (u % 10), old, old)
+                    .update();
+        }
+        jdbc.sql(
+                        "INSERT INTO otp_challenge (id, target_hash, code_hash, expires_at, created_at) VALUES (950001, ?, 'x', ?, ?)")
+                .params("t".repeat(64), old, old)
+                .update();
+        LocalDateTime veryOld = LocalDateTime.now(ZoneOffset.UTC).minusYears(5);
+        jdbc.sql(
+                        "INSERT INTO consent_record (id, subject_type, subject_id, purpose, status, source, text_version, created_at)"
+                                + " VALUES (960001, 'VISITOR', 'v-retention-1', 'ANALYTICS', 'GRANTED', 'BANNER', 'v1', ?),"
+                                + " (960002, 'VISITOR', 'v-retention-1', 'ANALYTICS', 'DENIED', 'BANNER', 'v1', ?)")
+                .params(veryOld, veryOld.plusMonths(1))
+                .update();
+        invoke(privacyJobs, "purge");
+        assertThat(jdbc.sql("SELECT account_id FROM auth_session WHERE id IN (?, ?)")
+                        .params(940_000L + held, 940_000L + free)
+                        .query(Long.class)
+                        .list())
+                .containsExactly(held);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM otp_challenge WHERE id = 950001")
+                        .query(Integer.class)
+                        .single())
+                .isZero();
+        assertThat(jdbc.sql("SELECT id FROM consent_record WHERE subject_id = 'v-retention-1'")
+                        .query(Long.class)
+                        .list())
+                .as("只删被取代的旧证据，最新一条保留")
+                .containsExactly(960002L);
+
+        // 客服工单结案 2 年后匿名化（工单法律保留跳过）
+        String c1 = guestContacts
+                .submit(new GuestContactApi.GuestContactCommand(
+                        "ret-1-" + uid, "ret1@example.test", null, "CONTACT", null, "Old question", "OLD-BODY"))
+                .caseNo();
+        String c2 = guestContacts
+                .submit(new GuestContactApi.GuestContactCommand(
+                        "ret-2-" + uid, "ret2@example.test", null, "CONTACT", null, "Held question", "HELD-BODY"))
+                .caseNo();
+        jdbc.sql("UPDATE cs_case SET status = 'CLOSED', resolved_at = ? WHERE case_no IN (?, ?)")
+                .params(LocalDateTime.now(ZoneOffset.UTC).minusYears(3), c1, c2)
+                .update();
+        jdbc.sql("UPDATE cs_case SET legal_hold = 1 WHERE case_no = ?")
+                .param(c2)
+                .update();
+        invoke(job("com.yuanyuan.cs.application.CsRetentionJob"), "run");
+        assertThat(jdbc.sql("SELECT subject FROM cs_case WHERE case_no = ?")
+                        .param(c1)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("[removed at customer request]");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM cs_contact WHERE case_no = ?")
+                        .param(c1)
+                        .query(Integer.class)
+                        .single())
+                .isZero();
+        assertThat(jdbc.sql("SELECT subject FROM cs_case WHERE case_no = ?")
+                        .param(c2)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("Held question");
+
+        // 站内信 180 天
+        jdbc.sql(
+                        "INSERT INTO inbox_message (id, message_no, recipient_type, recipient_id, category, title, body, created_at)"
+                                + " VALUES (970001, 'MOLD1', 'BUYER', ?, 'TRANSACTIONAL', 't', 'b', ?)")
+                .params(uid, LocalDateTime.now(ZoneOffset.UTC).minusDays(200))
+                .update();
+        invoke(job("com.yuanyuan.notification.application.NotificationRetentionJob"), "purge");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM inbox_message WHERE id = 970001")
+                        .query(Integer.class)
+                        .single())
+                .isZero();
     }
 
     String tasksOf(String requestNo) {

@@ -76,7 +76,9 @@ class PrivacyMails {
         v.put("requestType", r.type);
         v.put("dueDate", PrivacyRules.formatDueDate(effectiveDue));
         v.put("adminUrl", adminBaseUrl + "/privacy/requests/" + r.requestNo);
-        return send("privacy-due-" + r.requestNo, "PRIVACY_REQUEST_DUE_SOON", "ADMIN", 0, opsEmail, v);
+        // 请求号带上生效截止日：延期后按新截止再提醒一次（发送日志按 requestId 幂等）
+        String requestId = "privacy-due-" + r.requestNo + "-" + effectiveDue.getEpochSecond() / 86_400L;
+        return send(requestId, "PRIVACY_REQUEST_DUE_SOON", "ADMIN", 0, opsEmail, v);
     }
 
     /** 注销确认：在账号去标识化之前调用（之后邮箱不复存在）。 */

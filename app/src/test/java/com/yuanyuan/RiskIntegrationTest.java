@@ -147,6 +147,25 @@ class RiskIntegrationTest {
         return UUID.randomUUID().toString();
     }
 
+    /** 人机验证关闭（默认）时上线加固信号只记原因码，不升级为 CHALLENGE（否则等于拒绝；变更 iteration-4 #324）。 */
+    @Test
+    void signalsOnlyRecordReasonsWhenHumanVerificationIsOff() {
+        RiskApi.RiskAssessment a = risk.assess(new RiskApi.RiskAssessRequest(
+                rid(),
+                RiskScene.SIGN_UP,
+                "VISITOR",
+                "x",
+                "someone@mailinator.com",
+                null,
+                "203.0.113.141",
+                null,
+                null,
+                Map.of()));
+        assertThat(a.verdict()).isEqualTo(RiskVerdict.ALLOW);
+        assertThat(a.reasonCodes()).contains("DISPOSABLE_EMAIL");
+        assertThat(risk.challengeConfig().provider()).isNull();
+    }
+
     @Test
     void blocklistHitBlocksAndRemovalRestores() {
         Long id = riskAdmin.addBlock(
