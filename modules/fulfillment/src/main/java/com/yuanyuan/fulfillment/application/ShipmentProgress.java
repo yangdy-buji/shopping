@@ -21,11 +21,14 @@ import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.OutboundResult;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ScanOutboundCommand;
 import com.yuanyuan.fulfillment.api.TrackStatus;
 import com.yuanyuan.fulfillment.domain.FulfillmentOrderStatus;
+import com.yuanyuan.fulfillment.domain.ReturnToSenderReasons;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.FulfillmentOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.PackageItemRow;
 import com.yuanyuan.fulfillment.infrastructure.PackageRow;
+import com.yuanyuan.fulfillment.infrastructure.TrackingEventMapper;
+import com.yuanyuan.fulfillment.infrastructure.TrackingEventRow;
 import com.yuanyuan.inventory.api.StockApi;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -46,7 +49,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       发 PackageShipped；发货单全部发出转 SHIPPED（补发单另发 ReshipDeliveryShipped）；之后重算子单</li>
  *   <li>子单重算（{@link #recompute}）：NORMAL 发货单全部终结（SHIPPED / DELIVERED / INTERCEPTED / CANCELLED）且至少一张已发出 → OrderShipped(allShipped)；
  *       已发出的全部签收 → OrderDelivered。fulfillment_order 的 shipped_event_at / delivered_event_at 条件更新保证各只发一次</li>
- *   <li>扫到轨迹已“退回发件人”的包裹：视为仓库收到退回件，发 ReturnToSenderReceived（售后自动退款或重发）</li>
+ *   <li>扫到轨迹已“退回发件人”的包裹：视为仓库收到退回件，发 ReturnToSenderReceived（售后自动退款或重发）；退回原因按该包裹轨迹判定
+ *       （{@link ReturnToSenderReasons}：地址 / 拒收 / 无人领取 / 其他，#394），地址原因售后才提供免费重发（#382）</li>
  * </ul>
  */
 @Component
@@ -58,10 +62,12 @@ class ShipmentProgress {
 
     private final FulfillmentStore s;
     private final StockApi stock;
+    private final TrackingEventMapper trackingEvents;
 
-    ShipmentProgress(FulfillmentStore s, StockApi stock) {
+    ShipmentProgress(FulfillmentStore s, StockApi stock, TrackingEventMapper trackingEvents) {
         this.s = s;
         this.stock = stock;
+        this.trackingEvents = trackingEvents;
     }
 
     @Transactional
@@ -369,6 +375,26 @@ class ShipmentProgress {
                 s.packageItems(p.packageNo).stream()
                         .map(pi -> new LineQuantity(pi.itemId, new Quantity(pi.quantity)))
                         .toList(),
-                "OTHER"));
+                returnReason(p).name()));
     }
+
+    /** 退回原因：按该包裹最近的轨迹（从新到旧）判定（#394，见 {@link ReturnToSenderReasons}）。 */
+    ReturnToSenderReasons.Reason returnReason(PackageRow p) {
+        if (p.trackingNo == null) {
+            return ReturnToSenderReasons.Reason.OTHER;
+        }
+        List<ReturnToSenderReasons.Point> points = trackingEvents
+                .selectList(new QueryWrapper<TrackingEventRow>()
+                        .eq("carrier_code", p.carrierCode)
+                        .eq("tracking_no", p.trackingNo)
+                        .orderByDesc("event_time")
+                        .last("LIMIT " + RTS_REASON_LOOKBACK))
+                .stream()
+                .map(e -> new ReturnToSenderReasons.Point(e.rawCode, e.description))
+                .toList();
+        return ReturnToSenderReasons.classify(points);
+    }
+
+    /** 回看的轨迹条数（退回前的异常扫描通常就在最近几条里）。 */
+    static final int RTS_REASON_LOOKBACK = 20;
 }

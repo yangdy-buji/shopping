@@ -12,6 +12,7 @@ import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.OrderShipped;
 import com.yuanyuan.events.fulfillment.ReturnShipmentScanned;
 import com.yuanyuan.events.fulfillment.ReturnShipmentSigned;
+import com.yuanyuan.events.fulfillment.ReturnToSenderReceived;
 import com.yuanyuan.events.promotion.CouponReturned;
 import com.yuanyuan.events.trade.OrderCancelRequested;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
@@ -743,6 +744,73 @@ class FulfillmentReturnChainIntegrationTest {
         assertThat(debit).isEqualByComparingTo(credit);
         financeReportsAndReconciliationViaAdmin(today);
         dashboardShowsTodosAndBusinessMetrics();
+    }
+
+    // ---------------------------------------------------------------- D. 退回发件人：按承运商原因决定重发或退款
+
+    /**
+     * 一期收尾切片 F（变更 iteration-4 #394，检查表 F1）：真实链路从轨迹 webhook 到售后。出库后轨迹推进到 return_to_sender，
+     * 承运商文字为地址原因（status_detail 为通用的 return）→ 仓库扫到退回件，ReturnToSenderReceived.returnReason = ADDRESS
+     * → 售后系统单停在 RTS_CHOICE 等买家选择免费重发或退款（#382）；拒收（status_detail = refused）→ REFUSED，直接退款、不提供重发。
+     * 放在巡检（Order 4）之后，不影响其“三张子单零差异”的前提。
+     */
+    @Test
+    @Order(5)
+    void returnToSenderForAnAddressProblemOffersRedeliveryButRefusalRefunds() throws Exception {
+        coolingMinutes(0);
+        newBuyer("d");
+        String address = returnedToSender(
+                "ctoken_exit3_d",
+                "return_to_sender&status_detail=return&message="
+                        + URLEncoder.encode("Return to Sender - Insufficient Address", StandardCharsets.UTF_8));
+        assertThat(events.of(ReturnToSenderReceived.class))
+                .filteredOn(e -> e.orderNo().equals(address))
+                .singleElement()
+                .satisfies(e -> assertThat(e.returnReason()).isEqualTo("ADDRESS"));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(column(
+                                "SELECT sub_node FROM aftersale_order WHERE order_no = ? AND system_trigger = 'RETURN_TO_SENDER'",
+                                address))
+                        .isEqualTo("RTS_CHOICE"));
+
+        String refused = returnedToSender("ctoken_exit3_e", "return_to_sender&status_detail=refused");
+        assertThat(events.of(ReturnToSenderReceived.class))
+                .filteredOn(e -> e.orderNo().equals(refused))
+                .singleElement()
+                .satisfies(e -> assertThat(e.returnReason()).isEqualTo("REFUSED"));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(count(
+                                "SELECT COUNT(*) FROM aftersale_order WHERE order_no = ? AND system_trigger = 'RETURN_TO_SENDER'",
+                                refused))
+                        .isEqualTo(1));
+        assertThat(column(
+                        "SELECT sub_node FROM aftersale_order WHERE order_no = ? AND system_trigger = 'RETURN_TO_SENDER'",
+                        refused))
+                .isNotEqualTo("RTS_CHOICE");
+    }
+
+    /** 下单付款 → 自动打单 → 出库 → 揽收 → 按给定参数推进到退回发件人 → 仓库扫到退回件；返回子单号。 */
+    String returnedToSender(String confirmationToken, String rtsQuery) throws Exception {
+        String orderNo = placeAndPay(Map.of(filter, 1), confirmationToken).get(0);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(deliveryStatuses(orderNo)).containsExactly("PENDING_LABEL"));
+        jobs.autoLabel();
+        String tracking = outboundPackage(orderNo).get("trackingNo").asString();
+        HttpResponse<String> shipped =
+                admin.post("/api/admin/v1/fulfillment/outbound/scan", "{\"trackingNo\":\"" + tracking + "\"}");
+        assertThat(shipped.statusCode()).as(shipped.body()).isEqualTo(200);
+        advance(tracking, "in_transit");
+        advance(tracking, rtsQuery);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(column(
+                                "SELECT p.track_status FROM package p JOIN delivery_order d ON d.delivery_no = p.biz_no"
+                                        + " WHERE d.order_no = ? AND p.direction = 'OUTBOUND'",
+                                orderNo))
+                        .isEqualTo("RETURN_TO_SENDER"));
+        HttpResponse<String> back =
+                admin.post("/api/admin/v1/fulfillment/outbound/scan", "{\"trackingNo\":\"" + tracking + "\"}");
+        assertThat(back.statusCode()).as(back.body()).isEqualTo(200);
+        return orderNo;
     }
 
     /**

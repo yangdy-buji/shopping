@@ -398,6 +398,34 @@ test('advance through all statuses keeps tracking_details datetimes strictly inc
   assert.equal(nf.status, 404);
 });
 
+test('advance accepts an optional status_detail and message (return-to-sender reasons)', async () => {
+  const { data } = await buy(await newShipment());
+  const code = data.tracking_code;
+  const q = new URLSearchParams({
+    status: 'return_to_sender',
+    status_detail: 'address_correction',
+    message: 'Return to Sender - Insufficient Address',
+  });
+  const r = await api('POST', `/_mock/trackers/${code}/advance?${q}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.tracker.status, 'return_to_sender');
+  assert.equal(r.data.tracker.status_detail, 'address_correction');
+  const last = r.data.tracker.tracking_details.at(-1);
+  assert.equal(last.status_detail, 'address_correction');
+  assert.equal(last.message, 'Return to Sender - Insufficient Address');
+  assert.equal(last.description, 'Return to Sender - Insufficient Address');
+
+  // 不传时沿用默认文字；非法的 status_detail 返回 400
+  const { data: other } = await buy(await newShipment());
+  const d = (await api('POST', `/_mock/trackers/${other.tracking_code}/advance?status=return_to_sender`)).data.tracker;
+  assert.equal(d.status_detail, 'return');
+  assert.equal(d.tracking_details.at(-1).message, 'Delivery Attempted - Returning to Sender');
+  const bad = await api('POST', `/_mock/trackers/${other.tracking_code}/advance?status=in_transit&status_detail=Bad%20Value`);
+  assert.equal(bad.status, 400);
+  const long = await api('POST', `/_mock/trackers/${other.tracking_code}/advance?status=in_transit&message=${'x'.repeat(600)}`);
+  assert.equal(long.status, 400);
+});
+
 test('webhook failures are reported, not raised', async () => {
   const { data } = await buy(await newShipment());
   receiverStatus = 500;
