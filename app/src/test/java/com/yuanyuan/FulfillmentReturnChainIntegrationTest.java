@@ -739,6 +739,47 @@ class FulfillmentReturnChainIntegrationTest {
         }
         assertThat(debit).isEqualByComparingTo(credit);
         financeReportsAndReconciliationViaAdmin(today);
+        dashboardShowsTodosAndBusinessMetrics();
+    }
+
+    /**
+     * 一期收尾切片 O（变更 iteration-4 #386、#387）：工作台按权限返回全部待办卡片且各来源可用（计数非空），经营指标来自真实链路的
+     * OrderPaid / AftersaleRefunded 累加：今日订单数 = 已付子单数、GMV 与退款为正、支付成功率与退款率有值、类目下钻带名称。
+     */
+    void dashboardShowsTodosAndBusinessMetrics() throws Exception {
+        JsonNode d = adminOk("GET", "/api/admin/v1/dashboard", null);
+        java.util.Set<String> types = new java.util.HashSet<>();
+        for (JsonNode t : d.get("todos")) {
+            types.add(t.get("type").asString());
+            assertThat(t.get("count").isNull()).as(t.toString()).isFalse();
+        }
+        assertThat(types)
+                .contains(
+                        "LABEL_FAILED",
+                        "WAIT_SELLER_AUDIT",
+                        "STOCK_LOW",
+                        "REFUND_EXCEPTION_OPEN",
+                        "CASE_UNASSIGNED",
+                        "SUBMISSION_PENDING_REVIEW",
+                        "CONSISTENCY_DIFF_OPEN",
+                        "CLAIM_DEADLINE_SOON");
+        JsonNode today = d.get("metrics").get("today");
+        long paidToday = count(
+                "SELECT COUNT(*) FROM trade_order WHERE paid_at IS NOT NULL AND paid_at >= ?",
+                java.time.LocalDateTime.ofInstant(
+                        LocalDate.now(LA).atStartOfDay(LA).toInstant(), java.time.ZoneOffset.UTC));
+        assertThat(today.get("paidOrders").asLong()).isEqualTo(paidToday);
+        assertThat(money(today, "gmv")).isPositive();
+        assertThat(money(today, "refundAmount")).isPositive();
+        assertThat(new BigDecimal(today.get("paySuccessRate").asString())).isPositive();
+        assertThat(new BigDecimal(today.get("refundRate").asString())).isPositive();
+        assertThat(d.get("metrics").get("daily")).hasSize(7);
+        assertThat(d.get("metrics")
+                        .get("topCategories")
+                        .get(0)
+                        .get("categoryName")
+                        .asString())
+                .isNotBlank();
     }
 
     /**

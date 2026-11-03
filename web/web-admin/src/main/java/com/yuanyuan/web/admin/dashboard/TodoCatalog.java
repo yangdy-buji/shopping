@@ -1,0 +1,144 @@
+package com.yuanyuan.web.admin.dashboard;
+
+import com.yuanyuan.user.api.Permissions;
+import java.util.List;
+
+/**
+ * 工作台待办卡片目录（管理后台 #1“待办按角色过滤”；通知与统计 §8；变更 iteration-4 #386）：类型 → 分组、标题、所需权限点（任一）与跳转页。
+ * 展示时只给有权限的员工；计数来自各领域 TodoCountApi。未在目录中的类型不展示。
+ */
+final class TodoCatalog {
+
+    private TodoCatalog() {}
+
+    record Entry(String type, String group, String title, List<String> permissions, String link) {}
+
+    static final List<Entry> ENTRIES = List.of(
+            // 自营运营
+            new Entry(
+                    "SUBMISSION_PENDING_REVIEW",
+                    "OPS",
+                    "待审产品提交",
+                    List.of(Permissions.PRODUCT_REVIEW),
+                    "/product-reviews"),
+            new Entry(
+                    "OFFER_CONTENT_PENDING", "OPS", "待内容审核商品", List.of(Permissions.PRODUCT_REVIEW), "/product-reviews"),
+            new Entry(
+                    "LISTING_IN_REVIEW",
+                    "OPS",
+                    "审核中的发品提交",
+                    List.of(Permissions.LISTING_SUBMISSION, Permissions.PRODUCT_REVIEW),
+                    "/listing/submissions"),
+            new Entry("PRICE_APPROVAL_PENDING", "OPS", "改价待审批", List.of(Permissions.PRODUCT_PRICE), "/prices"),
+            new Entry("STOCK_LOW", "OPS", "库存预警", List.of(Permissions.INVENTORY_ADJUST), "/inventory"),
+            // 仓库
+            new Entry(
+                    "LABEL_FAILED",
+                    "WAREHOUSE",
+                    "打单异常",
+                    List.of(Permissions.FULFILLMENT_SHIP),
+                    "/fulfillment/shipping"),
+            new Entry(
+                    "WAIT_OUTBOUND",
+                    "WAREHOUSE",
+                    "已打单待出库",
+                    List.of(Permissions.FULFILLMENT_SHIP),
+                    "/fulfillment/shipping"),
+            new Entry(
+                    "SHIP_DEADLINE_SOON",
+                    "WAREHOUSE",
+                    "24 小时内到发货截止",
+                    List.of(Permissions.FULFILLMENT_SHIP),
+                    "/fulfillment/shipping"),
+            new Entry(
+                    "SELLER_SHIP_PENDING",
+                    "WAREHOUSE",
+                    "商家配送待发货",
+                    List.of(Permissions.FULFILLMENT_SHIP),
+                    "/fulfillment/shipping"),
+            new Entry(
+                    "SELLER_SHIP_OVERDUE",
+                    "WAREHOUSE",
+                    "商家配送已迟发",
+                    List.of(Permissions.FULFILLMENT_SHIP),
+                    "/fulfillment/shipping"),
+            new Entry(
+                    "RESHIP_PENDING",
+                    "WAREHOUSE",
+                    "待补发",
+                    List.of(Permissions.AFTERSALE_HANDLE, Permissions.FULFILLMENT_SHIP),
+                    "/aftersales"),
+            new Entry(
+                    "RETURN_RECEIVED",
+                    "WAREHOUSE",
+                    "退货到仓待验收",
+                    List.of(Permissions.AFTERSALE_INSPECT, Permissions.AFTERSALE_HANDLE),
+                    "/aftersales"),
+            new Entry(
+                    "LOGISTICS_EXCEPTION",
+                    "WAREHOUSE",
+                    "物流异常包裹",
+                    List.of(Permissions.FULFILLMENT_SHIP, Permissions.CS_CASE),
+                    "/fulfillment/shipping"),
+            new Entry(
+                    "RETURNED_TO_SENDER",
+                    "WAREHOUSE",
+                    "退回发件人途中",
+                    List.of(Permissions.FULFILLMENT_SHIP, Permissions.CS_CASE),
+                    "/fulfillment/shipping"),
+            // 客服
+            new Entry("CASE_UNASSIGNED", "CS", "待分配工单", List.of(Permissions.CS_CASE), "/cs/cases"),
+            new Entry("CASE_SLA_BREACHING", "CS", "即将超时 / 已超时工单", List.of(Permissions.CS_CASE), "/cs/cases"),
+            new Entry("WAIT_SELLER_AUDIT", "CS", "售后待审核", List.of(Permissions.AFTERSALE_HANDLE), "/aftersales"),
+            new Entry("WAIT_SELLER_RECEIVE", "CS", "退货在途与待验收", List.of(Permissions.AFTERSALE_HANDLE), "/aftersales"),
+            new Entry(
+                    "CLAIM_DEADLINE_SOON",
+                    "CS",
+                    "承运商理赔 7 天内截止",
+                    List.of(Permissions.CS_CASE, Permissions.FULFILLMENT_SHIP),
+                    "/fulfillment/shipping"),
+            // 财务
+            new Entry(
+                    "REFUND_FAILED",
+                    "FINANCE",
+                    "退款失败",
+                    List.of(Permissions.AFTERSALE_HANDLE, Permissions.SETTLEMENT_READ),
+                    "/aftersales"),
+            new Entry(
+                    "REFUND_EXCEPTION_OPEN",
+                    "FINANCE",
+                    "退款异常待处理",
+                    List.of(Permissions.PAYMENT_REFUND_EXCEPTION),
+                    "/payment/refund-exceptions"),
+            new Entry(
+                    "DISPUTE_EVIDENCE_DUE",
+                    "FINANCE",
+                    "拒付待举证",
+                    List.of(Permissions.PAYMENT_DISPUTE),
+                    "/payment/disputes"),
+            new Entry(
+                    "COMPENSATION_PENDING_APPROVAL",
+                    "FINANCE",
+                    "赔付单待审批",
+                    List.of(Permissions.CS_COMPENSATION_APPROVE),
+                    "/cs/compensations"),
+            new Entry(
+                    "AMOUNT_DIFF_OPEN",
+                    "FINANCE",
+                    "金额对账差异",
+                    List.of(Permissions.SETTLEMENT_READ),
+                    "/settlement/reconciliation"),
+            // 管理员
+            new Entry(
+                    "CONSISTENCY_DIFF_OPEN",
+                    "ADMIN",
+                    "钱货一致性异常",
+                    List.of(Permissions.SETTLEMENT_READ, Permissions.SYSTEM_CONFIG),
+                    "/settlement/reconciliation"),
+            new Entry(
+                    "INVENTORY_RECON_DIFF",
+                    "ADMIN",
+                    "库存对账差异",
+                    List.of(Permissions.INVENTORY_ADJUST, Permissions.SYSTEM_CONFIG),
+                    "/inventory"));
+}
