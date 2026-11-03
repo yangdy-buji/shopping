@@ -180,7 +180,53 @@ public interface PromotionCalcApi {
             Bearer bearer) {}
 
     /** 凑单提示，如“再买 $6.03 减 $5”。 */
-    record Nudge(PromoKind kind, Long promotionId, Money shortfall, Money reward, String text) {}
+    /**
+     * 凑单提示（满减差额、满额包邮差额）。
+     *
+     * <p>phase1-closeout 切片 T（iteration-4 #331）追加 {@code sellerId} 与文案 key + 参数：交易按卖家填购物车店铺分组提示，web-buyer 按 Locale 解析；
+     * {@code text} 是从基础资源文件取的英文兜底（旧调用方与旧数据只有 text）。
+     *
+     * @param sellerId 活动所属卖家；旧构造器为 null
+     * @param messageKey {@code promo.nudge.ORDER_PROMO}（参数：差额、优惠额）/ {@code promo.nudge.SHIPPING_PROMO}（参数：差额）
+     * @param args 金额为不带货币符号的纯数字字符串（文案里自带 $）
+     */
+    record Nudge(
+            PromoKind kind,
+            Long promotionId,
+            Money shortfall,
+            Money reward,
+            String text,
+            Long sellerId,
+            String messageKey,
+            List<String> args) {
+        public Nudge {
+            args = args == null ? List.of() : List.copyOf(args);
+        }
+
+        /** 旧签名：无卖家与文案 key。 */
+        public Nudge(PromoKind kind, Long promotionId, Money shortfall, Money reward, String text) {
+            this(kind, promotionId, shortfall, reward, text, null, null, List.of());
+        }
+
+        /** 按文案 key 构造，英文兜底取基础资源文件。 */
+        public static Nudge keyed(
+                PromoKind kind, Long promotionId, long sellerId, Money shortfall, Money reward, MessageText text) {
+            return new Nudge(
+                    kind,
+                    promotionId,
+                    shortfall,
+                    reward,
+                    DefaultMessages.find(text).orElse(null),
+                    sellerId,
+                    text.key(),
+                    text.args());
+        }
+
+        /** 文案 key 与参数；没有 key（旧数据）时为 null。 */
+        public MessageText message() {
+            return messageKey == null ? null : new MessageText(messageKey, args);
+        }
+    }
 
     /**
      * quote 只校验，不兑换、不占用；lock 时兑换并生成绑定券。

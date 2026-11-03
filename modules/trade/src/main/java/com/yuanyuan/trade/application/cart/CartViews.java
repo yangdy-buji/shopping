@@ -11,6 +11,7 @@ import com.yuanyuan.trade.api.ActionPermission;
 import com.yuanyuan.trade.api.CartApi;
 import com.yuanyuan.trade.application.limit.PurchaseLimitService;
 import com.yuanyuan.trade.application.pricing.PricingService;
+import com.yuanyuan.trade.application.pricing.PromoNudges;
 import com.yuanyuan.trade.domain.OfferDisplay;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradePricingInput;
@@ -27,7 +28,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>失效行（下架、无价、缺货、限购已满）单独列出、不参与勾选与合计，只能删除或一键清理（CLEAR_INVALID）。
  * 合计只算已勾选的有效行，走与结算同一条计价流水线的 CART 模式（只到优惠券，无运费、税与选仓），前端不再单独算价。
- * 设计中的按店铺满减 / 赠品提示与凑单差额（CartShopGroup 第 4 个参数）当前恒为空列表。
+ * 店铺分组的凑单提示取同一次 CART 计价中营销给出的 nudges（满减差额；CART 模式不算运费优惠，无包邮差额，iteration-4 #331）。
  */
 @Component
 public class CartViews {
@@ -116,9 +117,20 @@ public class CartViews {
                 }
             }
         }
+        // 已勾选行按 CART 模式计价一次：合计与凑单提示（营销 nudges，按卖家）同源
+        PricingService.Priced priced = selected.isEmpty()
+                ? null
+                : pricing.price(PricingMode.CART, userId, selected, TradePricingInput.empty());
+        Map<Long, List<CartApi.PromoHint>> hintsBySeller = PromoNudges.bySeller(priced);
         List<CartApi.CartShopGroup> groups = new ArrayList<>();
         for (Map.Entry<Long, List<CartApi.CartLineView>> e : bySeller.entrySet()) {
-            groups.add(new CartApi.CartShopGroup(e.getKey(), null, e.getValue(), List.of()));
+            List<CartApi.PromoHint> hints = hintsBySeller.getOrDefault(e.getKey(), List.of());
+            groups.add(new CartApi.CartShopGroup(
+                    e.getKey(),
+                    null,
+                    e.getValue(),
+                    hints.stream().map(CartApi.PromoHint::message).toList(),
+                    hints));
             boolean all = e.getValue().stream().allMatch(CartApi.CartLineView::selected);
             actions.add(new ActionPermission(
                     "SELECT_SHOP", String.valueOf(e.getKey()), true, null, Map.of("selected", !all)));
@@ -130,7 +142,7 @@ public class CartViews {
             boolean all = bySeller.values().stream().flatMap(List::stream).allMatch(CartApi.CartLineView::selected);
             actions.add(new ActionPermission("SELECT_ALL", "cart", true, null, Map.of("selected", !all)));
         }
-        CartApi.CartSummary summary = summary(userId, selected, saved);
+        CartApi.CartSummary summary = summary(priced, selected, saved);
         Map<Long, Map<String, String>> sellerAttrs = new LinkedHashMap<>();
         m.sellerAttrs.forEach((k, v) -> sellerAttrs.put(Long.parseLong(k), v));
         return new CartApi.CartResult(
@@ -146,13 +158,12 @@ public class CartViews {
     }
 
     /** 已勾选行的合计：CART 模式计价得出商品金额、满减、预估券（营销按买家已领券预估）、预估小计与已省。 */
-    private CartApi.CartSummary summary(Long userId, List<PriceLine> selected, Money saved) {
+    private static CartApi.CartSummary summary(PricingService.Priced priced, List<PriceLine> selected, Money saved) {
         Money zero = Money.zero();
-        if (selected.isEmpty()) {
+        if (selected.isEmpty() || priced == null) {
             return new CartApi.CartSummary(0, zero, zero, zero, zero, zero);
         }
-        PriceResult r = pricing.price(PricingMode.CART, userId, selected, TradePricingInput.empty())
-                .result();
+        PriceResult r = priced.result();
         Map<com.yuanyuan.pricing.core.AmountComponent, Money> byComp = new HashMap<>();
         for (com.yuanyuan.pricing.core.AmountDetail d : r.details()) {
             byComp.merge(d.component(), d.amount(), Money::plus);

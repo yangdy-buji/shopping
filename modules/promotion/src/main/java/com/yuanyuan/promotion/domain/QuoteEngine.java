@@ -2,6 +2,7 @@ package com.yuanyuan.promotion.domain;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.pricing.core.Allocator;
 import com.yuanyuan.promotion.api.CouponPurpose;
 import com.yuanyuan.promotion.api.CouponStatus;
@@ -304,15 +305,16 @@ public final class QuoteEngine {
                 if (eligible.lessThan(t.threshold())) {
                     Money shortfall = t.threshold().minus(eligible);
                     if (best == null || shortfall.lessThan(best.shortfall())) {
-                        best = new Nudge(
+                        best = Nudge.keyed(
                                 PromoKind.ORDER_PROMO,
                                 r.id(),
+                                seller,
                                 shortfall,
                                 t.discount(),
-                                "Spend $%s more to save $%s"
-                                        .formatted(
-                                                shortfall.toPlainString(),
-                                                t.discount().toPlainString()));
+                                MessageText.of(
+                                        "promo.nudge.ORDER_PROMO",
+                                        shortfall.toPlainString(),
+                                        t.discount().toPlainString()));
                     }
                     break;
                 }

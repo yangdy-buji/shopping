@@ -107,13 +107,47 @@ public class CartPageAssembler {
         return d;
     }
 
+    /**
+     * 店铺分组的凑单提示（iteration-4 #331）：有结构化提示时按页面 Locale 解析文案 key，否则用旧的英文字符串。
+     * 输出为 [{kind, text, shortfall}]，前端只展示 text。
+     */
+    static List<Map<String, Object>> hints(
+            CartApi.CartShopGroup g, ComponentProvider.PageContext ctx, ShopMessages i18n) {
+        Locale locale = ctx.locale() == null ? Locale.US : Locale.forLanguageTag(ctx.locale());
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (!g.hints().isEmpty()) {
+            for (CartApi.PromoHint h : g.hints()) {
+                Map<String, Object> d = new LinkedHashMap<>();
+                d.put("kind", h.kind());
+                d.put(
+                        "text",
+                        h.messageKey() == null
+                                ? h.message()
+                                : i18n.text(h.messageKey(), h.args(), h.message(), locale));
+                d.put("shortfall", money(h.shortfall()));
+                out.add(d);
+            }
+            return out;
+        }
+        for (String text : g.promotionHints()) {
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("kind", null);
+            d.put("text", text);
+            d.put("shortfall", null);
+            out.add(d);
+        }
+        return out;
+    }
+
     /** 店铺分组与行。 */
     @Component
     static class ShopGroups implements ComponentProvider<CartApi.CartResult> {
         private final MerchantApi merchants;
+        private final ShopMessages i18n;
 
-        ShopGroups(MerchantApi merchants) {
+        ShopGroups(MerchantApi merchants, ShopMessages i18n) {
             this.merchants = merchants;
+            this.i18n = i18n;
         }
 
         public String pageCode() {
@@ -142,7 +176,7 @@ public class CartPageAssembler {
                 Map<String, Object> data = new LinkedHashMap<>();
                 data.put("sellerId", String.valueOf(g.sellerId()));
                 data.put("shopName", g.shopName() != null ? g.shopName() : name);
-                data.put("promotionHints", g.promotionHints());
+                data.put("promotionHints", CartPageAssembler.hints(g, ctx, i18n));
                 Map<String, String> attrs = r.sellerAttrs().get(g.sellerId());
                 data.put("deliveryNote", attrs == null ? null : attrs.get("plat.delivery_note"));
                 List<PageView.ComponentAction> acts = new ArrayList<>(

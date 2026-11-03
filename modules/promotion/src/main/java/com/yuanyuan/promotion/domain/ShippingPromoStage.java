@@ -1,6 +1,7 @@
 package com.yuanyuan.promotion.domain;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.pricing.core.Allocator;
 import com.yuanyuan.promotion.api.Bearer;
 import com.yuanyuan.promotion.api.PromoKind;
@@ -135,12 +136,13 @@ final class ShippingPromoStage {
             if (eligible.lessThan(threshold)) {
                 Money shortfall = threshold.minus(eligible);
                 if (nudge == null || shortfall.lessThan(nudge.shortfall())) {
-                    nudge = new Nudge(
+                    nudge = Nudge.keyed(
                             PromoKind.SHIPPING_PROMO,
                             r.id(),
+                            seller,
                             shortfall,
                             freightSum,
-                            "Spend $%s more for free shipping".formatted(shortfall.toPlainString()));
+                            MessageText.of("promo.nudge.SHIPPING_PROMO", shortfall.toPlainString()));
                 }
                 continue;
             }
