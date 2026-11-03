@@ -60,6 +60,10 @@ import tools.jackson.databind.json.JsonMapper;
 class RiskService implements RiskApi, DisposableBean {
 
     static final String DEGRADED = "RISK_DEGRADED";
+    /** 计数占位键前缀与过期时间：同一 requestId 只计一次频率（判定记录写入后由 findPrevious 拦截，占位只需覆盖并发窗口）。 */
+    static final String REQUEST_CLAIM_PREFIX = "risk:req:";
+
+    static final Duration REQUEST_CLAIM_TTL = Duration.ofMinutes(10);
     /** 账号有拒付 / 早期欺诈预警历史（风险分来自 {@link ChargebackRiskRules}）。 */
     static final String CHARGEBACK_HISTORY = "CHARGEBACK_HISTORY";
 
@@ -197,7 +201,12 @@ class RiskService implements RiskApi, DisposableBean {
                     + rule.window() + ":" + VelocityRules.bucket(rule, now));
             ttls.add(rule.duration().plusSeconds(60));
         }
-        List<Long> counts = counters.incrementAll(counterKeys, ttls);
+        // 同一 requestId 只计一次（变更 iteration-4 #197）：assess 先查判定记录再求值，并发的同一请求都会走到这里；
+        // 计数前 SET NX 占位，没占到的只读当前计数（已含占到者的那一次）求判定，INSERT IGNORE 落库时以先写入的为准
+        List<Long> counts = rules.isEmpty()
+                ? List.of()
+                : counters.incrementOnce(REQUEST_CLAIM_PREFIX + req.requestId(), REQUEST_CLAIM_TTL, counterKeys, ttls)
+                        .counts();
         RiskVerdict verdict = RiskVerdict.ALLOW;
         for (int i = 0; i < rules.size(); i++) {
             RiskVerdict v = VelocityRules.verdict(rules.get(i), counts.get(i));

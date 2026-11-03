@@ -254,6 +254,52 @@ class RiskIntegrationTest {
         assertThat(risk.verifyChallenge(requestId, "token", ip)).isFalse();
     }
 
+    /**
+     * 同一 requestId 并发判定只计一次（core 组发现；变更 iteration-4 #197）：assess 先查判定记录，并发请求都查不到、都会走到计数；
+     * 计数前 SET NX 占位，没占到的只读计数，计数键只 +1，判定记录一条，各方结果一致。
+     */
+    @Test
+    void concurrentAssessWithTheSameRequestIdCountsOnce() throws Exception {
+        riskAdmin.updateConfig(
+                "velocity.ORDER_ADDRESS_CHANGE",
+                Map.of("rules", List.of(Map.of("dim", "IP", "window", "1h", "challengeAt", 1))),
+                1L);
+        String requestId = rid();
+        String ip = "192.0.2.61";
+        java.util.Set<String> before = redis.keys("risk:v:ORDER_ADDRESS_CHANGE:IP:*");
+        int n = 8;
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(n);
+        try {
+            List<java.util.concurrent.Future<RiskAssessment>> futures = new java.util.ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return risk.assess(req(requestId, RiskScene.ORDER_ADDRESS_CHANGE, ip, Map.of()));
+                }));
+            }
+            start.countDown();
+            List<RiskAssessment> results = new java.util.ArrayList<>();
+            for (var f : futures) {
+                results.add(f.get(30, java.util.concurrent.TimeUnit.SECONDS));
+            }
+            assertThat(results).allSatisfy(r -> assertThat(r.verdict()).isEqualTo(RiskVerdict.ALLOW));
+        } finally {
+            pool.shutdownNow();
+        }
+        java.util.Set<String> created = new java.util.HashSet<>(redis.keys("risk:v:ORDER_ADDRESS_CHANGE:IP:*"));
+        created.removeAll(before);
+        assertThat(created)
+                .singleElement()
+                .satisfies(k -> assertThat(redis.opsForValue().get(k)).isEqualTo("1"));
+        assertThat(redis.hasKey("risk:req:" + requestId)).isTrue();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM risk_decision WHERE request_id = ?")
+                        .param(requestId)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+    }
+
     @Autowired
     org.springframework.context.ApplicationEventPublisher publisher;
 
