@@ -2141,6 +2141,221 @@ class AftersaleFlowIntegrationTest {
                         .isZero());
     }
 
+    // ================================================================ 召回（迭代 5 切片 5C，变更 iteration-5 #66–#71）
+
+    @Autowired
+    com.yuanyuan.aftersale.api.AftersaleRecallApi recallClaims;
+
+    @Autowired
+    com.yuanyuan.trade.api.TradeRecallApi recallProgress;
+
+    String recallLineStatus(String recallNo, long itemId) {
+        return jdbc.sql("SELECT status FROM aftersale_recall_line WHERE recall_no = ? AND item_id = ?")
+                .params(recallNo, itemId)
+                .query(String.class)
+                .optional()
+                .orElse(null);
+    }
+
+    void openRecall(String recallNo, String remedy, long... productIds) {
+        List<Long> ps = new ArrayList<>();
+        for (long p : productIds) {
+            ps.add(p);
+        }
+        publish(new com.yuanyuan.events.product.ProductRecallOpened(
+                DomainEvent.newEventId(),
+                recallNo,
+                Instant.now(),
+                recallNo,
+                ps,
+                List.of(),
+                remedy,
+                "Acme heater recall",
+                null));
+    }
+
+    /**
+     * ProductRecallOpened（商品）→ 交易按 product_id 扫已付款订单行、按子单发 OrderRecallRefundRequired → 售后：未出库行系统退款（拦截），
+     * 已出库行开放召回售后（过了质量期也可）→ 通知：站内信 PRODUCT_RECALL；买家领取 REFUND（免退货、自动同意退款）、补救方式不符与重复领取被拒；
+     * 进度看板（触达、申请、完成）；REPLACE 建补发待审核、REPAIR 转客服工单。
+     */
+    @Test
+    @Order(45)
+    void productRecallReachesBuyersAndOpensReturnlessRecallRemedies() {
+        long user = nextUser();
+        long other = nextUser();
+        long a = nextItem(); // 未出库
+        long b = nextItem(); // 已出库、早已过质量期（200 天前签收）
+        long c = nextItem(); // 另一买家，已出库
+        long untouched = nextItem(); // 不在召回范围内
+        Seeded unshipped = seed(user, "WAIT_SHIP", null, null, "0", new Line(a, "GOODS", 1, "20.00", "0"));
+        Seeded old = seed(
+                user,
+                "COMPLETED",
+                daysAgo(205),
+                daysAgo(200),
+                "0",
+                new Line(b, "GOODS", 1, "40.00", "0"),
+                new Line(untouched, "GOODS", 1, "5.00", "0"));
+        Seeded others = seed(other, "SHIPPED", daysAgo(3), daysAgo(1), "0", new Line(c, "GOODS", 2, "15.00", "0"));
+        String recallNo = "RCTEST" + nextItem();
+        // 产品：seed 的 product_id = itemId + 500
+        openRecall(recallNo, "REFUND", a + 500, b + 500, c + 500);
+
+        // 交易：三张子单各发一次触达（立即推进第一轮）
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(recallProgress.progress(recallNo).notifiedOrders())
+                                .isEqualTo(3));
+        var progress = recallProgress.progress(recallNo);
+        assertThat(progress.affectedLines()).isEqualTo(3);
+        assertThat(progress.notifiedBuyers()).isEqualTo(2);
+        assertThat(progress.status()).isEqualTo("NOTIFYING"); // 等补扫
+        assertThat(progress.scanRound()).isEqualTo(1);
+
+        // 售后：未出库行系统退款（拦截），已出库行可领取；不在范围内的行没有记录
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(recallLineStatus(recallNo, b)).isEqualTo("ELIGIBLE"));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(recallLineStatus(recallNo, a)).isEqualTo("AUTO_REFUND"));
+        assertThat(recallLineStatus(recallNo, untouched)).isNull();
+        String auto = aftersaleOfOrder(unshipped.orderNo());
+        awaitStatus(auto, AftersaleStatus.REFUNDING);
+        assertThat(row(auto).get("system_trigger")).isEqualTo("PRODUCT_RECALL");
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(recallLineStatus(recallNo, c)).isEqualTo("ELIGIBLE"));
+
+        // 通知：站内信 PRODUCT_RECALL（事务类；本测试的买家无邮箱账号，邮件跳过）
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(jdbc.sql("SELECT COUNT(*) FROM notification_send_log WHERE template_code ="
+                                                + " 'PRODUCT_RECALL' AND channel = 'INBOX' AND recipient_id IN (?, ?)")
+                                        .params(user, other)
+                                        .query(Long.class)
+                                        .single())
+                                .isEqualTo(3));
+
+        // 买家看到自己的召回行：已出库的可领取，未出库的已自动退款
+        var mine = recallClaims.listForBuyer(user, recallNo);
+        assertThat(mine)
+                .extracting(com.yuanyuan.aftersale.api.AftersaleRecallApi.RecallLineView::itemId)
+                .containsExactlyInAnyOrder(a, b);
+        assertThat(mine.stream()
+                        .filter(l -> l.itemId() == b)
+                        .findFirst()
+                        .orElseThrow()
+                        .claimable())
+                .isTrue();
+        assertThat(mine.stream()
+                        .filter(l -> l.itemId() == a)
+                        .findFirst()
+                        .orElseThrow()
+                        .aftersaleNo())
+                .isEqualTo(auto);
+        assertThat(recallClaims.listForBuyer(other, recallNo)).hasSize(1);
+
+        // 补救方式不符被拒；别人的行 404
+        assertThatThrownBy(
+                        () -> recallClaims.claim(new com.yuanyuan.aftersale.api.AftersaleRecallApi.ClaimRecallCommand(
+                                rid(), user, recallNo, b, "REPLACE")))
+                .isInstanceOf(BizException.class)
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_ELIGIBLE");
+        assertThatThrownBy(
+                        () -> recallClaims.claim(new com.yuanyuan.aftersale.api.AftersaleRecallApi.ClaimRecallCommand(
+                                rid(), other, recallNo, b, "REFUND")))
+                .isInstanceOf(BizException.class)
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_FOUND");
+
+        // 领取退款：过了质量期仍可、免退货、政策内自动同意 → 退款中；同一 requestId 重放返回同一单；再领被拒
+        String requestId = rid();
+        var claimed = recallClaims.claim(new com.yuanyuan.aftersale.api.AftersaleRecallApi.ClaimRecallCommand(
+                requestId, user, recallNo, b, "refund"));
+        assertThat(claimed.status()).isEqualTo(com.yuanyuan.aftersale.api.AftersaleRecallApi.RecallLineStatus.CLAIMED);
+        assertThat(claimed.claimable()).isFalse();
+        String refundNo = claimed.aftersaleNo();
+        awaitStatus(refundNo, AftersaleStatus.REFUNDING);
+        Map<String, Object> r = row(refundNo);
+        assertThat(r.get("type")).isEqualTo("REFUND_ONLY_SHIPPED");
+        assertThat(r.get("system_trigger")).isEqualTo("PRODUCT_RECALL");
+        assertThat(r.get("initiator")).isEqualTo("BUYER");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM return_shipment WHERE aftersale_no = ?")
+                        .param(refundNo)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(recallClaims
+                        .claim(new com.yuanyuan.aftersale.api.AftersaleRecallApi.ClaimRecallCommand(
+                                requestId, user, recallNo, b, "REFUND"))
+                        .aftersaleNo())
+                .isEqualTo(refundNo);
+        assertThatThrownBy(
+                        () -> recallClaims.claim(new com.yuanyuan.aftersale.api.AftersaleRecallApi.ClaimRecallCommand(
+                                rid(), user, recallNo, b, "REFUND")))
+                .isInstanceOf(BizException.class)
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_NOT_ELIGIBLE");
+        refundSucceeds(refundNo);
+
+        // 看板：申请 1、完成 1；未出库 1；可领取 2（含已领取）
+        var stats = recallClaims.stats(recallNo);
+        assertThat(stats.lines()).isEqualTo(3);
+        assertThat(stats.autoRefundLines()).isEqualTo(1);
+        assertThat(stats.eligibleLines()).isEqualTo(2);
+        assertThat(stats.claimedLines()).isEqualTo(1);
+        assertThat(stats.completedLines()).isEqualTo(1);
+        assertThat(stats.buyers()).isEqualTo(2);
+
+        // 事件重投：交易按（召回单, 子单）只登记一次，推进一轮不重复发送
+        assertThat(recallProgress.advance(recallNo).notifiedOrders()).isEqualTo(3);
+
+        // 补扫到点后进入第 2 轮，第 2 轮发完即 DONE
+        jdbc.sql("UPDATE recall_notice_task SET rescan_at = ? WHERE recall_no = ?")
+                .params(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1), recallNo)
+                .update();
+        recallProgress.advance(recallNo); // NOTIFYING → SCANNING（第 2 轮）
+        recallProgress.advance(recallNo); // 扫描 → 发送（无新单）
+        var done = recallProgress.advance(recallNo);
+        assertThat(done.status()).isEqualTo("DONE");
+        assertThat(done.notifiedOrders()).isEqualTo(3);
+
+        // REPLACE：建补发，进待审核（运营安排换新件）
+        long d = nextItem();
+        Seeded replace = seed(user, "SHIPPED", daysAgo(4), daysAgo(2), "0", new Line(d, "GOODS", 1, "30.00", "0"));
+        String replaceRecall = "RCTEST" + nextItem();
+        openRecall(replaceRecall, "REPLACE", d + 500);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(recallLineStatus(replaceRecall, d)).isEqualTo("ELIGIBLE"));
+        var replaced = recallClaims.claim(new com.yuanyuan.aftersale.api.AftersaleRecallApi.ClaimRecallCommand(
+                rid(), user, replaceRecall, d, "REPLACE"));
+        assertThat(row(replaced.aftersaleNo()).get("type")).isEqualTo("RESHIP");
+        assertThat(status(replaced.aftersaleNo())).isEqualTo(AftersaleStatus.WAIT_SELLER_AUDIT.name());
+        assertThat(aftersaleOfOrder(replace.orderNo())).isEqualTo(replaced.aftersaleNo());
+
+        // REPAIR：转客服工单（来源 RECALL_REPAIR），不建售后单；算完成
+        long e = nextItem();
+        Seeded repair = seed(user, "SHIPPED", daysAgo(4), daysAgo(2), "0", new Line(e, "GOODS", 1, "30.00", "0"));
+        String repairRecall = "RCTEST" + nextItem();
+        openRecall(repairRecall, "REPAIR", e + 500);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(recallLineStatus(repairRecall, e)).isEqualTo("ELIGIBLE"));
+        var repaired = recallClaims.claim(new com.yuanyuan.aftersale.api.AftersaleRecallApi.ClaimRecallCommand(
+                rid(), user, repairRecall, e, "REPAIR"));
+        assertThat(repaired.caseNo()).isNotBlank();
+        assertThat(repaired.aftersaleNo()).isNull();
+        assertThat(jdbc.sql("SELECT source_type FROM cs_case WHERE case_no = ?")
+                        .param(repaired.caseNo())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("RECALL_REPAIR");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_order WHERE order_no = ?")
+                        .param(repair.orderNo())
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(recallClaims.stats(repairRecall).completedLines()).isEqualTo(1);
+    }
+
     @Test
     @Order(41)
     void giftMustBeReturnedOrDeducted() {

@@ -4,11 +4,15 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
-/** 召回触达（recall_notice_task / recall_notice / recall_notice_item，变更 iteration-5 #68）。扫描在交易自有表内 join。 */
+/**
+ * 召回触达（recall_notice_task / recall_notice / recall_notice_item，变更 iteration-5 #68）。扫描在交易自有表内 join。
+ * 推进在监听器（NOT_SUPPORTED：事务同步仍开启，整个方法共用一个 SqlSession，会命中一级缓存）里多次读同一任务：读方法一律 flushCache。
+ */
 @Mapper
 public interface RecallNoticeMapper {
 
@@ -70,9 +74,11 @@ public interface RecallNoticeMapper {
             @Param("rescanAt") LocalDateTime rescanAt,
             @Param("now") LocalDateTime now);
 
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     @Select("SELECT * FROM recall_notice_task WHERE recall_no = #{recallNo}")
     TaskRow task(@Param("recallNo") String recallNo);
 
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     @Select("SELECT recall_no FROM recall_notice_task WHERE status <> 'DONE' ORDER BY created_at LIMIT #{limit}")
     List<String> activeTasks(@Param("limit") int limit);
 
@@ -97,6 +103,7 @@ public interface RecallNoticeMapper {
      * 按产品或 offer 扫订单行（keyset：item_id 递增）。只扫商品行（GOODS / GIFT），服务行随主商品由售后联动。
      * productIds / offerIds 为空时用 -1 占位（IN 不能为空）。
      */
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     @Select("""
             <script>
             SELECT i.item_id, i.order_no, i.offer_id, o.user_id, o.seller_id, o.status, o.parent_order_no
@@ -137,12 +144,14 @@ public interface RecallNoticeMapper {
             @Param("offerId") long offerId,
             @Param("now") LocalDateTime now);
 
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     @Select("""
             SELECT recall_no, order_no, user_id, seller_id, status, sent_at FROM recall_notice
              WHERE recall_no = #{recallNo} AND status = 'PENDING' ORDER BY order_no LIMIT #{limit}
             """)
     List<NoticeRow> pending(@Param("recallNo") String recallNo, @Param("limit") int limit);
 
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     @Select(
             "SELECT item_id, order_no, offer_id FROM recall_notice_item WHERE recall_no = #{recallNo} AND order_no = #{orderNo}"
                     + " ORDER BY item_id")
@@ -158,15 +167,19 @@ public interface RecallNoticeMapper {
             @Param("eventId") String eventId,
             @Param("now") LocalDateTime now);
 
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     @Select("SELECT COUNT(*) FROM recall_notice WHERE recall_no = #{recallNo}")
     long countOrders(@Param("recallNo") String recallNo);
 
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     @Select("SELECT COUNT(*) FROM recall_notice WHERE recall_no = #{recallNo} AND status = 'SENT'")
     long countSent(@Param("recallNo") String recallNo);
 
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     @Select("SELECT COUNT(DISTINCT user_id) FROM recall_notice WHERE recall_no = #{recallNo} AND status = 'SENT'")
     long countBuyersSent(@Param("recallNo") String recallNo);
 
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     @Select("SELECT COUNT(*) FROM recall_notice_item WHERE recall_no = #{recallNo}")
     long countItems(@Param("recallNo") String recallNo);
 }

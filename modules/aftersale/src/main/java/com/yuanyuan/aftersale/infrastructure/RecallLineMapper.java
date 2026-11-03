@@ -32,7 +32,7 @@ public interface RecallLineMapper {
     }
 
     class StatsRow {
-        public Long lines;
+        public Long lineCount;
         public Long eligibleLines;
         public Long autoRefundLines;
         public Long claimedLines;
@@ -106,7 +106,7 @@ public interface RecallLineMapper {
 
     /** 完成：已退款 / 已补发的售后单，或 REPAIR 已转客服。 */
     @Select("""
-            SELECT COUNT(*) AS lines,
+            SELECT COUNT(*) AS line_count,
                    COALESCE(SUM(l.status IN ('ELIGIBLE', 'CLAIMED')), 0) AS eligible_lines,
                    COALESCE(SUM(l.status = 'AUTO_REFUND'), 0) AS auto_refund_lines,
                    COALESCE(SUM(l.status = 'CLAIMED'), 0) AS claimed_lines,

@@ -204,7 +204,7 @@ class RecallClaims implements AftersaleRecallApi {
         StatsRow r = lines.stats(recallNo);
         return new RecallStatsView(
                 recallNo,
-                n(r == null ? null : r.lines),
+                n(r == null ? null : r.lineCount),
                 n(r == null ? null : r.eligibleLines),
                 n(r == null ? null : r.autoRefundLines),
                 n(r == null ? null : r.claimedLines),
