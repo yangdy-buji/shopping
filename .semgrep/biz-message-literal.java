@@ -7,7 +7,9 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.pricing.core.PriceWarning;
 import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.CartApi;
+import com.yuanyuan.trade.api.CartApi.CartAdjustment;
 import com.yuanyuan.trade.api.CheckoutApi;
+import com.yuanyuan.trade.api.CheckoutApi.PriceChange;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import java.util.Map;
 
@@ -76,6 +78,21 @@ class BizMessageLiteralFixture {
     ActionView action(String code) {
         // ruleid: biz-message-literal
         return new ActionView(code, false, "Tracking isn't available yet.", null);
+    }
+
+    void ternaryElse(boolean a, String message) {
+        // ruleid: biz-message-literal
+        throw new BizException(CommonError.COMMON_CONFLICT, a ? message : "Two.");
+    }
+
+    PriceChange importedChange() {
+        // ruleid: biz-message-literal
+        return new PriceChange("TAX_CHANGED", null, "Sales tax updated.", null);
+    }
+
+    CartAdjustment importedAdjustment(String lineKey) {
+        // ruleid: biz-message-literal
+        return new CartAdjustment(lineKey, "MERGED", "Quantity updated in your cart.");
     }
 
     CheckoutApi.PriceChange keyedChange() {

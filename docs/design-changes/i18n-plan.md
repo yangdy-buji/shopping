@@ -186,7 +186,7 @@ PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args)   CheckoutPa
 ### 交易（2026-11-03，iteration-4 #290–#299）
 
 - 范围：trade（含 #239 记录的交易遗留）、营销优惠码校验结果（X 组遗留）、履约不可配送原因码的交易侧展示（Y 组 #273 跟进）。
-- 迁移约 107 处：`new BizException` 字面量 30 处（含 `RefundLedger` 两处 `formatted`）+ 包装工具 45 处（`CheckoutActionHandler.Invalid` 17、`FieldWhitelist` 5、加购判定 6、可执行操作原因 16、改地址次数文案 1 组 3 种）+ 提示记录 31 处（结算变化提示 7、购物车调整提示 8、TRADE_SUBMIT_BLOCKED details 2、限购说明字段删除 2、营销优惠码结果 10 与交易转述 1、不可配送警告 1）。
+- 迁移 107 处：`new BizException` 字面量 30 处（含 `RefundLedger` 两处 `formatted`）+ 包装工具 45 处（`CheckoutActionHandler.Invalid` 17、`FieldWhitelist` 5、加购判定 6、可执行操作原因 16、改地址次数文案 1 组 3 种）+ 提示记录 31 处（结算变化提示 7、购物车调整提示 8、TRADE_SUBMIT_BLOCKED details 2、限购说明字段删除 2、营销优惠码结果 10 与交易转述 1、不可配送警告 1）+ 营销兑换优惠码错误 1 处（`BuyerCouponService` 改带原因 key）。
 - 新增 key 85 个（区块“第二阶段 · 交易”）；新 key 前缀：`price.change.*`（结算变化提示）、`cart.adjustment.*`（购物车调整提示）、`promo.code.*`（优惠码结果，非错误）；共用错误码 `COMMON_*.trade.*`。
 - 机制补充：交易 api 记录 `PriceChange`、`CartAdjustment`、`PromoCodeView`、`ActionView`（reasonKey / reasonArgs）与营销 `PromoCodeOutcome` 都是“构造时填英文兜底 + key / 参数”，与第一阶段 `PriceWarning` 同一做法（Redis 里旧数据只有英文，滚动发布期间旧代码只认英文）；web-buyer 组件树、订单详情、提交阻断错误体按请求 Locale 解析。
 - 顺带修复：换仓回滚后选仓预演缓存失效（`StockApi.evictPreview`，#295）。
@@ -198,7 +198,7 @@ PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args)   CheckoutPa
 | --- | --- | ---: | ---: | --- |
 | X 组 | product、listing、search、promotion、inventory、user、merchant、platform-config、web-open | 179 | 176 | iteration-4 #260–#269 |
 | Y 组 | payment、fulfillment、aftersale、cs、settlement、report、notification、channel-*、web-admin、web-buyer、web-hook；CsrfFilter、Bean Validation 字段消息 | 238 | 218 | iteration-4 #270–#279 |
-| 交易 | trade、营销优惠码结果、不可配送警告交易侧 | 约 107 | 85 | iteration-4 #290–#299 |
+| 交易 | trade、营销优惠码结果、不可配送警告交易侧 | 107 | 85 | iteration-4 #290–#299 |
 
 - 资源文件 `messages.properties` 共 780 个 key（错误码默认文案 + 计价警告 + 三组变体），无重复 key（`MessageResourceDuplicateKeyTest`）。
 - 守护：§8 “第二阶段完成”一行已落实 semgrep 部分（全仓 ERROR，补拼接 / formatted 变体）；“资源里没有被引用的 key”的提示尚未做（key 有一部分由运行时拼出，如 `PriceWarning.key(code, variant)`、履约 `UndeliverableReason.text`，静态扫描会误报，需先把这些入口改成可扫描的常量，留作后续）。

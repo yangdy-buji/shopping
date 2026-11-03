@@ -281,10 +281,14 @@ class CheckoutService implements CheckoutApi {
                     scope = sc;
                 }
             } catch (CheckoutActionHandler.Invalid e) {
-                throw new BizException(
-                        TradeError.CHECKOUT_ACTION_INVALID,
-                        e.text(),
-                        Map.of("index", i, "type", a.type(), "reason", e.getMessage()));
+                // details.reason 为英文；reasonKey / reasonArgs 供接口层按 Locale 改写 reason（iteration-4 #294，不下发）
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("index", i);
+                details.put("type", a.type());
+                details.put("reason", e.getMessage());
+                details.put("reasonKey", e.text().key());
+                details.put("reasonArgs", e.text().args());
+                throw new BizException(TradeError.CHECKOUT_ACTION_INVALID, e.text(), details);
             }
         }
         long next = s.version() + 1;

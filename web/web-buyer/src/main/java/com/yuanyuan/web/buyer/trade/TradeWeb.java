@@ -119,13 +119,13 @@ class TradeWeb {
 
     /**
      * 错误详情里的最新结算结果（CHECKOUT_VERSION_CONFLICT、TRADE_PRICE_CHANGED）转为组件树，前端直接重渲染；
-     * TRADE_SUBMIT_BLOCKED 的 details.reason 按 reasonKey 本地化（提示文案 I18N 第二阶段 · 交易 iteration-4 #291），
+     * TRADE_SUBMIT_BLOCKED 与 CHECKOUT_ACTION_INVALID 的 details.reason 按 reasonKey 本地化（提示文案 I18N 第二阶段 · 交易 iteration-4 #291），
      * reasonKey / reasonArgs 是内部字段，不下发。
      */
     BizException withPage(BizException e, long userId) {
-        Object reasonKey = e.details().get("reasonKey");
-        if (reasonKey instanceof String key) {
-            Map<String, Object> details = new LinkedHashMap<>(e.details());
+        Map<String, Object> details = new LinkedHashMap<>(e.details());
+        boolean changed = false;
+        if (details.get("reasonKey") instanceof String key) {
             details.remove("reasonKey");
             Object args = details.remove("reasonArgs");
             List<String> list =
@@ -135,20 +135,18 @@ class TradeWeb {
                     "reason",
                     checkoutPages.text(
                             key, list, fallback == null ? null : fallback.toString(), ShopMessages.currentLocale()));
-            return e.withDetails(details);
+            changed = true;
         }
-        Object latest = e.details().get("latest");
-        if (!(latest instanceof CheckoutApi.CheckoutResult r)) {
-            return e;
+        if (details.get("latest") instanceof CheckoutApi.CheckoutResult r) {
+            details.put(
+                    "latest",
+                    checkoutPages.assemble(
+                            r,
+                            new ComponentProvider.PageContext(
+                                    userId, ShopMessages.currentLocale().toLanguageTag(), Map.of())));
+            changed = true;
         }
-        Map<String, Object> details = new LinkedHashMap<>(e.details());
-        details.put(
-                "latest",
-                checkoutPages.assemble(
-                        r,
-                        new ComponentProvider.PageContext(
-                                userId, ShopMessages.currentLocale().toLanguageTag(), Map.of())));
         // 保留错误码、文案 key 与参数（全局异常处理器按 Locale 解析 message）
-        return e.withDetails(details);
+        return changed ? e.withDetails(details) : e;
     }
 }

@@ -463,6 +463,11 @@ class TradeFlowIntegrationTest {
                         + "\",\"method\":\"STANDARD\"},{\"type\":\"SET_SHIPPING\",\"groupKey\":\"nope\",\"method\":\"STANDARD\"}]}");
         assertThat(body(invalid).get("code").asString()).isEqualTo("CHECKOUT_ACTION_INVALID");
         assertThat(body(invalid).get("details").get("index").asInt()).isEqualTo(1);
+        // 错误体 message 与 details.reason 都按 key 解析，英文不变；内部字段不下发（#294）
+        assertThat(body(invalid).get("message").asString()).isEqualTo("This shipment is no longer in your order.");
+        assertThat(body(invalid).get("details").get("reason").asString())
+                .isEqualTo("This shipment is no longer in your order.");
+        assertThat(body(invalid).get("details").has("reasonKey")).isFalse();
 
         // 优惠码（迭代 2 SPI 桩：无效码提示）
         JsonNode promo = body(buyer.post(
