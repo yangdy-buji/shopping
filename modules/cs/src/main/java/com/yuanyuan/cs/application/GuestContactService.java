@@ -2,7 +2,6 @@ package com.yuanyuan.cs.application;
 
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.Hashes;
-import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.cs.api.CaseChannel;
 import com.yuanyuan.cs.api.CaseType;
@@ -10,19 +9,14 @@ import com.yuanyuan.cs.api.GuestContactApi;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.cs.api.RequesterType;
 import com.yuanyuan.cs.domain.CaseVisibility;
-import com.yuanyuan.cs.infrastructure.ContactMapper;
 import com.yuanyuan.notification.api.NotificationSendApi;
-import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 游客联系表单（一期收尾 A5，变更 iteration-4 #304）：GUEST 工单 + cs_contact 密文 + 不含正文的受理回执。
@@ -39,22 +33,13 @@ class GuestContactService implements GuestContactApi {
             Pattern.compile("^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\\.[A-Za-z]{2,24}$");
 
     private final CaseService cases;
-    private final ContactMapper contacts;
-    private final SecretCipher cipher;
+    private final GuestContacts contacts;
     private final NotificationSendApi notifications;
-    private final JsonMapper json;
 
-    GuestContactService(
-            CaseService cases,
-            ContactMapper contacts,
-            @Lazy SecretCipher cipher,
-            NotificationSendApi notifications,
-            JsonMapper json) {
+    GuestContactService(CaseService cases, GuestContacts contacts, NotificationSendApi notifications) {
         this.cases = cases;
         this.contacts = contacts;
-        this.cipher = cipher;
         this.notifications = notifications;
-        this.json = json;
     }
 
     static String normalizeEmail(String raw) {
@@ -102,16 +87,7 @@ class GuestContactService implements GuestContactApi {
                 orderNo == null ? content : "Order " + orderNo + "\n\n" + content,
                 CaseVisibility.ALL));
         if (o.created()) {
-            Map<String, String> contact = new LinkedHashMap<>();
-            contact.put("email", email);
-            if (name != null) {
-                contact.put("name", name);
-            }
-            contacts.insertIgnore(
-                    o.row().caseNo,
-                    cipher.encrypt(json.writeValueAsString(contact).getBytes(StandardCharsets.UTF_8)),
-                    emailHash,
-                    CsSupport.ldt(cases.now()));
+            contacts.save(o.row().caseNo, emailHash, email, name);
             sendReceipt(o.row().caseNo, email, topic);
         }
         return new GuestContactResult(o.row().caseNo, o.created());
@@ -119,14 +95,7 @@ class GuestContactService implements GuestContactApi {
 
     @Override
     public ContactView revealContact(String caseNo) {
-        byte[] c = caseNo == null ? null : contacts.cipherOf(caseNo);
-        if (c == null) {
-            return null;
-        }
-        Map<?, ?> m = json.readValue(new String(cipher.decrypt(c), StandardCharsets.UTF_8), Map.class);
-        Object email = m.get("email");
-        Object name = m.get("name");
-        return new ContactView(caseNo, email == null ? null : email.toString(), name == null ? null : name.toString());
+        return contacts.reveal(caseNo);
     }
 
     /** 回执在提交后发送（sendNow 在事务中登记到提交后）；失败只记工单号，不影响受理。 */
