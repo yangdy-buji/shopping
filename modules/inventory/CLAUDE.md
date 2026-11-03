@@ -66,3 +66,6 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 
 ## 一期收尾切片 O（2026-11-03，变更 iteration-4 #386）
 - `InventoryTodoCounts`（common `TodoCountApi`）：STOCK_LOW（启用仓可分配量 ≤ 预警阈值）。库存每日对账在 report 只读例外（#383），本模块不改
+## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #333、#338）
+- 选仓预演缓存跨实例失效：`evictPreview` 本实例先清，再经 common `LocalCacheInvalidation` 广播（频道 shop:cache-evict:inventory.preview，负载“卖家:offer,…”）；`PreviewCache` 构造时订阅。测试 `PreviewCacheTest#broadcastEvictsOtherInstances`
+- `StockQueryApi.averageCosts(offerIds)`（default 空实现，`StockQueryService` 读 offer_cost 移动加权均价）：商品价格护栏读成本

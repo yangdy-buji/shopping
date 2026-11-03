@@ -46,3 +46,6 @@
 ## 提示文案 I18N 第二阶段 · Y 组（变更 iteration-4 #274、#275）
 - `CsrfFilter(secure, ShopMessages, LocaleResolver)`：拒绝文案 key `COMMON_FORBIDDEN.common.sessionExpired`，Locale 由 localeResolver 解析（过滤器早于 DispatcherServlet），英文与 JSON 形状不变；测试 `CsrfFilterTest#rejectionMessageIsLocalized`
 - Bean Validation 字段消息：Boot 校验器已用同一 messageSource 插值，资源覆盖 `jakarta.validation.constraints.{NotBlank,NotEmpty,NotNull}.message`（新增约束注解时补 key）；测试 app `ValidationMessageI18nTest`
+
+## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #333）
+- `common.cache.LocalCacheInvalidation`：进程内缓存跨实例失效广播；`RedisCacheInvalidation`（PUBLISH shop:cache-evict:{topic}，专用 `cacheInvalidationListenerContainer`）/ `InProcessCacheInvalidation`（无 Redis）。缓存所有者本实例先清再 broadcast，订阅回调再清；负载不得含个人信息

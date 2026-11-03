@@ -77,3 +77,7 @@
 
 ## 一期收尾切片 O（2026-11-03，变更 iteration-4 #382）
 - `POST /aftersales/{no}/redelivery`（`aftersale/RedeliveryController`）：退回发件人地址原因后选择改地址免费重发（addressId 取自本人地址簿，经 `BuyerApi.addressForOrder` 解析）或退款；Idempotency-Key 或请求体 requestId
+## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #331–#335）
+- `trade/OfferEstimateController`（`@PublicEndpoint`，no-store）：`GET /offers/{offerId}/price-estimate`（PriceCalcApi.display，游客 60 秒缓存在交易侧；无有效价 204）、`GET /offers/{offerId}/delivery-estimate?zip=&quantity=`（5 位邮编，原因按 Locale）
+- 订单：`POST /orders/{orderNo}/rebuy`、`GET /orders/parents/{parent}/receipt`；创建结算会话支持 `source = REORDER` + `reorderNo`
+- 购物车店铺分组 `promotionHints` 改为 `[{kind, text, shortfall}]`（`CartPageAssembler.hints` 按页面 Locale 解析）

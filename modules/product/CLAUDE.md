@@ -120,3 +120,8 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - 技能包 1.2.0（SKILL.md 上传说明）
 - `ProductTodoCounts`：SUBMISSION_PENDING_REVIEW、OFFER_CONTENT_PENDING、PRICE_APPROVAL_PENDING、LISTING_IN_REVIEW
 - 测试：`HttpListingImageInspectorTest#uploadedImagesAreInspectedPerSellerAndRehosted`；app `ListingCatalogIntegrationTest`（MinIO 真实上传、私有、校验失败、转存）
+## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #337、#338）
+- 上架前置条件追加“实物须有可用运费模板”：`OfferShelfPolicy.Facts.freightTemplateAvailable`；`OfferShelfService` 经 `SellerFulfillmentApi.listFreightTemplates`（指定模板 ACTIVE 且配送方一致，或该配送方有 ACTIVE 默认模板；查询失败不阻断）。依赖的模块追加 fulfillment（只读，调用矩阵变化待用户确认）
+- `price_daily.units_sold`：表 offer_daily_sales（V202612222202），`application/price/DailySalesListener`（OrderPaid + / AftersaleRefunded −，洛杉矶业务日，ConsumedEventGuard 幂等，同事务回写已生成的 price_daily）；`PriceSnapshotService` 读当日净销量
+- 价格护栏成本优先取库存移动加权成本（`StockQueryApi.averageCosts`），无入库记录时取 COST 行
+- 测试：`OfferDomainTest#physicalOfferNeedsAnAvailableFreightTemplate`、`application/offer/FreightTemplateAvailabilityTest`、`application/price/DailySalesListenerTest`

@@ -78,3 +78,5 @@
 - 细分节点常量 `AftersaleActionPolicy.LOST_CHOICE` / `RTS_CHOICE`
 - `AftersaleTodoCounts`：WAIT_SELLER_AUDIT（不含等买家选择的单）、WAIT_SELLER_RECEIVE、RETURN_RECEIVED、RESHIP_PENDING、REFUND_FAILED
 - 测试：app `AftersaleFlowIntegrationTest#addressReturnToSenderOffersOneFreeRedeliveryWithinSevenDays`
+## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #339）
+- INR 签收证明：签收邮编与交易 `OrderForAftersaleView.shipToZip3` 前 3 位都有值且不同的包裹不算证明（`BuyerAftersaleService.zipMismatch`）；测试 `application/InrZipMatchTest`
