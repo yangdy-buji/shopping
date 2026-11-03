@@ -319,15 +319,6 @@ restart_app() { # restart_app [--no-deps]
   "${DC[@]}" up -d --no-build --no-deps --force-recreate gateway
 }
 
-ensure_report_user() {
-  # 报表只读例外的同库只读账号（迭代 4 #20）：幂等创建并与 secrets 中的密码同步；SQL 经 stdin 传入，密码不出现在进程参数里
-  docker exec -i "${PROJECT}-mysql-1" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot' <<SQL
-CREATE USER IF NOT EXISTS 'shop_report'@'%' IDENTIFIED BY '${REPORT_DB_PASSWORD}';
-ALTER USER 'shop_report'@'%' IDENTIFIED BY '${REPORT_DB_PASSWORD}';
-GRANT SELECT ON shop.* TO 'shop_report'@'%';
-SQL
-}
-
 case "$MODE" in
   check)
     check_migrations
@@ -364,7 +355,7 @@ fi
 echo "==> 启动依赖（MySQL、Redis、OpenSearch、MinIO；模拟服务不启动）"
 "${DC[@]}" up -d --wait mysql redis
 "${DC[@]}" up -d opensearch minio
-ensure_report_user
+ensure_report_user "${PROJECT}-mysql-1"
 
 echo "==> 迁移"
 if ! "${DC[@]}" run --rm migrate; then

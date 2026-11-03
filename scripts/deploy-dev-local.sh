@@ -60,6 +60,10 @@ ensure_secret STRIPE_WEBHOOK_SECRET "whsec_$(openssl rand -hex 24)" "${DEPLOY_EN
 ensure_secret EASYPOST_WEBHOOK_SECRET "$(openssl rand -hex 32)" "${DEPLOY_ENV} 的 EasyPost webhook 签名密钥"
 # 外部客服工具通用桩的共享密钥（webhook 与侧栏请求 HMAC 验签）；选定 Gorgias / Zendesk 后改为对应工具的密钥（迭代 3 决定 #3）
 ensure_secret SUPPORT_TOOL_STUB_SECRET "$(openssl rand -hex 32)" "${DEPLOY_ENV} 的客服工具桩共享密钥"
+# 报表只读账号（staging 与 prod 一致，#389）：env 文件设置了 REPORT_DB_USERNAME 的环境才需要密码；dev 不设，复用主数据源
+if [ -n "${REPORT_DB_USERNAME:-}" ]; then
+  ensure_secret REPORT_DB_PASSWORD "$(rand_alnum 32)" "${DEPLOY_ENV} 的报表只读账号 ${REPORT_DB_USERNAME} 密码"
+fi
 set -a
 # shellcheck source=/dev/null
 . "$SECRETS_FILE"
@@ -101,6 +105,10 @@ docker compose "${PROFILES[@]}" build migrate buyer-web admin-web easypost-mock
 echo "==> 启动依赖并执行迁移"
 docker compose up -d mysql redis opensearch mailpit minio stripe-mock easypost-mock
 docker compose "${PROFILES[@]}" run --rm migrate
+if [ -n "${REPORT_DB_USERNAME:-}" ]; then
+  echo "==> 报表只读账号 ${REPORT_DB_USERNAME}（幂等创建并同步密码）"
+  ensure_report_user "${COMPOSE_PROJECT_NAME}-mysql-1"
+fi
 
 if [ "${OBS:-0}" = "1" ]; then
   # 先起采集端，应用启动后的第一批链路就能送达。告警规则、看板与 alloy 配置是单文件挂载（更新换 inode，内容变化
