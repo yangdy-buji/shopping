@@ -33,3 +33,7 @@
 - `common.web.RequestPaths`：安全判断（AccessInterceptor、CsrfFilter、SecurityHeadersFilter）一律按规范化路径（解码、去分号参数、合并 //）判断接口区域；原始 `getRequestURI()` 可用 `/api;x/admin/…`、`/api/%61dmin/…` 绕过前缀比较。回归 `web/auth/AccessPathBypassTest`（MockMvc）
 - `RedisIdempotencyStore.release` 只删除处理中（`P|`）记录（Lua 原子比较删除），迟到的释放不抹掉已完成结果；回归 `RedisIdempotencyStoreTest#lateReleaseDoesNotEraseCompletedResult`
 - common-core `PiiRedactor` 递归处理集合 / Map / Optional / 数组中的 record；回归 `PiiRedactorTest#masksRecordsInsideCollections`
+
+## review 跟进 C（2026-11-02，分支 fix/review-tx-followup，变更 iteration-4 #191）
+- `event/NoLockRetry`：方法或类标注后 `TransientLockRetryInterceptor` 不整段重跑（同步调用了尚不幂等外部渠道的监听器）；线程中断时停止重试并保留中断标志
+- 测试 `event/TransientLockRetryInterceptorTest`（标注方法 / 类、预先中断、退避中被中断）

@@ -72,3 +72,6 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 单测（application 包，Mockito + `StoreFixture`）：`LabelServiceTest`、`VoidServiceTest`、`FulfillmentJobRowsTest`
 - 状态字面量改用枚举：api 的 `DeliveryStatus` / `PackageStatus` / `TrackStatus` / `Direction` / `DelayConsent`，domain 新增 `FulfillmentOrderStatus`、`PackageVoidStatus`（含 REQUESTED）、`DelayNoticeStatus`、`PickupCheckStatus`、`ClaimStatus`；库里仍存字符串（`.name()` 写入与比较，集合用 `FulfillmentStore.names`）
 - 长方法拆分：`FulfillCreator.fulfill`、`DeliveryControl.reship` / `updateReceiver`、`SellerShipService.shipInTx`、`ShipmentProgress.shipPackage`、`ReturnService.createReturnLabel`、`DeliveryQueries.list`（并按页批量读明细与包裹）
+
+## review 跟进 C（2026-11-02，变更 iteration-4 #195）
+- 报表索引迁移 V202612218803（delivery_order idx_updated，供 report 钱货互锁巡检候选）

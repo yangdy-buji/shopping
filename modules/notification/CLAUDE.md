@@ -31,3 +31,9 @@
 
 ## 迭代 4 上线前收尾 B（拒付收尾，变更 iteration-4 #132）
 - `DisputeMailListener` 追加 DisputeEvidenceDue → 运营邮件 DISPUTE_EVIDENCE_DUE（V202612217404：映射 162、模板 262；收件人 shop.notification.ops-email）
+
+## review 跟进 C（2026-11-02，变更 iteration-4 #190）
+- 调渠道一律在数据库事务外：`NotificationSendService` 发送日志占位与回写各一个 REQUIRES_NEW 短事务；调用方在事务中时登记到提交后发送（回滚不发，返回 PENDING）
+- 邮件监听器（Trade / Fulfillment / Cs / Dispute）为 `@ApplicationModuleListener(propagation = NOT_SUPPORTED)` + `@NoLockRetry`，不再登记 consumed_event，去重靠发送日志（requestId 由业务号 / 事件号构成）；`TradeMailListener` 摘要登记自动提交后直接判断是否收齐
+- 渠道临时异常抛出、占位保持 PENDING；重投时超过租约 2 分钟的 PENDING 条件更新重新占用，最多 5 次后 FAILED（NOTIFY_RETRY_EXHAUSTED）
+- 测试 `application/NotificationSendServiceTest`；app `AccountFlowIntegrationTest#sendNowInsideATransactionSendsOnlyAfterCommitAndOnce`

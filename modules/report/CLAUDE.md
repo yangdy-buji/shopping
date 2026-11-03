@@ -50,3 +50,9 @@
 - 税务补算差异明细 `CrossModuleQueries.taxRecalcDiffs` 限 `DETAIL_LIMIT` = 500 条；每日汇总改用 `countTaxRecalcDiffs`（COUNT）
 - `CrossModuleQueries` 多行 SQL 改为文本块（规范化后 SQL 文本不变）
 - 测试 `ReportApplicationTest#summaryCountsAllTaxRecalcDiffsBeyondTheDetailLimit`
+
+## review 跟进 C（2026-11-02，变更 iteration-4 #195）
+- `CrossModuleQueries.postings` 与 `taxDayTotals`（取代 taxLines）在 SQL 内按业务日聚合：业务日派生表 `dayBuckets`（边界在 Java 按洛杉矶时区计算，不依赖 MySQL 时区表）JOIN；按州销售税经 `FinanceReports.salesTaxFromTotals`（`salesTax` 行明细入口经 `taxDayTotals` 同口径汇总）
+- `consistencyCandidates(from, to, after, limit)` 按子单号游标翻页（`CANDIDATE_PAGE` = 500），`ConsistencyCheckService` 循环取页
+- 区间查询用到的归属表索引由各归属模块迁移建立（V202612218801–8803）
+- 测试 `infrastructure/readonly/DayBucketsTest`、`ReportApplicationTest#consistencyCandidatesArePagedByOrderNoCursor`；app `ReportReadOnlyIntegrationTest#reportRangeQueriesCanUseTheirIndexes`（EXPLAIN）、`#salesTaxIsBucketedByLosAngelesBusinessDayAcrossDst`
