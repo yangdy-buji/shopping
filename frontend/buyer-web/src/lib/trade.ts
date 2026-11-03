@@ -162,7 +162,14 @@ export function statusText(status: string): string {
 }
 
 /** 买家订单详情用到的可执行操作码（判定在后端 OrderActionPolicy，前端只按 enabled 展示）。 */
-export type BuyerActionCode = "PAY" | "CANCEL" | "CANCEL_AFTER_PAY" | "MODIFY_ADDRESS" | "REBUY" | "DOWNLOAD_RECEIPT";
+export type BuyerActionCode =
+  | "PAY"
+  | "CANCEL"
+  | "CANCEL_AFTER_PAY"
+  | "MODIFY_ADDRESS"
+  | "REBUY"
+  | "DOWNLOAD_RECEIPT"
+  | "VIEW_CODE";
 
 /** 一次付款对买家是一张订单：子单卡片按父单分组，状态取进度最靠前的子单。 */
 export function groupByParent(cards: OrderCard[]): { parentOrderNo: string; cards: OrderCard[]; status: string }[] {

@@ -38,6 +38,18 @@ export function AccountOverview() {
           Manage saved cards
         </a>
       </section>
+      <section aria-labelledby="voucher-h" className="space-y-2">
+        <h2 id="voucher-h" className="text-lg font-semibold">
+          Vouchers &amp; digital codes
+        </h2>
+        <Link href="/account/vouchers" className="underline">
+          Your vouchers
+        </Link>{" "}
+        ·{" "}
+        <Link href="/account/codes" className="underline">
+          Your digital codes
+        </Link>
+      </section>
       <section aria-labelledby="coupon-h" className="space-y-2">
         <h2 id="coupon-h" className="text-lg font-semibold">
           Coupons
