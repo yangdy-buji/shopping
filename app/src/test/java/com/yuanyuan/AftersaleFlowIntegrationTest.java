@@ -1148,6 +1148,9 @@ class AftersaleFlowIntegrationTest {
         java.util.concurrent.atomic.AtomicInteger entered = new java.util.concurrent.atomic.AtomicInteger();
         java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
         FULFILLMENT.onCreateLabel = x -> {
+            if (!no.equals(x)) {
+                return;
+            }
             entered.incrementAndGet();
             try {
                 release.await(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -1155,7 +1158,7 @@ class AftersaleFlowIntegrationTest {
                 Thread.currentThread().interrupt();
             }
         };
-        long mid = FULFILLMENT.count("createReturnLabel");
+        long mid = labelCalls(no);
         java.util.concurrent.atomic.AtomicReference<ReturnLabelView> first =
                 new java.util.concurrent.atomic.AtomicReference<>();
         java.util.concurrent.atomic.AtomicReference<ReturnLabelView> second =
@@ -1182,7 +1185,7 @@ class AftersaleFlowIntegrationTest {
             FULFILLMENT.onCreateLabel = x -> {};
         }
         assertThat(entered.get()).isEqualTo(1);
-        assertThat(FULFILLMENT.count("createReturnLabel")).isEqualTo(mid + 1);
+        assertThat(labelCalls(no)).isEqualTo(mid + 1);
         assertThat(first.get()).isNotNull();
         Map<String, Object> shipment = jdbc.sql(
                         "SELECT label_url, label_claim_token, label_claim_until FROM return_shipment WHERE aftersale_no = ?")
@@ -1198,14 +1201,14 @@ class AftersaleFlowIntegrationTest {
                         + " label_claim_until = ? WHERE aftersale_no = ?")
                 .params(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5), no)
                 .update();
-        long held = FULFILLMENT.count("createReturnLabel");
+        long held = labelCalls(no);
         assertThat(buyer.getReturnLabel(user, no)).isNull();
-        assertThat(FULFILLMENT.count("createReturnLabel")).isEqualTo(held);
+        assertThat(labelCalls(no)).isEqualTo(held);
         jdbc.sql("UPDATE return_shipment SET label_claim_until = ? WHERE aftersale_no = ?")
                 .params(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1), no)
                 .update();
         assertThat(buyer.getReturnLabel(user, no)).isNotNull();
-        assertThat(FULFILLMENT.count("createReturnLabel")).isEqualTo(held + 1);
+        assertThat(labelCalls(no)).isEqualTo(held + 1);
     }
 
     /**
@@ -1259,40 +1262,25 @@ class AftersaleFlowIntegrationTest {
         PAYMENT.crashRetryNext = true;
         assertThatThrownBy(() -> admin.retryRefund(no, 5L)).isInstanceOf(Error.class);
         assertThat(row(no).get("refund_status")).isEqualTo("PROCESSING");
-        long retries = PAYMENT.calls.stream()
-                .filter(c -> c.method().equals("retryRefund"))
-                .count();
+        long retries = retryCalls(refundNo);
         runJob("compensate");
-        assertThat(PAYMENT.calls.stream()
-                        .filter(c -> c.method().equals("retryRefund"))
-                        .count())
-                .as("not stuck long enough yet")
-                .isEqualTo(retries);
+        assertThat(retryCalls(refundNo)).as("not stuck long enough yet").isEqualTo(retries);
         ageRetry(no);
         runJob("compensate");
-        assertThat(PAYMENT.calls.stream()
-                        .filter(c -> c.method().equals("retryRefund"))
-                        .count())
-                .isEqualTo(retries + 1);
+        assertThat(retryCalls(refundNo)).isEqualTo(retries + 1);
         assertThat(PAYMENT.refundStates.get(refundNo).status()).isEqualTo(RefundStatus.PROCESSING);
         assertThat(row(no).get("refund_status")).isEqualTo("PROCESSING");
         // 支付侧在途：补偿不再重复调用
         ageRetry(no);
         runJob("compensate");
-        assertThat(PAYMENT.calls.stream()
-                        .filter(c -> c.method().equals("retryRefund"))
-                        .count())
-                .isEqualTo(retries + 1);
+        assertThat(retryCalls(refundNo)).isEqualTo(retries + 1);
 
         // ② 重开后又失败（RefundFailed 尚未送达）：置失败等人工，不自动再重试
         PAYMENT.refundStates.put(refundNo, paymentRefund(refundNo, no, RefundStatus.FAILED, 2, Instant.now()));
         ageRetry(no);
         runJob("compensate");
         assertThat(row(no).get("refund_status")).isEqualTo("FAILED");
-        assertThat(PAYMENT.calls.stream()
-                        .filter(c -> c.method().equals("retryRefund"))
-                        .count())
-                .isEqualTo(retries + 1);
+        assertThat(retryCalls(refundNo)).isEqualTo(retries + 1);
 
         // ③ 再次人工重试后进程退出，而支付侧其实已成功（RefundSucceeded 尚未送达）：推进到退款成功
         PAYMENT.crashRetryNext = true;
@@ -1302,6 +1290,19 @@ class AftersaleFlowIntegrationTest {
         runJob("compensate");
         awaitStatus(no, AftersaleStatus.REFUNDED);
         assertThat(row(no).get("refund_status")).isEqualTo("SUCCEEDED");
+    }
+
+    long labelCalls(String no) {
+        return FULFILLMENT.calls.stream()
+                .filter(c -> c.method().equals("createReturnLabel")
+                        && no.equals(((FulfillmentApi.CreateReturnLabelCommand) c.args()[0]).aftersaleNo()))
+                .count();
+    }
+
+    long retryCalls(String refundNo) {
+        return PAYMENT.calls.stream()
+                .filter(c -> c.method().equals("retryRefund") && refundNo.equals(c.args()[0]))
+                .count();
     }
 
     void ageRetry(String no) {

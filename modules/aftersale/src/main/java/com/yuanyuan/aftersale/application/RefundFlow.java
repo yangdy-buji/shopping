@@ -222,8 +222,9 @@ class RefundFlow {
         }
         RefundView v;
         try {
-            v = payment.refund(new RefundRequestCommand(
-                    RefundBizType.AFTERSALE, no, o.payNo, null, Money.usd(o.refundTotal), o.reasonCode));
+            // 挂起提交后回调里仍绑着的已提交事务：支付建退款单自己开事务提交，渠道请求不依赖调用方事务（变更 iteration-4 #242）
+            v = s.outsideTx(st -> payment.refund(new RefundRequestCommand(
+                    RefundBizType.AFTERSALE, no, o.payNo, null, Money.usd(o.refundTotal), o.reasonCode)));
         } catch (BizException e) {
             log.error("aftersale {} refund rejected by payment: {}", no, e.code());
             s.txNew(st -> {

@@ -11,4 +11,4 @@ ALTER TABLE return_shipment
 ALTER TABLE aftersale_order
   ADD COLUMN refund_retry_at DATETIME(3) NULL COMMENT '最近一次人工重试退款置 PROCESSING 的时间（UTC）',
   ADD COLUMN refund_retry_by BIGINT NULL COMMENT '最近一次人工重试退款的操作人',
-  ADD KEY idx_refund_retry (refund_retry_at);
+  ADD KEY idx_refund_retry (refund_status, refund_retry_at);
