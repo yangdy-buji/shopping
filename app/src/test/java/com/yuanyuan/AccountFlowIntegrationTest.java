@@ -203,6 +203,12 @@ class AccountFlowIntegrationTest {
                         .query(String.class)
                         .single())
                 .isEqualTo("ann.flow@example.test");
+        // 注册记录当前条款版本（sys_config site.legal.terms-version，review 跟进 D #204）
+        assertThat(jdbc.sql("SELECT terms_version FROM `user` WHERE id = ?")
+                        .param(Long.parseLong(userId))
+                        .query(String.class)
+                        .single())
+                .isEqualTo("2026-11-02");
         assertThat(jdbc.sql("SELECT attempts FROM otp_challenge WHERE id = ?")
                         .param(Long.parseLong(challengeId))
                         .query(Integer.class)

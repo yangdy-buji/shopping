@@ -2524,6 +2524,7 @@ export interface operations {
             query?: {
                 statuses?: string[];
                 page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
                 size?: number;
             };
             header?: never;
@@ -2961,6 +2962,7 @@ export interface operations {
                 status?: string;
                 orderNo?: string;
                 page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
                 size?: number;
             };
             header?: never;
@@ -3349,6 +3351,7 @@ export interface operations {
             query?: {
                 tab?: string;
                 page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
                 size?: number;
             };
             header?: never;
@@ -3527,6 +3530,7 @@ export interface operations {
             query?: {
                 tab?: string;
                 page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
                 size?: number;
             };
             header?: never;

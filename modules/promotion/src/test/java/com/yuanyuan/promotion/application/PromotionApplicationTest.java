@@ -102,42 +102,41 @@ class PromotionApplicationTest {
     @Test
     void promotionValidation() {
         Money b = Money.usd("100");
-        PromotionAdminService.validatePromotion(
+        PromotionRules.validatePromotion(
                 promo(PromotionType.ORDER_THRESHOLD, List.of(tier("100", "15"), tier("50", "5")), null, b, null));
-        PromotionAdminService.validatePromotion(promo(
+        PromotionRules.validatePromotion(promo(
                 PromotionType.FREE_SHIPPING, null, new FreeShippingRule(Money.usd("35"), null), null, Bearer.SELLER));
         invalid(
-                () -> PromotionAdminService.validatePromotion(promo(PromotionType.GIFT, null, null, b, null)),
+                () -> PromotionRules.validatePromotion(promo(PromotionType.GIFT, null, null, b, null)),
                 PromotionError.PROMO_RULE_INVALID);
         invalid(
-                () -> PromotionAdminService.validatePromotion(
-                        promo(PromotionType.ORDER_THRESHOLD, List.of(), null, b, null)),
+                () -> PromotionRules.validatePromotion(promo(PromotionType.ORDER_THRESHOLD, List.of(), null, b, null)),
                 PromotionError.PROMO_RULE_INVALID);
         invalid(
-                () -> PromotionAdminService.validatePromotion(
+                () -> PromotionRules.validatePromotion(
                         promo(PromotionType.ORDER_THRESHOLD, List.of(tier("10", "10")), null, b, null)),
                 PromotionError.PROMO_RULE_INVALID);
         invalid(
-                () -> PromotionAdminService.validatePromotion(
+                () -> PromotionRules.validatePromotion(
                         promo(PromotionType.ORDER_THRESHOLD, List.of(tier("50", "5"), tier("50", "6")), null, b, null)),
                 PromotionError.PROMO_RULE_INVALID);
         invalid(
-                () -> PromotionAdminService.validatePromotion(promo(
+                () -> PromotionRules.validatePromotion(promo(
                         PromotionType.ORDER_THRESHOLD, List.of(tier("50", "5"), tier("100", "5")), null, b, null)),
                 PromotionError.PROMO_RULE_INVALID);
         invalid(
-                () -> PromotionAdminService.validatePromotion(
+                () -> PromotionRules.validatePromotion(
                         promo(PromotionType.ORDER_THRESHOLD, List.of(tier("50", "0")), null, b, null)),
                 PromotionError.PROMO_RULE_INVALID);
         invalid(
-                () -> PromotionAdminService.validatePromotion(promo(PromotionType.FREE_SHIPPING, null, null, b, null)),
+                () -> PromotionRules.validatePromotion(promo(PromotionType.FREE_SHIPPING, null, null, b, null)),
                 PromotionError.PROMO_RULE_INVALID);
         invalid(
-                () -> PromotionAdminService.validatePromotion(
+                () -> PromotionRules.validatePromotion(
                         promo(PromotionType.ORDER_THRESHOLD, List.of(tier("50", "5")), null, null, null)),
                 PromotionError.PROMO_BUDGET_REQUIRED);
         invalid(
-                () -> PromotionAdminService.validatePromotion(new PromotionUpsertCommand(
+                () -> PromotionRules.validatePromotion(new PromotionUpsertCommand(
                         null,
                         null,
                         1L,
@@ -158,7 +157,7 @@ class PromotionApplicationTest {
                         1L)),
                 PromotionError.PROMO_RULE_INVALID);
         invalid(
-                () -> PromotionAdminService.validatePromotion(new PromotionUpsertCommand(
+                () -> PromotionRules.validatePromotion(new PromotionUpsertCommand(
                         null,
                         null,
                         1L,
@@ -179,7 +178,7 @@ class PromotionApplicationTest {
                         1L)),
                 PromotionError.PROMO_RULE_INVALID);
         invalid(
-                () -> PromotionAdminService.validatePromotion(new PromotionUpsertCommand(
+                () -> PromotionRules.validatePromotion(new PromotionUpsertCommand(
                         null,
                         null,
                         1L,
@@ -200,7 +199,7 @@ class PromotionApplicationTest {
                         1L)),
                 PromotionError.PROMO_RULE_INVALID);
         invalid(
-                () -> PromotionAdminService.validatePromotion(new PromotionUpsertCommand(
+                () -> PromotionRules.validatePromotion(new PromotionUpsertCommand(
                         null, null, null, null, "x", null, null, null, null, true, false, null, null, NOW, null, b,
                         null, 1L)),
                 PromotionError.PROMO_RULE_INVALID);
@@ -249,40 +248,38 @@ class PromotionApplicationTest {
         Money b = Money.usd("100");
         CouponPurpose mk = CouponPurpose.MARKETING;
         Distribution c = Distribution.CLAIM;
-        PromotionAdminService.validateTemplate(tpl(CouponType.AMOUNT_OFF, "5", null, null, "50", rel, b, mk, c, 10));
-        PromotionAdminService.validateTemplate(
-                tpl(CouponType.PERCENT_OFF, null, "10", "20", null, fixed, b, mk, c, null));
-        PromotionAdminService.validateTemplate(
-                tpl(CouponType.SHIPPING_OFF, null, null, null, null, rel, b, mk, c, null));
-        PromotionAdminService.validateTemplate(
+        PromotionRules.validateTemplate(tpl(CouponType.AMOUNT_OFF, "5", null, null, "50", rel, b, mk, c, 10));
+        PromotionRules.validateTemplate(tpl(CouponType.PERCENT_OFF, null, "10", "20", null, fixed, b, mk, c, null));
+        PromotionRules.validateTemplate(tpl(CouponType.SHIPPING_OFF, null, null, null, null, rel, b, mk, c, null));
+        PromotionRules.validateTemplate(
                 tpl(CouponType.AMOUNT_OFF, "5", null, null, null, rel, null, CouponPurpose.COMPENSATION, null, null));
         PromotionError r = PromotionError.PROMO_RULE_INVALID;
         invalid(
-                () -> PromotionAdminService.validateTemplate(
+                () -> PromotionRules.validateTemplate(
                         tpl(CouponType.AMOUNT_OFF, null, null, null, null, rel, b, mk, c, null)),
                 r);
         invalid(
-                () -> PromotionAdminService.validateTemplate(
+                () -> PromotionRules.validateTemplate(
                         tpl(CouponType.PERCENT_OFF, null, "100", null, null, rel, b, mk, c, null)),
                 r);
         invalid(
-                () -> PromotionAdminService.validateTemplate(
+                () -> PromotionRules.validateTemplate(
                         tpl(CouponType.PERCENT_OFF, null, "10", "0", null, rel, b, mk, c, null)),
                 r);
         invalid(
-                () -> PromotionAdminService.validateTemplate(
+                () -> PromotionRules.validateTemplate(
                         tpl(CouponType.SHIPPING_OFF, "0", null, null, null, rel, b, mk, c, null)),
                 r);
         invalid(
-                () -> PromotionAdminService.validateTemplate(
+                () -> PromotionRules.validateTemplate(
                         tpl(CouponType.AMOUNT_OFF, "5", null, null, "5", rel, b, mk, c, null)),
                 r);
         invalid(
-                () -> PromotionAdminService.validateTemplate(
+                () -> PromotionRules.validateTemplate(
                         tpl(CouponType.AMOUNT_OFF, "5", null, null, null, null, b, mk, c, null)),
                 r);
         invalid(
-                () -> PromotionAdminService.validateTemplate(tpl(
+                () -> PromotionRules.validateTemplate(tpl(
                         CouponType.AMOUNT_OFF,
                         "5",
                         null,
@@ -295,7 +292,7 @@ class PromotionApplicationTest {
                         null)),
                 r);
         invalid(
-                () -> PromotionAdminService.validateTemplate(tpl(
+                () -> PromotionRules.validateTemplate(tpl(
                         CouponType.AMOUNT_OFF,
                         "5",
                         null,
@@ -308,15 +305,15 @@ class PromotionApplicationTest {
                         null)),
                 r);
         invalid(
-                () -> PromotionAdminService.validateTemplate(
+                () -> PromotionRules.validateTemplate(
                         tpl(CouponType.AMOUNT_OFF, "5", null, null, null, rel, b, mk, c, 0)),
                 r);
         invalid(
-                () -> PromotionAdminService.validateTemplate(
+                () -> PromotionRules.validateTemplate(
                         tpl(CouponType.AMOUNT_OFF, "5", null, null, null, rel, b, mk, null, null)),
                 r);
         invalid(
-                () -> PromotionAdminService.validateTemplate(
+                () -> PromotionRules.validateTemplate(
                         tpl(CouponType.AMOUNT_OFF, "5", null, null, null, rel, null, mk, c, null)),
                 PromotionError.PROMO_BUDGET_REQUIRED);
         assertThat(PromoCodeAdmin.randomCode()).matches("[A-HJ-NP-Z2-9]{12}");

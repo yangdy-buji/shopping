@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.config.LegalVersions;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.id.IdGenerator;
@@ -176,6 +177,8 @@ public class OrderPlacementService {
         Instant payDeadline = now.plus(timeout);
         ParentOrderRow p = OrderRows.parent(
                 ids.nextId(), s, r, parentOrderNo, submitToken, addressHash, deviceHash, payDeadline, nowDb);
+        // 下单即接受当时有效的条款：服务端按当前版本记录（隐私与合规“下单时记录所接受的条款版本”，review 跟进 D #204）
+        p.termsVersion = LegalVersions.termsVersion(config);
         parents.insert(p);
 
         Written written = writeOrders(s, ctx, r, parentOrderNo, receiver, keys, stockOutcome.droppedGiftKeys(), nowDb);

@@ -3,7 +3,6 @@ package com.yuanyuan.promotion.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
-import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.crypto.Hashes;
@@ -36,10 +35,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -92,7 +88,7 @@ public class PromotionAdminService implements PromotionAdminApi {
     }
 
     private Long doSavePromotion(PromotionUpsertCommand cmd) {
-        validatePromotion(cmd);
+        PromotionRules.validatePromotion(cmd);
         LocalDateTime now = now();
         Bearer bearer = cmd.bearer() == null ? Bearer.PLATFORM : cmd.bearer();
         String rules = PromoSupport.write(
@@ -151,61 +147,6 @@ public class PromotionAdminService implements PromotionAdminApi {
     private static ThresholdRules sorted(ThresholdRules r) {
         return new ThresholdRules(
                 r.tiers().stream().sorted(Comparator.comparing(Tier::threshold)).toList());
-    }
-
-    static void validatePromotion(PromotionUpsertCommand cmd) {
-        if (cmd.sellerId() == null || cmd.type() == null) {
-            throw invalid("type", "Promotion type is required.");
-        }
-        if (cmd.name() == null || cmd.name().isBlank() || cmd.name().length() > 128) {
-            throw invalid("name", "Name is required (up to 128 characters).");
-        }
-        if (cmd.type() == PromotionType.GIFT) {
-            throw invalid("type", "Gift-with-purchase promotions are not available yet.");
-        }
-        if (cmd.exclusive()) {
-            throw invalid("exclusive", "Only gift promotions can be exclusive.");
-        }
-        if (cmd.startAt() == null || (cmd.endAt() != null && !cmd.endAt().isAfter(cmd.startAt()))) {
-            throw invalid("endAt", "The end time must be after the start time.");
-        }
-        if (cmd.type() == PromotionType.ORDER_THRESHOLD) {
-            List<Tier> tiers =
-                    cmd.thresholdRules() == null ? null : cmd.thresholdRules().tiers();
-            if (tiers == null || tiers.isEmpty() || tiers.size() > 5) {
-                throw invalid("thresholdRules", "Add 1 to 5 tiers.");
-            }
-            List<Tier> sorted =
-                    tiers.stream().sorted(Comparator.comparing(Tier::threshold)).toList();
-            Set<BigDecimal> seen = new HashSet<>();
-            Money prevDiscount = null;
-            for (Tier t : sorted) {
-                if (t.threshold() == null
-                        || t.discount() == null
-                        || !t.discount().isPositive()) {
-                    throw invalid("thresholdRules", "Each tier needs a threshold and a positive discount.");
-                }
-                if (!t.threshold().greaterThan(t.discount())) {
-                    throw invalid("thresholdRules", "Each threshold must be greater than its discount.");
-                }
-                if (!seen.add(t.threshold().amount())) {
-                    throw invalid("thresholdRules", "Tier thresholds must be different.");
-                }
-                if (prevDiscount != null && !t.discount().greaterThan(prevDiscount)) {
-                    throw invalid("thresholdRules", "Higher tiers must give larger discounts.");
-                }
-                prevDiscount = t.discount();
-            }
-        } else {
-            FreeShippingRule f = cmd.freeShippingRule();
-            if (f == null || f.threshold() == null || f.threshold().isNegative()) {
-                throw invalid("freeShippingRule", "A free-shipping threshold is required.");
-            }
-        }
-        Bearer bearer = cmd.bearer() == null ? Bearer.PLATFORM : cmd.bearer();
-        if (bearer == Bearer.PLATFORM && (cmd.budget() == null || !cmd.budget().isPositive())) {
-            throw new BizException(PromotionError.PROMO_BUDGET_REQUIRED);
-        }
     }
 
     @Override
@@ -346,7 +287,7 @@ public class PromotionAdminService implements PromotionAdminApi {
     }
 
     private Long doSaveTemplate(CouponTemplateUpsertCommand cmd) {
-        validateTemplate(cmd);
+        PromotionRules.validateTemplate(cmd);
         LocalDateTime now = now();
         if (cmd.id() == null) {
             CouponTemplateRow t = new CouponTemplateRow();
@@ -410,69 +351,6 @@ public class PromotionAdminService implements PromotionAdminApi {
         t.budget = PromoSupport.amount(cmd.budget());
         t.bearer = (cmd.bearer() == null ? Bearer.PLATFORM : cmd.bearer()).name();
         t.termsVersion = cmd.termsVersion() == null || cmd.termsVersion().isBlank() ? "v1" : cmd.termsVersion();
-    }
-
-    static void validateTemplate(CouponTemplateUpsertCommand cmd) {
-        if (cmd.sellerId() == null || cmd.type() == null) {
-            throw invalid("type", "Coupon type is required.");
-        }
-        if (cmd.name() == null || cmd.name().isBlank() || cmd.name().length() > 128) {
-            throw invalid("name", "Name is required (up to 128 characters).");
-        }
-        CouponPurpose purpose = cmd.purpose() == null ? CouponPurpose.MARKETING : cmd.purpose();
-        if (cmd.distribution() == null && purpose == CouponPurpose.MARKETING) {
-            throw invalid("distribution", "Choose how the coupon is distributed.");
-        }
-        switch (cmd.type()) {
-            case AMOUNT_OFF -> {
-                if (cmd.faceValue() == null || !cmd.faceValue().isPositive()) {
-                    throw invalid("faceValue", "Enter the coupon amount.");
-                }
-            }
-            case PERCENT_OFF -> {
-                if (cmd.percentOff() == null
-                        || cmd.percentOff().signum() <= 0
-                        || cmd.percentOff().compareTo(BigDecimal.valueOf(100)) >= 0) {
-                    throw invalid("percentOff", "The percentage must be between 0 and 100.");
-                }
-                if (cmd.maxDiscount() != null && !cmd.maxDiscount().isPositive()) {
-                    throw invalid("maxDiscount", "The maximum discount must be positive.");
-                }
-            }
-            case SHIPPING_OFF -> {
-                if (cmd.faceValue() != null && !cmd.faceValue().isPositive()) {
-                    throw invalid("faceValue", "Leave the cap empty for free shipping, or enter a positive cap.");
-                }
-            }
-        }
-        if (cmd.threshold() != null && cmd.threshold().isNegative()) {
-            throw invalid("threshold", "The minimum spend cannot be negative.");
-        }
-        if (cmd.type() == CouponType.AMOUNT_OFF
-                && cmd.threshold() != null
-                && cmd.threshold().isPositive()
-                && !cmd.threshold().greaterThan(cmd.faceValue())) {
-            throw invalid("threshold", "The minimum spend must be greater than the coupon amount.");
-        }
-        CouponValidity v = cmd.validity();
-        if (v == null || v.type() == null) {
-            throw invalid("validity", "Validity is required.");
-        }
-        if (v.type() == ValidityType.FIXED && (v.from() == null || v.to() == null || !v.to().isAfter(v.from()))) {
-            throw invalid("validity", "The end date must be after the start date.");
-        }
-        if (v.type() == ValidityType.RELATIVE && (v.days() == null || v.days() <= 0 || v.days() > 3650)) {
-            throw invalid("validity", "Enter 1 to 3650 days.");
-        }
-        if (cmd.totalQuantity() != null && cmd.totalQuantity() <= 0) {
-            throw invalid("totalQuantity", "Total quantity must be positive.");
-        }
-        Bearer bearer = cmd.bearer() == null ? Bearer.PLATFORM : cmd.bearer();
-        if (purpose == CouponPurpose.MARKETING
-                && bearer == Bearer.PLATFORM
-                && (cmd.budget() == null || !cmd.budget().isPositive())) {
-            throw new BizException(PromotionError.PROMO_BUDGET_REQUIRED);
-        }
     }
 
     @Override
@@ -659,7 +537,7 @@ public class PromotionAdminService implements PromotionAdminApi {
     }
 
     private static BizException invalid(String field, String message) {
-        return new BizException(PromotionError.PROMO_RULE_INVALID, message, Map.of("field", field));
+        return PromotionRules.invalid(field, message);
     }
 
     private static boolean empty(java.util.Collection<?> c) {

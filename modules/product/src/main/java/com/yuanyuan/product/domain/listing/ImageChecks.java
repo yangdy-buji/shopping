@@ -42,66 +42,75 @@ final class ImageChecks extends ListingCheck {
         });
         boolean hasMain = false;
         for (int i = 0; i < doc.images().size(); i++) {
-            Image img = doc.images().get(i);
-            String p = "images[" + i + "]";
-            if (img.url() == null && img.uploadId() == null) {
-                issues.field(
-                        IssueCode.FIELD_REQUIRED, p + ".url", "Each image needs url or uploadId.", "url or uploadId");
-                continue;
-            }
-            if (img.url() != null && img.uploadId() != null) {
-                issues.field(IssueCode.FIELD_TYPE, p, "Use either url or uploadId, not both.", "url or uploadId");
-            }
-            if (!missing(p + ".role", img.role())) {
-                if (!IMAGE_ROLES.contains(img.role())) {
-                    enumError(p + ".role", img.role(), IMAGE_ROLES);
-                } else if ("MAIN".equals(img.role())) {
-                    hasMain = true;
-                }
-            }
-            if (img.source() == null) {
-                issues.field(
-                        IssueCode.IMAGE_SOURCE_MISSING,
-                        p + ".source",
-                        "The image source is not declared.",
-                        String.join(" / ", IMAGE_SOURCES));
-            } else if (!IMAGE_SOURCES.contains(img.source())) {
-                enumError(p + ".source", img.source(), IMAGE_SOURCES);
-            }
-            for (String s : img.variantSkus()) {
-                if (!skus.contains(s)) {
-                    enumError(p + ".variantSkus", s, List.copyOf(skus));
-                }
-            }
-            if (img.altText() != null && img.altText().length() > 255) {
-                tooLong(p + ".altText", 255);
-            }
-            if (img.url() != null && !img.url().matches("(?i)https?://\\S+")) {
-                issues.field(IssueCode.FIELD_TYPE, p + ".url", "Image url must be an http(s) URL.", "https://…");
-                continue;
-            }
-            ValidationLookups.ImageCheck check = lookups.inspectImage(img);
-            if (!check.fetched()) {
-                issues.field(
-                        IssueCode.IMAGE_FETCH_FAILED,
-                        p + (img.url() != null ? ".url" : ".uploadId"),
-                        "The image can't be used: " + check.reason() + ".",
-                        "a public JPEG or PNG");
-                continue;
-            }
-            if (Math.max(check.width(), check.height()) < MIN_IMAGE_SIDE) {
-                issues.field(
-                        IssueCode.IMAGE_TOO_SMALL,
-                        p + (img.url() != null ? ".url" : ".uploadId"),
-                        "The image is " + check.width() + "x" + check.height() + " pixels.",
-                        "longer side >= " + MIN_IMAGE_SIDE + " pixels");
-            }
-            if ("MAIN".equals(img.role()) && check.whiteBorderPermille() < MIN_WHITE_PERMILLE) {
-                mainBackground(check, p + (img.url() != null ? ".url" : ".uploadId"));
-            }
+            hasMain |= image("images[" + i + "]", doc.images().get(i), skus);
         }
         if (!hasMain) {
             issues.field(IssueCode.FIELD_REQUIRED, "images", "At least one image must have role MAIN.", "role: MAIN");
+        }
+    }
+
+    /** 检查一张图片的声明与内容；返回它是否为合法的 MAIN 图。url 与 uploadId 都没有时不再检查其他字段。 */
+    private boolean image(String p, Image img, Set<String> skus) {
+        if (img.url() == null && img.uploadId() == null) {
+            issues.field(IssueCode.FIELD_REQUIRED, p + ".url", "Each image needs url or uploadId.", "url or uploadId");
+            return false;
+        }
+        if (img.url() != null && img.uploadId() != null) {
+            issues.field(IssueCode.FIELD_TYPE, p, "Use either url or uploadId, not both.", "url or uploadId");
+        }
+        boolean main = false;
+        if (!missing(p + ".role", img.role())) {
+            if (!IMAGE_ROLES.contains(img.role())) {
+                enumError(p + ".role", img.role(), IMAGE_ROLES);
+            } else {
+                main = "MAIN".equals(img.role());
+            }
+        }
+        if (img.source() == null) {
+            issues.field(
+                    IssueCode.IMAGE_SOURCE_MISSING,
+                    p + ".source",
+                    "The image source is not declared.",
+                    String.join(" / ", IMAGE_SOURCES));
+        } else if (!IMAGE_SOURCES.contains(img.source())) {
+            enumError(p + ".source", img.source(), IMAGE_SOURCES);
+        }
+        for (String s : img.variantSkus()) {
+            if (!skus.contains(s)) {
+                enumError(p + ".variantSkus", s, List.copyOf(skus));
+            }
+        }
+        if (img.altText() != null && img.altText().length() > 255) {
+            tooLong(p + ".altText", 255);
+        }
+        if (img.url() != null && !img.url().matches("(?i)https?://\\S+")) {
+            issues.field(IssueCode.FIELD_TYPE, p + ".url", "Image url must be an http(s) URL.", "https://…");
+            return main;
+        }
+        inspect(img, p + (img.url() != null ? ".url" : ".uploadId"));
+        return main;
+    }
+
+    /** 抓取并检查图片内容：可用性、尺寸（长边下限）、主图白底。 */
+    private void inspect(Image img, String path) {
+        ValidationLookups.ImageCheck check = lookups.inspectImage(img);
+        if (!check.fetched()) {
+            issues.field(
+                    IssueCode.IMAGE_FETCH_FAILED,
+                    path,
+                    "The image can't be used: " + check.reason() + ".",
+                    "a public JPEG or PNG");
+            return;
+        }
+        if (Math.max(check.width(), check.height()) < MIN_IMAGE_SIDE) {
+            issues.field(
+                    IssueCode.IMAGE_TOO_SMALL,
+                    path,
+                    "The image is %dx%d pixels.".formatted(check.width(), check.height()),
+                    "longer side >= " + MIN_IMAGE_SIDE + " pixels");
+        }
+        if ("MAIN".equals(img.role()) && check.whiteBorderPermille() < MIN_WHITE_PERMILLE) {
+            mainBackground(check, path);
         }
     }
 

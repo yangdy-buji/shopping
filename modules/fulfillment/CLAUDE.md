@@ -75,3 +75,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## review 跟进 C（2026-11-02，变更 iteration-4 #195）
 - 报表索引迁移 V202612219103（delivery_order idx_updated，供 report 钱货互锁巡检候选）
+
+## review 跟进 D（2026-11-02，变更 iteration-4 #201、#202）
+- `FulfillmentError.FUL_SHIP_QUANTITY_INVALID`（422）：商家发货包裹行数量非正或超出未发数量（原误用 FUL_AFTERSALE_HOLD）；CSV 导入归入 FORMAT_INVALID
+- 发货中心承运商筛选 `DeliveryQueries.carrierFilter`：先转大写再走白名单；单测 `DeliveryCarrierFilterTest`

@@ -162,7 +162,7 @@ class ListingOpenController {
         return protocol.listSubmissions(
                         caller(ApiKeyInterceptor.principal(http)),
                         new ListingProtocolApi.SubmissionQuery(externalRef, status, from, to),
-                        new PageQuery(page, Math.min(size, 100)))
+                        new PageQuery(page, size))
                 .map(SubmissionView::of);
     }
 

@@ -152,7 +152,7 @@ shop:
     # 运营收件邮箱（拒付开立、早期欺诈预警）；为空时不发、只记日志
     ops-email: ${OPS_EMAIL:}
   legal:
-    terms-version: ${TERMS_VERSION:2026-11-01}
+    # 条款版本改由 sys_config site.legal.terms-version 提供（LegalVersions，review 跟进 D #204），运营与页面日期一起改
     privacy-version: ${PRIVACY_VERSION:2026-11-01}
   messaging:
     email:

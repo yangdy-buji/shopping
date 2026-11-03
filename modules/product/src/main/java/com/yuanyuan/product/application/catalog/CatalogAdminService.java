@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 class CatalogAdminService implements CatalogAdminApi {
 
     private final CategoryService categories;
+    private final FrontendCategoryService frontendCategories;
     private final ProductLibraryService library;
     private final SubmissionService submissions;
     private final OfferShelfService shelf;
@@ -24,12 +25,14 @@ class CatalogAdminService implements CatalogAdminApi {
 
     CatalogAdminService(
             CategoryService categories,
+            FrontendCategoryService frontendCategories,
             ProductLibraryService library,
             SubmissionService submissions,
             OfferShelfService shelf,
             OfferQueries offerQueries,
             BrandAuthorizationService brandAuth) {
         this.categories = categories;
+        this.frontendCategories = frontendCategories;
         this.library = library;
         this.submissions = submissions;
         this.shelf = shelf;
@@ -64,12 +67,12 @@ class CatalogAdminService implements CatalogAdminApi {
 
     @Override
     public long saveFrontendCategory(SaveFrontendCategoryCommand cmd) {
-        return categories.saveFrontendCategory(cmd);
+        return frontendCategories.saveFrontendCategory(cmd);
     }
 
     @Override
     public void bindFrontendCategory(long frontendCategoryId, List<Long> leafCategoryIds) {
-        categories.bindFrontendCategory(frontendCategoryId, leafCategoryIds);
+        frontendCategories.bindFrontendCategory(frontendCategoryId, leafCategoryIds);
     }
 
     @Override
@@ -144,7 +147,7 @@ class CatalogAdminService implements CatalogAdminApi {
 
     @Override
     public List<FrontendCategoryAdminNode> getFrontendCategoryTreeForAdmin() {
-        return categories.getFrontendCategoryTreeForAdmin();
+        return frontendCategories.getFrontendCategoryTreeForAdmin();
     }
 
     @Override

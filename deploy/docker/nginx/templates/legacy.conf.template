@@ -17,12 +17,12 @@ server {
     location /api/buyer/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     # 部署冒烟与外部拨测：后端就绪探针（只暴露 readiness，不暴露其他 actuator 端点）
     location = /healthz  { proxy_pass http://$web_mgmt/actuator/health/readiness; }
-    location /open/      { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location /open/      { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /webhooks/  { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     # 发品协议技能包与 Agent 发现入口（域名方式下只在 open.{base}；设计变更 #58）
-    location /skills/                      { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    location = /.well-known/agent-skills.json { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
-    location = /llms.txt                   { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location /skills/                      { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location = /.well-known/agent-skills.json { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location = /llms.txt                   { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     # 开放接口的 OpenAPI（技能包与 agent-skills.json 引用；设计“公网访问与发布”：开发者文档与 OpenAPI 公开）。
     # 只精确转发 open 分组，buyer / admin 分组与 /v3/api-docs 汇总不经网关暴露
     location = /v3/api-docs/open           { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }

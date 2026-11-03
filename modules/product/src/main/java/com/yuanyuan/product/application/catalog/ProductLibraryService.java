@@ -20,7 +20,6 @@ import com.yuanyuan.product.api.CatalogAdminApi.SaveProductResult;
 import com.yuanyuan.product.api.Compliance;
 import com.yuanyuan.product.api.DataSource;
 import com.yuanyuan.product.api.FamilyStatus;
-import com.yuanyuan.product.api.MediaInput;
 import com.yuanyuan.product.api.MediaView;
 import com.yuanyuan.product.api.NetContent;
 import com.yuanyuan.product.api.ProductError;
@@ -36,27 +35,19 @@ import com.yuanyuan.product.domain.catalog.CatalogRules;
 import com.yuanyuan.product.domain.catalog.Gtins;
 import com.yuanyuan.product.infrastructure.catalog.AttributeRow;
 import com.yuanyuan.product.infrastructure.catalog.CatalogSqlMapper;
-import com.yuanyuan.product.infrastructure.catalog.CategoryAttributeRow;
 import com.yuanyuan.product.infrastructure.catalog.CategoryRow;
-import com.yuanyuan.product.infrastructure.catalog.ProductAttributeValueMapper;
-import com.yuanyuan.product.infrastructure.catalog.ProductAttributeValueRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductFamilyMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductFamilyRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductMediaMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductMediaRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductRow;
-import com.yuanyuan.product.infrastructure.catalog.ProductVersionMapper;
-import com.yuanyuan.product.infrastructure.catalog.ProductVersionRow;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,9 +64,9 @@ public class ProductLibraryService {
 
     private final ProductFamilyMapper families;
     private final ProductMapper products;
-    private final ProductAttributeValueMapper attrValues;
     private final ProductMediaMapper media;
-    private final ProductVersionMapper versions;
+    private final ProductContentWriter content;
+    private final ProductAttributeViews attributeViews;
     private final CatalogSqlMapper sql;
     private final CategoryService catalog;
     private final OfferShelfService shelf;
@@ -84,18 +75,18 @@ public class ProductLibraryService {
     ProductLibraryService(
             ProductFamilyMapper families,
             ProductMapper products,
-            ProductAttributeValueMapper attrValues,
             ProductMediaMapper media,
-            ProductVersionMapper versions,
+            ProductContentWriter content,
+            ProductAttributeViews attributeViews,
             CatalogSqlMapper sql,
             CategoryService catalog,
             OfferShelfService shelf,
             ProductSupport support) {
         this.families = families;
         this.products = products;
-        this.attrValues = attrValues;
         this.media = media;
-        this.versions = versions;
+        this.content = content;
+        this.attributeViews = attributeViews;
         this.sql = sql;
         this.catalog = catalog;
         this.shelf = shelf;
@@ -244,31 +235,59 @@ public class ProductLibraryService {
         if (cmd.brandId() != null) {
             catalog.brand(cmd.brandId());
         }
-        List<VariantAttr> variants = normalizeVariants(family, cmd.variantAttrs());
-        validateRequiredAttributes(category.id, cmd.attrs(), variants);
+        List<VariantAttr> variants = content.normalizeVariants(family, cmd.variantAttrs());
+        content.validateRequiredAttributes(category.id, cmd.attrs(), variants);
         DataSource source = cmd.source() == null ? DataSource.PLATFORM : cmd.source();
         LocalDateTime now = support.now();
-        ProductRow p;
         boolean created = cmd.productId() == null;
-        if (created) {
-            p = new ProductRow();
-            p.id = support.nextId();
-            p.familyId = family.id;
-            p.categoryId = family.categoryId;
-            p.status = ProductStatus.ACTIVE.name();
-            p.dataSource = source.name();
-            p.version = 0;
-            p.isBundle = false;
-            p.createdAt = now;
-        } else {
-            p = product(cmd.productId());
-            CatalogRules.requireEditable(ProductStatus.valueOf(p.status));
-            CatalogRules.requireCanOverwrite(DataSource.valueOf(p.dataSource), source);
-            if (!p.familyId.equals(family.id)) {
-                throw new BizException(
-                        ProductError.PRODUCT_ILLEGAL_STATE, "A product can't be moved to another family.");
-            }
+        ProductRow p = created ? newProduct(family, source, now) : editableProduct(cmd.productId(), family, source);
+        fillProduct(p, cmd, family, category, variants, gtin);
+        p.updatedAt = now;
+        persistProduct(p, cmd, created, source);
+        content.replaceAttributes(p.id, cmd.attrs(), source);
+        content.replaceMedia(p.id, cmd.media(), now);
+        if (cmd.detailHtml() != null) {
+            sql.upsertDetail(p.id, sanitize(cmd.detailHtml()), now);
         }
+        content.snapshot(p, cmd.operatorId(), now);
+        // 运营建品与审核通过的产品创建即 ACTIVE，只发 CREATED（不再另发 ACTIVATED）
+        support.productChanged(
+                p.id, p.familyId, created ? ProductChangeType.CREATED : ProductChangeType.EDITED, p.version);
+        return p;
+    }
+
+    private ProductRow newProduct(ProductFamilyRow family, DataSource source, LocalDateTime now) {
+        ProductRow p = new ProductRow();
+        p.id = support.nextId();
+        p.familyId = family.id;
+        p.categoryId = family.categoryId;
+        p.status = ProductStatus.ACTIVE.name();
+        p.dataSource = source.name();
+        p.version = 0;
+        p.isBundle = false;
+        p.createdAt = now;
+        return p;
+    }
+
+    /** 编辑前置：状态可编辑、来源优先级允许覆盖（设计“字段来源优先级”）、不得换款。 */
+    private ProductRow editableProduct(long productId, ProductFamilyRow family, DataSource source) {
+        ProductRow p = product(productId);
+        CatalogRules.requireEditable(ProductStatus.valueOf(p.status));
+        CatalogRules.requireCanOverwrite(DataSource.valueOf(p.dataSource), source);
+        if (!p.familyId.equals(family.id)) {
+            throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "A product can't be moved to another family.");
+        }
+        return p;
+    }
+
+    /** 按命令填充产品内容字段；品牌、税码缺省时继承款与类目。 */
+    private void fillProduct(
+            ProductRow p,
+            SaveProductCommand cmd,
+            ProductFamilyRow family,
+            CategoryRow category,
+            List<VariantAttr> variants,
+            String gtin) {
         p.productType = cmd.type().name();
         p.gtin = gtin;
         p.brandId = cmd.brandId() != null ? cmd.brandId() : family.brandId;
@@ -276,7 +295,7 @@ public class ProductLibraryService {
         p.title = cmd.title().trim();
         p.variantAttrs = support.write(variants);
         p.variantKey = CatalogRules.variantKey(variants);
-        p.mainImage = cmd.mainImage() != null ? cmd.mainImage() : firstImage(cmd.media());
+        p.mainImage = cmd.mainImage() != null ? cmd.mainImage() : ProductContentWriter.firstImage(cmd.media());
         p.taxCode = cmd.taxCode() != null ? cmd.taxCode() : category.taxCode;
         p.weightLb = cmd.weightLb();
         p.serviceSpec = cmd.type() == ProductType.SERVICE ? support.write(cmd.serviceSpec()) : null;
@@ -289,32 +308,25 @@ public class ProductLibraryService {
         p.netContent = nc == null ? null : nc.value();
         p.netContentUnit = nc == null ? null : nc.unit();
         p.unitCount = nc == null ? null : nc.unitCount();
-        p.updatedAt = now;
+    }
+
+    /** 新建直接插入；编辑按 version 条件更新，影响 0 行即并发冲突。GTIN / 变体唯一键冲突转业务错误。 */
+    private void persistProduct(ProductRow p, SaveProductCommand cmd, boolean created, DataSource source) {
         try {
             if (created) {
                 products.insert(p);
-            } else {
-                int expected = cmd.version() == null ? p.version : cmd.version();
-                int n = products.update(null, productUpdate(p, expected).set("data_source", source.name()));
-                if (n == 0) {
-                    throw new BizException(ProductError.PRODUCT_VERSION_CONFLICT);
-                }
-                p.version = expected + 1;
-                p.dataSource = source.name();
+                return;
             }
+            int expected = cmd.version() == null ? p.version : cmd.version();
+            int n = products.update(null, productUpdate(p, expected).set("data_source", source.name()));
+            if (n == 0) {
+                throw new BizException(ProductError.PRODUCT_VERSION_CONFLICT);
+            }
+            p.version = expected + 1;
+            p.dataSource = source.name();
         } catch (DuplicateKeyException e) {
             throw duplicate(e);
         }
-        replaceAttributes(p.id, cmd.attrs(), source);
-        replaceMedia(p.id, cmd.media(), now);
-        if (cmd.detailHtml() != null) {
-            sql.upsertDetail(p.id, sanitize(cmd.detailHtml()), now);
-        }
-        snapshot(p, cmd.operatorId(), now);
-        // 运营建品与审核通过的产品创建即 ACTIVE，只发 CREATED（不再另发 ACTIVATED）
-        support.productChanged(
-                p.id, p.familyId, created ? ProductChangeType.CREATED : ProductChangeType.EDITED, p.version);
-        return p;
     }
 
     /** 只允许字段级修改（修改建议审核通过）：title、modelNumber、mainImage、bulletPoints、inTheBox、detailHtml、weightLb、taxCode。 */
@@ -345,7 +357,7 @@ public class ProductLibraryService {
             throw new BizException(ProductError.PRODUCT_VERSION_CONFLICT);
         }
         p.version = p.version + 1;
-        snapshot(p, operatorId, now);
+        content.snapshot(p, operatorId, now);
         support.productChanged(p.id, p.familyId, ProductChangeType.EDITED, p.version);
         return p;
     }
@@ -385,127 +397,9 @@ public class ProductLibraryService {
         return new BizException(ProductError.PRODUCT_VARIANT_DUPLICATED);
     }
 
-    /** 变体维度必须与款一致：每个维度一个取值，取值来自该属性的可选值。 */
-    private List<VariantAttr> normalizeVariants(ProductFamilyRow family, List<VariantAttr> input) {
-        List<Long> dims = support.readList(family.variantAttrIds, LONGS);
-        List<VariantAttr> list = input == null ? List.of() : input;
-        Map<Long, VariantAttr> byAttr =
-                list.stream().collect(Collectors.toMap(VariantAttr::attrId, v -> v, (a, b) -> b));
-        if (!byAttr.keySet().equals(new HashSet<>(dims))) {
-            throw new BizException(
-                    CommonError.COMMON_INVALID_ARGUMENT, "Variant values must match the family's variant dimensions.");
-        }
-        Map<Long, Map<Long, String>> names = catalog.valueNames(dims);
-        List<VariantAttr> out = new ArrayList<>();
-        for (Long d : dims) {
-            VariantAttr v = byAttr.get(d);
-            String name = names.getOrDefault(d, Map.of()).get(v.valueId());
-            if (name == null) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown variant value.");
-            }
-            out.add(new VariantAttr(d, v.valueId(), name));
-        }
-        return out;
-    }
-
-    private void validateRequiredAttributes(long categoryId, List<AttrValue> attrs, List<VariantAttr> variants) {
-        Set<Long> present = new HashSet<>();
-        if (attrs != null) {
-            attrs.stream().filter(ProductLibraryService::hasValue).forEach(a -> present.add(a.attrId()));
-        }
-        variants.forEach(v -> present.add(v.attrId()));
-        Map<Long, CategoryAttributeRow> template = catalog.templateOf(categoryId);
-        List<Long> missing = template.values().stream()
-                .filter(t -> Boolean.TRUE.equals(t.required) && !present.contains(t.attributeId))
-                .map(t -> t.attributeId)
-                .toList();
-        if (!missing.isEmpty()) {
-            Map<Long, AttributeRow> a = catalog.attributesById(missing);
-            throw new BizException(
-                    ProductError.PRODUCT_REQUIRED_ATTRIBUTE_MISSING,
-                    ProductError.PRODUCT_REQUIRED_ATTRIBUTE_MISSING.defaultMessage(),
-                    Map.of(
-                            "attributes",
-                            missing.stream().map(id -> a.get(id).code).toList()));
-        }
-    }
-
-    private static boolean hasValue(AttrValue a) {
-        return (a.valueIds() != null && !a.valueIds().isEmpty())
-                || !ProductSupport.blank(a.text())
-                || a.number() != null;
-    }
-
-    private void replaceAttributes(long productId, List<AttrValue> attrs, DataSource source) {
-        attrValues.delete(new QueryWrapper<ProductAttributeValueRow>().eq("product_id", productId));
-        if (attrs == null) {
-            return;
-        }
-        for (AttrValue a : attrs) {
-            if (!hasValue(a)) {
-                continue;
-            }
-            List<Long> valueIds = a.valueIds() == null || a.valueIds().isEmpty()
-                    ? java.util.Collections.singletonList(null)
-                    : a.valueIds();
-            for (Long valueId : valueIds) {
-                ProductAttributeValueRow r = new ProductAttributeValueRow();
-                r.id = support.nextId();
-                r.productId = productId;
-                r.attributeId = a.attrId();
-                r.valueId = valueId;
-                r.textValue = a.text();
-                r.numValue = a.number();
-                r.source = source.name();
-                attrValues.insert(r);
-            }
-        }
-    }
-
-    private void replaceMedia(long productId, List<MediaInput> list, LocalDateTime now) {
-        if (list == null) {
-            return;
-        }
-        media.delete(new QueryWrapper<ProductMediaRow>().eq("product_id", productId));
-        int sort = 0;
-        for (MediaInput m : list) {
-            ProductSupport.require(!ProductSupport.blank(m.url()), "Media url is required.");
-            ProductMediaRow r = new ProductMediaRow();
-            r.id = support.nextId();
-            r.productId = productId;
-            r.mediaType = m.mediaType() == null ? "IMAGE" : m.mediaType();
-            r.url = m.url();
-            r.altText = m.altText();
-            r.sort = sort++;
-            r.createdAt = now;
-            media.insert(r);
-        }
-    }
-
-    private static String firstImage(List<MediaInput> list) {
-        return list == null
-                ? null
-                : list.stream()
-                        .filter(m -> m.mediaType() == null || "IMAGE".equals(m.mediaType()))
-                        .map(MediaInput::url)
-                        .findFirst()
-                        .orElse(null);
-    }
-
     /** 图文按白名单净化（jsoup Safelist.relaxed：常见排版、图片与表格；链接与图片只允许 http / https）。 */
     public static String sanitize(String html) {
         return org.jsoup.Jsoup.clean(html, org.jsoup.safety.Safelist.relaxed());
-    }
-
-    private void snapshot(ProductRow p, long operatorId, LocalDateTime now) {
-        ProductVersionRow v = new ProductVersionRow();
-        v.id = support.nextId();
-        v.productId = p.id;
-        v.version = p.version;
-        v.content = support.write(p);
-        v.operatorId = operatorId;
-        v.createdAt = now;
-        versions.insert(v);
     }
 
     private static List<ValidationIssue> warnings(SaveProductCommand cmd) {
@@ -514,7 +408,7 @@ public class ProductLibraryService {
                 && (cmd.bulletPoints().size() < 3 || cmd.bulletPoints().size() > 6)) {
             out.add(new ValidationIssue("bulletPoints", "BULLET_POINTS_COUNT", "Use 3 to 6 key features."));
         }
-        if (cmd.mainImage() == null && firstImage(cmd.media()) == null) {
+        if (cmd.mainImage() == null && ProductContentWriter.firstImage(cmd.media()) == null) {
             out.add(new ValidationIssue("mainImage", "MAIN_IMAGE_MISSING", "Add a main image."));
         }
         if (cmd.type() == ProductType.GOODS && cmd.weightLb() == null) {
@@ -571,7 +465,7 @@ public class ProductLibraryService {
         p.statusReason = reason;
         p.version = p.version + 1;
         p.updatedAt = now;
-        snapshot(p, operatorId, now);
+        content.snapshot(p, operatorId, now);
     }
 
     // ---------- 查询 ----------
@@ -626,7 +520,7 @@ public class ProductLibraryService {
                 p.modelNumber,
                 p.title,
                 support.readList(p.variantAttrs, VARIANTS),
-                attrValuesOf(p.id),
+                attributeViews.attrValuesOf(p.id),
                 p.mainImage,
                 mediaOf(p.id),
                 sql.detailOf(p.id),
@@ -645,102 +539,14 @@ public class ProductLibraryService {
                 p.version);
     }
 
-    public List<AttrValue> attrValuesOf(long productId) {
-        Map<Long, List<ProductAttributeValueRow>> byAttr = attrValueRows(productId).stream()
-                .collect(Collectors.groupingBy(r -> r.attributeId, LinkedHashMap::new, Collectors.toList()));
-        return byAttr.entrySet().stream()
-                .map(e -> {
-                    List<ProductAttributeValueRow> rows = e.getValue();
-                    List<Long> valueIds = rows.stream()
-                            .map(r -> r.valueId)
-                            .filter(java.util.Objects::nonNull)
-                            .toList();
-                    return new AttrValue(e.getKey(), valueIds, rows.getFirst().textValue, rows.getFirst().numValue);
-                })
-                .toList();
-    }
-
-    /** 展示用规格属性（按类目模板排序，searchable 来自模板）。 */
+    /** 展示用规格属性，见 {@link ProductAttributeViews#attrDisplays}。 */
     public List<com.yuanyuan.product.api.AttrDisplay> attrDisplays(ProductRow p) {
-        List<ProductAttributeValueRow> rows = attrValueRows(p.id);
-        Set<Long> attrIds =
-                rows.stream().map(r -> r.attributeId).collect(Collectors.toCollection(java.util.LinkedHashSet::new));
-        Map<Long, AttributeRow> attrs = catalog.attributesById(attrIds);
-        Map<Long, Map<Long, String>> names = catalog.valueNames(attrIds);
-        Map<Long, CategoryAttributeRow> template = catalog.templateOf(p.categoryId);
-        Map<Long, List<ProductAttributeValueRow>> byAttr = rows.stream()
-                .collect(Collectors.groupingBy(r -> r.attributeId, LinkedHashMap::new, Collectors.toList()));
-        return byAttr.entrySet().stream()
-                .filter(e -> attrs.containsKey(e.getKey()))
-                .sorted(Comparator.comparingInt(
-                        e -> template.containsKey(e.getKey()) ? template.get(e.getKey()).sort : Integer.MAX_VALUE))
-                .map(e -> {
-                    AttributeRow a = attrs.get(e.getKey());
-                    List<String> vals = new ArrayList<>();
-                    java.math.BigDecimal num = null;
-                    for (ProductAttributeValueRow r : e.getValue()) {
-                        if (r.valueId != null) {
-                            vals.add(names.getOrDefault(a.id, Map.of())
-                                    .getOrDefault(r.valueId, String.valueOf(r.valueId)));
-                        } else if (r.textValue != null) {
-                            vals.add(r.textValue);
-                        }
-                        if (r.numValue != null) {
-                            num = r.numValue;
-                        }
-                    }
-                    CategoryAttributeRow t = template.get(a.id);
-                    return new com.yuanyuan.product.api.AttrDisplay(
-                            a.id,
-                            a.code,
-                            a.name,
-                            a.unit,
-                            a.type,
-                            vals,
-                            num,
-                            t != null && Boolean.TRUE.equals(t.searchable));
-                })
-                .toList();
+        return attributeViews.attrDisplays(p);
     }
 
-    /** 搜索索引用：类目模板中 searchable 的属性值，枚举属性每个取值一条（带 valueId），按模板排序。 */
+    /** 搜索索引用属性值，见 {@link ProductAttributeViews#searchableAttrValues}。 */
     public List<com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue> searchableAttrValues(ProductRow p) {
-        Map<Long, CategoryAttributeRow> template = catalog.templateOf(p.categoryId);
-        List<ProductAttributeValueRow> rows = attrValueRows(p.id).stream()
-                .filter(r -> template.containsKey(r.attributeId)
-                        && Boolean.TRUE.equals(template.get(r.attributeId).searchable))
-                .sorted(Comparator.comparingInt((ProductAttributeValueRow r) -> {
-                            Integer sort = template.get(r.attributeId).sort;
-                            return sort == null ? 0 : sort;
-                        })
-                        .thenComparingLong(r -> r.attributeId))
-                .toList();
-        if (rows.isEmpty()) {
-            return List.of();
-        }
-        Set<Long> attrIds =
-                rows.stream().map(r -> r.attributeId).collect(Collectors.toCollection(java.util.LinkedHashSet::new));
-        Map<Long, AttributeRow> attrs = catalog.attributesById(attrIds);
-        Map<Long, Map<Long, String>> names = catalog.valueNames(attrIds);
-        List<com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue> out = new ArrayList<>();
-        for (ProductAttributeValueRow r : rows) {
-            AttributeRow a = attrs.get(r.attributeId);
-            if (a == null) {
-                continue;
-            }
-            String value = r.valueId != null
-                    ? names.getOrDefault(a.id, Map.of()).getOrDefault(r.valueId, String.valueOf(r.valueId))
-                    : r.textValue;
-            out.add(new com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue(
-                    a.id, a.name, r.valueId, value, r.numValue));
-        }
-        return out;
-    }
-
-    public List<ProductAttributeValueRow> attrValueRows(long productId) {
-        return attrValues.selectList(new QueryWrapper<ProductAttributeValueRow>()
-                .eq("product_id", productId)
-                .orderByAsc("id"));
+        return attributeViews.searchableAttrValues(p);
     }
 
     public List<MediaView> mediaOf(long productId) {

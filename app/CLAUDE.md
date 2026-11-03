@@ -61,6 +61,7 @@
 - 迭代 4 上线前收尾 E（域名配置化，变更 iteration-4 #170–#179）：`AccountFlowIntegrationTest` 买家登录与员工登录的 `Set-Cookie` 均不含 `Domain`（host-only）。网关域名虚拟主机的回归在 `scripts/ops/gateway-domain-check.sh`（Docker，回显上游），推导逻辑单测 `scripts/test_deploy_domains.py`
 
 - 全面 review（2026-11-02，fulfillment 组）：`FulfillmentFlowIntegrationTest#pollingWithoutNewEventsKeepsTheQuietClockForLostDetection`（兜底轮询无新轨迹不刷新 last_track_at，随后判丢件）；`InventoryFlowIntegrationTest#releaseUnshippedFreesOriginalAndReshipAllocationsOfTheSameItem`（拒付败诉释放原单 + 补发同一 item / 仓的未出库数量、一条流水、幂等）
+- review 跟进 D（变更 iteration-4 #200–#205）：`FulfillmentFlowIntegrationTest#sellerDeliveryManualShippingAndPickupCheck` 追加发货数量超限 422 `FUL_SHIP_QUANTITY_INVALID` 与小写承运商筛选；`AccountFlowIntegrationTest` 断言注册写入 `user.terms_version`（sys_config site.legal.terms-version）；`TradeFlowIntegrationTest` 断言下单写入 `parent_order.terms_version`；`OpenApiConfiguration` 为分页 size 参数补说明（admin / open 100、买家列表 50）
 
 - review 跟进 C（2026-11-02，变更 iteration-4 #190–#197）：`AccountFlowIntegrationTest#sendNowInsideATransactionSendsOnlyAfterCommitAndOnce`（事务内发信提交后才发、回滚不发不留日志、再调用不重复）；`AftersaleFlowIntegrationTest#labelBoughtWhileTheBuyerCancelsIsVoidedWithoutBlockingTheCancel`（买面单期间撤销不被行锁挡住、回写阶段作废）与 Order 10 追加支付拒绝重试恢复 refund_status；`RiskIntegrationTest#concurrentAssessWithTheSameRequestIdCountsOnce`（8 线程同一 requestId 计数只 +1）；`report/infrastructure/readonly/ReportReadOnlyIntegrationTest#reportRangeQueriesCanUseTheirIndexes`（EXPLAIN possible_keys）、`#salesTaxIsBucketedByLosAngelesBusinessDayAcrossDst`。Semgrep 自定义规则 `.semgrep/`（`semgrep --test .semgrep/<规则>.yml` 自测）
 
