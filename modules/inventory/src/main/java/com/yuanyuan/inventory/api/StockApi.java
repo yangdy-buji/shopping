@@ -48,6 +48,15 @@ public interface StockApi {
     void ship(ShipCommand cmd);
 
     /**
+     * 某发货单（ShipCommand.deliveryNo，履约传包裹号）的出库成本：按 SHIP 流水逐 (订单行, 仓) 返回数量与流水上记下的移动加权单位成本
+     * （出库时点的 offer_cost，不事后重算）。履约在出库同一事务内读取并带进 PackageShipped，结算据此确认自营 COGS（一期收尾切片 D，
+     * 变更 iteration-4 #400）。没有出库流水返回空；没有成本记录的行 unitCost / cost 为空。只读。
+     */
+    default List<ShippedCost> shippedCosts(String deliveryNo) {
+        return List.of();
+    }
+
+    /**
      * 售后回补。分配仍有已扣减未出库数量（未发货仅退款）时释放 committed；否则按退货入仓处理（可售或残次 + n），
      * 目标仓无库存行先建。幂等键 (RESTORE | RESTORE_DEFECTIVE, aftersaleNo, itemId, warehouseId)。
      */
@@ -161,6 +170,13 @@ public interface StockApi {
     record ShipLine(long itemId, long warehouseId, Quantity quantity) {}
 
     record ShipCommand(String deliveryNo, String orderNo, List<ShipLine> lines) {}
+
+    /**
+     * @param unitCost 流水 unit_cost（4 位小数），无成本记录为空
+     * @param cost unitCost × quantity 按 Money 规则取 2 位，无成本记录为空
+     */
+    record ShippedCost(
+            long itemId, long offerId, long warehouseId, Quantity quantity, BigDecimal unitCost, Money cost) {}
 
     /** warehouseId：未发货仅退款为原分配仓；退货为售后单的 return_warehouse_id。 */
     record RestoreCommand(

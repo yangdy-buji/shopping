@@ -65,3 +65,8 @@
 
 ## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #331）
 - `PromotionCalcApi.Nudge` 追加 `sellerId`、`messageKey`、`args`（5 参构造器保留）与 `Nudge.keyed` / `message()`；`QuoteEngine.thresholdNudge` 与 `ShippingPromoStage` 改用 key `promo.nudge.ORDER_PROMO` / `promo.nudge.SHIPPING_PROMO`（去掉英文字面量，英文逐字不变）；测试 `QuoteEngineTest` 追加断言
+
+## 用户决定落地 · 切片 D（2026-11-03，赔付券部分退款补发，检查表 D5，变更 iteration-4 #402）
+- `PromotionCalcService.onRefund`：本次退款拆回的赔付券（usage 或模板 purpose = COMPENSATION）金额 > 0 且原券不返还时，用原券模板补发等额赔付券（`CouponIssuer`，来源 COMPENSATION，批次 `REISSUE:{售后单号}:{原券 id}`，有效期沿用原券天数，取不到 365 天）；整单退完且模板 returnOnRefund、此前未部分退过 → 照旧返还原券、不补发；此前已部分退过（已补发）→ 整单退完时补发本次部分、不返还原券；整单退完但模板不返还 → 补发
+- 补发不记账（结算退款凭证已贷回负债），营销券不补发
+- 测试 `application/PromotionCalcServiceTest#compensationCouponIsReissuedForTheRefundedPortion`、app `PromotionIntegrationTest#compensationCouponPartialRefundReissuesAnEqualCoupon`

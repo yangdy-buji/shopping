@@ -3,6 +3,8 @@ package com.yuanyuan.inventory.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.events.inventory.ReturnRestocked;
 import com.yuanyuan.inventory.api.InventoryError;
 import com.yuanyuan.inventory.api.StockApi.AllocationView;
 import com.yuanyuan.inventory.api.StockApi.ReshipDeductCommand;
@@ -15,6 +17,7 @@ import com.yuanyuan.inventory.domain.LineItemType;
 import com.yuanyuan.inventory.domain.RuleChainSourcing;
 import com.yuanyuan.inventory.domain.StockBizType;
 import com.yuanyuan.inventory.domain.StockDelta;
+import com.yuanyuan.inventory.infrastructure.InventoryMiscMapper;
 import com.yuanyuan.inventory.infrastructure.OrderAllocationMapper;
 import com.yuanyuan.inventory.infrastructure.OrderAllocationRow;
 import com.yuanyuan.inventory.infrastructure.StockLogMapper;
@@ -22,11 +25,13 @@ import com.yuanyuan.inventory.infrastructure.StockRow;
 import com.yuanyuan.inventory.infrastructure.WarehouseRow;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -45,6 +50,8 @@ class StockReturns {
     private final SourcingEngine engine;
     private final Allocations allocs;
     private final SourcingLogWriter logWriter;
+    private final InventoryMiscMapper misc;
+    private final ApplicationEventPublisher events;
 
     StockReturns(
             StockLedger ledger,
@@ -53,7 +60,9 @@ class StockReturns {
             OrderAllocationMapper allocations,
             SourcingEngine engine,
             Allocations allocs,
-            SourcingLogWriter logWriter) {
+            SourcingLogWriter logWriter,
+            InventoryMiscMapper misc,
+            ApplicationEventPublisher events) {
         this.ledger = ledger;
         this.warehouses = warehouses;
         this.logs = logs;
@@ -61,6 +70,8 @@ class StockReturns {
         this.engine = engine;
         this.allocs = allocs;
         this.logWriter = logWriter;
+        this.misc = misc;
+        this.events = events;
     }
 
     /**
@@ -150,6 +161,8 @@ class StockReturns {
         StockDelta delta = unshipped != null
                 ? StockDelta.releaseCommitted(qty, cmd.resellable())
                 : StockDelta.returnInbound(qty, cmd.resellable());
+        // 退货入仓按该订单行原出库成本记流水 unit_cost（变更 iteration-4 #400）；未出库释放不涉及成本
+        BigDecimal unitCost = unshipped != null ? null : logs.shippedUnitCost(cmd.itemId());
         ledger.apply(
                 row,
                 type,
@@ -157,7 +170,23 @@ class StockReturns {
                 List.of(new StockLedger.Part(cmd.itemId(), delta)),
                 StockOrderService.SYSTEM,
                 unshipped != null ? "REFUND_BEFORE_SHIP" : "RETURN_INBOUND",
-                null);
+                unitCost);
+        if (unshipped == null) {
+            events.publishEvent(new ReturnRestocked(
+                    DomainEvent.newEventId(),
+                    cmd.aftersaleNo(),
+                    ledger.now().toInstant(ZoneOffset.UTC),
+                    cmd.aftersaleNo(),
+                    cmd.orderNo(),
+                    ref.sellerId,
+                    cmd.itemId(),
+                    ref.offerId,
+                    cmd.warehouseId(),
+                    qty,
+                    unitCost,
+                    unitCost == null ? null : StockOrderService.costOf(unitCost, qty, misc.costCurrency(ref.offerId)),
+                    cmd.resellable()));
+        }
         if (unshipped != null) {
             BigDecimal released = unshipped.releasedQuantity.add(qty);
             boolean done = unshipped

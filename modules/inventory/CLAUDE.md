@@ -70,3 +70,9 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 ## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #333、#338）
 - 选仓预演缓存跨实例失效：`evictPreview` 本实例先清，再经 common `LocalCacheInvalidation` 广播（频道 shop:cache-evict:inventory.preview，负载“卖家:offer,…”）；`PreviewCache` 构造时订阅。测试 `PreviewCacheTest#broadcastEvictsOtherInstances`
 - `StockQueryApi.averageCosts(offerIds)`（default 空实现，`StockQueryService` 读 offer_cost 移动加权均价）：商品价格护栏读成本
+
+## 用户决定落地 · 切片 D（2026-11-03，自营 COGS，变更 iteration-4 #400、#401）
+- `StockApi.shippedCosts(deliveryNo)`（default，`StockOrderService` 覆盖，只读）：按 SHIP 流水返回 (订单行, offer, 仓, 数量, 流水 unit_cost, 成本 Money)；履约出库同一事务读取带进 PackageShipped。成本取流水上记下的出库时均价，不重算
+- `restore` 退货入仓（已出库）分支：RESTORE / RESTORE_DEFECTIVE 流水 unit_cost = 该订单行历次 SHIP 流水数量加权成本（`StockLogMapper.shippedUnitCost`，索引 idx_item_type，V202612222501），并发 `ReturnRestocked`（shop-events `events.inventory`，bizNo = 售后单号，含 resellable 与原出库成本）；未发货仅退款不发。结算据此冲回 COGS
+- 待办 STOCK_COST_MISSING（`InventoryTodoCounts`）：有在库数量但没有 offer_cost 的 offer 数（这些 offer 出库按 0 记 COGS）
+- 退货回可售不重算 offer_cost 均价（#401）

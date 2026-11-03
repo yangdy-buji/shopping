@@ -41,6 +41,10 @@ public interface InventoryMiscMapper {
     @Select("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = #{offerId}")
     BigDecimal avgCost(@Param("offerId") long offerId);
 
+    /** 成本币种（offer_cost.currency）；没有成本记录返回 null（调用方按 USD）。 */
+    @Select("SELECT currency FROM offer_cost WHERE offer_id = #{offerId}")
+    String costCurrency(@Param("offerId") long offerId);
+
     /** 批量读移动加权成本（offer_id、avg_unit_cost、currency）。 */
     @Select("""
             <script>

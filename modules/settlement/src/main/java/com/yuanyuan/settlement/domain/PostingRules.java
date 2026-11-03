@@ -7,7 +7,10 @@ import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.RefundSplitBrief;
 import com.yuanyuan.events.aftersale.RefundedItem;
 import com.yuanyuan.events.cs.CompensationPaid;
+import com.yuanyuan.events.fulfillment.PackageLineBrief;
+import com.yuanyuan.events.fulfillment.PackageShipped;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
+import com.yuanyuan.events.inventory.ReturnRestocked;
 import com.yuanyuan.events.payment.PayFlowRecorded;
 import com.yuanyuan.events.trade.AdjustmentSplit;
 import com.yuanyuan.events.trade.OrderAdjustmentRefunded;
@@ -50,6 +53,12 @@ public final class PostingRules {
     public static final String DISPUTE_HOLD = "DISPUTE_HOLD";
     public static final String DISPUTE_LOSS = "DISPUTE_LOSS";
     public static final String DISPUTE_FEE = "DISPUTE_FEE";
+    /** 自营销售成本 / 库存商品（资金与结算 §5 科目表；一期收尾切片 D 起记账，变更 iteration-4 #400）。 */
+    public static final String SELF_COGS = "SELF_COGS";
+
+    public static final String INVENTORY_ASSET = "INVENTORY_ASSET";
+    /** COGS 凭证的 bizType。 */
+    public static final String COGS = "COGS";
     /** 一期自营卖家（平台是唯一卖家）。 */
     public static final long SELF_SELLER_ID = 1L;
 
@@ -416,6 +425,51 @@ public final class PostingRules {
                 List.of(
                         Posting.debit(expense ? COMPENSATION_EXPENSE : COMPENSATION_ADVANCE, e.amount()),
                         Posting.credit(coupon ? COMPENSATION_COUPON_LIABILITY : PLATFORM_BANK, e.amount())));
+    }
+
+    /**
+     * 自营 COGS（资金与结算 §5 SELF_COGS / INVENTORY_ASSET；检查表 D3，变更 iteration-4 #400）：包裹出库（PackageShipped）按各行库存出库流水的
+     * 移动加权成本借 SELF_COGS、贷 INVENTORY_ASSET。只记自营（sellerId = 1）；无成本的行不计入（合计为 0 返回 null，不出凭证）。
+     * 凭证 bizType = COGS，bizNo = 包裹号。
+     */
+    public static Journal forShipmentCost(PackageShipped e) {
+        if (e.sellerId() != SELF_SELLER_ID || e.lines() == null) {
+            return null;
+        }
+        Money total = null;
+        for (PackageLineBrief l : e.lines()) {
+            if (l.cost() != null) {
+                total = total == null ? l.cost() : total.plus(l.cost());
+            }
+        }
+        if (total == null || !total.isPositive()) {
+            return null;
+        }
+        return Journal.of(
+                COGS,
+                e.packageNo(),
+                e.eventId(),
+                e.occurredAt(),
+                List.of(Posting.debit(SELF_COGS, total), Posting.credit(INVENTORY_ASSET, total)));
+    }
+
+    /**
+     * 退货入仓冲回 COGS（资金与结算 §5“退货验收为可售时反向冲回”）：ReturnRestocked 且 resellable 时按原出库成本借 INVENTORY_ASSET、贷 SELF_COGS；
+     * 残次退货不冲回（成本留在 COGS 作为损失），无成本或非自营返回 null。凭证 bizType = COGS，bizNo = 售后单号。
+     */
+    public static Journal forReturnRestocked(ReturnRestocked e) {
+        if (e.sellerId() != SELF_SELLER_ID
+                || !e.resellable()
+                || e.cost() == null
+                || !e.cost().isPositive()) {
+            return null;
+        }
+        return Journal.of(
+                COGS,
+                e.aftersaleNo(),
+                e.eventId(),
+                e.occurredAt(),
+                List.of(Posting.debit(INVENTORY_ASSET, e.cost()), Posting.credit(SELF_COGS, e.cost())));
     }
 
     private static Money nz(Money m, Money zero) {
