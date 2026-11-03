@@ -44,6 +44,11 @@ describe("filterMenu", () => {
     expect(menu[1].children?.map((c) => c.path)).toEqual(["/payment/refund-exceptions"]);
   });
 
+  it("shows 支付与退款 and 渠道对账 under 资金与风控 with payment:read", () => {
+    const menu = filterMenu(MENU, new Set(["payment:read"]));
+    expect(menu[1].children?.map((c) => c.path)).toEqual(["/payment/ops", "/payment/reconcile"]);
+  });
+
   it("shows 拒付 under 资金与风控 with payment:dispute", () => {
     const menu = filterMenu(MENU, new Set(["settlement:read", "payment:dispute"]));
     expect(menu[1].children?.map((c) => c.path)).toEqual(["/settlement/ledger", "/settlement/reports", "/settlement/reconciliation", "/payment/disputes"]);

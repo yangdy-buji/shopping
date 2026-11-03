@@ -1,0 +1,206 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
+import { PaymentOpsPage } from "./PaymentOpsPage";
+import { ReconcilePage, utcYesterday } from "./ReconcilePage";
+
+const refund = (over: Record<string, unknown> = {}) => ({
+  refundNo: "RF1",
+  payNo: "PAY1",
+  txnNo: "TXN1",
+  bizType: "AFTERSALE",
+  bizNo: "AS1",
+  amount: { amount: "12.50", currency: "USD" },
+  provider: "stripe",
+  method: "ONLINE",
+  status: "FAILED",
+  failCode: "expired_or_canceled_card",
+  attemptCount: 1,
+  createdAt: "2026-11-02T00:00:00Z",
+  ...over,
+});
+
+const detail = (over: Record<string, unknown> = {}) => ({
+  refund: refund(),
+  parentOrderNo: "PO1",
+  reason: "return",
+  attempts: [
+    { attemptNo: "RA1", seq: 1, status: "FAILED", failCode: "expired_or_canceled_card", permanentFailure: true, retryCount: 0 },
+  ],
+  allowedActions: ["RETRY", "OFFLINE_REQUEST"],
+  ...over,
+});
+
+const session = (perms: string[]) => ({ path: "/api/admin/v1/session", body: { staffId: "6", permissions: perms } });
+
+describe("支付与退款", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("列出退款单，打开详情看渠道尝试并登记线下退款", async () => {
+    serve(
+      session(["payment:read", "payment:refund:manage"]),
+      { path: "/api/admin/v1/payment/ops-counts", body: { failedRefunds: 1, offlinePending: 0 } },
+      { method: "POST", path: "/api/admin/v1/payment/refunds/RF1/offline", body: detail({ allowedActions: ["OFFLINE_REVIEW"] }) },
+      { path: "/api/admin/v1/payment/refunds/RF1", body: detail() },
+      { path: "/api/admin/v1/payment/refunds", body: { items: [refund()], total: 1, page: 1, size: 20 } },
+    );
+    renderPage(<PaymentOpsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "RF1" }));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("RA1")).toBeTruthy();
+    expect(within(drawer).getByRole("button", { name: "重试退款" })).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole("button", { name: "登记线下退款" }));
+    const modal = await lastDialog();
+    await pick("线下方式", "支票", modal);
+    fireEvent.change(within(modal).getByLabelText("支票号 / 转账流水号"), { target: { value: " 100234 " } });
+    fireEvent.click(within(modal).getByRole("button", { name: /登\s*记/ }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/refunds/RF1/offline"))?.body).toEqual({
+        channel: "CHECK",
+        offlineRef: "100234",
+      }),
+    );
+  });
+
+  it("没有管理权限时只读：不显示重试与登记按钮", async () => {
+    serve(
+      session(["payment:read"]),
+      { path: "/api/admin/v1/payment/ops-counts", body: { failedRefunds: 0, offlinePending: 0 } },
+      { path: "/api/admin/v1/payment/refunds/RF1", body: detail() },
+      { path: "/api/admin/v1/payment/refunds", body: { items: [refund()], total: 1, page: 1, size: 20 } },
+    );
+    renderPage(<PaymentOpsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "RF1" }));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("RA1")).toBeTruthy();
+    expect(within(drawer).queryByRole("button", { name: "重试退款" })).toBeNull();
+  });
+
+  it("待复核的线下退款可复核通过", async () => {
+    serve(
+      session(["*"]),
+      { path: "/api/admin/v1/payment/ops-counts", body: { failedRefunds: 0, offlinePending: 1 } },
+      {
+        method: "POST",
+        path: "/api/admin/v1/payment/refunds/RF1/offline/review",
+        body: detail({ refund: refund({ status: "OFFLINE_DONE" }), allowedActions: [] }),
+      },
+      {
+        path: "/api/admin/v1/payment/refunds/RF1",
+        body: detail({
+          refund: refund({ status: "OFFLINE_PENDING", method: "OFFLINE" }),
+          offline: { channel: "CHECK", offlineRef: "100234", requestedBy: "5" },
+          allowedActions: ["OFFLINE_REVIEW"],
+        }),
+      },
+      { path: "/api/admin/v1/payment/refunds", body: { items: [refund({ status: "OFFLINE_PENDING" })], total: 1, page: 1, size: 20 } },
+    );
+    renderPage(<PaymentOpsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "RF1" }));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("100234")).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole("button", { name: "复核通过" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/offline/review"))?.body).toEqual({ approved: true }),
+    );
+  });
+
+  it("支付单页签按关键字搜索并查看尝试与流水", async () => {
+    serve(
+      session(["payment:read"]),
+      { path: "/api/admin/v1/payment/ops-counts", body: { failedRefunds: 0, offlinePending: 0 } },
+      {
+        path: "/api/admin/v1/payment/orders/PAY1",
+        body: {
+          order: { payNo: "PAY1" },
+          transactions: [{ txnNo: "TXN1", status: "SUCCEEDED", cardBrand: "visa", cardLast4: "4242", savedMethod: true }],
+          flows: [{ flowNo: "FL1", type: "FEE", direction: -1, amount: { amount: "3.48" }, provider: "stripe", reconciled: true }],
+          refunds: [],
+        },
+      },
+      {
+        path: "/api/admin/v1/payment/orders",
+        body: { items: [{ payNo: "PAY1", parentOrderNo: "PO1", status: "PAID", amount: { amount: "109.59" }, attemptCount: 1 }], total: 1 },
+      },
+    );
+    renderPage(<PaymentOpsPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "支付单" }));
+    fireEvent.change(await screen.findByLabelText("支付关键字"), { target: { value: "TXN1" } });
+    fireEvent.keyDown(screen.getByLabelText("支付关键字"), { key: "Enter", code: "Enter" });
+    await waitFor(() => expect(calls.some((c) => c.path.includes("/payment/orders?") && c.path.includes("keyword=TXN1"))).toBe(true));
+    fireEvent.click(await screen.findByRole("button", { name: "PAY1" }));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("visa ••4242")).toBeTruthy();
+    expect(within(drawer).getByText("FEE")).toBeTruthy();
+  });
+});
+
+describe("渠道对账", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const diff = (over: Record<string, unknown> = {}) => ({
+    id: "31",
+    provider: "stripe",
+    day: "2026-11-20",
+    diffType: "CHANNEL_ONLY",
+    flowType: "ADJUSTMENT",
+    channelRef: "txn_a1",
+    channelAmount: { amount: "-2.00" },
+    status: "OPEN",
+    ...over,
+  });
+
+  it("手动对账并提交差异处置，待复核的可以复核", async () => {
+    serve(
+      session(["payment:read", "payment:reconcile"]),
+      { path: "/api/admin/v1/payment/reconcile/counts", body: { open: 1, resolving: 1, pendingNextDay: 0 } },
+      { path: "/api/admin/v1/payment/reconcile/batches", body: { items: [{ provider: "stripe", day: "2026-11-20", status: "RECONCILED", lineCount: 4 }], total: 1 } },
+      { method: "POST", path: "/api/admin/v1/payment/reconcile/runs", body: { provider: "stripe", day: "2026-11-20", lineCount: 4, diffCount: 1, autoCount: 1 } },
+      { method: "POST", path: "/api/admin/v1/payment/reconcile/diffs/31/resolve", body: diff({ status: "RESOLVING" }) },
+      { method: "POST", path: "/api/admin/v1/payment/reconcile/diffs/32/review", body: diff({ id: "32", status: "RESOLVED" }) },
+      { path: "/api/admin/v1/payment/reconcile/diffs?status=RESOLVING", body: { items: [diff({ id: "32", status: "RESOLVING", proposedStatus: "IGNORED", resolution: "radar fee" })], total: 1 } },
+      { path: "/api/admin/v1/payment/reconcile/diffs", body: { items: [diff()], total: 1 } },
+    );
+    renderPage(<ReconcilePage />);
+    expect(await screen.findByText("txn_a1")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "手动对账" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/reconcile/runs"))?.body).toEqual({
+        provider: "stripe",
+        day: utcYesterday(),
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /处\s*置/ }));
+    const modal = await lastDialog();
+    fireEvent.click(within(modal).getByLabelText("忽略（如渠道侧调整、测试数据）"));
+    fireEvent.change(within(modal).getByLabelText("处置说明"), { target: { value: "Radar fee" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "提交复核" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/diffs/31/resolve"))?.body).toEqual({
+        ignore: true,
+        resolution: "Radar fee",
+      }),
+    );
+    fireEvent.click(screen.getByText("待复核", { selector: ".ant-segmented-item-label" }));
+    fireEvent.click(await screen.findByRole("button", { name: "复核通过" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/diffs/32/review"))?.body).toEqual({ approved: true }),
+    );
+  });
+
+  it("utcYesterday 按 UTC 日计算", () => {
+    expect(utcYesterday(new Date("2026-11-21T02:00:00Z"))).toBe("2026-11-20");
+  });
+});

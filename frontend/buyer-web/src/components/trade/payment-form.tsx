@@ -15,7 +15,10 @@ export interface PaymentHandle {
  * Stripe Payment Element（延迟创建 Intent：按当前应付金额初始化，每次重算后同步金额；先收集支付方式，点“支付”时生成 ConfirmationToken
  * 再提交订单）。卡、Apple Pay、Google Pay 都按卡处理（钱包是卡的形态）。未配置可发布密钥时显示“支付未配置”，不能提交。
  */
-export const PaymentForm = forwardRef<PaymentHandle, { amount: string; currency?: string }>(function PaymentForm({ amount, currency = "usd" }, ref) {
+export const PaymentForm = forwardRef<PaymentHandle, { amount: string; currency?: string; saveCard?: boolean }>(function PaymentForm(
+  { amount, currency = "usd", saveCard = false },
+  ref,
+) {
   const promise = stripePromise();
   if (!promise) {
     return (
@@ -28,7 +31,14 @@ export const PaymentForm = forwardRef<PaymentHandle, { amount: string; currency?
   return (
     <Elements
       stripe={promise}
-      options={{ mode: "payment", amount: cents, currency: currency.toLowerCase(), paymentMethodCreation: "manual" }}
+      // 勾选“保存此卡”时确认令牌须带同样的 setup_future_usage（与服务端创建 PaymentIntent 时一致，切片 P A28）
+      options={{
+        mode: "payment",
+        amount: cents,
+        currency: currency.toLowerCase(),
+        paymentMethodCreation: "manual",
+        ...(saveCard ? { setupFutureUsage: "on_session" as const } : {}),
+      }}
     >
       <Inner ref={ref} />
     </Elements>

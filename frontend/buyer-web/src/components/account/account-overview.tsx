@@ -30,6 +30,14 @@ export function AccountOverview() {
           Manage your addresses
         </a>
       </section>
+      <section aria-labelledby="pm-h" className="space-y-2">
+        <h2 id="pm-h" className="text-lg font-semibold">
+          Payment methods
+        </h2>
+        <a href="/account/payment-methods" className="underline">
+          Manage saved cards
+        </a>
+      </section>
       <section aria-labelledby="coupon-h" className="space-y-2">
         <h2 id="coupon-h" className="text-lg font-semibold">
           Coupons
