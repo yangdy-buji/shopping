@@ -78,6 +78,7 @@ INSERT INTO data_inventory (id, module, table_name, field_name, category, sensit
   (14, 'user', 'privacy_request', 'subject_user_id,subject_email_hash,subject_visitor_id', 'IDENTIFIER', 0, '24 months', 'RETAIN', 1, 'RETAINED', 'Records of privacy requests kept for 24 months (CCPA record keeping)', UTC_TIMESTAMP(3)),
   (15, 'user', 'legal_hold', 'scope_id,reason', 'SECURITY', 0, 'until released', 'RETAIN', 1, 'RETAINED', 'Legal hold records', UTC_TIMESTAMP(3)),
   (16, 'user', 'open_api_key', 'name,last_used_at', 'SECURITY', 0, 'until revoked + 1 year', 'RETAIN', 0, 'RETAINED', 'Merchant credentials, no buyer data', UTC_TIMESTAMP(3)),
+  (18, 'user', 'risk_identity_link', 'identity_hash,user_id', 'SECURITY', 0, '365 days', 'RETAIN', 1, 'RETAINED', 'Fraud prevention and security exception (hashed values only)', UTC_TIMESTAMP(3)),
   (17, 'user', 'email_change_request', 'old_email_cipher,new_email_cipher', 'CONTACT', 1, '30 days', 'DELETE', 1, 'user', NULL, UTC_TIMESTAMP(3)),
   (20, 'notification', 'inbox_message', 'title,body', 'COMMUNICATION', 0, '180 days', 'DELETE', 1, 'notification', NULL, UTC_TIMESTAMP(3)),
   (21, 'notification', 'notification_send_log', 'address_hash', 'COMMUNICATION', 0, '2 years', 'RETAIN', 1, 'RETAINED', 'Delivery log keeps only hashed addresses and template codes (2 years)', UTC_TIMESTAMP(3)),

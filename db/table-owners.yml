@@ -27,6 +27,7 @@ user:
   - data_inventory
   - legal_hold
   - email_change_request
+  - risk_identity_link
   - admin_account
   - permission
   - admin_role

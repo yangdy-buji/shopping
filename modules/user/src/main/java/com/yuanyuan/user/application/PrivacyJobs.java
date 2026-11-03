@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>user.privacy-due-reminder（每小时）：进行中请求在生效截止（延期后取延期截止）前 7 天内、尚未提醒的，给运营邮箱发一次
  *       PRIVACY_REQUEST_DUE_SOON，写 due_reminded_at（延期时清空，按新截止再提醒一次）；扫 idx_status_due + 读时判定；</li>
- *   <li>user.privacy-retention（每日）：按“留存期限”删除本模块到期数据——验证码与改邮箱记录 30 天、设备登录记录过期 1 年、被新记录取代
+ *   <li>user.privacy-retention（每日）：按“留存期限”删除本模块到期数据——验证码与改邮箱记录 30 天、设备登录记录过期 1 年、风控合并身份关联 1 年未出现、被新记录取代
  *       4 年以上的同意证据、已结束 24 个月的隐私请求与任务。处于法律保留（USER）的账号跳过。分批删除。</li>
  * </ul>
  */
@@ -99,6 +99,8 @@ class PrivacyJobs {
     int purgeAsOf(Instant now) {
         int total = 0;
         total += batch("DELETE FROM otp_challenge WHERE created_at < :cutoff LIMIT 1000", now.minus(OTP_RETENTION));
+        total += batch(
+                "DELETE FROM risk_identity_link WHERE last_seen_at < :cutoff LIMIT 1000", now.minus(SESSION_RETENTION));
         // 改邮箱流程：撤销窗口 7 天之后再保留到 30 天
         total += batch(
                 "DELETE FROM email_change_request WHERE created_at < :cutoff LIMIT 1000", now.minus(OTP_RETENTION));
