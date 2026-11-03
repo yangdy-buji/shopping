@@ -57,3 +57,6 @@
 - 定时任务 `notification.retention-purge`（worker，每日：站内信 180 天、发送日志 2 年）
 - 模板：CS_GUEST_CASE_RECEIVED（3000）、INBOX 3010–3017、隐私与账号 3030–3037（V202612222301 / 2303 / 2305）
 - 测试 `application/InboxTest`；app `PrivacyRightsIntegrationTest#inboxMessagesAreWrittenFromEventsAndCanBeMarkedRead`
+
+## 迭代 5 切片 5C（2026-11-03，变更 iteration-5 #71）
+- `application/RecallMailListener`：OrderRecallRefundRequired（recallNo 非空）→ PRODUCT_RECALL 邮件 + 站内信（TRANSACTIONAL，营销退订不影响、硬退信仍抑制）；requestId = PRODUCT_RECALL:召回单号:子单号；变量 orderNo、recallNo、recallTitle、remedyText、recallUrl（站内信 link = /recalls/{召回单号}）；映射与模板 3280–3281（V202612222804）；测试 `RecallMailListenerTest`

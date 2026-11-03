@@ -93,3 +93,6 @@
 
 ## 一期收尾切片 F（变更 iteration-4 #398）
 - 隐私导出 `site/PrivacyExportAssembler` 追加 `savedPaymentMethods`（经 SavedMethodApi：类型、品牌、尾号、有效期）
+
+## 迭代 5 切片 5C（2026-11-03，变更 iteration-5 #72）
+- `aftersale/RecallController`：`/recalls`（`Notices`，@PublicEndpoint，no-cache：GET 会下发 XSRF Cookie）列表与 `/{recallNo}` 公告（不含发起人）；`/account/recalls`（`Mine`，@BuyerOnly）我的召回行与 `POST /account/recalls/claims`（requestId 或 Idempotency-Key；choice 须等于召回补救方式）

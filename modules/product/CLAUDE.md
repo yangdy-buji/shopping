@@ -16,7 +16,7 @@
 - 领域事件在 shop-events 的 `com.yuanyuan.events.product`，只有本模块构造
 
 ## 对外 api
-- `CatalogAdminApi`（运营）：类目 / 属性 / 模板 / 品牌 / 前台类目、款与产品（运营建品创建即 ACTIVE，requestId 幂等，version 乐观锁）、停产（在售 offer 下架）、封禁（全部 offer BANNED）、品牌授权审核、offer 内容审核、提交审核（通过时同一事务建品并回填 offer、发 PRODUCT_BOUND）、封禁 / 解封 offer、查询；`openRecall` 迭代 5
+- `CatalogAdminApi`（运营）：类目 / 属性 / 模板 / 品牌 / 前台类目、款与产品（运营建品创建即 ACTIVE，requestId 幂等，version 乐观锁）、停产（在售 offer 下架）、封禁（全部 offer BANNED）、品牌授权审核、offer 内容审核、提交审核（通过时同一事务建品并回填 offer、发 PRODUCT_BOUND）、封禁 / 解封 offer、查询；召回见下文“迭代 5 切片 5C”（`ProductRecallApi`）
 - `ProductSubmissionApi`（商家视角）：`matchProducts`（GTIN 精确 → 品牌 + 型号 + 关键属性 → 关键词模糊）、`submitNewProduct`、`suggestEdit`、`withdraw`、`mySubmissions`
 - `OfferSellerApi`（商家视角）：`saveOffer`（productId 或 submissionId；快速通道；publishNow / publishIntent）、`onShelf` / `offShelf`（逐个判定）、保修条款、`getOfferForEdit`（含 `blockers`）、`submitBrandAuthorization`；scheduleShelf / bindServices / listApplicableServices 不在本迭代
 - `ProductBuyerApi`：`getProductDetail`（BLOCKED 照常返回，web-buyer 映射 410）、`getFamilyDetail`（按款取详情；v 无效时取默认变体：在售 ACTIVE → ACTIVE → RETIRED → BLOCKED，DRAFT 不可见；返回 requestedMatched）、`getFrontendCategoryTree`（节点带由名称生成的 slug）、`batchGetCards`。OfferBrief 带 priceHidden / addToCartDenied（cap_flags 判定在 `domain.offer.CapFlags`），详情带 variantDimensions
@@ -126,3 +126,10 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - `price_daily.units_sold`：表 offer_daily_sales（V202612222202），`application/price/DailySalesListener`（OrderPaid + / AftersaleRefunded −，洛杉矶业务日，ConsumedEventGuard 幂等，同事务回写已生成的 price_daily）；`PriceSnapshotService` 读当日净销量
 - 价格护栏成本优先取库存移动加权成本（`StockQueryApi.averageCosts`），无入库记录时取 COST 行
 - 测试：`OfferDomainTest#physicalOfferNeedsAnAvailableFreightTemplate`、`application/offer/FreightTemplateAvailabilityTest`、`application/price/DailySalesListenerTest`
+
+## 迭代 5 切片 5C（2026-11-03，变更 iteration-5 #63–#65）
+- 召回：`api/ProductRecallApi`（openRecall / closeRecall / listRecalls / getRecall / listPublicRecalls）、`RecallRemedy`（REFUND / REPLACE / REPAIR）、错误码 PRODUCT_RECALL_NOT_FOUND；`application/catalog/RecallService`：按产品召回 → `ProductLibraryService.blockProduct`（已 BLOCKED 的跳过）；按 offer 召回 → `OfferShelfService.ban`（只封禁指定 offer）；同一事务插 recall_case 并发 `ProductRecallOpened`（events.product：recallNo、productIds、offerIds、remedy、title、noticeUrl）；requestId 幂等（product_request_log，操作 recall:open）
+- 入参规则 `domain/catalog/RecallRules`（范围 1–200 个 id、标题 ≤ 200、危害 ≤ 512、正文 ≤ 5000、链接只收 http / https、单号 RC + 36 进制）；测试 `RecallRulesTest`
+- 表 recall_case（V202612222801）；`CatalogAdminApi.openRecall` 不再计划实现（拆为 ProductRecallApi）
+- 发品技能包 1.3.0：SKILL.md MCP 工具表、agent-skills.json `mcp.available = true`、llms.txt 链接 /mcp（`ListingSkillPackService.VERSION`）
+- 测试：app `CatalogFlowIntegrationTest`（召回段：HTTP 发起、幂等重放、产品 BLOCKED 与 offer BANNED、事件、看板、买家公开公告、结束与版本冲突、404）
