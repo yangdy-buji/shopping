@@ -231,6 +231,10 @@ final class AftersaleTestDoubles {
         volatile boolean holdNext;
         /** 下一次 retryRefund 被支付拒绝（退款暂停）。 */
         volatile boolean rejectRetryNext;
+        /** 下一次 retryRefund 模拟进程在售后占位后、调支付前退出（抛 Error，售后侧不走恢复分支）。 */
+        volatile boolean crashRetryNext;
+        /** 支付侧退款单状态（queryRefund 返回；未登记的按处理中、第 1 次尝试）。 */
+        final Map<String, PaymentApi.RefundView> refundStates = new ConcurrentHashMap<>();
 
         volatile Money paid = Money.usd("100000.00");
 
@@ -250,11 +254,50 @@ final class AftersaleTestDoubles {
                 return view(cmd.bizNo(), cmd.amount(), RefundStatus.PROCESSING);
             });
             h.put("retryRefund", (p, m, a) -> {
+                if (crashRetryNext) {
+                    crashRetryNext = false;
+                    throw new Error("simulated process exit before calling payment");
+                }
                 if (rejectRetryNext) {
                     rejectRetryNext = false;
                     throw new BizException(PaymentError.PAY_REFUND_ON_HOLD);
                 }
-                return view("retry", Money.zero(), RefundStatus.PROCESSING);
+                String refundNo = (String) a[0];
+                PaymentApi.RefundView cur = refundStates.get(refundNo);
+                if (cur == null) {
+                    return view("retry", Money.zero(), RefundStatus.PROCESSING);
+                }
+                if (cur.status() != RefundStatus.FAILED) {
+                    return cur; // 处理中或已成功：幂等
+                }
+                PaymentApi.RefundView reopened = new PaymentApi.RefundView(
+                        cur.refundNo(),
+                        cur.bizType(),
+                        cur.bizNo(),
+                        cur.txnNo(),
+                        cur.amount(),
+                        cur.method(),
+                        RefundStatus.PROCESSING,
+                        cur.attemptCount() + 1,
+                        null);
+                refundStates.put(refundNo, reopened);
+                return reopened;
+            });
+            h.put("queryRefund", (p, m, a) -> {
+                String refundNo = (String) a[0];
+                PaymentApi.RefundView cur = refundStates.get(refundNo);
+                return cur != null
+                        ? cur
+                        : new PaymentApi.RefundView(
+                                refundNo,
+                                RefundBizType.AFTERSALE,
+                                refundNo.startsWith("RF") ? refundNo.substring(2) : refundNo,
+                                "TXN",
+                                Money.zero(),
+                                RefundMethod.ONLINE,
+                                RefundStatus.PROCESSING,
+                                1,
+                                null);
             });
             h.put(
                     "queryByParentOrder",
