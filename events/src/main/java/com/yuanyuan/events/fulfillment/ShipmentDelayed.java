@@ -1,6 +1,7 @@
 package com.yuanyuan.events.fulfillment;
 
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.model.DeliveryBy;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -19,5 +20,5 @@ public record ShipmentDelayed(
         String deliveryNo,
         Instant promisedShipBy,
         LocalDate newShipBy,
-        String deliveryBy)
+        DeliveryBy deliveryBy)
         implements DomainEvent {}

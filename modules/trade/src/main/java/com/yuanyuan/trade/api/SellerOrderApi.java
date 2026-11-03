@@ -2,6 +2,7 @@ package com.yuanyuan.trade.api;
 
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.time.Instant;
 import java.util.Set;
 
@@ -23,7 +24,7 @@ public interface SellerOrderApi {
     record SellerOrderQuery(
             long sellerId,
             Set<OrderStatus> statuses,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             Long warehouseId,
             Instant createdFrom,
             Instant createdTo,

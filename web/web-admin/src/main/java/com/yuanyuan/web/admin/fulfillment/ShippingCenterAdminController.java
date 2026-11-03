@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.DelayNoticeView;
@@ -84,7 +85,7 @@ class ShippingCenterAdminController {
     record ShipDeliveryRow(
             String deliveryNo,
             String orderNo,
-            String deliveryBy,
+            DeliveryBy deliveryBy,
             String deliveryType,
             String itemsSummary,
             String shipToCityState,

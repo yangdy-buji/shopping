@@ -2,6 +2,7 @@ package com.yuanyuan.promotion.api;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -83,7 +84,7 @@ public interface PromotionCalcApi {
             Long brandId,
             LineType lineType,
             String parentLineKey,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             boolean subscriptionRenewal,
             boolean salePrice,
             Quantity quantity,

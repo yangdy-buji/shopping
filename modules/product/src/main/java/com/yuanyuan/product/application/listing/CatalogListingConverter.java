@@ -2,6 +2,8 @@ package com.yuanyuan.product.application.listing;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.api.AttrValue;
 import com.yuanyuan.product.api.CatalogAdminApi.ReviewSubmissionCommand;
 import com.yuanyuan.product.api.CatalogAdminApi.SaveProductCommand;
@@ -299,9 +301,13 @@ class CatalogListingConverter implements ListingConverter {
                 v.sellerSku(),
                 o == null || o.itemCondition() == null ? ItemCondition.NEW : ItemCondition.valueOf(o.itemCondition()),
                 null,
-                o == null ? null : o.fulfillmentType(),
+                o == null ? null : FulfillmentType.parse(o.fulfillmentType()).orElse(null),
                 null,
-                o == null ? null : o.deliveryModes(),
+                o == null
+                        ? null
+                        : o.deliveryModes().stream()
+                                .map(m -> DeliveryBy.parse(m).orElse(null))
+                                .toList(),
                 o == null ? null : o.freightTemplateId(),
                 handling,
                 o == null ? null : o.warrantyTermsId(),
@@ -345,7 +351,9 @@ class CatalogListingConverter implements ListingConverter {
             ListingDocument d, Variant v, ConversionRequest req, CategoryTemplateView template, String detailHtml) {
         String fulfillment = d.offer() == null ? null : d.offer().fulfillmentType();
         ProductType type =
-                fulfillment == null || "PHYSICAL".equals(fulfillment) ? ProductType.GOODS : ProductType.VIRTUAL;
+                fulfillment == null || FulfillmentType.parse(fulfillment).orElse(null) == FulfillmentType.PHYSICAL
+                        ? ProductType.GOODS
+                        : ProductType.VIRTUAL;
         List<MediaInput> media = media(d, v, req.rehostedImages());
         return new SaveProductCommand(
                 null,

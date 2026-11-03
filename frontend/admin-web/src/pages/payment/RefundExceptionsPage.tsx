@@ -1,0 +1,209 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { errorMessage } from "@yuanyuan/api-client";
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  Form,
+  Input,
+  Modal,
+  Segmented,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
+import { useState } from "react";
+import {
+  REFUND_EXCEPTION_ACTION_LABELS,
+  REFUND_EXCEPTION_TYPES,
+  refundExceptionApi,
+  type RefundExceptionAction,
+  type RefundExceptionRow,
+} from "./refundExceptionApi";
+
+const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+
+/**
+ * 支付与退款 · 退款异常（payment:refund:exception；review 跟进 B）：系统不会自动处理的三类退款问题——成功后又失败、自动重发超限、渠道已全额退款。
+ * 默认显示待处理；每条按类型给出可执行的动作，处理须填备注（记审计）。渠道结果到达后“重发超限 / 渠道已退”会自动关闭。
+ */
+export function RefundExceptionsPage() {
+  const [status, setStatus] = useState<string>("OPEN");
+  const [page, setPage] = useState(1);
+  const [acting, setActing] = useState<{
+    row: RefundExceptionRow;
+    action: RefundExceptionAction;
+  }>();
+  const list = useQuery({
+    queryKey: ["refund-exceptions", status, page],
+    queryFn: () =>
+      refundExceptionApi.list(status === "ALL" ? undefined : status, page),
+  });
+  return (
+    <Card title="退款异常">
+      <Space direction="vertical" style={{ width: "100%" }}>
+        <Segmented
+          aria-label="状态"
+          value={status}
+          onChange={(v) => {
+            setPage(1);
+            setStatus(String(v));
+          }}
+          options={[
+            { value: "OPEN", label: "待处理" },
+            { value: "RESOLVED", label: "已处理" },
+            { value: "ALL", label: "全部" },
+          ]}
+        />
+        {list.isError && (
+          <Alert
+            type="error"
+            showIcon
+            message={errorMessage(list.error, "加载失败")}
+          />
+        )}
+        <Table<RefundExceptionRow>
+          rowKey="id"
+          loading={list.isPending}
+          dataSource={list.data?.items}
+          pagination={{
+            current: page,
+            pageSize: 20,
+            total: list.data?.total,
+            onChange: setPage,
+          }}
+          expandable={{
+            expandedRowRender: (r) => (
+              <Typography.Paragraph style={{ margin: 0 }}>
+                {REFUND_EXCEPTION_TYPES[r.type ?? ""]?.hint}
+              </Typography.Paragraph>
+            ),
+          }}
+          columns={[
+            {
+              title: "类型",
+              dataIndex: "type",
+              render: (v: string) => (
+                <Tag color={REFUND_EXCEPTION_TYPES[v]?.color}>
+                  {REFUND_EXCEPTION_TYPES[v]?.label ?? v}
+                </Tag>
+              ),
+            },
+            { title: "退款单号", dataIndex: "refundNo" },
+            {
+              title: "业务",
+              render: (_, r) => `${r.bizType ?? "—"} ${r.bizNo ?? ""}`,
+            },
+            {
+              title: "金额",
+              dataIndex: "amount",
+              render: (m?: { amount?: string }) =>
+                m?.amount ? `$${m.amount}` : "—",
+            },
+            {
+              title: "渠道代码",
+              dataIndex: "failCode",
+              render: (v?: string) => v ?? "—",
+            },
+            { title: "退款单状态", dataIndex: "refundStatus" },
+            { title: "登记时间", dataIndex: "createdAt", render: time },
+            {
+              title: "处理",
+              render: (_, r) =>
+                r.status === "OPEN" ? (
+                  <Space size={4} wrap>
+                    {(
+                      r.allowedActions as RefundExceptionAction[] | undefined
+                    )?.map((a) => (
+                      <Button
+                        key={a}
+                        size="small"
+                        onClick={() => setActing({ row: r, action: a })}
+                      >
+                        {REFUND_EXCEPTION_ACTION_LABELS[a] ?? a}
+                      </Button>
+                    ))}
+                  </Space>
+                ) : (
+                  <span>
+                    {r.resolution === "AUTO"
+                      ? "渠道结果到达自动关闭"
+                      : (REFUND_EXCEPTION_ACTION_LABELS[
+                          r.resolution as RefundExceptionAction
+                        ] ?? r.resolution)}
+                    {r.remark ? `：${r.remark}` : ""}
+                  </span>
+                ),
+            },
+          ]}
+        />
+      </Space>
+      {acting && (
+        <ResolveModal {...acting} onClose={() => setActing(undefined)} />
+      )}
+    </Card>
+  );
+}
+
+function ResolveModal({
+  row,
+  action,
+  onClose,
+}: {
+  row: RefundExceptionRow;
+  action: RefundExceptionAction;
+  onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const { message } = App.useApp();
+  const [form] = Form.useForm<{ remark: string }>();
+  const [saving, setSaving] = useState(false);
+  const submit = async () => {
+    let remark: string;
+    try {
+      ({ remark } = await form.validateFields());
+    } catch {
+      return; // 表单已显示校验提示
+    }
+    setSaving(true);
+    try {
+      await refundExceptionApi.resolve(row.id ?? "", action, remark.trim());
+      message.success("已处理");
+      await qc.invalidateQueries({ queryKey: ["refund-exceptions"] });
+      onClose();
+    } catch (e) {
+      message.error(errorMessage(e, "操作失败"));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      title={`${REFUND_EXCEPTION_ACTION_LABELS[action]}：${row.refundNo}`}
+      okText="确认"
+      confirmLoading={saving}
+      onOk={submit}
+      onCancel={onClose}
+    >
+      <Typography.Paragraph type="secondary">
+        {REFUND_EXCEPTION_TYPES[row.type ?? ""]?.hint}
+      </Typography.Paragraph>
+      <Form form={form} layout="vertical">
+        <Form.Item
+          name="remark"
+          label="备注（核对结果）"
+          rules={[{ required: true, whitespace: true, message: "请填写备注" }]}
+        >
+          <Input.TextArea
+            aria-label="备注"
+            maxLength={500}
+            autoSize={{ minRows: 2, maxRows: 6 }}
+          />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}

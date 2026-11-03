@@ -1,5 +1,7 @@
 package com.yuanyuan.search.domain;
 
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -29,9 +31,9 @@ public record ItemDocument(
         List<Long> sellerIds,
         long lowestOfferId,
         boolean inStock,
-        List<String> fulfillmentTypes,
+        List<FulfillmentType> fulfillmentTypes,
         boolean hasInstallService,
-        List<String> deliveryModes,
+        List<DeliveryBy> deliveryModes,
         long sales,
         BigDecimal ratingAvg,
         int reviewCount,

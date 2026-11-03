@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.api;
 
+import com.yuanyuan.common.model.FulfillmentType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +31,7 @@ public interface OrderActionPolicy {
             String flowCode,
             String stage,
             Map<Viewer, Set<String>> stageActions,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             int addressChangeCount,
             int addressVersion,
             boolean disputeHold,

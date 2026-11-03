@@ -6,6 +6,7 @@ import com.yuanyuan.common.config.LegalVersions;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.trade.OrderCreated;
 import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.inventory.api.StockApi;
@@ -353,7 +354,7 @@ public class OrderPlacementService {
         Map<String, PriceResult.LineResult> lineResults = lineResults(r);
         Map<Long, List<StockApi.LockLine>> lockBySeller = new LinkedHashMap<>();
         for (PriceLine l : ctx.lines()) {
-            if (!"PHYSICAL".equals(l.fulfillmentType()) || l.itemType() == ItemType.SERVICE) {
+            if (l.fulfillmentType() != FulfillmentType.PHYSICAL || l.itemType() == ItemType.SERVICE) {
                 continue;
             }
             PriceResult.LineResult lr = lineResults.get(l.lineKey());

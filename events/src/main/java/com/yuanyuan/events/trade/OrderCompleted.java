@@ -1,6 +1,7 @@
 package com.yuanyuan.events.trade;
 
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.model.DeliveryBy;
 import java.time.Instant;
 import java.util.List;
 
@@ -20,7 +21,7 @@ public record OrderCompleted(
         long sellerId,
         String completeType,
         Instant completedAt,
-        String deliveryBy,
+        DeliveryBy deliveryBy,
         Instant deliveredAt,
         List<OrderLineBrief> lines)
         implements DomainEvent {}

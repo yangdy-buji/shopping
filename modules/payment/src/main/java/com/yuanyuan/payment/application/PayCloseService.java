@@ -1,14 +1,18 @@
 package com.yuanyuan.payment.application;
 
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentQueryResult;
 import com.yuanyuan.channel.payment.api.ChannelPaymentError;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.payment.api.CloseOutcome;
+import com.yuanyuan.payment.domain.PaymentMappings;
 import com.yuanyuan.payment.infrastructure.PayOrderMapper;
 import com.yuanyuan.payment.infrastructure.PayOrderRow;
 import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
 import com.yuanyuan.payment.infrastructure.PayTransactionRow;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,8 +24,9 @@ import org.springframework.stereotype.Component;
  * <ol>
  *   <li>没有支付单（从未发起支付）：写一张 CLOSED 的墓碑支付单，防止此后用仍在有效期内的旧 payableToken 发起支付（变更 #62），返回 CLOSABLE
  *   <li>已支付 → PAYING；已关闭 → CLOSABLE（幂等）
- *   <li>未终结的尝试（含可被前端再次确认的 FAILED）先查询：已成功 → 按“只认一笔成功”推进并返回 PAYING；处理中（3DS）→ PAYING；
- *       其余调渠道取消，取消失败（如刚成功）→ 刷新后 PAYING；渠道不可用 → PAYING（交易 5 分钟后重试）
+ *   <li>未终结的尝试（含可被前端再次确认的 FAILED）先查询：已成功 → 按“只认一笔成功”推进并返回 PAYING；渠道处理中 → PAYING；
+ *       3DS 进行中（requires_action）→ 截止 + 10 分钟内 PAYING，之后视为放弃并取消；其余调渠道取消，取消失败（如刚成功）→ 刷新后 PAYING；
+ *       渠道不可用 → PAYING（交易 5 分钟后重试）。详见 {@link #settle}
  *   <li>全部终结且无成功：条件更新 WAIT_PAY → CLOSED，返回 CLOSABLE。此后到达的成功由 {@link PaymentResultProcessor#succeed} 自动退款
  * </ol>
  * 渠道调用不在数据库事务内；关闭时再锁支付单核对尝试，期间出现新尝试或成功则返回 PAYING。
@@ -30,6 +35,8 @@ import org.springframework.stereotype.Component;
 class PayCloseService {
 
     private static final Logger log = LoggerFactory.getLogger(PayCloseService.class);
+    /** 截止后仍停在 requires_action 多久视为买家放弃 3DS（与交易关单顺延 2 × 5 分钟对齐，见 {@link #actionAbandoned}）。 */
+    static final Duration ABANDONED_ACTION_WINDOW = Duration.ofMinutes(10);
 
     private final PaySupport s;
     private final PayOrderMapper orders;
@@ -63,7 +70,7 @@ class PayCloseService {
         }
         boolean paying = false;
         for (PayTransactionRow t : txns.listByPayNo(order.payNo)) {
-            if (!settle(t)) {
+            if (!settle(t, order)) {
                 paying = true;
             }
         }
@@ -90,8 +97,18 @@ class PayCloseService {
         });
     }
 
-    /** @return true 表示该尝试已终结且未成功（可关单）。 */
-    private boolean settle(PayTransactionRow t) {
+    /**
+     * 按渠道当前状态决定该尝试能否让出关单（@return true 表示已终结且未成功，可关单）：
+     *
+     * <ul>
+     *   <li>SUCCEEDED → 按“只认一笔成功”推进，不可关；PROCESSING（异步到账、requires_capture 等）→ 等渠道结果，不可关
+     *   <li>CANCELED → 可关；REQUIRES_PAYMENT_METHOD / FAILED（确认失败、或从未完成确认）→ 没有进行中的买家动作，取消后可关
+     *   <li>REQUIRES_ACTION（3DS 进行中）→ 截止 + {@link #ABANDONED_ACTION_WINDOW} 之前不打断（买家可能仍在验证）；之后视为放弃，
+     *       按 Stripe 建议取消 PaymentIntent 后可关（review 跟进 B，变更 iteration-4 #180）
+     * </ul>
+     * 取消与到账竞态：取消被渠道以“状态不允许”拒绝（多半刚成功）时重新查询并推进（成功则发 PaySucceeded，交易按已支付处理），本次返回不可关。
+     */
+    private boolean settle(PayTransactionRow t, PayOrderRow order) {
         switch (t.status) {
             case "SUCCEEDED" -> {
                 return false;
@@ -108,13 +125,24 @@ class PayCloseService {
             return true;
         }
         try {
-            results.apply(t.txnNo, channels.queryPayment(t.provider, t.channelPaymentId));
-            PayTransactionRow cur = txns.findByTxnNo(t.txnNo);
-            if ("SUCCEEDED".equals(cur.status) || "PROCESSING".equals(cur.status)) {
-                return false;
-            }
-            if ("CANCELED".equals(cur.status)) {
-                return true;
+            ChannelPaymentQueryResult q = channels.queryPayment(t.provider, t.channelPaymentId);
+            results.apply(t.txnNo, q);
+            switch (q.status()) {
+                case SUCCEEDED, PROCESSING -> {
+                    return false;
+                }
+                case CANCELED -> {
+                    return true;
+                }
+                case REQUIRES_ACTION -> {
+                    if (!actionAbandoned(order)) {
+                        return false;
+                    }
+                    log.warn("tryClose: txn {} still requires_action after the deadline window, canceling", t.txnNo);
+                }
+                case REQUIRES_PAYMENT_METHOD, FAILED -> {
+                    // 无进行中的买家动作：取消
+                }
             }
             channels.cancelPayment(t.provider, t.channelPaymentId);
             results.cancel(t.txnNo);
@@ -130,6 +158,15 @@ class PayCloseService {
             log.warn("tryClose: txn {} not settled ({}), report PAYING", t.txnNo, e.code());
             return false;
         }
+    }
+
+    /**
+     * 3DS 是否已被放弃：当前时间 ≥ 支付截止 + 窗口。交易在截止（+ 宽限）后调 tryClose，PAYING 时每 5 分钟顺延、最多 2 次
+     * （OrderCloseService.RETRY_DELAY × MAX_RETRIES = 10 分钟），窗口取 10 分钟，保证第 3 次调用即可取消并关单，不落入人工。
+     */
+    private boolean actionAbandoned(PayOrderRow order) {
+        Instant deadline = PaymentMappings.instant(order.expireAt);
+        return deadline == null || !s.now().isBefore(deadline.plus(ABANDONED_ACTION_WINDOW));
     }
 
     private PayOrderRow tombstone(String parentOrderNo, String reason) {

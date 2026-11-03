@@ -40,8 +40,32 @@ public final class RefundRows {
         public String failCode;
         public Boolean permanentFailure;
         public Long operatorId;
+        /** 渠道暂不可用后的自动重发次数（review 跟进 B）。 */
+        public Integer retryCount;
+        /** 下次自动重发时间（指数退避）。 */
+        public LocalDateTime nextRetryAt;
+
         public LocalDateTime createdAt;
         public LocalDateTime updatedAt;
+    }
+
+    /** 退款异常待办（转人工），(refund_no, type) 唯一。 */
+    public static class RefundExceptionRow {
+        public Long id;
+        public String refundNo;
+        public String attemptNo;
+        public String type;
+        public String failCode;
+        public BigDecimal amount;
+        public String currency;
+        public String status;
+        public String resolution;
+        public String remark;
+        public Long resolvedBy;
+        public LocalDateTime resolvedAt;
+        public LocalDateTime createdAt;
+        public LocalDateTime updatedAt;
+        public Integer version;
     }
 
     public static class ChannelEventRow {

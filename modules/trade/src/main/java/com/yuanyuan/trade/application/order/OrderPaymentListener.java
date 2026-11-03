@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderPaid;
@@ -148,7 +149,7 @@ class OrderPaymentListener {
                     null,
                     payNo,
                     now);
-            if ("PHYSICAL".equals(o.fulfillmentType)) {
+            if (o.fulfillmentType == FulfillmentType.PHYSICAL) {
                 stock.deduct(new StockApi.DeductCommand(o.orderNo));
                 // 建履约单不在本事务：由 OrderFulfillmentStarter 监听 OrderPaid 在提交后调用（失败重试，不回滚支付推进；变更 iteration-3 #10、#113）
             }

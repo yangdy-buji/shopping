@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.OrderShipped;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper;
@@ -52,7 +53,17 @@ class RevenueLedgerListenerTest {
 
     OrderShipped shipped() {
         return new OrderShipped(
-                "e1", "S1", Instant.EPOCH, "S1", "P1", 42L, 1L, List.of("D1"), Instant.EPOCH, true, "PLATFORM");
+                "e1",
+                "S1",
+                Instant.EPOCH,
+                "S1",
+                "P1",
+                42L,
+                1L,
+                List.of("D1"),
+                Instant.EPOCH,
+                true,
+                DeliveryBy.PLATFORM);
     }
 
     OrderDelivered delivered() {
@@ -117,7 +128,7 @@ class RevenueLedgerListenerTest {
     @Test
     void notAllShippedOrDuplicateIsIgnored() {
         listener.on(new OrderShipped(
-                "e3", "S1", Instant.EPOCH, "S1", "P1", 42L, 1L, List.of(), Instant.EPOCH, false, "PLATFORM"));
+                "e3", "S1", Instant.EPOCH, "S1", "P1", 42L, 1L, List.of(), Instant.EPOCH, false, DeliveryBy.PLATFORM));
         when(guard.firstTime(anyString(), anyString())).thenReturn(false);
         listener.on(shipped());
         verify(mapper, never()).lock(any());

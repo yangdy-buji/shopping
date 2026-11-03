@@ -3,6 +3,7 @@ package com.yuanyuan.product.infrastructure.offer;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.time.LocalDateTime;
 
 /** 表 offer（JSON 列以字符串存取，由应用层用 Jackson 转换）。 */
@@ -20,7 +21,7 @@ public class OfferRow {
     public String saleMode;
     public String pricingUnitMode;
     public String measureUnit;
-    public String fulfillmentType;
+    public FulfillmentType fulfillmentType;
     public String fulfillmentConfig;
     public String deliveryModes;
     public Long freightTemplateId;

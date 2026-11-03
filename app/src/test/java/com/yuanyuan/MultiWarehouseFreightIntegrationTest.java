@@ -8,6 +8,8 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.inventory.AllocationReallocated;
 import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.events.product.OfferChangeType;
@@ -527,7 +529,7 @@ class MultiWarehouseFreightIntegrationTest {
         FreightQuery sellerQuery = new FreightQuery(
                 "1:SELLER:STANDARD",
                 SELLER,
-                "SELLER",
+                DeliveryBy.SELLER,
                 "CA",
                 "94107",
                 "STANDARD",
@@ -568,18 +570,36 @@ class MultiWarehouseFreightIntegrationTest {
         List<FreightQuote> quotes = fulfillmentApi.calculateFreight(List.of(
                 // 默认按重量模板：2 × 12 oz = 24 oz → 5.99 + 1.00
                 new FreightQuery(
-                        "q1", SELLER, "PLATFORM", "CA", "94107", "STANDARD", List.of(freightLine(A, 2, "12", null))),
+                        "q1",
+                        SELLER,
+                        DeliveryBy.PLATFORM,
+                        "CA",
+                        "94107",
+                        "STANDARD",
+                        List.of(freightLine(A, 2, "12", null))),
                 // 阿拉斯加州规则：首重 12.99（州由邮编推导）
                 new FreightQuery(
-                        "q2", SELLER, "PLATFORM", null, "99501", "STANDARD", List.of(freightLine(A, 1, "10", null))),
+                        "q2",
+                        SELLER,
+                        DeliveryBy.PLATFORM,
+                        null,
+                        "99501",
+                        "STANDARD",
+                        List.of(freightLine(A, 1, "10", null))),
                 // 军邮 AE 不配送
                 new FreightQuery(
-                        "q3", SELLER, "PLATFORM", null, "09001", "STANDARD", List.of(freightLine(A, 1, "10", null))),
+                        "q3",
+                        SELLER,
+                        DeliveryBy.PLATFORM,
+                        null,
+                        "09001",
+                        "STANDARD",
+                        List.of(freightLine(A, 1, "10", null))),
                 // 加急：weightLb 2 = 32 oz → 14.99 + 2.00
                 new FreightQuery(
                         "q4",
                         SELLER,
-                        "PLATFORM",
+                        DeliveryBy.PLATFORM,
                         "NY",
                         NY_ZIP,
                         "EXPEDITED",
@@ -588,15 +608,27 @@ class MultiWarehouseFreightIntegrationTest {
                 new FreightQuery(
                         "q5",
                         SELLER,
-                        "PLATFORM",
+                        DeliveryBy.PLATFORM,
                         "TX",
                         "75201",
                         "STANDARD",
                         List.of(freightLine(A, 3, "4", perItemId), freightLine(B, 1, "8", null))),
                 new FreightQuery(
-                        "q6", SELLER, "SELLER", "CA", "94107", "STANDARD", List.of(freightLine(A, 2, "8", null))),
+                        "q6",
+                        SELLER,
+                        DeliveryBy.SELLER,
+                        "CA",
+                        "94107",
+                        "STANDARD",
+                        List.of(freightLine(A, 2, "8", null))),
                 new FreightQuery(
-                        "q7", SELLER, "SELLER", "HI", "96813", "STANDARD", List.of(freightLine(A, 1, "8", null)))));
+                        "q7",
+                        SELLER,
+                        DeliveryBy.SELLER,
+                        "HI",
+                        "96813",
+                        "STANDARD",
+                        List.of(freightLine(A, 1, "8", null)))));
         assertThat(quotes).extracting(FreightQuote::queryKey).containsExactly("q1", "q2", "q3", "q4", "q5", "q6", "q7");
         assertThat(quotes.get(0).freight()).isEqualTo(Money.usd("6.99"));
         assertThat(quotes.get(1).freight()).isEqualTo(Money.usd("12.99"));
@@ -614,7 +646,7 @@ class MultiWarehouseFreightIntegrationTest {
                 .calculateFreight(List.of(new FreightQuery(
                         "q8",
                         SELLER,
-                        "PLATFORM",
+                        DeliveryBy.PLATFORM,
                         "TX",
                         "75201",
                         "STANDARD",
@@ -816,7 +848,7 @@ class MultiWarehouseFreightIntegrationTest {
                 SELLER,
                 OfferChangeType.CREATED,
                 "GOODS",
-                "PLATFORM",
+                FulfillmentType.PHYSICAL,
                 false,
                 Set.of(),
                 1);

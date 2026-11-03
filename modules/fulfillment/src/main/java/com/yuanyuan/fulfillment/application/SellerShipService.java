@@ -7,6 +7,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.Direction;
@@ -105,7 +106,7 @@ class SellerShipService {
         }
         DeliveryOrderRow owned = s.ownedDelivery(cmd.sellerId(), cmd.deliveryNo());
         DeliveryOrderRow d = s.deliveryForUpdate(owned.deliveryNo);
-        if (!"SELLER".equals(d.deliveryBy)) {
+        if (d.deliveryBy != DeliveryBy.SELLER) {
             throw new BizException(FulfillmentError.FUL_SELLER_SHIP_FORBIDDEN);
         }
         List<String> packageNos = new ArrayList<>();
@@ -441,7 +442,7 @@ class SellerShipService {
 
     private int stage(Instant shippedBefore, PickupCheckStatus from, PickupCheckStatus to, String stage, int limit) {
         List<DeliveryOrderRow> due = s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
-                .eq("delivery_by", "SELLER")
+                .eq("delivery_by", DeliveryBy.SELLER.name())
                 .eq("pickup_check_status", from.name())
                 .isNull("first_pickup_at")
                 .in("status", FulfillmentStore.names(DeliveryStatus.SHIPPED, DeliveryStatus.PARTIALLY_SHIPPED))

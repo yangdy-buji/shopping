@@ -1,5 +1,7 @@
 package com.yuanyuan.product.domain.offer;
 
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.api.ContentReviewStatus;
 import com.yuanyuan.product.api.ItemCondition;
 import com.yuanyuan.product.api.OfferStatus;
@@ -9,8 +11,10 @@ import com.yuanyuan.product.api.SaleMode;
 import com.yuanyuan.product.api.ShelfBlocker;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -20,9 +24,7 @@ import java.util.Set;
 public final class OfferShelfPolicy {
 
     /** 一期支持的履约类型；ON_SITE_SERVICE（独立上门服务）二期，SERVICE_APPOINTMENT 只能作为附属服务挂在主商品下（迭代 6）。 */
-    public static final Set<String> PHASE1_FULFILLMENT = Set.of("PHYSICAL", "VOUCHER", "CREDENTIAL");
-
-    public static final Set<String> DELIVERY_MODES = Set.of("PLATFORM", "SELLER");
+    public static final Set<FulfillmentType> PHASE1_FULFILLMENT = EnumSet.allOf(FulfillmentType.class);
 
     private OfferShelfPolicy() {}
 
@@ -40,11 +42,11 @@ public final class OfferShelfPolicy {
             ContentReviewStatus contentReviewStatus,
             boolean hasEffectivePrice,
             Boolean inStock,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             SaleMode saleMode,
             ItemCondition condition,
             ReturnPolicy returnPolicy,
-            List<String> deliveryModes,
+            List<DeliveryBy> deliveryModes,
             Map<String, Object> fulfillmentConfig,
             Integer handlingDays,
             BigDecimal productWeightLb,
@@ -78,7 +80,7 @@ public final class OfferShelfPolicy {
         if (!f.hasEffectivePrice()) {
             out.add(new ShelfBlocker("NO_EFFECTIVE_PRICE", "price", "Set a price first."));
         }
-        boolean physical = "PHYSICAL".equals(f.fulfillmentType());
+        boolean physical = f.fulfillmentType() == FulfillmentType.PHYSICAL;
         if (physical && !Boolean.TRUE.equals(f.inStock())) {
             out.add(new ShelfBlocker("OUT_OF_STOCK", "stock", "No sellable stock."));
         }
@@ -107,10 +109,12 @@ public final class OfferShelfPolicy {
             out.add(missing("returnPolicy.returnDays"));
         }
         if (physical) {
-            if (f.deliveryModes() != null && !DELIVERY_MODES.containsAll(f.deliveryModes())) {
+            if (f.deliveryModes() != null && f.deliveryModes().stream().anyMatch(Objects::isNull)) {
                 out.add(missing("deliveryModes"));
             }
-            if (f.deliveryModes() != null && f.deliveryModes().contains("SELLER") && f.handlingDays() == null) {
+            if (f.deliveryModes() != null
+                    && f.deliveryModes().contains(DeliveryBy.SELLER)
+                    && f.handlingDays() == null) {
                 // 商家配送须填备货天数（管理后台“商品编辑”）
                 out.add(missing("handlingDays"));
             }

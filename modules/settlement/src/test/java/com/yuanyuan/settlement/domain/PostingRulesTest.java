@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.payment.PayFlowRecorded;
 import com.yuanyuan.events.trade.OrderPaid;
 import java.time.Instant;
@@ -45,7 +46,7 @@ class PostingRulesTest {
                 1,
                 42L,
                 1L,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 "PAY1",
                 "ch_1",
                 Money.usd(pay),

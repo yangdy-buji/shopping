@@ -8,6 +8,8 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CursorPage;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.events.product.OfferChanged;
@@ -203,8 +205,8 @@ class SearchCmsIntegrationTest {
                                     false,
                                     true,
                                     false,
-                                    "PHYSICAL",
-                                    List.of("PLATFORM"),
+                                    FulfillmentType.PHYSICAL,
+                                    List.of(DeliveryBy.PLATFORM),
                                     false,
                                     Instant.parse("2026-11-01T00:00:00Z").plusSeconds(productId)))));
             summaries.put(
@@ -298,7 +300,7 @@ class SearchCmsIntegrationTest {
                 1,
                 OfferChangeType.ON_SHELF,
                 "GOODS",
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 false,
                 java.util.Set.of(),
                 1));
@@ -388,7 +390,7 @@ class SearchCmsIntegrationTest {
                 1,
                 OfferChangeType.OFF_SHELF,
                 "GOODS",
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 false,
                 java.util.Set.of(),
                 2));

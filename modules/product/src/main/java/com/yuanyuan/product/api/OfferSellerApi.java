@@ -2,6 +2,8 @@ package com.yuanyuan.product.api;
 
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -52,9 +54,9 @@ public interface OfferSellerApi {
             String sellerSku,
             ItemCondition condition,
             SaleMode saleMode,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             Map<String, Object> fulfillmentConfig,
-            List<String> deliveryModes,
+            List<DeliveryBy> deliveryModes,
             Long freightTemplateId,
             Integer handlingDays,
             Long warrantyTermsId,
@@ -106,9 +108,9 @@ public interface OfferSellerApi {
             String sellerSku,
             ItemCondition condition,
             SaleMode saleMode,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             Map<String, Object> fulfillmentConfig,
-            List<String> deliveryModes,
+            List<DeliveryBy> deliveryModes,
             Long freightTemplateId,
             Integer handlingDays,
             Long warrantyTermsId,

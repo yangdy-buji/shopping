@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.CursorPage;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.api.BillingMode;
 import com.yuanyuan.product.api.Compliance;
 import com.yuanyuan.product.api.ItemCondition;
@@ -149,10 +151,11 @@ public class OfferInternalService implements OfferInternalApi {
         if (ship == null && c != null) {
             ship = support.read(c.shipRestriction, ShipRestriction.class);
         }
-        List<String> deliveryModes = o.deliveryModes == null ? List.of() : support.readList(o.deliveryModes, STRINGS);
-        if (deliveryModes.isEmpty() && "PHYSICAL".equals(o.fulfillmentType)) {
+        List<DeliveryBy> deliveryModes =
+                o.deliveryModes == null ? List.of() : support.readDeliveryModes(o.deliveryModes);
+        if (deliveryModes.isEmpty() && o.fulfillmentType == FulfillmentType.PHYSICAL) {
             // 为空按商家默认：自营为平台配送
-            deliveryModes = List.of("PLATFORM");
+            deliveryModes = List.of(DeliveryBy.PLATFORM);
         }
         return new OfferSnapshotView(
                 o.id,

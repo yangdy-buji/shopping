@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.LogisticsException;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.OrderShipped;
@@ -88,7 +89,7 @@ class OrderFulfillmentListener {
             return;
         }
         Instant shippedAt = e.shippedAt() == null ? e.occurredAt() : e.shippedAt();
-        Instant deadline = "SELLER".equals(e.deliveryBy())
+        Instant deadline = e.deliveryBy() == DeliveryBy.SELLER
                 ? null
                 : OrderCompletionService.shippedDeadline(
                         o.promisedDeliveryTo, shippedAt, completion.promiseBuffer(), completion.noPromise());
@@ -108,7 +109,7 @@ class OrderFulfillmentListener {
 
     @ApplicationModuleListener
     void on(ShipmentPickedUp e) {
-        if (!"SELLER".equals(e.deliveryBy()) || !guard.firstTime(e.eventId(), "trade.shipmentPickedUp")) {
+        if (e.deliveryBy() != DeliveryBy.SELLER || !guard.firstTime(e.eventId(), "trade.shipmentPickedUp")) {
             return;
         }
         TradeOrderRow o = orders.order(e.orderNo());

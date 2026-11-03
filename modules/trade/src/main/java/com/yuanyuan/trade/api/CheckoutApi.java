@@ -2,6 +2,8 @@ package com.yuanyuan.trade.api;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.paytoken.PayableToken;
 import com.yuanyuan.common.paytoken.RiskTicket;
 import com.yuanyuan.pricing.core.ItemType;
@@ -123,8 +125,8 @@ public interface CheckoutApi {
             String groupKey,
             long sellerId,
             String shopName,
-            String fulfillmentType,
-            String deliveryBy,
+            FulfillmentType fulfillmentType,
+            DeliveryBy deliveryBy,
             String warehouseDisplayName,
             boolean needsShipping,
             List<String> shippingMethodOptions,

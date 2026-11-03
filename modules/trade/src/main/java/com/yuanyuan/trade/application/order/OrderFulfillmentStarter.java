@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.application.order;
 
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.trade.api.OrderStatus;
@@ -32,7 +33,7 @@ class OrderFulfillmentStarter {
 
     @ApplicationModuleListener
     void on(OrderPaid e) {
-        if (!"PHYSICAL".equals(e.fulfillmentType())) {
+        if (e.fulfillmentType() != FulfillmentType.PHYSICAL) {
             return;
         }
         TradeOrderRow o = orders.order(e.bizNo());

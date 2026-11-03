@@ -25,6 +25,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.aftersale.AftersaleClosed;
 import com.yuanyuan.events.aftersale.AftersaleCreated;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
@@ -1752,7 +1753,7 @@ class AftersaleFlowIntegrationTest {
                 "D9",
                 Instant.now(),
                 null,
-                "SELLER"));
+                DeliveryBy.SELLER));
         publish(new TrackingNotActivated(
                 DomainEvent.newEventId(),
                 "D9",
@@ -1781,9 +1782,16 @@ class AftersaleFlowIntegrationTest {
                 List.of("D9"),
                 Instant.now(),
                 true,
-                "SELLER"));
+                DeliveryBy.SELLER));
         publish(new ShipmentPickedUp(
-                DomainEvent.newEventId(), "D9", Instant.now(), r.orderNo(), "D9", "PK", "SELLER", Instant.now()));
+                DomainEvent.newEventId(),
+                "D9",
+                Instant.now(),
+                r.orderNo(),
+                "D9",
+                "PK",
+                DeliveryBy.SELLER,
+                Instant.now()));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_fast_track WHERE order_no = ?"
                                         + " AND revoked_at IS NULL")

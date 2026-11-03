@@ -14,6 +14,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
@@ -99,7 +100,7 @@ class DisputeLossCloserTest {
                 "S1",
                 1L,
                 9L,
-                "PLATFORM",
+                DeliveryBy.PLATFORM,
                 "NORMAL",
                 status,
                 null,

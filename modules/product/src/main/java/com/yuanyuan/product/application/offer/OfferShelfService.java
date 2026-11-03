@@ -3,6 +3,7 @@ package com.yuanyuan.product.application.offer;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.product.api.BatchResult;
@@ -46,7 +47,6 @@ import tools.jackson.core.type.TypeReference;
 @Service
 public class OfferShelfService {
 
-    static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
     static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
 
     private final OfferMapper offers;
@@ -83,7 +83,7 @@ public class OfferShelfService {
         Map<Long, ProductRow> productById = productsOf(rows);
         Map<Long, Boolean> priced = bound.isEmpty() ? Map.of() : prices.hasEffectivePrice(bound, support.instant());
         List<Long> physical = rows.stream()
-                .filter(o -> o.productId != null && "PHYSICAL".equals(o.fulfillmentType))
+                .filter(o -> o.productId != null && o.fulfillmentType == FulfillmentType.PHYSICAL)
                 .map(o -> o.id)
                 .toList();
         Map<Long, Boolean> inStock = physical.isEmpty()
@@ -108,7 +108,7 @@ public class OfferShelfService {
     }
 
     private OfferShelfPolicy.Facts facts(OfferRow o, ProductRow p, boolean priced, Boolean inStock) {
-        boolean physical = "PHYSICAL".equals(o.fulfillmentType);
+        boolean physical = o.fulfillmentType == FulfillmentType.PHYSICAL;
         return new OfferShelfPolicy.Facts(
                 OfferStatus.valueOf(o.status),
                 p == null ? null : ProductStatus.valueOf(p.status),
@@ -119,7 +119,7 @@ public class OfferShelfService {
                 SaleMode.valueOf(o.saleMode),
                 ItemCondition.valueOf(o.itemCondition),
                 support.read(o.returnPolicy, ReturnPolicy.class),
-                o.deliveryModes == null ? null : support.readList(o.deliveryModes, STRINGS),
+                support.readDeliveryModes(o.deliveryModes),
                 support.read(o.fulfillmentConfig, MAP),
                 o.handlingDays,
                 p == null ? null : p.weightLb,

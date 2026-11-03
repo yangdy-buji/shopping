@@ -94,8 +94,8 @@ final class AdminOrderServices {
         public PageResult<SellerOrderRowView> list(SellerOrderQuery query) {
             QueryWrapper<TradeOrderRow> q = new QueryWrapper<TradeOrderRow>().eq("seller_id", query.sellerId());
             statuses(q, query.statuses());
-            if (query.fulfillmentType() != null && !query.fulfillmentType().isBlank()) {
-                q.eq("fulfillment_type", query.fulfillmentType());
+            if (query.fulfillmentType() != null) {
+                q.eq("fulfillment_type", query.fulfillmentType().name());
             }
             if (query.warehouseId() != null) {
                 q.eq("warehouse_id", query.warehouseId());
