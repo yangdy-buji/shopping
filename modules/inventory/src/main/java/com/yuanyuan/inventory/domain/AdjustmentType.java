@@ -1,6 +1,7 @@
 package com.yuanyuan.inventory.domain;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.inventory.api.InventoryError;
 import java.math.BigDecimal;
 
@@ -39,14 +40,18 @@ public enum AdjustmentType {
         try {
             return valueOf(s);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new BizException(InventoryError.INV_QUANTITY_INVALID, "Unknown adjustment type.");
+            throw new BizException(
+                    InventoryError.INV_QUANTITY_INVALID,
+                    MessageText.variant(InventoryError.INV_QUANTITY_INVALID, "adjustmentType"));
         }
     }
 
     /** 提交时校验数量（业务上只允许整数）与单价。 */
     public void validate(BigDecimal quantity, BigDecimal unitCost) {
         if (quantity == null || !isWhole(quantity)) {
-            throw new BizException(InventoryError.INV_QUANTITY_INVALID, "Quantity must be a whole number.");
+            throw new BizException(
+                    InventoryError.INV_QUANTITY_INVALID,
+                    MessageText.variant(InventoryError.INV_QUANTITY_INVALID, "wholeNumber"));
         }
         boolean ok = switch (this) {
             case ADJUST -> quantity.signum() != 0;
@@ -57,7 +62,9 @@ public enum AdjustmentType {
             throw new BizException(InventoryError.INV_QUANTITY_INVALID);
         }
         if (this == INBOUND && (unitCost == null || unitCost.signum() < 0)) {
-            throw new BizException(InventoryError.INV_QUANTITY_INVALID, "Inbound requires a unit cost.");
+            throw new BizException(
+                    InventoryError.INV_QUANTITY_INVALID,
+                    MessageText.variant(InventoryError.INV_QUANTITY_INVALID, "unitCostRequired"));
         }
     }
 

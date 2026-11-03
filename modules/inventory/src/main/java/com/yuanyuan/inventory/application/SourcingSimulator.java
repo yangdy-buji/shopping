@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.WarehouseAdminApi.RuleDecisionView;
 import com.yuanyuan.inventory.api.WarehouseAdminApi.SimulateCommand;
@@ -66,7 +67,9 @@ class SourcingSimulator {
                 || !WarehouseAdminService.ZIP.matcher(cmd.shipToZip().trim()).matches()
                 || cmd.lines() == null
                 || cmd.lines().isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "shipToZip and lines are required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.simulationRequired"));
         }
         cmd.lines().forEach(l -> StockOrderService.requireWholePositive(l.quantity()));
         SourcingEngine.Outcome out =
@@ -80,7 +83,9 @@ class SourcingSimulator {
 
     private SimulationResult simulateHistory(long sellerId, int days, List<RuleChainSourcing.RuleConfig> rules) {
         if (days < 1 || days > 90) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "historyDays must be between 1 and 90.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.historyDays"));
         }
         LocalDateTime to = now();
         LocalDateTime from = to.minusDays(days);

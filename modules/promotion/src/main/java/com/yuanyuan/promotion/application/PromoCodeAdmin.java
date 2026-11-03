@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.promotion.api.Bearer;
 import com.yuanyuan.promotion.api.CodeKind;
@@ -56,11 +57,11 @@ class PromoCodeAdmin {
 
     public CodeBatchView generateCodes(GenerateCodesCommand cmd) {
         if (cmd.batchNo() == null || cmd.batchNo().isBlank() || cmd.batchNo().length() > 32) {
-            throw invalid("batchNo", "batchNo is required (up to 32 characters).");
+            throw invalid("batchNo", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "codeBatchNoRequired"));
         }
         CouponTemplateRow t = PromotionAdminService.templateOf(templates, cmd.sellerId(), cmd.templateId());
         if (!Distribution.CODE.name().equals(t.distribution)) {
-            throw invalid("templateId", "Choose a coupon distributed by promo code.");
+            throw invalid("templateId", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "codeTemplate"));
         }
         long existing = codes.selectCount(new QueryWrapper<PromoCodeRow>().eq("batch_no", cmd.batchNo()));
         if (existing > 0) {
@@ -70,10 +71,11 @@ class PromoCodeAdmin {
         if (cmd.kind() == CodeKind.PUBLIC) {
             String code = PromoCodeService.normalize(cmd.publicCode());
             if (!code.matches("[A-Z0-9_-]{4,32}")) {
-                throw invalid("publicCode", "Use 4 to 32 letters, digits, '-' or '_'.");
+                throw invalid("publicCode", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "codeFormat"));
             }
             if (cmd.maxRedemptions() == null || cmd.maxRedemptions() <= 0) {
-                throw invalid("maxRedemptions", "Set a redemption limit for a public code.");
+                throw invalid(
+                        "maxRedemptions", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "publicCodeLimit"));
             }
             if (Bearer.PLATFORM.name().equals(t.bearer)
                     && (cmd.budget() == null || !cmd.budget().isPositive())) {
@@ -82,13 +84,13 @@ class PromoCodeAdmin {
             try {
                 codes.insert(codeRow(t, code, CodeKind.PUBLIC, cmd, cmd.maxRedemptions(), now));
             } catch (DuplicateKeyException e) {
-                throw invalid("publicCode", "This code already exists.");
+                throw invalid("publicCode", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "codeExists"));
             }
             return new CodeBatchView(cmd.batchNo(), 1, downloadUrl(cmd.batchNo()));
         }
         int count = cmd.count() == null ? 0 : cmd.count();
         if (count <= 0 || count > MAX_CODES_PER_BATCH) {
-            throw invalid("count", "Generate 1 to 10,000 codes.");
+            throw invalid("count", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "codeCount"));
         }
         Set<String> batch = new HashSet<>();
         while (batch.size() < count) {
@@ -148,7 +150,9 @@ class PromoCodeAdmin {
     public void disableCode(Long sellerId, Long codeId, Long operatorId) {
         PromoCodeRow r = codeId == null ? null : codes.selectById(codeId);
         if (r == null || (sellerId != null && !sellerId.equals(r.sellerId))) {
-            throw new BizException(PromotionError.PROMO_CODE_INVALID, "Promo code not found.");
+            throw new BizException(
+                    PromotionError.PROMO_CODE_INVALID,
+                    MessageText.variant(PromotionError.PROMO_CODE_INVALID, "notFound"));
         }
         codes.disable(codeId, now());
     }
@@ -188,7 +192,7 @@ class PromoCodeAdmin {
                 .toList();
     }
 
-    private static BizException invalid(String field, String message) {
+    private static BizException invalid(String field, MessageText message) {
         return new BizException(PromotionError.PROMO_RULE_INVALID, message, Map.of("field", field));
     }
 

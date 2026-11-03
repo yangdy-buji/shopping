@@ -6,6 +6,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.product.ProductChangeType;
 import com.yuanyuan.product.api.AttrValue;
 import com.yuanyuan.product.api.AttributeType;
@@ -97,7 +98,9 @@ public class ProductLibraryService {
 
     @Transactional
     public long saveFamily(SaveFamilyCommand cmd) {
-        ProductSupport.require(!ProductSupport.blank(cmd.name()), "Family name is required.");
+        ProductSupport.require(
+                !ProductSupport.blank(cmd.name()),
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.familyNameRequired"));
         catalog.listableLeaf(cmd.categoryId());
         if (cmd.brandId() != null) {
             catalog.brand(cmd.brandId());
@@ -111,7 +114,8 @@ public class ProductLibraryService {
                 throw new BizException(ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND);
             }
             ProductSupport.require(
-                    AttributeType.VARIANT.name().equals(a.type), "Variant dimensions must be VARIANT attributes.");
+                    AttributeType.VARIANT.name().equals(a.type),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.variantDimensions"));
         }
         LocalDateTime now = support.now();
         if (cmd.familyId() == null) {
@@ -230,7 +234,8 @@ public class ProductLibraryService {
         ProductFamilyRow family = family(familyId);
         CategoryRow category = catalog.listableLeaf(family.categoryId);
         ProductSupport.require(
-                !ProductSupport.blank(cmd.title()) && cmd.type() != null, "Title and product type are required.");
+                !ProductSupport.blank(cmd.title()) && cmd.type() != null,
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.productRequiredFields"));
         String gtin = Gtins.normalize(cmd.gtin());
         if (cmd.brandId() != null) {
             catalog.brand(cmd.brandId());
@@ -275,7 +280,9 @@ public class ProductLibraryService {
         CatalogRules.requireEditable(ProductStatus.valueOf(p.status));
         CatalogRules.requireCanOverwrite(DataSource.valueOf(p.dataSource), source);
         if (!p.familyId.equals(family.id)) {
-            throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "A product can't be moved to another family.");
+            throw new BizException(
+                    ProductError.PRODUCT_ILLEGAL_STATE,
+                    MessageText.variant(ProductError.PRODUCT_ILLEGAL_STATE, "productFamilyMove"));
         }
         return p;
     }
@@ -348,7 +355,11 @@ public class ProductLibraryService {
                 case "detailHtml" -> sql.upsertDetail(p.id, sanitize(String.valueOf(v)), now);
                 default ->
                     throw new BizException(
-                            CommonError.COMMON_INVALID_ARGUMENT, "Field " + e.getKey() + " can't be edited.");
+                            CommonError.COMMON_INVALID_ARGUMENT,
+                            MessageText.variant(
+                                    CommonError.COMMON_INVALID_ARGUMENT,
+                                    "product.fieldNotEditable",
+                                    String.valueOf(e.getKey())));
             }
         }
         p.updatedAt = now;
@@ -439,7 +450,9 @@ public class ProductLibraryService {
 
     @Transactional
     public void blockProduct(long productId, String reason, long operatorId) {
-        ProductSupport.require(!ProductSupport.blank(reason), "A reason is required.");
+        ProductSupport.require(
+                !ProductSupport.blank(reason),
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.reasonRequired"));
         ProductRow p = product(productId);
         ProductStatus to = CatalogRules.block(ProductStatus.valueOf(p.status));
         changeStatus(p, to, reason, operatorId);

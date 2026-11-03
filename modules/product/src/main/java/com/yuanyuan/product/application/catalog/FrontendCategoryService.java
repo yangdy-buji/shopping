@@ -2,6 +2,8 @@ package com.yuanyuan.product.application.catalog;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.CatalogAdminApi.FrontendCategoryAdminNode;
 import com.yuanyuan.product.api.CatalogAdminApi.SaveFrontendCategoryCommand;
 import com.yuanyuan.product.api.ProductBuyerApi.FrontendCategoryNode;
@@ -45,7 +47,9 @@ public class FrontendCategoryService {
 
     @Transactional
     public long saveFrontendCategory(SaveFrontendCategoryCommand cmd) {
-        ProductSupport.require(!ProductSupport.blank(cmd.name()), "Name is required.");
+        ProductSupport.require(
+                !ProductSupport.blank(cmd.name()),
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.nameRequired"));
         if (cmd.parentId() != 0) {
             frontendCategory(cmd.parentId());
         }

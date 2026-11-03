@@ -3,6 +3,7 @@ package com.yuanyuan.user.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.user.api.ConsentApi;
@@ -88,7 +89,9 @@ class PrivacyRequestService implements PrivacyRequestApi {
         }
         String visitorId = PrivacyRules.validVisitorId(c.visitorId()) ? c.visitorId() : null;
         if (c.userId() == null && visitorId == null) {
-            throw new BizException(UserError.USER_PRIVACY_REQUEST_INVALID, "visitor id required");
+            throw new BizException(
+                    UserError.USER_PRIVACY_REQUEST_INVALID,
+                    MessageText.variant(UserError.USER_PRIVACY_REQUEST_INVALID, "visitorIdRequired"));
         }
         UserRow user = c.userId() == null ? null : users.selectById(c.userId());
         if (c.userId() != null && user == null) {
@@ -122,7 +125,9 @@ class PrivacyRequestService implements PrivacyRequestApi {
             if (existing == null
                     || !Objects.equals(existing.subjectUserId, c.userId())
                     || !existing.type.equals(row.type)) {
-                throw new BizException(UserError.USER_PRIVACY_REQUEST_INVALID, "request id reused");
+                throw new BizException(
+                        UserError.USER_PRIVACY_REQUEST_INVALID,
+                        MessageText.variant(UserError.USER_PRIVACY_REQUEST_INVALID, "requestIdReused"));
             }
             return result(existing);
         }

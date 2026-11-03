@@ -7,6 +7,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.user.api.AdminAccountApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
@@ -190,7 +191,9 @@ class AdminAccountService implements AdminAccountApi {
             if (Boolean.TRUE.equals(r.preset)
                     && permissions.parse(r.permissions).contains("*")) {
                 // 管理员角色固定为全部权限
-                throw new BizException(CommonError.COMMON_FORBIDDEN, "The administrator role can't be changed.");
+                throw new BizException(
+                        CommonError.COMMON_FORBIDDEN,
+                        MessageText.variant(CommonError.COMMON_FORBIDDEN, "user.adminRoleImmutable"));
             }
         }
         r.name = cmd.name().trim();

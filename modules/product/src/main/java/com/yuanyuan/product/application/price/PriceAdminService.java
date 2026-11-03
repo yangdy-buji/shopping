@@ -6,6 +6,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.ChangeRequestStatus;
 import com.yuanyuan.product.api.ChangeSource;
 import com.yuanyuan.product.api.GuardrailScope;
@@ -134,11 +135,15 @@ class PriceAdminService implements PriceAdminApi {
     @Transactional
     public void saveGuardrail(SaveGuardrailCommand cmd) {
         if (cmd.scope() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "scope is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.scopeRequired"));
         }
         long scopeId = cmd.scope() == GuardrailScope.GLOBAL ? 0 : cmd.scopeId();
         if (cmd.scope() != GuardrailScope.GLOBAL && scopeId <= 0) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "scopeId is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.scopeIdRequired"));
         }
         pct(cmd.maxDropPct(), new BigDecimal("100"));
         pct(cmd.maxRisePct(), MAX_PCT);
@@ -148,7 +153,9 @@ class PriceAdminService implements PriceAdminApi {
                 || cmd.minPrice() != null
                         && cmd.maxPrice() != null
                         && cmd.minPrice().greaterThan(cmd.maxPrice())) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid price range.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.priceRange"));
         }
         Instant now = clock.instant();
         PriceGuardrailRow row = guardrailMapper.selectOne(new QueryWrapper<PriceGuardrailRow>()
@@ -273,7 +280,9 @@ class PriceAdminService implements PriceAdminApi {
         LocalDate end = to == null ? DailyPriceCalculator.bizDateOf(now) : to;
         LocalDate start = from == null ? end.minusDays(89) : from;
         if (start.isAfter(end) || ChronoUnit.DAYS.between(start, end) > 366) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid date range (max 366 days).");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.dateRange"));
         }
         List<OfferPriceRow> all = prices.selectList(new QueryWrapper<OfferPriceRow>()
                 .eq("offer_id", offerId)
@@ -330,7 +339,9 @@ class PriceAdminService implements PriceAdminApi {
 
     private static void pct(BigDecimal v, BigDecimal max) {
         if (v != null && (v.signum() < 0 || v.compareTo(max) > 0 || v.scale() > 2)) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid percentage.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.percentage"));
         }
     }
 
