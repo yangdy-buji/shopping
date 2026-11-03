@@ -35,6 +35,8 @@ public final class OfferShelfPolicy {
      * @param hasEffectivePrice 未绑定产品时为 false（不能设价）
      * @param inStock 实物 offer 的库存可售标志；非实物为空
      * @param productWeightLb 实物需要标准毛重（运费与面单计算）
+     * @param freightTemplateAvailable 实物：offer 指定的模板启用且配送方一致，或该卖家该配送方有启用的默认模板（iteration-4 #337）；
+     *     非实物或未取到（履约查询失败）为空，不阻断
      */
     public record Facts(
             OfferStatus status,
@@ -50,7 +52,43 @@ public final class OfferShelfPolicy {
             Map<String, Object> fulfillmentConfig,
             Integer handlingDays,
             BigDecimal productWeightLb,
-            long capFlags) {}
+            long capFlags,
+            Boolean freightTemplateAvailable) {
+
+        /** 不含运费模板事实的旧构造器（运费模板不参与判定）。 */
+        public Facts(
+                OfferStatus status,
+                ProductStatus productStatus,
+                ContentReviewStatus contentReviewStatus,
+                boolean hasEffectivePrice,
+                Boolean inStock,
+                FulfillmentType fulfillmentType,
+                SaleMode saleMode,
+                ItemCondition condition,
+                ReturnPolicy returnPolicy,
+                List<DeliveryBy> deliveryModes,
+                Map<String, Object> fulfillmentConfig,
+                Integer handlingDays,
+                BigDecimal productWeightLb,
+                long capFlags) {
+            this(
+                    status,
+                    productStatus,
+                    contentReviewStatus,
+                    hasEffectivePrice,
+                    inStock,
+                    fulfillmentType,
+                    saleMode,
+                    condition,
+                    returnPolicy,
+                    deliveryModes,
+                    fulfillmentConfig,
+                    handlingDays,
+                    productWeightLb,
+                    capFlags,
+                    null);
+        }
+    }
 
     public static List<ShelfBlocker> evaluate(Facts f) {
         List<ShelfBlocker> out = new ArrayList<>();
@@ -120,6 +158,11 @@ public final class OfferShelfPolicy {
             }
             if (f.productWeightLb() == null || f.productWeightLb().signum() <= 0) {
                 out.add(missing("product.weightLb"));
+            }
+            if (Boolean.FALSE.equals(f.freightTemplateAvailable())) {
+                // 实物须有可用运费模板：指定模板启用，或卖家该配送方有默认模板兜底（iteration-4 #337）
+                out.add(new ShelfBlocker(
+                        "CONFIG_INCOMPLETE", "freightTemplateId", "Set up a shipping template first."));
             }
         } else if (PHASE1_FULFILLMENT.contains(f.fulfillmentType())
                 && (f.fulfillmentConfig() == null || f.fulfillmentConfig().isEmpty())) {

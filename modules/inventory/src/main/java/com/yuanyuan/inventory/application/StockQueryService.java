@@ -1,8 +1,10 @@
 package com.yuanyuan.inventory.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.inventory.domain.WarehouseStatus;
+import com.yuanyuan.inventory.infrastructure.InventoryMiscMapper;
 import com.yuanyuan.inventory.infrastructure.StockMapper;
 import com.yuanyuan.inventory.infrastructure.StockRow;
 import com.yuanyuan.inventory.infrastructure.WarehouseRow;
@@ -20,10 +22,36 @@ class StockQueryService implements StockQueryApi {
 
     private final StockMapper stocks;
     private final Warehouses warehouses;
+    private final InventoryMiscMapper misc;
 
-    StockQueryService(StockMapper stocks, Warehouses warehouses) {
+    StockQueryService(StockMapper stocks, Warehouses warehouses, InventoryMiscMapper misc) {
         this.stocks = stocks;
         this.warehouses = warehouses;
+        this.misc = misc;
+    }
+
+    /** 移动加权成本（金额保留 4 位小数的均价按 Money 规则取 2 位，四舍五入）。 */
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Money> averageCosts(List<Long> offerIds) {
+        if (offerIds == null || offerIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Money> out = new LinkedHashMap<>();
+        for (Map<String, Object> r : misc.avgCosts(offerIds.stream().distinct().toList())) {
+            Object id = r.get("offerId");
+            Object cost = r.get("avgUnitCost");
+            Object currency = r.get("currency");
+            if (id == null || cost == null) {
+                continue;
+            }
+            out.put(
+                    ((Number) id).longValue(),
+                    Money.of(
+                            new BigDecimal(cost.toString()).setScale(2, java.math.RoundingMode.HALF_UP),
+                            java.util.Currency.getInstance(currency == null ? "USD" : currency.toString())));
+        }
+        return out;
     }
 
     @Override

@@ -48,6 +48,30 @@ class OfferDomainTest {
                 .toList();
     }
 
+    /** 实物须有可用运费模板（iteration-4 #337）：false 阻断，null（非实物或未取到）不阻断。 */
+    @Test
+    void physicalOfferNeedsAnAvailableFreightTemplate() {
+        OfferShelfPolicy.Facts r = ready();
+        OfferShelfPolicy.Facts noTemplate = new OfferShelfPolicy.Facts(
+                r.status(),
+                r.productStatus(),
+                r.contentReviewStatus(),
+                r.hasEffectivePrice(),
+                r.inStock(),
+                r.fulfillmentType(),
+                r.saleMode(),
+                r.condition(),
+                r.returnPolicy(),
+                r.deliveryModes(),
+                r.fulfillmentConfig(),
+                r.handlingDays(),
+                r.productWeightLb(),
+                r.capFlags(),
+                false);
+        assertThat(codes(noTemplate)).containsExactly("CONFIG_INCOMPLETE:freightTemplateId");
+        assertThat(OfferShelfPolicy.evaluate(r)).isEmpty();
+    }
+
     @Test
     void readyPhysicalOfferHasNoBlockers() {
         assertThat(OfferShelfPolicy.evaluate(ready())).isEmpty();

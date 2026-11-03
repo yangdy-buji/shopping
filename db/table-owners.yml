@@ -65,6 +65,7 @@ inventory:
   - stock_velocity
   - zip3_region
 product:
+  - offer_daily_sales
   - offer_price
   - price_guardrail
   - price_change_request

@@ -2,5 +2,5 @@
 @org.springframework.modulith.ApplicationModule(
         id = "product",
         displayName = "商品（含评价、发品协议）",
-        allowedDependencies = {"config :: api", "inventory :: api"})
+        allowedDependencies = {"config :: api", "inventory :: api", "fulfillment :: api"})
 package com.yuanyuan.product;
