@@ -2,7 +2,10 @@ package com.yuanyuan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.yuanyuan.channel.messaging.api.EmailSender;
+import com.yuanyuan.channel.messaging.api.ChannelProvider;
+import com.yuanyuan.channel.messaging.api.MessageChannel;
+import com.yuanyuan.channel.messaging.api.OutboundMessage;
+import com.yuanyuan.channel.messaging.api.SendReceipt;
 import com.yuanyuan.user.api.BuyerApi;
 import com.yuanyuan.user.api.RiskAdminApi;
 import com.yuanyuan.user.api.RiskApi;
@@ -31,7 +34,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
@@ -47,7 +49,12 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.flyway.enabled=true", "management.server.port=0"})
+        properties = {
+            "spring.flyway.enabled=true",
+            "management.server.port=0",
+            // 邮件路由到本类注册的捕获供应商（消息渠道 SPI，变更 iteration-4 #220）
+            "shop.messaging.routes.email=capture"
+        })
 @ActiveProfiles({"web", "test"})
 class RiskIntegrationTest {
 
@@ -66,22 +73,36 @@ class RiskIntegrationTest {
         }
 
         @Bean
-        @Primary
         CapturingEmailSender capturingEmailSender() {
             return new CapturingEmailSender();
         }
     }
 
-    static class CapturingEmailSender implements EmailSender {
-        final List<EmailMessage> sent = new CopyOnWriteArrayList<>();
+    static class CapturingEmailSender implements ChannelProvider {
+        final List<OutboundMessage> sent = new CopyOnWriteArrayList<>();
 
         @Override
-        public EmailResult send(EmailMessage message) {
-            sent.add(message);
-            return new EmailResult("test", "<" + sent.size() + "@test>");
+        public MessageChannel channel() {
+            return MessageChannel.EMAIL;
         }
 
-        EmailMessage last(String to) {
+        @Override
+        public String code() {
+            return "capture";
+        }
+
+        @Override
+        public Capabilities capabilities() {
+            return new Capabilities(true, true);
+        }
+
+        @Override
+        public SendReceipt send(OutboundMessage message) {
+            sent.add(message);
+            return new SendReceipt(MessageChannel.EMAIL, "test", "<" + sent.size() + "@test>");
+        }
+
+        OutboundMessage last(String to) {
             for (int i = sent.size() - 1; i >= 0; i--) {
                 if (sent.get(i).to().equals(to)) {
                     return sent.get(i);

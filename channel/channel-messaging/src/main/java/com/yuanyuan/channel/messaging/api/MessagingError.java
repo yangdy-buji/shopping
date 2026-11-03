@@ -6,7 +6,9 @@ import com.yuanyuan.common.ErrorCode;
 /** 消息渠道错误码（前缀 CHANNEL_）。 */
 public enum MessagingError implements ErrorCode {
     CHANNEL_EMAIL_UNAVAILABLE(
-            ErrorCategory.UNAVAILABLE, "We couldn't send the email right now. Please try again in a moment.");
+            ErrorCategory.UNAVAILABLE, "We couldn't send the email right now. Please try again in a moment."),
+    /** 渠道没有可用供应商（未配置路由或路由指向未注册的供应商，如一期的短信）：配置问题，重试无意义。 */
+    CHANNEL_MESSAGING_NO_PROVIDER(ErrorCategory.INTERNAL, "This message channel is not available right now.");
 
     private final ErrorCategory category;
     private final String message;

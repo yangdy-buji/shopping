@@ -82,7 +82,6 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
@@ -110,7 +109,12 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.flyway.enabled=true", "management.server.port=0"})
+        properties = {
+            "spring.flyway.enabled=true",
+            "management.server.port=0",
+            // 邮件路由到本类注册的捕获供应商（消息渠道 SPI，变更 iteration-4 #220）
+            "shop.messaging.routes.email=capture"
+        })
 @ActiveProfiles({"web", "test"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -156,7 +160,6 @@ class FulfillmentFlowIntegrationTest {
         }
 
         @Bean
-        @Primary
         AccountFlowIntegrationTest.CapturingEmailSender capturingEmailSender() {
             return new AccountFlowIntegrationTest.CapturingEmailSender();
         }
