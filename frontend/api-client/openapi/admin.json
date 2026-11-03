@@ -8219,7 +8219,7 @@
         "tags": [
           "admin-report"
         ],
-        "summary": "导出 CSV（type：sales-tax / daily-revenue / ledger-balances；记审计 report:finance:export；响应头 X-Content-SHA256 为文件摘要）",
+        "summary": "导出 CSV（type：sales-tax / daily-revenue / ledger-balances / payment-methods；记审计 report:finance:export；响应头 X-Content-SHA256 为文件摘要）",
         "operationId": "export",
         "parameters": [
           {
@@ -8310,6 +8310,45 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ReportSalesTax"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/reports/finance/payment-methods": {
+      "get": {
+        "tags": [
+          "admin-report"
+        ],
+        "summary": "按支付方式拆分（每个业务日 × 渠道 × 支付方式：收款、退款、手续费、拒付净扣回、净额；另给期间合计）",
+        "operationId": "financePaymentMethods",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPaymentMethods"
                 }
               }
             }
@@ -17979,6 +18018,65 @@
           },
           "recalcDifference": {
             "$ref": "#/components/schemas/ReportMoney"
+          }
+        }
+      },
+      "ReportPaymentMethodRow": {
+        "type": "object",
+        "properties": {
+          "businessDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "payments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "collected": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "refunded": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "fees": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "disputes": {
+            "$ref": "#/components/schemas/ReportMoney"
+          },
+          "net": {
+            "$ref": "#/components/schemas/ReportMoney"
+          }
+        }
+      },
+      "ReportPaymentMethods": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportPaymentMethodRow"
+            }
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportPaymentMethodRow"
+            }
           }
         }
       },

@@ -87,6 +87,8 @@ x-backend: &backend
     PAYPAL_WEBHOOK_ID: ${PAYPAL_WEBHOOK_ID:-}
     # webhook 验签方式：api（PayPal verify-webhook-signature，默认，模拟服务支持）| cert（下载证书本地验签，模拟服务不支持）
     PAYPAL_WEBHOOK_VERIFICATION: ${PAYPAL_WEBHOOK_VERIFICATION:-api}
+    # 前端环境标记（live / sandbox / mock）；为空时按 PAYPAL_BASE_URL 推断
+    PAYPAL_ENVIRONMENT: ${PAYPAL_ENVIRONMENT:-}
     # 支付渠道：Stripe 测试 key 到位前指向 stripe-mock（设计变更 iteration-2 决定 #1）；到位后设 STRIPE_BASE_URL=https://api.stripe.com
     # 与 STRIPE_API_KEY / STRIPE_WEBHOOK_SECRET（存在仓库外的 secrets 文件）
     STRIPE_BASE_URL: ${STRIPE_BASE_URL:-http://stripe-mock:12111}
@@ -317,6 +319,9 @@ services:
       SITE_URL: ${PUBLIC_BUYER_URL:-http://localhost:${BUYER_PORT:-8000}}
       # 结算与支付页严格 CSP 额外放行的图片源（商品图：本机 MinIO 端口 / 域名方式 static.{base}）
       CSP_IMG_SRC: ${CSP_IMG_SRC:-http://localhost:${MINIO_HOST_PORT:-9100}}
+      # PayPal JS SDK 的 CSP 来源（迭代 5 切片 5E）：live / sandbox 时放行 PayPal；mock（缺省，paypal-mock 弹窗批准页）不放行任何来源。
+      # 须与后端 PAYPAL_BASE_URL 对应（沙箱 → sandbox，生产 → live），见 docs/runbook/paypal-test-mode.md
+      PAYPAL_ENVIRONMENT: ${PAYPAL_ENVIRONMENT:-mock}
     depends_on:
       web:
         condition: service_healthy

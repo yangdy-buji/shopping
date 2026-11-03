@@ -318,7 +318,7 @@ describe("售后列表与详情", () => {
     const open = vi.fn();
     vi.stubGlobal("open", open);
     serve(
-      { path: "/api/buyer/v1/aftersales/AS1", body: detail() },
+      { path: "/api/buyer/v1/aftersales/AS1", body: detail({ refundTo: "PayPal" }) },
       { path: "/api/buyer/v1/aftersales/AS1/return-label", body: { labelUrl: "https://labels/AS1.pdf" } },
       { method: "POST", path: "/api/buyer/v1/aftersales/AS1/cancel", body: { aftersaleNo: "AS1", status: "CLOSED" } },
       { method: "POST", path: "/api/buyer/v1/aftersales/AS1/escalate", body: { caseNo: "CS1" } },
@@ -327,6 +327,8 @@ describe("售后列表与详情", () => {
     expect(await screen.findByText("Approved · ship your return")).toBeTruthy();
     expect(screen.getByText("Return label fee")).toBeTruthy();
     expect(screen.getByText("Gift not returned")).toBeTruthy();
+    // 退款去向（迭代 5 切片 5E）：原路退回的支付方式
+    expect(screen.getByTestId("refund-to").textContent).toBe("Refund toPayPal");
     expect(screen.getByRole("link", { name: "Show QR code at the carrier" })).toBeTruthy();
     // 凭证为短时签名链接（迭代 4 #121）
     expect(screen.getByRole("link", { name: "Photo 1" }).getAttribute("href")).toContain("X-Amz-Signature=");

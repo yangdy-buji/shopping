@@ -79,16 +79,17 @@ public class CrossModuleQueries {
 
     static String payFlowTotalsSql(DayBuckets d) {
         return """
-                SELECT d.s AS day_start, f.provider,
-                COALESCE(tp.method, (SELECT t2.method FROM pay_transaction t2 WHERE t2.pay_no = f.pay_no
-                    AND t2.status = 'SUCCEEDED' ORDER BY t2.id LIMIT 1), 'UNKNOWN') AS method,
-                f.type, f.direction, COUNT(*) AS cnt, SUM(f.amount) AS amount
+                SELECT d.s AS day_start, x.provider, x.method, x.type, x.direction, COUNT(*) AS cnt, SUM(x.amount) AS amount
                 FROM %s
-                JOIN pay_flow f ON f.occurred_at >= d.s AND f.occurred_at < d.e
-                LEFT JOIN pay_order o ON o.pay_no = f.pay_no
-                LEFT JOIN pay_transaction tp ON tp.txn_no = o.paid_txn_no
-                WHERE f.occurred_at >= ? AND f.occurred_at < ?
-                GROUP BY d.s, f.provider, method, f.type, f.direction""".formatted(d.table());
+                JOIN (SELECT f.occurred_at, f.provider, f.type, f.direction, f.amount,
+                      COALESCE(tp.method, (SELECT t2.method FROM pay_transaction t2 WHERE t2.pay_no = f.pay_no
+                          AND t2.status = 'SUCCEEDED' ORDER BY t2.id LIMIT 1), 'UNKNOWN') AS method
+                      FROM pay_flow f
+                      LEFT JOIN pay_order o ON o.pay_no = f.pay_no
+                      LEFT JOIN pay_transaction tp ON tp.txn_no = o.paid_txn_no
+                      WHERE f.occurred_at >= ? AND f.occurred_at < ?) x
+                ON x.occurred_at >= d.s AND x.occurred_at < d.e
+                GROUP BY d.s, x.provider, x.method, x.type, x.direction""".formatted(d.table());
     }
 
     /** at 之前（不含）各科目的累计借贷。 */

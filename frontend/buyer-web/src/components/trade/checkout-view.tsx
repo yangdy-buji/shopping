@@ -17,6 +17,9 @@ import { publishableKey } from "@/lib/stripe";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
 import { NEW_CARD, paymentMethodBody, SavedPaymentPicker, type PaymentChoice } from "./saved-payment-methods";
 import { GENERIC_ERROR } from "@/lib/copy";
+import { paypalApi, paypalConfig, paypalMethodBody, type PayPalConfig } from "@/lib/paypal";
+import { PayPalButton } from "./paypal-button";
+import { MethodTabs, type PayWith } from "./method-tabs";
 
 interface Summary {
   itemAmount?: MoneyData;
@@ -44,7 +47,23 @@ export function CheckoutView({ sid }: { sid: string }) {
   const challenge = useChallenge();
   const payment = useRef<PaymentHandle>(null);
   const [choice, setChoice] = useState<PaymentChoice>(NEW_CARD);
+  // 支付方式（迭代 5 切片 5E）：卡（Stripe）或 PayPal；PayPal 只在后端路由给出时展示
+  const [payWith, setPayWith] = useState<PayWith>("CARD");
+  const [paypal, setPaypal] = useState<PayPalConfig | null>(null);
   const router = useRouter();
+  const payAmount = page ? data<Summary>(page.components?.["summary"]).payAmount?.amount : undefined;
+
+  useEffect(() => {
+    if (!payAmount) return;
+    let live = true;
+    paypalApi.options(payAmount).then(
+      (o) => live && setPaypal(paypalConfig(o)),
+      () => live && setPaypal(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [payAmount]);
 
   useEffect(() => {
     tradeApi.session(sid).then(setPage, (e) => {
@@ -81,6 +100,33 @@ export function CheckoutView({ sid }: { sid: string }) {
     page.components?.["submitBar"],
   );
   const groups = children(page, "page").filter((c) => c.type === "shopGroup");
+
+  /** PayPal 批准后提交：与卡相同的 submit，paymentMethod = (PAYPAL, PayPal 订单号)；价格变化照常 TRADE_PRICE_CHANGED（未扣款），重新批准即可。 */
+  const payWithPayPal = async (orderId: string) => {
+    if (!summary.payAmount) return;
+    setPaying(true);
+    setNotice(null);
+    try {
+      track("add_payment_info", { currency: summary.payAmount.currency ?? "USD", value: amount(summary.payAmount.amount), payment_type: "PAYPAL" });
+      const r = await tradeApi.submit(sid, {
+        expectVersion: page.version ?? 0,
+        submitToken: bar.submitToken ?? "",
+        expectedPayAmount: summary.payAmount,
+        paymentMethod: paypalMethodBody(orderId),
+        captchaToken: challenge.token,
+      });
+      challenge.reset();
+      router.push(`/checkout/result?parent=${encodeURIComponent(r.parentOrderNo ?? "")}`);
+    } catch (e) {
+      if (challenge.handle(e)) {
+        setNotice("Please complete the security check, then place your order again.");
+      } else {
+        adopt(e);
+      }
+    } finally {
+      setPaying(false);
+    }
+  };
 
   const pay = async () => {
     if (!payment.current || !summary.payAmount) return;
@@ -136,10 +182,16 @@ export function CheckoutView({ sid }: { sid: string }) {
         <GiftSection component={page.components?.["giftOptions"]} apply={apply} />
         <section aria-labelledby="payment-heading" className="space-y-3 rounded-lg border border-line p-4">
           <h2 id="payment-heading" className="font-semibold">Payment</h2>
-          <SavedPaymentPicker value={choice} onChange={setChoice} />
-          <div hidden={!!choice.savedMethodId}>
-            <PaymentForm ref={payment} amount={summary.payAmount?.amount ?? "0"} saveCard={choice.saveCard} />
+          {paypal && <MethodTabs value={payWith} onChange={setPayWith} />}
+          <div hidden={payWith === "PAYPAL" && !!paypal}>
+            <SavedPaymentPicker value={choice} onChange={setChoice} />
+            <div hidden={!!choice.savedMethodId}>
+              <PaymentForm ref={payment} amount={summary.payAmount?.amount ?? "0"} saveCard={choice.saveCard} />
+            </div>
           </div>
+          {payWith === "PAYPAL" && paypal && (
+            <p className="text-sm text-ink-muted">You&apos;ll approve the payment with PayPal, then we place your order.</p>
+          )}
         </section>
       </div>
       <aside aria-label="Order summary" className="h-fit space-y-3 rounded-lg border border-line p-4">
@@ -162,14 +214,24 @@ export function CheckoutView({ sid }: { sid: string }) {
         {!bar.submittable && bar.blockReason && <p className="text-sm text-danger-600">{bar.blockReason}</p>}
         {/* 未配置 Stripe 可发布密钥（stripe-mock 阶段）时不能付款：按钮禁用，支付区显示“支付未配置” */}
         {challenge.widget}
-        <Button
-          className="w-full"
-          disabled={!bar.submittable || !publishableKey() || (challenge.required && !challenge.token)}
-          loading={paying}
-          onClick={pay}
-        >
-          Pay
-        </Button>
+        {payWith === "PAYPAL" && paypal ? (
+          <PayPalButton
+            config={paypal}
+            disabled={!bar.submittable || paying || (challenge.required && !challenge.token)}
+            createOrder={() => paypalApi.checkoutOrder(sid, bar.submitToken ?? "")}
+            onApproved={payWithPayPal}
+            onError={setNotice}
+          />
+        ) : (
+          <Button
+            className="w-full"
+            disabled={!bar.submittable || !publishableKey() || (challenge.required && !challenge.token)}
+            loading={paying}
+            onClick={pay}
+          >
+            Pay
+          </Button>
+        )}
         {/* 下单时的条款告知（设计变更 iteration-4 #147）：条款含仲裁约定，结算页与登录页都就近告知 */}
         <p className="text-xs text-ink-muted" data-testid="checkout-terms">
           By placing your order, you agree to our{" "}

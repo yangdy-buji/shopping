@@ -3316,7 +3316,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 导出 CSV（type：sales-tax / daily-revenue / ledger-balances；记审计 report:finance:export；响应头 X-Content-SHA256 为文件摘要） */
+        /** 导出 CSV（type：sales-tax / daily-revenue / ledger-balances / payment-methods；记审计 report:finance:export；响应头 X-Content-SHA256 为文件摘要） */
         get: operations["export"];
         put?: never;
         post?: never;
@@ -3335,6 +3335,23 @@ export interface paths {
         };
         /** 按州销售税（州 × 月或日；granularity = MONTH / DAY，默认 MONTH） */
         get: operations["salesTax"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/reports/finance/payment-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按支付方式拆分（每个业务日 × 渠道 × 支付方式：收款、退款、手续费、拒付净扣回、净额；另给期间合计） */
+        get: operations["financePaymentMethods"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6666,6 +6683,27 @@ export interface components {
             /** Format: int32 */
             recalcPending?: number;
             recalcDifference?: components["schemas"]["ReportMoney"];
+        };
+        ReportPaymentMethodRow: {
+            /** Format: date */
+            businessDay?: string;
+            provider?: string;
+            method?: string;
+            /** Format: int32 */
+            payments?: number;
+            collected?: components["schemas"]["ReportMoney"];
+            refunded?: components["schemas"]["ReportMoney"];
+            fees?: components["schemas"]["ReportMoney"];
+            disputes?: components["schemas"]["ReportMoney"];
+            net?: components["schemas"]["ReportMoney"];
+        };
+        ReportPaymentMethods: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            rows?: components["schemas"]["ReportPaymentMethodRow"][];
+            totals?: components["schemas"]["ReportPaymentMethodRow"][];
         };
         ReportLedgerBalance: {
             /** Format: date */
@@ -13788,6 +13826,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ReportSalesTax"];
+                };
+            };
+        };
+    };
+    financePaymentMethods: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportPaymentMethods"];
                 };
             };
         };

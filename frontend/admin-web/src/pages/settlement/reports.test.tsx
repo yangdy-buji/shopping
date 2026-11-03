@@ -97,6 +97,33 @@ describe("财务报表", () => {
     expect(screen.getByText("借贷平衡")).toBeTruthy();
   });
 
+  it("按支付方式拆分（迭代 5 切片 5E）：每日行、期间合计与 CSV", async () => {
+    serve(
+      { path: "/api/admin/v1/reports/finance/sales-tax", body: { rows: [], checks: [] } },
+      {
+        path: "/api/admin/v1/reports/finance/payment-methods",
+        body: {
+          rows: [
+            { businessDay: "2026-12-10", provider: "paypal", method: "PAYPAL", payments: 2, collected: usd("115.00"), refunded: usd("30.00"), fees: usd("4.99"), disputes: usd("0.00"), net: usd("80.01") },
+          ],
+          totals: [
+            { provider: "paypal", method: "PAYPAL", payments: 2, collected: usd("115.00"), refunded: usd("30.00"), fees: usd("4.99"), disputes: usd("0.00"), net: usd("80.01") },
+            { provider: "stripe", method: "APPLE_PAY", payments: 1, collected: usd("10.00"), refunded: usd("0.00"), fees: usd("0.59"), disputes: usd("0.00"), net: usd("9.41") },
+          ],
+        },
+      },
+    );
+    renderPage(<FinanceReportsPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "按支付方式" }));
+    expect(await screen.findAllByText("80.01")).toHaveLength(2);
+    expect(screen.getByText("期间合计")).toBeTruthy();
+    expect(screen.getByText("Apple Pay")).toBeTruthy();
+    expect(screen.getAllByText("PayPal").length).toBeGreaterThan(0);
+    const link = screen.getAllByRole("link", { name: "下载 CSV" }).find((a) => a.getAttribute("href")?.includes("payment-methods"));
+    expect(link?.getAttribute("href")).toMatch(/^\/api\/admin\/v1\/reports\/finance\/payment-methods\.csv\?from=/);
+    await waitFor(() => expect(calls.some((c) => c.path.startsWith("/api/admin/v1/reports/finance/payment-methods"))).toBe(true));
+  });
+
   it("借贷不平时禁用导出", async () => {
     serve(
       { path: "/api/admin/v1/reports/finance/sales-tax", body: { rows: [], checks: [] } },

@@ -151,6 +151,13 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
           <dt>Refund</dt>
           <dd><MoneyText value={s?.refundTotal ?? s?.applyAmount} /></dd>
         </div>
+        {/* 原路退回的支付方式（迭代 5 切片 5E）：如 PayPal、Visa •••• 4242 */}
+        {d.refundTo && (
+          <div className="flex justify-between text-ink-muted" data-testid="refund-to">
+            <dt>Refund to</dt>
+            <dd>{d.refundTo}</dd>
+          </div>
+        )}
       </dl>
       {ship && (
         <section aria-label="Return shipment" className="space-y-1 text-sm">

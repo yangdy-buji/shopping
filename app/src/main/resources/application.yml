@@ -187,7 +187,7 @@ shop:
       # api（POST /v1/notifications/verify-webhook-signature，默认）| cert（下载 PAYPAL-CERT-URL 证书本地验签，主机白名单 cert-hosts）
       webhook-verification: ${PAYPAL_WEBHOOK_VERIFICATION:api}
       cert-hosts: ${PAYPAL_CERT_HOSTS:}
-      # 前端环境标记（live / sandbox / mock），为空按 base-url 推断
+      # 前端环境标记（live / sandbox / mock），为空按 base-url 推断；compose 中与买家站 CSP 共用 PAYPAL_ENVIRONMENT
       environment: ${PAYPAL_ENVIRONMENT:}
       brand-name: ${PAYPAL_BRAND_NAME:}
       connect-timeout-ms: 3000
