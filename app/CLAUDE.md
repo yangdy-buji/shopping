@@ -62,6 +62,8 @@
 
 - 全面 review（2026-11-02，fulfillment 组）：`FulfillmentFlowIntegrationTest#pollingWithoutNewEventsKeepsTheQuietClockForLostDetection`（兜底轮询无新轨迹不刷新 last_track_at，随后判丢件）；`InventoryFlowIntegrationTest#releaseUnshippedFreesOriginalAndReshipAllocationsOfTheSameItem`（拒付败诉释放原单 + 补发同一 item / 仓的未出库数量、一条流水、幂等）
 
+- review 跟进 B 资金正确性（2026-11-02，变更 iteration-4 #180–#188）：`PaymentFlowIntegrationTest` 以 @Primary 注册 `ChannelPaymentOverrides`（默认委托 stripe-mock，用例注入 stripe-mock 无法表达的渠道状态：requires_action、取消时恰好成功、退款错误；记录退款调用时是否仍在事务作用域内）；Order 9 放弃的 3DS（截止前 / 窗口内 PAYING、截止 + 10 分钟取消并关单、requires_payment_method 立即取消、渠道处理中不取消、取消与到账竞态 PaySucceeded 只一次）；Order 10 再次发起支付替换陈旧尝试（含刚提交不打断、取消时成功 / 渠道不可用不新建）；Order 11 调用方事务内 refund / retryRefund 提交后才调渠道、回滚后由兜底补发；Order 12 退款异常（渠道已退不释放额度、兜底不重发、后台列表与处理（不允许动作 400、备注必填、重复处理 409、审计）、退避与超限转人工后重新提交成功、成功后又失败登记且重放只一次）
+
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。

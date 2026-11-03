@@ -43,3 +43,8 @@
 
 ## review-money（2026-11-02）
 - `StripePaymentProvider.translate` 改为 switch 模式匹配并在 Javadoc 写明映射与重试语义（InvalidRequest → STATE / TOKEN_INVALID，其余 → UNAVAILABLE），行为不变
+
+## review 跟进 B（2026-11-02，变更 iteration-4 #184、#187）
+- 错误码追加：`CHANNEL_PAYMENT_ALREADY_REFUNDED`（charge_already_refunded，原映射 STATE）、`CHANNEL_PAYMENT_AUTH_FAILED`（401 / 403）、`CHANNEL_PAYMENT_RATE_LIMITED`（429），后两者类别 UNAVAILABLE
+- 指标：`shop_payment_channel_errors_total{provider, kind}`（auth / rate_limited / unavailable）、`shop_payment_event_backfill_truncated_total`（listEvents 超过 `MAX_EVENT_PAGES` 50 页截断，同时记 error 日志）；MeterRegistry 由 `PaymentChannelConfiguration` 传入（可为空）
+- 测试：`StripePaymentProviderTest#translatesAlreadyRefundedAuthAndRateLimit`、`#countsChannelErrorsByKind`

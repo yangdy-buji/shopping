@@ -69,3 +69,6 @@
 - 拆分（行为、路径与 OpenAPI schema 不变）：`aftersale/AftersaleAdminDtos`、`price/PriceAdminDtos`、`product/ProductLibraryDtos`（请求 / 响应 record 与入参转换移出控制器）；
   `payment/DisputeEvidenceAssembler.build` 按证据分段拆为私有方法
 - 分页：PageQuery 统一上限 200（超出 400）；部分接口另按 100 截断（`Math.min(size, 100)`），两种口径并存，未统一（改变对外行为）
+
+## review 跟进 B 资金正确性（变更 iteration-4 #185）
+- `/api/admin/v1/payment/refund-exceptions`（`payment/RefundExceptionAdminController`，payment:refund:exception）：`GET`（status = OPEN / RESOLVED）、`POST {id}/resolve`（{action, remark}，备注必填）；审计 payment:refund-exception:resolve（支付侧执行后单独事务记录，失败也记）；DTO 以 RefundException 前缀命名。集成测试见 app `PaymentFlowIntegrationTest` Order 12

@@ -416,6 +416,88 @@ groups:
         annotations:
           summary: '30 分钟内 {{ $$values.A.Value }} 笔退款失败'
           runbook_url: docs/runbook/incidents.md#退款失败
+      # review 跟进 B（变更 iteration-4 #183–#186）：退款异常转人工（成功后又失败 / 自动重发超限 / 渠道已全额退款），
+      # 指标只在首次登记时计数（webhook 重放与补拉不重复）；待办在后台“资金与风控 · 退款异常”处理。
+      - uid: shop-refund-exception
+        title: 退款异常待人工处理
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (type) (increase(shop_payment_refund_exceptions_total[1h]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '1 小时内新增 {{ $$values.A.Value }} 条退款异常（{{ $$labels.type }}），须在管理后台“退款异常”人工处理'
+          runbook_url: docs/runbook/incidents.md#退款异常成功后又失败--重发超限--渠道已退
+      # 渠道鉴权失败（API Key 失效 / 轮换未生效 / 权限不足）：所有支付与退款请求都会失败，P1。
+      - uid: shop-payment-channel-auth
+        title: 支付渠道鉴权失败
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum(increase(shop_payment_channel_errors_total{kind="auth"}[10m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P1
+        annotations:
+          summary: '10 分钟内 {{ $$values.A.Value }} 次支付渠道鉴权 / 权限失败：检查 Stripe API Key'
+          runbook_url: docs/runbook/incidents.md#支付渠道故障
+      # 渠道事件补拉截断（超过 50 页）：窗口内最早的一批事件没有补拉到。
+      - uid: shop-payment-backfill-truncated
+        title: 渠道事件补拉截断
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 7200, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum(increase(shop_payment_event_backfill_truncated_total[2h]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '渠道事件补拉超过 50 页被截断，窗口内最早的事件未补拉'
+          runbook_url: docs/runbook/incidents.md#支付渠道故障
       # 拒付激增（变更 iteration-4 #131）：24 小时正式拒付开立数 / 支付成功数。Stripe 拒付率 0.75% 起预警（监控计划阈值），
       # Visa VDMP 0.9%、Mastercard ECM 1.5%；指标为 24 小时窗口的近似（Stripe 按自然月、以拒付 / 同期交易计），低量时以绝对数兜底。
       - uid: shop-dispute-surge
