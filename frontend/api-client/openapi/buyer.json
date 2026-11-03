@@ -162,6 +162,37 @@
         }
       }
     },
+    "/api/buyer/v1/vouchers/{voucherNo}/redeem-token": {
+      "post": {
+        "tags": [
+          "buyer-vouchers"
+        ],
+        "summary": "动态核销码（二维码内容，约 90 秒有效，页面每 60 秒刷新）与 8 位备用码",
+        "operationId": "redeemToken",
+        "parameters": [
+          {
+            "name": "voucherNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedeemTokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/privacy/requests": {
       "get": {
         "tags": [
@@ -901,6 +932,47 @@
         }
       }
     },
+    "/api/buyer/v1/credentials/{deliveryNo}/view": {
+      "post": {
+        "tags": [
+          "buyer-vouchers"
+        ],
+        "summary": "查看凭证内容（须带二次验证令牌；首次查看后不再支持无理由退款）",
+        "operationId": "viewCredential",
+        "parameters": [
+          {
+            "name": "deliveryNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialViewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialSecretResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/coupons/redeem": {
       "post": {
         "tags": [
@@ -1168,6 +1240,58 @@
         }
       }
     },
+    "/api/buyer/v1/auth/step-up/verify": {
+      "post": {
+        "tags": [
+          "buyer-auth"
+        ],
+        "summary": "校验验证码，返回 10 分钟有效的验证令牌",
+        "operationId": "verify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepUpVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpVerifyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/auth/step-up/start": {
+      "post": {
+        "tags": [
+          "buyer-auth"
+        ],
+        "summary": "开始二次验证（查看凭证）：向账号邮箱发验证码",
+        "operationId": "start",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpStartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/auth/social/bind": {
       "post": {
         "tags": [
@@ -1357,7 +1481,7 @@
           "buyer-auth"
         ],
         "summary": "开始更换邮箱：向当前邮箱发验证码（要求 15 分钟内登录过，否则 401 AUTH_REAUTH_REQUIRED）",
-        "operationId": "start",
+        "operationId": "start_1",
         "responses": {
           "200": {
             "description": "OK",
@@ -1890,7 +2014,7 @@
           "buyer-address"
         ],
         "summary": "校验地址并返回标准化建议；渠道不可用时 skipped = true",
-        "operationId": "verify",
+        "operationId": "verify_1",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1990,6 +2114,90 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/CloseAccountResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/vouchers": {
+      "get": {
+        "tags": [
+          "buyer-vouchers"
+        ],
+        "summary": "我的服务券：ACTIVE（待使用）/ USED（已用完）/ CLOSED（已过期或已退款）/ ALL",
+        "operationId": "vouchers",
+        "parameters": [
+          {
+            "name": "tab",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "ACTIVE"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 50; larger values are truncated to 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultVoucherResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/vouchers/{voucherNo}": {
+      "get": {
+        "tags": [
+          "buyer-vouchers"
+        ],
+        "summary": "服务券详情：适用门店与核销记录",
+        "operationId": "voucher",
+        "parameters": [
+          {
+            "name": "voucherNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherDetailResponse"
                 }
               }
             }
@@ -2375,6 +2583,40 @@
         }
       }
     },
+    "/api/buyer/v1/orders/{orderNo}/vouchers": {
+      "get": {
+        "tags": [
+          "buyer-vouchers"
+        ],
+        "summary": "子单的服务券（订单详情）",
+        "operationId": "orderVouchers",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VoucherResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/orders/{orderNo}/tracking": {
       "get": {
         "tags": [
@@ -2435,6 +2677,40 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/DelayNoticeResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/orders/{orderNo}/credentials": {
+      "get": {
+        "tags": [
+          "buyer-vouchers"
+        ],
+        "summary": "子单的数字凭证（不含凭证内容）",
+        "operationId": "orderCredentials",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CredentialResponse"
                   }
                 }
               }
@@ -2744,6 +3020,50 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/CaseDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/credentials": {
+      "get": {
+        "tags": [
+          "buyer-vouchers"
+        ],
+        "summary": "我的数字凭证（全部订单，不含凭证内容）",
+        "operationId": "credentials",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 50; larger values are truncated to 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultCredentialResponse"
                 }
               }
             }
@@ -3538,6 +3858,28 @@
           }
         }
       },
+      "RedeemTokenResponse": {
+        "type": "object",
+        "properties": {
+          "voucherNo": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "backupCode": {
+            "type": "string"
+          },
+          "refreshAfterSeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PrivacyRequestBody": {
         "type": "object",
         "properties": {
@@ -3938,6 +4280,36 @@
           },
           "comment": {
             "type": "string"
+          }
+        }
+      },
+      "CredentialViewRequest": {
+        "type": "object",
+        "properties": {
+          "verificationToken": {
+            "type": "string"
+          }
+        }
+      },
+      "CredentialSecretResponse": {
+        "type": "object",
+        "properties": {
+          "deliveryNo": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "firstViewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "viewCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -4365,6 +4737,44 @@
           }
         }
       },
+      "StepUpVerifyRequest": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "StepUpVerifyResponse": {
+        "type": "object",
+        "properties": {
+          "verificationToken": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StepUpStartResponse": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string"
+          },
+          "maskedEmail": {
+            "type": "string"
+          },
+          "cooldownSeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "BindRequest": {
         "type": "object",
         "properties": {
@@ -4613,6 +5023,10 @@
           },
           "amount": {
             "$ref": "#/components/schemas/AfsMoneyInput"
+          },
+          "uses": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -4923,6 +5337,157 @@
           "dueAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "PageResultVoucherResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VoucherResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "VoucherResponse": {
+        "type": "object",
+        "properties": {
+          "voucherNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "totalUses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "usedUses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "remainingUses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "frozenUses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refundedUses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expiredUses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "refunding": {
+            "type": "boolean"
+          },
+          "redeemable": {
+            "type": "boolean"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "allStores": {
+            "type": "boolean"
+          },
+          "refundPolicy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RedemptionResponse": {
+        "type": "object",
+        "properties": {
+          "redemptionNo": {
+            "type": "string"
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "uses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "redeemedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reversedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StoreResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        }
+      },
+      "VoucherDetailResponse": {
+        "type": "object",
+        "properties": {
+          "voucher": {
+            "$ref": "#/components/schemas/VoucherResponse"
+          },
+          "stores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreResponse"
+            }
+          },
+          "redemptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RedemptionResponse"
+            }
           }
         }
       },
@@ -6176,6 +6741,37 @@
           }
         }
       },
+      "CredentialResponse": {
+        "type": "object",
+        "properties": {
+          "deliveryNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "viewable": {
+            "type": "boolean"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "firstViewedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ReceiptOrderResponse": {
         "type": "object",
         "properties": {
@@ -6545,6 +7141,29 @@
           "at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "PageResultCredentialResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CredentialResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -7285,6 +7904,9 @@
             "items": {
               "$ref": "#/components/schemas/AfsGiftToReturn"
             }
+          },
+          "virtual": {
+            "$ref": "#/components/schemas/AfsVirtual"
           }
         }
       },
@@ -7319,6 +7941,30 @@
           },
           "requireEvidence": {
             "type": "boolean"
+          }
+        }
+      },
+      "AfsVirtual": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "refundable": {
+            "type": "boolean"
+          },
+          "maxUses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxQuantity": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/AfsMoney"
+          },
+          "block": {
+            "type": "string"
           }
         }
       },
