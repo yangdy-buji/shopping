@@ -989,7 +989,8 @@ class FulfillmentFlowIntegrationTest {
                 .contains("FORMAT_INVALID", "TRACKING_REUSED");
         assertThat(status(p.deliveryNo())).isEqualTo("SHIPPED");
         // 承运商筛选大小写不敏感：usps 与 USPS 结果一致
-        JsonNode byLowerCarrier = body(admin.get("/api/admin/v1/fulfillment/deliveries?carrierCode=usps"));
+        JsonNode byLowerCarrier =
+                body(admin.get("/api/admin/v1/fulfillment/deliveries?tab=ALL&carrierCode=usps&size=100"));
         assertThat(byLowerCarrier.get("items").findValuesAsString("deliveryNo")).contains(p.deliveryNo());
         assertThat(events.of(OrderShipped.class)).anySatisfy(e -> {
             assertThat(e.orderNo()).isEqualTo(p.orderNo());
