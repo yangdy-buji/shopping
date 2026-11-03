@@ -956,6 +956,73 @@ class PaymentFlowIntegrationTest {
         }
     }
 
+    // ---------------------------------------------------------------- review 跟进 B：退款渠道调用不在调用方事务内（变更 iteration-4 #182）
+
+    @Test
+    @Order(11)
+    void refundCalledInsideACallerTransactionHitsTheChannelOnlyAfterCommit() throws Exception {
+        channel.reset();
+        try {
+            // 调用方事务内发起：退款单在独立事务登记，渠道请求推迟到调用方提交后（事务内返回处理中）
+            String bizNo = "AS-TX-" + uuid();
+            PaymentApi.RefundView inTx = tx.execute(st -> {
+                PaymentApi.RefundView v = payments.refund(new PaymentApi.RefundRequestCommand(
+                        RefundBizType.AFTERSALE, bizNo, paidPayNo, null, Money.usd("1.00"), "return"));
+                assertThat(channel.refundCalls).isEmpty();
+                return v;
+            });
+            assertThat(inTx.status()).isEqualTo(RefundStatus.PROCESSING);
+            assertThat(channel.refundCalls).singleElement().satisfies(c -> {
+                assertThat(c.refundNo()).isEqualTo(inTx.refundNo());
+                assertThat(c.inTransaction()).isFalse();
+            });
+            assertThat(payments.queryRefund(inTx.refundNo()).status()).isEqualTo(RefundStatus.SUCCEEDED);
+
+            // 人工重试（售后“退款失败重试”在自己的事务内转调）：同样提交后才调渠道
+            channel.refund = c -> new com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundResult(
+                    "re_fail_" + uuid(),
+                    com.yuanyuan.channel.payment.api.RefundChannelStatus.FAILED,
+                    Money.usd("1.00"),
+                    "insufficient_funds");
+            PaymentApi.RefundView failed = payments.refund(new PaymentApi.RefundRequestCommand(
+                    RefundBizType.AFTERSALE, "AS-TX-" + uuid(), paidPayNo, null, Money.usd("1.00"), "return"));
+            assertThat(failed.status()).isEqualTo(RefundStatus.FAILED);
+            channel.refund = null;
+            channel.refundCalls.clear();
+            tx.executeWithoutResult(st -> {
+                payments.retryRefund(failed.refundNo(), 7L);
+                assertThat(channel.refundCalls).isEmpty();
+            });
+            assertThat(channel.refundCalls)
+                    .singleElement()
+                    .satisfies(c -> assertThat(c.inTransaction()).isFalse());
+            assertThat(payments.queryRefund(failed.refundNo()).status()).isEqualTo(RefundStatus.SUCCEEDED);
+
+            // 调用方回滚：退款单已独立提交，不立即调渠道；由兜底任务按同一尝试补发（调用方重试时按幂等键拿回同一张退款单）
+            channel.refundCalls.clear();
+            String rolledBack = "AS-TX-" + uuid();
+            String refundNo = tx.execute(st -> {
+                String no = payments.refund(new PaymentApi.RefundRequestCommand(
+                                RefundBizType.AFTERSALE, rolledBack, paidPayNo, null, Money.usd("1.00"), "return"))
+                        .refundNo();
+                st.setRollbackOnly();
+                return no;
+            });
+            assertThat(channel.refundCalls).isEmpty();
+            assertThat(payments.queryRefund(refundNo).status()).isEqualTo(RefundStatus.PROCESSING);
+            compensation.queryStaleRefunds(
+                    java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusMinutes(1),
+                    java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(10));
+            assertThat(payments.queryRefund(refundNo).status()).isEqualTo(RefundStatus.SUCCEEDED);
+            assertThat(payments.refund(new PaymentApi.RefundRequestCommand(
+                                    RefundBizType.AFTERSALE, rolledBack, paidPayNo, null, Money.usd("1.00"), "return"))
+                            .refundNo())
+                    .isEqualTo(refundNo);
+        } finally {
+            channel.reset();
+        }
+    }
+
     /** 模拟已提交确认：尝试状态与确认提交时间（距今 ago）。 */
     void submitted(String txnNo, String status, Duration ago) {
         jdbc.sql("UPDATE pay_transaction SET status = ?, confirm_submitted_at = ?, updated_at = ?,"

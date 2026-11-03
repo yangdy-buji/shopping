@@ -25,10 +25,10 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
     /** PaymentIntent → 取消时执行的动作（可抛渠道错误、可改写之后的查询结果）；未登记的委托 stripe-mock。 */
     public final Map<String, Runnable> cancels = new ConcurrentHashMap<>();
 
-    /** 退款：refundNo → 返回结果或抛错（未登记的委托 stripe-mock）。 */
-    public final Map<String, Function<RefundCommandView, ChannelRefundResult>> refunds = new ConcurrentHashMap<>();
+    /** 退款：非空时所有退款请求由它应答（返回结果或抛渠道错误），为空委托 stripe-mock。 */
+    public volatile Function<RefundCommandView, ChannelRefundResult> refund;
 
-    /** 每次退款调用：(refundNo, attemptNo, 调用时是否有活动事务)。 */
+    /** 每次退款调用：(refundNo, attemptNo, 调用时是否仍在某个事务的作用域内——事务同步在提交完成后才清除)。 */
     public final List<RefundCall> refundCalls = new CopyOnWriteArrayList<>();
 
     /** 渠道取消调用过的 PaymentIntent。 */
@@ -45,7 +45,7 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
     public void reset() {
         queries.clear();
         cancels.clear();
-        refunds.clear();
+        refund = null;
         refundCalls.clear();
         canceled.clear();
     }
@@ -85,8 +85,8 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
     @Override
     public ChannelRefundResult refund(ChannelRefundCommand cmd) {
         refundCalls.add(new RefundCall(
-                cmd.refundNo(), cmd.attemptNo(), TransactionSynchronizationManager.isActualTransactionActive()));
-        Function<RefundCommandView, ChannelRefundResult> f = refunds.get(cmd.refundNo());
+                cmd.refundNo(), cmd.attemptNo(), TransactionSynchronizationManager.isSynchronizationActive()));
+        Function<RefundCommandView, ChannelRefundResult> f = refund;
         return f != null ? f.apply(new RefundCommandView(cmd.refundNo(), cmd.attemptNo())) : real.refund(cmd);
     }
 
