@@ -35,11 +35,11 @@ class FinanceReportService implements FinanceReportApi {
         validate(from, to);
         Instant f = BusinessDay.start(from);
         Instant t = BusinessDay.end(to);
-        return FinanceReports.salesTax(
+        return FinanceReports.salesTaxFromTotals(
                 from,
                 to,
                 granularity == null ? Granularity.MONTH : granularity,
-                queries.taxLines(f, t),
+                queries.taxDayTotals(f, t),
                 queries.taxRefunds(f, t),
                 queries.recalcs(f, t),
                 queries.postings(f, t));

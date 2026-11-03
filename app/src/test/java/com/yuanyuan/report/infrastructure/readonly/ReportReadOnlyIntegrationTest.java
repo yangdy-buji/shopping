@@ -240,6 +240,82 @@ class ReportReadOnlyIntegrationTest {
                 .containsExactly(2, 10);
     }
 
+    /**
+     * 报表区间查询的索引（变更 iteration-4 #195）：EXPLAIN 核实各区间条件都有可用索引（看 possible_keys；表很小时优化器可能仍选全表扫描）。
+     */
+    @Test
+    void reportRangeQueriesCanUseTheirIndexes() {
+        assertIndexUsable("trade_order", "paid_at", "idx_paid");
+        assertIndexUsable("trade_order", "updated_at", "idx_updated");
+        assertIndexUsable("parent_order", "paid_at", "idx_paid");
+        assertIndexUsable("order_refund_detail", "created_at", "idx_created");
+        assertIndexUsable("aftersale_order", "updated_at", "idx_updated");
+        assertIndexUsable("delivery_order", "updated_at", "idx_updated");
+        assertIndexUsable("order_tax_recalc", "quoted_at", "idx_quoted");
+        assertIndexUsable("order_tax_recalc", "paid_at", "idx_paid");
+        assertIndexUsable("ledger_journal", "occurred_at", "idx_occurred");
+        assertIndexUsable("refund_order", "updated_at", "idx_updated");
+    }
+
+    private void assertIndexUsable(String table, String column, String index) {
+        List<Map<String, Object>> plan = jdbc.sql(
+                        "EXPLAIN SELECT * FROM %s WHERE %s >= ? AND %s < ?".formatted(table, column, column))
+                .params(now.minusDays(1), now.plusDays(1))
+                .query()
+                .listOfRows();
+        assertThat(plan).as("%s.%s", table, column).isNotEmpty();
+        Object keys = plan.getFirst().entrySet().stream()
+                .filter(e -> e.getKey().equalsIgnoreCase("possible_keys"))
+                .map(Map.Entry::getValue)
+                .findFirst()
+                .orElse(null);
+        assertThat(String.valueOf(keys))
+                .as("%s.%s possible_keys", table, column)
+                .contains(index);
+    }
+
+    /**
+     * 按州销售税在 SQL 内按洛杉矶业务日聚合（变更 iteration-4 #195）：2025-11-02 是夏令时结束日（25 小时），
+     * 2025-11-03T07:30Z 属于 11-02、08:30Z 属于 11-03；有税行计应税、无税行计免税，子单数去重。
+     */
+    @Test
+    void salesTaxIsBucketedByLosAngelesBusinessDayAcrossDst() {
+        orderPaidAt("SDST1", LocalDateTime.parse("2025-11-03T07:30:00"));
+        amountDetail("SDST1", 901L, "ITEM_PRICE", "10.00");
+        amountDetail("SDST1", 901L, "TAX", "1.00");
+        amountDetail("SDST1", 902L, "ITEM_PRICE", "4.00");
+        orderPaidAt("SDST2", LocalDateTime.parse("2025-11-03T08:30:00"));
+        amountDetail("SDST2", 903L, "ITEM_PRICE", "20.00");
+        FinanceReportApi.SalesTaxReport r =
+                finance.salesTaxByState(LocalDate.of(2025, 11, 2), LocalDate.of(2025, 11, 3), Granularity.DAY);
+        List<FinanceReportApi.SalesTaxRow> wa =
+                r.rows().stream().filter(x -> x.state().equals("WA")).toList();
+        assertThat(wa).extracting(FinanceReportApi.SalesTaxRow::period).containsExactly("2025-11-02", "2025-11-03");
+        assertThat(wa.get(0).orders()).isEqualTo(1);
+        assertThat(wa.get(0).taxableSales().toPlainString()).isEqualTo("10.00");
+        assertThat(wa.get(0).exemptSales().toPlainString()).isEqualTo("4.00");
+        assertThat(wa.get(0).taxCollected().toPlainString()).isEqualTo("1.00");
+        assertThat(wa.get(1).orders()).isEqualTo(1);
+        assertThat(wa.get(1).exemptSales().toPlainString()).isEqualTo("20.00");
+        FinanceReportApi.SalesTaxReport month =
+                finance.salesTaxByState(LocalDate.of(2025, 11, 1), LocalDate.of(2025, 11, 30), Granularity.MONTH);
+        assertThat(month.rows().stream().filter(x -> x.state().equals("WA")).toList())
+                .singleElement()
+                .satisfies(x -> assertThat(x.orders()).isEqualTo(2));
+    }
+
+    /** 付款时间指定、州为 WA 的已付款子单（不落父单，不影响按“今天”的巡检与对账用例）。 */
+    void orderPaidAt(String no, LocalDateTime paidAt) {
+        jdbc.sql(
+                        "INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, fulfillment_type,"
+                                + " split_key, delivery_by, status, flow_code, order_flow_type, flow_version, stage, stage_entered_at,"
+                                + " item_amount, pay_amount, refunded_amount, refund_status, receiver_snapshot, paid_at, created_at,"
+                                + " updated_at) VALUES (?, ?, ?, 7, 1, 1, 'PHYSICAL', ?, 'PLATFORM', 'SHIPPED', 'PHYSICAL_PLATFORM',"
+                                + " 'PHYSICAL', 1, 'PAID', ?, 0, 0, 0, 'NONE', JSON_OBJECT('state', 'WA'), ?, ?, ?)")
+                .params(id(), no, "PDST-" + no, "g-" + no, paidAt, paidAt, paidAt, paidAt)
+                .update();
+    }
+
     // ---------------------------------------------------------------- 按各模块表结构落库（主数据源，测试专用）
 
     void parent(String no, String pay) {
