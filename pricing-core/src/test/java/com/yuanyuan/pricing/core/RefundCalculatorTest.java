@@ -160,4 +160,19 @@ class RefundCalculatorTest {
         assertThat(parts.get(1).bearer()).isEqualTo("PLATFORM");
         assertThat(amounts(parts).stream().reduce(Money.zero(), Money::plus)).isEqualTo(Money.usd("4.62"));
     }
+
+    /** 券用途随拆分透传（变更 iteration-4 #360）：部分退与全退都保留 purpose，旧构造器为空。 */
+    @Test
+    void splitKeepsCouponPurpose() {
+        List<ComponentBalance> line = List.of(
+                new ComponentBalance(AmountComponent.ITEM_PRICE, "", null, Money.usd("20.00"), Money.zero()),
+                new ComponentBalance(
+                        AmountComponent.COUPON, "c-1", "PLATFORM", Money.usd("-5.00"), Money.zero(), "COMPENSATION"));
+        List<ComponentAmount> half = RefundCalculator.split(line, Money.usd("7.50"), false);
+        assertThat(half.get(1).purpose()).isEqualTo("COMPENSATION");
+        assertThat(half.get(0).purpose()).isNull();
+        List<ComponentAmount> all = RefundCalculator.split(line, Money.usd("15.00"), true);
+        assertThat(all.get(1).purpose()).isEqualTo("COMPENSATION");
+        assertThat(all.get(1).amount()).isEqualTo(Money.usd("-5.00"));
+    }
 }

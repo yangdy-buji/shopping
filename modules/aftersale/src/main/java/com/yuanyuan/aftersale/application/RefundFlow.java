@@ -200,6 +200,7 @@ class RefundFlow {
         r.component = c.component().name();
         r.sourceId = c.sourceId() == null ? "" : c.sourceId();
         r.bearer = c.bearer();
+        r.purpose = c.purpose();
         r.amount = c.amount().amount();
         r.currency = c.amount().currency().getCurrencyCode();
         r.createdAt = s.nowUtc();
@@ -598,7 +599,8 @@ class RefundFlow {
         Map<Long, List<RefundSplitBrief>> byItem = new HashMap<>();
         List<RefundSplitBrief> freightSplits = new ArrayList<>();
         for (SplitRow r : splits) {
-            RefundSplitBrief b = new RefundSplitBrief(r.itemId, r.component, r.sourceId, r.bearer, Money.usd(r.amount));
+            RefundSplitBrief b =
+                    new RefundSplitBrief(r.itemId, r.component, r.sourceId, r.bearer, Money.usd(r.amount), r.purpose);
             if (r.itemId == 0L) {
                 freightSplits.add(b);
             } else {

@@ -174,13 +174,19 @@ class TradeInternalService implements TradeInternalApi {
             out.merge(
                     d.type + "|" + source,
                     new ComponentBalance(
-                            AmountComponent.valueOf(d.type), source, d.bearer, Money.usd(d.amount), Money.zero()),
+                            AmountComponent.valueOf(d.type),
+                            source,
+                            d.bearer,
+                            Money.usd(d.amount),
+                            Money.zero(),
+                            d.purpose),
                     (a, b) -> new ComponentBalance(
                             a.component(),
                             a.sourceId(),
                             a.bearer(),
                             a.original().plus(b.original()),
-                            a.refunded()));
+                            a.refunded(),
+                            a.purpose() != null ? a.purpose() : b.purpose()));
         }
         long key = itemId == null ? 0L : itemId;
         for (RefundDetailRow r : refunded) {
@@ -197,7 +203,8 @@ class TradeInternalService implements TradeInternalApi {
                                 c.sourceId(),
                                 c.bearer(),
                                 c.original(),
-                                c.refunded().plus(Money.usd(r.amount))));
+                                c.refunded().plus(Money.usd(r.amount)),
+                                c.purpose()));
             }
         }
         return List.copyOf(out.values());

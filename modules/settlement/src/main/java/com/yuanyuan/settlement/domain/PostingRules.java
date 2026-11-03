@@ -251,15 +251,25 @@ public final class PostingRules {
     }
 
     /**
-     * 退款拆分的分解：行与运费拆分之和 S，其中税（TAX + REGULATORY_FEE）T；冲减收入（或合同负债）R = S − T − 赠品扣减 − 重新上架费
-     * （扣减项视为已售出，留在收入中）；买家承担的退货面单费冲减 SELF_LOGISTICS_COST。退款总额须 = S − 面单费 − 赠品扣减 − 上架费。
+     * 退款拆分的分解：行与运费拆分之和 S，其中税（TAX + REGULATORY_FEE）T、赔付券（COUPON 且 purpose = COMPENSATION，带符号为负）C；
+     * 冲减收入（或合同负债）R = S − T − C − 赠品扣减 − 重新上架费（扣减项视为已售出，留在收入中；赔付券不是对本单的折扣，收入按不含赔付券的毛额冲减）；
+     * 买家承担的退货面单费冲减 SELF_LOGISTICS_COST。退款总额须 = S − 面单费 − 赠品扣减 − 上架费。
+     *
+     * @param compensation 赔付券部分（正数）：贷记 COMPENSATION_COUPON_LIABILITY（与付款时借记对称，变更 iteration-4 #360）
      */
-    public record RefundBreakdown(Money revenue, Money tax, Money labelFee, Money refundTotal) {}
+    public record RefundBreakdown(Money revenue, Money tax, Money labelFee, Money refundTotal, Money compensation) {
+
+        /** 不含赔付券的构造器（改地址差额等）。 */
+        public RefundBreakdown(Money revenue, Money tax, Money labelFee, Money refundTotal) {
+            this(revenue, tax, labelFee, refundTotal, Money.zero(refundTotal.currency()));
+        }
+    }
 
     public static RefundBreakdown breakdown(AftersaleRefunded e) {
         Money zero = Money.zero(e.refundTotal().currency());
         Money s = zero;
         Money t = zero;
+        Money c = zero;
         List<RefundSplitBrief> all = new ArrayList<>();
         for (RefundedItem i : e.items() == null ? List.<RefundedItem>of() : e.items()) {
             if (i.splits() != null) {
@@ -273,6 +283,8 @@ public final class PostingRules {
             s = s.plus(b.amount());
             if (isTax(b.component())) {
                 t = t.plus(b.amount());
+            } else if (isCompensationCoupon(b.component(), b.purpose())) {
+                c = c.plus(b.amount());
             }
         }
         Money label = nz(e.returnLabelFee(), zero);
@@ -289,12 +301,14 @@ public final class PostingRules {
                             expected.toPlainString(),
                             e.refundTotal().toPlainString()));
         }
-        return new RefundBreakdown(s.minus(t).minus(gift).minus(restock), t, label, e.refundTotal());
+        return new RefundBreakdown(
+                s.minus(t).minus(c).minus(gift).minus(restock), t, label, e.refundTotal(), c.negate());
     }
 
     /**
      * 自营退款分录（资金与结算 §5“退款拆分”“赠品扣减”自营口径）：借 SELF_REVENUE（已转收入）或 DEFERRED_REVENUE（未转）R、借 SALES_TAX_PAYABLE T；
-     * 贷 REFUND_SUSPENSE（实退）、贷 SELF_LOGISTICS_COST（买家承担的退货面单费）。凭证 bizType = REFUND，bizNo = 子单号。
+     * 贷 REFUND_SUSPENSE（实退）、贷 SELF_LOGISTICS_COST（买家承担的退货面单费）、贷 COMPENSATION_COUPON_LIABILITY（赔付券部分，
+     * 冲回付款时借记的赔付券负债；变更 iteration-4 #360）。凭证 bizType = REFUND，bizNo = 子单号。
      */
     public static Journal forAftersaleRefunded(AftersaleRefunded e, RefundBreakdown b, boolean recognized) {
         if (b.revenue().isZero()
@@ -312,7 +326,8 @@ public final class PostingRules {
                         Posting.debit(recognized ? SELF_REVENUE : DEFERRED_REVENUE, b.revenue()),
                         Posting.debit(SALES_TAX_PAYABLE, b.tax()),
                         Posting.credit(REFUND_SUSPENSE, b.refundTotal()),
-                        Posting.credit(SELF_LOGISTICS_COST, b.labelFee())));
+                        Posting.credit(SELF_LOGISTICS_COST, b.labelFee()),
+                        Posting.credit(COMPENSATION_COUPON_LIABILITY, b.compensation())));
     }
 
     /** 改地址差额退款的分解：运费净额（FREIGHT + SHIPPING_PROMO）冲收入或合同负债，税与州规定费用冲 SALES_TAX_PAYABLE。 */

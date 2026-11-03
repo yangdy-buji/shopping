@@ -57,7 +57,7 @@ public final class RefundCalculator {
         }
         if (takeAll || approved.compareTo(lineBalance) == 0) {
             return balances.stream()
-                    .map(b -> new ComponentAmount(b.component(), b.sourceId(), b.bearer(), b.balance()))
+                    .map(b -> new ComponentAmount(b.component(), b.sourceId(), b.bearer(), b.balance(), b.purpose()))
                     .toList();
         }
         if (approved.isNegative() || approved.greaterThan(lineBalance)) {
@@ -70,7 +70,7 @@ public final class RefundCalculator {
             // RoundingMode.DOWN 即向零取整：正数向下、负数（优惠）向上
             BigDecimal v = b.balance().amount().multiply(ratio).setScale(2, RoundingMode.DOWN);
             Money part = new Money(v, approved.currency());
-            parts.add(new ComponentAmount(b.component(), b.sourceId(), b.bearer(), part));
+            parts.add(new ComponentAmount(b.component(), b.sourceId(), b.bearer(), part, b.purpose()));
             sum = sum.plus(part);
         }
         Money diff = approved.minus(sum);
@@ -96,7 +96,7 @@ public final class RefundCalculator {
             Money zero = Money.zero(balance.currency());
             Money target = p.amount().plus(diff).min(balance.max(zero)).max(zero);
             Money taken = target.minus(p.amount());
-            parts.set(i, new ComponentAmount(p.component(), p.sourceId(), p.bearer(), target));
+            parts.set(i, new ComponentAmount(p.component(), p.sourceId(), p.bearer(), target, p.purpose()));
             diff = diff.minus(taken);
         }
         return diff;

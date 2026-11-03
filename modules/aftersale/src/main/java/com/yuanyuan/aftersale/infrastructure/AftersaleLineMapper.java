@@ -65,9 +65,9 @@ public interface AftersaleLineMapper {
     int deleteGifts(@Param("no") String aftersaleNo);
 
     @Insert(
-            "INSERT INTO aftersale_refund_split (id, aftersale_no, item_id, component, source_id, bearer, amount, currency,"
-                    + " created_at) VALUES (#{r.id}, #{r.aftersaleNo}, #{r.itemId}, #{r.component}, #{r.sourceId}, #{r.bearer},"
-                    + " #{r.amount}, #{r.currency}, #{r.createdAt})")
+            "INSERT INTO aftersale_refund_split (id, aftersale_no, item_id, component, source_id, bearer, purpose, amount,"
+                    + " currency, created_at) VALUES (#{r.id}, #{r.aftersaleNo}, #{r.itemId}, #{r.component}, #{r.sourceId},"
+                    + " #{r.bearer}, #{r.purpose}, #{r.amount}, #{r.currency}, #{r.createdAt})")
     int insertSplit(@Param("r") SplitRow row);
 
     @Select("SELECT * FROM aftersale_refund_split WHERE aftersale_no = #{no} ORDER BY item_id, id")

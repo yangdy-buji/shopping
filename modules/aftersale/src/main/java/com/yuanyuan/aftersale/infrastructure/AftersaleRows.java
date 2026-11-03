@@ -121,6 +121,9 @@ public final class AftersaleRows {
         public String component;
         public String sourceId;
         public String bearer;
+        /** 券用途（COUPON：MARKETING / COMPENSATION）；旧行与其余组件为空（变更 iteration-4 #360）。 */
+        public String purpose;
+
         public BigDecimal amount;
         public String currency;
         public LocalDateTime createdAt;
