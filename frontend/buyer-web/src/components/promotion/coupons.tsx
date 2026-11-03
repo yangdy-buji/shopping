@@ -3,6 +3,7 @@
 import { ApiError } from "@yuanyuan/api-client";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
+import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import {
@@ -156,6 +157,7 @@ export function MyCoupons() {
   const [message, setMessage] = useState<string | null>(null);
 
   const [reload, setReload] = useState(0);
+  const challenge = useChallenge();
 
   useEffect(() => {
     // 快速切换页签时丢弃旧页签晚到的响应
@@ -180,11 +182,16 @@ export function MyCoupons() {
     setRedeeming(true);
     setMessage(null);
     try {
-      const c = await couponApi.redeem(code.trim());
+      const c = await couponApi.redeem(code.trim(), undefined, challenge.token);
+      challenge.reset();
       setMessage(`${c.name} added to your coupons.`);
       setCode("");
       show("AVAILABLE");
     } catch (e) {
+      if (challenge.handle(e)) {
+        setMessage("Please complete the security check, then redeem again.");
+        return;
+      }
       setMessage(e instanceof ApiError ? couponErrorText(e.code, e.message) : GENERIC_ERROR);
     } finally {
       setRedeeming(false);
@@ -208,10 +215,16 @@ export function MyCoupons() {
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
-        <Button type="submit" variant="secondary" disabled={code.trim() === ""} loading={redeeming}>
+        <Button
+          type="submit"
+          variant="secondary"
+          disabled={code.trim() === "" || (challenge.required && !challenge.token)}
+          loading={redeeming}
+        >
           Redeem
         </Button>
       </form>
+      {challenge.widget}
       {message && (
         <p role="status" className="text-sm">
           {message}

@@ -15,8 +15,8 @@ export const couponApi = {
     request<ClaimableCoupon[]>(`${BUYER}/coupons/claimable${offerId ? `?offerId=${encodeURIComponent(offerId)}` : ""}`),
   claim: (templateId: string, requestId: string = newIdempotencyKey()) =>
     request<BuyerCoupon>(`${BUYER}/coupons/claim`, { method: "POST", body: { templateId, requestId } }),
-  redeem: (code: string, requestId: string = newIdempotencyKey()) =>
-    request<BuyerCoupon>(`${BUYER}/coupons/redeem`, { method: "POST", body: { code, requestId } }),
+  redeem: (code: string, requestId: string = newIdempotencyKey(), challengeToken?: string) =>
+    request<BuyerCoupon>(`${BUYER}/coupons/redeem`, { method: "POST", body: { code, requestId, challengeToken } }),
   mine: (tab: CouponTab, page = 1) => request<CouponPage>(`${BUYER}/coupons?tab=${tab}&page=${page}&size=20`),
   tags: (offerIds: string[]) =>
     request<Record<string, PromotionTag[]>>(`${BUYER}/promotions/tags?offerIds=${offerIds.map(encodeURIComponent).join(",")}`),

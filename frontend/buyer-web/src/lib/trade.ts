@@ -62,6 +62,8 @@ export const tradeApi = {
       submitToken: string;
       expectedPayAmount: MoneyData;
       paymentMethod: { methodType: string; confirmationRef?: string; savedMethodId?: string; savePaymentMethod?: boolean };
+      /** 风控要求人机验证时的 Turnstile 令牌（设计变更 iteration-4 #300） */
+      captchaToken?: string;
     },
   ) => request<SubmitResponse>(`${BUYER}/checkout/sessions/${encodeURIComponent(sid)}/submit`, { method: "POST", body }),
   submitResult: (token: string) => request<SubmitResultResponse>(`${BUYER}/checkout/submit-results/${encodeURIComponent(token)}`),
@@ -81,10 +83,16 @@ export const tradeApi = {
       `${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/address-change/preview?addressId=${encodeURIComponent(addressId)}`,
     ),
   /** 确认改地址：带试算返回的地址版本；Idempotency-Key 防重复提交。 */
-  changeAddress: (parentOrderNo: string, addressId: string, expectedVersion: number, idempotencyKey: string = newIdempotencyKey()) =>
+  changeAddress: (
+    parentOrderNo: string,
+    addressId: string,
+    expectedVersion: number,
+    idempotencyKey: string = newIdempotencyKey(),
+    challengeToken?: string,
+  ) =>
     request<AddressChangeResult>(`${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/address-change`, {
       method: "POST",
-      body: { addressId, expectedVersion },
+      body: { addressId, expectedVersion, challengeToken },
       idempotencyKey,
     }),
   paymentResult: (parentOrderNo: string) =>

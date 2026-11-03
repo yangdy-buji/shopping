@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { GuestContactForm } from "@/components/cs/guest-contact-form";
 import { ContactEmail, LegalPage, Section } from "@/components/legal/legal-page";
 import { legalMetadata, requireLegalPages } from "@/lib/legal";
 
 /*
  * Contact Us（设计变更 iteration-4 #140、#141）：邮箱、实体名与地址来自 sys_config site.legal.*；地址未配置时不显示占位，改为请通过邮箱联系。
  * 依据：隐私与合规“联系我们”（客服邮箱、联系表单、客服时间与时区、公司实体地址）。联系表单复用已登录买家的站内咨询
- * （/account/cases/new → BuyerCaseApi 建工单）；游客只给邮箱（现有建单接口需要登录，设计变更 iteration-4 #86）。
+ * （/account/cases/new → BuyerCaseApi 建工单）；游客用下方联系表单（GUEST 工单，限频 + 人机验证，设计变更 iteration-4 #304）。
  */
 /** 开关在运行时判定：动态渲染（运行时设置缓存 60 秒），避免构建期无后端把 404 固化（设计变更 iteration-4 #87）。 */
 export const dynamic = "force-dynamic";
@@ -31,6 +32,8 @@ export default async function ContactPage() {
           </Link>{" "}
           and choose &quot;Contact support&quot;.
         </p>
+        <p>Not signed in? Send us a message here and we&apos;ll reply by email.</p>
+        <GuestContactForm />
       </Section>
       <Section id="email" title="Email">
         <p>

@@ -7,7 +7,7 @@ import { PAYMENT_ROUTES } from "@/lib/routes";
  * 安全响应头（买家端前端架构 §5）：
  * - 全站：HSTS、nosniff、Referrer-Policy、frame-ancestors 'none'、Permissions-Policy（关闭摄像头 / 麦克风 / 定位；
  *   Payment Request 只给本站与 Stripe，Apple Pay / Google Pay 钱包需要；迭代 4 ZAP 基线扫描 10063）
- * - 结算与支付路由：严格 CSP + 每次请求的 nonce，只允许 Stripe 脚本与 iframe（PCI DSS 4.0.1）
+ * - 结算与支付路由：严格 CSP + 每次请求的 nonce，只允许 Stripe 与人机验证（Cloudflare Turnstile，只在挑战时加载）的脚本与 iframe（PCI DSS 4.0.1）
  * - 带会话的个性化页面与搜索结果 Cache-Control: no-store；类目页 CDN 60 秒（买家端前端架构 §2）
  * - 商品详情 /p/{familySlug}-{familyId}：301（slug 或变体参数不规范）、410（封禁）、404（不存在）在这里决定（见 lib/product-route）
  */
@@ -26,11 +26,15 @@ export function cspImgSources(raw: string | undefined = process.env.CSP_IMG_SRC)
     .filter((s) => /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(s));
 }
 
+/** 人机验证（Cloudflare Turnstile）脚本与 iframe 来源（收银页脚本清单的第三方来源之一，与 Stripe 并列）。 */
+export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+
 export function buildPaymentCsp(nonce: string, imgSources: string[] = cspImgSources()): string {
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://js.stripe.com`,
-    "frame-src https://js.stripe.com https://hooks.stripe.com",
+    // challenges.cloudflare.com：人机验证（Turnstile），只在后端要求挑战时才加载（设计变更 iteration-4 #302，收银页脚本清单）
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://js.stripe.com ${TURNSTILE_ORIGIN}`,
+    `frame-src https://js.stripe.com https://hooks.stripe.com ${TURNSTILE_ORIGIN}`,
     "connect-src 'self' https://api.stripe.com",
     ["img-src 'self' data: https://*.stripe.com", ...imgSources].join(" "),
     "style-src 'self' 'unsafe-inline'",

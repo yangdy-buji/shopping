@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AccountNav } from "@/components/account/account-nav";
 import { SearchBox } from "@/components/catalog/search-box";
 import { AnalyticsLoader } from "@/components/consent/analytics-loader";
+import { ChallengeProvider } from "@/components/challenge/challenge";
 import { ConsentProvider } from "@/components/consent/consent-provider";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SkipLink } from "@/components/ui/skip-link";
@@ -26,6 +27,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en">
       <body className="flex min-h-screen flex-col antialiased">
         <ConsentProvider legalPages={settings.legalPages}>
+          <ChallengeProvider siteKey={settings.challengeSiteKey}>
           <SkipLink />
           <header className="border-b border-line">
             <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -47,6 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </main>
           <SiteFooter legalPages={settings.legalPages} />
           <AnalyticsLoader measurementId={settings.ga4MeasurementId} />
+          </ChallengeProvider>
         </ConsentProvider>
       </body>
     </html>

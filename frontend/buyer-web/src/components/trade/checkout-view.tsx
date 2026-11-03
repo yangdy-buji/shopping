@@ -3,6 +3,7 @@
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { amount, track } from "@/lib/analytics";
@@ -39,6 +40,8 @@ export function CheckoutView({ sid }: { sid: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [priceChanged, setPriceChanged] = useState(false);
   const [paying, setPaying] = useState(false);
+  // 风控 CHALLENGE 且启用人机验证时：完成挑战后带令牌重新提交（设计变更 iteration-4 #300）
+  const challenge = useChallenge();
   const payment = useRef<PaymentHandle>(null);
   const [choice, setChoice] = useState<PaymentChoice>(NEW_CARD);
   const router = useRouter();
@@ -97,13 +100,19 @@ export function CheckoutView({ sid }: { sid: string }) {
         submitToken: bar.submitToken ?? "",
         expectedPayAmount: summary.payAmount,
         paymentMethod: paymentMethodBody(choice, token.token),
+        captchaToken: challenge.token,
       });
+      challenge.reset();
       if (r.paymentStatus === "REQUIRES_ACTION" && r.nextActionClientSecret) {
         await payment.current.handleNextAction(r.nextActionClientSecret);
       }
       router.push(`/checkout/result?parent=${encodeURIComponent(r.parentOrderNo ?? "")}`);
     } catch (e) {
-      adopt(e);
+      if (challenge.handle(e)) {
+        setNotice("Please complete the security check, then place your order again.");
+      } else {
+        adopt(e);
+      }
     } finally {
       setPaying(false);
     }
@@ -152,7 +161,13 @@ export function CheckoutView({ sid }: { sid: string }) {
         {priceChanged && <p className="text-sm font-medium">Review the new total, then pay again.</p>}
         {!bar.submittable && bar.blockReason && <p className="text-sm text-danger-600">{bar.blockReason}</p>}
         {/* 未配置 Stripe 可发布密钥（stripe-mock 阶段）时不能付款：按钮禁用，支付区显示“支付未配置” */}
-        <Button className="w-full" disabled={!bar.submittable || !publishableKey()} loading={paying} onClick={pay}>
+        {challenge.widget}
+        <Button
+          className="w-full"
+          disabled={!bar.submittable || !publishableKey() || (challenge.required && !challenge.token)}
+          loading={paying}
+          onClick={pay}
+        >
           Pay
         </Button>
         {/* 下单时的条款告知（设计变更 iteration-4 #147）：条款含仲裁约定，结算页与登录页都就近告知 */}

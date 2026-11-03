@@ -47,7 +47,7 @@ class PrivacyExportAssembler {
         this.aftersales = aftersales;
     }
 
-    record OrderItem(
+    record ExportOrder(
             String orderNo,
             String parentOrderNo,
             String status,
@@ -55,51 +55,51 @@ class PrivacyExportAssembler {
             Instant createdAt,
             List<String> items) {}
 
-    record ReturnItem(
+    record ExportReturn(
             String aftersaleNo, String orderNo, String type, String status, String refundTotal, Instant createdAt) {}
 
-    record CaseItem(String caseNo, String type, String subject, String status, String orderNo, Instant createdAt) {}
+    record ExportCase(String caseNo, String type, String subject, String status, String orderNo, Instant createdAt) {}
 
-    record MessageItem(String title, String body, Instant createdAt, boolean read) {}
+    record ExportMessage(String title, String body, Instant createdAt, boolean read) {}
 
     /** 下载内容（买家本人的数据；toString 不输出明细）。 */
-    record DataExport(
+    record PrivacyDataExport(
             String requestNo,
             Instant generatedAt,
             PrivacyRequestApi.UserDataExport account,
-            List<MessageItem> messages,
-            List<CaseItem> supportRequests,
-            List<OrderItem> orders,
-            List<ReturnItem> returns) {
+            List<ExportMessage> messages,
+            List<ExportCase> supportRequests,
+            List<ExportOrder> orders,
+            List<ExportReturn> returns) {
 
         @Override
         public String toString() {
-            return "DataExport[requestNo=" + requestNo + "]";
+            return "PrivacyDataExport[requestNo=" + requestNo + "]";
         }
     }
 
-    DataExport assemble(long userId, String requestNo) {
+    PrivacyDataExport assemble(long userId, String requestNo) {
         PrivacyRequestApi.UserDataExport account = requests.exportData(userId, requestNo);
-        List<MessageItem> messages = notifications.exportInbox("BUYER", userId).stream()
-                .map(m -> new MessageItem(m.title(), m.body(), m.createdAt(), m.read()))
+        List<ExportMessage> messages = notifications.exportInbox("BUYER", userId).stream()
+                .map(m -> new ExportMessage(m.title(), m.body(), m.createdAt(), m.read()))
                 .toList();
-        List<CaseItem> caseItems = new ArrayList<>();
+        List<ExportCase> caseItems = new ArrayList<>();
         for (int p = 1; p <= MAX_PAGES; p++) {
             PageResult<CaseSummaryView> page =
                     cases.listMyCases(userId, new BuyerCaseApi.CaseListQuery(null, null, new PageQuery(p, PAGE_SIZE)));
             page.items()
-                    .forEach(c -> caseItems.add(new CaseItem(
+                    .forEach(c -> caseItems.add(new ExportCase(
                             c.caseNo(), c.type().name(), c.subject(), c.status().name(), c.orderNo(), c.createdAt())));
             if ((long) p * PAGE_SIZE >= page.total()) {
                 break;
             }
         }
-        List<OrderItem> orderItems = new ArrayList<>();
+        List<ExportOrder> orderItems = new ArrayList<>();
         for (int p = 1; p <= MAX_PAGES; p++) {
             PageResult<BuyerOrderApi.OrderCardView> page =
                     orders.list(userId, BuyerOrderTab.ALL, new PageQuery(p, PAGE_SIZE));
             page.items()
-                    .forEach(o -> orderItems.add(new OrderItem(
+                    .forEach(o -> orderItems.add(new ExportOrder(
                             o.orderNo(),
                             o.parentOrderNo(),
                             o.status().name(),
@@ -112,13 +112,13 @@ class PrivacyExportAssembler {
                 break;
             }
         }
-        List<ReturnItem> returnItems = new ArrayList<>();
+        List<ExportReturn> returnItems = new ArrayList<>();
         for (int p = 1; p <= MAX_PAGES; p++) {
             PageResult<AftersaleSummaryView> page = aftersales.list(
                     userId,
                     new AftersaleListQuery(null, null, null, null, null, null, null, new PageQuery(p, PAGE_SIZE)));
             page.items()
-                    .forEach(a -> returnItems.add(new ReturnItem(
+                    .forEach(a -> returnItems.add(new ExportReturn(
                             a.aftersaleNo(),
                             a.orderNo(),
                             a.type().name(),
@@ -129,7 +129,8 @@ class PrivacyExportAssembler {
                 break;
             }
         }
-        return new DataExport(requestNo, account.generatedAt(), account, messages, caseItems, orderItems, returnItems);
+        return new PrivacyDataExport(
+                requestNo, account.generatedAt(), account, messages, caseItems, orderItems, returnItems);
     }
 
     private static String money(Money m) {

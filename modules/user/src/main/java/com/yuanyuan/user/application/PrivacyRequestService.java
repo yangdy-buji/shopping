@@ -191,7 +191,7 @@ class PrivacyRequestService implements PrivacyRequestApi {
         if (u == null) {
             throw new BizException(UserError.PRIVACY_EXPORT_UNAVAILABLE);
         }
-        Profile profile = new Profile(
+        ExportProfile profile = new ExportProfile(
                 u.id,
                 u.email,
                 phoneOf(userId),
@@ -200,12 +200,12 @@ class PrivacyRequestService implements PrivacyRequestApi {
                 u.termsVersion,
                 instant(u.createdAt),
                 instant(u.lastLoginAt));
-        List<AddressItem> addresses = jdbc.sql("""
+        List<ExportAddress> addresses = jdbc.sql("""
                         SELECT receiver_name, phone, address_line1, address_line2, city, region, postal_code, country,
                                is_default = 1 AS is_default
                           FROM user_address WHERE user_id = :id AND deleted = 0 ORDER BY id""")
                 .param("id", userId)
-                .query((rs, i) -> new AddressItem(
+                .query((rs, i) -> new ExportAddress(
                         rs.getString("receiver_name"),
                         rs.getString("phone"),
                         rs.getString("address_line1"),
@@ -216,22 +216,22 @@ class PrivacyRequestService implements PrivacyRequestApi {
                         rs.getString("country"),
                         rs.getBoolean("is_default")))
                 .list();
-        List<ConsentItem> consents = jdbc.sql("""
+        List<ExportConsent> consents = jdbc.sql("""
                         SELECT purpose, status, source, text_version, created_at FROM consent_record
                          WHERE subject_type = 'USER' AND subject_id = :sid ORDER BY created_at DESC LIMIT 500""")
                 .param("sid", String.valueOf(userId))
-                .query((rs, i) -> new ConsentItem(
+                .query((rs, i) -> new ExportConsent(
                         rs.getString("purpose"),
                         rs.getString("status"),
                         rs.getString("source"),
                         rs.getString("text_version"),
                         ts(rs.getTimestamp("created_at"))))
                 .list();
-        List<SessionItem> sessions = jdbc.sql("""
+        List<ExportSession> sessions = jdbc.sql("""
                         SELECT device_label, ip_region, created_at, last_seen_at, revoked_at FROM auth_session
                          WHERE account_type = 'BUYER' AND account_id = :id ORDER BY created_at DESC LIMIT 200""")
                 .param("id", userId)
-                .query((rs, i) -> new SessionItem(
+                .query((rs, i) -> new ExportSession(
                         rs.getString("device_label"),
                         rs.getString("ip_region"),
                         ts(rs.getTimestamp("created_at")),

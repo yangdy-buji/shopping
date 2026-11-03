@@ -3,6 +3,7 @@
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi, safeNext } from "@/lib/account";
@@ -32,6 +33,8 @@ export function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [providers, setProviders] = useState<string[]>([]);
+  // 风控要求人机验证时（一次性邮箱、频率过高）先完成挑战再重试（设计变更 iteration-4 #300）
+  const challenge = useChallenge();
 
   useEffect(() => {
     accountApi.providers().then((r) => setProviders(r.providers ?? [])).catch(() => setProviders([]));
@@ -49,6 +52,10 @@ export function LoginForm() {
     try {
       await action();
     } catch (e) {
+      if (challenge.handle(e)) {
+        setError("Please complete the security check below, then try again.");
+        return;
+      }
       setError(errorMessage(e, GENERIC_ERROR));
       if (e instanceof ApiError && e.code === "AUTH_OTP_COOLDOWN") setCooldown(60);
     } finally {
@@ -59,7 +66,8 @@ export function LoginForm() {
   function sendCode(e?: FormEvent) {
     e?.preventDefault();
     return run(async () => {
-      const r = await accountApi.sendOtp(email);
+      const r = await accountApi.sendOtp(email, challenge.token);
+      challenge.reset();
       setStep({ kind: "code", challengeId: r.challengeId!, email });
       setCode("");
       setCooldown(r.cooldownSeconds ?? 60);
@@ -70,7 +78,13 @@ export function LoginForm() {
     e.preventDefault();
     return run(async () => {
       if (step.kind === "code") {
-        await accountApi.verifyOtp({ challengeId: step.challengeId, email: step.email, code, marketingEmailOptIn: marketing });
+        await accountApi.verifyOtp({
+          challengeId: step.challengeId,
+          email: step.email,
+          code,
+          marketingEmailOptIn: marketing,
+          challengeToken: challenge.token,
+        });
       } else if (step.kind === "bind") {
         await accountApi.confirmSocialBind(step.challengeId, code);
       }
@@ -82,6 +96,11 @@ export function LoginForm() {
   return (
     <div className="mx-auto max-w-sm space-y-6">
       <h1 className="text-2xl font-semibold">{step.kind === "bind" ? "Confirm it's you" : "Sign in or create an account"}</h1>
+      {params.get("reauth") === "1" && (
+        <p role="status" className="rounded border border-line p-3 text-sm">
+          For your security, please sign in again to continue.
+        </p>
+      )}
       {params.get("revoked") === "1" && (
         <p role="status" className="rounded border border-line p-3 text-sm">
           That device has been signed out.
@@ -96,7 +115,8 @@ export function LoginForm() {
       {step.kind === "email" && (
         <form onSubmit={sendCode} className="space-y-4" noValidate>
           <TextField label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Button type="submit" loading={busy} className="w-full" disabled={!email}>
+          {challenge.widget}
+          <Button type="submit" loading={busy} className="w-full" disabled={!email || (challenge.required && !challenge.token)}>
             Continue
           </Button>
           <p className="text-xs text-ink-muted">
@@ -127,7 +147,8 @@ export function LoginForm() {
               <span>Email me deals and product news. You can unsubscribe anytime.</span>
             </label>
           )}
-          <Button type="submit" loading={busy} className="w-full" disabled={code.length !== 6}>
+          {challenge.widget}
+          <Button type="submit" loading={busy} className="w-full" disabled={code.length !== 6 || (challenge.required && !challenge.token)}>
             {step.kind === "bind" ? "Confirm and sign in" : "Sign in"}
           </Button>
           {step.kind === "code" && (

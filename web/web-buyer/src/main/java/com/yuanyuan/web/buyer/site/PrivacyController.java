@@ -173,8 +173,9 @@ class PrivacyController {
     @Operation(summary = "下载访问 / 导出请求的数据（JSON，完成后 30 天内；只能下载自己的请求）")
     @GetMapping("/requests/{requestNo}/export")
     @BuyerOnly
-    ResponseEntity<PrivacyExportAssembler.DataExport> export(@PathVariable String requestNo, HttpServletRequest http) {
-        PrivacyExportAssembler.DataExport body =
+    ResponseEntity<PrivacyExportAssembler.PrivacyDataExport> export(
+            @PathVariable String requestNo, HttpServletRequest http) {
+        PrivacyExportAssembler.PrivacyDataExport body =
                 exports.assemble(Auth.buyer(http).accountId(), requestNo);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())

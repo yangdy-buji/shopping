@@ -28,10 +28,10 @@ public interface PrivacyRequestApi {
     record UserDataExport(
             String requestNo,
             Instant generatedAt,
-            Profile profile,
-            List<AddressItem> addresses,
-            List<ConsentItem> consents,
-            List<SessionItem> sessions,
+            ExportProfile profile,
+            List<ExportAddress> addresses,
+            List<ExportConsent> consents,
+            List<ExportSession> sessions,
             List<PrivacyRequestView> privacyRequests) {
 
         @Override
@@ -40,7 +40,7 @@ public interface PrivacyRequestApi {
         }
     }
 
-    record Profile(
+    record ExportProfile(
             long userId,
             String email,
             String phone,
@@ -50,7 +50,7 @@ public interface PrivacyRequestApi {
             Instant createdAt,
             Instant lastLoginAt) {}
 
-    record AddressItem(
+    record ExportAddress(
             String receiverName,
             String phone,
             String line1,
@@ -61,9 +61,10 @@ public interface PrivacyRequestApi {
             String country,
             boolean isDefault) {}
 
-    record ConsentItem(String purpose, String status, String source, String textVersion, Instant createdAt) {}
+    record ExportConsent(String purpose, String status, String source, String textVersion, Instant createdAt) {}
 
-    record SessionItem(String deviceLabel, String ipRegion, Instant createdAt, Instant lastSeenAt, Instant revokedAt) {}
+    record ExportSession(
+            String deviceLabel, String ipRegion, Instant createdAt, Instant lastSeenAt, Instant revokedAt) {}
 
     /**
      * @param userId 登录买家；为空时只能提交 OPT_OUT_SALE（游客，按 visitorId 记录）

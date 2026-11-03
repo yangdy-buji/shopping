@@ -70,6 +70,10 @@ describe("proxy 安全响应头", () => {
     const a = run("/checkout").headers.get("Content-Security-Policy")!;
     const b = run("/checkout/confirm").headers.get("Content-Security-Policy")!;
     expect(a).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic' https:\/\/js\.stripe\.com/);
+    // 人机验证（Turnstile）只增加这一个来源，脚本与 iframe 都限定到 challenges.cloudflare.com（设计变更 iteration-4 #302）
+    expect(a).toMatch(/script-src [^;]*https:\/\/challenges\.cloudflare\.com/);
+    expect(a).toMatch(/frame-src [^;]*https:\/\/challenges\.cloudflare\.com/);
+    expect(a).not.toMatch(/script-src [^;]*\*/);
     expect(a).toContain("frame-ancestors 'none'");
     expect(a).not.toEqual(b);
   });
