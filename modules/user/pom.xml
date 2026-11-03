@@ -53,6 +53,10 @@
     </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
+      <artifactId>channel-open</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
       <artifactId>notification</artifactId>
     </dependency>
     <dependency>

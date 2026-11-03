@@ -4,6 +4,7 @@ import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.FlagContext;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
+import com.yuanyuan.user.api.RiskApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Duration;
@@ -43,10 +44,12 @@ class SiteSettingsController {
 
     private final FeatureFlags flags;
     private final SysConfig config;
+    private final RiskApi risk;
 
-    SiteSettingsController(FeatureFlags flags, SysConfig config) {
+    SiteSettingsController(FeatureFlags flags, SysConfig config, RiskApi risk) {
         this.flags = flags;
         this.config = config;
+        this.risk = risk;
     }
 
     /**
@@ -55,24 +58,31 @@ class SiteSettingsController {
      * @param legalEntityName 运营主体名称；未配置或超长时为 null（buyer-web 用内置默认值）
      * @param legalContactEmail 客服 / 隐私 / 法律通知邮箱；格式不合法时为 null（buyer-web 用内置默认值）
      * @param legalAddress 邮寄地址（一行）；未配置时为 null（页面改为“请通过邮箱联系”）
+     * @param challengeProvider 人机验证提供方（TURNSTILE）；未启用为 null（变更 iteration-4 #300）
+     * @param challengeSiteKey 人机验证公开站点 key；未启用为 null
      */
     record SiteSettingsResponse(
             boolean legalPages,
             String ga4MeasurementId,
             String legalEntityName,
             String legalContactEmail,
-            String legalAddress) {}
+            String legalAddress,
+            String challengeProvider,
+            String challengeSiteKey) {}
 
     @Operation(summary = "买家站运行时设置：法律页面开关、GA4 衡量 ID 与法律页面主体信息（公开，CDN 60 秒）")
     @GetMapping("/settings")
     ResponseEntity<SiteSettingsResponse> settings() {
         String id = config.getString(GA4_ID_CONFIG, "").trim();
+        RiskApi.ChallengeConfig challenge = risk.challengeConfig();
         SiteSettingsResponse body = new SiteSettingsResponse(
                 flags.isOn(LEGAL_PAGES_FLAG, FlagContext.empty()),
                 GA4_ID.matcher(id).matches() ? id : null,
                 text(LEGAL_ENTITY_CONFIG),
                 email(),
-                text(LEGAL_ADDRESS_CONFIG));
+                text(LEGAL_ADDRESS_CONFIG),
+                challenge.provider(),
+                challenge.siteKey());
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

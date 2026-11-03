@@ -55,19 +55,26 @@ class OtpService {
 
     /** 发送验证码并返回挑战 id；recipientId 为已知账号 id（未注册时 0）。 */
     long send(String email, String purpose, String ip, String deviceId, long recipientId) {
+        return send(email, purpose, ip, deviceId, recipientId, null);
+    }
+
+    /** @param challengeToken 风控 CHALLENGE 时的人机验证令牌（变更 iteration-4 #300） */
+    long send(String email, String purpose, String ip, String deviceId, long recipientId, String challengeToken) {
         String target = Hashes.emailHash(email);
         // 迭代 2：IP / 设备 / 邮箱频率与黑名单经风控判定（SEND_OTP），替代迭代 1 的 IP 限流（默认阈值相同）
-        risk.require(new RiskApi.RiskAssessRequest(
-                "otp-" + Hashes.randomToken(16),
-                RiskApi.RiskScene.SEND_OTP,
-                recipientId > 0 ? "BUYER" : "VISITOR",
-                recipientId > 0 ? String.valueOf(recipientId) : target,
-                email,
-                null,
-                ip,
-                deviceId,
-                null,
-                Map.of("purpose", purpose)));
+        risk.require(
+                new RiskApi.RiskAssessRequest(
+                        "otp-" + Hashes.randomToken(16),
+                        RiskApi.RiskScene.SEND_OTP,
+                        recipientId > 0 ? "BUYER" : "VISITOR",
+                        recipientId > 0 ? String.valueOf(recipientId) : target,
+                        email,
+                        null,
+                        ip,
+                        deviceId,
+                        null,
+                        Map.of("purpose", purpose)),
+                challengeToken);
         if (!limiter.tryAcquireCooldown("otp:cd:" + target, COOLDOWN)) {
             throw new BizException(
                     UserError.AUTH_OTP_COOLDOWN,

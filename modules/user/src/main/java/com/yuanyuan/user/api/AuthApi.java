@@ -49,7 +49,12 @@ public interface AuthApi {
 
     // ---------- 命令与结果 ----------
 
-    record SendOtpCommand(String email, String ip, String deviceId) {}
+    /** @param challengeToken 风控 CHALLENGE 后前端完成人机验证得到的令牌（可空；变更 iteration-4 #300） */
+    record SendOtpCommand(String email, String ip, String deviceId, String challengeToken) {
+        public SendOtpCommand(String email, String ip, String deviceId) {
+            this(email, ip, deviceId, null);
+        }
+    }
 
     record SendOtpResult(long challengeId, int cooldownSeconds) {}
 
@@ -61,7 +66,21 @@ public interface AuthApi {
             String privacyVersion,
             boolean marketingEmailOptIn,
             String ip,
-            String userAgent) {}
+            String userAgent,
+            String challengeToken) {
+
+        public VerifyOtpCommand(
+                long challengeId,
+                String email,
+                String code,
+                String termsVersion,
+                String privacyVersion,
+                boolean marketingEmailOptIn,
+                String ip,
+                String userAgent) {
+            this(challengeId, email, code, termsVersion, privacyVersion, marketingEmailOptIn, ip, userAgent, null);
+        }
+    }
 
     record BuyerLoginResult(long userId, String displayName, boolean newlyRegistered) {}
 

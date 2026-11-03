@@ -8,9 +8,10 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
- * 用户模块自身接入风控（SEND_OTP、SIGN_UP）的处置口径（设计变更 iteration-2 #72）：
- * BLOCK → RISK_BLOCKED（403，通用文案）；CHALLENGE → 迭代 2 未启用人机验证（challengeProvider 为空），
- * 按“稍后再试”拒绝：RISK_CHALLENGE_REQUIRED（429），与迭代 1 的限流体验一致；ALLOW（含降级）放行。
+ * 用户模块自身接入风控（SEND_OTP、SIGN_UP）的处置口径（设计变更 iteration-2 #72、iteration-4 #300）：
+ * BLOCK → RISK_BLOCKED（403，通用文案）；CHALLENGE → 人机验证未启用（challengeProvider 为空）时按“稍后再试”拒绝：
+ * RISK_CHALLENGE_REQUIRED（429 + Retry-After）；启用时带令牌且 {@link RiskApi#verifyChallenge} 通过则放行，
+ * 否则 RISK_CHALLENGE_REQUIRED 带 challengeProvider，前端完成挑战后带令牌重试；ALLOW（含降级）放行。
  */
 @Component
 class RiskGate {
@@ -25,6 +26,10 @@ class RiskGate {
     }
 
     RiskAssessment require(RiskApi.RiskAssessRequest request) {
+        return require(request, null);
+    }
+
+    RiskAssessment require(RiskApi.RiskAssessRequest request, String challengeToken) {
         RiskAssessment a = risk.assess(request);
         switch (a.verdict()) {
             case BLOCK -> throw new BizException(UserError.RISK_BLOCKED);
@@ -35,7 +40,11 @@ class RiskGate {
                             UserError.RISK_CHALLENGE_REQUIRED.defaultMessage(),
                             Map.of("retryAfterSeconds", RETRY_AFTER_SECONDS));
                 }
-                // 人机验证上线后：把 requestId 与 challengeProvider 交给前端完成挑战，再经 verifyChallenge 放行
+                if (challengeToken != null
+                        && !challengeToken.isBlank()
+                        && risk.verifyChallenge(request.requestId(), challengeToken, request.ip())) {
+                    return a;
+                }
                 throw new BizException(
                         UserError.RISK_CHALLENGE_REQUIRED,
                         UserError.RISK_CHALLENGE_REQUIRED.defaultMessage(),

@@ -333,7 +333,8 @@ public class CheckoutCalculator {
         RiskChallenge challenge = verdict != null
                         && verdict.verdict() == RiskApi.RiskVerdict.CHALLENGE
                         && verdict.challengeProvider() != null
-                ? new RiskChallenge(verdict.challengeProvider(), null)
+                ? new RiskChallenge(
+                        verdict.challengeProvider(), risk.challengeConfig().siteKey())
                 : null;
         return new CheckoutResult(
                 s.sid(),

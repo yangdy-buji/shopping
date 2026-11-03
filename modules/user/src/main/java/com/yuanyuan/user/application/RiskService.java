@@ -1,6 +1,7 @@
 package com.yuanyuan.user.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.channel.open.api.HumanVerificationApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.SecurityKeys;
@@ -85,6 +86,7 @@ class RiskService implements RiskApi, DisposableBean {
     private final JsonMapper json;
     private final Clock clock;
     private final ObjectProvider<MeterRegistry> meters;
+    private final HumanVerificationApi human;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     RiskService(
@@ -101,7 +103,9 @@ class RiskService implements RiskApi, DisposableBean {
             Clock clock,
             ObjectProvider<MeterRegistry> meters,
             RefundRiskService refundRisks,
-            ChargebackRiskService chargebacks) {
+            ChargebackRiskService chargebacks,
+            HumanVerificationApi human) {
+        this.human = human;
         this.refundRisks = refundRisks;
         this.chargebacks = chargebacks;
         this.config = config;
@@ -139,7 +143,7 @@ class RiskService implements RiskApi, DisposableBean {
         }
         RiskAssessment previous = findPrevious(req.requestId());
         if (previous != null) {
-            return previous;
+            return withProvider(previous);
         }
         RiskAssessment result;
         Duration timeout = config.timeout();
@@ -157,7 +161,19 @@ class RiskService implements RiskApi, DisposableBean {
             Thread.currentThread().interrupt();
             result = degraded(req, "interrupted");
         }
-        return persist(req, result);
+        return withProvider(persist(req, result));
+    }
+
+    /**
+     * 人机验证启用时（Turnstile，一期收尾 A6，变更 iteration-4 #300）CHALLENGE 带上 challengeProvider，调用方据此让前端完成挑战后
+     * 带令牌重试（verifyChallenge）；关闭时保持 null，仍按“稍后再试”处置（iteration-2 #72）。
+     */
+    private RiskAssessment withProvider(RiskAssessment a) {
+        String provider = human.provider();
+        if (a.verdict() != RiskVerdict.CHALLENGE || provider == null || provider.equals(a.challengeProvider())) {
+            return a;
+        }
+        return new RiskAssessment(a.verdict(), a.reasonCodes(), a.score(), provider);
     }
 
     private RiskAssessment findPrevious(String requestId) {
@@ -350,10 +366,36 @@ class RiskService implements RiskApi, DisposableBean {
 
     // ---------- 其余接口 ----------
 
-    /** 迭代 2 未接入 Turnstile / hCaptcha：恒为 false，不回写 challenge_passed（设计变更 #72）。 */
+    /**
+     * 人机验证（变更 iteration-4 #300）：未启用恒 false（不回写）；启用时经 channel-open 校验令牌（一次性，Cloudflare 防重放），
+     * 通过后条件回写本 requestId 的 CHALLENGE 判定 challenge_passed = 1（只认 decision = CHALLENGE 且尚未回写的记录；
+     * 没有判定记录的调用方自有计数场景（如营销优惠码）只返回校验结果）。
+     */
     @Override
     public boolean verifyChallenge(String requestId, String challengeToken, String ip) {
-        return false;
+        if (!human.enabled()) {
+            return false;
+        }
+        HumanVerificationApi.Verification v = human.verify(challengeToken, ip);
+        if (!v.success()) {
+            return false;
+        }
+        if (requestId != null && !requestId.isBlank()) {
+            try {
+                newTx.executeWithoutResult(
+                        st -> jdbc.sql("""
+                                UPDATE risk_decision SET challenge_passed = 1
+                                 WHERE request_id = :requestId AND decision = 'CHALLENGE' AND challenge_passed IS NULL""").param("requestId", requestId).update());
+            } catch (RuntimeException e) {
+                log.warn("challenge_passed not recorded: cause={}", e.getClass().getSimpleName());
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public ChallengeConfig challengeConfig() {
+        return new ChallengeConfig(human.provider(), human.siteKey());
     }
 
     /** 各哈希与同类型黑名单的 value_hash 相同，调用方可直接用于合并计数。 */

@@ -162,15 +162,19 @@ public class CheckoutApplicationService {
         String parentOrderNo = TradeKeys.parentOrderNo(ids.nextId(), s.userId());
         OrderPlacementService.Attempt attempt = new OrderPlacementService.Attempt();
         OrderPlacementService.Placed placed;
+        boolean captchaVerified;
         try {
             CheckoutCalculator.Calculation calc = verifySubmit(s, cmd, parentOrderNo, attempt);
+            // 走到这里时 CHALLENGE 已经带令牌通过（challengePassed），令牌转给支付视为已校验
+            captchaVerified =
+                    RiskApi.RiskVerdict.CHALLENGE.name().equals(calc.snapshot().riskVerdict());
             placed = placeOrAbort(s, cmd, calc, parentOrderNo, attempt);
         } finally {
             store.clearProcessing(cmd.submitToken());
         }
         // 落单事务已提交：会话完成使命，删除（之后同 token 重试走幂等①）；支付在事务外编排
         store.delete(s.sid(), cmd.submitToken());
-        return pay(placed, s.userId(), cmd);
+        return pay(placed, s.userId(), cmd, captchaVerified);
     }
 
     /**
@@ -204,10 +208,10 @@ public class CheckoutApplicationService {
             abort(parentOrderNo, s, cmd.submitToken(), "RISK_BLOCKED", attempt);
             throw new BizException(UserError.RISK_BLOCKED);
         }
-        if (RiskApi.RiskVerdict.CHALLENGE.name().equals(verdict)) {
+        if (RiskApi.RiskVerdict.CHALLENGE.name().equals(verdict) && !challengePassed(s, cmd)) {
             // 挑战与拒绝分开记，报表能区分（iteration-4 #285；submit_saga.abort_reason 为字符串，新增取值前向兼容）
             abort(parentOrderNo, s, cmd.submitToken(), ABORT_RISK_CHALLENGE, attempt);
-            throw new BizException(UserError.RISK_CHALLENGE_REQUIRED);
+            throw challengeRequired();
         }
         // 价格比对：与本 token 的 CONFIRM 快照比较买家看得到的每一项价格（PriceSnapshot.sameBuyerVisible：行集合、各行单价、
         // 商品金额、优惠、运费、运费优惠、税、州规定费用、应付），并与前端展示的 expectedPayAmount 比较；不一致不静默改价，
@@ -242,6 +246,27 @@ public class CheckoutApplicationService {
 
     /** 风控 CHALLENGE 的废单原因（与 BLOCK 的 RISK_BLOCKED 区分；SubmitAborted.reason 取值追加，iteration-4 #285）。 */
     static final String ABORT_RISK_CHALLENGE = "RISK_CHALLENGE";
+
+    /**
+     * 提交时的人机验证（变更 iteration-4 #300）：人机验证启用且带令牌、经 RiskApi.verifyChallenge 通过即放行本次提交；
+     * 未启用时恒不通过（按“稍后再试”拒绝，iteration-2 #72）。令牌一次性，通过后同一令牌转给支付视为已校验（支付不调用户，#65）。
+     */
+    private boolean challengePassed(CheckoutSession s, SubmitOrderCommand cmd) {
+        return cmd.captchaToken() != null
+                && !cmd.captchaToken().isBlank()
+                && risk.verifyChallenge("CHK:" + s.sid(), cmd.captchaToken(), cmd.clientIp());
+    }
+
+    /** 启用人机验证时带上 challengeProvider，前端渲染挑战后带令牌重提；未启用时与迭代 2 相同。 */
+    private BizException challengeRequired() {
+        String provider = risk.challengeConfig().provider();
+        return provider == null
+                ? new BizException(UserError.RISK_CHALLENGE_REQUIRED)
+                : new BizException(
+                        UserError.RISK_CHALLENGE_REQUIRED,
+                        UserError.RISK_CHALLENGE_REQUIRED.defaultMessage(),
+                        Map.of("challengeProvider", provider));
+    }
 
     /** 价格变化原因：快照过期为 SNAPSHOT_EXPIRED；否则取 PriceSnapshot.changesTo，为空（如只有行单价对调）时记 PRICE_CHANGED。 */
     static List<String> changeReasons(CheckoutSnapshot snapshot, CheckoutCalculator.Calculation calc) {
@@ -434,7 +459,8 @@ public class CheckoutApplicationService {
 
     // ---------------------------------------------------------------- 支付编排
 
-    private SubmitOrderView pay(OrderPlacementService.Placed placed, long userId, SubmitOrderCommand cmd) {
+    private SubmitOrderView pay(
+            OrderPlacementService.Placed placed, long userId, SubmitOrderCommand cmd, boolean captchaVerified) {
         return pay(new PayRequest(
                 placed.parentOrderNo(),
                 placed.orderNos(),
@@ -446,7 +472,8 @@ public class CheckoutApplicationService {
                 placed.parentOrderNo() + ":" + cmd.submitToken(),
                 cmd.clientIp(),
                 cmd.sessionId(),
-                cmd.deviceId()));
+                cmd.deviceId(),
+                captchaVerified));
     }
 
     /** 支付编排的输入（下单即支付与重新支付共用）。 */
@@ -461,7 +488,51 @@ public class CheckoutApplicationService {
             String requestId,
             String clientIp,
             String sessionId,
-            String deviceId) {}
+            String deviceId,
+            boolean captchaVerified) {
+
+        public PayRequest(
+                String parentOrderNo,
+                List<String> orderNos,
+                Money amount,
+                Instant payDeadline,
+                long userId,
+                CheckoutApi.PaymentMethodConfirmation paymentMethod,
+                String captchaToken,
+                String requestId,
+                String clientIp,
+                String sessionId,
+                String deviceId) {
+            this(
+                    parentOrderNo,
+                    orderNos,
+                    amount,
+                    payDeadline,
+                    userId,
+                    paymentMethod,
+                    captchaToken,
+                    requestId,
+                    clientIp,
+                    sessionId,
+                    deviceId,
+                    false);
+        }
+    }
+
+    /**
+     * 转给支付的人机验证令牌（变更 iteration-4 #300）：支付不能调用户模块校验令牌（#65），只检查“带了令牌”，所以由交易先校验：
+     * 人机验证未启用时原样转交（与迭代 2 相同）；启用时未经校验的令牌经 RiskApi.verifyChallenge 校验，不通过不转交（支付随之要求验证）。
+     */
+    private String captchaForPayment(PayRequest req) {
+        String token = req.captchaToken();
+        if (token == null
+                || token.isBlank()
+                || req.captchaVerified()
+                || risk.challengeConfig().provider() == null) {
+            return token;
+        }
+        return risk.verifyChallenge("PAY:" + req.parentOrderNo(), token, req.clientIp()) ? token : null;
+    }
 
     /**
      * startPayment → preparePaymentMethod → checkPaymentRisk → confirmPayment；支付失败返回 FAILED，不抛异常（订单已提交）。
@@ -506,7 +577,7 @@ public class CheckoutApplicationService {
                             start.payNo(),
                             start.txnNo(),
                             req.paymentMethod().confirmationRef(),
-                            req.captchaToken(),
+                            captchaForPayment(req),
                             req.clientIp(),
                             req.sessionId()));
             RiskTicketView ticket = checkPaymentRisk(new CheckPaymentRiskCommand(

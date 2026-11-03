@@ -64,7 +64,13 @@ class AuthService implements AuthApi {
     public SendOtpResult sendOtp(SendOtpCommand cmd) {
         String email = requireEmail(cmd.email());
         UserRow existing = accounts.findByEmail(email);
-        long id = otp.send(email, PURPOSE_LOGIN, cmd.ip(), cmd.deviceId(), existing == null ? 0 : existing.id);
+        long id = otp.send(
+                email,
+                PURPOSE_LOGIN,
+                cmd.ip(),
+                cmd.deviceId(),
+                existing == null ? 0 : existing.id,
+                cmd.challengeToken());
         return new SendOtpResult(id, (int) OtpService.COOLDOWN.toSeconds());
     }
 
@@ -76,7 +82,9 @@ class AuthService implements AuthApi {
         if (u == null) {
             // 注册风控在消费验证码之前判定，被拦时验证码仍可用（解除拦截后同一个码可继续注册）；
             // 每次尝试独立 requestId（同一挑战复用会让首次 BLOCK 在解除后仍被幂等返回），校验次数本身受验证码 5 次上限约束
-            risk.require(signUp("signup-otp-" + cmd.challengeId() + "-" + Hashes.randomToken(8), email, cmd.ip()));
+            risk.require(
+                    signUp("signup-otp-" + cmd.challengeId() + "-" + Hashes.randomToken(8), email, cmd.ip()),
+                    cmd.challengeToken());
         }
         otp.verify(cmd.challengeId(), email, PURPOSE_LOGIN, cmd.code());
         u = accounts.findByEmail(email);
