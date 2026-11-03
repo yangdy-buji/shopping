@@ -114,6 +114,71 @@ public interface RefundMapper {
             """)
     int resetRetry(@Param("attemptNo") String attemptNo, @Param("now") LocalDateTime now);
 
+    // ---------------------------------------------------------------- 线下退款与后台查询（切片 P A17）
+
+    /** 发起线下退款登记：FAILED → OFFLINE_PENDING（影响 0 行表示状态已变）。 */
+    @Update("""
+            UPDATE refund_order SET status = 'OFFLINE_PENDING', refund_method = 'OFFLINE', offline_channel = #{channel},
+              offline_ref = #{ref}, offline_remark = #{remark}, offline_requested_by = #{operator}, offline_requested_at = #{now},
+              offline_approved_by = NULL, offline_reviewed_at = NULL, updated_at = #{now}, version = version + 1
+            WHERE refund_no = #{refundNo} AND status = 'FAILED'
+            """)
+    int startOffline(
+            @Param("refundNo") String refundNo,
+            @Param("channel") String channel,
+            @Param("ref") String ref,
+            @Param("remark") String remark,
+            @Param("operator") long operator,
+            @Param("now") LocalDateTime now);
+
+    /** 复核通过：OFFLINE_PENDING → OFFLINE_DONE（复核人 ≠ 发起人由调用方校验，SQL 再兜底一次）。 */
+    @Update("""
+            UPDATE refund_order SET status = 'OFFLINE_DONE', offline_approved_by = #{reviewer}, offline_reviewed_at = #{now},
+              finished_at = #{now}, fail_code = NULL, updated_at = #{now}, version = version + 1
+            WHERE refund_no = #{refundNo} AND status = 'OFFLINE_PENDING' AND offline_requested_by <> #{reviewer}
+            """)
+    int approveOffline(
+            @Param("refundNo") String refundNo, @Param("reviewer") long reviewer, @Param("now") LocalDateTime now);
+
+    /** 复核驳回：OFFLINE_PENDING → FAILED（登记信息保留备查，复核人记在 offline_approved_by 为空、只记复核时间）。 */
+    @Update("""
+            UPDATE refund_order SET status = 'FAILED', refund_method = 'ONLINE', offline_reviewed_at = #{now},
+              updated_at = #{now}, version = version + 1
+            WHERE refund_no = #{refundNo} AND status = 'OFFLINE_PENDING' AND offline_requested_by <> #{reviewer}
+            """)
+    int rejectOffline(
+            @Param("refundNo") String refundNo, @Param("reviewer") long reviewer, @Param("now") LocalDateTime now);
+
+    @Select("SELECT * FROM refund_attempt WHERE refund_no = #{refundNo} ORDER BY seq")
+    List<RefundAttemptRow> attemptsOf(@Param("refundNo") String refundNo);
+
+    @Select("SELECT * FROM refund_order WHERE pay_no = #{payNo} ORDER BY id")
+    List<RefundOrderRow> refundsOfPay(@Param("payNo") String payNo);
+
+    @Select("""
+            <script>SELECT * FROM refund_order WHERE 1 = 1
+            <if test='status != null'> AND status = #{status}</if>
+            <if test='bizType != null'> AND biz_type = #{bizType}</if>
+            <if test='keyword != null'> AND (refund_no = #{keyword} OR pay_no = #{keyword} OR biz_no = #{keyword}
+              OR txn_no = #{keyword} OR channel_refund_id = #{keyword})</if>
+            ORDER BY id DESC LIMIT #{limit} OFFSET #{offset}</script>
+            """)
+    List<RefundOrderRow> search(
+            @Param("status") String status,
+            @Param("bizType") String bizType,
+            @Param("keyword") String keyword,
+            @Param("limit") int limit,
+            @Param("offset") long offset);
+
+    @Select("""
+            <script>SELECT COUNT(*) FROM refund_order WHERE 1 = 1
+            <if test='status != null'> AND status = #{status}</if>
+            <if test='bizType != null'> AND biz_type = #{bizType}</if>
+            <if test='keyword != null'> AND (refund_no = #{keyword} OR pay_no = #{keyword} OR biz_no = #{keyword}
+              OR txn_no = #{keyword} OR channel_refund_id = #{keyword})</if></script>
+            """)
+    long count(@Param("status") String status, @Param("bizType") String bizType, @Param("keyword") String keyword);
+
     /** 人工重试：FAILED 的退款单回到 PROCESSING（尝试次数 + 1）；影响 0 行表示状态已变。 */
     @Update("UPDATE refund_order SET status = 'PROCESSING', fail_code = NULL, finished_at = NULL,"
             + " attempt_count = attempt_count + 1, updated_at = #{now}, version = version + 1"

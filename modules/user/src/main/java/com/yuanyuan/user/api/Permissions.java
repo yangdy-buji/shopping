@@ -62,6 +62,13 @@ public final class Permissions {
     public static final String PAYMENT_DISPUTE_ACCEPT = "payment:dispute:accept";
     /** 退款异常待办：成功后渠道又报失败、自动重发超限、渠道已全额退款的人工核对与处理（review 跟进 B，变更 iteration-4 #185）。 */
     public static final String PAYMENT_REFUND_EXCEPTION = "payment:refund:exception";
+    // ---- 切片 P 追加（变更 iteration-4 #361、#364） ----
+    /** 支付与退款查看：支付单、支付尝试、资金流水、退款单与渠道尝试、对账批次与差异（管理后台 #12）。 */
+    public static final String PAYMENT_READ = "payment:read";
+    /** 退款失败重试、线下退款登记与复核（资金操作，双人复核：复核人 ≠ 发起人）。 */
+    public static final String PAYMENT_REFUND_MANAGE = "payment:refund:manage";
+    /** 渠道日对账：手动触发对账、差异手工处置与复核（双人复核）。 */
+    public static final String PAYMENT_RECONCILE = "payment:reconcile";
 
     public record Definition(String code, String name, boolean sensitive) {}
 
@@ -100,7 +107,10 @@ public final class Permissions {
             new Definition(TRADE_ORDER_OPERATE, "订单运营操作", false),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),
             new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true),
-            new Definition(PAYMENT_REFUND_EXCEPTION, "退款异常处理", true));
+            new Definition(PAYMENT_REFUND_EXCEPTION, "退款异常处理", true),
+            new Definition(PAYMENT_READ, "支付与退款查看", true),
+            new Definition(PAYMENT_REFUND_MANAGE, "退款重试与线下退款", true),
+            new Definition(PAYMENT_RECONCILE, "渠道对账与差异处置", true));
 
     private Permissions() {}
 }

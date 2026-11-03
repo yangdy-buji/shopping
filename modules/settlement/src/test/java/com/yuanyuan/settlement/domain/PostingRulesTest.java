@@ -80,8 +80,35 @@ class PostingRulesTest {
         Journal refund = PostingRules.forPayFlow(flow("REFUND", "10.99"));
         assertThat(refund.bizNo()).isEqualTo("RF1");
         assertThat(refund.postings()).first().isEqualTo(new Posting("REFUND_SUSPENSE", "D", Money.usd("10.99")));
-        assertThat(PostingRules.forPayFlow(flow("PAYOUT", "1.00"))).isNull();
+        assertThat(PostingRules.forPayFlow(flow("PAYOUT", "1.00")).postings())
+                .containsExactly(
+                        new Posting("PLATFORM_BANK", "D", Money.usd("1.00")),
+                        new Posting("PLATFORM_CLEARING:STRIPE", "C", Money.usd("1.00")));
         assertThat(PostingRules.clearing(null)).isEqualTo("PLATFORM_CLEARING:UNKNOWN");
+    }
+
+    /** 线下退款（provider = offline，变更 iteration-4 #362）从银行账户出：借 REFUND_SUSPENSE 贷 PLATFORM_BANK。 */
+    @Test
+    void offlineRefundCreditsBank() {
+        PayFlowRecorded f = new PayFlowRecorded(
+                "e-off",
+                "FL2",
+                Instant.EPOCH,
+                "FL2",
+                "REFUND",
+                -1,
+                Money.usd("10.99"),
+                "offline",
+                "RF9",
+                null,
+                "PAY1",
+                "PO1",
+                "REFUND",
+                "RF9");
+        assertThat(PostingRules.forPayFlow(f).postings())
+                .containsExactly(
+                        new Posting("REFUND_SUSPENSE", "D", Money.usd("10.99")),
+                        new Posting("PLATFORM_BANK", "C", Money.usd("10.99")));
     }
 
     @Test

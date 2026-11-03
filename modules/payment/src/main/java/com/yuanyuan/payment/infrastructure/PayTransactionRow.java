@@ -19,6 +19,11 @@ public class PayTransactionRow {
     public String channelChargeId;
     public String balanceTxnId;
     public String clientSecretEnc;
+    /** 已保存的支付方式（切片 P A28）：使用已保存的卡时填 saved_payment_method.id；保存本次的卡时 setup_future_usage = ON_SESSION。 */
+    public Long savedMethodId;
+
+    public String setupFutureUsage;
+    public String channelCustomerId;
     public Integer attemptNo;
     public String cardFingerprint;
     public String cardBrand;

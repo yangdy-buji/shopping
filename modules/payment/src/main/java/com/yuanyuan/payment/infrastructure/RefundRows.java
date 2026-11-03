@@ -24,6 +24,15 @@ public final class RefundRows {
         public String reason;
         public String failCode;
         public Integer attemptCount;
+        /** 线下退款（切片 P A17）：CHECK / BANK_TRANSFER、支票号或转账流水号、发起人与复核人。 */
+        public String offlineChannel;
+
+        public String offlineRef;
+        public String offlineRemark;
+        public Long offlineRequestedBy;
+        public LocalDateTime offlineRequestedAt;
+        public Long offlineApprovedBy;
+        public LocalDateTime offlineReviewedAt;
         public LocalDateTime finishedAt;
         public LocalDateTime createdAt;
         public LocalDateTime updatedAt;
@@ -94,6 +103,9 @@ public final class RefundRows {
         public String balanceTxnId;
         public String payNo;
         public String bizNo;
+        /** 日对账已匹配（切片 P A18）。 */
+        public Boolean reconciled;
+
         public LocalDateTime occurredAt;
         public LocalDateTime createdAt;
     }

@@ -28,7 +28,8 @@ import java.util.Locale;
  *       DEFERRED_REVENUE（其余组件：商品与运费扣除全部优惠后的净额）；赔付券（COUPON 且 purpose = COMPENSATION）不冲减收入，
  *       另借 COMPENSATION_COUPON_LIABILITY。明细之和须等于 payAmount，否则 SETTLE_EVENT_AMOUNT_MISMATCH。凭证 bizType = PAY，bizNo = 子单号
  * </ul>
- * 金额为 0 的分录不写。迭代 4 追加拒付：DISPUTE / DISPUTE_REVERSAL / 拒付费 FEE 与 DisputeClosed 败诉；PAYOUT 仍返回空（不生成凭证）。
+ * 金额为 0 的分录不写。迭代 4 追加拒付：DISPUTE / DISPUTE_REVERSAL / 拒付费 FEE 与 DisputeClosed 败诉；切片 P 追加 PAYOUT（借 PLATFORM_BANK）
+ * 与线下退款（provider = offline 的 REFUND 贷 PLATFORM_BANK）。
  */
 public final class PostingRules {
 
@@ -68,7 +69,14 @@ public final class PostingRules {
         return e.details() == null ? List.of() : e.details();
     }
 
+    /** 线下退款（支票 / 银行转账）资金流水的 provider：资金从平台银行账户出，不经渠道余额（变更 iteration-4 #362）。 */
+    public static final String OFFLINE_PROVIDER = "offline";
+
+    /** 现金科目：渠道流水记 PLATFORM_CLEARING:{渠道}；线下退款记 PLATFORM_BANK。 */
     public static String clearing(String provider) {
+        if (OFFLINE_PROVIDER.equalsIgnoreCase(provider)) {
+            return PLATFORM_BANK;
+        }
         return PLATFORM_CLEARING + ":" + (provider == null ? "UNKNOWN" : provider.toUpperCase(Locale.ROOT));
     }
 
@@ -116,6 +124,17 @@ public final class PostingRules {
                         e.eventId(),
                         e.occurredAt(),
                         List.of(Posting.debit(REFUND_SUSPENSE, a), Posting.credit(clearing, a)));
+            case "PAYOUT" ->
+                // 渠道提现到银行（资金与结算 §5“提现到银行”；日对账自动补写 PAYOUT 流水，变更 iteration-4 #365）：
+                // 借 PLATFORM_BANK 贷 PLATFORM_CLEARING:{渠道}；渠道退回失败的提现（direction +1）反向
+                Journal.of(
+                        "PAYOUT",
+                        e.refBizNo() != null ? e.refBizNo() : e.flowNo(),
+                        e.eventId(),
+                        e.occurredAt(),
+                        e.direction() > 0
+                                ? List.of(Posting.debit(clearing, a), Posting.credit(PLATFORM_BANK, a))
+                                : List.of(Posting.debit(PLATFORM_BANK, a), Posting.credit(clearing, a)));
             default -> null;
         };
     }

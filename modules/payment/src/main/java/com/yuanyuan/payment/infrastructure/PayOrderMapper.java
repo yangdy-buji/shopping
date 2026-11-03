@@ -2,6 +2,7 @@ package com.yuanyuan.payment.infrastructure;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -70,4 +71,36 @@ public interface PayOrderMapper {
             @Param("txnNo") String txnNo,
             @Param("amount") BigDecimal amount,
             @Param("now") LocalDateTime now);
+
+    // ---------------------------------------------------------------- 后台查询（切片 P A17）
+
+    /** 支付单搜索：payNos 非空时只取这些（关键字已解析为支付单号），否则按状态与创建时间（UTC，[from, to)）；墓碑行（user_id = 0）不列。 */
+    @Select("""
+            <script>SELECT * FROM pay_order WHERE user_id &lt;&gt; 0
+            <if test='payNos != null'> AND pay_no IN <foreach collection='payNos' item='p' open='(' separator=',' close=')'>#{p}</foreach></if>
+            <if test='status != null'> AND status = #{status}</if>
+            <if test='from != null'> AND created_at &gt;= #{from}</if>
+            <if test='to != null'> AND created_at &lt; #{to}</if>
+            ORDER BY created_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}</script>
+            """)
+    List<PayOrderRow> search(
+            @Param("payNos") List<String> payNos,
+            @Param("status") String status,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to,
+            @Param("limit") int limit,
+            @Param("offset") long offset);
+
+    @Select("""
+            <script>SELECT COUNT(*) FROM pay_order WHERE user_id &lt;&gt; 0
+            <if test='payNos != null'> AND pay_no IN <foreach collection='payNos' item='p' open='(' separator=',' close=')'>#{p}</foreach></if>
+            <if test='status != null'> AND status = #{status}</if>
+            <if test='from != null'> AND created_at &gt;= #{from}</if>
+            <if test='to != null'> AND created_at &lt; #{to}</if></script>
+            """)
+    long count(
+            @Param("payNos") List<String> payNos,
+            @Param("status") String status,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
 }
