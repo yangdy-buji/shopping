@@ -61,6 +61,18 @@ public class CartStores {
 
     // ---------------------------------------------------------------- 登录购物车
 
+    /** 登录购物车写回时发现已被并发修改（版本条件更新影响 0 行）；抛出使事务回滚，由 CartService 重读重试。 */
+    static final class VersionConflict extends RuntimeException {
+        VersionConflict() {
+            super("cart version changed", null, false, false);
+        }
+    }
+
+    /** 确保 cart_meta 行存在（INSERT IGNORE，调用方在写购物车的事务之外调用）。 */
+    public void ensureUserMeta(long userId) {
+        sql.ensureCartMeta(userId, now());
+    }
+
     public CartModel loadUser(long userId) {
         CartModel m = new CartModel();
         Long v = sql.cartVersion(userId);
@@ -79,10 +91,14 @@ public class CartStores {
 
     /**
      * 按差异写回（先删、再改、后增），version + 1；调用方负责事务。返回新 version，新行回填 cartItemId / lineKey。
-     * 注意：version 只递增、不比较（INSERT … ON DUPLICATE KEY UPDATE），before 是调用方事务开始时读到的快照，并发写回时以后写者为准。
+     * 第一条语句按 before.version 条件递增 cart_meta.version（同时锁住该行，同一用户的购物车写串行化）：影响 0 行说明读到的快照
+     * 已过期，抛 {@link VersionConflict} 让调用方回滚重试，不覆盖别人的修改（iteration-4 #284）。cart_meta 行须已存在（{@link #ensureUserMeta}）。
      */
     public long saveUser(long userId, CartModel before, CartModel after) {
         LocalDateTime now = now();
+        if (sql.casCartVersion(userId, before.version, now) == 0) {
+            throw new VersionConflict();
+        }
         Map<Long, CartModel.Line> old = new HashMap<>();
         before.lines.stream().filter(l -> l.cartItemId != 0).forEach(l -> old.put(l.cartItemId, l));
         Map<Long, CartModel.Line> kept = new HashMap<>();
@@ -109,7 +125,6 @@ public class CartStores {
                 items.insert(toRow(userId, l, now));
             }
         }
-        sql.bumpCartVersion(userId, now);
         if (!Objects.equals(before.cartAttrs, after.cartAttrs)
                 || !Objects.equals(before.sellerAttrs, after.sellerAttrs)) {
             sql.updateCartAttrs(userId, TradeJson.write(after.cartAttrs), TradeJson.write(after.sellerAttrs), now);
@@ -129,8 +144,9 @@ public class CartStores {
         if (rows.isEmpty()) {
             return List.of();
         }
-        items.delete(new QueryWrapper<CartItemRow>().eq("user_id", userId).in("id", cartItemIds));
+        // 先递增版本（锁 cart_meta 行）再删行，与 saveUser 同一加锁顺序（cart_meta → cart_item），并让进行中的购物车写回按版本冲突重试
         sql.bumpCartVersion(userId, now());
+        items.delete(new QueryWrapper<CartItemRow>().eq("user_id", userId).in("id", cartItemIds));
         return rows.stream().map(CartStores::fromRow).toList();
     }
 

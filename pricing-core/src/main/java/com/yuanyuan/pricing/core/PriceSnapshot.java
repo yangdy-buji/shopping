@@ -64,6 +64,34 @@ public record PriceSnapshot(
         return totals.pay().compareTo(latest.totals.pay()) == 0;
     }
 
+    /**
+     * 买家看得到的价格是否都没变（提交时比对用，主流做法：任何买家可见的价格项变化都要求重新确认，交易缺陷修复 iteration-4 #285）：
+     * 行集合（如赠品增减）、各行单价、合计中的商品金额、优惠、运费、运费优惠、税、州规定费用与应付。
+     * 不比价格版本号与活动版本摘要——它们变了但金额都没变时买家看不到差别，不打扰买家；变化原因仍由 {@link #changesTo} 给出。
+     */
+    public boolean sameBuyerVisible(PriceSnapshot latest) {
+        if (!priceVersions.keySet().equals(latest.priceVersions.keySet())) {
+            return false;
+        }
+        for (Map.Entry<String, Money> e : unitPrices.entrySet()) {
+            if (!sameMoney(e.getValue(), latest.unitPrices.get(e.getKey()))) {
+                return false;
+            }
+        }
+        if (!unitPrices.keySet().equals(latest.unitPrices.keySet())) {
+            return false;
+        }
+        PriceResult.Totals a = totals;
+        PriceResult.Totals b = latest.totals;
+        return sameMoney(a.item(), b.item())
+                && sameMoney(a.discount(), b.discount())
+                && sameMoney(a.freight(), b.freight())
+                && sameMoney(a.shippingDiscount(), b.shippingDiscount())
+                && sameMoney(a.tax(), b.tax())
+                && sameMoney(a.regulatoryFee(), b.regulatoryFee())
+                && sameMoney(a.pay(), b.pay());
+    }
+
     /** 与最新计算相比的变化原因；为空表示金额与来源都未变化。 */
     public Set<ChangeReason> changesTo(PriceSnapshot latest) {
         Set<ChangeReason> reasons = EnumSet.noneOf(ChangeReason.class);

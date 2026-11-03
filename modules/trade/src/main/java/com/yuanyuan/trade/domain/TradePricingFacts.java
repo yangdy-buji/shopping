@@ -15,7 +15,8 @@ import java.util.Map;
  * 营销优惠码结论、按行的最大可买数量、税务输入摘要。只在一次计价内可变。
  *
  * <p>写入方（按 StepOrder）：OfferCheckStep（3）写 {@link #offers}；LimitCheckStep（5）写 {@link #maxPurchasable}；
- * SplitStep（20）写 {@link #warehouses}、{@link #previewWarehouse}、{@link #lowStock}、{@link #shippingOptions}、{@link #estimates}；
+ * SplitStep（20）写 {@link #warehouses}、{@link #previewWarehouse}、{@link #lowStock}、{@link #shippingOptions}、{@link #estimates}
+ * （GiftStep（35）为赠品行补写预演仓，赠品单独成组时补写该分组的配送方式与预计送达）；
  * OrderPromotionStep（30）写 {@link #quoteRequest}、{@link #quoteResult}、{@link #promoOutcomes}；TaxStep（60）写 {@link #taxInputDigest}、
  * {@link #taxResultForReuse}。读取方：CheckoutViews 组装结算页（分组、预计送达、券候选），CheckoutCalculator 写计价快照，
  * OrderPlacementService 落单（lowStock 决定付款时限、quoteRequest 用于营销 lock、estimates 写承诺发货 / 送达）。
@@ -27,8 +28,11 @@ public final class TradePricingFacts {
 
     public final Map<Long, OfferSnapshotView> offers = new HashMap<>();
     public final Map<Long, StockApi.WarehouseBrief> warehouses = new HashMap<>();
-    /** offerId → 预演的仓库（不可配送为空）。 */
-    public final Map<Long, Long> previewWarehouse = new HashMap<>();
+    /**
+     * lineKey → 预演的仓库（不可配送为空）。按计价行记录（不是 offerId）：同一 offer 出现在多行（如主商品与同款赠品）时可能分到不同仓
+     * （iteration-4 #280）。SplitStep 写商品行，GiftStep 写赠品行。
+     */
+    public final Map<String, Long> previewWarehouse = new HashMap<>();
 
     /** 选仓预演返回的低库存信号：为真时下单付款时限缩为 trade.pay-timeout-low-stock（默认 5 分钟），并作为风控输入（专题 14 §4）。 */
     public boolean lowStock;

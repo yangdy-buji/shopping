@@ -1,6 +1,9 @@
 package com.yuanyuan.trade.application.pricing;
 
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.PriceContext;
 import com.yuanyuan.pricing.core.PriceLine;
@@ -10,29 +13,48 @@ import com.yuanyuan.pricing.core.SplitGroup;
 import com.yuanyuan.pricing.core.StepOrder;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
+import com.yuanyuan.trade.domain.SplitPlanner;
 import com.yuanyuan.trade.domain.TradePriceContext;
+import com.yuanyuan.trade.domain.TradePricingFacts;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
  * 35 GIFT：按营销 quote 的 giftLines 加 GIFT 行（单价 = 营销 unitValue 原价，等额 GIFT_PROMO 冲减由落账步骤写入），取赠品 offer 的下单快照；
- * 已拆单时赠品行并入触发商品所在分组（赠品同仓已在 quote 前按 previewSourcing 判定，不可配送的赠品已从 quote 中去掉）。
+ * 已拆单（CONFIRM / SUBMIT）时为赠品补做选仓预演并重新拆单：赠品优先与触发商品同仓（并入其分组），主商品仓赠品不足、库存另选了仓时
+ * 赠品单独成组（OWN_GROUP，子单金额为 0；06-交易“拆单”附属行规则，专题 13-赠品“库存与履约”）。不可配送的赠品已在 30 从 quote 中去掉。
  *
  * <p>补充说明（专题 13-赠品“计价与入账”）：赠品“原价入账、再用等额 GIFT_PROMO 冲为 0”，而不是直接 0 元，原因是售后退主商品时需要知道
  * 赠品价值（退赠或扣回），税务也需要赠品原价与 100% 折扣分别申报。落账在 36 GiftPosting，本步只加行与归组；所有模式都执行。
  *
- * <p>归组口径：本步在 SPLIT（20）之后才加入赠品行，计价时赠品一律跟随触发商品（第一个 triggerLineKey）所在分组，不做异仓判断；
- * 上面“赠品同仓”实际只判定了收货地可配送（OrderPromotionStep.unavailableGifts），没有判定与主商品同仓。
- * 赠品异仓单独成组（OWN_GROUP）只发生在落单时用 sourceAndLock 实际分配重拆（SplitPlanner）。
+ * <p>为什么在这里预演赠品：SPLIT（20）时营销还没给出赠品，预拆单只含商品行；而提交时 sourceAndLock 把商品与赠品一起分配，
+ * 主商品仓赠品不足时会把赠品另选仓。若计价仍把赠品并入主商品分组，落单比对必然判为换仓、买家重新确认后仍失败（iteration-4 #252）。
+ * 这里用与 sourceAndLock 相同的请求形态（商品行 + 带主商品 offer 的赠品行）调 previewSourcing，库存先分商品、后分赠品，
+ * 商品行的仓与 SPLIT 预演一致，所以商品分组与 30 已算好的运费不变，只可能多出赠品单独成组的分组。
+ * 赠品不计入运费（30 运费按当时的分组行计算，赠品行尚未加入），单独成组的赠品分组运费为 0、只提供标准配送。
  */
 @Component
 public class GiftStep implements PriceStep {
 
-    private final OfferInternalApi offers;
+    private static final Logger log = LoggerFactory.getLogger(GiftStep.class);
 
-    GiftStep(OfferInternalApi offers) {
+    private final OfferInternalApi offers;
+    private final StockApi stock;
+    private final FulfillmentApi fulfillment;
+    private final SysConfig config;
+
+    GiftStep(OfferInternalApi offers, StockApi stock, FulfillmentApi fulfillment, SysConfig config) {
         this.offers = offers;
+        this.stock = stock;
+        this.fulfillment = fulfillment;
+        this.config = config;
     }
 
     @Override
@@ -86,7 +108,8 @@ public class GiftStep implements PriceStep {
                     g.unitValue(),
                     "GIFT",
                     0));
-            // 把赠品行追加到触发行所在分组（SplitGroup 不可变，重建一份）；未拆单（DISPLAY / CART）时 groups 为空，不归组
+            // 先把赠品行追加到触发行所在分组（SplitGroup 不可变，重建一份）；未拆单（DISPLAY / CART）时 groups 为空，不归组。
+            // 已拆单时下面 regroup 会按赠品的预演仓重拆，这一步是重拆失败时的退路
             for (int i = 0; i < groups.size(); i++) {
                 SplitGroup sg = groups.get(i);
                 if (parent != null
@@ -94,23 +117,111 @@ public class GiftStep implements PriceStep {
                         && !sg.lineKeys().contains(g.giftLineKey())) {
                     List<String> keys = new ArrayList<>(sg.lineKeys());
                     keys.add(g.giftLineKey());
-                    groups.set(
-                            i,
-                            new SplitGroup(
-                                    sg.groupKey(),
-                                    sg.sellerId(),
-                                    sg.fulfillmentType(),
-                                    sg.warehouseId(),
-                                    sg.shipFromZip(),
-                                    sg.shipFromState(),
-                                    sg.deliveryBy(),
-                                    sg.shippingMethod(),
-                                    List.copyOf(keys)));
+                    groups.set(i, withLines(sg, sg.shippingMethod(), List.copyOf(keys)));
                 }
             }
         }
-        if (!groups.isEmpty()) {
-            ctx.setGroups(groups);
+        if (groups.isEmpty()) {
+            return;
         }
+        List<SplitGroup> regrouped = regroup(t, groups);
+        ctx.setGroups(regrouped != null ? regrouped : groups);
+    }
+
+    /**
+     * 赠品选仓预演 + 重拆：按卖家把实物商品行与赠品行（带主商品 offer）一起预演，得到赠品的预演仓后用 {@link SplitPlanner} 重拆。
+     * 返回 null 表示保持赠品并入主商品分组：没有实物赠品，或重拆改变了已有的商品分组（不应发生，记告警，运费已按旧分组算过）。
+     */
+    private List<SplitGroup> regroup(TradePriceContext t, List<SplitGroup> fallback) {
+        TradePricingFacts facts = t.facts();
+        Map<Long, List<PriceLine>> bySeller = new LinkedHashMap<>();
+        boolean anyGift = false;
+        for (PriceLine l : t.lines()) {
+            if (l.fulfillmentType() == FulfillmentType.PHYSICAL && l.itemType() != ItemType.SERVICE) {
+                bySeller.computeIfAbsent(l.sellerId(), k -> new ArrayList<>()).add(l);
+                anyGift |= l.itemType() == ItemType.GIFT;
+            }
+        }
+        if (!anyGift) {
+            return null;
+        }
+        String zip = t.shipTo() == null ? null : t.shipTo().zip();
+        for (Map.Entry<Long, List<PriceLine>> e : bySeller.entrySet()) {
+            if (e.getValue().stream().noneMatch(l -> l.itemType() == ItemType.GIFT)) {
+                continue;
+            }
+            // 与提交时 sourceAndLock 的请求同形：商品行在前、赠品行在后（库存先分商品再分赠品）
+            List<StockApi.PreviewLine> lines = new ArrayList<>();
+            for (PriceLine l : e.getValue()) {
+                lines.add(SplitStep.previewLine(t, l));
+            }
+            StockApi.PreviewSourcingResult r =
+                    stock.previewSourcing(new StockApi.PreviewSourcingQuery(e.getKey(), zip, lines));
+            r.warehouses().forEach(w -> facts.warehouses.putIfAbsent(w.id(), w));
+            // 只取赠品行的预演仓；商品行沿用 SPLIT 的预演（运费与分组已据此算出）
+            List<PriceLine> giftLines = new ArrayList<>();
+            List<StockApi.PreviewAllocation> giftAllocations = new ArrayList<>();
+            for (int i = 0; i < e.getValue().size() && i < r.allocations().size(); i++) {
+                if (e.getValue().get(i).itemType() == ItemType.GIFT) {
+                    giftLines.add(e.getValue().get(i));
+                    giftAllocations.add(r.allocations().get(i));
+                }
+            }
+            SplitStep.recordPreview(
+                    facts,
+                    giftLines,
+                    new StockApi.PreviewSourcingResult(
+                            giftAllocations, r.warehouses(), r.allDeliverable(), r.split(), r.lowStock()));
+        }
+        List<SplitGroup> groups;
+        try {
+            groups = SplitPlanner.split(
+                    SplitStep.splitLines(t, facts),
+                    t.input().shippingByGroup(),
+                    config.getInt("trade.split.max-groups", 10));
+        } catch (SplitPlanner.SplitInvariantException ex) {
+            // 赠品单独成组后超过分组上限：保持赠品并入主商品分组（提交时若库存确把赠品分到别的仓，按换仓让买家重新确认）
+            log.warn("gift regroup rejected, keep gifts with their main items: {}", ex.getMessage());
+            return null;
+        }
+        Set<String> before = new HashSet<>();
+        fallback.forEach(g -> before.add(g.groupKey()));
+        Set<String> after = new HashSet<>();
+        groups.forEach(g -> after.add(g.groupKey()));
+        if (!after.containsAll(before)) {
+            log.warn(
+                    "gift regroup changed goods groups, keep gifts with their main items: before={}, after={}",
+                    before,
+                    after);
+            return null;
+        }
+        List<SplitGroup> out = new ArrayList<>();
+        for (SplitGroup g : groups) {
+            if (before.contains(g.groupKey())) {
+                out.add(g);
+                continue;
+            }
+            // 赠品单独成组：运费为 0（不参与 30 的运费计算），只提供标准配送；按其仓估算预计送达
+            SplitGroup own = SplitPlanner.STANDARD.equals(g.shippingMethod())
+                    ? g
+                    : withLines(g, SplitPlanner.STANDARD, g.lineKeys());
+            out.add(own);
+            facts.shippingOptions.put(own.groupKey(), List.of(SplitPlanner.STANDARD));
+            SplitStep.estimate(fulfillment, t, facts, own);
+        }
+        return out;
+    }
+
+    private static SplitGroup withLines(SplitGroup sg, String shippingMethod, List<String> lineKeys) {
+        return new SplitGroup(
+                sg.groupKey(),
+                sg.sellerId(),
+                sg.fulfillmentType(),
+                sg.warehouseId(),
+                sg.shipFromZip(),
+                sg.shipFromState(),
+                sg.deliveryBy(),
+                shippingMethod,
+                lineKeys);
     }
 }

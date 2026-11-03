@@ -47,6 +47,81 @@ final class OrderRows {
                 .toList();
     }
 
+    /**
+     * 去掉提交时被放弃的赠品行（只缺赠品，“赠品送完即止”）后的计价结果：行与行级明细删除，所在子单与父单合计扣除该行的
+     * 商品金额、行优惠、行税与行实付，使子单 / 父单金额与落库的订单行、金额明细之和一致（iteration-4 #281）。
+     * 子单级明细（运费、运费优惠、运费税、州规定费用）不动。赠品被等额 GIFT_PROMO 冲为 0、计税基数是优惠后净额 0，
+     * 行实付通常为 0，所以应付不变；行税不为 0 时应付随之减少（金额变化不算价格变化，06-交易“提交订单”第 4 步）。
+     */
+    static PriceResult withoutLines(PriceResult r, java.util.Set<String> dropped) {
+        if (dropped == null || dropped.isEmpty()) {
+            return r;
+        }
+        Money zero = Money.zero(r.totals().pay().currency());
+        Map<String, Money[]> byGroup = new LinkedHashMap<>();
+        Money item = zero;
+        Money discount = zero;
+        Money tax = zero;
+        Money pay = zero;
+        List<PriceResult.LineResult> lines = new java.util.ArrayList<>();
+        for (PriceResult.LineResult l : r.lines()) {
+            if (!dropped.contains(l.lineKey())) {
+                lines.add(l);
+                continue;
+            }
+            Money[] acc = byGroup.computeIfAbsent(l.groupKey(), k -> new Money[] {zero, zero, zero, zero});
+            acc[0] = acc[0].plus(l.itemAmount());
+            acc[1] = acc[1].plus(l.discountAmount());
+            acc[2] = acc[2].plus(l.taxAmount());
+            acc[3] = acc[3].plus(l.payAmount());
+            item = item.plus(l.itemAmount());
+            discount = discount.plus(l.discountAmount());
+            tax = tax.plus(l.taxAmount());
+            pay = pay.plus(l.payAmount());
+        }
+        List<PriceResult.GroupResult> groups = new java.util.ArrayList<>();
+        for (PriceResult.GroupResult g : r.groups()) {
+            Money[] acc = byGroup.get(g.groupKey());
+            groups.add(
+                    acc == null
+                            ? g
+                            : new PriceResult.GroupResult(
+                                    g.groupKey(),
+                                    g.sellerId(),
+                                    g.itemAmount().minus(acc[0]),
+                                    g.discount().minus(acc[1]),
+                                    g.freight(),
+                                    g.shippingDiscount(),
+                                    g.freightTax(),
+                                    g.regulatoryFee(),
+                                    g.tax().minus(acc[2]),
+                                    g.payAmount().minus(acc[3])));
+        }
+        PriceResult.Totals t = r.totals();
+        PriceResult.Totals totals = new PriceResult.Totals(
+                t.item().minus(item),
+                t.discount().minus(discount),
+                t.freight(),
+                t.shippingDiscount(),
+                t.tax().minus(tax),
+                t.regulatoryFee(),
+                t.pay().minus(pay));
+        List<com.yuanyuan.pricing.core.AmountDetail> details = r.details().stream()
+                .filter(d -> d.lineKey() == null || !dropped.contains(d.lineKey()))
+                .toList();
+        return new PriceResult(
+                r.mode(),
+                List.copyOf(lines),
+                List.copyOf(groups),
+                totals,
+                details,
+                r.warnings(),
+                r.taxCalculationIds(),
+                r.taxEstimated(),
+                r.quoteId(),
+                r.promotionVersionDigest());
+    }
+
     /** 父单：金额汇总取计价结果的合计（合计只来自明细之和，与子单之和一致）；风控身份（地址 / 设备哈希）供待付款配额回减与已付统计。 */
     static ParentOrderRow parent(
             long id,

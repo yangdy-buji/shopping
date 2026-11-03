@@ -28,6 +28,15 @@ public interface TradeSqlMapper {
     @Select("SELECT version FROM cart_meta WHERE user_id = #{userId}")
     Long cartVersion(@Param("userId") long userId);
 
+    /** 建 cart_meta 行（已存在则不动）；在写购物车的事务之外自动提交执行（iteration-4 #284）。 */
+    @Insert("INSERT IGNORE INTO cart_meta (user_id, version, updated_at) VALUES (#{userId}, 0, #{now})")
+    int ensureCartMeta(@Param("userId") long userId, @Param("now") LocalDateTime now);
+
+    /** 按读到的版本递增：影响 0 行表示购物车已被并发修改（iteration-4 #284）。 */
+    @Update(
+            "UPDATE cart_meta SET version = version + 1, updated_at = #{now} WHERE user_id = #{userId} AND version = #{expected}")
+    int casCartVersion(@Param("userId") long userId, @Param("expected") long expected, @Param("now") LocalDateTime now);
+
     @Select("SELECT ext_attrs FROM cart_meta WHERE user_id = #{userId}")
     String cartExtAttrs(@Param("userId") long userId);
 

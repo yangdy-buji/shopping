@@ -18,13 +18,11 @@ import java.util.Objects;
  * groupKey = 各维度取值的确定性哈希（split_key），CONFIRM 与 SUBMIT 维度一致时相同。
  *
  * <p>链路位置：计价步骤 SplitStep（StepOrder 20）在 CONFIRM / SUBMIT 计价时用 previewSourcing 的预分配仓调用本类得到分组，
- * 供运费（按分组分摊）与税（按分组发货地）使用。这是生产代码中唯一的调用点：落单时 OrderPlacementService 不重新拆单，
- * 只把 sourceAndLock 的实际分配仓与计价分组的仓逐行比对，不一致整单回滚并按 TRADE_PRICE_CHANGED / GROUP_CHANGED 让买家重新确认
- * （变更 iteration-2 #86）。
+ * 供运费（按分组分摊）与税（按分组发货地）使用；营销给出赠品后 GiftStep（35）带上赠品的预演仓再调用一次，赠品与主商品不同仓时
+ * 走下面的 OWN_GROUP 分支（iteration-4 #280）。落单时 OrderPlacementService 不重新拆单，只把 sourceAndLock 的实际分配仓与计价分组的仓
+ * 逐行比对，不一致整单回滚并按 TRADE_PRICE_CHANGED / GROUP_CHANGED 让买家重新确认（变更 iteration-2 #86）。
  *
- * <p>注意赠品：SplitStep 运行时赠品行尚未加入（GiftStep 在 35 才按营销结果追加，并一律并入触发商品分组），所以下面的赠品异仓
- * OWN_GROUP 分支在当前流水线中不会被走到，只有单测覆盖（见 iteration-4 #252）。
- * 纯函数、无副作用，相同输入恒得相同分组与 groupKey——这是 CONFIRM 快照与 SUBMIT 重算可比对、子单号可按 groupKey 幂等预生成的前提。
+ * <p>纯函数、无副作用，相同输入恒得相同分组与 groupKey——这是 CONFIRM 快照与 SUBMIT 重算可比对、子单号可按 groupKey 幂等预生成的前提。
  *
  * <p>设计中的 SplitRule / AttachmentRule SPI 一期未抽出（#81），规则硬编码在 {@link #groupKey(SplitLine)}；
  * 设计的 SplitPlanValidator 不变式此处只校验“每行恰属一组”“组内单一卖家”和分组上限（{@code trade.split.max-groups}）。

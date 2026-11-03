@@ -110,4 +110,47 @@ class CheckoutCalculatorTest {
         assertThat(CheckoutCalculator.inheritShipping(Map.of("GONE", "EXPEDITED"), List.of(), List.of(now), null))
                 .isEmpty();
     }
+
+    /** 子单参数（配送备注）与配送方式同一继承规则：分组键因换仓变化后由同卖家、同履约类型的新分组继承（iteration-4 #283）。 */
+    @Test
+    void groupAttrsAreInheritedByRegroupedShipment() {
+        CheckoutResult prev = result(List.of(group("OLD", 1, "5.99", "10.00")), "0");
+        SplitGroup now = new SplitGroup(
+                "NEW", 1, FulfillmentType.PHYSICAL, 2L, "07114", "NJ", DeliveryBy.PLATFORM, "STANDARD", List.of("L1"));
+        SplitGroup otherSeller = new SplitGroup(
+                "OTHER",
+                2,
+                FulfillmentType.PHYSICAL,
+                3L,
+                "75201",
+                "TX",
+                DeliveryBy.PLATFORM,
+                "STANDARD",
+                List.of("L2"));
+        Map<String, Map<String, String>> attrs = Map.of("OLD", Map.of("plat.delivery_note", "Leave at door"));
+        assertThat(CheckoutCalculator.inheritByGroup(attrs, List.of(now, otherSeller), prev))
+                .containsExactly(Map.entry("NEW", Map.of("plat.delivery_note", "Leave at door")));
+        // 分组仍在：原样保留
+        assertThat(CheckoutCalculator.inheritByGroup(
+                        Map.of("NEW", Map.of("plat.delivery_note", "x")), List.of(now), prev))
+                .containsExactly(Map.entry("NEW", Map.of("plat.delivery_note", "x")));
+    }
+
+    /** 刷新与操作复用会话已有的风控结论，换地址时重新判定（iteration-2 #92，iteration-4 #282）。 */
+    @Test
+    void knownRiskVerdictIsReusedUntilAddressChanges() {
+        CheckoutResult prev = result(List.of(group("G1", 1, "5.99", "10.00")), "0"); // addressId = 1
+        com.yuanyuan.trade.domain.CheckoutSession.Input same = new com.yuanyuan.trade.domain.CheckoutSession.Input(
+                List.of(), 1L, Map.of(), com.yuanyuan.trade.api.CouponMode.AUTO, List.of(), Map.of(), Map.of());
+        com.yuanyuan.trade.domain.CheckoutSession.Input moved = new com.yuanyuan.trade.domain.CheckoutSession.Input(
+                List.of(), 2L, Map.of(), com.yuanyuan.trade.api.CouponMode.AUTO, List.of(), Map.of(), Map.of());
+        assertThat(CheckoutCalculator.reusable("ALLOW", prev, same)).isTrue();
+        assertThat(CheckoutCalculator.reusable("ALLOW", prev, moved)).isFalse();
+        assertThat(CheckoutCalculator.reusable(null, prev, same)).isFalse();
+        assertThat(CheckoutCalculator.reusable("ALLOW", null, same)).isFalse();
+        assertThat(CheckoutCalculator.known("BLOCK", prev).verdict())
+                .isEqualTo(com.yuanyuan.user.api.RiskApi.RiskVerdict.BLOCK);
+        assertThat(CheckoutCalculator.known("CHALLENGE", prev).challengeProvider())
+                .isNull();
+    }
 }
