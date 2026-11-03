@@ -444,6 +444,40 @@ class ListingCatalogIntegrationTest {
         assertThat(contentReview(slowOffer)).isEqualTo("APPROVED");
 
         uploadedImagesAreCheckedAndRehosted(c, key, etag);
+        couponIssueListUploadIsPrivateAndReadBack();
+    }
+
+    /**
+     * 上传文件发券（变更 iteration-4 #385）：管理后台签发名单 CSV 预签名 PUT → 浏览器直传 MinIO（私有，匿名 403）→ 服务端可读回；
+     * 超过 1 MB 拒绝签发；发券时带 fileKey（模板不存在 404，名单解析与发放见 promotion 单测）。
+     */
+    void couponIssueListUploadIsPrivateAndReadBack() throws Exception {
+        byte[] csv = "buyer_id\n101\n102\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        JsonNode t = ok("POST", "/api/admin/v1/promotion/issues/uploads", Map.of("contentLength", csv.length));
+        String fileKey = t.get("fileKey").asString();
+        assertThat(fileKey).startsWith("promotion/issue-list/").endsWith(".csv");
+        HttpResponse<String> put = anon.send(
+                HttpRequest.newBuilder(URI.create(t.get("uploadUrl").asString()))
+                        .header("Content-Type", "text/csv")
+                        .PUT(HttpRequest.BodyPublishers.ofByteArray(csv))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(put.statusCode()).as(put.body()).isEqualTo(200);
+        String base = "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000) + "/listing-test/";
+        assertThat(anonGet(base + fileKey)).isEqualTo(403);
+        assertThat(storage.get(fileKey, 1024 * 1024))
+                .hasValueSatisfying(b -> assertThat(b).isEqualTo(csv));
+        assertThat(storage.get(fileKey, 3)).isEmpty();
+        assertThat(storage.get("promotion/issue-list/none.csv", 1024)).isEmpty();
+        assertThat(send("POST", "/api/admin/v1/promotion/issues/uploads", Map.of("contentLength", 2 * 1024 * 1024))
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(send(
+                                "POST",
+                                "/api/admin/v1/promotion/issues",
+                                Map.of("batchNo", "FILE-1", "templateId", "999999", "fileKey", fileKey))
+                        .statusCode())
+                .isEqualTo(404);
     }
 
     /**

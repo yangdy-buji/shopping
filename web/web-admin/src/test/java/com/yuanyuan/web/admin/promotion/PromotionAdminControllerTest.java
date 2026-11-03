@@ -299,6 +299,14 @@ class PromotionAdminControllerTest {
         assertThat(issue.getAllValues().get(1).target()).isInstanceOf(PromotionAdminApi.IssueTarget.Single.class);
         controller.issue(new PromotionAdminDtos.PromoIssueRequest("B3", "9", null, " ", null, null), http);
         assertThat(controller.getIssue("B1").issued()).isEqualTo(2);
+        // 上传文件发券（变更 iteration-4 #385）
+        controller.issue(
+                new PromotionAdminDtos.PromoIssueRequest(
+                        "B4", "9", null, null, null, null, " promotion/issue-list/2026/11/a.csv "),
+                http);
+        verify(api, times(4)).issue(issue.capture());
+        assertThat(issue.getValue().target())
+                .isEqualTo(new PromotionAdminApi.IssueTarget.UploadedFile("promotion/issue-list/2026/11/a.csv"));
 
         BuyerCouponApi.CouponView cv = new BuyerCouponApi.CouponView(
                 3L,
@@ -373,7 +381,7 @@ class PromotionAdminControllerTest {
                 controller.stats("PROMOTION", "5", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
         assertThat(stats.refundRate()).isEqualTo("0.2000");
         assertThat(stats.discountTotal().amount()).isEqualTo("10.00");
-        verify(audit, times(8)).record(any());
+        verify(audit, times(9)).record(any());
         verify(api).listCoupons(anyLong(), eq(11L), eq(null), eq(new PageQuery(1, 20)));
     }
 }

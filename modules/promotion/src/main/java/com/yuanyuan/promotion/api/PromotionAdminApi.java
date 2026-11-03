@@ -183,7 +183,16 @@ public interface PromotionAdminApi {
     record TemplateQuery(
             Long sellerId, CouponType type, Distribution distribution, TemplateStatus status, String keyword) {}
 
-    /** 发券对象。 */
+    /** 上传文件发券的名单 CSV 对象 key 前缀（web-admin 签发预签名 PUT 用，变更 iteration-4 #385）。 */
+    String ISSUE_FILE_PREFIX = "promotion/issue-list/";
+
+    /** 名单 CSV 最大字节数。 */
+    long ISSUE_FILE_MAX_BYTES = 1024L * 1024;
+
+    /**
+     * 发券对象。UploadedFile：名单 CSV（每行第一列为买家 id，首行可为表头）已经预签名 PUT 上传到 ISSUE_FILE_PREFIX 下，
+     * 发券时读取解析，与 BuyerList 同一上限（1 万）；Segment（人群）一期不支持，二期随人群服务。
+     */
     sealed interface IssueTarget {
         record Segment(String segmentCode) implements IssueTarget {}
 

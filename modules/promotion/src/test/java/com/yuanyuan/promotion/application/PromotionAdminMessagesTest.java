@@ -47,7 +47,25 @@ class PromotionAdminMessagesTest {
             mock(CouponIssuer.class),
             mock(IssueBatchRunner.class),
             mock(BuyerCouponService.class),
+            storageProvider(),
             Clock.systemUTC());
+
+    @SuppressWarnings("unchecked")
+    private static org.springframework.beans.factory.ObjectProvider<com.yuanyuan.common.storage.ObjectStorage>
+            storageProvider() {
+        com.yuanyuan.common.storage.ObjectStorage storage = mock(com.yuanyuan.common.storage.ObjectStorage.class);
+        org.mockito.Mockito.when(
+                        storage.get(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyLong()))
+                .thenAnswer(i -> java.util.Optional.ofNullable(FILES.get((String) i.getArgument(0))));
+        org.springframework.beans.factory.ObjectProvider<com.yuanyuan.common.storage.ObjectStorage> p =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.mockito.Mockito.when(p.getIfAvailable()).thenReturn(storage);
+        return p;
+    }
+
+    private static final java.util.Map<String, byte[]> FILES = java.util.Map.of(
+            "promotion/issue-list/bad.csv", "buyer_id\n12\nabc\n".getBytes(),
+            "promotion/issue-list/empty.csv", "buyer_id\n".getBytes());
 
     private static void expect(ThrowingCallable call, String code, String key, String message) {
         assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class, e -> {
@@ -141,8 +159,26 @@ class PromotionAdminMessagesTest {
         expect(
                 () -> distribution.issue(new IssueCommand("B1", 1L, 5L, new IssueTarget.UploadedFile("k"), false, 9L)),
                 rule,
-                "PROMO_RULE_INVALID.audienceFile",
-                "File upload is not available yet; paste buyer IDs.");
+                "PROMO_RULE_INVALID.audienceFileMissing",
+                "The uploaded file was not found or is larger than 1 MB. Upload the CSV again.");
+        expect(
+                () -> distribution.issue(new IssueCommand(
+                        "B1", 1L, 5L, new IssueTarget.UploadedFile("promotion/issue-list/none.csv"), false, 9L)),
+                rule,
+                "PROMO_RULE_INVALID.audienceFileMissing",
+                "The uploaded file was not found or is larger than 1 MB. Upload the CSV again.");
+        expect(
+                () -> distribution.issue(new IssueCommand(
+                        "B1", 1L, 5L, new IssueTarget.UploadedFile("promotion/issue-list/bad.csv"), false, 9L)),
+                rule,
+                "PROMO_RULE_INVALID.audienceFileLine",
+                "Line 3 of the file is not a buyer ID.");
+        expect(
+                () -> distribution.issue(new IssueCommand(
+                        "B1", 1L, 5L, new IssueTarget.UploadedFile("promotion/issue-list/empty.csv"), false, 9L)),
+                rule,
+                "PROMO_RULE_INVALID.buyerIdCount",
+                "Provide 1 to 10,000 buyer IDs.");
         expect(
                 () -> distribution.issue(new IssueCommand("B1", 1L, 5L, list, false, 9L)),
                 rule,

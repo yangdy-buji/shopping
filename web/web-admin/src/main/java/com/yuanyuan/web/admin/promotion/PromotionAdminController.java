@@ -312,6 +312,9 @@ class PromotionAdminController {
         PromotionAdminApi.IssueTarget target;
         if (req.buyerId() != null && !req.buyerId().isBlank()) {
             target = new PromotionAdminApi.IssueTarget.Single(id(req.buyerId()), req.caseNo());
+        } else if (req.fileKey() != null && !req.fileKey().isBlank()) {
+            target =
+                    new PromotionAdminApi.IssueTarget.UploadedFile(req.fileKey().trim());
         } else {
             target = new PromotionAdminApi.IssueTarget.BuyerList(
                     req.buyerIds() == null
@@ -330,6 +333,7 @@ class PromotionAdminController {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("templateId", req.templateId());
         detail.put("caseNo", req.caseNo());
+        detail.put("fileKey", req.fileKey());
         return PromoIssueBatchItem.of(audited(
                 http, "promotion:coupon:issue", "ISSUE_BATCH", req.batchNo(), detail, () -> promotions.issue(cmd)));
     }

@@ -242,7 +242,19 @@ final class PromotionAdminDtos {
             List<String> buyerIds,
             String buyerId,
             String caseNo,
-            Boolean notifyByEmail) {}
+            Boolean notifyByEmail,
+            /* 上传文件发券：POST /issues/uploads 签发的 fileKey（与 buyerIds / buyerId 三选一，变更 iteration-4 #385） */
+            String fileKey) {
+        PromoIssueRequest(
+                String batchNo,
+                String templateId,
+                List<String> buyerIds,
+                String buyerId,
+                String caseNo,
+                Boolean notifyByEmail) {
+            this(batchNo, templateId, buyerIds, buyerId, caseNo, notifyByEmail, null);
+        }
+    }
 
     record PromoIssueBatchItem(String batchNo, int planned, int issued, int skipped, String status) {
         static PromoIssueBatchItem of(PromotionAdminApi.IssueBatchView v) {

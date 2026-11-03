@@ -34,6 +34,16 @@ export const promotionApi = {
   templateStatus: (id: string, status: string) =>
     request<void>(`${base}/templates/${id}/status`, { method: "POST", body: { status } }),
   issue: (body: S["PromoIssueRequest"]) => request<IssueBatch>(`${base}/issues`, { method: "POST", body }),
+  /** 上传名单 CSV（每行第一列为买家 id）：先签发预签名 PUT，再由浏览器直传对象存储，发券时提交 fileKey（变更 iteration-4 #385）。 */
+  uploadIssueList: async (file: File): Promise<string> => {
+    const t = await request<{ fileKey?: string; uploadUrl?: string; headers?: Record<string, string> }>(`${base}/issues/uploads`, {
+      method: "POST",
+      body: { contentLength: file.size },
+    });
+    const res = await fetch(t.uploadUrl ?? "", { method: "PUT", body: file, headers: { "Content-Type": "text/csv" } });
+    if (!res.ok) throw new Error("上传失败，请重试");
+    return t.fileKey ?? "";
+  },
   generateCodes: (body: S["PromoGenerateCodesRequest"]) => request<CodeBatch>(`${base}/codes`, { method: "POST", body }),
   codes: (templateId: string, page = 1) => request<S["PageResultPromoCodeItem"]>(`${base}/codes?${qs({ templateId, page, size: 50 })}`),
   disableCode: (id: string) => request<void>(`${base}/codes/${id}/disable`, { method: "POST" }),
