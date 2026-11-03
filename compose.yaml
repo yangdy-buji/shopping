@@ -27,6 +27,8 @@ x-backend: &backend
     OPENSEARCH_REPLICAS: ${OPENSEARCH_REPLICAS:-0}
     # 技能包随包附带模板与示例的类目（逗号分隔的类目 id，按环境数据配置；为空时包内不带模板，Agent 运行时取 spec）
     SHOP_LISTING_SKILL_TEMPLATECATEGORYIDS: ${LISTING_TEMPLATE_CATEGORY_IDS:-}
+    # 退款滥用合并身份参与关联的类型（iteration-4 #393）；dev / staging 用 stripe-mock，测试卡指纹相同，去掉 CARD
+    SHOP_RISK_IDENTITYLINK_TYPES: ${RISK_IDENTITY_LINK_TYPES:-ADDRESS,DEVICE,CARD}
     # 密钥与初始管理员密码：由 scripts/deploy-dev-local.sh 首次部署时生成，存在仓库外 ~/.config/yuanyuan/{env}.secrets
     # 报表只读例外的独立只读账号（迭代 4 #20）：staging / prod 由部署脚本创建 shop_report 并设置；为空（dev）复用主数据源连接参数、连接只读
     REPORT_DB_URL: ${REPORT_DB_URL:-}

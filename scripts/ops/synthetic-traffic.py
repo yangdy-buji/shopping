@@ -16,6 +16,7 @@
 买家每次新建（退款率风控按账号计）；满减活动与券模板每次新建、结束时置为 ENDED。
 
 已知风险的处理（同迭代 3 演示，变更 iteration-3 #141、#142）：
+  - 每个买家的收货地址不同：退款滥用按合并身份统计（iteration-4 #323），staging 不按卡关联（#393，stripe-mock 指纹固定）。
   - stripe-mock 支付方式指纹固定，同一小时多单会触发付款风控计数：每次下单前经 `docker exec shop-staging-redis-1 redis-cli`
     只删除 pay:fail:* 与 pay:block:* 计数键（不 FLUSH，会话也在这个 Redis 里）
   - 自动打单冷静期写在发货单建单时：取消场景先在默认冷静期下单；其余场景下单前把发货设置冷静期临时调为 1 分钟，结束（含异常）恢复原值
@@ -382,7 +383,7 @@ class Synthetic:
         self.buyer.post(
             "/api/buyer/v1/addresses",
             {"address": {"receiverName": "Synthetic Buyer", "phone": "+13035550100", "country": "US", "region": "CO", "city": "Denver",
-                         "line1": f"{1000 + int(self.tag, 16) % 8000} Glenarm Pl", "postalCode": "80202"},
+                         "line1": f"{1000 + (int(self.tag, 16) + int(email.split('@')[0][-4:], 16)) % 8000} Glenarm Pl", "postalCode": "80202"},
              "verified": False, "isDefault": True},
         )
 

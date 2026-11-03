@@ -25,6 +25,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,6 +41,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -430,6 +433,29 @@ class RiskService implements RiskApi, DisposableBean {
      * 合并身份关联（变更 iteration-4 #323）：买家请求带的地址 / 设备 / 支付方式身份登记到 risk_identity_link，退款风险据此合并同一身份下的账号。
      * 写入失败只告警。
      */
+    /**
+     * 参与合并身份关联的身份类型（变更 iteration-4 #393）。生产缺省地址、设备、支付方式；dev / staging 用 stripe-mock，
+     * 所有测试卡的支付方式指纹相同，关联卡指纹会把全部测试买家并成一人（主流风控也只用正式环境数据做关联），
+     * 由部署环境 RISK_IDENTITY_LINK_TYPES=ADDRESS,DEVICE 去掉 CARD。
+     */
+    private Set<BlockType> linkTypes = EnumSet.of(BlockType.ADDRESS, BlockType.DEVICE, BlockType.CARD);
+
+    @Autowired
+    void setLinkTypes(@Value("${shop.risk.identity-link.types:ADDRESS,DEVICE,CARD}") String types) {
+        this.linkTypes = parseLinkTypes(types);
+    }
+
+    static Set<BlockType> parseLinkTypes(String types) {
+        EnumSet<BlockType> out = EnumSet.noneOf(BlockType.class);
+        for (String t : types == null ? new String[0] : types.split(",")) {
+            String n = t.trim().toUpperCase(java.util.Locale.ROOT);
+            if (n.equals("ADDRESS") || n.equals("DEVICE") || n.equals("CARD")) {
+                out.add(BlockType.valueOf(n));
+            }
+        }
+        return out;
+    }
+
     private void linkIdentities(RiskAssessRequest req) {
         Long buyer = buyerId(req);
         if (buyer == null) {
@@ -439,6 +465,9 @@ class RiskService implements RiskApi, DisposableBean {
             Map<BlockType, String> values = identityValues(req);
             LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
             for (BlockType t : List.of(BlockType.ADDRESS, BlockType.DEVICE, BlockType.CARD)) {
+                if (!linkTypes.contains(t)) {
+                    continue;
+                }
                 String n = values.get(t);
                 if (n == null) {
                     continue;

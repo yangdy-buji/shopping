@@ -83,3 +83,6 @@
 - 迁移：V202612222302（email_hash）、V202612222304（隐私派发）、V202612222306（改邮箱）、V202612222307（合并身份）
 - 工作台待办 `application/PrivacyTodoCounts`（TodoCountApi：PRIVACY_REQUEST_DUE_SOON，#326）
 - 测试：`domain/PhaseOneUserRulesTest`、`application/RiskUnitTest`（令牌放行）；app `PrivacyRightsIntegrationTest`、`RiskIntegrationTest#signalsOnlyRecordReasonsWhenHumanVerificationIsOff`
+
+## 一期收尾跟进（2026-11-03，变更 iteration-4 #393）
+- 合并身份关联类型 `shop.risk.identity-link.types`（缺省 ADDRESS,DEVICE,CARD；compose `RISK_IDENTITY_LINK_TYPES`，dev / staging 为 ADDRESS,DEVICE，因 stripe-mock 测试卡指纹相同）；测试 `application/RiskIdentityLinkTypesTest`
