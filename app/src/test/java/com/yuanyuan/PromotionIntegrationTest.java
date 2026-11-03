@@ -9,6 +9,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.promotion.BudgetAlert;
 import com.yuanyuan.events.promotion.CouponIssued;
 import com.yuanyuan.events.promotion.CouponReturned;
@@ -185,7 +186,7 @@ class PromotionIntegrationTest {
                 null,
                 LineType.GOODS,
                 null,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 false,
                 false,
                 Quantity.of(qty),
@@ -729,7 +730,7 @@ class PromotionIntegrationTest {
                 1,
                 buyer,
                 seller,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 "PAY" + buyer,
                 "ch_x",
                 Money.usd("25.00"),

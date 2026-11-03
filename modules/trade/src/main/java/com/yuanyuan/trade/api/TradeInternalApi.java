@@ -2,6 +2,8 @@ package com.yuanyuan.trade.api;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.pricing.core.ComponentBalance;
 import com.yuanyuan.pricing.core.ItemType;
 import java.time.Instant;
@@ -115,8 +117,8 @@ public interface TradeInternalApi {
             long sellerId,
             OrderStatus status,
             OrderRefundStatus refundStatus,
-            String fulfillmentType,
-            String deliveryBy,
+            FulfillmentType fulfillmentType,
+            DeliveryBy deliveryBy,
             boolean disputeHold,
             Instant paidAt,
             Instant shippedAt,

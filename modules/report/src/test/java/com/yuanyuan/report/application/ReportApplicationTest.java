@@ -17,6 +17,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.job.JobHeartbeat;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.report.api.FinanceReportApi.CsvFile;
 import com.yuanyuan.report.api.FinanceReportApi.Granularity;
 import com.yuanyuan.report.api.FinanceReportApi.ReportType;
@@ -79,7 +80,7 @@ class ReportApplicationTest {
         return new ConsistencyRules.Facts(
                 "CLOSED",
                 "PAID",
-                "PLATFORM",
+                DeliveryBy.PLATFORM,
                 d("50.00"),
                 d("0"),
                 "NONE",

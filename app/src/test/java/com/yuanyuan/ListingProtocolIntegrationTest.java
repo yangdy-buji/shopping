@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.events.product.OfferChanged;
 import com.yuanyuan.events.product.ProductSubmissionReviewed;
@@ -470,7 +471,7 @@ class ListingProtocolIntegrationTest {
                 1L,
                 OfferChangeType.ON_SHELF,
                 "GOODS",
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 false,
                 Set.of(),
                 3)));

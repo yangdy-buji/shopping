@@ -1,6 +1,8 @@
 package com.yuanyuan.trade.domain;
 
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.SplitGroup;
 import java.util.ArrayList;
@@ -32,14 +34,14 @@ public final class SplitPlanner {
             ItemType itemType,
             String parentLineKey,
             long sellerId,
-            String fulfillmentType,
-            String deliveryBy,
+            FulfillmentType fulfillmentType,
+            DeliveryBy deliveryBy,
             Long warehouseId,
             String shipFromZip,
             String shipFromState) {
 
         boolean physical() {
-            return "PHYSICAL".equals(fulfillmentType);
+            return fulfillmentType == FulfillmentType.PHYSICAL;
         }
     }
 

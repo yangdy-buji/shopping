@@ -3984,7 +3984,12 @@
             "type": "string"
           },
           "fulfillmentType": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "PHYSICAL",
+              "VOUCHER",
+              "CREDENTIAL"
+            ]
           },
           "handlingDays": {
             "type": "integer",

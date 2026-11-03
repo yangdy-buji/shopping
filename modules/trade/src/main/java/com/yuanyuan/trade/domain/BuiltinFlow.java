@@ -1,5 +1,7 @@
 package com.yuanyuan.trade.domain;
 
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.trade.api.OrderActionCodes;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.Viewer;
@@ -17,11 +19,11 @@ public final class BuiltinFlow {
 
     private BuiltinFlow() {}
 
-    public static String orderFlowType(String fulfillmentType, String deliveryBy) {
-        if ("PHYSICAL".equals(fulfillmentType)) {
-            return "SELLER".equals(deliveryBy) ? "PHYSICAL_SELLER" : "PHYSICAL_PLATFORM";
+    public static String orderFlowType(FulfillmentType fulfillmentType, DeliveryBy deliveryBy) {
+        if (fulfillmentType == FulfillmentType.PHYSICAL) {
+            return deliveryBy == DeliveryBy.SELLER ? "PHYSICAL_SELLER" : "PHYSICAL_PLATFORM";
         }
-        return fulfillmentType == null ? "PHYSICAL_PLATFORM" : fulfillmentType;
+        return fulfillmentType == null ? "PHYSICAL_PLATFORM" : fulfillmentType.name();
     }
 
     public static String stageOf(OrderStatus status) {

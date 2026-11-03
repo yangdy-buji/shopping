@@ -3,6 +3,7 @@ package com.yuanyuan.web.admin.fulfillment;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
@@ -71,7 +72,7 @@ class FreightTemplateAdminController {
     record FreightTemplateItem(
             String templateId,
             String name,
-            String deliveryBy,
+            DeliveryBy deliveryBy,
             String chargeMode,
             boolean isDefault,
             String status,
@@ -138,6 +139,15 @@ class FreightTemplateAdminController {
         });
     }
 
+    private static DeliveryBy deliveryBy(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return DeliveryBy.parse(value)
+                .orElseThrow(() -> new BizException(
+                        FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "deliveryBy must be PLATFORM or SELLER."));
+    }
+
     private FreightTemplateSaved save(Long id, FreightTemplateRequest req, HttpServletRequest http) {
         long operator = Auth.admin(http).accountId();
         FreightTemplateDto dto = new FreightTemplateDto(
@@ -150,7 +160,7 @@ class FreightTemplateAdminController {
                 null,
                 req.version(),
                 operator,
-                req.deliveryBy());
+                deliveryBy(req.deliveryBy()));
         long saved = tx.execute(s -> {
             long templateId = fulfillment.saveFreightTemplate(dto);
             Map<String, Object> detail = new LinkedHashMap<>();

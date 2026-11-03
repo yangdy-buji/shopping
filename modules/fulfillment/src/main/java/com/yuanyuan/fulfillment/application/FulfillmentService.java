@@ -3,6 +3,7 @@ package com.yuanyuan.fulfillment.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.domain.DeliveryCalendar;
@@ -168,7 +169,7 @@ class FulfillmentService implements FulfillmentApi {
     }
 
     private FreightQuote quote(FreightQuery q) {
-        String deliveryBy = q.deliveryBy() == null || q.deliveryBy().isBlank() ? "PLATFORM" : q.deliveryBy();
+        DeliveryBy deliveryBy = DeliveryBy.orPlatform(q.deliveryBy());
         String level = q.serviceLevel() == null || q.serviceLevel().isBlank() ? DEFAULT_LEVEL : q.serviceLevel();
         String state = q.shipToState() != null && !q.shipToState().isBlank()
                 ? q.shipToState().trim().toUpperCase(Locale.ROOT)

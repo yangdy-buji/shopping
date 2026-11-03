@@ -1,6 +1,7 @@
 package com.yuanyuan.search.application;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.inventory.api.StockQueryApi.OfferStockView;
 import com.yuanyuan.product.api.PriceQueryApi.ProductPriceSummaryView;
 import com.yuanyuan.search.application.SearchCatalogSource.OfferForIndex;
@@ -89,7 +90,7 @@ public final class ItemDocumentFactory {
                 offers.stream().anyMatch(OfferForIndex::hasInstallService),
                 distinct(offers.stream()
                         .flatMap(o -> o.deliveryModes() == null
-                                ? java.util.stream.Stream.<String>empty()
+                                ? java.util.stream.Stream.<DeliveryBy>empty()
                                 : o.deliveryModes().stream())
                         .toList()),
                 0L,

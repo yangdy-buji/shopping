@@ -5324,7 +5324,8 @@ export interface components {
             contentReviewNote?: string;
             publishIntent?: boolean;
             giftOnly?: boolean;
-            fulfillmentType?: string;
+            /** @enum {string} */
+            fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL";
             banReason?: string;
             /** Format: date-time */
             onShelfAt?: string;
@@ -5716,11 +5717,12 @@ export interface components {
             condition?: "NEW" | "REFURBISHED" | "USED";
             /** @enum {string} */
             saleMode?: "IN_STOCK" | "SUBSCRIPTION" | "PRE_ORDER" | "DEPOSIT_PRESALE";
-            fulfillmentType?: string;
+            /** @enum {string} */
+            fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL";
             fulfillmentConfig?: {
                 [key: string]: unknown;
             };
-            deliveryModes?: string[];
+            deliveryModes?: ("PLATFORM" | "SELLER")[];
             freightTemplateId?: string;
             /** Format: int32 */
             handlingDays?: number;
@@ -5990,7 +5992,8 @@ export interface components {
         FreightTemplateItem: {
             templateId?: string;
             name?: string;
-            deliveryBy?: string;
+            /** @enum {string} */
+            deliveryBy?: "PLATFORM" | "SELLER";
             chargeMode?: string;
             isDefault?: boolean;
             status?: string;
@@ -6010,7 +6013,8 @@ export interface components {
         ShipDeliveryRow: {
             deliveryNo?: string;
             orderNo?: string;
-            deliveryBy?: string;
+            /** @enum {string} */
+            deliveryBy?: "PLATFORM" | "SELLER";
             deliveryType?: string;
             itemsSummary?: string;
             shipToCityState?: string;

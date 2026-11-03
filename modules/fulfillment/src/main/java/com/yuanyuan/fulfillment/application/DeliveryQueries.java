@@ -7,6 +7,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.PackageTrackingView;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.TrackingEventView;
 import com.yuanyuan.fulfillment.api.DelayConsent;
@@ -238,34 +239,35 @@ class DeliveryQueries {
     private static void applyTab(QueryWrapper<DeliveryOrderRow> w, String tab) {
         switch (tab) {
             case "PENDING_LABEL" ->
-                w.eq("delivery_by", "PLATFORM")
+                w.eq("delivery_by", DeliveryBy.PLATFORM.name())
                         .eq("status", DeliveryStatus.PENDING_LABEL.name())
                         .isNull("label_fail_reason")
                         .isNull("aftersale_hold")
                         .eq("risk_hold", 0)
                         .isNull("dispute_hold");
             case "LABEL_FAILED" ->
-                w.eq("delivery_by", "PLATFORM")
+                w.eq("delivery_by", DeliveryBy.PLATFORM.name())
                         .eq("status", DeliveryStatus.PENDING_LABEL.name())
                         .and(x -> x.isNotNull("label_fail_reason").or().isNotNull("aftersale_hold"));
             case "LABELED" -> w.eq("status", DeliveryStatus.LABELED.name());
-            case "TO_HANDOVER" -> w.eq("delivery_by", "PLATFORM").inSql("delivery_no", OPEN_HANDOVER);
+            case "TO_HANDOVER" ->
+                w.eq("delivery_by", DeliveryBy.PLATFORM.name()).inSql("delivery_no", OPEN_HANDOVER);
             case "SHIPPED" ->
-                w.eq("delivery_by", "PLATFORM")
+                w.eq("delivery_by", DeliveryBy.PLATFORM.name())
                         .in("status", FulfillmentStore.names(DeliveryStatus.SHIPPED, DeliveryStatus.DELIVERED));
             case "TO_SHIP" ->
-                w.eq("delivery_by", "SELLER")
+                w.eq("delivery_by", DeliveryBy.SELLER.name())
                         .in(
                                 "status",
                                 FulfillmentStore.names(
                                         DeliveryStatus.PENDING_SELLER_SHIP, DeliveryStatus.PARTIALLY_SHIPPED));
             case "OVERDUE" -> w.eq("overdue_flag", 1).in("status", FulfillmentStore.UNSHIPPED);
             case "SHIPPED_NO_PICKUP" ->
-                w.eq("delivery_by", "SELLER")
+                w.eq("delivery_by", DeliveryBy.SELLER.name())
                         .eq("status", DeliveryStatus.SHIPPED.name())
                         .isNull("first_pickup_at");
             case "SELLER_SHIPPED" ->
-                w.eq("delivery_by", "SELLER")
+                w.eq("delivery_by", DeliveryBy.SELLER.name())
                         .in("status", FulfillmentStore.names(DeliveryStatus.SHIPPED, DeliveryStatus.DELIVERED));
             case "RISK_HOLD" -> w.eq("risk_hold", 1).in("status", FulfillmentStore.UNSHIPPED);
             case "DISPUTE_HOLD" -> w.isNotNull("dispute_hold").in("status", FulfillmentStore.UNSHIPPED);

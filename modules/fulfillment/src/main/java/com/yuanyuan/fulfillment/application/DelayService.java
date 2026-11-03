@@ -6,6 +6,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.DelayNoticeResponded;
 import com.yuanyuan.events.fulfillment.DelayNoticeSent;
 import com.yuanyuan.events.fulfillment.LineQuantity;
@@ -97,7 +98,7 @@ class DelayService {
         FulfillmentStore.eachIsolated(
                 FulfillmentJobs.SHIP_OVERDUE,
                 s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
-                        .eq("delivery_by", "SELLER")
+                        .eq("delivery_by", DeliveryBy.SELLER.name())
                         .in("status", FulfillmentStore.UNSHIPPED)
                         .ne("delay_notice_status", DelayNoticeStatus.CANCELLED.name())
                         .le("promised_ship_by", s.ldt(now.minus(Duration.ofDays(cancelDays))))
@@ -125,7 +126,7 @@ class DelayService {
             return false;
         }
         int seq = d.delaySeq + 1;
-        boolean seller = "SELLER".equals(d.deliveryBy);
+        boolean seller = d.deliveryBy == DeliveryBy.SELLER;
         int defaultDays = seller
                 ? s.config.getInt("fulfillment.ftc.seller-default-delay-days", 5)
                 : s.config.getInt("fulfillment.ftc.default-delay-days", 7);

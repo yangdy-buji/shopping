@@ -4,6 +4,8 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.CursorPage;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.product.api.BillingMode;
 import com.yuanyuan.product.api.ItemCondition;
@@ -70,9 +72,9 @@ final class TradeTestCatalog {
                     ItemCondition.NEW,
                     SaleMode.IN_STOCK,
                     BillingMode.ONE_TIME,
-                    "PHYSICAL",
+                    FulfillmentType.PHYSICAL,
                     Map.of(),
-                    List.of("PLATFORM"),
+                    List.of(DeliveryBy.PLATFORM),
                     "P0000000",
                     null,
                     new BigDecimal("2.5"),

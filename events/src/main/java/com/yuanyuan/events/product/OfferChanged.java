@@ -1,6 +1,7 @@
 package com.yuanyuan.events.product;
 
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.time.Instant;
 import java.util.Set;
 
@@ -21,7 +22,7 @@ public record OfferChanged(
         long sellerId,
         OfferChangeType changeType,
         String productType,
-        String fulfillmentType,
+        FulfillmentType fulfillmentType,
         boolean giftOnly,
         Set<String> changedFields,
         int version)

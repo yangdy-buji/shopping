@@ -3,6 +3,7 @@ package com.yuanyuan.fulfillment.infrastructure;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.yuanyuan.common.model.DeliveryBy;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -21,7 +22,7 @@ public class DeliveryOrderRow {
     public Long warehouseId;
     public Long shipFromAddressId;
     public String shipMode;
-    public String deliveryBy;
+    public DeliveryBy deliveryBy;
     public String deliveryType;
     public Integer seq;
     public String sourceBizNo;

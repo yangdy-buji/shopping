@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -44,7 +46,7 @@ class PricingPipelineTest {
                 "IN_STOCK",
                 null,
                 Quantity.of(qty),
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 "txcd_99999999",
                 1L,
                 weight == null ? null : new BigDecimal(weight),
@@ -113,9 +115,25 @@ class PricingPipelineTest {
                 true,
                 ctx -> ctx.setGroups(List.of(
                         new SplitGroup(
-                                "1-CA", 1, "PHYSICAL", 100L, "90001", "CA", "PLATFORM", "STANDARD", List.of("A", "B")),
+                                "1-CA",
+                                1,
+                                FulfillmentType.PHYSICAL,
+                                100L,
+                                "90001",
+                                "CA",
+                                DeliveryBy.PLATFORM,
+                                "STANDARD",
+                                List.of("A", "B")),
                         new SplitGroup(
-                                "1-NJ", 1, "PHYSICAL", 200L, "07001", "NJ", "PLATFORM", "STANDARD", List.of("C")))));
+                                "1-NJ",
+                                1,
+                                FulfillmentType.PHYSICAL,
+                                200L,
+                                "07001",
+                                "NJ",
+                                DeliveryBy.PLATFORM,
+                                "STANDARD",
+                                List.of("C")))));
     }
 
     /**
@@ -176,7 +194,7 @@ class PricingPipelineTest {
                         "IN_STOCK",
                         g.promotionId(),
                         g.quantity(),
-                        "PHYSICAL",
+                        FulfillmentType.PHYSICAL,
                         "txcd_99999999",
                         1L,
                         null,

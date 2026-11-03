@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.pricing;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.pricing.core.Allocator;
@@ -103,7 +104,7 @@ public class OrderPromotionStep implements PriceStep {
     private List<PromotionCalcApi.FreightGroup> freight(TradePriceContext t) {
         Map<String, List<SplitGroup>> byQuery = new LinkedHashMap<>();
         for (SplitGroup g : t.groups()) {
-            if ("PHYSICAL".equals(g.fulfillmentType())) {
+            if (g.fulfillmentType() == FulfillmentType.PHYSICAL) {
                 byQuery.computeIfAbsent(
                                 g.sellerId() + ":" + g.deliveryBy() + ":" + g.shippingMethod(), k -> new ArrayList<>())
                         .add(g);

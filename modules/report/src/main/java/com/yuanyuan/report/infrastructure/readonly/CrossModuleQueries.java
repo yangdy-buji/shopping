@@ -1,5 +1,6 @@
 package com.yuanyuan.report.infrastructure.readonly;
 
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.report.domain.AmountRules.PaymentFacts;
 import com.yuanyuan.report.domain.AmountRules.RefundFacts;
 import com.yuanyuan.report.domain.BusinessDay;
@@ -539,7 +540,7 @@ public class CrossModuleQueries {
 
     private record OrderRow(
             String status,
-            String deliveryBy,
+            DeliveryBy deliveryBy,
             BigDecimal payAmount,
             BigDecimal refundedAmount,
             String refundStatus,
@@ -562,7 +563,7 @@ public class CrossModuleQueries {
         int version = rs.getInt("address_version");
         return new OrderRow(
                 rs.getString("status"),
-                rs.getString("delivery_by"),
+                DeliveryBy.parse(rs.getString("delivery_by")).orElse(null),
                 rs.getBigDecimal("pay_amount"),
                 rs.getBigDecimal("refunded_amount"),
                 rs.getString("refund_status"),

@@ -11,6 +11,10 @@ import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.event.TransientLockRetryInterceptor;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.events.fulfillment.OrderShipped;
+import com.yuanyuan.events.product.OfferChanged;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -32,6 +36,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.modulith.events.core.EventSerializer;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -103,6 +108,9 @@ class AppIntegrationTest {
 
     @Autowired
     ApplicationEventPublisher publisher;
+
+    @Autowired
+    EventSerializer eventSerializer;
 
     @Autowired
     TransactionTemplate tx;
@@ -184,6 +192,28 @@ class AppIntegrationTest {
                             group)
                     .isEqualTo(committed);
         }
+    }
+
+    /** 事件字段改为枚举（变更 iteration-4 #212）后，event_publication 里按字符串存的旧 JSON 仍能反序列化。 */
+    @Test
+    void eventsStoredWithStringFulfillmentFieldsStillDeserialize() {
+        String shipped = """
+                {"eventId":"e1","bizNo":"S1","occurredAt":"2026-11-01T00:00:00Z","orderNo":"S1","parentOrderNo":"P1",\
+                "buyerId":1,"sellerId":1,"deliveryNos":["D1"],"shippedAt":"2026-11-01T00:00:00Z","allShipped":true,\
+                "deliveryBy":"SELLER"}""";
+        OrderShipped e = eventSerializer.deserialize(shipped, OrderShipped.class);
+        assertThat(e.deliveryBy()).isEqualTo(DeliveryBy.SELLER);
+        OrderShipped legacy = eventSerializer.deserialize(shipped.replace("\"SELLER\"", "null"), OrderShipped.class);
+        assertThat(legacy.deliveryBy()).isNull();
+
+        String changed = """
+                {"eventId":"e2","bizNo":"9","occurredAt":"2026-11-01T00:00:00Z","offerId":9,"productId":8,"sellerId":1,\
+                "changeType":"CREATED","productType":"GOODS","fulfillmentType":"PHYSICAL","giftOnly":false,\
+                "changedFields":[],"version":1}""";
+        assertThat(eventSerializer.deserialize(changed, OfferChanged.class).fulfillmentType())
+                .isEqualTo(FulfillmentType.PHYSICAL);
+
+        assertThat(eventSerializer.serialize(e).toString()).contains("\"deliveryBy\":\"SELLER\"");
     }
 
     @Test

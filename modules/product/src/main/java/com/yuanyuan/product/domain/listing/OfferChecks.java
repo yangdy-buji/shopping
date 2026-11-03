@@ -5,7 +5,11 @@ import static com.yuanyuan.product.domain.listing.ListingValidator.DELIVERY_MODE
 import static com.yuanyuan.product.domain.listing.ListingValidator.FULFILLMENT_TYPES;
 import static com.yuanyuan.product.domain.listing.ListingValidator.SERVICE_MODES;
 
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.domain.listing.ListingDocument.Offer;
+import java.util.ArrayList;
+import java.util.List;
 
 /** listing-md/v1 offer 与服务选项校验（自 ListingValidator 拆分）。 */
 final class OfferChecks extends ListingCheck {
@@ -30,14 +34,21 @@ final class OfferChecks extends ListingCheck {
         if (!CONDITIONS.contains(condition)) {
             enumError("offer.itemCondition", condition, CONDITIONS);
         }
-        if (!missing("offer.fulfillmentType", o.fulfillmentType())
-                && !FULFILLMENT_TYPES.contains(o.fulfillmentType())) {
-            enumError("offer.fulfillmentType", o.fulfillmentType(), FULFILLMENT_TYPES);
+        String fulfillmentType = o.fulfillmentType();
+        if (!missing("offer.fulfillmentType", o.fulfillmentType())) {
+            fulfillmentType =
+                    FulfillmentType.parse(o.fulfillmentType()).map(Enum::name).orElse(o.fulfillmentType());
+            if (!FULFILLMENT_TYPES.contains(fulfillmentType)) {
+                enumError("offer.fulfillmentType", o.fulfillmentType(), FULFILLMENT_TYPES);
+            }
         }
+        List<String> deliveryModes = new ArrayList<>();
         for (String m : o.deliveryModes()) {
-            if (!DELIVERY_MODES.contains(m)) {
+            String mode = DeliveryBy.parse(m).map(Enum::name).orElse(m);
+            if (!DELIVERY_MODES.contains(mode)) {
                 enumError("offer.deliveryModes", m, DELIVERY_MODES);
             }
+            deliveryModes.add(mode);
         }
         if (o.warrantyTermsId() != null && !lookups.warrantyTermsUsable(o.warrantyTermsId())) {
             issues.field(
@@ -75,8 +86,8 @@ final class OfferChecks extends ListingCheck {
         }
         return new Offer(
                 condition,
-                o.fulfillmentType(),
-                o.deliveryModes(),
+                fulfillmentType,
+                deliveryModes,
                 o.freightTemplateId(),
                 o.warrantyTermsId(),
                 o.returnPolicy(),

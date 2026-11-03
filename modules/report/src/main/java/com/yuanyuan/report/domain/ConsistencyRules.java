@@ -1,5 +1,6 @@
 package com.yuanyuan.report.domain;
 
+import com.yuanyuan.common.model.DeliveryBy;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -108,7 +109,7 @@ public final class ConsistencyRules {
     public record Facts(
             String status,
             String payStatus,
-            String deliveryBy,
+            DeliveryBy deliveryBy,
             BigDecimal payAmount,
             BigDecimal refundedAmount,
             String refundStatus,
@@ -133,7 +134,7 @@ public final class ConsistencyRules {
         public Facts(
                 String status,
                 String payStatus,
-                String deliveryBy,
+                DeliveryBy deliveryBy,
                 BigDecimal payAmount,
                 BigDecimal refundedAmount,
                 String refundStatus,
@@ -215,7 +216,7 @@ public final class ConsistencyRules {
                         || (x.payment() != null && x.payment().refundHold()))) {
             hits.add(7);
         }
-        if (settleable && "SELLER".equals(f.deliveryBy()) && f.deliveredAt() == null) {
+        if (settleable && f.deliveryBy() == DeliveryBy.SELLER && f.deliveredAt() == null) {
             hits.add(8);
         }
         if (f.componentOverRefunded() || paymentOverRefunded(x.payment())) {
@@ -289,7 +290,7 @@ public final class ConsistencyRules {
     }
 
     static boolean shipOverdue(Facts f, Durations d, Instant now) {
-        if ("SELLER".equals(f.deliveryBy())) {
+        if (f.deliveryBy() == DeliveryBy.SELLER) {
             return f.promisedShipBy() != null && now.isAfter(f.promisedShipBy().plus(d.sellerShipGrace()));
         }
         Instant latest = f.promisedShipBy();

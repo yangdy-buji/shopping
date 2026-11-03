@@ -3,6 +3,7 @@ package com.yuanyuan.fulfillment.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.events.payment.DisputeOpened;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
@@ -98,7 +99,7 @@ class DisputeHoldListener {
                     .eq("dispute_hold", e.disputeNo());
             if (DeliveryStatus.PENDING_LABEL.name().equals(d.status)
                     && d.labelFailReason == null
-                    && "PLATFORM".equals(d.deliveryBy)
+                    && d.deliveryBy == DeliveryBy.PLATFORM
                     && Boolean.TRUE.equals(s.setting(d.sellerId).autoLabelEnabled)) {
                 u.set("auto_label_at", s.nowLdt());
             }

@@ -5,6 +5,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.product.api.BatchResult;
 import com.yuanyuan.product.api.CatalogAdminApi.OfferListItemView;
@@ -224,7 +225,7 @@ class OfferService implements OfferSellerApi {
         ProductSupport.require(
                 !ProductSupport.blank(cmd.sellerSku()) && cmd.sellerSku().trim().length() <= 64,
                 "Seller SKU is required (max 64).");
-        ProductSupport.require(!ProductSupport.blank(cmd.fulfillmentType()), "Fulfillment type is required.");
+        ProductSupport.require(cmd.fulfillmentType() != null, "Fulfillment type is required.");
         ItemCondition condition = cmd.condition() == null ? ItemCondition.NEW : cmd.condition();
         SaleMode saleMode = cmd.saleMode() == null ? SaleMode.IN_STOCK : cmd.saleMode();
         if (condition != ItemCondition.NEW || saleMode != SaleMode.IN_STOCK) {
@@ -236,14 +237,15 @@ class OfferService implements OfferSellerApi {
                     ProductError.PRODUCT_NOT_SUPPORTED_YET, "This fulfillment type isn't available yet.");
         }
         if (product != null
-                && ProductType.GOODS.name().equals(product.productType) != "PHYSICAL".equals(cmd.fulfillmentType())) {
+                && ProductType.GOODS.name().equals(product.productType)
+                        != (cmd.fulfillmentType() == FulfillmentType.PHYSICAL)) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
                     "Physical goods use PHYSICAL fulfillment; virtual products use VOUCHER or CREDENTIAL.");
         }
         if (cmd.deliveryModes() != null) {
             ProductSupport.require(
-                    OfferShelfPolicy.DELIVERY_MODES.containsAll(cmd.deliveryModes()),
+                    cmd.deliveryModes().stream().allMatch(Objects::nonNull),
                     "Delivery modes must be PLATFORM or SELLER.");
         }
         if (cmd.warrantyTermsId() != null) {
@@ -558,7 +560,7 @@ class OfferService implements OfferSellerApi {
                 SaleMode.valueOf(o.saleMode),
                 o.fulfillmentType,
                 support.read(o.fulfillmentConfig, MAP),
-                o.deliveryModes == null ? List.of() : support.readList(o.deliveryModes, OfferShelfService.STRINGS),
+                o.deliveryModes == null ? List.of() : support.readDeliveryModes(o.deliveryModes),
                 o.freightTemplateId,
                 o.handlingDays,
                 o.warrantyTermsId,

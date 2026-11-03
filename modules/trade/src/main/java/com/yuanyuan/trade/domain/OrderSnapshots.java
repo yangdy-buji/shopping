@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.domain;
 
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.trade.api.SaleAttr;
 import java.util.List;
 
@@ -27,7 +28,7 @@ public final class OrderSnapshots {
             String sellerSku,
             String condition,
             String saleMode,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             Integer handlingDays,
             String warrantyTerms,
             String returnPolicyVersion,

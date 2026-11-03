@@ -3,6 +3,8 @@ package com.yuanyuan.fulfillment.infrastructure;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.time.LocalDateTime;
 
 /** fulfillment_order 行（public 字段，列名下划线自动映射）。 */
@@ -16,9 +18,9 @@ public class FulfillmentOrderRow {
     public String parentOrderNo;
     public Long sellerId;
     public Long buyerId;
-    public String fulfillmentType;
+    public FulfillmentType fulfillmentType;
     public Integer periodNo;
-    public String deliveryBy;
+    public DeliveryBy deliveryBy;
     public String status;
     public LocalDateTime shippedEventAt;
     public LocalDateTime deliveredEventAt;

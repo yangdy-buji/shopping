@@ -2,6 +2,8 @@ package com.yuanyuan.fulfillment.api;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -42,7 +44,7 @@ public interface FulfillmentApi {
     record FreightQuery(
             String queryKey,
             long sellerId,
-            String deliveryBy,
+            DeliveryBy deliveryBy,
             String shipToState,
             String shipToZip,
             String serviceLevel,
@@ -197,8 +199,8 @@ public interface FulfillmentApi {
             int periodNo,
             long sellerId,
             long buyerId,
-            String fulfillmentType,
-            String deliveryBy,
+            FulfillmentType fulfillmentType,
+            DeliveryBy deliveryBy,
             List<FulfillmentLineDto> lines,
             String buyerEmail,
             String buyerPhone,
@@ -235,7 +237,12 @@ public interface FulfillmentApi {
 
     /** @param status PENDING / IN_PROGRESS / FULFILLED / FAILED */
     record FulfillmentView(
-            String fulfillmentNo, String orderNo, int periodNo, String type, String status, List<String> deliveryNos) {}
+            String fulfillmentNo,
+            String orderNo,
+            int periodNo,
+            FulfillmentType type,
+            String status,
+            List<String> deliveryNos) {}
 
     record DeliveryItemView(long itemId, long offerId, long productId, Quantity quantity, Quantity shippedQuantity) {}
 
@@ -248,7 +255,7 @@ public interface FulfillmentApi {
             String orderNo,
             long sellerId,
             long warehouseId,
-            String deliveryBy,
+            DeliveryBy deliveryBy,
             String deliveryType,
             DeliveryStatus status,
             LabelFailReason labelFailReason,

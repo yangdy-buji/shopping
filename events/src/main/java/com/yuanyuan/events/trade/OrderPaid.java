@@ -2,6 +2,7 @@ package com.yuanyuan.events.trade;
 
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.time.Instant;
 import java.util.List;
 
@@ -26,7 +27,7 @@ public record OrderPaid(
         int orderCountInParent,
         long userId,
         long sellerId,
-        String fulfillmentType,
+        FulfillmentType fulfillmentType,
         String payNo,
         String channelChargeId,
         Money payAmount,

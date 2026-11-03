@@ -4,6 +4,8 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.events.product.OfferChanged;
 import com.yuanyuan.events.product.ProductChangeType;
@@ -31,6 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class ProductSupport {
+
+    private static final TypeReference<List<DeliveryBy>> DELIVERY_MODES = new TypeReference<>() {};
 
     public static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
 
@@ -81,6 +85,11 @@ public class ProductSupport {
         return text == null || text.isBlank() ? null : json.readValue(text, type);
     }
 
+    /** offer.delivery_modes（JSON 数组，按枚举 name 存）；列为空返回 null。 */
+    public List<DeliveryBy> readDeliveryModes(String text) {
+        return text == null ? null : readList(text, DELIVERY_MODES);
+    }
+
     public <T> List<T> readList(String text, TypeReference<List<T>> type) {
         List<T> v = read(text, type);
         return v == null ? List.of() : v;
@@ -121,7 +130,7 @@ public class ProductSupport {
             long sellerId,
             OfferChangeType type,
             String productType,
-            String fulfillmentType,
+            FulfillmentType fulfillmentType,
             boolean giftOnly,
             Set<String> changedFields,
             int version) {

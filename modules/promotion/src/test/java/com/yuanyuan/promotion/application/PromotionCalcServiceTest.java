@@ -16,6 +16,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.promotion.api.Bearer;
 import com.yuanyuan.promotion.api.CouponPurpose;
 import com.yuanyuan.promotion.api.CouponStatus;
@@ -109,7 +110,7 @@ class PromotionCalcServiceTest {
                 null,
                 LineType.GOODS,
                 null,
-                "PHYSICAL",
+                FulfillmentType.PHYSICAL,
                 false,
                 false,
                 Quantity.ONE,

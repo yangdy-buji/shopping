@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.AmountDetail;
@@ -45,7 +46,7 @@ final class CheckoutViews {
     static List<PriceWarning> warnings(
             PriceResult r, TradePriceContext ctx, ReceiverSnapshot receiver, RiskApi.RiskAssessment verdict) {
         List<PriceWarning> warnings = new ArrayList<>(r.warnings());
-        boolean physical = ctx.lines().stream().anyMatch(l -> "PHYSICAL".equals(l.fulfillmentType()));
+        boolean physical = ctx.lines().stream().anyMatch(l -> l.fulfillmentType() == FulfillmentType.PHYSICAL);
         if (physical && receiver == null) {
             warnings.add(PriceWarnings.of(PriceWarnings.ADDRESS_REQUIRED, null, "Please add a shipping address."));
         }
@@ -82,7 +83,7 @@ final class CheckoutViews {
                 ? List.of(new SplitGroup(
                         "G-ALL",
                         ctx.lines().isEmpty() ? 0 : ctx.lines().getFirst().sellerId(),
-                        "PHYSICAL",
+                        FulfillmentType.PHYSICAL,
                         null,
                         null,
                         null,
@@ -106,7 +107,7 @@ final class CheckoutViews {
             }
             PriceResult.GroupResult gr = groupResults.get(g.groupKey());
             List<String> options = facts.shippingOptions.getOrDefault(g.groupKey(), List.of());
-            boolean needsShipping = "PHYSICAL".equals(g.fulfillmentType());
+            boolean needsShipping = g.fulfillmentType() == FulfillmentType.PHYSICAL;
             TradePricingFacts.Estimate est = facts.estimates.get(g.groupKey());
             StockApi.WarehouseBrief w = g.warehouseId() == null ? null : facts.warehouses.get(g.warehouseId());
             groups.add(new SplitGroupView(

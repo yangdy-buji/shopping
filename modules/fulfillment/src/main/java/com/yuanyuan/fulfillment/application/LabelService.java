@@ -6,6 +6,7 @@ import com.yuanyuan.channel.logistics.api.AddressVerifier;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.DeliveryLabeled;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
@@ -114,7 +115,7 @@ class LabelService {
         List<DeliveryOrderRow> due = s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
                 .eq("status", DeliveryStatus.PENDING_LABEL.name())
                 .le("auto_label_at", s.nowLdt())
-                .eq("delivery_by", "PLATFORM")
+                .eq("delivery_by", DeliveryBy.PLATFORM.name())
                 .eq("ship_mode", "CARRIER")
                 .isNull("aftersale_hold")
                 .eq("risk_hold", 0)
