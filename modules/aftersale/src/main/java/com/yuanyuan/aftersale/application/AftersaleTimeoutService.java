@@ -163,7 +163,7 @@ class AftersaleTimeoutService {
         return TimeoutAction.TRANSFER_TO_CS.name();
     }
 
-    /** 补偿：提交后回调中断导致的未发出退款与未建出的补发单。 */
+    /** 补偿：提交后回调中断导致的未发出退款、卡在处理中的人工重试退款与未建出的补发单。 */
     int compensate() {
         LocalDateTime before = s.nowUtc().minusMinutes(2);
         int n = 0;
@@ -175,6 +175,8 @@ class AftersaleTimeoutService {
                 log.error("aftersale {} refund dispatch failed: {}", no, e.toString());
             }
         }
+        // 人工重试退款卡在处理中（占位后、调支付前进程退出）：按支付侧退款单推进（变更 iteration-4 #241）
+        n += flow.refund.reconcileStuckRetries(50);
         for (String no : store.orders.pendingReships(before, 50)) {
             try {
                 flow.reships.reship(no);

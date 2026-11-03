@@ -64,6 +64,7 @@
 - review 跟进 D（变更 iteration-4 #200–#205）：`FulfillmentFlowIntegrationTest#sellerDeliveryManualShippingAndPickupCheck` 追加发货数量超限 422 `FUL_SHIP_QUANTITY_INVALID` 与小写承运商筛选；`AccountFlowIntegrationTest` 断言注册写入 `user.terms_version`（sys_config site.legal.terms-version）；`TradeFlowIntegrationTest` 断言下单写入 `parent_order.terms_version`；`OpenApiConfiguration` 为分页 size 参数补说明（admin / open 100、买家列表 50）
 
 - review 跟进 C（2026-11-02，变更 iteration-4 #190–#197）：`AccountFlowIntegrationTest#sendNowInsideATransactionSendsOnlyAfterCommitAndOnce`（事务内发信提交后才发、回滚不发不留日志、再调用不重复）；`AftersaleFlowIntegrationTest#labelBoughtWhileTheBuyerCancelsIsVoidedWithoutBlockingTheCancel`（买面单期间撤销不被行锁挡住、回写阶段作废）与 Order 10 追加支付拒绝重试恢复 refund_status；`RiskIntegrationTest#concurrentAssessWithTheSameRequestIdCountsOnce`（8 线程同一 requestId 计数只 +1）；`report/infrastructure/readonly/ReportReadOnlyIntegrationTest#reportRangeQueriesCanUseTheirIndexes`（EXPLAIN possible_keys）、`#salesTaxIsBucketedByLosAngelesBusinessDayAcrossDst`。Semgrep 自定义规则 `.semgrep/`（`semgrep --test .semgrep/<规则>.yml` 自测）
+- review 跟进 C 残余风险（变更 iteration-4 #240、#241）：`AftersaleFlowIntegrationTest#concurrentLabelRequestsBuyTheLabelOnlyOnce`（首次购买失败释放占位；两个请求同时查看面单只买一次、另一个返回生成中；未过期占位挡住购买、过期后接管）、`#stuckRefundRetryIsReconciledByTheCompensationJob`（重试占位后进程退出：未超阈值不动、超阈值补调 retryRefund、支付在途不重复、重开后又失败置 FAILED、支付已成功推进到 REFUNDED）
 
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。

@@ -63,3 +63,8 @@
 - `RefundFlow.retry(no, operatorId)` 自管短事务：置 PROCESSING 提交后在事务外调 `PaymentApi.retryRefund`，失败恢复原 refund_status 并抛出；`AdminAftersaleService.retryRefund` 不再 @Transactional
 - 报表索引迁移 V202612219102（aftersale_order idx_updated）
 - 测试：app `AftersaleFlowIntegrationTest#labelBoughtWhileTheBuyerCancelsIsVoidedWithoutBlockingTheCancel`、`#policyReturnWithPrepaidLabelRefundsOnFirstScanAndRestocksOnInspection`（支付拒绝重试恢复状态）
+
+## review 跟进 C 残余风险（2026-11-03，变更 iteration-4 #240–#242）
+- 面单购买占位：return_shipment `label_claim_token` / `label_claim_until`（V202612219601）。`ReturnFlow.ensureLabel` ①段条件更新抢占（`AftersaleMiscMapper.claimLabel`），没抢到返回当前行（无面单 = 生成中）；②失败、③回写后按令牌释放（`releaseLabelClaim`）；租约 sys_config `aftersale.label-claim-lease`（缺省 5 分钟），过期可接管，履约 / 渠道按幂等键先查已购
+- 重试退款卡单：aftersale_order `refund_retry_at` / `refund_retry_by`（idx_refund_retry）；`RefundFlow.retry` 占位时记录，调支付在 `outsideTx`；`aftersale.compensate` 追加 `RefundFlow.reconcileStuckRetries`（阈值 sys_config `aftersale.refund-retry-stuck`，缺省 10 分钟）：按 `PaymentApi.queryRefund` 对账推进成功 / 续期 / 置失败 / 补调 `retryRefund`
+- 测试：app `AftersaleFlowIntegrationTest#concurrentLabelRequestsBuyTheLabelOnlyOnce`、`#stuckRefundRetryIsReconciledByTheCompensationJob`；`AftersaleTestDoubles.Payment` 追加 `refundStates`（queryRefund）与 `crashRetryNext`

@@ -39,6 +39,10 @@ public final class AftersaleRows {
         public LocalDateTime nodeDeadlineAt;
         public String interveneStatus;
         public Boolean disputeHold;
+        /** 最近一次人工重试退款置 PROCESSING 的时间与操作人（变更 iteration-4 #241）：只经 markRefundRetry 写。 */
+        public LocalDateTime refundRetryAt;
+
+        public Long refundRetryBy;
         public String returnMethod;
         public String returnAddressSnapshot;
         public String refundNo;
@@ -168,6 +172,10 @@ public final class AftersaleRows {
         public Long inspectorId;
         public LocalDateTime inspectedAt;
         public Boolean labelVoided;
+        /** 面单购买占位（变更 iteration-4 #240）：只经 claimLabel / releaseLabelClaim 写，不在 updateShipment 里。 */
+        public String labelClaimToken;
+
+        public LocalDateTime labelClaimUntil;
         public LocalDateTime createdAt;
         public LocalDateTime updatedAt;
         public Integer version;

@@ -154,6 +154,16 @@ public interface AftersaleOrderMapper {
             + " ORDER BY updated_at LIMIT #{limit}")
     List<String> undispatchedRefunds(@Param("before") LocalDateTime before, @Param("limit") int limit);
 
+    /** 人工重试退款占位（refund_status = PROCESSING）时记时间与操作人，供补偿任务判定卡单（变更 iteration-4 #241）。 */
+    @Update("UPDATE aftersale_order SET refund_retry_at = #{at}, refund_retry_by = #{by} WHERE aftersale_no = #{no}")
+    int markRefundRetry(@Param("no") String aftersaleNo, @Param("at") LocalDateTime at, @Param("by") long operatorId);
+
+    /** 人工重试退款停在处理中超过阈值（占位后、调支付前进程退出，或支付侧结果事件未送达）。 */
+    @Select("SELECT aftersale_no FROM aftersale_order WHERE refund_retry_at < #{before} AND status = 'REFUNDING'"
+            + " AND refund_status = 'PROCESSING' AND refund_no IS NOT NULL AND dispute_hold = 0"
+            + " ORDER BY refund_retry_at LIMIT #{limit}")
+    List<String> stuckRefundRetries(@Param("before") LocalDateTime before, @Param("limit") int limit);
+
     /** 补发中但尚未建出补发发货单（提交后回调中断）。 */
     @Select("SELECT aftersale_no FROM aftersale_order WHERE status = 'RESHIPPING' AND reship_delivery_no IS NULL"
             + " AND updated_at < #{before} ORDER BY updated_at LIMIT #{limit}")
