@@ -26,6 +26,14 @@ import java.util.function.Function;
  *   <li>安全库存兜底：开启且主商品有缺货时，PLATFORM 仓动用安全库存再选一次，能全部满足才采用（SELLER 仓始终不动用）。
  *   <li>再分配 GIFT 行：优先放在主商品行所在仓；不足时在已用仓（以及未满 maxPackages 时的新仓）中按同一规则链另选，仍不足记赠品缺货。
  * </ol>
+ *
+ * <p>为什么“整单优先”排在“就近”之前（04-库存“选仓规则”，参照 Shopify 默认订单路由）：一个包裹发完运费只付一次、买家只收一个包裹，
+ * 比单件更近更重要；“货多优先”（覆盖天数）只用来在同分区的仓之间打破平局，库存均衡靠补货与安全库存保证。
+ * 默认规则顺序见 {@link SourcingRuleCode}，运营可在后台调整顺序或停用；每条规则只在当前候选多于 1 个时执行，逐步收窄候选。
+ * 最后的平手规则（平台仓优先、再按仓库编号）不可配置，保证结果确定、可复现——预演与实际预占才能对得上。
+ *
+ * <p>赠品为什么最后分配：赠品不参与“整单同仓”比较，不能因为赠品把主商品拉到更远的仓；只缺赠品不阻断下单（onlyGiftShort，
+ * 交易据此调营销 dropGift，“赠品送完即止”；专题 13-赠品“库存与履约”）。
  */
 public final class RuleChainSourcing {
 
@@ -121,6 +129,10 @@ public final class RuleChainSourcing {
         }
     }
 
+    /**
+     * 执行规则链得到分配计划。先按“不动用安全库存”跑一遍；有主商品缺货且商家开启兜底时，再按“动用安全库存”跑一遍，
+     * 只有第二遍主商品全部满足才采用（部分满足不值得动用安全库存），并在轨迹里记 SAFETY_STOCK_FALLBACK。
+     */
     public static Plan plan(Request req) {
         Plan first = run(req, false);
         if (!first.goodsShortages().isEmpty() && req.allowSafetyStockFallback()) {
@@ -157,6 +169,7 @@ public final class RuleChainSourcing {
 
         List<Line> pending =
                 new ArrayList<>(req.lines().stream().filter(l -> !l.gift()).toList());
+        // 第 0 步：只有一个候选仓（一期常见情形）直接在该仓分配，不跑规则链，与迭代 1 单仓行为一致
         if (req.sites().size() == 1) {
             Site only = req.sites().getFirst();
             trace.add(new Decision("SINGLE_CANDIDATE", List.of(only.warehouseId()), "only one candidate warehouse"));
@@ -167,10 +180,12 @@ public final class RuleChainSourcing {
             }
             pending.removeIf(l -> allocations.stream().anyMatch(a -> a.line() == l));
         } else {
+            // 多仓：每一轮选一个仓承接它能整行承接的全部剩余行（一个仓 = 一个包裹 / 一张实物子单），直到分完或达到发货仓上限
             int round = 0;
             while (!pending.isEmpty() && used.size() < maxPackages) {
                 round++;
                 List<Line> lines = List.copyOf(pending);
+                // 候选：本轮未用过、且至少能整行承接一条剩余行的仓（同一行不跨仓拆分）
                 List<Site> candidates = req.sites().stream()
                         .filter(s -> !used.contains(s.warehouseId()))
                         .filter(s ->
@@ -218,12 +233,15 @@ public final class RuleChainSourcing {
         Map<Long, Long> whByItem = new HashMap<>();
         allocations.forEach(a -> whByItem.put(a.line().itemId(), a.warehouseId()));
         for (Line g : req.lines().stream().filter(Line::gift).toList()) {
+            // 主商品所在仓够分就放进去（同包裹发出，不增加包裹数）
             Long parentWh = g.parentItemId() == null ? null : whByItem.get(g.parentItemId());
             if (parentWh != null && fits(byId.get(parentWh), g, remaining.get(parentWh))) {
                 take(remaining.get(parentWh), g);
                 allocations.add(new Allocation(g, parentWh));
                 continue;
             }
+            // 否则另选：已用仓（不增加包裹）或未达上限时的新仓。注意：赠品落到与主商品不同的仓时，交易侧计价分组仍按主商品仓，
+            // 会被判为“换仓”（见交易 OrderPlacementService.lockStock 与 iteration-4 #252）
             List<Site> candidates = req.sites().stream()
                     .filter(s -> used.contains(s.warehouseId()) || used.size() < maxPackages)
                     .filter(s -> fits(s, g, remaining.get(s.warehouseId())))

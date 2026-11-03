@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
 import com.yuanyuan.promotion.api.CouponPurpose;
 import com.yuanyuan.promotion.api.CouponSource;
@@ -66,7 +67,7 @@ class CouponDistributionAdmin {
 
     public IssueBatchView issue(IssueCommand cmd) {
         if (cmd.batchNo() == null || cmd.batchNo().isBlank() || cmd.batchNo().length() > 64) {
-            throw invalid("batchNo", "batchNo is required.");
+            throw invalid("batchNo", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "batchNoRequired"));
         }
         CouponIssueBatchRow existing = batches.selectById(cmd.batchNo());
         if (existing != null) {
@@ -75,7 +76,9 @@ class CouponDistributionAdmin {
         CouponTemplateRow t = PromotionAdminService.templateOf(templates, cmd.sellerId(), cmd.templateId());
         if (!TemplateStatus.ACTIVE.name().equals(t.status)
                 || CouponPurpose.COMPENSATION.name().equals(t.purpose)) {
-            throw new BizException(PromotionError.PROMO_NOT_CLAIMABLE, "Activate the coupon before issuing it.");
+            throw new BizException(
+                    PromotionError.PROMO_NOT_CLAIMABLE,
+                    MessageText.variant(PromotionError.PROMO_NOT_CLAIMABLE, "inactiveTemplate"));
         }
         List<Long> buyers;
         String targetType;
@@ -92,12 +95,13 @@ class CouponDistributionAdmin {
                 targetType = "SINGLE";
                 caseNo = s.caseNo();
             }
-            case IssueTarget.Segment s -> throw invalid("target", "Audience segments are not available yet.");
+            case IssueTarget.Segment s ->
+                throw invalid("target", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "audienceSegment"));
             case IssueTarget.UploadedFile f ->
-                throw invalid("target", "File upload is not available yet; paste buyer IDs.");
+                throw invalid("target", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "audienceFile"));
         }
         if (buyers.isEmpty() || buyers.size() > MAX_LIST_ISSUE) {
-            throw invalid("target", "Provide 1 to 10,000 buyer IDs.");
+            throw invalid("target", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "buyerIdCount"));
         }
         LocalDateTime now = now();
         CouponIssueBatchRow b = new CouponIssueBatchRow();
@@ -124,7 +128,9 @@ class CouponDistributionAdmin {
     public IssueBatchView getIssueBatch(Long sellerId, String batchNo) {
         CouponIssueBatchRow b = batches.selectById(batchNo);
         if (b == null || (sellerId != null && !sellerId.equals(b.sellerId))) {
-            throw new BizException(PromotionError.PROMO_TEMPLATE_NOT_FOUND, "Issue batch not found.");
+            throw new BizException(
+                    PromotionError.PROMO_TEMPLATE_NOT_FOUND,
+                    MessageText.variant(PromotionError.PROMO_TEMPLATE_NOT_FOUND, "issueBatch"));
         }
         return batchView(b);
     }
@@ -135,10 +141,11 @@ class CouponDistributionAdmin {
 
     public BuyerCouponApi.CouponView issueCompensationCoupon(CompensationCouponCommand cmd) {
         if (cmd.compensationNo() == null || cmd.compensationNo().isBlank() || cmd.buyerId() == null) {
-            throw invalid("compensationNo", "compensationNo and buyerId are required.");
+            throw invalid(
+                    "compensationNo", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "compensationRequired"));
         }
         if (cmd.amount() == null || !cmd.amount().isPositive()) {
-            throw invalid("amount", "The compensation amount must be positive.");
+            throw invalid("amount", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "compensationAmount"));
         }
         String batchNo = "COMP:" + cmd.compensationNo();
         CouponRow existing = coupons.selectOne(
@@ -146,7 +153,9 @@ class CouponDistributionAdmin {
         long templateId = cmd.templateId() == null ? DEFAULT_COMPENSATION_TEMPLATE : cmd.templateId();
         CouponTemplateRow t = templates.selectById(templateId);
         if (t == null || !CouponPurpose.COMPENSATION.name().equals(t.purpose)) {
-            throw new BizException(PromotionError.PROMO_TEMPLATE_NOT_FOUND, "Compensation coupon template not found.");
+            throw new BizException(
+                    PromotionError.PROMO_TEMPLATE_NOT_FOUND,
+                    MessageText.variant(PromotionError.PROMO_TEMPLATE_NOT_FOUND, "compensationTemplate"));
         }
         if (existing != null) {
             return buyerCoupons.view(existing, t);
@@ -220,7 +229,7 @@ class CouponDistributionAdmin {
         return out;
     }
 
-    private static BizException invalid(String field, String message) {
+    private static BizException invalid(String field, MessageText message) {
         return new BizException(PromotionError.PROMO_RULE_INVALID, message, Map.of("field", field));
     }
 

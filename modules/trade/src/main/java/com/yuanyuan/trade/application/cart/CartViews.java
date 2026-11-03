@@ -24,6 +24,10 @@ import org.springframework.stereotype.Component;
 /**
  * 组装 CartResult：按店铺分组、失效行、降价提示、已勾选合计（CART 模式计价，不算运费与税）、各行与店铺当前可执行的操作。
  * 店铺名由 web-buyer 经商家模块补充（交易不调用商家模块，调用矩阵）。
+ *
+ * <p>失效行（下架、无价、缺货、限购已满）单独列出、不参与勾选与合计，只能删除或一键清理（CLEAR_INVALID）。
+ * 合计只算已勾选的有效行，走与结算同一条计价流水线的 CART 模式（只到优惠券，无运费、税与选仓），前端不再单独算价。
+ * 设计中的按店铺满减 / 赠品提示与凑单差额（CartShopGroup 第 4 个参数）当前恒为空列表。
  */
 @Component
 public class CartViews {
@@ -86,10 +90,12 @@ public class CartViews {
         List<PriceLine> selected = new ArrayList<>();
         Money saved = Money.zero();
         for (CartModel.Line l : m.lines) {
+            // 注意：这里的 max 未扣除同 offer 其他行已占的限购额度（CartService.cap 会扣），展示上限可能略宽，提交时以完整校验为准
             OfferSnapshotView o = facts.offers().get(l.offerId);
             PriceQueryApi.EffectivePriceView p = facts.prices().get(l.offerId);
             String reason = facts.invalidReason(l.offerId);
             Quantity max = maxPurchasable(facts.stockCap(l.offerId), limits.get(l.lineKey));
+            // 可买上限为 0（限购已用完）：保留行与数量，但按失效展示
             if (reason == null && max != null && max.isZero()) {
                 reason = PriceWarnings.LIMIT_EXCEEDED;
             }
@@ -104,6 +110,7 @@ public class CartViews {
             lineActions(l, max, actions);
             if (l.selected) {
                 selected.add(PricingService.line(l.lineKey, l.offerId, l.planId == 0 ? null : l.planId, l.quantity));
+                // 限时价相对标准价的差额计入“已省”（限时价是基础价，不产生优惠明细）
                 if (p.regularPrice() != null && p.regularPrice().greaterThan(p.unitPrice())) {
                     saved = saved.plus(p.regularPrice().minus(p.unitPrice()).times(l.quantity.value()));
                 }
@@ -138,6 +145,7 @@ public class CartViews {
                 actions);
     }
 
+    /** 已勾选行的合计：CART 模式计价得出商品金额、满减、预估券（营销按买家已领券预估）、预估小计与已省。 */
     private CartApi.CartSummary summary(Long userId, List<PriceLine> selected, Money saved) {
         Money zero = Money.zero();
         if (selected.isEmpty()) {

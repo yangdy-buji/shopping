@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.channel.logistics.api.AddressVerifier;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.user.api.BuyerApi;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.domain.AddressNormalizer;
@@ -230,7 +231,9 @@ class BuyerService implements BuyerApi {
         }
         if (!fields.isEmpty()) {
             throw new BizException(
-                    CommonError.COMMON_INVALID_ARGUMENT, "Some fields are invalid.", Map.of("fields", fields));
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.of(CommonError.COMMON_INVALID_ARGUMENT),
+                    Map.of("fields", fields));
         }
     }
 

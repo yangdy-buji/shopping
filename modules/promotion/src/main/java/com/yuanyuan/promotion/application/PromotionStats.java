@@ -3,6 +3,7 @@ package com.yuanyuan.promotion.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.promotion.api.PromotionAdminApi.PromotionStatsView;
 import com.yuanyuan.promotion.api.PromotionAdminApi.StatsQuery;
 import com.yuanyuan.promotion.api.PromotionError;
@@ -90,7 +91,7 @@ class PromotionStats {
                     }
                 }
             }
-            default -> throw invalid("refType", "refType must be PROMOTION, COUPON_TEMPLATE or PROMO_CODE.");
+            default -> throw invalid("refType", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "statsRefType"));
         }
         // 赔付券成本记为赔付，不进营销统计
         w.and(x -> x.isNull("purpose").or().ne("purpose", "COMPENSATION"));
@@ -133,7 +134,7 @@ class PromotionStats {
                 zero);
     }
 
-    private static BizException invalid(String field, String message) {
+    private static BizException invalid(String field, MessageText message) {
         return new BizException(PromotionError.PROMO_RULE_INVALID, message, Map.of("field", field));
     }
 }

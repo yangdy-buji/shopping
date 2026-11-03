@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.search.api.FloorType;
 import com.yuanyuan.search.api.HomeApi;
 import com.yuanyuan.search.api.MerchandisingAdminApi;
@@ -162,16 +163,22 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
     @Transactional
     public FloorAdminView saveFloor(SaveFloorCommand cmd) {
         if (cmd.type() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "type is required");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.floorTypeRequired"));
         }
         String title = cmd.title() == null || cmd.title().isBlank()
                 ? null
                 : cmd.title().strip();
         if (title != null && title.length() > 128) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "title must be at most 128 characters");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.floorTitleTooLong"));
         }
         if (cmd.startAt() != null && cmd.endAt() != null && !cmd.endAt().isAfter(cmd.startAt())) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "endAt must be after startAt");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.floorTimeRange"));
         }
         String content = json.writeValueAsString(FloorContent.normalize(cmd.type(), cmd.content()));
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
@@ -195,7 +202,9 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
         } else {
             row = require(cmd.id());
             if (cmd.version() == null) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "version is required");
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.versionRequired"));
             }
             UpdateWrapper<HomeConfigRow> w = new UpdateWrapper<HomeConfigRow>()
                     .eq("id", cmd.id())
@@ -318,7 +327,9 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
     private static String page(String page) {
         String p = page == null || page.isBlank() ? "HOME" : page.strip().toUpperCase(java.util.Locale.ROOT);
         if (!PAGES.contains(p)) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "unknown page");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.unknownPage"));
         }
         return p;
     }

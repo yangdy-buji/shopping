@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.WarehouseAdminApi.RuleDecisionView;
 import com.yuanyuan.inventory.api.WarehouseAdminApi.SimulateCommand;
@@ -33,6 +34,9 @@ import tools.jackson.databind.json.JsonMapper;
  * 选仓规则模拟与选仓日志查询（管理后台“选仓规则”，库存“选仓（订单寻源）”模拟；变更 iteration-2 #45）：
  * 单笔模拟走与预演相同的规则链；批量模拟用过去 N 天的订单选仓日志（收货邮编与主商品）按当前库存重放，统计拆单率与平均分区。
  * 只读，不开事务（由 {@link WarehouseAdminService} 的只读事务承载）。
+ *
+ * <p>用途：运营调整规则链顺序或参数前，先用 rulesOverride 试算“新规则下拆单率、平均分区会怎样”，再保存。
+ * 历史重放的近似：同一订单同 offer 的多行合并为一行、赠品不参与，库存取当前数量（不是下单当时），所以只作趋势参考。
  */
 @Component
 class SourcingSimulator {
@@ -63,7 +67,9 @@ class SourcingSimulator {
                 || !WarehouseAdminService.ZIP.matcher(cmd.shipToZip().trim()).matches()
                 || cmd.lines() == null
                 || cmd.lines().isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "shipToZip and lines are required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.simulationRequired"));
         }
         cmd.lines().forEach(l -> StockOrderService.requireWholePositive(l.quantity()));
         SourcingEngine.Outcome out =
@@ -77,7 +83,9 @@ class SourcingSimulator {
 
     private SimulationResult simulateHistory(long sellerId, int days, List<RuleChainSourcing.RuleConfig> rules) {
         if (days < 1 || days > 90) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "historyDays must be between 1 and 90.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.historyDays"));
         }
         LocalDateTime to = now();
         LocalDateTime from = to.minusDays(days);

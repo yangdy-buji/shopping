@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.product.ListingSubmissionApproved;
 import com.yuanyuan.events.product.ListingSubmissionRejected;
 import com.yuanyuan.product.api.ListingError;
@@ -94,12 +95,18 @@ class ListingAdminService implements ListingProtocolAdminApi {
         for (Issue i : located) {
             if (!known.contains(i.code())) {
                 throw new BizException(
-                        ListingError.LISTING_REJECT_ISSUES_REQUIRED, "Unknown issue code " + i.code() + ".");
+                        ListingError.LISTING_REJECT_ISSUES_REQUIRED,
+                        MessageText.variant(
+                                ListingError.LISTING_REJECT_ISSUES_REQUIRED,
+                                "unknownIssueCode",
+                                String.valueOf(i.code())));
             }
         }
         ListingSubmissionRow r = store.require(submissionNo);
         if (!SubmissionStatus.IN_REVIEW.name().equals(r.status)) {
-            throw new BizException(ListingError.LISTING_ILLEGAL_STATE, "Only submissions in review can be rejected.");
+            throw new BizException(
+                    ListingError.LISTING_ILLEGAL_STATE,
+                    MessageText.variant(ListingError.LISTING_ILLEGAL_STATE, "rejectNotInReview"));
         }
         List<Issue> all = new ArrayList<>(store.issues(r));
         // 审核意见一律按 ERROR 记录，与同步层的问题合并保存
@@ -161,12 +168,14 @@ class ListingAdminService implements ListingProtocolAdminApi {
     public SubmissionView approve(String submissionNo, long reviewerId) {
         ListingSubmissionRow r = store.require(submissionNo);
         if (!SubmissionStatus.IN_REVIEW.name().equals(r.status)) {
-            throw new BizException(ListingError.LISTING_ILLEGAL_STATE, "Only submissions in review can be approved.");
+            throw new BizException(
+                    ListingError.LISTING_ILLEGAL_STATE,
+                    MessageText.variant(ListingError.LISTING_ILLEGAL_STATE, "approveNotInReview"));
         }
         if (r.productSubmissionId != null) {
             throw new BizException(
                     ListingError.LISTING_ILLEGAL_STATE,
-                    "This submission creates a new product; approve it in the product review queue.");
+                    MessageText.variant(ListingError.LISTING_ILLEGAL_STATE, "approveNewProduct"));
         }
         markApproved(r, reviewerId);
         return store.view(r);

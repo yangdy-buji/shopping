@@ -5,6 +5,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.product.ListingSubmissionApproved;
 import com.yuanyuan.product.api.ListingError;
@@ -206,7 +207,9 @@ class ListingProtocolService implements ListingProtocolApi {
 
     private static void checkSize(String markdown) {
         if (markdown == null || markdown.isBlank()) {
-            throw new BizException(ListingError.LISTING_VALIDATION_FAILED, "The listing document is empty.");
+            throw new BizException(
+                    ListingError.LISTING_VALIDATION_FAILED,
+                    MessageText.variant(ListingError.LISTING_VALIDATION_FAILED, "emptyDocument"));
         }
         if (markdown.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
             throw new BizException(ListingError.LISTING_DOCUMENT_TOO_LARGE);
@@ -282,14 +285,11 @@ class ListingProtocolService implements ListingProtocolApi {
             if (same.get().contentSha256.equals(sha)) {
                 return store.view(same.get());
             }
-            throw revisionConflict(
-                    sellerId,
-                    parsed,
-                    sameRevisionMessage(d.revision(), store.latestRevision(sellerId, d.externalRef())));
+            throw revisionConflict(sellerId, parsed, true);
         }
         int latest = store.latestRevision(sellerId, d.externalRef());
         if (d.revision() != latest + 1) {
-            throw revisionConflict(sellerId, parsed, null);
+            throw revisionConflict(sellerId, parsed, false);
         }
 
         ListingValidator.Validated v = validator.validate(parsed, lookups(caller, d));
@@ -305,7 +305,7 @@ class ListingProtocolService implements ListingProtocolApi {
             return store.byRevision(sellerId, d.externalRef(), d.revision())
                     .filter(r -> r.contentSha256.equals(sha))
                     .map(store::view)
-                    .orElseThrow(() -> revisionConflict(sellerId, parsed, null));
+                    .orElseThrow(() -> revisionConflict(sellerId, parsed, false));
         }
     }
 
@@ -341,12 +341,28 @@ class ListingProtocolService implements ListingProtocolApi {
         return out;
     }
 
-    /** 409：details 带当前最新版本号与定位到 revision 字段的 REVISION_CONFLICT 问题。 */
-    private BizException revisionConflict(long sellerId, ListingMarkdownParser.Parsed parsed, String message) {
-        int latest = store.latestRevision(sellerId, parsed.doc().externalRef());
+    /**
+     * 409：details 带当前最新版本号与定位到 revision 字段的 REVISION_CONFLICT 问题。错误 message 用资源 key
+     * （{@code LISTING_REVISION_CONFLICT.sameRevision} / {@code .expected}，与 Issue 里的英文逐字一致）；Issue 文案属于发品协议内容，仍为英文。
+     *
+     * @param sameRevision true：同一 revision 已以不同内容提交过；false：revision 不连续
+     */
+    private BizException revisionConflict(long sellerId, ListingMarkdownParser.Parsed parsed, boolean sameRevision) {
+        ListingDocument d = parsed.doc();
+        int latest = store.latestRevision(sellerId, d.externalRef());
+        String message = sameRevision ? sameRevisionMessage(d.revision(), latest) : null;
+        MessageText text = sameRevision
+                ? MessageText.variant(ListingError.LISTING_REVISION_CONFLICT, "sameRevision", d.revision(), latest + 1)
+                : MessageText.variant(
+                        ListingError.LISTING_REVISION_CONFLICT,
+                        "expected",
+                        latest + 1,
+                        d.externalRef(),
+                        latest,
+                        d.revision());
         return new BizException(
                 ListingError.LISTING_REVISION_CONFLICT,
-                message != null ? message : expectedRevisionMessage(parsed.doc(), latest),
+                text,
                 Map.of(
                         "latestRevision",
                         latest,
@@ -554,7 +570,8 @@ class ListingProtocolService implements ListingProtocolApi {
             ListingSubmissionRow r = store.requireOwned(caller.sellerId(), submissionNo);
             if (!SubmissionStatus.IN_REVIEW.name().equals(r.status)) {
                 throw new BizException(
-                        ListingError.LISTING_ILLEGAL_STATE, "Only submissions in review can be withdrawn.");
+                        ListingError.LISTING_ILLEGAL_STATE,
+                        MessageText.variant(ListingError.LISTING_ILLEGAL_STATE, "withdrawNotInReview"));
             }
             store.transition(r, SubmissionStatus.IN_REVIEW, SubmissionStatus.WITHDRAWN, null);
             converter.withdraw(r.sellerId, r.submissionNo, r.productSubmissionId);

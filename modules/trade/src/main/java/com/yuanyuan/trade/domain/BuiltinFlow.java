@@ -11,6 +11,11 @@ import java.util.Set;
 /**
  * 迭代 2 的内置订单流程（交易流程定制未启用，变更 #82）：flow_code 固定、stage 与主状态同名；各阶段按查看方的默认动作白名单。
  * order_flow_type 按履约类型与配送方判定（PHYSICAL_PLATFORM / PHYSICAL_SELLER / VOUCHER / CREDENTIAL）。
+ *
+ * <p>与设计的关系：设计中每个子单绑定一份 XML 流程定义（flow_code + flow_version，下单时锁定），在主状态之下细分 stage 与动作
+ * （专题 02-交易流程定制）。一期只有这一份内置流程，stage 直接等于主状态，动作白名单由 {@link #stageActions} 给出，
+ * 再由 {@link DefaultOrderActionPolicy} 结合订单事实判定是否可用（白名单决定“有没有这个按钮”，策略决定“按钮能不能点”）。
+ * 已完成 / 已关闭没有订单级动作：售后由售后模块按行判定，不经本白名单。
  */
 public final class BuiltinFlow {
 
@@ -19,6 +24,7 @@ public final class BuiltinFlow {
 
     private BuiltinFlow() {}
 
+    /** 子单的订单流程类型：实物按配送方区分（平台配送与商家配送的发货方式、完成截止规则不同），虚拟按履约类型；为空按平台配送实物兜底。 */
     public static String orderFlowType(FulfillmentType fulfillmentType, DeliveryBy deliveryBy) {
         if (fulfillmentType == FulfillmentType.PHYSICAL) {
             return deliveryBy == DeliveryBy.SELLER ? "PHYSICAL_SELLER" : "PHYSICAL_PLATFORM";

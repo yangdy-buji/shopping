@@ -28,6 +28,9 @@ import java.util.Optional;
  *
  * <p>{@link #toResult()} 按明细汇总（shop-pricing-core PriceResultAssembler）；明细只由本库的落账步骤写入，交易步骤不写金额组件。
  * shop-pricing-core 的 DefaultPriceContext 没有交易输入的位置，交易自带上下文实现（变更 #80）。
+ *
+ * <p>生命周期：每次计价 new 一个（PricingService.price），按步骤顺序被读写，结束后连同 {@link TradePricingFacts} 一起交给调用方
+ * （结算页组装、计价快照、落单）。非线程安全，不跨请求复用。行按加入顺序保存（LinkedHashMap），顺序影响分组顺序与尾差落点。
  */
 public final class TradePriceContext implements PriceContext {
 
@@ -127,7 +130,7 @@ public final class TradePriceContext implements PriceContext {
         lines.put(line.lineKey(), line);
     }
 
-    /** 移除行（如赠品送完、不可售行在购物车模式下不参与小计）。 */
+    /** 移除行（如赠品送完、不可售行在购物车模式下不参与小计）。当前生产代码未使用（赠品送完在落单时按 droppedGiftKeys 跳过）。 */
     public void removeLine(String lineKey) {
         lines.remove(lineKey);
     }
@@ -182,6 +185,7 @@ public final class TradePriceContext implements PriceContext {
         return List.copyOf(details);
     }
 
+    /** 同一警告码 + 同一行只保留第一条（多个步骤可能对同一行发同类警告，如两处都判定不可配送）。 */
     @Override
     public void warn(PriceWarning warning) {
         boolean dup = warnings.stream()

@@ -2,6 +2,7 @@ package com.yuanyuan.inventory.domain;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -34,7 +35,9 @@ public final class ServiceAreas {
         try {
             t = AreaType.valueOf(type);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "areaType must be STATE, ZIP3 or ZIP5.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.areaType"));
         }
         String c = code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
         Pattern p = switch (t) {
@@ -43,7 +46,10 @@ public final class ServiceAreas {
             case ZIP5 -> ZIP5;
         };
         if (!p.matcher(c).matches()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid area code: " + code);
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(
+                            CommonError.COMMON_INVALID_ARGUMENT, "inventory.areaCode", String.valueOf(code)));
         }
         return new Area(t, c, excluded);
     }
@@ -79,6 +85,7 @@ public final class ServiceAreas {
                 return true;
             }
         }
+        // 各级都没命中：只配了排除行的仓视为“全国配送、排除少数地区”，配了包含行的仓视为“只送包含地区”
         return areas.stream().allMatch(Area::excluded);
     }
 }

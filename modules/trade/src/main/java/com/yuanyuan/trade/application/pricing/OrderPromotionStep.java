@@ -37,6 +37,16 @@ import org.springframework.stereotype.Component;
  * （多仓不重复收费，shop-pricing-core Allocator），不在配送范围记 UNDELIVERABLE；再调营销 quote 一次（freights = 各分组基础运费），
  * 选中的赠品在收货地不可配送时带 unavailableGiftOfferIds 重新试算一次。结果映射为 pricing-core 的 PromotionQuote 写入上下文，
  * 满减 / 券 / 运费优惠的落账由纯计算步骤完成。营销规则由营销模块实现（迭代 3）；买家选券经 Selection 传入（AUTO 为空）。
+ *
+ * <p>为什么运费在这一步而不是设计中的 FreightStep（50）：营销的满包邮 / 运费券需要各分组的基础运费作为输入，必须在 quote 之前算出；
+ * 运费的落账仍由 51 FreightPosting 完成（变更 iteration-2 #50）。DISPLAY / CART 不算运费（freights 为空），只做满减与券的预估。
+ *
+ * <p>对金额的影响（均由后续落账步骤写明细）：31 ORDER_PROMO（满减，营销按参与行 ITEM_PRICE 用 Allocator 分摊）、36 赠品原价与等额
+ * GIFT_PROMO、41 COUPON（按“ITEM_PRICE + 已分摊满减”分摊）、51 FREIGHT（本步按重量分到分组的运费）、56 SHIPPING_PROMO。
+ * 分摊由营销用 pricing-core Allocator 完成，SummaryStep 校验“各行分摊之和 = 优惠总额”（06-交易“计价流水线”分摊规则；专题 04 §4.4）。
+ *
+ * <p>quote 结果（含 quoteId、promotionVersionDigest）进入计价快照；SUBMIT 时 OrderPlacementService 以 {@code facts.quoteRequest}
+ * 同一请求调营销 lock（幂等键父单号），活动或券变化由快照比对返回 TRADE_PRICE_CHANGED。本步对营销是只读试算，无副作用。
  */
 @Component
 public class OrderPromotionStep implements PriceStep {
@@ -60,11 +70,14 @@ public class OrderPromotionStep implements PriceStep {
     public void apply(PriceContext ctx) {
         TradePriceContext t = TradePriceContext.trade(ctx);
         List<PromotionCalcApi.FreightGroup> freights = List.of();
+        // 运费只在 CONFIRM / SUBMIT 且已有收货地址时计算（依赖分组与收货地）
         if (ctx.mode().full() && ctx.shipTo() != null) {
             freights = freight(t);
         }
         QuoteRequest req = request(t, freights, Set.of());
         QuoteResult q = promotion.quote(req);
+        // 营销不调库存：交易用 previewSourcing 判断营销选出的赠品在收货地能否发出，不能则告诉营销排除后重算一次，
+        // 让营销有机会改选 N 选 M 中的其他赠品（专题 13-赠品“库存与履约”）。最多两次 quote，不循环
         Set<Long> noStock = unavailableGifts(t, q);
         if (!noStock.isEmpty()) {
             req = request(t, freights, noStock);
@@ -87,6 +100,7 @@ public class OrderPromotionStep implements PriceStep {
             for (PromotionCalcApi.GiftGroup gg : q.giftGroups()) {
                 boolean none = gg.options() == null
                         || gg.options().stream().noneMatch(PromotionCalcApi.GiftOptionView::available);
+                // 赠品组没有任何可选项（送完或不可配送）：只提示 GIFT_UNAVAILABLE，不阻断下单（“赠品送完即止”）
                 if (none
                         && gg.triggerLineKeys() != null
                         && !gg.triggerLineKeys().isEmpty()) {
@@ -99,6 +113,13 @@ public class OrderPromotionStep implements PriceStep {
 
     // ---------------------------------------------------------------- 运费
 
+    /**
+     * 计算各实物分组的基础运费并写入上下文（{@code setGroupFreight}），同时返回给营销 quote 的运费输入。
+     *
+     * <p>按“卖家 + 配送方 + 配送方式”汇总成一条运费查询：同一卖家因多仓拆出的分组只按运费模板收一次运费（多出的实际物流成本由卖家承担，
+     * 06-交易“拆单”与 FreightStep 说明），再按重量用 Allocator 分摊到各分组落账——子单是运费、运费优惠、运费税与退款的落点。
+     * 所有查询一次批量调用履约 calculateFreight。不可配送时该查询下的分组运费记 0，并发 UNDELIVERABLE（SUBMIT 阻断）。
+     */
     private List<PromotionCalcApi.FreightGroup> freight(TradePriceContext t) {
         Map<String, List<SplitGroup>> byQuery = new LinkedHashMap<>();
         for (SplitGroup g : t.groups()) {
@@ -118,6 +139,7 @@ public class OrderPromotionStep implements PriceStep {
             for (SplitGroup g : e.getValue()) {
                 for (String key : g.lineKeys()) {
                     PriceLine l = t.line(key).orElseThrow();
+                    // 服务行没有实物，不计运费
                     if (l.itemType() != ItemType.SERVICE) {
                         lines.add(new FulfillmentApi.FreightLine(
                                 l.offerId(), l.quantity(), null, l.weightLb(), l.freightTemplateId()));
@@ -151,6 +173,8 @@ public class OrderPromotionStep implements PriceStep {
                 groups.forEach(g -> t.setGroupFreight(g.groupKey(), Money.zero(t.currency())));
                 continue;
             }
+            // 按分组总重量（weightLb × 数量）分摊；与 pricing-core FreightSplitter.byWeight 同一口径（全 0 时平均），此处为内联实现。
+            // 分组顺序决定尾差落点，SplitPlanner 的分组顺序是确定的，所以 CONFIRM 与 SUBMIT 结果一致
             List<BigDecimal> weights = new ArrayList<>();
             for (SplitGroup g : groups) {
                 BigDecimal w = BigDecimal.ZERO;
@@ -178,6 +202,12 @@ public class OrderPromotionStep implements PriceStep {
 
     // ---------------------------------------------------------------- 营销
 
+    /**
+     * 组装营销试算请求：GOODS 与 SERVICE 行（行金额 = 单价 × 数量，即 ITEM_PRICE），不含赠品行（赠品由营销按规则给出）与无价行；
+     * 限时价行（priceSource = SALE）单独标记，供营销判断是否参与满减 / 用券。
+     *
+     * @param noStock 收货地不可配送的赠品 offer，营销据此排除
+     */
     private QuoteRequest request(TradePriceContext t, List<PromotionCalcApi.FreightGroup> freights, Set<Long> noStock) {
         List<PromotionCalcApi.QuoteLine> lines = new ArrayList<>();
         for (PriceLine l : t.lines()) {
@@ -261,6 +291,7 @@ public class OrderPromotionStep implements PriceStep {
                     g.triggerLineKeys() == null || g.triggerLineKeys().isEmpty()
                             ? null
                             : t.line(g.triggerLineKeys().getFirst()).orElse(null);
+            // 找不到触发行时按一期自营卖家（seller_id = 1）预演；二期多商家时需改为从营销赠品行带出卖家
             long seller = trigger == null ? 1L : trigger.sellerId();
             bySeller.computeIfAbsent(seller, k -> new ArrayList<>())
                     .add(new StockApi.PreviewLine(
@@ -275,6 +306,7 @@ public class OrderPromotionStep implements PriceStep {
         return out;
     }
 
+    /** 营销 api 的 QuoteResult → pricing-core 的 PromotionQuote（本库不能依赖营销模块）；行分摊 kind 与 AmountComponent 同名。 */
     static PromotionQuote map(QuoteResult q, java.util.Currency currency) {
         List<PromotionQuote.LineAllocation> lines = new ArrayList<>();
         if (q.lineAllocations() != null) {

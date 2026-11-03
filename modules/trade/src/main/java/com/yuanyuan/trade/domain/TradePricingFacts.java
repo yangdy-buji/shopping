@@ -13,6 +13,15 @@ import java.util.Map;
 /**
  * 交易步骤在一次计价内产生的、明细之外的事实（结算页展示与落单需要）：offer 快照、选仓预演、分组可选配送方式与预计送达、
  * 营销优惠码结论、按行的最大可买数量、税务输入摘要。只在一次计价内可变。
+ *
+ * <p>写入方（按 StepOrder）：OfferCheckStep（3）写 {@link #offers}；LimitCheckStep（5）写 {@link #maxPurchasable}；
+ * SplitStep（20）写 {@link #warehouses}、{@link #previewWarehouse}、{@link #lowStock}、{@link #shippingOptions}、{@link #estimates}；
+ * OrderPromotionStep（30）写 {@link #quoteRequest}、{@link #quoteResult}、{@link #promoOutcomes}；TaxStep（60）写 {@link #taxInputDigest}、
+ * {@link #taxResultForReuse}。读取方：CheckoutViews 组装结算页（分组、预计送达、券候选），CheckoutCalculator 写计价快照，
+ * OrderPlacementService 落单（lowStock 决定付款时限、quoteRequest 用于营销 lock、estimates 写承诺发货 / 送达）。
+ *
+ * <p>选仓相关：{@link #previewWarehouse} 是 previewSourcing（不锁库存）的结果，只用于预拆单与展示；提交时以 sourceAndLock 的
+ * 实际分配为准（04-库存“交互校验补充：选仓预演”）。非线程安全，一个实例只属于一次计价。
  */
 public final class TradePricingFacts {
 
@@ -21,9 +30,13 @@ public final class TradePricingFacts {
     /** offerId → 预演的仓库（不可配送为空）。 */
     public final Map<Long, Long> previewWarehouse = new HashMap<>();
 
+    /** 选仓预演返回的低库存信号：为真时下单付款时限缩为 trade.pay-timeout-low-stock（默认 5 分钟），并作为风控输入（专题 14 §4）。 */
     public boolean lowStock;
+    /** groupKey → 该分组可选配送方式（实物分组恒为 STANDARD / EXPEDITED，虚拟分组为空；一期未按运费模板或承运限制过滤）。 */
     public final Map<String, List<String>> shippingOptions = new LinkedHashMap<>();
+    /** groupKey → 预计送达（履约 estimateDelivery）。 */
     public final Map<String, Estimate> estimates = new LinkedHashMap<>();
+    /** lineKey → 该行最多可买数量（min(可售量, 限购余量)），结算页数量步进器上限用。 */
     public final Map<String, Quantity> maxPurchasable = new HashMap<>();
     /** 优惠码校验结论：code → (valid, message)。 */
     public final Map<String, PromoOutcome> promoOutcomes = new LinkedHashMap<>();
@@ -32,7 +45,9 @@ public final class TradePricingFacts {
     /** 最后一次营销试算结果（结算页券候选、选中的券）。 */
     public com.yuanyuan.promotion.api.PromotionCalcApi.QuoteResult quoteResult;
 
+    /** 本次计税输入摘要（收货地址 + 应税行金额 + 分组发货地等，pricing-core TaxBases）；存入计价快照，下次计价摘要相同则复用税务结果。 */
     public String taxInputDigest;
+    /** 本次实际采用的税务结果（新算或复用），随计价快照保存，供 SUBMIT 摘要一致时复用 calculationId、不再调外部税务引擎。 */
     public TaxResult taxResultForReuse;
 
     /** @param shipBy 承诺发货日（发货仓业务日，履约 estimateDelivery；迭代 3 起写入 promised_ship_by） */

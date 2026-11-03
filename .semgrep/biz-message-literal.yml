@@ -2,7 +2,7 @@
 # 已迁移到资源 key 的代码不得再写死提示文案：BizException 用 new BizException(ErrorCode)（默认文案）或
 # new BizException(ErrorCode, MessageText.of/variant(...))；计价警告用 PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args...)。
 # 文案写在 common-core/src/main/resources/i18n/messages.properties，接口层按 Accept-Language 解析。
-# 范围：只覆盖已迁移的路径（第一阶段）。其余模块仍有约 315 处字面量文案（含拼接与三元），第二阶段逐模块迁移后把路径加进 include，
+# 范围：只覆盖已迁移的路径（第一阶段 + 第二阶段 X 组：product、listing、search、promotion、inventory、user、merchant、platform-config、web-open）。其余模块仍有约 315 处字面量文案（含拼接与三元），第二阶段逐模块迁移后把路径加进 include，
 # 全部迁移完成后去掉 include 限制（见 i18n-plan.md“守护收紧计划”）。
 # 自测：semgrep --test .semgrep/（反例 fixture 为同名 .java，ruleid / ok 注释标注期望）。
 rules:
@@ -26,6 +26,16 @@ rules:
         - "modules/trade/src/main/java/com/yuanyuan/trade/application/pricing/**"
         - "modules/trade/src/main/java/com/yuanyuan/trade/domain/PriceWarnings.java"
         - "modules/trade/src/main/java/com/yuanyuan/trade/application/checkout/CheckoutViews.java"
+        # 第二阶段 X 组（iteration-4 #260–#269）
+        - "modules/product/src/main/**"
+        - "modules/listing/src/main/**"
+        - "modules/search/src/main/**"
+        - "modules/promotion/src/main/**"
+        - "modules/inventory/src/main/**"
+        - "modules/user/src/main/**"
+        - "modules/merchant/src/main/**"
+        - "modules/platform-config/src/main/**"
+        - "web/web-open/src/main/**"
         # 第二阶段 Y 组（设计变更 iteration-4 #276）
         - "modules/payment/src/main/**"
         - "modules/fulfillment/src/main/**"

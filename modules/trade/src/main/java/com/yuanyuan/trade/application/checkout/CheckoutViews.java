@@ -37,6 +37,9 @@ import java.util.Map;
 /**
  * 结算页领域结果的视图组装（从 {@link CheckoutCalculator} 拆出的纯函数）：警告、分组与行、可执行操作、券候选、金额分解、与上一次结果的变化。
  * 结算页组件化协议（专题 09）：前端只按这里给出的 actions 渲染可操作项，不自行判断。
+ *
+ * <p>这里只做展示组装，不改金额：所有金额直接取计价结果（PriceResult）的行 / 分组 / 合计，保证页面与落单同一口径。
+ * 输出由 web-buyer 组装为页面组件树（专题 09 §5）。
  */
 final class CheckoutViews {
 
@@ -46,6 +49,7 @@ final class CheckoutViews {
     static List<PriceWarning> warnings(
             PriceResult r, TradePriceContext ctx, ReceiverSnapshot receiver, RiskApi.RiskAssessment verdict) {
         List<PriceWarning> warnings = new ArrayList<>(r.warnings());
+        // 有实物行但未选地址：无法选仓、算运费与税，作为阻断警告，提交时映射为 TRADE_ADDRESS_REQUIRED
         boolean physical = ctx.lines().stream().anyMatch(l -> l.fulfillmentType() == FulfillmentType.PHYSICAL);
         if (physical && receiver == null) {
             warnings.add(PriceWarnings.of(PriceWarnings.ADDRESS_REQUIRED, null));
@@ -100,6 +104,7 @@ final class CheckoutViews {
                 }
                 Quantity max = facts.maxPurchasable.get(key);
                 lines.add(lineView(pl, lr, facts.offers.get(pl.offerId()), inputs.get(key), max));
+                // 赠品、服务行不可单独改数量 / 换规格 / 删除（随主商品与活动规则变化）
                 if (pl.itemType() == ItemType.GOODS) {
                     lineActions(key, max, goodsLines, actions);
                 }
@@ -266,6 +271,10 @@ final class CheckoutViews {
         };
     }
 
+    /**
+     * 金额分解：商品金额、促销（满减 + 赠品冲减 + 单品直降）、券、运费、运费优惠、税、州规定费用、应付与“已省”。
+     * “已省”= 全部优惠 + 运费优惠 + GOODS 行（标准价 − 限时价）× 数量；限时价是基础价、不产生优惠明细，所以单独加回。
+     */
     static PriceBreakdownView breakdown(PriceResult r, TradePriceContext ctx) {
         Money orderPromo = Money.zero();
         Money coupon = Money.zero();
@@ -301,7 +310,10 @@ final class CheckoutViews {
                 saved);
     }
 
-    /** 与上次计算相比的变化：运费、税、分组、单价。 */
+    /**
+     * 与上次计算相比的变化：运费、税、分组、单价（专题 09 §4.3 changes）。前端据此提示买家，不阻断。
+     * 分组以 groupKey 集合比较；运费按同一 groupKey 比较；单价只比同 lineKey 且 offer 未变的行（换规格不算价格变化）。
+     */
     static List<PriceChange> diff(CheckoutResult previous, List<SplitGroupView> groups, PriceBreakdownView price) {
         List<PriceChange> out = new ArrayList<>();
         if (previous == null) {

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.SecurityKeys;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.domain.ChargebackRiskRules;
@@ -132,7 +133,9 @@ class RiskService implements RiskApi, DisposableBean {
                 || req.requestId() == null
                 || req.requestId().isBlank()
                 || req.requestId().length() > 64) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "requestId and scene are required");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "user.riskRequired"));
         }
         RiskAssessment previous = findPrevious(req.requestId());
         if (previous != null) {

@@ -3,6 +3,7 @@ package com.yuanyuan.search.infrastructure;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.CursorPage;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
@@ -52,7 +53,9 @@ public class ProductCatalogSource implements SearchCatalogSource {
         }
         List<Long> ids = productIds.stream().distinct().toList();
         if (ids.size() > MAX_BATCH) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At most 200 products per call.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.productBatchLimit"));
         }
         return offers.getProductsForIndex(ids).stream()
                 .map(ProductCatalogSource::toProduct)
@@ -117,7 +120,9 @@ public class ProductCatalogSource implements SearchCatalogSource {
         try {
             after = cursor == null || cursor.isBlank() ? null : Long.valueOf(cursor);
         } catch (NumberFormatException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid cursor.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.invalidCursor"));
         }
         return offers.listIndexableProductIds(after, Math.max(1, Math.min(limit, 500)));
     }

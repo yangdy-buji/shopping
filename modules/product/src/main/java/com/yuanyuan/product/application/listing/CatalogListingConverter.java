@@ -2,6 +2,7 @@ package com.yuanyuan.product.application.listing;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.api.AttrValue;
@@ -140,7 +141,10 @@ class CatalogListingConverter implements ListingConverter {
                 if (p != null && !p.id.equals(owner.productId)) {
                     throw new BizException(
                             ProductError.PRODUCT_ILLEGAL_STATE,
-                            "sellerSku " + v.sellerSku() + " is already bound to another product.");
+                            MessageText.variant(
+                                    ProductError.PRODUCT_ILLEGAL_STATE,
+                                    "sellerSkuBound",
+                                    String.valueOf(v.sellerSku())));
                 }
                 p = p != null ? p : products.selectById(owner.productId);
             }
@@ -148,7 +152,10 @@ class CatalogListingConverter implements ListingConverter {
                 // 停产 / 封禁的产品不能再建 offer：整个提交失败，由调用方收到 409（不静默改为新产品）
                 throw new BizException(
                         ProductError.PRODUCT_ILLEGAL_STATE,
-                        "The catalog product for sellerSku " + v.sellerSku() + " is no longer sold.");
+                        MessageText.variant(
+                                ProductError.PRODUCT_ILLEGAL_STATE,
+                                "sellerSkuProductRetired",
+                                String.valueOf(v.sellerSku())));
             }
             out.add(new VariantMatch(v, p, owner));
         }
@@ -447,7 +454,9 @@ class CatalogListingConverter implements ListingConverter {
                 .filter(a -> a.code().equals(code))
                 .findFirst()
                 .orElseThrow(() -> new BizException(
-                        ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND, "Attribute " + code + " is not in the category."));
+                        ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND,
+                        MessageText.variant(
+                                ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND, "notInCategory", String.valueOf(code))));
     }
 
     private static long valueId(TemplateAttr a, String value) {
@@ -456,7 +465,11 @@ class CatalogListingConverter implements ListingConverter {
                 .findFirst()
                 .orElseThrow(() -> new BizException(
                         ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND,
-                        "\"" + value + "\" is not an allowed value of " + a.code() + "."))
+                        MessageText.variant(
+                                ProductError.PRODUCT_ATTRIBUTE_NOT_FOUND,
+                                "valueNotAllowed",
+                                String.valueOf(value),
+                                String.valueOf(a.code()))))
                 .valueId();
     }
 

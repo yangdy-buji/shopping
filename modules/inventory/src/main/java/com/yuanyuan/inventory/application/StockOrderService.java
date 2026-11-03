@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.inventory.api.InventoryError;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.StockShortageException;
@@ -177,13 +178,17 @@ class StockOrderService implements StockApi {
                 throw new BizException(InventoryError.INV_SERVICE_NOT_STOCKED);
             }
             if (!LineItemType.GOODS.is(l.itemType()) && !LineItemType.GIFT.is(l.itemType())) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "itemType must be GOODS or GIFT.");
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.itemType"));
             }
             requireWholePositive(l.quantity());
         }
         if (cmd.lines().stream().map(LockLine::itemId).distinct().count()
                 != cmd.lines().size()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Duplicate itemId.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.duplicateItemId"));
         }
     }
 

@@ -1,6 +1,7 @@
 package com.yuanyuan.search.domain;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.search.api.FloorType;
 import com.yuanyuan.search.api.SearchError;
 import com.yuanyuan.search.api.SortType;
@@ -75,24 +76,24 @@ public final class FloorContent {
     public static List<Banner> banners(Map<String, Object> c) {
         List<?> items = list(c.get("items"));
         if (items.isEmpty() || items.size() > MAX_BANNERS) {
-            throw invalid("banner items must be 1-" + MAX_BANNERS);
+            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "bannerCount", MAX_BANNERS));
         }
         List<Banner> out = new ArrayList<>();
         for (Object o : items) {
             if (!(o instanceof Map<?, ?> m)) {
-                throw invalid("banner item must be an object");
+                throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "bannerItem"));
             }
             String image = text(m.get("image"));
             String alt = text(m.get("alt"));
             String link = text(m.get("link"));
             if (image == null || !safeUrl(image)) {
-                throw invalid("banner image must be an https or site-relative URL");
+                throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "bannerImage"));
             }
             if (alt == null || alt.length() > 200) {
-                throw invalid("banner alt text is required (max 200)");
+                throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "bannerAlt"));
             }
             if (link != null && !safeUrl(link)) {
-                throw invalid("banner link must be an https or site-relative URL");
+                throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "bannerLink"));
             }
             out.add(new Banner(image, alt, link));
         }
@@ -102,7 +103,7 @@ public final class FloorContent {
     public static List<Long> categoryIds(Map<String, Object> c) {
         List<Long> ids = ids(c.get("categoryIds"));
         if (ids.isEmpty() || ids.size() > MAX_CATEGORIES) {
-            throw invalid("categoryIds must be 1-" + MAX_CATEGORIES);
+            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "categoryCount", MAX_CATEGORIES));
         }
         return ids;
     }
@@ -112,27 +113,27 @@ public final class FloorContent {
         if (rawIds != null && !list(rawIds).isEmpty()) {
             List<Long> ids = ids(rawIds);
             if (ids.size() > MAX_PRODUCTS) {
-                throw invalid("productIds must be at most " + MAX_PRODUCTS);
+                throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "productCount", MAX_PRODUCTS));
             }
             return new ProductList(ids, null, null, SortType.RELEVANCE, ids.size());
         }
         if (!(c.get("query") instanceof Map<?, ?> q)) {
-            throw invalid("product list needs productIds or query");
+            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "productSource"));
         }
         String keyword = text(q.get("keyword"));
         Long categoryId = q.get("categoryId") == null ? null : id(q.get("categoryId"));
         if (keyword == null && categoryId == null) {
-            throw invalid("query needs a keyword or categoryId");
+            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "queryCriteria"));
         }
         SortType sort;
         try {
             sort = q.get("sort") == null ? SortType.RELEVANCE : SortType.valueOf(String.valueOf(q.get("sort")));
         } catch (IllegalArgumentException e) {
-            throw invalid("unknown sort");
+            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "unknownSort"));
         }
         int limit = c.get("limit") == null ? DEFAULT_LIMIT : (int) id(c.get("limit"));
         if (limit < 1 || limit > MAX_PRODUCTS) {
-            throw invalid("limit must be 1-" + MAX_PRODUCTS);
+            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "limit", MAX_PRODUCTS));
         }
         return new ProductList(null, keyword, categoryId, sort, limit);
     }
@@ -169,11 +170,11 @@ public final class FloorContent {
                     ? n.longValue()
                     : Long.parseLong(String.valueOf(v).trim());
             if (id <= 0) {
-                throw invalid("ids must be positive");
+                throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "idPositive"));
             }
             return id;
         } catch (NumberFormatException e) {
-            throw invalid("invalid id: " + v);
+            throw invalid(MessageText.variant(SearchError.CMS_FLOOR_CONTENT_INVALID, "invalidId", String.valueOf(v)));
         }
     }
 
@@ -185,7 +186,7 @@ public final class FloorContent {
         return s.isEmpty() ? null : s;
     }
 
-    private static BizException invalid(String detail) {
+    private static BizException invalid(MessageText detail) {
         return new BizException(SearchError.CMS_FLOOR_CONTENT_INVALID, detail);
     }
 }

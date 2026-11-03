@@ -3,6 +3,8 @@ package com.yuanyuan.product.application.catalog;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.AttributeType;
 import com.yuanyuan.product.api.CatalogAdminApi.AttributeValueView;
 import com.yuanyuan.product.api.CatalogAdminApi.AttributeView;
@@ -83,7 +85,9 @@ public class CategoryService {
 
     @Transactional
     public long saveCategory(SaveCategoryCommand cmd) {
-        ProductSupport.require(!ProductSupport.blank(cmd.name()), "Category name is required.");
+        ProductSupport.require(
+                !ProductSupport.blank(cmd.name()),
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.categoryNameRequired"));
         LocalDateTime now = support.now();
         CategoryRow parent = null;
         if (cmd.parentId() != 0) {
@@ -105,7 +109,9 @@ public class CategoryService {
             c = category(cmd.categoryId());
             if (c.parentId != cmd.parentId()) {
                 // 一期不支持移动类目（path 与已挂产品的类目路径会失效）
-                throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "Moving a category isn't supported.");
+                throw new BizException(
+                        ProductError.PRODUCT_ILLEGAL_STATE,
+                        MessageText.variant(ProductError.PRODUCT_ILLEGAL_STATE, "categoryMove"));
             }
         }
         c.name = cmd.name().trim();
@@ -223,10 +229,10 @@ public class CategoryService {
     public long saveAttribute(SaveAttributeCommand cmd) {
         ProductSupport.require(
                 !ProductSupport.blank(cmd.code()) && cmd.code().matches("[a-z][a-z0-9_]{1,63}"),
-                "Attribute code must be lowercase letters, digits or underscores.");
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.attributeCodeFormat"));
         ProductSupport.require(
                 !ProductSupport.blank(cmd.name()) && cmd.type() != null && cmd.inputType() != null,
-                "Attribute name, type and input type are required.");
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.attributeRequired"));
         LocalDateTime now = support.now();
         AttributeRow a;
         if (cmd.attributeId() == null) {
@@ -241,7 +247,9 @@ public class CategoryService {
             }
             if (!a.code.equals(cmd.code())) {
                 // code 被发品规范引用，创建后不可修改
-                throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "The attribute code can't be changed.");
+                throw new BizException(
+                        ProductError.PRODUCT_ILLEGAL_STATE,
+                        MessageText.variant(ProductError.PRODUCT_ILLEGAL_STATE, "attributeCodeImmutable"));
             }
         }
         a.code = cmd.code();
@@ -433,7 +441,9 @@ public class CategoryService {
 
     @Transactional
     public long saveBrand(SaveBrandCommand cmd) {
-        ProductSupport.require(!ProductSupport.blank(cmd.name()), "Brand name is required.");
+        ProductSupport.require(
+                !ProductSupport.blank(cmd.name()),
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.brandNameRequired"));
         LocalDateTime now = support.now();
         BrandRow b;
         if (cmd.brandId() == null) {

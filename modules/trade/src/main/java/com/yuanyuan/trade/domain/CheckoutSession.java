@@ -14,6 +14,18 @@ import java.util.Optional;
  * 结算会话（专题“结算页与购物车组件化协议”§3）：只保存买家的选择（输入），价格、运费、优惠、税每次重新计算。存 Redis
  * trade:checkout:session:{sid}，30 分钟，活动续期。
  *
+ * <p>链路位置：购物车（勾选行）/ 立即购买 → <b>结算会话</b>（createSession 复制行快照，之后购物车变化不影响会话）→ 每次
+ * getSession / applyActions 按 {@link Input} 走 CONFIRM 计价 → submit（SUBMIT 计价 + 落单）→ 支付。
+ *
+ * <p>并发：{@code version} 是乐观锁版本。applyActions 带 expectVersion，处理器在内存里生成新 Input，CheckoutStore.save 用 Lua
+ * 比较版本后写回，不一致返回 CHECKOUT_VERSION_CONFLICT 与最新结果（专题 09 §4.3、§7）；同批操作全部成功才写回（原子）。
+ * {@code currentToken} 让同一会话只有最新一次计算签发的 submitToken 可用于提交，防止买家用旧页面上的旧价格下单。
+ *
+ * <p>为什么只存输入不存金额：价格、活动、库存随时变化，金额以“每次重算”为准，计价快照只用于提交时比对（06-交易“结算会话与试算”）。
+ *
+ * @param version 会话版本，每次成功的 applyActions + 1（getSession 刷新不加）
+ * @param deviceId 创建会话时的设备标识（限购与待付款配额的设备维度、营销防薅），计数时只用其哈希
+ * @param expireAt 会话过期时间，每次写回时续期 30 分钟
  * @param sourceRef 再次购买为原订单号，其余为空
  * @param currentToken 最近一次计算签发的 submitToken（同一会话只保留最新的，旧的作废）
  */
@@ -173,7 +185,12 @@ public record CheckoutSession(
         }
     }
 
-    /** @param cartItemId FROM_CART 时的来源行 */
+    /**
+     * 一条结算行（买家输入，不含价格）。
+     *
+     * @param lineKey 计价行键：购物车结算沿用购物车行键，立即购买为 offer + 方案 + 属性的确定性键；也是订单行 line_key 与税务 lineRef
+     * @param cartItemId FROM_CART 时的来源行（落单后写入 OrderCreated，购物车据此只删本次结算的行）
+     */
     public record LineInput(
             String lineKey,
             long offerId,

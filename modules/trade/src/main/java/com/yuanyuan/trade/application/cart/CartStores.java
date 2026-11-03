@@ -26,6 +26,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * 购物车存储：登录购物车（cart_item + cart_meta，与调用方同一本地事务）与游客购物车（Redis cart:guest:{token}，30 天，Lua 比较 version 后写回）。
+ *
+ * <p>行键：登录行用 cart_item_id（新行写回前为临时键）；游客行没有 id，行键由 offer + 方案 + 服务 + 参数派生（CartModel.guestKey），
+ * 所以游客行内容变化（换规格）后行键也会变。游客令牌放在 HttpOnly Cookie SHOP_CART（变更 iteration-2 #89）。
  */
 @Component
 public class CartStores {
@@ -74,7 +77,10 @@ public class CartStores {
         return m;
     }
 
-    /** 按差异写回（先删、再改、后增），version + 1；调用方负责事务。返回新 version，新行回填 cartItemId / lineKey。 */
+    /**
+     * 按差异写回（先删、再改、后增），version + 1；调用方负责事务。返回新 version，新行回填 cartItemId / lineKey。
+     * 注意：version 只递增、不比较（INSERT … ON DUPLICATE KEY UPDATE），before 是调用方事务开始时读到的快照，并发写回时以后写者为准。
+     */
     public long saveUser(long userId, CartModel before, CartModel after) {
         LocalDateTime now = now();
         Map<Long, CartModel.Line> old = new HashMap<>();

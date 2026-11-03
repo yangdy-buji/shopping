@@ -169,6 +169,16 @@ PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args)   CheckoutPa
 
 ## 9. 第二阶段进度
 
+### X 组（2026-11-03，iteration-4 #260–#269）
+
+- 范围：product（含发品协议）、listing、search、promotion、inventory、user、merchant、platform-config、web-open。
+- 迁移 179 处：`new BizException` 字面量 99 处（product 35、inventory 35、promotion 9、search 8、user 8、merchant 2、web-open 2）+ 小工具调用 79 处（`ProductSupport.require` 27、`FloorContent.invalid` 13、promotion `invalid(field, …)` 39）+ 发品协议 revision 冲突 1 处（2 种文案）。
+- 新增 key 176 个（messages.properties “第二阶段 X 组” 区块）；共用错误码的变体带模块名：`COMMON_INVALID_ARGUMENT.<模块>.<变体>`（§3 补充）。
+- semgrep include 已加入上述 9 个模块路径。
+- 未迁移：promotion `PromoCodeOutcome.message`（跨 trade 契约，随 trade 做）、user `RiskConfigStore` 的解析异常文本、发品协议 Issue 文案（协议内容，保持英文）。
+
+### Y 组（2026-11-03，iteration-4 #270–#279）
+
 | 组 | 模块 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | Y 组 | payment、fulfillment、aftersale、cs、settlement、report、notification、channel-*、web-admin、web-buyer、web-hook | 已完成（2026-11-03） | 238 处迁移、资源新增 218 条（区块“第二阶段 Y 组”；共用错误码的变体 key 为 `CODE.<模块>.<变体>`）；`undeliverableReason` 改原因码 + key（trade 展示待跟进，见 iteration-4 #273）；CsrfFilter、Bean Validation 字段消息纳入资源（#274、#275）；semgrep include 扩到以上路径（#276）；重复 key 守护（#277）。report、notification、channel-payment、web-hook 本无字面量文案。设计变更 iteration-4 #270–#279 |
