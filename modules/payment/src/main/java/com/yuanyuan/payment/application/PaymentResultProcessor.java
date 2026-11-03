@@ -53,14 +53,21 @@ class PaymentResultProcessor {
     private final PayTransactionMapper txns;
     private final RefundEngine refunds;
     private final PayRedis redis;
+    private final PostPaymentService post;
 
     PaymentResultProcessor(
-            PaySupport s, PayOrderMapper orders, PayTransactionMapper txns, RefundEngine refunds, PayRedis redis) {
+            PaySupport s,
+            PayOrderMapper orders,
+            PayTransactionMapper txns,
+            RefundEngine refunds,
+            PayRedis redis,
+            PostPaymentService post) {
         this.s = s;
         this.orders = orders;
         this.txns = txns;
         this.refunds = refunds;
         this.redis = redis;
+        this.post = post;
     }
 
     /** 按渠道查询结果推进（兜底查询、tryClose、同步确认成功后）。 */
@@ -145,6 +152,10 @@ class PaymentResultProcessor {
             return Outcome.LATE_REFUNDED;
         });
         refundAttempts.forEach(a -> s.afterCommit("refund " + a, () -> refunds.submit(a)));
+        if (out == Outcome.PAID || out == Outcome.LATE_REFUNDED) {
+            // 收款手续费与保存本次的卡（切片 P）：推进已在独立事务提交，渠道查询在事务外
+            s.afterCommit("post-payment " + txnNo, () -> post.afterSucceeded(txnNo));
+        }
         return out;
     }
 

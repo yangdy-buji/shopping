@@ -47,7 +47,8 @@ class PaymentResultProcessorTest {
                 published::add,
                 mock(ChannelEventMapper.class),
                 tm);
-        processor = new PaymentResultProcessor(s, orders, txns, mock(RefundEngine.class), mock(PayRedis.class));
+        processor = new PaymentResultProcessor(
+                s, orders, txns, mock(RefundEngine.class), mock(PayRedis.class), mock(PostPaymentService.class));
 
         PayTransactionRow t = new PayTransactionRow();
         t.id = 1L;

@@ -5,6 +5,7 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentError;
 import com.yuanyuan.channel.payment.domain.PaymentProvider;
 import com.yuanyuan.common.BizException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -82,5 +83,20 @@ class ChannelPaymentService implements ChannelPaymentApi {
     @Override
     public DisputeQueryResult acceptDispute(String provider, String channelDisputeId) {
         return provider(provider).acceptDispute(channelDisputeId);
+    }
+
+    @Override
+    public SettlementBatchView fetchSettlement(String provider, LocalDate day) {
+        return provider(provider).fetchSettlement(day);
+    }
+
+    @Override
+    public String ensureCustomer(String provider, String payerRef) {
+        return provider(provider).ensureCustomer(payerRef);
+    }
+
+    @Override
+    public void detachPaymentMethod(String provider, String channelPaymentMethodId) {
+        provider(provider).detachPaymentMethod(channelPaymentMethodId);
     }
 }

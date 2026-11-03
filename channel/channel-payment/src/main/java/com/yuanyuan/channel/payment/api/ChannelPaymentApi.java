@@ -2,6 +2,7 @@ package com.yuanyuan.channel.payment.api;
 
 import com.yuanyuan.common.Money;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,6 +59,60 @@ public interface ChannelPaymentApi {
         throw new UnsupportedOperationException("acceptDispute");
     }
 
+    // ---------------------------------------------------------------- 切片 P（变更 iteration-4 #363–#366）
+
+    /**
+     * 渠道日结算明细（设计 PaymentProvider.fetchSettlement；Stripe 为 Balance Transactions，按 UTC 日 [day, day + 1) 的 created 翻页拉取）。
+     * 只返回标准化明细，不写库；由 payment 的日对账逐笔比对。
+     */
+    default SettlementBatchView fetchSettlement(String provider, LocalDate day) {
+        throw new UnsupportedOperationException("fetchSettlement");
+    }
+
+    /**
+     * 确保付款方在渠道有 Customer（保存卡、使用已保存的卡时必需）。不传邮箱等个人信息，只在 metadata 放 payerRef。
+     *
+     * @param payerRef payerType + ":" + payerId，同时作 Idempotency-Key 的一部分
+     * @return 渠道 Customer ID
+     */
+    default String ensureCustomer(String provider, String payerRef) {
+        throw new UnsupportedOperationException("ensureCustomer");
+    }
+
+    /** 解除已保存的支付方式与 Customer 的关联（买家删除卡）；已解除视为成功。 */
+    default void detachPaymentMethod(String provider, String channelPaymentMethodId) {
+        throw new UnsupportedOperationException("detachPaymentMethod");
+    }
+
+    /**
+     * 渠道日结算批次。
+     *
+     * @param day UTC 日
+     */
+    record SettlementBatchView(String provider, LocalDate day, List<SettlementLineView> lines) {}
+
+    /**
+     * 一笔渠道余额交易。
+     *
+     * @param channelRef 来源对象 ID：CHARGE = charge id，REFUND = refund id，DISPUTE = dispute id，PAYOUT = payout id，其余为余额交易 ID
+     * @param type CHARGE / REFUND / DISPUTE / PAYOUT / ADJUSTMENT
+     * @param gross 带符号：流入为正、流出为负
+     * @param fee 渠道收取的手续费（正 = 平台付出，负 = 退回）
+     * @param net gross − fee
+     * @param reportingCategory 渠道原始分类（如 charge、refund、dispute、dispute_reversal、payout），便于区分拒付与拒付返还
+     * @param channelPaymentId 来源对象所属的 PaymentIntent（展开 source 时有），本地漏记 charge id 时据此补查
+     */
+    record SettlementLineView(
+            String channelRef,
+            String balanceTxnId,
+            String type,
+            Money gross,
+            Money fee,
+            Money net,
+            Instant occurredAt,
+            String reportingCategory,
+            String channelPaymentId) {}
+
     /**
      * @param txnNo 支付尝试流水号，作 Idempotency-Key
      * @param allowedMethods 一期 CARD / APPLE_PAY / GOOGLE_PAY
@@ -79,6 +134,10 @@ public interface ChannelPaymentApi {
             String transferGroup,
             Map<String, String> metadata) {}
 
+    /**
+     * @param confirmationToken 前端生成的确认令牌；使用已保存的卡时为空（PaymentIntent 创建时已带 customer 与 payment_method，直接确认，
+     *     必要时仍返回 REQUIRES_ACTION 由前端完成 3DS）
+     */
     record ChannelConfirmCommand(String provider, String txnNo, String channelPaymentId, String confirmationToken) {}
 
     /** frontAction：Stripe 为 CLIENT_SECRET（3DS 时前端 handleNextAction），跳转类渠道为 REDIRECT_URL。 */
@@ -98,7 +157,35 @@ public interface ChannelPaymentApi {
             String balanceTxnId,
             String channelFailCode,
             FailReason failReason,
-            PaymentMethodPreview paymentMethod) {}
+            PaymentMethodPreview paymentMethod,
+            Money fee,
+            String channelCustomerId) {
+
+        /** 迭代 2 的构造器（无手续费与 Customer），保持源码兼容。 */
+        public ChannelPaymentQueryResult(
+                String channelPaymentId,
+                ChannelStatus status,
+                Money amount,
+                Money amountReceived,
+                String channelChargeId,
+                String balanceTxnId,
+                String channelFailCode,
+                FailReason failReason,
+                PaymentMethodPreview paymentMethod) {
+            this(
+                    channelPaymentId,
+                    status,
+                    amount,
+                    amountReceived,
+                    channelChargeId,
+                    balanceTxnId,
+                    channelFailCode,
+                    failReason,
+                    paymentMethod,
+                    null,
+                    null);
+        }
+    }
 
     /** @param attemptNo Idempotency-Key，每次渠道请求新建 */
     record ChannelRefundCommand(
