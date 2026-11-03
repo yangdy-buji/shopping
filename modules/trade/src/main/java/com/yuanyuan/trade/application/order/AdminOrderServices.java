@@ -319,7 +319,18 @@ final class AdminOrderServices {
         }
 
         @Override
-        public List<OrderExportRow> export(OpsOrderQuery query, int maxRows) {
+        public List<OrderExportRow> export(OpsOrderQuery requested, int maxRows) {
+            // 固定上界（下单时间 ≤ 开始导出时刻）：导出过程中新落的单不进入结果，OFFSET 分页不会因新行前插而重复或漏行
+            Instant cap = clock.instant();
+            OpsOrderQuery query = new OpsOrderQuery(
+                    requested.orderNo(),
+                    requested.parentOrderNo(),
+                    requested.userId(),
+                    requested.email(),
+                    requested.statuses(),
+                    requested.createdFrom(),
+                    requested.createdTo() == null || requested.createdTo().isAfter(cap) ? cap : requested.createdTo(),
+                    requested.page());
             QueryWrapper<TradeOrderRow> count = filter(query);
             long total = mapper.selectCount(count);
             if (total > maxRows) {

@@ -218,6 +218,9 @@ class TradeFlowIntegrationTest {
     TransactionTemplate tx;
 
     @Autowired
+    com.yuanyuan.common.cache.LocalCacheInvalidation cacheInvalidation;
+
+    @Autowired
     AccountFlowIntegrationTest.CapturingEmailSender mail;
 
     @Autowired
@@ -2304,6 +2307,69 @@ class TradeFlowIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isGreaterThanOrEqualTo(1L);
+    }
+
+    /**
+     * 详情页预估到手价与按邮编预计送达（iteration-4 #332–#334），经真实 HTTP：游客结果缓存，PriceChanged（提交后）失效并经 Redis 广播；
+     * 预计送达可配送给窗口、受限州给原因、邮编格式 400；有 Redis 时装配的是 Redis pub/sub 实现且广播能回到订阅者。
+     */
+    @Test
+    @Order(32)
+    void productPageEstimatesAndCacheInvalidation() throws Exception {
+        assertThat(cacheInvalidation).isInstanceOf(com.yuanyuan.common.cache.RedisCacheInvalidation.class);
+        List<String> received = new CopyOnWriteArrayList<>();
+        cacheInvalidation.subscribe("test.roundtrip", received::add);
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            cacheInvalidation.broadcast("test.roundtrip", "ping");
+            assertThat(received).contains("ping");
+        });
+
+        Browser guest = new Browser();
+        catalog.put(new TradeTestCatalog.Item(OFFER_A, 8001L, 9001L, "Air Purifier", "129.00", "White"));
+        JsonNode first = body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/price-estimate"));
+        assertThat(first.get("effectivePrice").get("amount").asString()).isEqualTo("129.00");
+        catalog.put(new TradeTestCatalog.Item(OFFER_A, 8001L, 9001L, "Air Purifier", "119.00", "White"));
+        // 未发事件前仍是缓存（60 秒）
+        assertThat(body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/price-estimate"))
+                        .get("effectivePrice")
+                        .get("amount")
+                        .asString())
+                .isEqualTo("129.00");
+        tx.executeWithoutResult(st -> publisher.publishEvent(new com.yuanyuan.events.product.PriceChanged(
+                UUID.randomUUID().toString(),
+                String.valueOf(OFFER_A),
+                Instant.now(),
+                OFFER_A,
+                8001L,
+                1L,
+                "REGULAR",
+                Money.usd("129.00"),
+                Money.usd("119.00"),
+                2,
+                Instant.now())));
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/price-estimate"))
+                                .get("effectivePrice")
+                                .get("amount")
+                                .asString())
+                        .isEqualTo("119.00"));
+        catalog.put(new TradeTestCatalog.Item(OFFER_A, 8001L, 9001L, "Air Purifier", "129.00", "White"));
+
+        JsonNode eta = body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/delivery-estimate?zip=94105"));
+        assertThat(eta.get("shippable").asBoolean()).isTrue();
+        assertThat(eta.get("deliverable").asBoolean()).as(eta.toString()).isTrue();
+        assertThat(eta.get("earliest").asString()).isNotBlank();
+        fulfillment.blockedStates.add("CA");
+        try {
+            JsonNode blocked = body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/delivery-estimate?zip=94105"));
+            assertThat(blocked.get("deliverable").asBoolean()).isFalse();
+            assertThat(blocked.get("reason").asString()).contains("CA");
+        } finally {
+            fulfillment.blockedStates.clear();
+        }
+        assertThat(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/delivery-estimate?zip=941")
+                        .statusCode())
+                .isEqualTo(400);
     }
 
     void insertStock(long offer, long warehouse, int available) {
