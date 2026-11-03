@@ -57,7 +57,7 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 | --- | --- | --- |
 | 买家端列表（订单、评价、消息） | 游标 | cursor、limit（≤ 50）；返回 items、nextCursor（无下一页时为 null） |
 | 搜索结果 | 页码 | page、size（≤ 48）；返回 items、total（可为近似值） |
-| 管理后台表格 | 页码 | page、size（≤ 200）、sort；返回 items、total、page、size（即 common 的 PageResult） |
+| 管理后台表格 | 页码 | page、size（≤ 100，超过按 100 截断、不报错）、sort；返回 items、total、page、size（即 common 的 PageResult） |
 | 导出 | 异步任务 | 创建导出任务后轮询状态、下载签名 URL |
 
 ## 5. 幂等

@@ -61,6 +61,7 @@
 - 迭代 4 上线前收尾 E（域名配置化，变更 iteration-4 #170–#179）：`AccountFlowIntegrationTest` 买家登录与员工登录的 `Set-Cookie` 均不含 `Domain`（host-only）。网关域名虚拟主机的回归在 `scripts/ops/gateway-domain-check.sh`（Docker，回显上游），推导逻辑单测 `scripts/test_deploy_domains.py`
 
 - 全面 review（2026-11-02，fulfillment 组）：`FulfillmentFlowIntegrationTest#pollingWithoutNewEventsKeepsTheQuietClockForLostDetection`（兜底轮询无新轨迹不刷新 last_track_at，随后判丢件）；`InventoryFlowIntegrationTest#releaseUnshippedFreesOriginalAndReshipAllocationsOfTheSameItem`（拒付败诉释放原单 + 补发同一 item / 仓的未出库数量、一条流水、幂等）
+- review 跟进 D（变更 iteration-4 #200–#205）：`FulfillmentFlowIntegrationTest#sellerDeliveryManualShippingAndPickupCheck` 追加发货数量超限 422 `FUL_SHIP_QUANTITY_INVALID` 与小写承运商筛选；`AccountFlowIntegrationTest` 断言注册写入 `user.terms_version`（sys_config site.legal.terms-version）；`TradeFlowIntegrationTest` 断言下单写入 `parent_order.terms_version`；`OpenApiConfiguration` 为分页 size 参数补说明（admin / open 100、买家列表 50）
 
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。

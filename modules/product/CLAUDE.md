@@ -104,3 +104,9 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）；审计由 web-admin 调 AuditApi（本模块不依赖 user）
+
+## review 跟进 D（2026-11-02，变更 iteration-4 #200）
+- 发品协议：`ListingYamlBinder`（YAML 头部绑定，从 `ListingMarkdownParser` 拆出）、`ListingFieldDocs`（字段说明数据表，`ListingSpecGenerator.fields` 委派）；`ComplianceChecks` / `ImageChecks` 按段拆小方法
+- 产品库：`ProductContentWriter`（变体与必填属性校验、属性 / 媒体整体替换、版本快照）、`ProductAttributeViews`（AttrValue / AttrDisplay / IndexAttrValue 读视图）；协作类不开事务，事务在 `ProductLibraryService`
+- 前台类目：`FrontendCategoryService`（从 `CategoryService` 拆出，`CatalogAdminService`、`ProductBuyerService`、`OfferInternalService` 直接注入）
+- `ListingProtocolService.persist`、`CatalogListingConverter.convert`、`SubmissionService.matchProducts` 拆为命名小方法（行为与问题顺序不变）
