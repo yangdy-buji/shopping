@@ -46,6 +46,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** 运维指标（迭代 4 切片 3）：心跳周期登记、事件积压、依赖健康、业务事件计数。 */
 class OpsMetricsTest {
 
+    /** 仪表以弱引用持有 DependencyHealthMetrics（生产中是 Bean）；测试里不保留引用时 GC 后读数为 NaN（偶发失败）。 */
+    private final java.util.List<Object> retained = new java.util.ArrayList<>();
+
     static final Instant NOW = Instant.parse("2026-12-21T08:00:00Z");
     final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
@@ -165,7 +168,8 @@ class OpsMetricsTest {
         when(contributors.getContributor("db")).thenReturn(db);
         when(contributors.getContributor("redis")).thenReturn(redis);
         when(contributors.getContributor("opensearch")).thenReturn(null);
-        new DependencyHealthMetrics(contributors, reactive(null), Clock.fixed(NOW, ZoneOffset.UTC), registry);
+        retained.add(
+                new DependencyHealthMetrics(contributors, reactive(null), Clock.fixed(NOW, ZoneOffset.UTC), registry));
 
         assertThat(registry.get("shop_dependency_up")
                         .tag("component", "db")
@@ -194,8 +198,8 @@ class OpsMetricsTest {
         ReactiveHealthIndicator redis =
                 () -> reactor.core.publisher.Mono.just(Health.up().build());
         when(reactiveRegistry.getContributor("redis")).thenReturn(redis);
-        new DependencyHealthMetrics(
-                contributors, reactive(reactiveRegistry), Clock.fixed(NOW, ZoneOffset.UTC), registry);
+        retained.add(new DependencyHealthMetrics(
+                contributors, reactive(reactiveRegistry), Clock.fixed(NOW, ZoneOffset.UTC), registry));
         assertThat(registry.get("shop_dependency_up")
                         .tag("component", "redis")
                         .gauge()
@@ -222,7 +226,8 @@ class OpsMetricsTest {
             throw new IllegalStateException("boom");
         };
         when(contributors.getContributor(anyString())).thenReturn(broken);
-        new DependencyHealthMetrics(contributors, reactive(null), Clock.fixed(NOW, ZoneOffset.UTC), registry);
+        retained.add(
+                new DependencyHealthMetrics(contributors, reactive(null), Clock.fixed(NOW, ZoneOffset.UTC), registry));
         assertThat(registry.get("shop_dependency_up")
                         .tag("component", "db")
                         .gauge()
