@@ -101,6 +101,14 @@ class PrivacyRequestService implements PrivacyRequestApi {
         Instant received = clock.instant();
         LocalDateTime now = LocalDateTime.ofInstant(received, ZoneOffset.UTC);
         boolean optOut = c.type() == PrivacyRequestType.OPT_OUT_SALE;
+        if (optOut) {
+            // 同一主体重复退出（变更 iteration-4 #303）：不再每次新建一行，重新写一次同意（状态不变时不追加证据）后返回已有请求
+            PrivacyRequestRow done = completedOptOut(c.userId(), visitorId);
+            if (done != null) {
+                applyOptOut(c, visitorId);
+                return result(done);
+            }
+        }
         long id = ids.nextId();
         PrivacyRequestRow row = new PrivacyRequestRow();
         row.id = id;
@@ -133,13 +141,7 @@ class PrivacyRequestService implements PrivacyRequestApi {
         }
 
         if (optOut) {
-            ConsentSource source = c.gpc() ? ConsentSource.GPC : ConsentSource.FORM;
-            if (c.userId() != null) {
-                optOut(ConsentApi.SUBJECT_USER, String.valueOf(c.userId()), source, c);
-            }
-            if (visitorId != null) {
-                optOut(ConsentApi.SUBJECT_VISITOR, visitorId, source, c);
-            }
+            applyOptOut(c, visitorId);
         }
         if (user != null && user.email != null) {
             sendReceipt(row, c.type(), user);
@@ -164,6 +166,29 @@ class PrivacyRequestService implements PrivacyRequestApi {
                         instant(r.dueAt),
                         instant(r.completedAt)))
                 .toList();
+    }
+
+    private void applyOptOut(SubmitPrivacyRequestCommand c, String visitorId) {
+        ConsentSource source = c.gpc() ? ConsentSource.GPC : ConsentSource.FORM;
+        if (c.userId() != null) {
+            optOut(ConsentApi.SUBJECT_USER, String.valueOf(c.userId()), source, c);
+        }
+        if (visitorId != null) {
+            optOut(ConsentApi.SUBJECT_VISITOR, visitorId, source, c);
+        }
+    }
+
+    /** 已完成的退出请求：登录买家按账号，游客按访客 id。 */
+    private PrivacyRequestRow completedOptOut(Long userId, String visitorId) {
+        QueryWrapper<PrivacyRequestRow> q = new QueryWrapper<PrivacyRequestRow>()
+                .eq("`type`", PrivacyRequestType.OPT_OUT_SALE.name())
+                .eq("status", PrivacyRequestStatus.COMPLETED.name());
+        if (userId != null) {
+            q.eq("subject_user_id", userId);
+        } else {
+            q.isNull("subject_user_id").eq("subject_visitor_id", visitorId);
+        }
+        return requests.selectOne(q.orderByDesc("received_at").last("LIMIT 1"));
     }
 
     private void optOut(String subjectType, String subjectId, ConsentSource source, SubmitPrivacyRequestCommand c) {

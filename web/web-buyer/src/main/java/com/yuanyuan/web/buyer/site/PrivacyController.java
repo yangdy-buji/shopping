@@ -40,10 +40,12 @@ class PrivacyController {
 
     private final ConsentApi consents;
     private final PrivacyRequestApi requests;
+    private final PublicRateLimiter limiter;
 
-    PrivacyController(ConsentApi consents, PrivacyRequestApi requests) {
+    PrivacyController(ConsentApi consents, PrivacyRequestApi requests, PublicRateLimiter limiter) {
         this.consents = consents;
         this.requests = requests;
+        this.limiter = limiter;
     }
 
     /**
@@ -86,6 +88,8 @@ class PrivacyController {
         if (buyer.isEmpty() && visitorId == null) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
+        // 公开写接口按 IP + 访客 / 账号限频（变更 iteration-4 #303）
+        limiter.check(PublicRateLimiter.CONSENT, http.getRemoteAddr(), subject(buyer, visitorId));
         if (visitorId != null) {
             write(ConsentApi.SUBJECT_VISITOR, visitorId, analyticsChoice, advertising, gpc, choiceSource, req, http);
         }
@@ -111,10 +115,9 @@ class PrivacyController {
         } catch (IllegalArgumentException e) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
-        Long userId = Auth.current(http)
-                .filter(SessionPrincipal::isBuyer)
-                .map(SessionPrincipal::accountId)
-                .orElse(null);
+        Optional<SessionPrincipal> buyer = Auth.current(http).filter(SessionPrincipal::isBuyer);
+        Long userId = buyer.map(SessionPrincipal::accountId).orElse(null);
+        limiter.check(PublicRateLimiter.PRIVACY_REQUEST, http.getRemoteAddr(), subject(buyer, req.visitorId()));
         PrivacyRequestApi.SubmitResult r = requests.submit(new PrivacyRequestApi.SubmitPrivacyRequestCommand(
                 req.requestId(),
                 type,
@@ -141,6 +144,10 @@ class PrivacyController {
                         v.dueAt(),
                         v.completedAt()))
                 .toList();
+    }
+
+    private static String subject(Optional<SessionPrincipal> buyer, String visitorId) {
+        return buyer.map(p -> "u:" + p.accountId()).orElse(visitorId == null ? null : "v:" + visitorId);
     }
 
     private void write(
