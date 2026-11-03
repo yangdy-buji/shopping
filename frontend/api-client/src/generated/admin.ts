@@ -11382,6 +11382,7 @@ export interface operations {
             query?: {
                 status?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
