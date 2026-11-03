@@ -54,7 +54,7 @@
     <java.version>25</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <spring-modulith.version>2.1.2</spring-modulith.version>
-    <mybatis-plus.version>3.5.18</mybatis-plus.version>
+    <mybatis-plus.version>3.5.18.1</mybatis-plus.version>
     <shedlock.version>7.10.1</shedlock.version>
     <springdoc.version>3.2.0</springdoc.version>
     <!-- 与 springdoc 3.2.0 传递引入的版本一致；web 模块只需注解 -->
