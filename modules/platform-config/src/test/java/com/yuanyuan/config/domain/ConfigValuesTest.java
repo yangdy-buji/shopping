@@ -73,7 +73,7 @@ class ConfigValuesTest {
         assertThat(ConfigValues.sensitive("auth.token-ttl")).isTrue();
         assertThat(ConfigValues.sensitive("trade.address-change.max")).isFalse();
         assertThat(ConfigValues.sensitive("web.ga4.measurement-id")).isFalse();
-        assertThat(ConfigValues.mask("sk_live_abcdef1234")).isEqualTo("****1234");
+        assertThat(ConfigValues.mask("value-abcdef1234")).isEqualTo("****1234");
         assertThat(ConfigValues.mask("abcdef")).isEqualTo("****");
         assertThat(ConfigValues.mask(null)).isNull();
     }
