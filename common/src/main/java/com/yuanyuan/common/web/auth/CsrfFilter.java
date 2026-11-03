@@ -46,7 +46,7 @@ public class CsrfFilter extends OncePerRequestFilter {
     public static final String PUBLIC_SITE_PREFIX = "/api/buyer/v1/site/";
 
     /** 拒绝时的文案 key（提示文案 I18N 第二阶段 Y 组，变更 iteration-4 #274）。 */
-    static final String REJECTED_KEY = "COMMON_FORBIDDEN.sessionExpired";
+    static final String REJECTED_KEY = "COMMON_FORBIDDEN.common.sessionExpired";
 
     /** 资源缺失或未装配 ShopMessages 时的英文兜底（与资源逐字一致）。 */
     static final String REJECTED_MESSAGE = "Your session has expired. Please refresh the page and try again.";

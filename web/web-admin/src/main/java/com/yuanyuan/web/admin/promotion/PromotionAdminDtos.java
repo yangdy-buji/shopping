@@ -348,7 +348,7 @@ final class PromotionAdminDtos {
                 || (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency()))) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidAmountValue", a));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidAmountValue", a));
         }
         return Money.usd(new BigDecimal(a));
     }
@@ -362,7 +362,7 @@ final class PromotionAdminDtos {
         } catch (NumberFormatException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidNumberValue", s));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidNumberValue", s));
         }
     }
 
@@ -376,7 +376,7 @@ final class PromotionAdminDtos {
         } catch (NumberFormatException | NullPointerException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidId"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidId"));
         }
     }
 
@@ -393,7 +393,7 @@ final class PromotionAdminDtos {
         } catch (IllegalArgumentException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldInvalid", field));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.fieldInvalid", field));
         }
     }
 

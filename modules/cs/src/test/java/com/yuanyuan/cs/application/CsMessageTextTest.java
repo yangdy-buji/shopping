@@ -27,7 +27,7 @@ class CsMessageTextTest {
         BizException queue = catchThrowableOfType(
                 BizException.class, () -> ops.saveQueue(new QueueDto("Q", "N", null, "RANDOM", null, true), 1));
         assertThat(queue).hasMessage("Unknown assign mode.");
-        assertThat(queue.messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.unknownAssignMode");
+        assertThat(queue.messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.cs.unknownAssignMode");
         assertThat(queue.details()).containsEntry("field", "assignMode");
 
         BizException sla = catchThrowableOfType(
@@ -39,7 +39,7 @@ class CsMessageTextTest {
         BizException missing = catchThrowableOfType(
                 BizException.class, () -> comp.create(record(CreateCompensationCommand.class, Map.of())));
         assertThat(missing).hasMessage("sourceType, type and bearer are required.");
-        assertThat(missing.messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.compensationFieldsRequired");
+        assertThat(missing.messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.cs.compensationFieldsRequired");
 
         CreateCompensationCommand ruling = record(
                 CreateCompensationCommand.class,

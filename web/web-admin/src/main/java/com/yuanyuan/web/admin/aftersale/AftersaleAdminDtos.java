@@ -43,14 +43,14 @@ final class AftersaleAdminDtos {
             if (currency != null && !currency.isBlank() && !"USD".equals(currency)) {
                 throw new BizException(
                         CommonError.COMMON_INVALID_ARGUMENT,
-                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "onlyUSDIsSupported"));
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.onlyUSDIsSupported"));
             }
             try {
                 return Money.usd(amount.trim());
             } catch (RuntimeException e) {
                 throw new BizException(
                         CommonError.COMMON_INVALID_ARGUMENT,
-                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidAmount"));
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidAmount"));
             }
         }
     }
@@ -415,7 +415,7 @@ final class AftersaleAdminDtos {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidQuantity"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidQuantity"));
         }
     }
 
@@ -425,7 +425,7 @@ final class AftersaleAdminDtos {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidId"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidId"));
         }
     }
 
@@ -435,7 +435,8 @@ final class AftersaleAdminDtos {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldInvalid", type.getSimpleName()));
+                    MessageText.variant(
+                            CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.fieldInvalid", type.getSimpleName()));
         }
     }
 }

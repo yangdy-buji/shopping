@@ -74,7 +74,7 @@ class BuyerCaseService implements BuyerCaseApi {
                 : cmd.subType().trim().toUpperCase();
         if (!INQUIRY_SUBTYPES.contains(subType)) {
             throw CsSupport.invalid(
-                    "subType", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownInquiryType"));
+                    "subType", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.unknownInquiryType"));
         }
         String subject = CsSupport.require(cmd.subject(), "subject", 255);
         String content = CsSupport.require(cmd.content(), "content", 2000);

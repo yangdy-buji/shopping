@@ -184,7 +184,8 @@ class OfferAdminController {
                     .orElseThrow(() -> new BizException(
                             ProductError.PRODUCT_NOT_SUPPORTED_YET,
                             MessageText.variant(
-                                    ProductError.PRODUCT_NOT_SUPPORTED_YET, "thisFulfillmentTypeIsntAvailable")));
+                                    ProductError.PRODUCT_NOT_SUPPORTED_YET,
+                                    "webAdmin.thisFulfillmentTypeIsntAvailable")));
         }
 
         private static List<DeliveryBy> deliveryModes(List<String> values) {
@@ -196,7 +197,8 @@ class OfferAdminController {
                             .orElseThrow(() -> new BizException(
                                     CommonError.COMMON_INVALID_ARGUMENT,
                                     MessageText.variant(
-                                            CommonError.COMMON_INVALID_ARGUMENT, "deliveryModesMustBePLATFORM"))))
+                                            CommonError.COMMON_INVALID_ARGUMENT,
+                                            "webAdmin.deliveryModesMustBePLATFORM"))))
                     .toList();
         }
     }

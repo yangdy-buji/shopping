@@ -198,7 +198,7 @@ class CaseController {
         if (req.score() == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "scoreIsRequired"),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.scoreIsRequired"),
                     Map.of("field", "score"));
         }
         cases.rate(Auth.buyer(http).accountId(), caseNo, req.score(), req.comment());
@@ -240,7 +240,7 @@ class CaseController {
         if (v == null || v.isBlank() || v.length() > 64) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "requestIdMax64"),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.requestIdMax64"),
                     Map.of("field", "requestId"));
         }
         return v.trim();
@@ -252,7 +252,7 @@ class CaseController {
         } catch (IllegalArgumentException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownStatus"),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.unknownStatus"),
                     Map.of("field", "statuses"));
         }
     }

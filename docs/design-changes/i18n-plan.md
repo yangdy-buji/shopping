@@ -171,4 +171,4 @@ PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args)   CheckoutPa
 
 | 组 | 模块 | 状态 | 说明 |
 | --- | --- | --- | --- |
-| Y 组 | payment、fulfillment、aftersale、cs、settlement、report、notification、channel-*、web-admin、web-buyer、web-hook | 已完成（2026-11-03） | 238 处迁移、资源新增 211 条（区块“第二阶段 Y 组”）；`undeliverableReason` 改原因码 + key（trade 展示待跟进，见 iteration-4 #273）；CsrfFilter、Bean Validation 字段消息纳入资源（#274、#275）；semgrep include 扩到以上路径（#276）；重复 key 守护（#277）。report、notification、channel-payment、web-hook 本无字面量文案。设计变更 iteration-4 #270–#279 |
+| Y 组 | payment、fulfillment、aftersale、cs、settlement、report、notification、channel-*、web-admin、web-buyer、web-hook | 已完成（2026-11-03） | 238 处迁移、资源新增 218 条（区块“第二阶段 Y 组”；共用错误码的变体 key 为 `CODE.<模块>.<变体>`）；`undeliverableReason` 改原因码 + key（trade 展示待跟进，见 iteration-4 #273）；CsrfFilter、Bean Validation 字段消息纳入资源（#274、#275）；semgrep include 扩到以上路径（#276）；重复 key 守护（#277）。report、notification、channel-payment、web-hook 本无字面量文案。设计变更 iteration-4 #270–#279 |

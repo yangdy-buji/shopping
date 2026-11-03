@@ -13,7 +13,7 @@ class CsSupportMessageTest {
     void requiredAndTooLongKeepTheirEnglish() {
         BizException required = catchThrowableOfType(BizException.class, () -> CsSupport.require(" ", "content", 10));
         assertThat(required.getMessage()).isEqualTo("content is required.");
-        assertThat(required.messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.fieldRequired");
+        assertThat(required.messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.cs.fieldRequired");
         assertThat(required.details()).containsEntry("field", "content");
 
         BizException tooLong =

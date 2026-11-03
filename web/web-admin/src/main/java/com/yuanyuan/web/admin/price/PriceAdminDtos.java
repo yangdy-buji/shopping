@@ -164,7 +164,7 @@ final class PriceAdminDtos {
         if (req.items() == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "itemsMustNotBeEmpty"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.itemsMustNotBeEmpty"));
         }
         return new PriceSellerApi.ChangePriceCommand(
                 requestId(req.requestId()),
@@ -181,7 +181,7 @@ final class PriceAdminDtos {
         if (id == null || id.isBlank() || id.length() > 64) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "requestIdMax64Characters"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.requestIdMax64Characters"));
         }
         return id;
     }

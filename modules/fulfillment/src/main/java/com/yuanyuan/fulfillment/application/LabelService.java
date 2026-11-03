@@ -352,7 +352,8 @@ class LabelService {
                             throw new BizException(
                                     CommonError.COMMON_INVALID_ARGUMENT,
                                     MessageText.variant(
-                                            CommonError.COMMON_INVALID_ARGUMENT, "packageQuantityExceedsWhatIs"));
+                                            CommonError.COMMON_INVALID_ARGUMENT,
+                                            "fulfillment.packageQuantityExceedsWhatIs"));
                         }
                         lines.put(i, q);
                     }

@@ -243,7 +243,7 @@ class WarehouseAdminController {
         if (req.version() == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "versionRequired"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.versionRequired"));
         }
         long operator = Auth.admin(http).accountId();
         SaveWarehouseCommand cmd = command(req, operator);
@@ -318,7 +318,7 @@ class WarehouseAdminController {
         } catch (DateTimeParseException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cutoffTimeMustBeHHMm"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.cutoffTimeMustBeHHMm"));
         }
         return new SaveWarehouseCommand(
                 SELLER,
@@ -444,7 +444,7 @@ class WarehouseAdminController {
         if (requestId == null || requestId.isBlank()) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "requestIdRequired"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.requestIdRequired"));
         }
         long operator = Auth.admin(http).accountId();
         StockApi.ReallocateCommand cmd = new StockApi.ReallocateCommand(

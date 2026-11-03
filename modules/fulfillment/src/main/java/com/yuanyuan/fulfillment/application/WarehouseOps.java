@@ -187,7 +187,7 @@ class WarehouseOps {
         if (packageNos == null || packageNos.isEmpty() || packageNos.size() > 200) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "select1To200Packages"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.select1To200Packages"));
         }
         Map<String, List<PackageItemRow>> items = s.packageItems(packageNos);
         try (PDDocument out = new PDDocument()) {

@@ -277,7 +277,7 @@ class DeliveryQueries {
             default ->
                 throw new BizException(
                         CommonError.COMMON_INVALID_ARGUMENT,
-                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownTab"));
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.unknownTab"));
         }
     }
 
@@ -435,7 +435,7 @@ class DeliveryQueries {
         if (presets == null || presets.isEmpty()) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "atLeastOneBoxSize"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.atLeastOneBoxSize"));
         }
         for (PackagingPresetDto p : presets) {
             if (p.code() == null
@@ -445,7 +445,7 @@ class DeliveryQueries {
                     || p.tareWeightOz().signum() < 0) {
                 throw new BizException(
                         CommonError.COMMON_INVALID_ARGUMENT,
-                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "boxSizeIsInvalid"));
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.boxSizeIsInvalid"));
             }
         }
         s.presets.delete(new QueryWrapper<PackagingPresetRow>().eq("seller_id", sellerId));
@@ -495,7 +495,7 @@ class DeliveryQueries {
                 || !Set.of("SCAN", "FIRST_PICKUP", "EITHER").contains(d.shipTrigger())) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "settingIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.settingIsInvalid"));
         }
         ensureSetting(d.sellerId());
         int n = s.settings.update(

@@ -159,7 +159,7 @@ class RequesterCaseService {
         CaseActionPolicy.requireBuyer(
                 "RATE", CaseStatus.valueOf(r.status), instant(r.resolvedAt), r.satisfaction != null, now);
         if (score < 1 || score > 5) {
-            throw CsSupport.invalid("score", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "scoreRange"));
+            throw CsSupport.invalid("score", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.scoreRange"));
         }
         r.satisfaction = score;
         r.satisfactionComment = CsSupport.optional(comment, "comment", 500);

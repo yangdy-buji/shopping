@@ -77,7 +77,8 @@ class FulfillCreator {
         if (type != FulfillmentType.PHYSICAL) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "onlyPHYSICALFulfillmentIsSupported"));
+                    MessageText.variant(
+                            CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.onlyPHYSICALFulfillmentIsSupported"));
         }
         List<FulfillmentLineDto> goods = cmd.lines().stream()
                 .filter(l -> !"SERVICE".equals(l.itemType()))
@@ -294,13 +295,13 @@ class FulfillCreator {
                 || cmd.shipTo().zip() == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "orderNoLinesAndShipToAre"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.orderNoLinesAndShipToAre"));
         }
         for (FulfillmentLineDto l : cmd.lines()) {
             if (l.quantity() == null || !l.quantity().isPositive()) {
                 throw new BizException(
                         CommonError.COMMON_INVALID_ARGUMENT,
-                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "quantityMustBePositive"));
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.quantityMustBePositive"));
             }
         }
     }

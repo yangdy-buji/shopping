@@ -245,13 +245,13 @@ class AftersaleController {
                 || req.contentLength() > MAX_EVIDENCE_BYTES) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unsupportedFile"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.unsupportedFile"));
         }
         ObjectStorage st = storage.getIfAvailable();
         if (st == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "uploadsAreNotAvailable"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.uploadsAreNotAvailable"));
         }
         String ext = switch (req.contentType()) {
             case "image/png" -> ".png";
@@ -283,7 +283,7 @@ class AftersaleController {
         if (keys.size() > MAX_EVIDENCE_FILES) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "tooManyFiles"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.tooManyFiles"));
         }
         java.util.regex.Pattern own = java.util.regex.Pattern.compile("aftersale/\\d{4}/\\d{1,2}/" + buyerId
                 + "-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp|mp4)");
@@ -291,7 +291,7 @@ class AftersaleController {
             if (k == null || !own.matcher(k).matches()) {
                 throw new BizException(
                         CommonError.COMMON_INVALID_ARGUMENT,
-                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidEvidenceFile"));
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.invalidEvidenceFile"));
             }
         }
         return keys;
@@ -312,14 +312,14 @@ class AftersaleController {
         if (in == null || in.isEmpty()) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "pleaseChooseAtLeastOne"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.pleaseChooseAtLeastOne"));
         }
         try {
             return in.stream().map(AfsItemInput::toApply).toList();
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "itemsAreInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.itemsAreInvalid"));
         }
     }
 
@@ -338,7 +338,7 @@ class AftersaleController {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "idIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.idIsInvalid"));
         }
     }
 
@@ -348,7 +348,8 @@ class AftersaleController {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldInvalid", type.getSimpleName()));
+                    MessageText.variant(
+                            CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.fieldInvalid", type.getSimpleName()));
         }
     }
 }

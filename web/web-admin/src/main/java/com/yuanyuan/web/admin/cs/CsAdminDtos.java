@@ -270,12 +270,13 @@ final class CsAdminDtos {
 
     static Money money(CsMoney m, String field) {
         if (m == null || m.amount() == null || m.amount().isBlank()) {
-            throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldRequired", field));
+            throw invalid(
+                    field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.fieldRequired", field));
         }
         String a = m.amount().trim();
         if (!AMOUNT.matcher(a).matches()
                 || (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency()))) {
-            throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "usdAmountFormat"));
+            throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.usdAmountFormat"));
         }
         return Money.usd(new BigDecimal(a));
     }
@@ -288,7 +289,8 @@ final class CsAdminDtos {
             }
             return v;
         } catch (NumberFormatException e) {
-            throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldPositiveId", field));
+            throw invalid(
+                    field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.fieldPositiveId", field));
         }
     }
 
@@ -299,7 +301,8 @@ final class CsAdminDtos {
         try {
             return Enum.valueOf(type, value.trim().toUpperCase());
         } catch (IllegalArgumentException e) {
-            throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownField", field));
+            throw invalid(
+                    field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.unknownField", field));
         }
     }
 

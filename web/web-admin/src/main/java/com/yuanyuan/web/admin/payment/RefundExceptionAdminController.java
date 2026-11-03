@@ -118,7 +118,7 @@ class RefundExceptionAdminController {
         if (status != null && !status.isBlank() && !STATUSES.contains(status)) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownStatus"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.unknownStatus"));
         }
         return exceptions
                 .listRefundExceptions(status, new PageQuery(page, size))
@@ -135,14 +135,14 @@ class RefundExceptionAdminController {
         if (req == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "actionIsRequired"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.actionIsRequired"));
         }
         Action action = parseAction(req.action());
         String remark = req.remark() == null ? null : req.remark().strip();
         if (remark == null || remark.isEmpty()) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "remarkIsRequired"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.remarkIsRequired"));
         }
         RefundExceptionView v;
         try {
@@ -167,7 +167,7 @@ class RefundExceptionAdminController {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidId"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidId"));
         }
     }
 
@@ -177,7 +177,7 @@ class RefundExceptionAdminController {
         } catch (IllegalArgumentException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownAction"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.unknownAction"));
         }
     }
 

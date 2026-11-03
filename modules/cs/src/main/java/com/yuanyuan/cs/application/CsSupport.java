@@ -50,13 +50,13 @@ final class CsSupport {
 
     static String require(String value, String field, int maxLength) {
         if (value == null || value.isBlank()) {
-            throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldRequired", field));
+            throw invalid(field, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.fieldRequired", field));
         }
         String v = value.trim();
         if (v.length() > maxLength) {
             throw invalid(
                     field,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldTooLongMax", field, maxLength));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.fieldTooLongMax", field, maxLength));
         }
         return v;
     }

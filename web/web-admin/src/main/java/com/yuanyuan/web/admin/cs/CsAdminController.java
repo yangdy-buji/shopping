@@ -201,7 +201,8 @@ class CsAdminController {
         long operator = Auth.admin(http).accountId();
         CaseStatus target = enumOf(CaseStatus.class, req.target(), "target");
         if (target == null) {
-            throw invalid("target", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "targetRequired"));
+            throw invalid(
+                    "target", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.targetRequired"));
         }
         audited(http, "cs:case:status", caseNo, Map.of("target", target.name()), () -> {
             cases.changeStatus(caseNo, target, operator);
@@ -256,7 +257,9 @@ class CsAdminController {
     CsNoResponse createCompensation(@RequestBody CsCompensationRequest req, HttpServletRequest http) {
         long operator = Auth.admin(http).accountId();
         if (req.requestId() == null || req.requestId().isBlank()) {
-            throw invalid("requestId", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "requestIdRequired"));
+            throw invalid(
+                    "requestId",
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.requestIdRequired"));
         }
         CompensationType type = enumOf(CompensationType.class, req.type(), "type");
         CompensationBearer bearer = enumOf(CompensationBearer.class, req.bearer(), "bearer");
@@ -422,7 +425,7 @@ class CsAdminController {
         try {
             return SlaFilter.valueOf(sla).name();
         } catch (IllegalArgumentException e) {
-            throw invalid("sla", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "slaFilterInvalid"));
+            throw invalid("sla", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.slaFilterInvalid"));
         }
     }
 }

@@ -511,7 +511,7 @@ class ShippingCenterAdminController {
         if (req.csv().length() > 500_000) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fileIsTooLarge"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.fileIsTooLarge"));
         }
         var r = seller.importTracking(new ImportTrackingCommand(SELLER, req.csv(), operator));
         tx.executeWithoutResult(s -> record(
@@ -560,7 +560,7 @@ class ShippingCenterAdminController {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidWarehouseId"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidWarehouseId"));
         }
     }
 
@@ -570,7 +570,7 @@ class ShippingCenterAdminController {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidItemOrQuantity"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidItemOrQuantity"));
         }
     }
 
@@ -584,7 +584,7 @@ class ShippingCenterAdminController {
         } catch (NumberFormatException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidWeight"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidWeight"));
         }
     }
 

@@ -23,17 +23,22 @@ class AdminMessageTextTest {
     @Test
     void orderAndLimitParsing() throws Exception {
         String c = P + "trade.OrderAdminController";
-        expect(c, "receiverOf", "Address is incomplete.", "COMMON_INVALID_ARGUMENT.addressIsIncomplete", (Object) null);
-        expect(c, "status", "Status is invalid.", "COMMON_INVALID_ARGUMENT.statusIsInvalid", "NOPE");
-        expect(c, "limitScope", "Scope is invalid.", "COMMON_INVALID_ARGUMENT.scopeIsInvalid", "NOPE");
-        expect(c, "quantity", "Quantity is invalid.", "COMMON_INVALID_ARGUMENT.quantityIsInvalid", "x");
-        expect(c, "id", "Id is invalid.", "COMMON_INVALID_ARGUMENT.idIsInvalid", "x");
+        expect(
+                c,
+                "receiverOf",
+                "Address is incomplete.",
+                "COMMON_INVALID_ARGUMENT.webAdmin.addressIsIncomplete",
+                (Object) null);
+        expect(c, "status", "Status is invalid.", "COMMON_INVALID_ARGUMENT.webAdmin.statusIsInvalid", "NOPE");
+        expect(c, "limitScope", "Scope is invalid.", "COMMON_INVALID_ARGUMENT.webAdmin.scopeIsInvalid", "NOPE");
+        expect(c, "quantity", "Quantity is invalid.", "COMMON_INVALID_ARGUMENT.webAdmin.quantityIsInvalid", "x");
+        expect(c, "id", "Id is invalid.", "COMMON_INVALID_ARGUMENT.webAdmin.idIsInvalid", "x");
         Object idem = newInstance(P + "trade.AdminIdempotency", null, null);
         expectOn(
                 idem,
                 "run",
                 "Idempotency-Key must be 8-64 characters of [A-Za-z0-9_-].",
-                "COMMON_INVALID_ARGUMENT.idempotencyKeyFormat",
+                "COMMON_INVALID_ARGUMENT.webAdmin.idempotencyKeyFormat",
                 "c",
                 "e",
                 "bad key!",
@@ -53,7 +58,7 @@ class AdminMessageTextTest {
                 "FUL_FREIGHT_TEMPLATE_INVALID.invalidAmount",
                 newInstance(t + "$FreightMoney", "1.234", "USD"));
         expect(t, "decimal", "Invalid number.", "FUL_FREIGHT_TEMPLATE_INVALID.invalidNumber", "x");
-        expect(t, "id", "Invalid id.", "COMMON_INVALID_ARGUMENT.invalidId", "0");
+        expect(t, "id", "Invalid id.", "COMMON_INVALID_ARGUMENT.webAdmin.invalidId", "0");
         String s = P + "fulfillment.ShippingCenterAdminController";
         expect(s, "line", "Invalid item or quantity.", null, (Object) null);
         expect(s, "decimal", "Invalid weight.", null, "-1");
@@ -70,7 +75,7 @@ class AdminMessageTextTest {
         expect(P + "payment.DisputeAdminController", "parseId", "Invalid assigneeId.", null, "x");
         String r = P + "payment.RefundExceptionAdminController";
         expect(r, "parseId", "Invalid id.", null, "x");
-        expect(r, "parseAction", "Unknown action.", "COMMON_INVALID_ARGUMENT.unknownAction", "NOPE");
+        expect(r, "parseAction", "Unknown action.", "COMMON_INVALID_ARGUMENT.webAdmin.unknownAction", "NOPE");
         expect(P + "price.PriceAdminDtos", "requestId", "requestId is required (max 64 characters).", null, (Object)
                 null);
         expect(P + "cms.HomeConfigAdminController", "version", "version is required", null, (Object) null);
@@ -79,7 +84,7 @@ class AdminMessageTextTest {
     @Test
     void csParsingKeepsFieldDetails() throws Exception {
         String d = P + "cs.CsAdminDtos";
-        expect(d, "money", "amount is required.", "COMMON_INVALID_ARGUMENT.fieldRequired", null, "amount");
+        expect(d, "money", "amount is required.", "COMMON_INVALID_ARGUMENT.webAdmin.fieldRequired", null, "amount");
         expect(
                 d,
                 "money",
@@ -89,7 +94,13 @@ class AdminMessageTextTest {
                 "amount");
         expect(d, "id", "caseNo must be a positive id.", null, "-3", "caseNo");
         BizException e = expect(
-                d, "enumOf", "Unknown type.", "COMMON_INVALID_ARGUMENT.unknownField", DayOfWeek.class, "nope", "type");
+                d,
+                "enumOf",
+                "Unknown type.",
+                "COMMON_INVALID_ARGUMENT.webAdmin.unknownField",
+                DayOfWeek.class,
+                "nope",
+                "type");
         assertThat(e.details()).containsEntry("field", "type");
         assertThat(e.messageArgs()).containsExactly("type");
     }
@@ -98,14 +109,20 @@ class AdminMessageTextTest {
     void warehouseInput() throws Exception {
         String w = P + "inventory.WarehouseAdminController";
         Object cutoff = record(w + "$WarehouseSaveRequest", java.util.Map.of("cutoffTime", "25:99"));
-        expect(w, "command", "cutoffTime must be HH:mm.", "COMMON_INVALID_ARGUMENT.cutoffTimeMustBeHHMm", cutoff, 1L);
+        expect(
+                w,
+                "command",
+                "cutoffTime must be HH:mm.",
+                "COMMON_INVALID_ARGUMENT.webAdmin.cutoffTimeMustBeHHMm",
+                cutoff,
+                1L);
         Object controller = newInstance(
                 w, new Object[Class.forName(w).getDeclaredConstructors()[0].getParameterCount()]);
         expectOn(
                 controller,
                 "updateWarehouse",
                 "version is required.",
-                "COMMON_INVALID_ARGUMENT.versionRequired",
+                "COMMON_INVALID_ARGUMENT.webAdmin.versionRequired",
                 "1",
                 record(w + "$WarehouseSaveRequest", java.util.Map.of()),
                 null);

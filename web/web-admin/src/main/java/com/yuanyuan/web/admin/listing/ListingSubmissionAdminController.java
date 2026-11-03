@@ -191,7 +191,7 @@ class ListingSubmissionAdminController {
         } catch (NumberFormatException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "categoryIdMustBeANumber"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.categoryIdMustBeANumber"));
         }
     }
 }

@@ -386,7 +386,7 @@ class AftersaleAdminController {
         if (req == null || req.approved() == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "approvedIsRequired"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.approvedIsRequired"));
         }
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("approved", req.approved());

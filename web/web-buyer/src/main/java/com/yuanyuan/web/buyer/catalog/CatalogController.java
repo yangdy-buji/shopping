@@ -230,7 +230,8 @@ class CatalogController {
                 if (i <= 0) {
                     throw new BizException(
                             CommonError.COMMON_INVALID_ARGUMENT,
-                            MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "attrMustBeAttrIdValueId"));
+                            MessageText.variant(
+                                    CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.attrMustBeAttrIdValueId"));
                 }
                 out.computeIfAbsent(parseId(part.substring(0, i)), k -> new java.util.ArrayList<>())
                         .add(parseId(part.substring(i + 1)));
@@ -248,7 +249,7 @@ class CatalogController {
         } catch (IllegalArgumentException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownSort"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.unknownSort"));
         }
     }
 
@@ -262,7 +263,7 @@ class CatalogController {
         } catch (NumberFormatException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidIdLower"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.invalidIdLower"));
         }
     }
 }

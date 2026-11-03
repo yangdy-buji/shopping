@@ -274,7 +274,7 @@ class CaseService {
         String q = CsSupport.require(targetQueue, "targetQueue", 32);
         if (queues.countActive(q) == 0) {
             throw CsSupport.invalid(
-                    "targetQueue", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownQueue"));
+                    "targetQueue", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.unknownQueue"));
         }
         Instant now = now();
         String from = r.queueCode;
@@ -306,7 +306,7 @@ class CaseService {
                 : CaseVisibility.parse(visibleTo)
                         .orElseThrow(() -> CsSupport.invalid(
                                 "visibleTo",
-                                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "visibleToInvalid")));
+                                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.visibleToInvalid")));
         boolean reply = vis.visibleToRequester();
         CaseStatus status = CaseStatus.valueOf(r.status);
         Instant now = now();
@@ -329,7 +329,7 @@ class CaseService {
     void changeStatus(String caseNo, CaseStatus target, long operatorId) {
         if (target == null) {
             throw CsSupport.invalid(
-                    "target", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "targetRequired"));
+                    "target", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.targetRequired"));
         }
         CaseRow r = require(caseNo);
         CaseStatus from = CaseStatus.valueOf(r.status);
@@ -337,10 +337,10 @@ class CaseService {
         switch (target) {
             case RESOLVED ->
                 throw CsSupport.invalid(
-                        "target", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "useResolve"));
+                        "target", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.useResolve"));
             case REOPENED ->
                 throw CsSupport.invalid(
-                        "target", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "useReopen"));
+                        "target", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.useReopen"));
             case ASSIGNED -> CaseActionPolicy.requireOps("ASSIGN", from, instant(r.resolvedAt), now);
             case WAIT_REQUESTER, WAIT_INTERNAL, CLOSED ->
                 CaseActionPolicy.requireOps(target.name(), from, instant(r.resolvedAt), now);
@@ -377,7 +377,7 @@ class CaseService {
         ResolutionCode code = ResolutionCode.parse(resolutionCode)
                 .orElseThrow(() -> CsSupport.invalid(
                         "resolutionCode",
-                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownResolutionCode")));
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.unknownResolutionCode")));
         resolveInternal(r, code, CsSupport.optional(summary, "summary", 500), "AGENT", operatorId, now);
     }
 
@@ -452,7 +452,7 @@ class CaseService {
         if (o == null && a == null) {
             throw CsSupport.invalid(
                     "orderNo",
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "orderNoOrAftersaleNoRequired"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.orderNoOrAftersaleNoRequired"));
         }
         if (o != null) {
             if (!RequesterType.BUYER.name().equals(r.requesterType) || r.requesterId == 0) {

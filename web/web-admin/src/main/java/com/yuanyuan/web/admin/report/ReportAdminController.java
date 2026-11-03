@@ -361,7 +361,7 @@ class ReportAdminController {
         } catch (DateTimeParseException | NullPointerException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "dateMustBeYyyyMM"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.dateMustBeYyyyMM"));
         }
     }
 
@@ -374,7 +374,7 @@ class ReportAdminController {
         } catch (IllegalArgumentException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "granularityMustBeMONTHOr"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.granularityMustBeMONTHOr"));
         }
     }
 }

@@ -143,7 +143,7 @@ class CouponController {
         if (req.code() == null || req.code().isBlank() || req.code().length() > 32) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "enterAValidPromoCode"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.enterAValidPromoCode"));
         }
         return item(coupons.redeemCode(new BuyerCouponApi.RedeemCodeCommand(
                 requestId(req.requestId(), idempotencyKey), buyerId, req.code(), client(http), req.challengeToken())));
@@ -164,7 +164,7 @@ class CouponController {
         } catch (IllegalArgumentException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "tabIsInvalidLower"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.tabIsInvalidLower"));
         }
         return coupons.myCoupons(buyerId, t, new PageQuery(page, Math.min(size, 50)))
                 .map(CouponController::item);
@@ -182,7 +182,7 @@ class CouponController {
         if (ids.size() > 500) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "atMost500OffersPer"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.atMost500OffersPer"));
         }
         Map<String, List<PromotionTagItem>> out = new LinkedHashMap<>();
         coupons.promotionTags(ids)
@@ -228,7 +228,7 @@ class CouponController {
         if (r == null || r.isBlank() || r.length() > 64) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "requestIdUpTo64"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.requestIdUpTo64"));
         }
         return r;
     }
@@ -255,7 +255,7 @@ class CouponController {
         } catch (NumberFormatException | NullPointerException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldInvalid", field));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.fieldInvalid", field));
         }
     }
 }

@@ -206,7 +206,7 @@ class HomeConfigAdminController {
         if (req == null || req.version() == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "versionRequiredNoPeriod"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.versionRequiredNoPeriod"));
         }
         return req.version();
     }

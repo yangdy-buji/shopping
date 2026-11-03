@@ -60,7 +60,7 @@ class CheckoutController {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "checkoutSourceIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.checkoutSourceIsInvalid"));
         }
         List<Long> cartItemIds = req.cartItemIds() == null
                 ? List.of()

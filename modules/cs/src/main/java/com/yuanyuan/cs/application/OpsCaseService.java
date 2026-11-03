@@ -202,7 +202,7 @@ class OpsCaseService implements OpsCaseApi {
                 : queue.assignMode().trim().toUpperCase();
         if (!List.of("ROUND_ROBIN", "LEAST_LOAD", "MANUAL").contains(mode)) {
             throw CsSupport.invalid(
-                    "assignMode", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownAssignMode"));
+                    "assignMode", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.unknownAssignMode"));
         }
         queues.upsert(
                 code,
@@ -219,7 +219,7 @@ class OpsCaseService implements OpsCaseApi {
     public void saveSlaPolicy(SlaPolicyDto policy, long operatorId) {
         if (policy.priority() == null || policy.firstResponseMinutes() <= 0 || policy.resolveMinutes() <= 0) {
             throw CsSupport.invalid(
-                    "policy", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "slaPolicyRequired"));
+                    "policy", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.slaPolicyRequired"));
         }
         SlaPolicyRow r = new SlaPolicyRow();
         r.id = ids.nextId();

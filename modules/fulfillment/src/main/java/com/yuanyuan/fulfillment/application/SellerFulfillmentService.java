@@ -104,7 +104,7 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
                 || cmd.deliveryNos().size() > 100) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "select1To100Shipments"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.select1To100Shipments"));
         }
         List<LabelOutcome> outcomes = new ArrayList<>();
         for (String no : cmd.deliveryNos()) {

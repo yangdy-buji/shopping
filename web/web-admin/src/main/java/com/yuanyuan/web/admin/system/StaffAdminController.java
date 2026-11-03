@@ -116,7 +116,7 @@ class StaffAdminController {
         if (parse(accountId) == self) {
             throw new BizException(
                     CommonError.COMMON_FORBIDDEN,
-                    MessageText.variant(CommonError.COMMON_FORBIDDEN, "youCantDisableYourOwn"));
+                    MessageText.variant(CommonError.COMMON_FORBIDDEN, "webAdmin.youCantDisableYourOwn"));
         }
         accounts.disable(parse(accountId), self);
     }

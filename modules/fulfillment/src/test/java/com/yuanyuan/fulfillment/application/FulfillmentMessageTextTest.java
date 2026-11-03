@@ -51,7 +51,7 @@ class FulfillmentMessageTextTest {
         } catch (Throwable t) {
             Throwable e = t instanceof InvocationTargetException ite ? ite.getCause() : t;
             assertThat(e).isInstanceOf(BizException.class).hasMessage(english);
-            assertThat(((BizException) e).messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT." + variant);
+            assertThat(((BizException) e).messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.fulfillment." + variant);
             return;
         }
         throw new AssertionError("应抛 BizException: " + english);

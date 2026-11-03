@@ -23,19 +23,25 @@ class BuyerMessageTextTest {
     @Test
     void tradeRequests() throws Exception {
         String t = P + "trade.TradeRequests";
-        BizException e = expect(t, "id", "offerId is invalid.", "COMMON_INVALID_ARGUMENT.fieldInvalid", "x", "offerId");
+        BizException e =
+                expect(t, "id", "offerId is invalid.", "COMMON_INVALID_ARGUMENT.webBuyer.fieldInvalid", "x", "offerId");
         assertThat(e.messageArgs()).containsExactly("offerId");
-        expect(t, "quantity", "Quantity is invalid.", "COMMON_INVALID_ARGUMENT.quantityIsInvalid", "x");
+        expect(t, "quantity", "Quantity is invalid.", "COMMON_INVALID_ARGUMENT.webBuyer.quantityIsInvalid", "x");
         expect(t, "money", "Currency is invalid.", null, newInstance(t + "$MoneyRequest", "1", "EUR"));
         expect(t, "money", "Amount is invalid.", null, newInstance(t + "$MoneyRequest", "x", "USD"));
         expect(t, "couponMode", "Coupon mode is invalid.", null, "NOPE");
-        expect(P + "trade.OrderController", "id", "Id is invalid.", "COMMON_INVALID_ARGUMENT.idIsInvalid", "x");
+        expect(
+                P + "trade.OrderController",
+                "id",
+                "Id is invalid.",
+                "COMMON_INVALID_ARGUMENT.webBuyer.idIsInvalid",
+                "x");
         Object idem = newInstance(P + "trade.BuyerIdempotency", null, null);
         expectOn(
                 idem,
                 "run",
                 "Idempotency-Key must be 8-64 characters of [A-Za-z0-9_-].",
-                "COMMON_INVALID_ARGUMENT.idempotencyKeyFormat",
+                "COMMON_INVALID_ARGUMENT.webBuyer.idempotencyKeyFormat",
                 "c",
                 "e",
                 "bad key!",
@@ -52,12 +58,13 @@ class BuyerMessageTextTest {
         BizException e = expect(a, "enumOf", "DayOfWeek is invalid.", null, DayOfWeek.class, "NOPE");
         assertThat(e.messageArgs()).containsExactly("DayOfWeek");
         String c = P + "catalog.CatalogController";
-        expect(c, "sort", "unknown sort", "COMMON_INVALID_ARGUMENT.unknownSort", "nope");
-        expect(c, "parseId", "invalid id", "COMMON_INVALID_ARGUMENT.invalidIdLower", "x");
+        expect(c, "sort", "unknown sort", "COMMON_INVALID_ARGUMENT.webBuyer.unknownSort", "nope");
+        expect(c, "parseId", "invalid id", "COMMON_INVALID_ARGUMENT.webBuyer.invalidIdLower", "x");
         String k = P + "cs.CaseController";
         BizException r = expect(k, "requestId", "requestId is required (max 64).", null, null, null);
         assertThat(r.details()).containsEntry("field", "requestId");
-        BizException s = expect(k, "status", "Unknown status.", "COMMON_INVALID_ARGUMENT.unknownStatus", "nope");
+        BizException s =
+                expect(k, "status", "Unknown status.", "COMMON_INVALID_ARGUMENT.webBuyer.unknownStatus", "nope");
         assertThat(s.details()).containsEntry("field", "statuses");
     }
 
@@ -66,12 +73,20 @@ class BuyerMessageTextTest {
         String c = P + "trade.CartController";
         Object cart = newInstance(
                 c, new Object[Class.forName(c).getDeclaredConstructors()[0].getParameterCount()]);
-        expectOn(cart, "add", "Choose an item.", "COMMON_INVALID_ARGUMENT.chooseAnItem", null, null, null, null);
+        expectOn(
+                cart,
+                "add",
+                "Choose an item.",
+                "COMMON_INVALID_ARGUMENT.webBuyer.chooseAnItem",
+                null,
+                null,
+                null,
+                null);
         expectOn(
                 cart,
                 "purchaseLimits",
                 "Too many items.",
-                "COMMON_INVALID_ARGUMENT.tooManyItems",
+                "COMMON_INVALID_ARGUMENT.webBuyer.tooManyItems",
                 java.util.Collections.nCopies(51, "1"),
                 null);
     }

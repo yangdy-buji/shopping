@@ -100,7 +100,7 @@ class CartController {
         if (req == null || req.offerId() == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "chooseAnItem"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.chooseAnItem"));
         }
         CartApi.CartOwner owner = web.owner(http, res, true).orElseThrow();
         String caller = owner.userId() != null
@@ -168,7 +168,7 @@ class CartController {
         if (offerIds.size() > 50) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "tooManyItems"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.tooManyItems"));
         }
         Map<Long, PurchaseLimitApi.LimitView> m = limits.getLimitView(
                 offerIds.stream().map(s -> TradeRequests.id(s, "offerIds")).toList(), TradeWeb.buyerId(http));

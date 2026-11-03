@@ -128,7 +128,7 @@ class TrackingController {
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "responseMustBeCONSENTOr"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.responseMustBeCONSENTOr"));
         }
         return DelayNoticeResponse.of(fulfillment.respondDelayNotice(new BuyerFulfillmentApi.RespondDelayCommand(
                 Auth.buyer(http).accountId(), req.deliveryNo(), req.seq(), response)));

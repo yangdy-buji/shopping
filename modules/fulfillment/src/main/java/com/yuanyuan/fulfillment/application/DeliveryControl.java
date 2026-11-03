@@ -535,7 +535,7 @@ class DeliveryControl {
         if (o == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownItem", a.itemId()));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.unknownItem", a.itemId()));
         }
         creator.insertItem(
                 deliveryNo,

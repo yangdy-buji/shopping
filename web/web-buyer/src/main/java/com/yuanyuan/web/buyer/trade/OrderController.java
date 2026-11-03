@@ -60,7 +60,7 @@ class OrderController {
         } catch (IllegalArgumentException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "tabIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.tabIsInvalid"));
         }
         PageResult<BuyerOrderApi.OrderCardView> r = orders.list(userId, t, new PageQuery(page, Math.min(size, 50)));
         return new OrderResponses.OrderPageResponse(
@@ -137,7 +137,8 @@ class OrderController {
         if (req == null || req.expectedVersion() == null || req.addressId() == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "addressIdAndExpectedVersionAreRequired"));
+                    MessageText.variant(
+                            CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.addressIdAndExpectedVersionAreRequired"));
         }
         long userId = Auth.buyer(http).accountId();
         String requestId = idempotencyKey == null || idempotencyKey.isBlank()
@@ -198,7 +199,7 @@ class OrderController {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "idIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.idIsInvalid"));
         }
     }
 

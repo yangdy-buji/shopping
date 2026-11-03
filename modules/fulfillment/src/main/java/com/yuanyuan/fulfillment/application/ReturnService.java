@@ -105,7 +105,8 @@ class ReturnService {
             if (i == null) {
                 throw new BizException(
                         CommonError.COMMON_INVALID_ARGUMENT,
-                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownItem", l.itemId()));
+                        MessageText.variant(
+                                CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.unknownItem", l.itemId()));
             }
             lines.add(new ParcelEstimator.Line(i.itemId, l.quantity().value(), i.weightLb));
             value = value.add(i.payAmount.multiply(l.quantity().value()).divide(i.quantity, 2, RoundingMode.HALF_UP));
@@ -276,7 +277,7 @@ class ReturnService {
                         .contains(cmd.claimStatus())) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "claimStatusMustBeFILEDPAID"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.claimStatusMustBeFILEDPAID"));
         }
         PackageRow p = s.pkg(cmd.packageNo());
         tx.executeWithoutResult(t -> s.packages.update(

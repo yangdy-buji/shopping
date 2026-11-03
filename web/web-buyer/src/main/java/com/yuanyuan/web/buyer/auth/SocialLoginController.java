@@ -173,7 +173,7 @@ class SocialLoginController {
         if (p == null || !p.enabled()) {
             throw new BizException(
                     CommonError.COMMON_NOT_FOUND,
-                    MessageText.variant(CommonError.COMMON_NOT_FOUND, "thisSignInOptionIsnt"));
+                    MessageText.variant(CommonError.COMMON_NOT_FOUND, "webBuyer.thisSignInOptionIsnt"));
         }
         return p;
     }

@@ -79,7 +79,7 @@ final class TradeRequests {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fieldInvalid", field));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.fieldInvalid", field));
         }
     }
 
@@ -93,7 +93,7 @@ final class TradeRequests {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "quantityIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.quantityIsInvalid"));
         }
     }
 
@@ -104,14 +104,14 @@ final class TradeRequests {
         if (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency())) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "currencyIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.currencyIsInvalid"));
         }
         try {
             return Money.usd(new BigDecimal(m.amount().trim()));
         } catch (NumberFormatException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "amountIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.amountIsInvalid"));
         }
     }
 
@@ -153,7 +153,7 @@ final class TradeRequests {
         } catch (IllegalArgumentException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "couponModeIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.couponModeIsInvalid"));
         }
     }
 

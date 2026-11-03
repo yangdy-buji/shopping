@@ -289,7 +289,7 @@ class InventoryAdminController {
         if (requestId == null || requestId.isBlank()) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "requestIdOrIdempotencyKeyIs"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.requestIdOrIdempotencyKeyIs"));
         }
         long operator = Auth.admin(http).accountId();
         List<StockManageApi.AdjustmentLine> lines = req.lines().stream()
@@ -471,14 +471,14 @@ class InventoryAdminController {
         if (s == null || s.isEmpty() || s.length() > 19 || !s.chars().allMatch(c -> DIGITS.contains((char) c))) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidId"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidId"));
         }
         try {
             return Long.parseLong(s);
         } catch (NumberFormatException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidId"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidId"));
         }
     }
 
@@ -492,7 +492,7 @@ class InventoryAdminController {
         } catch (NumberFormatException | NullPointerException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidNumber"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidNumber"));
         }
     }
 

@@ -32,7 +32,7 @@ class AdminIdempotency {
         if (!IdempotencyKey.isValidClientKey(clientKey)) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "idempotencyKeyFormat"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.idempotencyKeyFormat"));
         }
         IdempotencyKey key = new IdempotencyKey(caller, endpoint, clientKey);
         String fingerprint = Hashes.sha256Hex(json.writeValueAsString(body));

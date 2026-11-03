@@ -187,7 +187,7 @@ class PromotionAdminController {
         if (target == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "statusIsRequired"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.statusIsRequired"));
         }
         long operator = Auth.admin(http).accountId();
         audited(http, "promotion:promotion:status", "PROMOTION", pid, Map.of("status", target.name()), () -> {
@@ -293,7 +293,7 @@ class PromotionAdminController {
         if (target == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "statusIsRequired"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.statusIsRequired"));
         }
         long operator = Auth.admin(http).accountId();
         audited(http, "promotion:template:status", "COUPON_TEMPLATE", tid, Map.of("status", target.name()), () -> {

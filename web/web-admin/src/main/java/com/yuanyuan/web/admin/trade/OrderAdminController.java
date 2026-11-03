@@ -385,7 +385,7 @@ class OrderAdminController {
         if (req == null || req.expectedVersion() == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "expectedVersionIsRequired"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.expectedVersionIsRequired"));
         }
         String requestId = idempotencyKey == null || idempotencyKey.isBlank()
                 ? java.util.UUID.randomUUID().toString()
@@ -420,7 +420,7 @@ class OrderAdminController {
         if (r == null || blank(r.line1()) == null || blank(r.state()) == null || blank(r.zip()) == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "addressIsIncomplete"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.addressIsIncomplete"));
         }
         return new ReceiverSnapshot(
                 r.name(),
@@ -484,7 +484,7 @@ class OrderAdminController {
         } catch (IllegalArgumentException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "windowIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.windowIsInvalid"));
         }
         Set<com.yuanyuan.trade.api.CountDimension> dims = req.dimensions() == null
                 ? Set.of()
@@ -495,7 +495,8 @@ class OrderAdminController {
                             } catch (IllegalArgumentException e) {
                                 throw new BizException(
                                         CommonError.COMMON_INVALID_ARGUMENT,
-                                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "dimensionIsInvalid"));
+                                        MessageText.variant(
+                                                CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.dimensionIsInvalid"));
                             }
                         })
                         .collect(Collectors.toSet());
@@ -523,7 +524,7 @@ class OrderAdminController {
         } catch (IllegalArgumentException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "statusIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.statusIsInvalid"));
         }
     }
 
@@ -533,7 +534,7 @@ class OrderAdminController {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "scopeIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.scopeIsInvalid"));
         }
     }
 
@@ -546,7 +547,7 @@ class OrderAdminController {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "quantityIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.quantityIsInvalid"));
         }
     }
 
@@ -564,7 +565,7 @@ class OrderAdminController {
         } catch (RuntimeException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "idIsInvalid"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.idIsInvalid"));
         }
     }
 }

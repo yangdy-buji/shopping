@@ -181,7 +181,7 @@ class FulfillmentService implements FulfillmentApi {
             if (l.quantity() == null || !l.quantity().isPositive()) {
                 throw new BizException(
                         CommonError.COMMON_INVALID_ARGUMENT,
-                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "quantityMustBePositive"));
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.quantityMustBePositive"));
             }
             FreightTemplateRow t = templates.resolve(q.sellerId(), deliveryBy, l.freightTemplateId());
             if (t == null) {
@@ -221,7 +221,7 @@ class FulfillmentService implements FulfillmentApi {
         if (query == null || query.warehouses() == null || query.warehouses().isEmpty()) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "atLeastOneWarehouseIs"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.atLeastOneWarehouseIs"));
         }
         Instant orderTime = query.orderTime() == null ? clock.instant() : query.orderTime();
         String level =

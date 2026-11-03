@@ -105,7 +105,7 @@ class SellerShipService {
         if (cmd == null || cmd.packages() == null || cmd.packages().isEmpty()) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "atLeastOnePackageIs"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.atLeastOnePackageIs"));
         }
         DeliveryOrderRow owned = s.ownedDelivery(cmd.sellerId(), cmd.deliveryNo());
         DeliveryOrderRow d = s.deliveryForUpdate(owned.deliveryNo);
@@ -212,7 +212,7 @@ class SellerShipService {
         if (lines.isEmpty()) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "nothingLeftToShip"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.nothingLeftToShip"));
         }
         return lines;
     }
@@ -238,13 +238,13 @@ class SellerShipService {
         if (c == null || !Boolean.TRUE.equals(c.enabled) || !Boolean.TRUE.equals(c.sellerSelectable)) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownCarrier"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.unknownCarrier"));
         }
         if ("OTHER".equals(code)
                 && (nameOther == null || nameOther.isBlank() || url == null || !url.startsWith("http"))) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "carrierNameAndTrackingLink"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.carrierNameAndTrackingLink"));
         }
         String t = trackingNo == null ? "" : trackingNo.trim().toUpperCase(Locale.ROOT);
         if (t.isEmpty() || t.length() > 64 || (c.trackingRegex != null && !Pattern.matches(c.trackingRegex, t))) {

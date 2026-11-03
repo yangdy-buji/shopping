@@ -44,5 +44,5 @@
 - 测试 `i18n/ShopMessagesTest`（测试资源 `i18n/messages_fr.properties` 证明加一个文件即生效、不支持语言回退英文、自定义文案原样返回）
 
 ## 提示文案 I18N 第二阶段 · Y 组（变更 iteration-4 #274、#275）
-- `CsrfFilter(secure, ShopMessages, LocaleResolver)`：拒绝文案 key `COMMON_FORBIDDEN.sessionExpired`，Locale 由 localeResolver 解析（过滤器早于 DispatcherServlet），英文与 JSON 形状不变；测试 `CsrfFilterTest#rejectionMessageIsLocalized`
+- `CsrfFilter(secure, ShopMessages, LocaleResolver)`：拒绝文案 key `COMMON_FORBIDDEN.common.sessionExpired`，Locale 由 localeResolver 解析（过滤器早于 DispatcherServlet），英文与 JSON 形状不变；测试 `CsrfFilterTest#rejectionMessageIsLocalized`
 - Bean Validation 字段消息：Boot 校验器已用同一 messageSource 插值，资源覆盖 `jakarta.validation.constraints.{NotBlank,NotEmpty,NotNull}.message`（新增约束注解时补 key）；测试 app `ValidationMessageI18nTest`

@@ -174,7 +174,7 @@ class DisputeAdminController {
         if (status != null && !status.isBlank() && !STATUSES.contains(status)) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "unknownStatus"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.unknownStatus"));
         }
         return payments.listDisputes(new PaymentAdminApi.DisputeQuery(status, keyword, new PageQuery(page, size)))
                 .map(DisputeRow::of);
@@ -291,7 +291,7 @@ class DisputeAdminController {
         if (req == null || req.approved() == null) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "approvedIsRequired"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.approvedIsRequired"));
         }
         DisputeView v;
         try {
@@ -326,7 +326,7 @@ class DisputeAdminController {
         } catch (NumberFormatException e) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "invalidAssigneeId"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidAssigneeId"));
         }
     }
 

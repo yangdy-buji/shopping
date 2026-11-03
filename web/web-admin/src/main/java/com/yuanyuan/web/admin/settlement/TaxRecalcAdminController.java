@@ -110,7 +110,7 @@ class TaxRecalcAdminController {
         if (status != null && !status.isBlank() && !STATUSES.contains(status)) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "statusMustBePENDINGQUOTED"));
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.statusMustBePENDINGQUOTED"));
         }
         return new TaxRecalcQuery(
                 blank(status),
