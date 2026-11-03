@@ -50,3 +50,10 @@
 
 ## 一期收尾切片 O（2026-11-03，变更 iteration-4 #392）
 - `application/AftersaleMailListener`：AftersaleCreated（systemTrigger = RETURN_TO_SENDER）→ AFTERSALE_RETURNED_TO_SENDER（映射 380、模板 380，V202612222105），只带订单号、售后单号与 /returns/{no} 链接；测试 `AftersaleMailListenerTest`
+## 一期收尾切片 U（变更 iteration-4 #304、#306–#308、#311–#313）
+- 站内信：表 inbox_message（message_no 幂等）；`application/InboxDeliverer`（channels = INBOX，link 只收站内路径）取代此前的 INBOX FAILED；INBOX 的 address_hash 按“收件人类型:id”；`ChannelDeliverer.Delivery` 追加 category、link（旧构造器保留）
+- `application/InboxListener`：OrderPaid（子单）、OrderClosed、PackageShipped、OrderDelivered、AftersaleStatusChanged（买家关心的节点）、AftersaleRefunded、CouponExpiring、CaseReplied → INBOX 模板；映射渠道含 INBOX 才发（`EventTemplateMappingMapper.inboxEnabled`）
+- api：`InboxApi`（list、unreadCount、markRead、markAllRead）、`NotificationPrivacyApi`（exportInbox、erase；由用户模块的隐私派发调用）
+- 定时任务 `notification.retention-purge`（worker，每日：站内信 180 天、发送日志 2 年）
+- 模板：CS_GUEST_CASE_RECEIVED（3000）、INBOX 3010–3017、隐私与账号 3030–3037（V202612222301 / 2303 / 2305）
+- 测试 `application/InboxTest`；app `PrivacyRightsIntegrationTest#inboxMessagesAreWrittenFromEventsAndCanBeMarkedRead`

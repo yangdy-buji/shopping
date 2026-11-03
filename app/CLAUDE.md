@@ -70,6 +70,8 @@
 - 提示文案 I18N（变更 iteration-4 #236）：`MessageResourceGuardTest`——全部 ErrorCode 枚举值在 `i18n/messages.properties` 有条目且英文与 defaultMessage 逐字一致、代码中引用的 key 存在、每个计价警告码有文案、语言文件 key 与占位符一致
 - 提示文案 I18N 第二阶段 Y 组（#275、#277）：`ValidationMessageI18nTest`（Bean Validation 字段消息经同一 messageSource、按 Locale 切换）、`MessageResourceDuplicateKeyTest`（资源文件同一 key 只能登记一次）
 
+- 一期收尾切片 U（变更 iteration-4 #300–#325）：`PrivacyRightsIntegrationTest`（人机验证开启，siteverify 指向本类启动的本地桩：一次性邮箱发码挑战与令牌放行、challenge_passed 回写；公开隐私接口限频与退出合并；游客联系表单（挑战、GUEST 工单、加密联系方式、回执不含正文、幂等）；站内信事件写入 / 未读数 / 已读 / 越权；访问请求派发 → 三模块回执 → 自动完成 → 下载导出 / 越权 404；注销 → ACCOUNT_CLOSED → 去标识化 / 会话失效 / 工单匿名化 / 豁免模块保留 / 同邮箱重新注册；法律保留跳过删除、延期一次、驳回与审计；改邮箱两步验证 → 通知原邮箱 → 撤销恢复 / 令牌一次性；合并身份退款风险；worker 任务：到期提醒只发一次且延期后再提醒、用户留存清理（法律保留跳过、同意证据只删被取代的）、客服工单 2 年匿名化（工单保留跳过）、站内信 180 天）；`RiskIntegrationTest#signalsOnlyRecordReasonsWhenHumanVerificationIsOff`；`AccountFlowIntegrationTest` 的登录买家请求改用更正（删除会去标识化账号）
+
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。

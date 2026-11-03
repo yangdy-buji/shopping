@@ -82,3 +82,11 @@
 - `trade/OfferEstimateController`（`@PublicEndpoint`，no-store）：`GET /offers/{offerId}/price-estimate`（PriceCalcApi.display，游客 60 秒缓存在交易侧；无有效价 204）、`GET /offers/{offerId}/delivery-estimate?zip=&quantity=`（5 位邮编，原因按 Locale）
 - 订单：`POST /orders/{orderNo}/rebuy`、`GET /orders/parents/{parent}/receipt`；创建结算会话支持 `source = REORDER` + `reorderNo`
 - 购物车店铺分组 `promotionHints` 改为 `[{kind, text, shortfall}]`（`CartPageAssembler.hints` 按页面 Locale 解析）
+## 一期收尾切片 U（变更 iteration-4 #300–#317）
+- `/site/settings` 追加 challengeProvider、challengeSiteKey；`/auth/otp/send`、`/auth/otp/verify` 请求体追加 challengeToken
+- `site/PublicRateLimiter`（公开写接口限频，429 + Retry-After）：`/privacy/consents`、`/privacy/requests`、`/cs/contact`
+- `/privacy/requests`：DELETE 与注销同一前置判定（`account/ClosureGuard`）；`GET /privacy/requests/{no}/export`（`site/PrivacyExportAssembler`，各模块只读接口实时汇总）；列表项追加 downloadable
+- `cs/GuestContactController`：`POST /cs/contact`（免登录，限频 + 人机验证）
+- `account/InboxController`：`/inbox`、`/inbox/unread-count`、`/inbox/read`、`/inbox/read-all`
+- `auth/AccountSecurityController`：`/auth/email-change/start | confirm-current | confirm-new | undo`（敏感操作 15 分钟内登录过；完成后当前会话换新 id）
+- `account/AccountClosureController`：`GET /account/closure-check`、`POST /account/close`
