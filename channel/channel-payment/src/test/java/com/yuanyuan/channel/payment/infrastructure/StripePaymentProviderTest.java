@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.stripe.exception.ApiConnectionException;
 import com.stripe.exception.ApiException;
+import com.stripe.exception.AuthenticationException;
 import com.stripe.exception.InvalidRequestException;
+import com.stripe.exception.PermissionException;
+import com.stripe.exception.RateLimitException;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelCreatePaymentCommand;
 import com.yuanyuan.channel.payment.api.ChannelPaymentError;
 import com.yuanyuan.common.BizException;
@@ -107,6 +110,45 @@ class StripePaymentProviderTest {
         assertThat(StripePaymentProvider.translate(new ApiException("5xx", "req", "api_error", 500, null))
                         .code())
                 .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE.code());
+    }
+
+    /** review 跟进 B（变更 iteration-4 #184）：已全额退款、鉴权失败、限流各自独立的错误码。 */
+    @Test
+    void translatesAlreadyRefundedAuthAndRateLimit() {
+        assertThat(StripePaymentProvider.translate(
+                                new InvalidRequestException("x", null, "req", "charge_already_refunded", 400, null))
+                        .code())
+                .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_ALREADY_REFUNDED.code());
+        assertThat(StripePaymentProvider.translate(new AuthenticationException("bad key", "req", null, 401))
+                        .code())
+                .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_AUTH_FAILED.code());
+        assertThat(StripePaymentProvider.translate(new PermissionException("no", "req", null, 403))
+                        .code())
+                .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_AUTH_FAILED.code());
+        assertThat(StripePaymentProvider.translate(
+                                new RateLimitException("slow down", null, "req", "rate_limit", 429, null))
+                        .code())
+                .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_RATE_LIMITED.code());
+        assertThat(ChannelPaymentError.CHANNEL_PAYMENT_RATE_LIMITED.category())
+                .isEqualTo(com.yuanyuan.common.ErrorCategory.UNAVAILABLE);
+    }
+
+    /** 渠道错误计数：鉴权失败与限流按 kind 计入 shop_payment_channel_errors_total。 */
+    @Test
+    void countsChannelErrorsByKind() {
+        var registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        StripePaymentProvider p = new StripePaymentProvider(
+                new StripeProperties("", "http://127.0.0.1:1", SECRET, 100, 100, 0, 300, null), registry);
+        // 未配置 key：调用即报不可用（不经 Stripe 异常，不计数）
+        assertThatThrownBy(() -> p.queryPayment("pi_1")).isInstanceOf(BizException.class);
+        StripePaymentProvider live = new StripePaymentProvider(
+                new StripeProperties("sk_test_x", "http://127.0.0.1:1", SECRET, 100, 100, 0, 300, null), registry);
+        assertThatThrownBy(() -> live.queryPayment("pi_1"))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE.code());
+        assertThat(registry.counter("shop_payment_channel_errors", "provider", "stripe", "kind", "unavailable")
+                        .count())
+                .isEqualTo(1.0);
     }
 
     static void assertSignatureInvalid(org.assertj.core.api.ThrowableAssert.ThrowingCallable c) {

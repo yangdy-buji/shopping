@@ -41,7 +41,14 @@ public enum PaymentError implements ErrorCode {
     PAY_DISPUTE_REVIEW_REQUIRED(ErrorCategory.FORBIDDEN, "A different reviewer must approve this action."),
     /** 证据为空或含不支持的字段。 */
     PAY_DISPUTE_EVIDENCE_INVALID(
-            ErrorCategory.INVALID_ARGUMENT, "The evidence is empty or contains unsupported fields.");
+            ErrorCategory.INVALID_ARGUMENT, "The evidence is empty or contains unsupported fields."),
+    /** 退款异常待办不存在（review 跟进 B 追加）。 */
+    PAY_REFUND_EXCEPTION_NOT_FOUND(ErrorCategory.NOT_FOUND, "Refund exception not found."),
+    /** 退款异常已处理，或退款单已不在可处理状态。 */
+    PAY_REFUND_EXCEPTION_STATE(ErrorCategory.CONFLICT, "This refund exception has already been handled."),
+    /** 该类退款异常不支持此处理动作。 */
+    PAY_REFUND_EXCEPTION_ACTION_INVALID(
+            ErrorCategory.INVALID_ARGUMENT, "This action is not allowed for the refund exception.");
 
     private final ErrorCategory category;
     private final String message;

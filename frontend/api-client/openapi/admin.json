@@ -3377,6 +3377,47 @@
         }
       }
     },
+    "/api/admin/v1/payment/refund-exceptions/{id}/resolve": {
+      "post": {
+        "tags": [
+          "admin-payment-refund-exception"
+        ],
+        "summary": "处理退款异常（ACKNOWLEDGE 已知悉 / RESUBMIT 按原尝试号重发 / MARK_SUCCEEDED、MARK_FAILED 按渠道后台核对结果推进；备注必填）",
+        "operationId": "resolveRefundException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundExceptionResolveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundExceptionRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/payment/disputes/{disputeNo}/evidence/submit": {
       "post": {
         "tags": [
@@ -7597,6 +7638,58 @@
         }
       }
     },
+    "/api/admin/v1/payment/refund-exceptions": {
+      "get": {
+        "tags": [
+          "admin-payment-refund-exception"
+        ],
+        "summary": "退款异常待办（status：OPEN / RESOLVED，空 = 全部）",
+        "operationId": "listRefundExceptions",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultRefundExceptionRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/payment/disputes": {
       "get": {
         "tags": [
@@ -11343,6 +11436,92 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PriceItemResultItem"
+            }
+          }
+        }
+      },
+      "RefundExceptionResolveRequest": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          }
+        }
+      },
+      "RefundExceptionMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "RefundExceptionRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "refundNo": {
+            "type": "string"
+          },
+          "attemptNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "failCode": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/RefundExceptionMoney"
+          },
+          "bizType": {
+            "type": "string"
+          },
+          "bizNo": {
+            "type": "string"
+          },
+          "payNo": {
+            "type": "string"
+          },
+          "txnNo": {
+            "type": "string"
+          },
+          "refundStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "resolvedBy": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "allowedActions": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
@@ -15487,6 +15666,29 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "PageResultRefundExceptionRow": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundExceptionRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

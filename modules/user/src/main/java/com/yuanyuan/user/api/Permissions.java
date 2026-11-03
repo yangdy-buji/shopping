@@ -60,6 +60,8 @@ public final class Permissions {
     public static final String PAYMENT_DISPUTE = "payment:dispute";
     /** 接受拒付的发起与复核（资金操作，双人复核：复核人 ≠ 发起人）。 */
     public static final String PAYMENT_DISPUTE_ACCEPT = "payment:dispute:accept";
+    /** 退款异常待办：成功后渠道又报失败、自动重发超限、渠道已全额退款的人工核对与处理（review 跟进 B，变更 iteration-4 #185）。 */
+    public static final String PAYMENT_REFUND_EXCEPTION = "payment:refund:exception";
 
     public record Definition(String code, String name, boolean sensitive) {}
 
@@ -97,7 +99,8 @@ public final class Permissions {
             new Definition(FULFILLMENT_RISK_REVIEW, "改地址风控复核", false),
             new Definition(TRADE_ORDER_OPERATE, "订单运营操作", false),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),
-            new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true));
+            new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true),
+            new Definition(PAYMENT_REFUND_EXCEPTION, "退款异常处理", true));
 
     private Permissions() {}
 }

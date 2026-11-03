@@ -119,19 +119,27 @@ class PaymentApiService implements PaymentApi {
         }
         RefundEngine.Created c =
                 s.tx(st -> refunds.create(cmd.bizType(), cmd.bizNo(), o.payNo, txnNo, cmd.amount(), cmd.reason()));
-        if (c.attemptNo() != null) {
-            refunds.submit(c.attemptNo());
-        }
+        submitOutsideTx(c.attemptNo());
         return queryRefund(c.refund().refundNo);
     }
 
     @Override
     public RefundView retryRefund(String refundNo, long operatorId) {
         String attemptNo = s.tx(st -> refunds.reopen(refundNo, operatorId));
-        if (attemptNo != null) {
-            refunds.submit(attemptNo);
-        }
+        submitOutsideTx(attemptNo);
         return queryRefund(refundNo);
+    }
+
+    /**
+     * 渠道请求不放在调用方的数据库事务里（review 跟进 B，变更 iteration-4 #182）：退款单与预留已在独立事务（REQUIRES_NEW）提交；
+     * 调用方在事务内调用时（售后人工重试、改地址差额退款的监听器），渠道请求推迟到调用方提交后，返回值为处理中，结果以渠道回执 / webhook 为准；
+     * 调用方回滚时不立即请求，由 payment.pending-refund-query 按同一尝试号补发（调用方重试按 (bizType, bizNo) 拿回同一退款单）。
+     * 没有事务时立即请求（同步返回渠道结果）。
+     */
+    private void submitOutsideTx(String attemptNo) {
+        if (attemptNo != null) {
+            s.afterCommit("refund " + attemptNo, () -> refunds.submit(attemptNo));
+        }
     }
 
     @Override
