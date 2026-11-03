@@ -72,6 +72,8 @@
 
 - 一期收尾切片 U（变更 iteration-4 #300–#325）：`PrivacyRightsIntegrationTest`（人机验证开启，siteverify 指向本类启动的本地桩：一次性邮箱发码挑战与令牌放行、challenge_passed 回写；公开隐私接口限频与退出合并；游客联系表单（挑战、GUEST 工单、加密联系方式、回执不含正文、幂等）；站内信事件写入 / 未读数 / 已读 / 越权；访问请求派发 → 三模块回执 → 自动完成 → 下载导出 / 越权 404；注销 → ACCOUNT_CLOSED → 去标识化 / 会话失效 / 工单匿名化 / 豁免模块保留 / 同邮箱重新注册；法律保留跳过删除、延期一次、驳回与审计；改邮箱两步验证 → 通知原邮箱 → 撤销恢复 / 令牌一次性；合并身份退款风险；worker 任务：到期提醒只发一次且延期后再提醒、用户留存清理（法律保留跳过、同意证据只删被取代的）、客服工单 2 年匿名化（工单保留跳过）、站内信 180 天）；`RiskIntegrationTest#signalsOnlyRecordReasonsWhenHumanVerificationIsOff`；`AccountFlowIntegrationTest` 的登录买家请求改用更正（删除会去标识化账号）
 
+- 迭代 5 切片 5B（变更 iteration-5 #30–#57）：`ReviewFlowIntegrationTest`（MySQL + Redis + MinIO，真实实现）：OrderCompleted → 资格（赠品行不生成、重放不重复）→ 发布 / 同款更新与历史版本 / 追评 → 个人信息进人工队列（1 星与 5 星同结果）、待办计数、不通过与原因 → 激励判定 → 删除；带图（私有 403 → 通过后公开、EXIF 去除、原件删除）、公开接口筛选与排序、投票、举报不自动隐藏、商家回复、隐私删除；邀评每单一封、更新评价模板、退出令牌（真实 HTTP + CSRF）、资格到期。`PrivacyRightsIntegrationTest` 的处理模块追加 product
+
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。

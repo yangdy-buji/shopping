@@ -37,3 +37,6 @@
 
 ## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
 - `common.crypto.SignedTokens`：短时签名令牌（主题 + 过期秒，HMAC-SHA256 截 16 字节，用途参与签名）；服务券动态核销码与查看凭证的二次验证令牌共用；测试 `crypto/SignedTokensTest`
+
+## 迭代 5 切片 5B（变更 iteration-5 #32、#36）
+- `ObjectStorage.delete(key)`（default 抛 Unsupported，S3 实现在 shop-common）：评价图片驳回、删除与隐私删除；`ErrorCodePrefix.REVIEW`（product）

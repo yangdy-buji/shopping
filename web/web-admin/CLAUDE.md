@@ -110,3 +110,7 @@
 - `fulfillment/VoucherDeskAdminController`（fulfillment:voucher:redeem）：`/fulfillment/vouchers/stores`、`lookup`、`redeem`、`redemptions/{no}/reverse`、`redemptions`；审计 fulfillment:voucher:redeem / reverse
 - `fulfillment/CredentialPoolAdminController`（fulfillment:credential）：`/fulfillment/credentials`（概况）、`imports`（每行一条，offer 须为本商家 CREDENTIAL）、`{offerId}/items`、`items/{poolId}/void`、`failures`、`failures/{orderNo}/retry`；审计 fulfillment:credential:* / fulfillment:virtual:retry
 - `fulfillment/StoreAdminController`（merchant:store；列表也对核销与商品编辑开放）：`/merchant/stores`（GET / POST）、`PUT /{id}`；审计 merchant:store:save
+
+## 迭代 5 切片 5B 评价（变更 iteration-5 #53）
+- `/api/admin/v1/customer-reviews`（`review/CustomerReviewAdminController`）：`queue`（review:moderate）、列表 / `{id}` / `reject-reasons`（review:moderate 或 review:reply）、`{id}/decision`、`{id}/author-relation`（review:moderate）、`{id}/reply`（review:reply，自营 sellerId = 1）；写操作与审计（review:moderate / review:author-relation / review:reply，targetType CUSTOMER_REVIEW）同事务；DTO 以 Cr 前缀命名
+- `TodoCatalog` 追加 CUSTOMER_REVIEW_PENDING（评价待审核与举报，/customer-reviews）

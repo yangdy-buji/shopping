@@ -56,3 +56,6 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 除自有的 OpenSearch 索引外，不直接访问外部系统（见设计变更 #70）；不得调用接口模块（web-*）
 - 列表不展示券后价或到手价，只展示索引里的价格与划线价
+
+## 迭代 5 切片 5B 评分（变更 iteration-5 #56）
+- `SearchCatalogSource.ratings` / `productIdsOfFamily`（`ProductCatalogSource` 经 product 的 CustomerReviewApi）；`ItemDocumentFactory.build` 带款级评分写 rating_avg / review_count；`SearchIndexListener` 收到 ReviewPublished / ReviewRemoved 按款重建全部产品

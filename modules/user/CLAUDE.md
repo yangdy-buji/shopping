@@ -94,3 +94,6 @@
 ## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
 - `StepUpApi`（`application/StepUpService`）：查看数字凭证前邮箱验证码（purpose VIEW_CREDENTIAL）→ 10 分钟验证令牌（common-core `SignedTokens`，用途 step-up:VIEW_CREDENTIAL）
 - 权限点 fulfillment:voucher:redeem、fulfillment:credential（敏感）、merchant:store；V202612223263 授给自营运营（核销台另授客服）
+
+## 迭代 5 切片 5B 评价（变更 iteration-5 #46、#48）
+- 权限点追加 review:moderate（评价审核）、review:reply（评价回复）；`PrivacyStore.HANDLER_MODULES` 追加 product（评价处理器）；data_inventory 补登评价各表（id 270–276）与预置角色授权（V202612222704）
