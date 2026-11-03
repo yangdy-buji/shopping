@@ -12,6 +12,14 @@ import java.util.Set;
  * 由上下文中的明细组装 {@link PriceResult}：金额只来自明细之和（行实付 = 该行全部明细之和；子单实付 = Σ 行实付 + 子单级明细之和；
  * 父单应付 = 全部明细之和），不另算，从结构上保证恒等式。行级明细补上所在分组的 groupKey。
  * 只做汇总，不做校验；校验见 {@link PriceValidator}（{@link SummaryStep} 调用）。
+ *
+ * <p>金额结构（专题“价格与金额一致性”§4.3）：
+ * <ul>
+ *   <li>行实付 = ITEM_PRICE − 行级优惠（ORDER_PROMO / COUPON / GIFT_PROMO / ITEM_PROMO，明细为负数）+ 行级 TAX；它是售后可退上限。</li>
+ *   <li>子单应付 = Σ 行实付 + FREIGHT − SHIPPING_PROMO + 运费税（子单级 TAX）+ REGULATORY_FEE（州规定费用，如 CO 零售配送费）。</li>
+ *   <li>父单应付 = 全部明细之和 = Σ 子单应付（父单一次支付）。</li>
+ * </ul>
+ * 行级明细带 lineKey，子单级明细（运费、运费优惠、运费税、州规定费用）lineKey 为空、只带 groupKey。
  */
 public final class PriceResultAssembler {
 
@@ -149,6 +157,7 @@ public final class PriceResultAssembler {
                 quote == null ? null : quote.promotionVersionDigest());
     }
 
+    /** lineKey → groupKey；一行理论上只属于一个分组（SplitPlanner / PriceValidator 保证），putIfAbsent 只是防御性取第一个。 */
     static Map<String, String> lineGroupIndex(PriceContext ctx) {
         Map<String, String> index = new LinkedHashMap<>();
         for (SplitGroup g : ctx.groups()) {

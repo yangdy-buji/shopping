@@ -37,13 +37,26 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 购物车（交易“服务接口”CartApi；专题“结算页与购物车组件化协议”§6；系统交互 §4.0）。登录与游客共用：一批操作在内存模型上按顺序执行，
  * 全部成功才写回（登录：本地事务；游客：Redis 比较 version）。版本语义：expectVersion 不一致不报错，按最新数据执行。
  * 加购只校验，不占库存、不锁券、不计限购。登录购物车加购同用户同 offer 5 分钟内只发一次 CartItemAdded。
+ *
+ * <p>链路位置：<b>购物车（本类）</b> → 结算会话（CheckoutService.createSession 复制勾选行）→ 计价管线 → 下单 → 支付；
+ * 下单成功后由 OrderCreated 事件按 cart_item_id 删除本次结算的行（不是支付后删，06-交易“提交订单”第 8 步）。
+ *
+ * <p>处理模型：{@code mutate} 读出 {@link CartModel}（内存模型）→ 复制一份 → 操作在副本上按顺序执行 → {@link CartStores} 按差异写回。
+ * 任一操作抛异常则整批不写回。数量在每次变化后由 {@code cap} 按可售量与限购截断（截断而不是报错，记 adjustments 告知买家）。
+ * 行状态（失效原因）、合计与优惠由 {@link CartViews} 用 CART 模式计价得出，与 PriceCalcApi.cart 同一引擎（不算运费与税）。
+ *
+ * <p>并发：游客购物车用 Redis Lua 比较 version 写回，冲突重读重试最多 5 次；登录购物车在本地事务内读改写，cart_meta.version 只做
+ * 递增、不做比较（前端靠 version 丢弃过期响应）。两个设备同时修改时没有行锁串行化，后写者覆盖先写者的行（见 iteration-4 #255）。
+ *
+ * <p>事件：CartItemAdded / CartItemRemoved 在购物车写回事务之后另开短事务发布（Spring Modulith 事件发布登记），供营销 / 通知等外围使用；
+ * 加购事件以 Redis SETNX trade:cart:added:{userId}:{offerId}（5 分钟）去重。
  */
 @Service
 class CartService implements CartApi {
 
     static final int USER_MAX_LINES = 120;
     static final int GUEST_MAX_LINES = 50;
-    /** capFlags 位 1：不可加购。 */
+    /** capFlags 位 1：不可加购（商品侧能力位）。 */
     static final long CAP_NO_CART = 1L << 1;
 
     private static final Duration ADDED_EVENT_WINDOW = Duration.ofMinutes(5);
@@ -99,6 +112,11 @@ class CartService implements CartApi {
 
     // ---------------------------------------------------------------- 加购
 
+    /**
+     * 加购：先按商品快照、有效价与库存做不可加购判定（{@link #addVerdict}），再在购物车中合并或新建行。
+     * 合并键为 offer + 方案 + 服务 + 行参数（一期服务与行参数未启用，恒为空）；合并后同样按可售量与限购截断。
+     * 新行插到最前（购物车按加购时间倒序展示）；登录购物车的新行先用临时键 "new:UUID"，落库后改为 cart_item_id。
+     */
     @Override
     public CartResult add(CartOwner owner, AddCartItemCommand cmd) {
         validate(owner);
@@ -173,6 +191,7 @@ class CartService implements CartApi {
         };
     }
 
+    /** 发 CartItemAdded：同一用户同一 offer 5 分钟内只发一次（防止反复加减数量刷事件）；只对登录用户发。 */
     private void publishAdded(long userId, CartModel.Line line, CartCatalog.Facts facts) {
         Boolean first = redis.opsForValue()
                 .setIfAbsent("trade:cart:added:" + userId + ":" + line.offerId, "1", ADDED_EVENT_WINDOW);
@@ -193,6 +212,11 @@ class CartService implements CartApi {
 
     // ---------------------------------------------------------------- 操作列表
 
+    /**
+     * 执行一批类型化操作（专题 09 §6）：勾选、改数量、换规格、删除、清理失效、购物车级字段等，同批在一个写回内完成。
+     * 版本语义：不比较 expectVersion，总是基于最新数据执行（购物车操作本身是幂等或可叠加的，前端按返回版本丢弃旧响应）。
+     * 被删除的行（买家删除 / 清理失效）发 CartItemRemoved。
+     */
     @Override
     public CartResult applyActions(CartOwner owner, CartActionsCommand cmd) {
         validate(owner);
@@ -202,6 +226,7 @@ class CartService implements CartApi {
         List<CartModel.Line> removed = new ArrayList<>();
         List<String> removeReasons = new ArrayList<>();
         Mutation result = mutate(owner, (m, adj) -> {
+            // 游客购物车写回冲突时 mutate 会重放本 lambda，先清空上一次尝试的累积结果
             removed.clear();
             removeReasons.clear();
             Set<Long> offerIds = new HashSet<>();
@@ -290,6 +315,10 @@ class CartService implements CartApi {
         }
     }
 
+    /**
+     * 换规格：只限同产品族、同卖家；目标规格须可加购。目标规格已在购物车（同方案 / 服务 / 参数）则合并数量并删除当前行（MERGED）；
+     * 否则原地替换 offer 并按新规格刷新加购价（降价提示以换规格时的价格为基准）。游客行键由内容派生，需要重算。
+     */
     private void changeSku(
             CartOwner owner, CartModel m, CartAction.ChangeSku c, CartCatalog.Facts facts, List<CartAdjustment> adj) {
         CartModel.Line l = line(m, c.lineKey());
@@ -324,6 +353,10 @@ class CartService implements CartApi {
         cap(owner, m, l, facts, adj);
     }
 
+    /**
+     * 购物车级字段：cartAttrs.{code}（整单留言等）与 sellerAttrs.{sellerId}.{code}（按卖家的配送备注），路径须在白名单内，空值表示删除。
+     * 创建结算会话时 cartAttrs 带入订单级属性，sellerAttrs 带入该卖家的分组参数（CheckoutService.withSellerAttrs）。
+     */
     private void setField(CartModel m, CartAction.SetField f) {
         String path = f.path();
         whitelist.validate(path, f.value()).ifPresent(reason -> {
@@ -365,7 +398,7 @@ class CartService implements CartApi {
         PurchaseLimitService.LineVerdict v =
                 catalog.limits(owner.userId(), List.of(l), facts).get(l.lineKey);
         Quantity limitCap = v == null ? null : v.maxPurchasable();
-        // 同 offer 的其他行占用的单笔额度
+        // 限购按 offer 计：同 offer 的其他行（不同方案 / 参数）已占用的数量要从本行可买额度中扣除
         if (limitCap != null) {
             for (CartModel.Line other : m.lines) {
                 if (other != l && other.offerId == l.offerId) {
@@ -373,6 +406,7 @@ class CartService implements CartApi {
                 }
             }
         }
+        // 取两者中更紧的上限，并据此决定提示文案是“库存只剩 N”还是“限购 N”
         boolean stockBinding = stockCap != null && (limitCap == null || stockCap.compareTo(limitCap) <= 0);
         Quantity max = stockBinding ? stockCap : limitCap;
         if (max == null || !max.isPositive() || l.quantity.compareTo(max) <= 0) {
@@ -393,6 +427,10 @@ class CartService implements CartApi {
 
     // ---------------------------------------------------------------- 换规格候选
 
+    /**
+     * 换规格候选：当前产品与其同族兄弟产品（变体）下、同一卖家的在售非赠品 offer，附有效价、是否有货、可买上限与不可选原因。
+     * 候选范围与 {@code changeSku} 的校验一致（同族、同卖家），按 offerId 排序保证稳定。
+     */
     @Override
     public SpecOptionsView specOptions(CartOwner owner, String lineKey) {
         validate(owner);
@@ -443,6 +481,11 @@ class CartService implements CartApi {
 
     // ---------------------------------------------------------------- 游客合并
 
+    /**
+     * 登录后合并游客购物车（惰性：首次访问购物车或结算时，变更 iteration-2 #89）。同键行合并数量并截断，其余按加购时间从新到旧并入，
+     * 超出登录购物车行数上限的丢弃并提示；购物车级参数以登录购物车为准。合并写回成功后删除游客购物车。
+     * 写回与删除不是原子的：两步之间进程中断会在下次访问时再合并一次（数量叠加后仍受截断约束）。
+     */
     @Override
     public CartResult mergeGuest(long userId, String guestCartToken) {
         if (guestCartToken == null || guestCartToken.isBlank()) {
@@ -502,6 +545,10 @@ class CartService implements CartApi {
         CartModel.Line apply(CartModel model, List<CartAdjustment> adjustments);
     }
 
+    /**
+     * 读 → 改副本 → 写回。登录：一个本地事务内完成，差异写回并递增 cart_meta.version；游客：Redis 比较 version，冲突重读重试最多 5 次，
+     * 仍冲突返回 COMMON_CONFLICT。mutator 可能被执行多次（游客重试），不能有外部副作用。
+     */
     private Mutation mutate(CartOwner owner, Mutator mutator) {
         if (owner.userId() != null) {
             return tx.execute(s -> {

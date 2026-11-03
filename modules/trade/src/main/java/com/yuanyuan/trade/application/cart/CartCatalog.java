@@ -24,6 +24,9 @@ import org.springframework.stereotype.Component;
 /**
  * 购物车读取的商品事实（加购只校验，不占库存、不锁券、不计限购）：offer 快照、当前有效价、可售量与限购上限，
  * 判定行是否失效（下架 / 不可售 / 无有效价 / 缺货）与最大可买数量。
+ *
+ * <p>口径与结算计价一致：商品状态判定复用 OfferCheckStep.verdict，可售量 = Σ各仓 (available − safetyStock)（与 LimitCheckStep 相同），
+ * 有效价按单件、走价格模块缓存（bypassCache = false，购物车 p95 目标 300ms，06-交易“购物车刷新”）。全部为只读查询。
  */
 @Component
 public class CartCatalog {
@@ -54,6 +57,10 @@ public class CartCatalog {
             Map<Long, EffectivePriceView> prices,
             Map<Long, BigDecimal> sellable) {
 
+        /**
+         * 失效原因码（PriceWarnings 码）；有效为空。优先级：快照不存在 → 商品状态 / gift_only / 预售 → 无有效价 → 实物缺货。
+         * 限购已满不在这里判定（需要行数量与买家身份），由 CartViews 补充为 LIMIT_EXCEEDED。
+         */
         public String invalidReason(long offerId) {
             OfferSnapshotView o = offers.get(offerId);
             if (o == null) {
@@ -87,6 +94,7 @@ public class CartCatalog {
         }
     }
 
+    /** 批量读取一批 offer 的快照、单件有效价与可售量（每批 200 个，对齐商品 / 价格接口上限）；计价时刻取当前时钟。 */
     public Facts load(Collection<Long> offerIds) {
         Instant at = clock.instant();
         List<Long> ids = offerIds.stream().distinct().toList();
@@ -113,7 +121,10 @@ public class CartCatalog {
         return new Facts(at, snaps, eff, sellable);
     }
 
-    /** 限购上限（登录用户含每人周期限购，游客只有单笔上限）：lineKey → 最大可买数量。 */
+    /**
+     * 限购上限（登录用户含每人周期限购，游客只有单笔上限）：lineKey → 最大可买数量。
+     * 购物车只按账号维度查（地址、设备未知），结算与提交时再按账号 + 地址 + 设备完整校验；只读，不加计数。
+     */
     public Map<String, PurchaseLimitService.LineVerdict> limits(Long userId, List<CartModel.Line> lines, Facts facts) {
         List<PurchaseLimitService.LimitLine> in = new ArrayList<>();
         for (CartModel.Line l : lines) {

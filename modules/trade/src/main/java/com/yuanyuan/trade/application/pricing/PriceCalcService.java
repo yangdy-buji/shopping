@@ -18,6 +18,10 @@ import org.springframework.stereotype.Service;
  * 计价子域对外接口（专题“价格与金额一致性”§6.2）：DISPLAY 详情页预估到手价、CART 购物车小计，与结算同一引擎（不算运费与税）。
  * 迭代 2 营销为空实现，estimatedFinalPrice = effectivePrice。匿名结果的 60 秒缓存未做：价格模块不做本地缓存、详情页每次取当前价（迭代 1 #34、#90），
  * 营销真实规则（迭代 3）上线时与 PromotionChanged 失效一起加入（变更 #83）。
+ *
+ * <p>现状补充（核心交易中文注释，iteration-4 #250）：迭代 3 起营销 quote 已接入真实规则，display 的 estimatedFinalPrice 已扣除满减与券；
+ * 但 60 秒匿名缓存与 PromotionChanged 失效仍未实现，每次请求都会完整跑一遍 DISPLAY 计价（商品快照、取价、营销 quote）。
+ * DISPLAY / CART 只跑到优惠券（不跑 LIMIT_CHECK、SPLIT、运费、TAX），无副作用。
  */
 @Service
 class PriceCalcService implements PriceCalcApi {
@@ -50,9 +54,11 @@ class PriceCalcService implements PriceCalcApi {
                 }
             }
             for (PriceResult.LineResult lr : priced.result().lines()) {
+                // BasePriceStep 对无有效价的行写 0 价、版本 0 并告警；详情页不展示这种行
                 if (lr.priceVersion() == 0 && lr.unitPrice().isZero()) {
                     continue; // 无有效价格
                 }
+                // 单件计价，所以单价 − 行优惠（满减 + 券分摊）即单件到手价
                 Money finalPrice = lr.unitPrice().minus(lr.discountAmount());
                 out.add(new DisplayPriceView(
                         lr.offerId(),
@@ -68,6 +74,10 @@ class PriceCalcService implements PriceCalcApi {
         return out;
     }
 
+    /**
+     * 从营销试算结果中取第一张用到的商品券：refType = COUPON 为买家已领的券（claimed = true，模板 id 从券候选反查）；
+     * COUPON_TEMPLATE 为营销按“可领未领”模板预估（claimed = false）。没有用券返回 null。
+     */
     static CouponHint hint(com.yuanyuan.promotion.api.PromotionCalcApi.QuoteResult q) {
         if (q == null || q.applied() == null) {
             return null;
@@ -93,6 +103,10 @@ class PriceCalcService implements PriceCalcApi {
         return null;
     }
 
+    /**
+     * 购物车小计（CART 模式）：只计已勾选行；不算运费与税。hints（按卖家的凑单提示 SellerPromoHint）当前恒为空列表，
+     * 设计中的“凑单差额”尚未实现（购物车页 CartViews 也走自己的 CART 计价，不经本方法）。
+     */
     @Override
     public CartPriceView cart(Long userId, List<CartLineInput> lines) {
         List<PriceLine> selected = new ArrayList<>();

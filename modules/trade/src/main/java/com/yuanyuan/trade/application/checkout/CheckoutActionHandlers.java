@@ -27,7 +27,15 @@ import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
-/** 结算页操作处理器（赠品、服务、时段返回 CHECKOUT_ACTION_UNSUPPORTED，见 {@link CheckoutService}；选券随迭代 3 切片 2）。 */
+/**
+ * 结算页操作处理器（赠品、服务、时段返回 CHECKOUT_ACTION_UNSUPPORTED，见 {@link CheckoutService}；选券随迭代 3 切片 2）。
+ *
+ * <p>约定（专题 09 §4.2–§4.4）：处理器是“输入 → 新输入”的纯变换，只校验与改写 {@link Input}，不计价、不写 Redis；
+ * 同批操作依次作用在上一个处理器的输出上，任一抛 {@link CheckoutActionHandler.Invalid} 整批作废（CheckoutService 转为
+ * CHECKOUT_ACTION_INVALID 并带操作下标）。重算范围：SET_FIELD 为 NONE（不影响金额，复用上次结果）；PRICE 与 FULL 当前都触发
+ * 完整 CONFIRM 重算（区分仅作语义标注，便于以后对 PRICE 跳过选仓预演）。
+ * 依赖上次结果（{@code ctx.last()}）的校验——数量上限、分组可选配送方式、AUTO 下已选的券——以最近一次计算为准。
+ */
 final class CheckoutActionHandlers {
 
     private CheckoutActionHandlers() {}
@@ -56,7 +64,11 @@ final class CheckoutActionHandlers {
                 .findFirst();
     }
 
-    /** CHANGE_QTY（FULL）：按可售量与限购剩余截断，记 QTY_CAPPED。 */
+    /**
+     * CHANGE_QTY（FULL）：按可售量与限购剩余截断，记 QTY_CAPPED。
+     * 截断而不是报错，是为了数量步进器连续点击时给出“已调到最多可买”的友好结果；上限来自上次计算（LimitCheckStep 的 maxPurchasable），
+     * 上次没有上限（如未选地址时未跑 LIMIT_CHECK）就不截断，提交时仍由 LIMIT_EXCEEDED / 库存预占兜底。
+     */
     @Component
     static class ChangeQty implements CheckoutActionHandler<CheckoutAction.ChangeQty> {
         public Class<CheckoutAction.ChangeQty> actionType() {
@@ -121,6 +133,7 @@ final class CheckoutActionHandlers {
             if (from == null || to == null || from.familyId() != to.familyId() || from.sellerId() != to.sellerId()) {
                 throw new Invalid("Choose another option of the same item.");
             }
+            // 与计价同一判定（不传地址，配送限制在重算时再给警告）：下架、gift_only、预售规格不能换入
             if (OfferCheckStep.verdict(to, null) != null) {
                 throw new Invalid("This option isn't available.");
             }
@@ -128,6 +141,7 @@ final class CheckoutActionHandlers {
             Optional<LineInput> same = lines.stream()
                     .filter(l -> l.offerId() == a.newOfferId() && !l.lineKey().equals(a.lineKey()))
                     .findFirst();
+            // 目标规格已在会话中：合并到当前行（保留当前 lineKey，前端定位不变），删除另一行
             if (same.isPresent()) {
                 lines.removeIf(l -> l.lineKey().equals(same.get().lineKey()));
                 for (int i = 0; i < lines.size(); i++) {
@@ -199,7 +213,11 @@ final class CheckoutActionHandlers {
         }
     }
 
-    /** SET_ADDRESS（FULL）：地址须属于本人（用户模块 addressForOrder 校验）；可配送性由重算的配送限制与运费给出警告。 */
+    /**
+     * SET_ADDRESS（FULL）：地址须属于本人（用户模块 addressForOrder 校验）；可配送性由重算的配送限制与运费给出警告。
+     * 只接受地址簿中的地址 id（结算页新填地址先由前端存入地址簿），会话不保存地址明文。
+     * 换地址会改变选仓预演、分组、运费与税，所以是 FULL；原分组上的配送方式由 CheckoutCalculator.inheritShipping 继承。
+     */
     @Component
     static class SetAddress implements CheckoutActionHandler<CheckoutAction.SetAddress> {
         private final BuyerApi buyers;
@@ -232,7 +250,7 @@ final class CheckoutActionHandlers {
         }
     }
 
-    /** SET_SHIPPING（FULL）：校验该分组可选的配送方式。 */
+    /** SET_SHIPPING（FULL）：校验该分组可选的配送方式；分组键须存在于上次结果（分组已因换仓消失时拒绝，前端按最新结果重选）。 */
     @Component
     static class SetShipping implements CheckoutActionHandler<CheckoutAction.SetShipping> {
         public Class<CheckoutAction.SetShipping> actionType() {
@@ -292,7 +310,10 @@ final class CheckoutActionHandlers {
             return out;
         }
 
-        /** [商品券, 运费券]：MANUAL 取会话槽位，AUTO 取上次计算中选中的券。 */
+        /**
+         * [商品券, 运费券]：MANUAL 取会话槽位，AUTO 取上次计算中选中的券。
+         * 从 AUTO 切到 MANUAL 时以“上次自动选中的券”为起点，买家只换一张券不会让另一张自动选中的券消失。
+         */
         static Long[] current(Input in, CheckoutActionHandler.Context ctx, Map<Long, CouponType> owned) {
             if (in.couponMode() == CouponMode.MANUAL) {
                 return new Long[] {in.itemCouponId(), in.shippingCouponId()};
@@ -364,6 +385,7 @@ final class CheckoutActionHandlers {
         }
 
         public Outcome apply(Input in, CheckoutAction.RemoveCoupon a, Context ctx) {
+            // MANUAL 时槽位就在会话里，不必查券类型；AUTO / NONE 才需要按“我的券”判断上次选中的券属于哪个槽位
             Map<Long, CouponType> owned = in.couponMode() == CouponMode.MANUAL ? Map.of() : slots.owned(ctx.userId());
             Long[] cur = CouponSlots.current(in, ctx, owned);
             if (Long.valueOf(a.couponId()).equals(cur[0])) {
@@ -408,6 +430,7 @@ final class CheckoutActionHandlers {
         }
 
         public Outcome apply(Input in, CheckoutAction.ApplyPromoCode a, Context ctx) {
+            // 优惠码统一大写、限长与字符集，同码去重并移到末尾（计价只用最后一个，见 CheckoutCalculator.price）
             String code = a.code() == null ? "" : a.code().trim().toUpperCase(java.util.Locale.ROOT);
             if (code.isEmpty() || code.length() > 32 || !code.matches("[A-Z0-9_-]+")) {
                 throw new Invalid("Enter a valid promo code.");
@@ -437,7 +460,11 @@ final class CheckoutActionHandlers {
         }
     }
 
-    /** SET_FIELD（NONE）：路径须在白名单内（orderAttrs.* / groupAttrs.{groupKey}.*），空串表示清空。 */
+    /**
+     * SET_FIELD（NONE）：路径须在白名单内（orderAttrs.* / groupAttrs.{groupKey}.*），空串表示清空。
+     * 白名单在 checkout_field_whitelist 表（路径模式、长度、类型、正则），防止前端写入任意扩展属性（专题 09 §4.4）。
+     * groupAttrs 按 groupKey 存，分组键因换仓变化后旧键上的参数不会被继承，落单时按新 groupKey 取不到（见 iteration-4 #254）。
+     */
     @Component
     static class SetField implements CheckoutActionHandler<CheckoutAction.SetField> {
         private final FieldWhitelist whitelist;

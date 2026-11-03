@@ -28,6 +28,11 @@ import java.util.function.IntSupplier;
  * </ul>
  *
  * 改地址是父单维度：调用方构造 MODIFY_ADDRESS 的上下文时 packageOutbound 取“父单下任一实物子单已出库”。
+ *
+ * <p>判定分两层：先看 {@link BuiltinFlow#stageActions} 的阶段白名单（不在白名单 → 不可用），再按动作检查订单事实。
+ * 判定是纯函数、无副作用；执行侧（取消、改地址、运营操作）在事务内先 {@link #check} 再做条件更新（WHERE 当前状态 + version），
+ * 所以展示时可用、执行时状态已变的竞态由条件更新兜底（影响 0 行即冲突），本类不负责并发控制。
+ * 规则依据：“钱货互锁，先锁后动”——已出库（packageOutbound）后不能一键取消或改地址，只能走售后退货（专题 10 §2、§4、§8）。
  */
 public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderActionCalculator {
 
@@ -44,6 +49,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         this.maxAddressChanges = maxAddressChanges;
     }
 
+    /** 单个动作的可用性与不可用原因；不在当前阶段白名单内的动作一律不可用。 */
     @Override
     public ActionView evaluate(String actionCode, OrderActionContext ctx, Viewer viewer, Instant now) {
         Set<String> allowed =
@@ -54,6 +60,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         return switch (actionCode) {
             case OrderActionCodes.PAY ->
                 payOrCancel(actionCode, ctx, now, "The payment window for this order has closed.");
+            // 取消与强制关单不受付款时限限制：过了截止时间仍可主动关单（与超时关单任务以条件更新竞争，只会关一次）
             case OrderActionCodes.CANCEL, OrderActionCodes.FORCE_CLOSE -> payOrCancel(actionCode, ctx, now, null);
             case OrderActionCodes.VIEW_LOGISTICS ->
                 ctx.packageOutbound()
@@ -77,6 +84,10 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         };
     }
 
+    /**
+     * 付款后取消（买家一键取消 / 申请取消、客服取消）：只在待发货、未出库、无拒付、无进行中取消或售后时可用。
+     * 冷静期内外的差别（免审一键取消 vs 申请取消）不在这里判定，由 OrderCancelService 按付款时间决定（06-交易“付款后取消”）。
+     */
     private static ActionView cancelAfterPay(String code, OrderActionContext ctx) {
         if (ctx.status() != OrderStatus.WAIT_SHIP) {
             return disabled(code, "This order can no longer be canceled.");
@@ -93,6 +104,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         return new ActionView(code, true, null, null);
     }
 
+    /** 付款后改地址（专题 10 §8.1）：实物、待发货、父单下全部实物子单未出库、无拒付与进行中售后、次数未达上限。 */
     private ActionView modifyAddress(OrderActionContext ctx) {
         String code = OrderActionCodes.MODIFY_ADDRESS;
         if (ctx.status() != OrderStatus.WAIT_SHIP || ctx.fulfillmentType() != FulfillmentType.PHYSICAL) {
@@ -125,6 +137,10 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         return "The shipping address can only be changed %s per order.".formatted(times);
     }
 
+    /**
+     * 待支付阶段的动作。{@code expiredReason} 非空时（PAY）过了 payDeadline 不可用——这就是“发起支付时校验 pay_deadline”的读时判定，
+     * 与每分钟扫表关单共同保证超时订单不再被支付（专题 08-超时与定时任务）。
+     */
     private static ActionView payOrCancel(String code, OrderActionContext ctx, Instant now, String expiredReason) {
         if (ctx.status() != OrderStatus.WAIT_PAY) {
             return disabled(code, "This order can no longer be changed.");
@@ -139,6 +155,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         return new ActionView(code, false, reason, null);
     }
 
+    /** 执行前校验：与展示同一判定，不可用抛 TRADE_ACTION_NOT_ALLOWED（带不可用原因）。 */
     @Override
     public void check(String actionCode, OrderActionContext ctx, Viewer viewer, Instant now) {
         ActionView v = evaluate(actionCode, ctx, viewer, now);
@@ -147,6 +164,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         }
     }
 
+    /** 展示用：列出当前阶段白名单内的全部动作及其可用性（按动作码排序，输出稳定）。 */
     @Override
     public List<ActionView> compute(OrderActionContext ctx, Viewer viewer, Instant now) {
         Map<Viewer, Set<String>> stage = ctx.stageActions() == null ? Map.of() : ctx.stageActions();

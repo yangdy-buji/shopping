@@ -31,6 +31,16 @@ import org.springframework.stereotype.Service;
 /**
  * 结算会话（交易“服务接口”CheckoutApi；专题“结算页与购物车组件化协议”§3–§4）：createSession / getSession / applyActions；
  * 提交与付款风控、提交结果查询由 {@link CheckoutApplicationService} 编排。会话只存买家选择，每次计算按 CONFIRM 模式重算并签发新的 submitToken。
+ *
+ * <p>链路位置：购物车 → <b>结算会话（本类）</b> → 计价管线（CheckoutCalculator → PricingService，CONFIRM）→ 下单
+ * （CheckoutApplicationService → OrderPlacementService，SUBMIT）→ 支付。
+ *
+ * <p>状态与并发：会话、最近一次结果、计价快照都在 Redis（{@link CheckoutStore}），不写数据库、不开事务，除风控计频外没有外部副作用
+ * （不锁库存、不锁券）。写回用会话 version 做乐观锁：期望版本不一致抛 CHECKOUT_VERSION_CONFLICT（details.latest 为最新结果），
+ * 前端按最新结果重放。每次重算签发新 submitToken 并删除旧 token 的快照，旧 token 随之不能提交。
+ *
+ * <p>Redis 键：trade:checkout:session:{sid} / result:{sid}（30 分钟，写回续期）、trade:submit_token:{token}（快照，10 分钟）、
+ * trade:checkout:source:{sid}（1 天，会话过期后告诉前端回到购物车还是商品页）。
  */
 @Service
 class CheckoutService implements CheckoutApi {
@@ -38,6 +48,7 @@ class CheckoutService implements CheckoutApi {
     /** 会话过期后仍保留来源 1 天，供 CHECKOUT_SESSION_EXPIRED 的 details.source（前端按来源跳转）。 */
     private static final Duration SOURCE_TTL = Duration.ofDays(1);
 
+    /** 一期未开放的操作：买赠 N 选 M、可选服务、送装时段（结算页不展示入口；收到直接 CHECKOUT_ACTION_UNSUPPORTED）。 */
     private static final Set<Class<?>> UNSUPPORTED =
             Set.of(CheckoutAction.SelectGift.class, CheckoutAction.ToggleService.class, CheckoutAction.HoldSlot.class);
 
@@ -74,7 +85,10 @@ class CheckoutService implements CheckoutApi {
             Map<String, String> orderAttrs,
             Map<String, Map<String, String>> sellerAttrs) {}
 
-    /** 从购物车勾选的行建结算行（行必须仍在购物车中），带上购物车级与卖家级属性。 */
+    /**
+     * 从购物车勾选的行建结算行（行必须仍在购物车中），带上购物车级与卖家级属性。
+     * 复制的是行快照：之后购物车再改数量、删除都不影响本会话；结算页改数量也不回写购物车（专题 09 §3）。
+     */
     private SessionSource fromCart(CreateSessionCommand cmd) {
         List<CheckoutSession.LineInput> lines = new ArrayList<>();
         Map<String, String> orderAttrs = new LinkedHashMap<>();
@@ -122,6 +136,10 @@ class CheckoutService implements CheckoutApi {
         return new SessionSource(lines, new LinkedHashMap<>(), Map.of());
     }
 
+    /**
+     * 创建结算会话：解析来源 → 选默认地址（显式地址需校验属于本人）→ 首次 CONFIRM 计价（含风控评估）→ 新建会话（version = 1）并保存结果与快照。
+     * 新建用 expectedVersion = -1（键不存在才写），sid 为随机令牌，不会与已有会话冲突。
+     */
     @Override
     public CheckoutResult createSession(CreateSessionCommand cmd) {
         if (cmd.source() == null) {
@@ -158,6 +176,7 @@ class CheckoutService implements CheckoutApi {
                 now.plus(CheckoutStore.SESSION_TTL));
         CheckoutCalculator.Calculation calc =
                 calculator.compute(session, input, PricingMode.CONFIRM, cmd.clientIp(), null, null, List.of(), 0, 1);
+        // calc.input() 是计算后规范化的输入（例如数量被限购截断、配送方式按新分组继承），以它为会话的初始输入
         CheckoutSession.Input normalized = withSellerAttrs(calc, sellerAttrs);
         session = session.withInput(normalized, 1).withToken(calc.token(), now.plus(CheckoutStore.SESSION_TTL));
         if (!store.save(session, -1)) {
@@ -186,6 +205,10 @@ class CheckoutService implements CheckoutApi {
         return in.withAttrs(in.orderAttrs(), group);
     }
 
+    /**
+     * 刷新结算页：按会话输入与最新价格重算（不加版本）。复用上次快照中的税务结果（摘要一致时不调税务引擎）与风控结论（变更 #92），
+     * 与上次结果比较生成 changes（运费、税、分组等变化提示）。
+     */
     @Override
     public CheckoutResult getSession(long userId, String sid) {
         CheckoutSession s = owned(userId, sid);
@@ -208,6 +231,13 @@ class CheckoutService implements CheckoutApi {
 
     // ---------------------------------------------------------------- 操作列表
 
+    /**
+     * 执行一批类型化操作（专题 09 §4.3）：版本校验 → 逐个处理器在内存中生成新输入（任一失败整批作废，CHECKOUT_ACTION_INVALID 带下标）→
+     * 按最大重算范围决定是否重算 → 版本 + 1 写回。
+     *
+     * <p>重算范围 {@link CheckoutActionHandler.RecalcScope}：只改留言等不影响金额的 SET_FIELD 为 NONE，直接复用上次结果、不重算、
+     * 不换 submitToken（快照的版本同步 + 1，提交时版本比对仍能通过）；其余操作重算并签发新 token。
+     */
     @Override
     public CheckoutResult applyActions(ApplyActionsCommand cmd) {
         CheckoutSession s = owned(cmd.userId(), cmd.sid());
@@ -287,6 +317,10 @@ class CheckoutService implements CheckoutApi {
         return h.scope(a);
     }
 
+    /**
+     * 写回一次计算：会话（版本比较）→ 删除旧 token 快照（旧 token 作废）→ 保存结果与新快照 → 续期。
+     * 会话写回失败（并发修改）时什么都不改，抛版本冲突；之后的几步不是原子的，中途失败最多留下一份过期即清的快照。
+     */
     private void persist(CheckoutSession s, CheckoutCalculator.Calculation calc, long expected, long next) {
         CheckoutSession updated = s.withInput(calc.input(), next)
                 .withToken(calc.token(), clock.instant().plus(CheckoutStore.SESSION_TTL));
@@ -304,6 +338,7 @@ class CheckoutService implements CheckoutApi {
         return snap == null ? null : snap.riskVerdict();
     }
 
+    /** 上次快照里的税务摘要与结果，供本次计价在摘要一致时复用（不调外部税务引擎）。 */
     static TradePricingInput.TaxReuse reuse(CheckoutSnapshot snap) {
         return snap == null || snap.amounts().taxInputDigest() == null || snap.taxResult() == null
                 ? null

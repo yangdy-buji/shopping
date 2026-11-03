@@ -33,6 +33,9 @@ import tools.jackson.databind.json.JsonMapper;
  * 选仓规则模拟与选仓日志查询（管理后台“选仓规则”，库存“选仓（订单寻源）”模拟；变更 iteration-2 #45）：
  * 单笔模拟走与预演相同的规则链；批量模拟用过去 N 天的订单选仓日志（收货邮编与主商品）按当前库存重放，统计拆单率与平均分区。
  * 只读，不开事务（由 {@link WarehouseAdminService} 的只读事务承载）。
+ *
+ * <p>用途：运营调整规则链顺序或参数前，先用 rulesOverride 试算“新规则下拆单率、平均分区会怎样”，再保存。
+ * 历史重放的近似：同一订单同 offer 的多行合并为一行、赠品不参与，库存取当前数量（不是下单当时），所以只作趋势参考。
  */
 @Component
 class SourcingSimulator {
