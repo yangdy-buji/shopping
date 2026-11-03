@@ -15,6 +15,11 @@ export type SpecOptions = S["SpecOptionsResponse"];
 export type TradeMoney = S["TradeMoney"];
 export type AddressChangePreview = S["AddressChangePreviewResponse"];
 export type AddressChangeResult = S["AddressChangeResponse"];
+export type RebuyResult = S["RebuyResponse"];
+export type Receipt = S["ReceiptResponse"];
+export type PriceEstimate = S["PriceEstimateResponse"];
+export type DeliveryEstimate = S["DeliveryEstimateResponse"];
+export type PurchaseLimit = S["LimitResponse"];
 
 /** 购物车或结算页的一个操作（type 与后端 CartAction / CheckoutAction 的判别值一致；id 与数量为字符串）。 */
 export type Action = { type: string } & Record<string, unknown>;
@@ -83,6 +88,26 @@ export const tradeApi = {
     }),
   paymentResult: (parentOrderNo: string) =>
     request<PaymentResult>(`${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/payment-result`),
+  /** 再次购买：仍在售的商品按当前价加入购物车，返回加入数与未能加入的商品。 */
+  rebuy: (orderNo: string) =>
+    request<RebuyResult>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/rebuy`, { method: "POST", body: {} }),
+  /** 再次购买直接结算（REORDER 来源）。 */
+  reorder: (orderNo: string) =>
+    request<PageView>(`${BUYER}/checkout/sessions`, { method: "POST", body: { source: "REORDER", reorderNo: orderNo } }),
+  /** 收据（父单维度，付款后可用）。 */
+  receipt: (parentOrderNo: string) =>
+    request<Receipt>(`${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/receipt`),
+  /** 详情页预估到手价（无有效价时 204 → null）。 */
+  priceEstimate: (offerId: string) =>
+    request<PriceEstimate | undefined>(`${BUYER}/offers/${encodeURIComponent(offerId)}/price-estimate`),
+  /** 详情页按邮编预计送达。 */
+  deliveryEstimate: (offerId: string, zip: string, quantity = 1) =>
+    request<DeliveryEstimate>(
+      `${BUYER}/offers/${encodeURIComponent(offerId)}/delivery-estimate?zip=${encodeURIComponent(zip)}&quantity=${quantity}`,
+    ),
+  /** 限购展示：每人限购与还可买数量。 */
+  purchaseLimits: (offerIds: string[]) =>
+    request<PurchaseLimit[]>(`${BUYER}/cart/purchase-limits?${offerIds.map((id) => `offerIds=${encodeURIComponent(id)}`).join("&")}`),
 };
 
 /** 按层级取子组件（父组件 id → 子组件 id 列表，有序）。 */
@@ -128,7 +153,7 @@ export function statusText(status: string): string {
 }
 
 /** 买家订单详情用到的可执行操作码（判定在后端 OrderActionPolicy，前端只按 enabled 展示）。 */
-export type BuyerActionCode = "PAY" | "CANCEL" | "CANCEL_AFTER_PAY" | "MODIFY_ADDRESS";
+export type BuyerActionCode = "PAY" | "CANCEL" | "CANCEL_AFTER_PAY" | "MODIFY_ADDRESS" | "REBUY" | "DOWNLOAD_RECEIPT";
 
 /** 一次付款对买家是一张订单：子单卡片按父单分组，状态取进度最靠前的子单。 */
 export function groupByParent(cards: OrderCard[]): { parentOrderNo: string; cards: OrderCard[]; status: string }[] {

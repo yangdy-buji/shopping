@@ -11,6 +11,7 @@ import { groupByParent, statusText, tradeApi, type BuyerActionCode, type OrderDe
 import { ShipmentTracking } from "./tracking-view";
 import { AddressChangePanel } from "./address-change";
 import { MoneyText } from "./parts";
+import { GENERIC_ERROR } from "@/lib/copy";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
 
 /** 订单列表页签（交易 BuyerOrderTab）。 */
@@ -140,6 +141,8 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const cancel = action("CANCEL");
   const cancelAfterPay = action("CANCEL_AFTER_PAY");
   const modifyAddress = action("MODIFY_ADDRESS");
+  const rebuy = action("REBUY");
+  const receipt = action("DOWNLOAD_RECEIPT");
   const p = order.price;
   const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
 
@@ -154,6 +157,23 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
       );
     } catch (e) {
       setNotice(errorMessage(e, CANCEL_FAILED_TEXT));
+    }
+  };
+
+  /** 再次购买：加入购物车后提示；有未能加入的商品时列出标题。 */
+  const doRebuy = async () => {
+    try {
+      const r = await tradeApi.rebuy(orderNo);
+      const skipped = r.unavailableTitles ?? [];
+      setNotice(
+        (r.added ?? 0) > 0
+          ? `Added ${r.added} item${r.added === 1 ? "" : "s"} to your cart.` +
+              (skipped.length > 0 ? ` Not available: ${skipped.join(", ")}.` : "")
+          : "These items aren't available right now.",
+      );
+      if ((r.added ?? 0) > 0) router.push("/cart");
+    } catch (e) {
+      setNotice(errorMessage(e, GENERIC_ERROR));
     }
   };
 
@@ -251,6 +271,16 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         {cancelAfterPay?.enabled && (
           <Button variant="secondary" onClick={doCancelAfterPay}>
             {cancelLabel(cancelAfterPay.deadline)}
+          </Button>
+        )}
+        {rebuy?.enabled && (
+          <Button variant="secondary" onClick={doRebuy}>
+            Buy it again
+          </Button>
+        )}
+        {receipt?.enabled && order.parentOrderNo && (
+          <Button asChild variant="ghost">
+            <a href={`/orders/receipt/${encodeURIComponent(order.parentOrderNo)}`}>View receipt</a>
           </Button>
         )}
         {modifyAddress?.enabled && !changingAddress && (

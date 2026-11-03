@@ -261,6 +261,12 @@ describe("CheckoutView", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
   });
 
+  it("再次购买的会话过期回到订单列表", async () => {
+    serve(session, { path: "/api/buyer/v1/checkout/sessions/sid-2", status: 410, body: { code: "CHECKOUT_SESSION_EXPIRED", message: "expired", details: { source: "REORDER" } } });
+    render(<CheckoutView sid="sid-2" />);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/orders"));
+  });
+
   it("新增地址后设为本次收货地址", async () => {
     serve(
       session,
@@ -574,7 +580,7 @@ describe("AddToCart", () => {
     render(<AddToCart offerId="7001" returnTo="/p/x-1" />);
     fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
     expect(await screen.findByText(/Only 10 available\./)).toBeTruthy();
-    expect(calls[0].body).toEqual({ offerId: "7001", quantity: "1" });
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ offerId: "7001", quantity: "1" });
   });
 
   it("立即购买：未登录跳登录页，登录后进入结算", async () => {

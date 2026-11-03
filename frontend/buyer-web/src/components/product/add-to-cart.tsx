@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { itemParams, track } from "@/lib/analytics";
 import { tradeApi } from "@/lib/trade";
 import { GENERIC_ERROR } from "@/lib/copy";
+import { limitText, maxQuantity, usePurchaseLimit } from "./buy-box-estimates";
 
 /**
  * 加入购物车与立即购买（买家端 #4）：未登录也可加购（游客购物车）；立即购买需要登录，未登录跳登录页并带回当前商品页。
@@ -24,14 +25,20 @@ export function AddToCart({
 }) {
   const [busy, setBusy] = useState<"cart" | "buy" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [quantity, setQuantity] = useState(1);
   const router = useRouter();
+  // 限购：数量上限随“每单上限 / 还可买”变化（iteration-4 A11）
+  const limit = usePurchaseLimit(offerId);
+  const max = maxQuantity(limit);
+  const qty = Math.min(quantity, Math.max(max, 1));
+  const limitNote = limitText(limit);
 
   const add = async () => {
     setBusy("cart");
     setMessage(null);
     try {
-      const page = await tradeApi.addToCart(offerId, "1");
-      track("add_to_cart", itemParams(offerId, price, 1));
+      const page = await tradeApi.addToCart(offerId, String(qty));
+      track("add_to_cart", itemParams(offerId, price, qty));
       const adjusted = (page.messages ?? []).find((m) => m.code !== "MERGED");
       setMessage(adjusted?.text ?? "Added to your cart.");
     } catch (e) {
@@ -45,7 +52,7 @@ export function AddToCart({
     setBusy("buy");
     setMessage(null);
     try {
-      const page = await tradeApi.buyNow(offerId, "1");
+      const page = await tradeApi.buyNow(offerId, String(qty));
       router.push(`/checkout?sid=${encodeURIComponent(page.sid ?? "")}`);
     } catch (e) {
       if (e instanceof ApiError && e.isUnauthenticated) {
@@ -58,12 +65,36 @@ export function AddToCart({
     }
   };
 
+  const reached = limit !== null && max === 0;
   return (
     <div className="space-y-2">
-      <Button className="w-full" loading={busy === "cart"} disabled={busy !== null} onClick={add}>
+      {limitNote && (
+        <p className="text-sm text-warning-700" data-testid="purchase-limit">
+          {limitNote}
+        </p>
+      )}
+      {!reached && max > 1 && (
+        <label className="flex items-center gap-2 text-sm">
+          <span>Qty</span>
+          <select
+            className="rounded border border-line px-2 py-1"
+            value={qty}
+            onChange={(e) => setQuantity(Number(e.target.value))}
+            aria-label="Quantity"
+          >
+            {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {reached && <p className="text-sm">You&apos;ve reached the purchase limit for this item.</p>}
+      <Button className="w-full" loading={busy === "cart"} disabled={busy !== null || reached} onClick={add}>
         Add to cart
       </Button>
-      <Button className="w-full" variant="secondary" loading={busy === "buy"} disabled={busy !== null} onClick={buyNow}>
+      <Button className="w-full" variant="secondary" loading={busy === "buy"} disabled={busy !== null || reached} onClick={buyNow}>
         Buy now
       </Button>
       {message && (

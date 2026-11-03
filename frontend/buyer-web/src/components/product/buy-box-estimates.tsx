@@ -1,0 +1,179 @@
+"use client";
+
+import { errorMessage } from "@yuanyuan/api-client";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { money } from "@/lib/product";
+import { tradeApi, type DeliveryEstimate, type PriceEstimate, type PurchaseLimit } from "@/lib/trade";
+
+/**
+ * 详情页预估到手价（价格与金额一致性 §6.2，买家端 #4；iteration-4 #332）：与结算同一计价引擎的 DISPLAY 结果。
+ * 有优惠时展示“到手价 $X”（只有满减或已领券）或“领券后约 $X”（需先领券），并注明以结算页为准；没有优惠不展示（价格区已显示单价）。
+ */
+export function EstimatedPrice({ offerId }: { offerId: string }) {
+  const [estimate, setEstimate] = useState<PriceEstimate | null>(null);
+  useEffect(() => {
+    let alive = true;
+    tradeApi.priceEstimate(offerId).then(
+      (e) => alive && setEstimate(e ?? null),
+      () => alive && setEstimate(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [offerId]);
+  if (!estimate?.hasDiscount || !estimate.estimatedFinalPrice) return null;
+  return (
+    <p className="text-sm" data-testid="estimated-price">
+      <span className="font-semibold text-success-700">
+        {estimate.couponClaimRequired ? "With coupon, about " : "Your price: "}
+        {money(estimate.estimatedFinalPrice)}
+      </span>{" "}
+      <span className="text-xs text-ink-muted">Final price shown at checkout.</span>
+    </p>
+  );
+}
+
+/** 每人限购（专题“防恶意占库存与限购”，iteration-4 #334 同批 A11）：登录买家另给还可买数量。 */
+export function usePurchaseLimit(offerId: string | undefined): PurchaseLimit | null {
+  const [limit, setLimit] = useState<PurchaseLimit | null>(null);
+  useEffect(() => {
+    if (!offerId) return;
+    let alive = true;
+    tradeApi.purchaseLimits([offerId]).then(
+      (list) => alive && setLimit(list.find((l) => l.offerId === offerId) ?? null),
+      () => alive && setLimit(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [offerId]);
+  return limit;
+}
+
+/** 限购下的数量上限：单笔上限与还可买取小，再与默认上限 10 取小；remaining 为 0 时返回 0。 */
+export function maxQuantity(limit: PurchaseLimit | null, cap = 10): number {
+  const parts = [cap];
+  for (const v of [limit?.perOrderMax, limit?.remaining]) {
+    if (v !== undefined && v !== null && v !== "") parts.push(Math.floor(Number(v)));
+  }
+  return Math.max(0, Math.min(...parts));
+}
+
+/** 限购文案：“Limit N per customer”（每人）优先，其次“Limit N per order”。 */
+export function limitText(limit: PurchaseLimit | null): string | null {
+  if (!limit) return null;
+  if (limit.perBuyerMax) {
+    const left = limit.remaining !== undefined && limit.remaining !== null ? ` (${Number(limit.remaining)} left for you)` : "";
+    return `Limit ${Number(limit.perBuyerMax)} per customer${left}`;
+  }
+  if (limit.perOrderMax) return `Limit ${Number(limit.perOrderMax)} per order`;
+  return null;
+}
+
+const ZIP_KEY = "shop.deliveryZip";
+
+/**
+ * 按邮编预计送达（买家端 #4，“首次购买”旅程第 2 步；iteration-4 #334）：选仓预演 + 承运商时效，不锁库存；
+ * 不可配送时直接给原因。邮编只存在本浏览器（localStorage，失败忽略）。
+ */
+export function DeliveryEstimateBox({ offerId, quantity = 1 }: { offerId: string; quantity?: number }) {
+  const [zip, setZip] = useState("");
+  const [result, setResult] = useState<DeliveryEstimate | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const check = async (z: string) => {
+    if (!/^\d{5}$/.test(z)) {
+      setMessage("Enter a 5-digit ZIP code.");
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      setResult(await tradeApi.deliveryEstimate(offerId, z, quantity));
+      try {
+        window.localStorage.setItem(ZIP_KEY, z);
+      } catch {
+        // 隐私模式等不可用时忽略
+      }
+    } catch (e) {
+      setResult(null);
+      setMessage(errorMessage(e, "We couldn't check delivery. Please try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem(ZIP_KEY);
+    } catch {
+      saved = null;
+    }
+    if (!saved || !/^\d{5}$/.test(saved)) return;
+    const z = saved;
+    // 异步回填（不在 effect 内同步 setState），只在打开页面或换商品时按已保存的邮编查一次
+    const t = setTimeout(() => {
+      setZip(z);
+      void check(z);
+    }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offerId]);
+
+  return (
+    <div className="space-y-2 text-sm" data-testid="delivery-estimate">
+      <form
+        className="flex items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void check(zip.trim());
+        }}
+      >
+        <label className="flex flex-col gap-1">
+          <span className="text-ink-muted">Deliver to ZIP</span>
+          <input
+            className="w-28 rounded border border-line px-2 py-1"
+            inputMode="numeric"
+            maxLength={5}
+            value={zip}
+            onChange={(e) => setZip(e.target.value.replace(/\D/g, ""))}
+            aria-label="ZIP code"
+          />
+        </label>
+        <Button type="submit" variant="secondary" loading={busy} disabled={busy}>
+          Check
+        </Button>
+      </form>
+      {message && <p role="alert" className="text-danger-600">{message}</p>}
+      {result && <DeliveryLine result={result} />}
+    </div>
+  );
+}
+
+export function DeliveryLine({ result }: { result: DeliveryEstimate }) {
+  if (result.shippable === false) return null;
+  if (!result.deliverable) {
+    return (
+      <p role="status" className="text-danger-600">
+        {result.reason ?? "This item can't be delivered to this address."}
+      </p>
+    );
+  }
+  if (!result.earliest || !result.latest) return null;
+  return (
+    <p role="status">
+      Arrives <strong>{range(result.earliest, result.latest)}</strong>
+      {result.beforeCutoff ? " if you order today" : ""}
+    </p>
+  );
+}
+
+/** 送达窗口文案：同一天显示一个日期，否则 “Nov 6 – Nov 8”。日期为收货地业务日（yyyy-MM-dd），按 UTC 解析避免时区偏移。 */
+export function range(from: string, to: string): string {
+  const fmt = (d: string) =>
+    new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  return from === to ? fmt(from) : `${fmt(from)} – ${fmt(to)}`;
+}

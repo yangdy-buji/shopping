@@ -41,6 +41,7 @@ describe("交易后台", () => {
 
   it("订单查询：按条件查询，详情含脱敏收货人、金额与状态日志", async () => {
     serve(
+      { path: "/api/admin/v1/orders/S1/remarks", body: [] },
       { path: "/api/admin/v1/orders/S1/logs", body: logs },
       { path: "/api/admin/v1/orders/S1", body: detail },
       { path: "/api/admin/v1/orders", body: page },
@@ -57,6 +58,31 @@ describe("交易后台", () => {
     expect(screen.getByText(/A\*\*\*/)).toBeTruthy();
     expect(screen.getByText("PAY_TIMEOUT")).toBeTruthy();
     expect(await screen.findByText(/PAY WAIT_PAY → WAIT_SHIP/)).toBeTruthy();
+  });
+
+  it("内部备注与导出 CSV（iteration-4 #336）：导出链接带当前筛选；添加备注后刷新列表", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/orders/S1/remarks", body: { id: "2", operatorId: "7", content: "Gift wrap", createdAt: "2026-11-02T10:00:00Z" } },
+      { path: "/api/admin/v1/orders/S1/remarks", body: [{ id: "1", operatorId: "7", content: "Called buyer", createdAt: "2026-11-01T10:00:00Z" }] },
+      { path: "/api/admin/v1/orders/S1/logs", body: logs },
+      { path: "/api/admin/v1/orders/S1", body: detail },
+      { path: "/api/admin/v1/orders", body: page },
+    );
+    renderPage(<OrdersPage />);
+    expect(await screen.findByText("t***@example.test")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("父单号"), { target: { value: "P1" } });
+    fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: /导出 CSV/ }).getAttribute("href")).toBe("/api/admin/v1/orders.csv?parentOrderNo=P1"),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "S1" }));
+    expect(await screen.findByText(/Called buyer/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("新备注"), { target: { value: "Gift wrap" } });
+    fireEvent.click(screen.getByRole("button", { name: /添\s*加/ }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/orders/S1/remarks"))).toBe(true),
+    );
   });
 
   it("限购：读取当前规则，保存单笔与每人周期上限", async () => {
