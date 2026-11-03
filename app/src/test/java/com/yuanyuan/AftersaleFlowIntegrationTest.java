@@ -19,6 +19,7 @@ import com.yuanyuan.aftersale.api.GiftHandling;
 import com.yuanyuan.aftersale.api.InspectResult;
 import com.yuanyuan.aftersale.api.ItemAmount;
 import com.yuanyuan.aftersale.api.ItemApply;
+import com.yuanyuan.aftersale.api.ReturnLabelView;
 import com.yuanyuan.aftersale.api.ReturnMethod;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
@@ -57,6 +58,7 @@ import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.TrackStatus;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.payment.api.PaymentApi;
+import com.yuanyuan.payment.api.RefundStatus;
 import com.yuanyuan.promotion.api.PromotionCalcApi;
 import com.yuanyuan.user.api.RiskAdminApi;
 import com.yuanyuan.user.api.RiskApi;
@@ -1098,6 +1100,230 @@ class AftersaleFlowIntegrationTest {
                 .singleRow();
         assertThat(shipment.get("label_url")).isNull();
         assertThat(((Number) shipment.get("label_voided")).intValue()).isEqualTo(1);
+    }
+
+    /**
+     * 面单购买占位（变更 iteration-4 #240）：首次购买失败后买家两个标签页同时查看面单，只有抢到占位的一次调履约买面单，
+     * 另一次直接返回“生成中”（null）；占位租约未过期时不重复购买，过期（进程在购买中退出）后可被新请求接管。
+     */
+    @Test
+    @Order(48)
+    void concurrentLabelRequestsBuyTheLabelOnlyOnce() throws Exception {
+        long user = nextUser();
+        long a = nextItem();
+        Seeded o = seed(user, "SHIPPED", daysAgo(6), daysAgo(3), "0", new Line(a, "GOODS", 2, "60.00", "0"));
+        long before = FULFILLMENT.count("createReturnLabel");
+        FULFILLMENT.onCreateLabel = no -> {
+            throw new IllegalStateException("simulated label purchase failure");
+        };
+        AftersaleView v;
+        try {
+            v = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                    rid(),
+                    user,
+                    o.orderNo(),
+                    AftersaleType.RETURN_REFUND,
+                    List.of(item(a, 1)),
+                    List.of(),
+                    "NO_LONGER_NEEDED",
+                    null,
+                    List.of(),
+                    ReturnMethod.PREPAID_LABEL));
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() ->
+                            assertThat(FULFILLMENT.count("createReturnLabel")).isEqualTo(before + 1));
+        } finally {
+            FULFILLMENT.onCreateLabel = x -> {};
+        }
+        String no = v.aftersaleNo();
+        // 失败释放占位：可以再买
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(
+                                jdbc.sql("SELECT label_claim_token FROM return_shipment WHERE aftersale_no = ?")
+                                        .param(no)
+                                        .query()
+                                        .singleRow()
+                                        .get("label_claim_token"))
+                        .isNull());
+
+        java.util.concurrent.atomic.AtomicInteger entered = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        FULFILLMENT.onCreateLabel = x -> {
+            if (!no.equals(x)) {
+                return;
+            }
+            entered.incrementAndGet();
+            try {
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        long mid = labelCalls(no);
+        java.util.concurrent.atomic.AtomicReference<ReturnLabelView> first =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<ReturnLabelView> second =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean secondDone = new java.util.concurrent.atomic.AtomicBoolean();
+        try {
+            Thread t1 = new Thread(() -> first.set(buyer.getReturnLabel(user, no)));
+            t1.start();
+            await().atMost(Duration.ofSeconds(10)).until(() -> entered.get() == 1);
+            Thread t2 = new Thread(() -> {
+                second.set(buyer.getReturnLabel(user, no));
+                secondDone.set(true);
+            });
+            t2.start();
+            t2.join(10_000);
+            assertThat(secondDone.get())
+                    .as("second request returns without waiting")
+                    .isTrue();
+            assertThat(second.get()).as("label still being generated").isNull();
+            release.countDown();
+            t1.join(10_000);
+        } finally {
+            release.countDown();
+            FULFILLMENT.onCreateLabel = x -> {};
+        }
+        assertThat(entered.get()).isEqualTo(1);
+        assertThat(labelCalls(no)).isEqualTo(mid + 1);
+        assertThat(first.get()).isNotNull();
+        Map<String, Object> shipment = jdbc.sql(
+                        "SELECT label_url, label_claim_token, label_claim_until FROM return_shipment WHERE aftersale_no = ?")
+                .param(no)
+                .query()
+                .singleRow();
+        assertThat(shipment.get("label_url")).isNotNull();
+        assertThat(shipment.get("label_claim_token")).isNull();
+        assertThat(shipment.get("label_claim_until")).isNull();
+
+        // 租约：未过期的占位挡住新的购买；过期后被接管（履约 / 渠道按幂等键先查是否已买到）
+        jdbc.sql("UPDATE return_shipment SET label_url = NULL, label_claim_token = 'stale',"
+                        + " label_claim_until = ? WHERE aftersale_no = ?")
+                .params(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5), no)
+                .update();
+        long held = labelCalls(no);
+        assertThat(buyer.getReturnLabel(user, no)).isNull();
+        assertThat(labelCalls(no)).isEqualTo(held);
+        jdbc.sql("UPDATE return_shipment SET label_claim_until = ? WHERE aftersale_no = ?")
+                .params(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1), no)
+                .update();
+        assertThat(buyer.getReturnLabel(user, no)).isNotNull();
+        assertThat(labelCalls(no)).isEqualTo(held + 1);
+    }
+
+    /**
+     * 人工重试退款卡在处理中（变更 iteration-4 #241）：占位（PROCESSING）后、调支付前进程退出，aftersale.compensate 扫描超时的记录，
+     * 按支付侧退款单推进——没重开（仍失败且完成时间早于占位）的按原退款单补发重试；重开后又失败的置失败等人工；已成功的推进到退款成功。
+     */
+    @Test
+    @Order(49)
+    void stuckRefundRetryIsReconciledByTheCompensationJob() throws Exception {
+        long user = nextUser();
+        long a = nextItem();
+        Seeded o = seed(user, "SHIPPED", daysAgo(6), daysAgo(3), "0", new Line(a, "GOODS", 2, "50.00", "0"));
+        AftersaleView v = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                rid(),
+                user,
+                o.orderNo(),
+                AftersaleType.RETURN_REFUND,
+                List.of(item(a, 1)),
+                List.of(),
+                "NO_LONGER_NEEDED",
+                null,
+                List.of(),
+                ReturnMethod.PREPAID_LABEL));
+        String no = v.aftersaleNo();
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(buyer.getReturnLabel(user, no)).isNotNull());
+        publish(new ReturnShipmentScanned(
+                DomainEvent.newEventId(), no, Instant.now(), no, "USPS", "9400", Instant.now()));
+        awaitStatus(no, AftersaleStatus.REFUNDING);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(row(no).get("refund_no")).isNotNull());
+        String refundNo = (String) row(no).get("refund_no");
+        Map<String, Object> r = row(no);
+        publish(new RefundFailed(
+                DomainEvent.newEventId(),
+                no,
+                Instant.now(),
+                refundNo,
+                "AFTERSALE",
+                (String) r.get("pay_no"),
+                (String) r.get("parent_order_no"),
+                Money.usd((BigDecimal) r.get("refund_total")),
+                "card_declined",
+                false));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(row(no).get("refund_status")).isEqualTo("FAILED"));
+        Instant failedAt = Instant.now().minus(Duration.ofHours(1));
+        PAYMENT.refundStates.put(refundNo, paymentRefund(refundNo, no, RefundStatus.FAILED, 1, failedAt));
+
+        // ① 占位后进程退出：停在 PROCESSING，支付侧没有重开
+        PAYMENT.crashRetryNext = true;
+        assertThatThrownBy(() -> admin.retryRefund(no, 5L)).isInstanceOf(Error.class);
+        assertThat(row(no).get("refund_status")).isEqualTo("PROCESSING");
+        long retries = retryCalls(refundNo);
+        runJob("compensate");
+        assertThat(retryCalls(refundNo)).as("not stuck long enough yet").isEqualTo(retries);
+        ageRetry(no);
+        runJob("compensate");
+        assertThat(retryCalls(refundNo)).isEqualTo(retries + 1);
+        assertThat(PAYMENT.refundStates.get(refundNo).status()).isEqualTo(RefundStatus.PROCESSING);
+        assertThat(row(no).get("refund_status")).isEqualTo("PROCESSING");
+        // 支付侧在途：补偿不再重复调用
+        ageRetry(no);
+        runJob("compensate");
+        assertThat(retryCalls(refundNo)).isEqualTo(retries + 1);
+
+        // ② 重开后又失败（RefundFailed 尚未送达）：置失败等人工，不自动再重试
+        PAYMENT.refundStates.put(refundNo, paymentRefund(refundNo, no, RefundStatus.FAILED, 2, Instant.now()));
+        ageRetry(no);
+        runJob("compensate");
+        assertThat(row(no).get("refund_status")).isEqualTo("FAILED");
+        assertThat(retryCalls(refundNo)).isEqualTo(retries + 1);
+
+        // ③ 再次人工重试后进程退出，而支付侧其实已成功（RefundSucceeded 尚未送达）：推进到退款成功
+        PAYMENT.crashRetryNext = true;
+        assertThatThrownBy(() -> admin.retryRefund(no, 5L)).isInstanceOf(Error.class);
+        PAYMENT.refundStates.put(refundNo, paymentRefund(refundNo, no, RefundStatus.SUCCEEDED, 3, Instant.now()));
+        ageRetry(no);
+        runJob("compensate");
+        awaitStatus(no, AftersaleStatus.REFUNDED);
+        assertThat(row(no).get("refund_status")).isEqualTo("SUCCEEDED");
+    }
+
+    long labelCalls(String no) {
+        return FULFILLMENT.calls.stream()
+                .filter(c -> c.method().equals("createReturnLabel")
+                        && no.equals(((FulfillmentApi.CreateReturnLabelCommand) c.args()[0]).aftersaleNo()))
+                .count();
+    }
+
+    long retryCalls(String refundNo) {
+        return PAYMENT.calls.stream()
+                .filter(c -> c.method().equals("retryRefund") && refundNo.equals(c.args()[0]))
+                .count();
+    }
+
+    void ageRetry(String no) {
+        jdbc.sql("UPDATE aftersale_order SET refund_retry_at = ? WHERE aftersale_no = ?")
+                .params(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(30), no)
+                .update();
+    }
+
+    static PaymentApi.RefundView paymentRefund(
+            String refundNo, String no, RefundStatus status, int attempts, Instant finishedAt) {
+        return new PaymentApi.RefundView(
+                refundNo,
+                com.yuanyuan.payment.api.RefundBizType.AFTERSALE,
+                no,
+                "TXN",
+                Money.usd("50.00"),
+                com.yuanyuan.payment.api.RefundMethod.ONLINE,
+                status,
+                attempts,
+                status == RefundStatus.PROCESSING ? null : finishedAt);
     }
 
     /**

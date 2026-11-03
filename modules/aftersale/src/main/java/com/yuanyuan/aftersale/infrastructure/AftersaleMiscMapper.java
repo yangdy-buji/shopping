@@ -61,6 +61,24 @@ public interface AftersaleMiscMapper {
                     + " WHERE id = #{r.id} AND version = #{r.version}")
     int updateShipment(@Param("r") ReturnShipmentRow row);
 
+    /**
+     * 抢占面单购买占位（变更 iteration-4 #240）：每个售后单一行（uk_aftersale），还没有面单、未作废且没有未过期的占位时才写入令牌与租约。
+     * 返回 1 = 抢到，可以调履约买面单；0 = 已有面单 / 另一请求正在购买。
+     */
+    @Update("UPDATE return_shipment SET label_claim_token = #{token}, label_claim_until = #{until}"
+            + " WHERE id = #{id} AND label_url IS NULL AND label_voided = 0"
+            + " AND (label_claim_until IS NULL OR label_claim_until <= #{now})")
+    int claimLabel(
+            @Param("id") long id,
+            @Param("token") String token,
+            @Param("until") LocalDateTime until,
+            @Param("now") LocalDateTime now);
+
+    /** 释放自己的占位（回写完成或购买失败）；占位已被接管时不动。 */
+    @Update("UPDATE return_shipment SET label_claim_token = NULL, label_claim_until = NULL"
+            + " WHERE id = #{id} AND label_claim_token = #{token}")
+    int releaseLabelClaim(@Param("id") long id, @Param("token") String token);
+
     @Select("SELECT * FROM aftersale_reason ORDER BY sort_no, code")
     List<ReasonRow> reasons();
 
