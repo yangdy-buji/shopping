@@ -40,6 +40,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -180,16 +181,23 @@ class DeliveryQueries {
 
     // ---------------- 发货中心列表 ----------------
 
+    /** 承运商筛选值规范化：去空白、按 Locale.ROOT 转大写，再只保留大写字母、数字与下划线。 */
+    static String carrierFilter(String carrierCode) {
+        return carrierCode == null
+                ? ""
+                : carrierCode.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9_]", "");
+    }
+
     PageResult<DeliveryOrderRowView> list(DeliveryOrderQuery q) {
         PageQuery page = q.page() == null ? new PageQuery(1, 20) : q.page();
         QueryWrapper<DeliveryOrderRow> w = new QueryWrapper<DeliveryOrderRow>().eq("seller_id", q.sellerId());
         applyTab(w, q.tab() == null ? "ALL" : q.tab());
         w.eq(q.warehouseId() != null, "warehouse_id", q.warehouseId());
         if (q.carrierCode() != null && !q.carrierCode().isBlank()) {
-            // 参数化子查询（原为字符串拼接 + 白名单过滤）；仍按原规则只保留大写字母、数字与下划线，筛选语义不变
+            // 参数化子查询；承运商代码先转大写再走白名单（小写输入如 usps 不再被整体删掉）
             w.apply(
                     "delivery_no IN (SELECT biz_no FROM package WHERE carrier_code = {0})",
-                    q.carrierCode().replaceAll("[^A-Z0-9_]", ""));
+                    carrierFilter(q.carrierCode()));
         }
         if (q.keyword() != null && !q.keyword().isBlank()) {
             String k = q.keyword().trim();

@@ -198,8 +198,9 @@ class SellerShipService {
             BigDecimal q = l.quantity().value();
             if (q.signum() <= 0 || q.compareTo(open.getOrDefault(l.itemId(), BigDecimal.ZERO)) > 0) {
                 throw new BizException(
-                        FulfillmentError.FUL_AFTERSALE_HOLD,
-                        "Item " + l.itemId() + " cannot be shipped in this quantity.");
+                        FulfillmentError.FUL_SHIP_QUANTITY_INVALID,
+                        "Item %s cannot be shipped in this quantity.".formatted(l.itemId()),
+                        Map.of("itemId", String.valueOf(l.itemId())));
             }
             lines.merge(l.itemId(), q, BigDecimal::add);
             open.merge(l.itemId(), q.negate(), BigDecimal::add);
@@ -376,7 +377,9 @@ class SellerShipService {
                 ok += g.size();
             } catch (BizException e) {
                 String code = switch (e.code()) {
-                    case "FUL_TRACKING_NO_INVALID", "COMMON_INVALID_ARGUMENT" -> "FORMAT_INVALID";
+                    // 数量超出可发数量属于 CSV 内容错误，归入 FORMAT_INVALID（设计的行错误码只有这几种）
+                    case "FUL_TRACKING_NO_INVALID", "COMMON_INVALID_ARGUMENT", "FUL_SHIP_QUANTITY_INVALID" ->
+                        "FORMAT_INVALID";
                     case "FUL_TRACKING_NO_REUSED" -> "TRACKING_REUSED";
                     case "FUL_AFTERSALE_HOLD", "FUL_RISK_HOLD" -> "HOLD";
                     case "FUL_ADDRESS_CHANGED" -> "ADDRESS_CHANGED";
