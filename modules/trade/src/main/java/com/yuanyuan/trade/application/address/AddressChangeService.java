@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.crypto.SecretCipher;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.trade.OrderAddressChanged;
 import com.yuanyuan.events.trade.OrderFeeDiffBrief;
@@ -177,7 +178,9 @@ public class AddressChangeService {
     /** 运营代改：规则同买家，原因必填，记审计（与本地变更同一事务；差额退款在事务外）。 */
     public BuyerOrderApi.AddressChangeResult changeByOps(OpsOrderApi.ChangeAddressByOpsCommand cmd) {
         if (cmd.reason() == null || cmd.reason().isBlank()) {
-            throw new BizException(TradeError.TRADE_ACTION_NOT_ALLOWED, "A reason is required.");
+            throw new BizException(
+                    TradeError.TRADE_ACTION_NOT_ALLOWED,
+                    MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "reasonRequired"));
         }
         ParentOrderRow p = orders.parent(cmd.parentOrderNo());
         if (p == null) {
@@ -493,7 +496,9 @@ public class AddressChangeService {
             return null;
         }
         if (!parentOrderNo.equals(r.parentOrderNo)) {
-            throw new BizException(TradeError.TRADE_ACTION_NOT_ALLOWED, "The request id was already used.");
+            throw new BizException(
+                    TradeError.TRADE_ACTION_NOT_ALLOWED,
+                    MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "requestIdUsed"));
         }
         return new BuyerOrderApi.AddressChangeResult(r.changeNo, r.toVersion, Money.usd(r.refundAmount), r.refundNo);
     }

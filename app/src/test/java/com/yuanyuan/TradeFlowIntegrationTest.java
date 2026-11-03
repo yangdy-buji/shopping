@@ -463,6 +463,11 @@ class TradeFlowIntegrationTest {
                         + "\",\"method\":\"STANDARD\"},{\"type\":\"SET_SHIPPING\",\"groupKey\":\"nope\",\"method\":\"STANDARD\"}]}");
         assertThat(body(invalid).get("code").asString()).isEqualTo("CHECKOUT_ACTION_INVALID");
         assertThat(body(invalid).get("details").get("index").asInt()).isEqualTo(1);
+        // 错误体 message 与 details.reason 都按 key 解析，英文不变；内部字段不下发（#294）
+        assertThat(body(invalid).get("message").asString()).isEqualTo("This shipment is no longer in your order.");
+        assertThat(body(invalid).get("details").get("reason").asString())
+                .isEqualTo("This shipment is no longer in your order.");
+        assertThat(body(invalid).get("details").has("reasonKey")).isFalse();
 
         // 优惠码（迭代 2 SPI 桩：无效码提示）
         JsonNode promo = body(buyer.post(
@@ -912,6 +917,12 @@ class TradeFlowIntegrationTest {
                 "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
                 submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
         assertThat(body(blocked).get("code").asString()).isEqualTo("TRADE_SUBMIT_BLOCKED");
+        // details.reason 按 reasonKey 本地化后仍是同样的英文，内部字段 reasonKey / reasonArgs 不下发（#291）
+        JsonNode blockedDetails = body(blocked).get("details");
+        assertThat(blockedDetails.get("code").asString()).isEqualTo("LIMIT_EXCEEDED");
+        assertThat(blockedDetails.get("reason").asString()).isEqualTo("Limit 2 per customer. You can buy 2 more.");
+        assertThat(blockedDetails.has("reasonKey")).isFalse();
+        assertThat(blockedDetails.has("reasonArgs")).isFalse();
         // 改为 2 件后可提交，计数写入 purchase_record
         JsonNode fixed = body(buyer.post(
                 "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/actions",
@@ -2124,6 +2135,46 @@ class TradeFlowIntegrationTest {
                 .params(user, offer)
                 .query(BigDecimal.class)
                 .single();
+    }
+
+    static final long OFFER_TWO_WAREHOUSES = 7404L; // 奥克兰仓与第二个仓（Order 26 建的 EWR9）都有货
+
+    /**
+     * 选仓预演缓存在换仓回滚后失效（iteration-4 #295），真实库存与真实 PreviewCache（不经 SwitchableStock 的多仓模拟）：
+     * 确认时预演分到奥克兰仓并缓存 → 奥克兰仓售罄 → 提交时实际分到第二个仓，换仓回滚 409 TRADE_PRICE_CHANGED →
+     * 买家按返回的最新页面立即重新确认，提交成功且子单在第二个仓。修复前最新页面与重新确认都拿 5 分钟内的旧预演，反复 409。
+     */
+    @Test
+    @Order(28)
+    void reconfirmRightAfterAWarehouseSwitchSucceeds() throws Exception {
+        catalog.put(new TradeTestCatalog.Item(OFFER_TWO_WAREHOUSES, 8404L, 9404L, "Desk Fan", "40.00", "White"));
+        insertStock(OFFER_TWO_WAREHOUSES, 1L, 100);
+        insertStock(OFFER_TWO_WAREHOUSES, 2L, 100);
+        JsonNode page = buyNow(caAddressId, OFFER_TWO_WAREHOUSES);
+        String sid = page.get("sid").asString();
+        setAvailable(OFFER_TWO_WAREHOUSES, 1L, 0);
+
+        HttpResponse<String> changed = buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + sid + "/submit",
+                submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
+        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(409);
+        JsonNode err = body(changed);
+        assertThat(err.get("code").asString()).isEqualTo("TRADE_PRICE_CHANGED");
+        assertThat(err.get("details").get("reasons").toString()).contains("GROUP_CHANGED");
+        JsonNode latest = err.get("details").get("latest");
+        // 结算变化提示仍是同样的英文（price.change.GROUP_CHANGED，#291）
+        assertThat(latest.get("messages").toString()).contains("Your items have been regrouped for shipping.");
+
+        HttpResponse<String> ok = buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + sid + "/submit",
+                submitBody(latest.get("version").asLong(), submitToken(latest), payOf(latest), "tok_success"));
+        assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
+        String parent = body(ok).get("parentOrderNo").asString();
+        assertThat(jdbc.sql("SELECT warehouse_id FROM trade_order WHERE parent_order_no = ?")
+                        .param(parent)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2L);
     }
 
     void insertStock(long offer, long warehouse, int available) {

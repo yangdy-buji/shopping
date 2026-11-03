@@ -3,6 +3,7 @@ package com.yuanyuan.trade.application.limit;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.trade.api.CountDimension;
 import com.yuanyuan.trade.api.LimitScope;
@@ -102,14 +103,13 @@ public class PurchaseLimitService implements PurchaseLimitApi {
             Quantity quantity) {}
 
     /**
-     * 行的限购判定。message 为英文说明（购物车展示）；结算页警告用 limit 与 perCustomer 选文案 key
-     * （price.warning.LIMIT_EXCEEDED.perOrder / perCustomer，提示文案 I18N #233）。
+     * 行的限购判定。文案由调用方按 limit 与 perCustomer 选 key（结算页警告 price.warning.LIMIT_EXCEEDED.perOrder / perCustomer，
+     * 提示文案 I18N #233）；原英文说明字段 message 没有消费方，第二阶段 · 交易去掉（iteration-4 #291）。
      *
      * @param limit       决定 maxPurchasable 的那条规则的上限（每单或每人）
      * @param perCustomer 决定上限的是每人限购（否则每单）
      */
-    public record LineVerdict(
-            String lineKey, Quantity maxPurchasable, String message, Quantity limit, boolean perCustomer) {
+    public record LineVerdict(String lineKey, Quantity maxPurchasable, Quantity limit, boolean perCustomer) {
         public boolean exceeded(Quantity q) {
             return maxPurchasable != null && q.compareTo(maxPurchasable) > 0;
         }
@@ -136,7 +136,6 @@ public class PurchaseLimitService implements PurchaseLimitApi {
         for (LimitLine l : lines) {
             Quantity others = qtyByOffer.get(l.offerId()).minus(l.quantity());
             Quantity max = null;
-            String message = null;
             Quantity limit = null;
             boolean perCustomer = false;
             for (LimitRule r : rules) {
@@ -147,7 +146,6 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                     Quantity m = r.perOrderMax().minus(others);
                     if (max == null || m.compareTo(max) < 0) {
                         max = m;
-                        message = "Limit %s per order.".formatted(r.perOrderMax());
                         limit = r.perOrderMax();
                         perCustomer = false;
                     }
@@ -157,7 +155,6 @@ public class PurchaseLimitService implements PurchaseLimitApi {
                     Quantity m = new Quantity(r.perBuyerMax().value().subtract(used)).minus(others);
                     if (max == null || m.compareTo(max) < 0) {
                         max = m;
-                        message = "Limit %s per customer.".formatted(r.perBuyerMax());
                         limit = r.perBuyerMax();
                         perCustomer = true;
                     }
@@ -166,7 +163,7 @@ public class PurchaseLimitService implements PurchaseLimitApi {
             if (max != null && max.isNegative()) {
                 max = Quantity.ZERO;
             }
-            out.put(l.lineKey(), new LineVerdict(l.lineKey(), max, message, limit, perCustomer));
+            out.put(l.lineKey(), new LineVerdict(l.lineKey(), max, limit, perCustomer));
         }
         return out;
     }
@@ -380,7 +377,9 @@ public class PurchaseLimitService implements PurchaseLimitApi {
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         PurchaseLimitRow row = cmd.id() == null ? new PurchaseLimitRow() : limits.selectById(cmd.id());
         if (row == null || (cmd.id() != null && row.sellerId != cmd.sellerId())) {
-            throw new BizException(TradeError.TRADE_LIMIT_RULE_INVALID, "Purchase limit rule not found.");
+            throw new BizException(
+                    TradeError.TRADE_LIMIT_RULE_INVALID,
+                    MessageText.variant(TradeError.TRADE_LIMIT_RULE_INVALID, "notFound"));
         }
         Map<String, Object> before = cmd.id() == null ? Map.of() : describe(row);
         boolean create = cmd.id() == null;
@@ -416,7 +415,9 @@ public class PurchaseLimitService implements PurchaseLimitApi {
             int n = limits.update(
                     row, new QueryWrapper<PurchaseLimitRow>().eq("id", row.id).eq("version", expected));
             if (n == 0) {
-                throw new BizException(TradeError.TRADE_LIMIT_RULE_INVALID, "The rule was changed by someone else.");
+                throw new BizException(
+                        TradeError.TRADE_LIMIT_RULE_INVALID,
+                        MessageText.variant(TradeError.TRADE_LIMIT_RULE_INVALID, "concurrentChange"));
             }
         }
         Map<String, Object> detail = new LinkedHashMap<>();
@@ -446,28 +447,38 @@ public class PurchaseLimitService implements PurchaseLimitApi {
         return m;
     }
 
-    private static void validate(PurchaseLimitCommand cmd) {
+    static void validate(PurchaseLimitCommand cmd) {
         if (cmd.scope() == null) {
-            throw new BizException(TradeError.TRADE_LIMIT_RULE_INVALID, "Scope is required.");
+            throw new BizException(
+                    TradeError.TRADE_LIMIT_RULE_INVALID,
+                    MessageText.variant(TradeError.TRADE_LIMIT_RULE_INVALID, "scopeRequired"));
         }
         if (cmd.perOrderMax() == null && cmd.perBuyerMax() == null) {
-            throw new BizException(TradeError.TRADE_LIMIT_RULE_INVALID, "Set a per-order or per-customer limit.");
+            throw new BizException(
+                    TradeError.TRADE_LIMIT_RULE_INVALID,
+                    MessageText.variant(TradeError.TRADE_LIMIT_RULE_INVALID, "limitRequired"));
         }
         for (Quantity q : new Quantity[] {cmd.perOrderMax(), cmd.perBuyerMax()}) {
             if (q != null && (!q.isPositive() || !q.isWhole())) {
                 throw new BizException(
-                        TradeError.TRADE_LIMIT_RULE_INVALID, "Limits must be whole numbers greater than 0.");
+                        TradeError.TRADE_LIMIT_RULE_INVALID,
+                        MessageText.variant(TradeError.TRADE_LIMIT_RULE_INVALID, "wholeNumber"));
             }
         }
         if (cmd.perBuyerMax() != null && cmd.window() == null) {
-            throw new BizException(TradeError.TRADE_LIMIT_RULE_INVALID, "A per-customer limit needs a time window.");
+            throw new BizException(
+                    TradeError.TRADE_LIMIT_RULE_INVALID,
+                    MessageText.variant(TradeError.TRADE_LIMIT_RULE_INVALID, "windowRequired"));
         }
         if (cmd.window() == LimitWindow.ACTIVITY && (cmd.startAt() == null || cmd.endAt() == null)) {
             throw new BizException(
-                    TradeError.TRADE_LIMIT_RULE_INVALID, "An activity limit needs a start and end time.");
+                    TradeError.TRADE_LIMIT_RULE_INVALID,
+                    MessageText.variant(TradeError.TRADE_LIMIT_RULE_INVALID, "activityTimeRequired"));
         }
         if (cmd.startAt() != null && cmd.endAt() != null && !cmd.endAt().isAfter(cmd.startAt())) {
-            throw new BizException(TradeError.TRADE_LIMIT_RULE_INVALID, "End time must be after start time.");
+            throw new BizException(
+                    TradeError.TRADE_LIMIT_RULE_INVALID,
+                    MessageText.variant(TradeError.TRADE_LIMIT_RULE_INVALID, "timeRange"));
         }
     }
 

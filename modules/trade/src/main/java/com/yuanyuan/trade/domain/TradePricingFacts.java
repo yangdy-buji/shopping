@@ -42,7 +42,7 @@ public final class TradePricingFacts {
     public final Map<String, Estimate> estimates = new LinkedHashMap<>();
     /** lineKey → 该行最多可买数量（min(可售量, 限购余量)），结算页数量步进器上限用。 */
     public final Map<String, Quantity> maxPurchasable = new HashMap<>();
-    /** 优惠码校验结论：code → (valid, message)。 */
+    /** 优惠码校验结论：code → (valid, 原因码与文案 key)。 */
     public final Map<String, PromoOutcome> promoOutcomes = new LinkedHashMap<>();
     /** 最后一次营销试算的请求（提交时以同一请求调 lock）。 */
     public com.yuanyuan.promotion.api.PromotionCalcApi.QuoteRequest quoteRequest;
@@ -57,5 +57,14 @@ public final class TradePricingFacts {
     /** @param shipBy 承诺发货日（发货仓业务日，履约 estimateDelivery；迭代 3 起写入 promised_ship_by） */
     public record Estimate(LocalDate earliest, LocalDate latest, boolean beforeCutoff, LocalDate shipBy) {}
 
-    public record PromoOutcome(String code, boolean valid, String message) {}
+    /**
+     * 营销优惠码校验结论的转述（提示文案 I18N 第二阶段 · 交易，iteration-4 #292）：message 为英文兜底，messageKey + args 由结算页按 Locale 解析；
+     * reason 为营销原因码（APPLIED / INVALID / EXPIRED …）。
+     */
+    public record PromoOutcome(
+            String code, boolean valid, String message, String reason, String messageKey, List<String> args) {
+        public PromoOutcome {
+            args = args == null ? List.of() : List.copyOf(args);
+        }
+    }
 }

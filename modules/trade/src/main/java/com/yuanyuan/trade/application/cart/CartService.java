@@ -3,6 +3,7 @@ package com.yuanyuan.trade.application.cart;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.trade.CartItemAdded;
 import com.yuanyuan.events.trade.CartItemRemoved;
 import com.yuanyuan.product.api.OfferInternalApi;
@@ -126,11 +127,13 @@ class CartService implements CartApi {
         requireQuantity(cmd.quantity());
         if (cmd.optionalServiceOfferIds() != null
                 && !cmd.optionalServiceOfferIds().isEmpty()) {
-            throw new BizException(TradeError.TRADE_CART_ACTION_UNSUPPORTED, "Add-on services aren't available yet.");
+            throw new BizException(
+                    TradeError.TRADE_CART_ACTION_UNSUPPORTED,
+                    MessageText.variant(TradeError.TRADE_CART_ACTION_UNSUPPORTED, "addOnServices"));
         }
         CartCatalog.Facts facts = catalog.load(List.of(cmd.offerId()));
         OfferSnapshotView o = facts.offers().get(cmd.offerId());
-        String notAllowed = addVerdict(o, facts, cmd.offerId());
+        MessageText notAllowed = addVerdict(o, facts, cmd.offerId());
         if (notAllowed != null) {
             throw new BizException(TradeError.TRADE_CART_NOT_ALLOWED, notAllowed);
         }
@@ -139,15 +142,14 @@ class CartService implements CartApi {
             long plan = cmd.planId() == null ? 0 : cmd.planId();
             String attrKey = "";
             if (cmd.extAttrs() != null && !cmd.extAttrs().isEmpty()) {
-                adj.add(new CartAdjustment(
-                        null, "ATTR_DROPPED", "Item options aren't available yet and were removed."));
+                adj.add(CartAdjustment.keyed(null, "ATTR_DROPPED", MessageText.of("cart.adjustment.ATTR_DROPPED")));
             }
             Optional<CartModel.Line> existing = m.find(cmd.offerId(), plan, "", attrKey);
             CartModel.Line line;
             if (existing.isPresent()) {
                 line = existing.get();
                 line.quantity = line.quantity.plus(cmd.quantity());
-                adj.add(new CartAdjustment(line.lineKey, "MERGED", "Quantity updated in your cart."));
+                adj.add(CartAdjustment.keyed(line.lineKey, "MERGED", MessageText.of("cart.adjustment.MERGED")));
             } else {
                 if (m.lines.size() >= maxLines(owner)) {
                     throw new BizException(TradeError.TRADE_CART_FULL);
@@ -174,23 +176,27 @@ class CartService implements CartApi {
         return views.build(owner.userId(), result.model(), 0, adjustments);
     }
 
-    /** 加购判定：不存在、下架、不可售、gift_only、预售、能力位不可加购、无有效价、缺货 → 不可加购（返回面向买家的原因）。 */
-    static String addVerdict(OfferSnapshotView o, CartCatalog.Facts facts, long offerId) {
+    /**
+     * 加购判定：不存在、下架、不可售、gift_only、预售、能力位不可加购、无有效价、缺货 → 不可加购（返回面向买家的原因的 key，
+     * TRADE_CART_NOT_ALLOWED 的变体，提示文案 I18N 第二阶段 · 交易 iteration-4 #290）。
+     */
+    static MessageText addVerdict(OfferSnapshotView o, CartCatalog.Facts facts, long offerId) {
         if (o == null) {
-            return "This item is no longer available.";
+            return MessageText.variant(TradeError.TRADE_CART_NOT_ALLOWED, "unavailable");
         }
         if ((o.capFlags() & CAP_NO_CART) != 0) {
-            return "This item can't be added to the cart.";
+            return MessageText.of(TradeError.TRADE_CART_NOT_ALLOWED);
         }
         String reason = facts.invalidReason(offerId);
         if (reason == null) {
             return null;
         }
         return switch (reason) {
-            case PriceWarnings.GIFT_ONLY -> "This item is only available as a gift.";
-            case PriceWarnings.SALE_MODE_UNSUPPORTED -> "Pre-orders aren't supported yet.";
-            case PriceWarnings.OUT_OF_STOCK -> "This item is out of stock.";
-            default -> "This item is no longer available.";
+            case PriceWarnings.GIFT_ONLY -> MessageText.variant(TradeError.TRADE_CART_NOT_ALLOWED, "giftOnly");
+            case PriceWarnings.SALE_MODE_UNSUPPORTED ->
+                MessageText.variant(TradeError.TRADE_CART_NOT_ALLOWED, "preOrder");
+            case PriceWarnings.OUT_OF_STOCK -> MessageText.variant(TradeError.TRADE_CART_NOT_ALLOWED, "outOfStock");
+            default -> MessageText.variant(TradeError.TRADE_CART_NOT_ALLOWED, "unavailable");
         };
     }
 
@@ -288,14 +294,15 @@ class CartService implements CartApi {
                 line(m, c.lineKey());
                 if (c.serviceOfferIds() != null && !c.serviceOfferIds().isEmpty()) {
                     throw new BizException(
-                            TradeError.TRADE_CART_ACTION_UNSUPPORTED, "Add-on services aren't available yet.");
+                            TradeError.TRADE_CART_ACTION_UNSUPPORTED,
+                            MessageText.variant(TradeError.TRADE_CART_ACTION_UNSUPPORTED, "addOnServices"));
                 }
             }
             case CartAction.ChangeLineAttrs c -> {
                 line(m, c.lineKey());
                 if (c.extAttrs() != null && !c.extAttrs().isEmpty()) {
-                    adj.add(new CartAdjustment(
-                            c.lineKey(), "ATTR_DROPPED", "Item options aren't available yet and were removed."));
+                    adj.add(CartAdjustment.keyed(
+                            c.lineKey(), "ATTR_DROPPED", MessageText.of("cart.adjustment.ATTR_DROPPED")));
                 }
             }
             case CartAction.Remove r -> {
@@ -331,9 +338,11 @@ class CartService implements CartApi {
         OfferSnapshotView from = facts.offers().get(l.offerId);
         OfferSnapshotView to = facts.offers().get(c.newOfferId());
         if (to == null || from == null || to.familyId() != from.familyId() || to.sellerId() != from.sellerId()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Choose another option of the same item.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "trade.sameItemOption"));
         }
-        String notAllowed = addVerdict(to, facts, to.offerId());
+        MessageText notAllowed = addVerdict(to, facts, to.offerId());
         if (notAllowed != null) {
             throw new BizException(TradeError.TRADE_CART_NOT_ALLOWED, notAllowed);
         }
@@ -342,8 +351,7 @@ class CartService implements CartApi {
             CartModel.Line t = target.get();
             t.quantity = t.quantity.plus(l.quantity);
             m.lines.remove(l);
-            adj.add(new CartAdjustment(
-                    t.lineKey, "MERGED", "This option is already in your cart; quantities were combined."));
+            adj.add(CartAdjustment.keyed(t.lineKey, "MERGED", MessageText.of("cart.adjustment.MERGED.option")));
             cap(owner, m, t, facts, adj);
             return;
         }
@@ -391,7 +399,9 @@ class CartService implements CartApi {
             }
             return;
         }
-        throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "This field can't be changed.");
+        throw new BizException(
+                CommonError.COMMON_INVALID_ARGUMENT,
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "trade.fieldNotChangeable"));
     }
 
     /** 按可售量与限购上限截断数量并记 QTY_CAPPED_STOCK / QTY_CAPPED_LIMIT；上限为 0 时保留数量，行显示为失效（缺货 / 限购已满）。 */
@@ -418,14 +428,14 @@ class CartService implements CartApi {
         l.quantity = max;
         adj.add(
                 stockBinding
-                        ? new CartAdjustment(
+                        ? CartAdjustment.keyed(
                                 l.lineKey,
                                 "QTY_CAPPED_STOCK",
-                                "Only %s available. We've updated the quantity.".formatted(max))
-                        : new CartAdjustment(
+                                MessageText.of("cart.adjustment.QTY_CAPPED_STOCK", String.valueOf(max)))
+                        : CartAdjustment.keyed(
                                 l.lineKey,
                                 "QTY_CAPPED_LIMIT",
-                                "Limit %s for this item. We've updated the quantity.".formatted(max)));
+                                MessageText.of("cart.adjustment.QTY_CAPPED_LIMIT", String.valueOf(max))));
     }
 
     // ---------------------------------------------------------------- 换规格候选
@@ -514,14 +524,16 @@ class CartService implements CartApi {
                 Optional<CartModel.Line> same = m.find(g.offerId, g.planId, g.serviceKey, g.attrKey);
                 if (same.isPresent()) {
                     same.get().quantity = same.get().quantity.plus(g.quantity);
-                    adj.add(new CartAdjustment(
-                            same.get().lineKey, "MERGED", "Items from your guest cart were combined."));
+                    adj.add(CartAdjustment.keyed(
+                            same.get().lineKey, "MERGED", MessageText.of("cart.adjustment.MERGED.guest")));
                     cap(owner, m, same.get(), facts, adj);
                     continue;
                 }
                 if (m.lines.size() >= USER_MAX_LINES) {
-                    adj.add(new CartAdjustment(
-                            CartModel.guestKey(g), "LINES_OVER_LIMIT", "Your cart is full; some items weren't added."));
+                    adj.add(CartAdjustment.keyed(
+                            CartModel.guestKey(g),
+                            "LINES_OVER_LIMIT",
+                            MessageText.of("cart.adjustment.LINES_OVER_LIMIT")));
                     continue;
                 }
                 CartModel.Line l = g.copy();
@@ -588,7 +600,9 @@ class CartService implements CartApi {
     }
 
     private static BizException conflict() {
-        return new BizException(CommonError.COMMON_CONFLICT, "Your cart was updated elsewhere. Please try again.");
+        return new BizException(
+                CommonError.COMMON_CONFLICT,
+                MessageText.variant(CommonError.COMMON_CONFLICT, "trade.cartUpdatedElsewhere"));
     }
 
     /** 新行落库后行键从临时键改为 cart_item_id：调整记录同步改写。 */
@@ -596,7 +610,7 @@ class CartService implements CartApi {
         List<CartAdjustment> out = new ArrayList<>();
         for (CartAdjustment a : adj) {
             CartModel.Line l = a.lineKey() == null ? null : temp.get(a.lineKey());
-            out.add(l == null ? a : new CartAdjustment(l.lineKey, a.code(), a.message()));
+            out.add(l == null ? a : a.withLineKey(l.lineKey));
         }
         return out;
     }
@@ -614,14 +628,17 @@ class CartService implements CartApi {
                 || (owner.userId() == null
                         && (owner.guestCartToken() == null
                                 || owner.guestCartToken().isBlank()))) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "A cart owner is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "trade.cartOwnerRequired"));
         }
     }
 
     private static void requireQuantity(Quantity q) {
         if (q == null || !q.isPositive() || !q.isWhole()) {
             throw new BizException(
-                    CommonError.COMMON_INVALID_ARGUMENT, "Quantity must be a whole number greater than 0.");
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "trade.quantity"));
         }
     }
 

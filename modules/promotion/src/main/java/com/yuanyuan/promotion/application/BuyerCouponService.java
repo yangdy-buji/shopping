@@ -202,8 +202,9 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
         }
         PromoCodeValidator.CodeCheck check = promoCodes.validate(cmd.code(), cmd.buyerId(), clientKey, now);
         if (!check.outcome().valid()) {
+            // 营销原因码对应的文案 key（iteration-4 #292）
             throw new BizException(
-                    PromotionError.PROMO_CODE_INVALID, check.outcome().message());
+                    PromotionError.PROMO_CODE_INVALID, check.outcome().text());
         }
         PromoCodeRow code = promoCodes.find(PromoCodeService.normalize(cmd.code()));
         if (codes.redeem(code.id, PromoSupport.ldt(now)) == 0) {

@@ -54,3 +54,6 @@
 - 枚举：`domain.BudgetRef`（枚举名即 BudgetAlert.refType）、`domain.UsageStatus`、`domain.OrderLockStatus`；券状态用 api `CouponStatus`
 - 缺陷修复：`CouponIssuer` 写券撞唯一键时冲回模板发放量（领券 / 赔付券 / 批次并发撞键后被捕获回查，此前 issued_count 多计）；回归 `application/CouponIssuerTest`
 - DISPLAY 试算中新客判定一次计算只查一次
+
+## 提示文案 I18N 第二阶段 · 交易（2026-11-03，变更 iteration-4 #292）
+- `PromotionCalcApi.PromoCodeOutcome` 追加 `reason`（APPLIED / INVALID / CHALLENGE_REQUIRED / FULLY_REDEEMED / EXPIRED / NEW_CUSTOMERS_ONLY / ALREADY_USED）、`messageKey`、`args`；`PromoCodeOutcome.of(...)` 填英文兜底；`PromoCodeService.problem` 返回 `Problem(reason, MessageText)`；兑换优惠码失败的 PROMO_CODE_INVALID 带该 key。测试 `application/PromoCodeOutcomeTextTest`

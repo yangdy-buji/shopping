@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.trade.api.CloseReason;
 import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OpsOrderApi;
@@ -194,7 +195,8 @@ final class AdminOrderServices {
                         clock.instant());
                 if (!completion.completeByOps(o, opsId, reason)) {
                     throw new BizException(
-                            TradeError.TRADE_ACTION_NOT_ALLOWED, "Completion is on hold or the order changed.");
+                            TradeError.TRADE_ACTION_NOT_ALLOWED,
+                            MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "completionOnHold"));
                 }
                 audit(opsId, o, "trade.order.complete_by_ops", reason, Map.of());
             });
@@ -204,7 +206,9 @@ final class AdminOrderServices {
         public void postponeCompletion(long opsId, String orderNo, Duration d, String reason) {
             requireReason(reason);
             if (d == null || d.isNegative() || d.isZero() || d.compareTo(Duration.ofDays(30)) > 0) {
-                throw new BizException(TradeError.TRADE_ACTION_NOT_ALLOWED, "Postpone by 1 to 30 days.");
+                throw new BizException(
+                        TradeError.TRADE_ACTION_NOT_ALLOWED,
+                        MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "postponeRange"));
             }
             tx.executeWithoutResult(s -> {
                 TradeOrderRow o = orders.requireOrder(orderNo);
@@ -249,7 +253,9 @@ final class AdminOrderServices {
 
         private static void requireReason(String reason) {
             if (reason == null || reason.isBlank()) {
-                throw new BizException(TradeError.TRADE_ACTION_NOT_ALLOWED, "A reason is required.");
+                throw new BizException(
+                        TradeError.TRADE_ACTION_NOT_ALLOWED,
+                        MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "reasonRequired"));
             }
         }
 

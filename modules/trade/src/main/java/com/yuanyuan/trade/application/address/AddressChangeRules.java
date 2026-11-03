@@ -3,6 +3,7 @@ package com.yuanyuan.trade.application.address;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.TradeError;
@@ -45,7 +46,8 @@ final class AddressChangeRules {
             case "DISPUTE_HOLD" -> new BizException(TradeError.TRADE_DISPUTE_HOLD);
             default ->
                 new BizException(
-                        TradeError.TRADE_ACTION_NOT_ALLOWED, "The shipping address can't be changed for this order.");
+                        TradeError.TRADE_ACTION_NOT_ALLOWED,
+                        MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "addressNotChangeable"));
         };
     }
 

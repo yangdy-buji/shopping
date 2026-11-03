@@ -66,3 +66,7 @@
 
 ## 提示文案 I18N 第二阶段 · Y 组（变更 iteration-4 #270）
 - 入参校验文案改为 `MessageText.variant`；测试 `BuyerMessageTextTest`（反射调用各控制器的解析方法，英文逐字不变、key 正确）
+
+## 提示文案 I18N 第二阶段 · 交易（变更 iteration-4 #294）
+- `CheckoutPageAssembler.localized` 同时解析结算变化提示与优惠码结果（无警告时也解析）；`CartPageAssembler` 解析购物车调整提示；`OrderController.reason` 按 `ActionView.reasonKey` 解析可执行操作原因；`TradeWeb.withPage` 本地化 TRADE_SUBMIT_BLOCKED 的 details.reason 并去掉 reasonKey / reasonArgs。响应 DTO 不变
+- 测试 `page/CheckoutWarningLocaleTest#changesAndPromoCodesAreResolvedWithThePageLocale`

@@ -8,6 +8,7 @@ import static com.yuanyuan.web.buyer.page.PageSupport.money;
 import static com.yuanyuan.web.buyer.page.PageSupport.qty;
 import static com.yuanyuan.web.buyer.page.PageSupport.shopId;
 
+import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.trade.api.ActionPermission;
 import com.yuanyuan.trade.api.CartApi;
@@ -17,6 +18,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
@@ -28,8 +30,10 @@ import org.springframework.stereotype.Component;
 public class CartPageAssembler {
 
     private final List<ComponentProvider<CartApi.CartResult>> providers;
+    private final ShopMessages i18n;
 
-    CartPageAssembler(List<ComponentProvider<CartApi.CartResult>> providers) {
+    CartPageAssembler(List<ComponentProvider<CartApi.CartResult>> providers, ShopMessages i18n) {
+        this.i18n = i18n;
         this.providers = providers.stream()
                 .filter(p -> "CART".equals(p.pageCode()))
                 .sorted(Comparator.comparingInt(ComponentProvider::order))
@@ -56,9 +60,13 @@ public class CartPageAssembler {
         }
         children.put("page", root);
         List<PageView.PageMessage> messages = new ArrayList<>();
+        // 调整提示按页面 Locale 解析（cart.adjustment.*，提示文案 I18N 第二阶段 · 交易 iteration-4 #291）；旧式无 key 的原样展示
+        Locale locale = ctx.locale() == null ? Locale.US : Locale.forLanguageTag(ctx.locale());
         for (CartApi.CartAdjustment a : r.adjustments()) {
-            messages.add(new PageView.PageMessage(
-                    "INFO", a.code(), a.message(), a.lineKey() == null ? null : lineId(a.lineKey())));
+            String text =
+                    a.messageKey() == null ? a.message() : i18n.text(a.messageKey(), a.args(), a.message(), locale);
+            messages.add(
+                    new PageView.PageMessage("INFO", a.code(), text, a.lineKey() == null ? null : lineId(a.lineKey())));
         }
         return new PageView(
                 "CART",

@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.pricing.core.AmountComponent;
@@ -215,8 +216,14 @@ final class CheckoutViews {
         List<PromoCodeView> promoCodes = new ArrayList<>();
         for (String code : input.promoCodes()) {
             TradePricingFacts.PromoOutcome o = facts.promoOutcomes.get(code);
-            promoCodes.add(new PromoCodeView(
-                    code, o != null && o.valid(), o == null ? "This code isn't valid." : o.message()));
+            // 营销给出原因码与文案 key（iteration-4 #292）；没有 key 的结果（测试替身等）原样转述英文
+            if (o == null) {
+                promoCodes.add(PromoCodeView.keyed(code, false, MessageText.of("promo.code.NOT_VALIDATED")));
+            } else if (o.messageKey() != null) {
+                promoCodes.add(PromoCodeView.keyed(code, o.valid(), new MessageText(o.messageKey(), o.args())));
+            } else {
+                promoCodes.add(new PromoCodeView(code, o.valid(), o.message()));
+            }
         }
         return promoCodes;
     }
@@ -324,7 +331,7 @@ final class CheckoutViews {
         boolean groupChanged =
                 groups.size() != old.size() || groups.stream().anyMatch(g -> !old.containsKey(g.groupKey()));
         if (groupChanged) {
-            out.add(new PriceChange("GROUP_CHANGED", null, "Your items have been regrouped for shipping.", null));
+            out.add(PriceChange.keyed("GROUP_CHANGED", null, MessageText.of("price.change.GROUP_CHANGED"), null));
         }
         for (SplitGroupView g : groups) {
             SplitGroupView o = old.get(g.groupKey());
@@ -333,13 +340,14 @@ final class CheckoutViews {
                     && g.freight() != null
                     && !o.freight().equals(g.freight())) {
                 Money delta = g.freight().minus(o.freight());
-                out.add(new PriceChange(
+                out.add(PriceChange.keyed(
                         "FREIGHT_CHANGED",
                         null,
-                        "Shipping "
-                                + (delta.isPositive()
-                                        ? "+$" + delta.toPlainString()
-                                        : "-$" + delta.negate().toPlainString()),
+                        delta.isPositive()
+                                ? MessageText.of("price.change.FREIGHT_CHANGED.increase", delta.toPlainString())
+                                : MessageText.of(
+                                        "price.change.FREIGHT_CHANGED.decrease",
+                                        delta.negate().toPlainString()),
                         delta));
             }
             if (o != null) {
@@ -351,10 +359,10 @@ final class CheckoutViews {
                             && ol.offerId() == l.offerId()
                             && ol.unitPrice() != null
                             && !ol.unitPrice().equals(l.unitPrice())) {
-                        out.add(new PriceChange(
+                        out.add(PriceChange.keyed(
                                 "PRICE_CHANGED",
                                 l.lineKey(),
-                                "The price of this item has changed.",
+                                MessageText.of("price.change.PRICE_CHANGED"),
                                 l.unitPrice().minus(ol.unitPrice())));
                     }
                 }
@@ -363,10 +371,10 @@ final class CheckoutViews {
         if (previous.price() != null
                 && previous.price().tax() != null
                 && !previous.price().tax().equals(price.tax())) {
-            out.add(new PriceChange(
+            out.add(PriceChange.keyed(
                     "TAX_CHANGED",
                     null,
-                    "Sales tax updated.",
+                    MessageText.of("price.change.TAX_CHANGED"),
                     price.tax().minus(previous.price().tax())));
         }
         return out;

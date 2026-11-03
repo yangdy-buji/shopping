@@ -2,6 +2,8 @@ package com.yuanyuan.trade.api;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.DefaultMessages;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.paytoken.PayableToken;
@@ -167,7 +169,24 @@ public interface CheckoutApi {
     record CouponOptionView(
             long couponId, String name, Money discount, boolean selected, boolean usable, String unusableReason) {}
 
-    record PromoCodeView(String code, boolean valid, String message) {}
+    /**
+     * 优惠码校验结果（提示文案 I18N 第二阶段 · 交易，iteration-4 #292）：message 为英文兜底；messageKey + args 由接口层按 Locale 解析
+     * （营销给出的原因码对应的 key，见 PromotionCalcApi.PromoCodeOutcome）。旧数据只有 message。
+     */
+    record PromoCodeView(String code, boolean valid, String message, String messageKey, List<String> args) {
+        public PromoCodeView {
+            args = args == null ? List.of() : List.copyOf(args);
+        }
+
+        public PromoCodeView(String code, boolean valid, String message) {
+            this(code, valid, message, null, List.of());
+        }
+
+        /** 按资源 key 构造，英文兜底取基础资源文件。 */
+        public static PromoCodeView keyed(String code, boolean valid, MessageText text) {
+            return new PromoCodeView(code, valid, DefaultMessages.find(text).orElse(null), text.key(), text.args());
+        }
+    }
 
     /** 风控要求人机验证时返回。 */
     record RiskChallenge(String type, String siteKey) {}
@@ -177,7 +196,26 @@ public interface CheckoutApi {
      *     EXT_ATTR_DROPPED / GROUP_CHANGED / MERGED
      * @param amountDelta 金额变化，可空
      */
-    record PriceChange(String code, String lineKey, String message, Money amountDelta) {}
+    record PriceChange(
+            String code, String lineKey, String message, Money amountDelta, String messageKey, List<String> args) {
+        public PriceChange {
+            args = args == null ? List.of() : List.copyOf(args);
+        }
+
+        /** 固定文案、无 key（旧签名，Redis 里旧的结算结果按此读出）。 */
+        public PriceChange(String code, String lineKey, String message, Money amountDelta) {
+            this(code, lineKey, message, amountDelta, null, List.of());
+        }
+
+        /**
+         * 按资源 key 构造（{@code price.change.CODE[.variant]}，提示文案 I18N 第二阶段 · 交易，iteration-4 #291）：
+         * message 是构造时从基础资源文件取的英文兜底（结算结果缓存在 Redis，滚动发布期间旧代码只认 message），接口层按 Locale 解析 key。
+         */
+        public static PriceChange keyed(String code, String lineKey, MessageText text, Money amountDelta) {
+            return new PriceChange(
+                    code, lineKey, DefaultMessages.find(text).orElse(null), amountDelta, text.key(), text.args());
+        }
+    }
 
     /**
      * 两份设计的提交命令字段不同（交易页：expectedPayAmount、acceptedTermsVersions、marketingSmsOptIn；组件化协议页：expectedPayable、termsVersion、

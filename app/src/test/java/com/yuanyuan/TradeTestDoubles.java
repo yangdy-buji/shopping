@@ -50,12 +50,20 @@ public final class TradeTestDoubles {
             for (FreightQuery q : list) {
                 queries.add(q);
                 boolean ok = q.shipToState() == null || !blockedStates.contains(q.shipToState());
-                out.add(new FreightQuote(
-                        q.queryKey(),
-                        q.sellerId(),
-                        ok,
-                        ok ? ("EXPEDITED".equals(q.serviceLevel()) ? expedited : standard) : null,
-                        ok ? null : "This item can't be shipped to " + q.shipToState()));
+                // 不可配送与真实履约同形：原因码 + 文案 key（iteration-4 #272、#293）
+                out.add(
+                        ok
+                                ? new FreightQuote(
+                                        q.queryKey(),
+                                        q.sellerId(),
+                                        true,
+                                        "EXPEDITED".equals(q.serviceLevel()) ? expedited : standard,
+                                        null)
+                                : FreightQuote.undeliverable(
+                                        q.queryKey(),
+                                        q.sellerId(),
+                                        UndeliverableReason.REGION_RESTRICTED,
+                                        UndeliverableReason.REGION_RESTRICTED.text(q.shipToState())));
             }
             return out;
         }

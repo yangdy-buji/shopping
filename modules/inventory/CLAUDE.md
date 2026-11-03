@@ -60,3 +60,6 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 
 ## 交易缺陷修复（2026-11-03，变更 iteration-4 #280）
 - `PreviewCache` 键保留请求行顺序（不再排序）：`PreviewSourcingResult.allocations` 与请求行按位置对应，交易按位置把预演仓对应回计价行（含赠品行）；测试 `application/PreviewCacheTest`
+
+## 选仓预演缓存失效（2026-11-03，变更 iteration-4 #295）
+- `StockApi.evictPreview(sellerId, offerIds)`（default 空实现，`StockOrderService` 覆盖）→ `PreviewCache.evict`：清掉该卖家含任一 offer（行或赠品主商品）的条目；交易在换仓回滚后调用。只清本实例（进程内缓存，多实例最多陈旧 5 分钟）。测试 `application/PreviewCacheTest`

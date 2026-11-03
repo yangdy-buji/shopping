@@ -144,7 +144,9 @@ class Iteration3DomainTest {
                                 Instant.parse("2026-12-01T00:00:00Z"))
                         .reason())
                 .isEqualTo("The shipping address can only be changed 3 times per order.");
-        assertThat(DefaultOrderActionPolicy.addressLimitReason(1)).contains("once");
+        assertThat(com.yuanyuan.common.i18n.DefaultMessages.find(DefaultOrderActionPolicy.addressLimitReason(1))
+                        .orElseThrow())
+                .isEqualTo("The shipping address can only be changed once per order.");
         f.changes = 0;
         f.type = FulfillmentType.VOUCHER;
         assertThat(eval(OrderActionCodes.MODIFY_ADDRESS, f, Viewer.BUYER).enabled())

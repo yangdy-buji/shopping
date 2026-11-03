@@ -2,6 +2,8 @@ package com.yuanyuan.trade.api;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.DefaultMessages;
+import com.yuanyuan.common.i18n.MessageText;
 import java.util.List;
 import java.util.Map;
 
@@ -69,7 +71,28 @@ public interface CartApi {
             List<ActionPermission> allowedActions) {}
 
     /** @param code QTY_CAPPED_STOCK / QTY_CAPPED_LIMIT / MERGED / SERVICE_DROPPED / LINE_INVALID / LINES_OVER_LIMIT / ATTR_DROPPED / ATTR_REQUIRED */
-    record CartAdjustment(String lineKey, String code, String message) {}
+    record CartAdjustment(String lineKey, String code, String message, String messageKey, List<String> args) {
+        public CartAdjustment {
+            args = args == null ? List.of() : List.copyOf(args);
+        }
+
+        public CartAdjustment(String lineKey, String code, String message) {
+            this(lineKey, code, message, null, List.of());
+        }
+
+        /**
+         * 按资源 key 构造（{@code cart.adjustment.CODE[.variant]}，提示文案 I18N 第二阶段 · 交易，iteration-4 #291）：
+         * message 为英文兜底，接口层按 Locale 解析 key。
+         */
+        public static CartAdjustment keyed(String lineKey, String code, MessageText text) {
+            return new CartAdjustment(lineKey, code, DefaultMessages.find(text).orElse(null), text.key(), text.args());
+        }
+
+        /** 换行键（游客购物车行落库后改键），保留文案 key。 */
+        public CartAdjustment withLineKey(String newLineKey) {
+            return new CartAdjustment(newLineKey, code, message, messageKey, args);
+        }
+    }
 
     /** @param promotionHints 凑单与活动提示（迭代 2 营销空实现为空） */
     record CartShopGroup(long sellerId, String shopName, List<CartLineView> lines, List<String> promotionHints) {}

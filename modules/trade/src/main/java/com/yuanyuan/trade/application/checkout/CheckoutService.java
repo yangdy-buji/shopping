@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.pricing.core.PricingMode;
 import com.yuanyuan.trade.api.CheckoutAction;
 import com.yuanyuan.trade.api.CheckoutApi;
@@ -93,7 +94,9 @@ class CheckoutService implements CheckoutApi {
         List<CheckoutSession.LineInput> lines = new ArrayList<>();
         Map<String, String> orderAttrs = new LinkedHashMap<>();
         if (cmd.cartItemIds() == null || cmd.cartItemIds().isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Select items to check out.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "trade.checkoutItemsRequired"));
         }
         CartModel cart = carts.loadUser(cmd.userId());
         for (Long id : cmd.cartItemIds()) {
@@ -118,13 +121,17 @@ class CheckoutService implements CheckoutApi {
     private SessionSource buyNow(CreateSessionCommand cmd) {
         List<CheckoutSession.LineInput> lines = new ArrayList<>();
         if (cmd.buyNowLines() == null || cmd.buyNowLines().isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Choose an item to buy.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "trade.buyNowItemRequired"));
         }
         for (BuyNowLine b : cmd.buyNowLines()) {
             requireQuantity(b.quantity());
             if (b.optionalServiceOfferIds() != null
                     && !b.optionalServiceOfferIds().isEmpty()) {
-                throw new BizException(TradeError.CHECKOUT_ACTION_UNSUPPORTED, "Add-on services aren't available yet.");
+                throw new BizException(
+                        TradeError.CHECKOUT_ACTION_UNSUPPORTED,
+                        MessageText.variant(TradeError.CHECKOUT_ACTION_UNSUPPORTED, "addOnServices"));
             }
             String key = TradeKeys.buyNowLineKey(b.offerId(), b.planId(), "", TradeKeys.attrKey(b.extAttrs()));
             if (lines.stream().anyMatch(x -> x.lineKey().equals(key))) {
@@ -143,14 +150,17 @@ class CheckoutService implements CheckoutApi {
     @Override
     public CheckoutResult createSession(CreateSessionCommand cmd) {
         if (cmd.source() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Checkout source is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "trade.checkoutSourceRequired"));
         }
         SessionSource src = switch (cmd.source()) {
             case FROM_CART -> fromCart(cmd);
             case BUY_NOW -> buyNow(cmd);
             case REORDER ->
                 throw new BizException(
-                        TradeError.CHECKOUT_ACTION_UNSUPPORTED, "Reorder from checkout isn't available yet.");
+                        TradeError.CHECKOUT_ACTION_UNSUPPORTED,
+                        MessageText.variant(TradeError.CHECKOUT_ACTION_UNSUPPORTED, "reorder"));
         };
         List<CheckoutSession.LineInput> lines = src.lines();
         Map<String, String> orderAttrs = src.orderAttrs();
@@ -246,7 +256,9 @@ class CheckoutService implements CheckoutApi {
             throw conflict(last);
         }
         if (cmd.actions() == null || cmd.actions().isEmpty()) {
-            throw new BizException(TradeError.CHECKOUT_ACTION_INVALID, "No changes to apply.");
+            throw new BizException(
+                    TradeError.CHECKOUT_ACTION_INVALID,
+                    MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "noChanges"));
         }
         CheckoutSession.Input input = s.input();
         List<CheckoutApi.PriceChange> notices = new ArrayList<>();
@@ -269,10 +281,14 @@ class CheckoutService implements CheckoutApi {
                     scope = sc;
                 }
             } catch (CheckoutActionHandler.Invalid e) {
-                throw new BizException(
-                        TradeError.CHECKOUT_ACTION_INVALID,
-                        e.getMessage(),
-                        Map.of("index", i, "type", a.type(), "reason", e.getMessage()));
+                // details.reason 为英文；reasonKey / reasonArgs 供接口层按 Locale 改写 reason（iteration-4 #294，不下发）
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("index", i);
+                details.put("type", a.type());
+                details.put("reason", e.getMessage());
+                details.put("reasonKey", e.text().key());
+                details.put("reasonArgs", e.text().args());
+                throw new BizException(TradeError.CHECKOUT_ACTION_INVALID, e.text(), details);
             }
         }
         long next = s.version() + 1;
@@ -393,7 +409,8 @@ class CheckoutService implements CheckoutApi {
     private static void requireQuantity(Quantity q) {
         if (q == null || !q.isPositive() || !q.isWhole()) {
             throw new BizException(
-                    CommonError.COMMON_INVALID_ARGUMENT, "Quantity must be a whole number greater than 0.");
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "trade.quantity"));
         }
     }
 

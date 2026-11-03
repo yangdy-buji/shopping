@@ -133,6 +133,22 @@ public class OrderPlacementService {
         }
     }
 
+    /**
+     * 换仓回滚后使库存的选仓预演缓存失效（iteration-4 #295）：按卖家清掉含本单实物 offer 的预演条目，随后按 CONFIRM 重算与买家立即重新确认时
+     * 预演按当前库存重新计算，不再拿到 5 分钟内的旧分组而反复 TRADE_PRICE_CHANGED。只清本实例的进程内缓存。
+     */
+    public void evictPreviews(CheckoutCalculator.Calculation calc) {
+        Map<Long, Set<Long>> offersBySeller = new LinkedHashMap<>();
+        for (PriceLine l : calc.priced().context().lines()) {
+            if (l.fulfillmentType() == FulfillmentType.PHYSICAL && l.itemType() != ItemType.SERVICE) {
+                offersBySeller
+                        .computeIfAbsent(l.sellerId(), k -> new HashSet<>())
+                        .add(l.offerId());
+            }
+        }
+        offersBySeller.forEach(stock::evictPreview);
+    }
+
     /** 落单结果。 */
     public record Placed(String parentOrderNo, List<String> orderNos, Money payAmount, Instant payDeadline) {}
 
@@ -471,7 +487,7 @@ public class OrderPlacementService {
             lowStock |= res.lowStock();
             // 换仓检测：实际分配仓与计价分组仓不同 → 运费分摊、税（按发货地）、预计送达都可能变化，整单回滚让买家重新确认。
             // 赠品行的分组仓来自 GiftStep 的同形预演（主商品仓赠品不足时赠品已单独成组，#280），库存未变化时与实际分配一致；
-            // CONFIRM 之后库存变化导致换仓时重新确认（预演缓存 5 分钟内重新确认可能仍得到旧分组）
+            // CONFIRM 之后库存变化导致换仓时重新确认（调用方先 evictPreviews 清预演缓存，再按 CONFIRM 重算，#295）
             for (StockApi.AllocationView a : res.allocations()) {
                 String lineKey = lineKeyByItem.get(a.itemId());
                 SplitGroup g = ctx.groups().stream()

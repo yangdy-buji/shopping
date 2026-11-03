@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.paytoken.PayTokenSigner;
 import com.yuanyuan.common.paytoken.PayableToken;
@@ -234,13 +235,7 @@ public class CheckoutApplicationService {
             throw new BizException(
                     TradeError.TRADE_SUBMIT_BLOCKED,
                     TradeError.TRADE_SUBMIT_BLOCKED.defaultMessage(),
-                    Map.of(
-                            "code",
-                            blocking.code(),
-                            "lineKey",
-                            blocking.lineKey() == null ? "" : blocking.lineKey(),
-                            "reason",
-                            blocking.message()));
+                    PriceWarnings.blockedDetails(blocking));
         }
         return calc;
     }
@@ -272,7 +267,9 @@ public class CheckoutApplicationService {
             // 实际预占的发货仓与预拆单不同（库存在 CONFIRM 后变化）：事务已回滚、资源已释放；按 CONFIRM 重新计算并让买家确认
             // （设计为“金额不变直接落单”，实现一律重新确认，变更 iteration-2 #86，待用户复核）。买家收到的是价格变化，
             // 废单原因记 PRICE_CHANGED（不再记 STOCK_SHORT，报表区分换仓与缺货，iteration-4 #285）；
-            // 重算复用本次提交刚得到的风控结论，不再调一次风控（#282）
+            // 重算复用本次提交刚得到的风控结论，不再调一次风控（#282）。
+            // 先清库存的选仓预演缓存（#295）：否则重算与买家立即重新确认都拿到 5 分钟内的旧分组，提交再次换仓失败
+            placement.evictPreviews(calc);
             CheckoutCalculator.Calculation fresh = calculator.compute(
                     s,
                     s.input(),
@@ -280,8 +277,8 @@ public class CheckoutApplicationService {
                     cmd.clientIp(),
                     null,
                     calc.result(),
-                    List.of(new CheckoutApi.PriceChange(
-                            "GROUP_CHANGED", null, "Your items have been regrouped for shipping.", null)),
+                    List.of(CheckoutApi.PriceChange.keyed(
+                            "GROUP_CHANGED", null, MessageText.of("price.change.GROUP_CHANGED"), null)),
                     0,
                     s.version(),
                     calc.snapshot().riskVerdict());

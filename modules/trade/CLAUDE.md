@@ -127,3 +127,13 @@
 - 运费分摊复用 pricing-core `FreightSplitter`
 - 测试：`application/pricing/GiftStepTest`、`application/checkout/CheckoutRiskReuseTest`、`application/checkout/OrderRowsTest`、`CheckoutCalculatorTest` 追加；app `TradeFlowIntegrationTest` Order 26（真实库存第二个仓：赠品异仓单独成组一次提交成功、赠品分组整组缺货不建子单、同仓赠品缺货金额一致）、Order 27（并发加购不丢数量）
 - 后续项（#286）：`PriceCalcApi.display` 60 秒匿名缓存（随详情页接入）、购物车凑单提示（需营销 Nudge 带卖家与文案 key）
+
+## 提示文案 I18N 第二阶段 · 交易（2026-11-03，变更 iteration-4 #290–#299）
+- 错误与提示只给 key + 参数：`new BizException(code, MessageText.variant(...))`；`CheckoutActionHandler.Invalid(MessageText)`、`FieldWhitelist.validate` → `Optional<MessageText>`、`CartService.addVerdict` → MessageText；semgrep `biz-message-literal` 覆盖全模块（含 formatted / 三元）
+- api 记录带 key：`PriceChange.keyed`（`price.change.*`）、`CartAdjustment.keyed`（`cart.adjustment.*`）、`PromoCodeView.keyed`、`ActionView.disabled(code, MessageText, deadline)`（`reasonKey` / `reasonArgs`，`DefaultOrderActionPolicy.check` 按同一 key 抛错）；英文 message 构造时从资源填（Redis 旧数据只有英文）
+- `PriceWarnings.blockedDetails`：TRADE_SUBMIT_BLOCKED 的 details（code / lineKey / reason + reasonKey / reasonArgs，web-buyer 本地化 reason 后去掉内部字段）
+- `OrderPromotionStep.undeliverable`：履约给出 `undeliverableText` 时按 key 构造 UNDELIVERABLE 警告
+- `PurchaseLimitService.LineVerdict` 去掉无消费方的 message 字段
+- 换仓回滚（WarehouseChanged）后 `OrderPlacementService.evictPreviews(calc)` 经 `StockApi.evictPreview` 清库存选仓预演缓存，再按 CONFIRM 重算（#295）
+- 未迁移的展示标签（订单状态 / 副标题、购物车失效短标签、券不可用原因、ActionPermission.reason）见 #299
+- 测试 `domain/TradeMessagesTextTest`（新 key 与原英文逐条比对）、`application/pricing/UndeliverableWarningTest`；app `TradeFlowIntegrationTest` Order 28（换仓回滚后立即重新确认成功）

@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.domain;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.OrderActionCalculator;
@@ -36,7 +37,7 @@ import java.util.function.IntSupplier;
  */
 public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderActionCalculator {
 
-    static final String NOT_AVAILABLE = "This action isn't available for this order.";
+    static final MessageText NOT_AVAILABLE = MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "notAvailable");
 
     private final IntSupplier maxAddressChanges;
 
@@ -59,27 +60,38 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         }
         return switch (actionCode) {
             case OrderActionCodes.PAY ->
-                payOrCancel(actionCode, ctx, now, "The payment window for this order has closed.");
+                payOrCancel(
+                        actionCode,
+                        ctx,
+                        now,
+                        MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "payWindowClosed"));
             // 取消与强制关单不受付款时限限制：过了截止时间仍可主动关单（与超时关单任务以条件更新竞争，只会关一次）
             case OrderActionCodes.CANCEL, OrderActionCodes.FORCE_CLOSE -> payOrCancel(actionCode, ctx, now, null);
             case OrderActionCodes.VIEW_LOGISTICS ->
                 ctx.packageOutbound()
                         ? new ActionView(actionCode, true, null, null)
-                        : disabled(actionCode, "Tracking isn't available yet.");
+                        : disabled(
+                                actionCode,
+                                MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "trackingUnavailable"));
             case OrderActionCodes.CANCEL_AFTER_PAY, OrderActionCodes.CANCEL_BY_OPS -> cancelAfterPay(actionCode, ctx);
             case OrderActionCodes.MODIFY_ADDRESS -> modifyAddress(ctx);
             case OrderActionCodes.COMPLETE_BY_OPS -> {
                 if (ctx.status() != OrderStatus.SHIPPED) {
-                    yield disabled(actionCode, "Only shipped orders can be completed.");
+                    yield disabled(
+                            actionCode,
+                            MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "completeShippedOnly"));
                 }
                 yield ctx.autoCompleteHeld()
-                        ? disabled(actionCode, "Completion is on hold (after-sales, logistics exception or dispute).")
+                        ? disabled(
+                                actionCode, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "completionHeld"))
                         : new ActionView(actionCode, true, null, null);
             }
             case OrderActionCodes.POSTPONE_COMPLETION ->
                 ctx.status() == OrderStatus.SHIPPED
                         ? new ActionView(actionCode, true, null, ctx.autoCompleteAt())
-                        : disabled(actionCode, "Only shipped orders can be postponed.");
+                        : disabled(
+                                actionCode,
+                                MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "postponeShippedOnly"));
             default -> disabled(actionCode, NOT_AVAILABLE);
         };
     }
@@ -90,16 +102,17 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
      */
     private static ActionView cancelAfterPay(String code, OrderActionContext ctx) {
         if (ctx.status() != OrderStatus.WAIT_SHIP) {
-            return disabled(code, "This order can no longer be canceled.");
+            return disabled(code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "cannotCancel"));
         }
         if (ctx.disputeHold()) {
-            return disabled(code, "This order is under a payment dispute.");
+            return disabled(code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "disputeHold"));
         }
         if (ctx.packageOutbound()) {
-            return disabled(code, "This order has shipped. You can request a return after delivery.");
+            return disabled(
+                    code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "shippedReturnAfterDelivery"));
         }
         if (ctx.hasOpenAftersale()) {
-            return disabled(code, "A cancellation or return is already in progress.");
+            return disabled(code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "requestInProgress"));
         }
         return new ActionView(code, true, null, null);
     }
@@ -108,17 +121,16 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
     private ActionView modifyAddress(OrderActionContext ctx) {
         String code = OrderActionCodes.MODIFY_ADDRESS;
         if (ctx.status() != OrderStatus.WAIT_SHIP || ctx.fulfillmentType() != FulfillmentType.PHYSICAL) {
-            return disabled(code, "The shipping address can't be changed for this order.");
+            return disabled(code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "addressNotChangeable"));
         }
         if (ctx.disputeHold()) {
-            return disabled(code, "This order is under a payment dispute.");
+            return disabled(code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "disputeHold"));
         }
         if (ctx.packageOutbound()) {
-            return disabled(
-                    code, "Your package has shipped. Contact the carrier to redirect it, or contact customer service.");
+            return disabled(code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "packageShipped"));
         }
         if (ctx.hasOpenAftersale()) {
-            return disabled(code, "A cancellation or return is already in progress.");
+            return disabled(code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "requestInProgress"));
         }
         int max = maxAddressChanges.getAsInt();
         if (ctx.addressChangeCount() >= max) {
@@ -127,32 +139,34 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         return new ActionView(code, true, null, null);
     }
 
-    /** 次数上限文案随 sys_config trade.address-change.max 变化（默认 2 次时与 TRADE_ADDRESS_CHANGE_LIMIT 默认文案一致）。 */
-    public static String addressLimitReason(int max) {
-        String times = switch (max) {
-            case 1 -> "once";
-            case 2 -> "twice";
-            default -> "%d times".formatted(max);
+    /**
+     * 次数上限文案随 sys_config trade.address-change.max 变化（默认 2 次时与 TRADE_ADDRESS_CHANGE_LIMIT 默认文案一致）：
+     * 1 次 once、2 次 twice、其余 “{n} times”，分别是 TRADE_ADDRESS_CHANGE_LIMIT 的 .once / 默认 / .times。
+     */
+    public static MessageText addressLimitReason(int max) {
+        return switch (max) {
+            case 1 -> MessageText.variant(TradeError.TRADE_ADDRESS_CHANGE_LIMIT, "once");
+            case 2 -> MessageText.of(TradeError.TRADE_ADDRESS_CHANGE_LIMIT);
+            default -> MessageText.variant(TradeError.TRADE_ADDRESS_CHANGE_LIMIT, "times", String.valueOf(max));
         };
-        return "The shipping address can only be changed %s per order.".formatted(times);
     }
 
     /**
      * 待支付阶段的动作。{@code expiredReason} 非空时（PAY）过了 payDeadline 不可用——这就是“发起支付时校验 pay_deadline”的读时判定，
      * 与每分钟扫表关单共同保证超时订单不再被支付（专题 08-超时与定时任务）。
      */
-    private static ActionView payOrCancel(String code, OrderActionContext ctx, Instant now, String expiredReason) {
+    private static ActionView payOrCancel(String code, OrderActionContext ctx, Instant now, MessageText expiredReason) {
         if (ctx.status() != OrderStatus.WAIT_PAY) {
-            return disabled(code, "This order can no longer be changed.");
+            return disabled(code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "orderLocked"));
         }
         if (expiredReason != null && ctx.payDeadline() != null && !now.isBefore(ctx.payDeadline())) {
-            return new ActionView(code, false, expiredReason, ctx.payDeadline());
+            return ActionView.disabled(code, expiredReason, ctx.payDeadline());
         }
         return new ActionView(code, true, null, ctx.payDeadline());
     }
 
-    private static ActionView disabled(String code, String reason) {
-        return new ActionView(code, false, reason, null);
+    private static ActionView disabled(String code, MessageText reason) {
+        return ActionView.disabled(code, reason, null);
     }
 
     /** 执行前校验：与展示同一判定，不可用抛 TRADE_ACTION_NOT_ALLOWED（带不可用原因）。 */
@@ -160,7 +174,10 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
     public void check(String actionCode, OrderActionContext ctx, Viewer viewer, Instant now) {
         ActionView v = evaluate(actionCode, ctx, viewer, now);
         if (!v.enabled()) {
-            throw new BizException(TradeError.TRADE_ACTION_NOT_ALLOWED, v.reason());
+            // 与展示同一文案 key（提示文案 I18N 第二阶段 · 交易，iteration-4 #290）
+            throw v.reasonText() != null
+                    ? new BizException(TradeError.TRADE_ACTION_NOT_ALLOWED, v.reasonText())
+                    : new BizException(TradeError.TRADE_ACTION_NOT_ALLOWED);
         }
     }
 

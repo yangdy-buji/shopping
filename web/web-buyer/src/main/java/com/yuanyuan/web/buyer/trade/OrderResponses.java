@@ -11,6 +11,7 @@ import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.SaleAttr;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Function;
 
 /** 买家订单接口的响应体：id 与金额以字符串输出（金额 {amount, currency}）。 */
 final class OrderResponses {
@@ -25,9 +26,10 @@ final class OrderResponses {
         }
     }
 
+    /** reason 由调用方按请求 Locale 解析（ActionView 的 reasonKey，提示文案 I18N 第二阶段 · 交易 iteration-4 #290）。 */
     record ActionResponse(String code, boolean enabled, String reason, Instant deadline) {
-        static ActionResponse of(ActionView a) {
-            return new ActionResponse(a.code(), a.enabled(), a.reason(), a.deadline());
+        static ActionResponse of(ActionView a, Function<ActionView, String> reasons) {
+            return new ActionResponse(a.code(), a.enabled(), reasons.apply(a), a.deadline());
         }
     }
 
@@ -117,7 +119,7 @@ final class OrderResponses {
             TradeMoney payAmount,
             List<ActionResponse> actions,
             Instant createdAt) {
-        static OrderCardResponse of(BuyerOrderApi.OrderCardView c) {
+        static OrderCardResponse of(BuyerOrderApi.OrderCardView c, Function<ActionView, String> reasons) {
             return new OrderCardResponse(
                     c.orderNo(),
                     c.parentOrderNo(),
@@ -125,7 +127,7 @@ final class OrderResponses {
                     c.statusText(),
                     c.lines().stream().map(LineResponse::of).toList(),
                     TradeMoney.of(c.payAmount()),
-                    c.actions().stream().map(ActionResponse::of).toList(),
+                    c.actions().stream().map(a -> ActionResponse.of(a, reasons)).toList(),
                     c.createdAt());
         }
     }
@@ -148,7 +150,7 @@ final class OrderResponses {
             Instant paidAt,
             String closeReason,
             List<ActionResponse> actions) {
-        static OrderDetailResponse of(OrderDetailView d) {
+        static OrderDetailResponse of(OrderDetailView d, Function<ActionView, String> reasons) {
             return new OrderDetailResponse(
                     d.orderNo(),
                     d.parentOrderNo(),
@@ -166,7 +168,7 @@ final class OrderResponses {
                     d.createdAt(),
                     d.paidAt(),
                     d.closeReason() == null ? null : d.closeReason().name(),
-                    d.actions().stream().map(ActionResponse::of).toList());
+                    d.actions().stream().map(a -> ActionResponse.of(a, reasons)).toList());
         }
     }
 

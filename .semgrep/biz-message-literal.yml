@@ -2,9 +2,10 @@
 # 已迁移到资源 key 的代码不得再写死提示文案：BizException 用 new BizException(ErrorCode)（默认文案）或
 # new BizException(ErrorCode, MessageText.of/variant(...))；计价警告用 PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args...)。
 # 文案写在 common-core/src/main/resources/i18n/messages.properties，接口层按 Accept-Language 解析。
-# 范围：只覆盖已迁移的路径（第一阶段 + 第二阶段 X 组：product、listing、search、promotion、inventory、user、merchant、platform-config、web-open）。其余模块仍有约 315 处字面量文案（含拼接与三元），第二阶段逐模块迁移后把路径加进 include，
-# 全部迁移完成后去掉 include 限制（见 i18n-plan.md“守护收紧计划”）。
-# 自测：semgrep --test .semgrep/（反例 fixture 为同名 .java，ruleid / ok 注释标注期望）。
+# 范围：第二阶段（X 组、Y 组、交易）全部迁移完成后（iteration-4 #296），去掉逐模块 include，覆盖全仓主代码（**/src/main/**）；
+# 测试代码不在范围内（替身与旧数据兼容用例需要写固定文案）。第二阶段 · 交易同时补充 formatted / String.format / 三元表达式，
+# 以及交易提示记录（PriceChange、CartAdjustment、ActionView）的字面量模式。
+# 自测：semgrep --test --metrics=off --config .semgrep/biz-message-literal.yml .semgrep/biz-message-literal.java（反例 fixture 为同名 .java，ruleid / ok 注释标注期望）。
 rules:
   - id: biz-message-literal
     languages: [java]
@@ -20,40 +21,24 @@ rules:
         - docs/design-changes/i18n-plan.md
     paths:
       include:
-        - "common-core/src/main/**"
-        - "common/src/main/**"
-        - "pricing-core/src/main/**"
-        - "modules/trade/src/main/java/com/yuanyuan/trade/application/pricing/**"
-        - "modules/trade/src/main/java/com/yuanyuan/trade/domain/PriceWarnings.java"
-        - "modules/trade/src/main/java/com/yuanyuan/trade/application/checkout/CheckoutViews.java"
-        # 第二阶段 X 组（iteration-4 #260–#269）
-        - "modules/product/src/main/**"
-        - "modules/listing/src/main/**"
-        - "modules/search/src/main/**"
-        - "modules/promotion/src/main/**"
-        - "modules/inventory/src/main/**"
-        - "modules/user/src/main/**"
-        - "modules/merchant/src/main/**"
-        - "modules/platform-config/src/main/**"
-        - "web/web-open/src/main/**"
-        # 第二阶段 Y 组（设计变更 iteration-4 #276）
-        - "modules/payment/src/main/**"
-        - "modules/fulfillment/src/main/**"
-        - "modules/aftersale/src/main/**"
-        - "modules/cs/src/main/**"
-        - "modules/settlement/src/main/**"
-        - "modules/report/src/main/**"
-        - "modules/notification/src/main/**"
-        - "channel/*/src/main/**"
-        - "web/web-admin/src/main/**"
-        - "web/web-buyer/src/main/**"
-        - "web/web-hook/src/main/**"
+        - "**/src/main/**"
         - "**/biz-message-literal.java"
     pattern-either:
       - pattern: new BizException($CODE, "...", ...)
       - pattern: new BizException($CODE, "..." + $X, ...)
       - pattern: new BizException("...", "...")
       - pattern: new BizException("...", "..." + $X)
+      # 第二阶段 · 交易补充：formatted / String.format 与三元表达式里的字面量
+      - pattern: new BizException($CODE, "...".formatted(...), ...)
+      - pattern: new BizException($CODE, String.format("...", ...), ...)
+      - pattern: 'new BizException($CODE, $C ? "..." : $D, ...)'
+      - pattern: 'new BizException($CODE, $C ? $D : "...", ...)'
+      # 交易的提示记录（结算变化提示、购物车调整提示、可执行操作）用 keyed / disabled 构造，不写字面量
+      - pattern: new CheckoutApi.PriceChange($CODE, $LINE, "...", ...)
+      - pattern: new PriceChange($CODE, $LINE, "...", ...)
+      - pattern: new CartAdjustment($LINE, $CODE, "...", ...)
+      - pattern: new CartApi.CartAdjustment($LINE, $CODE, "...", ...)
+      - pattern: new ActionView($CODE, $ENABLED, "...", ...)
       - pattern: new PriceWarning($CODE, $LINE, "...", ...)
       - pattern: new PriceWarning($CODE, $LINE, "..." + $X, ...)
       # PriceWarnings 的第三个参数：variant / keyed 只能用 V_* 常量（或 null），literal 只用于转述其他模块给出的自由文案（变量）
