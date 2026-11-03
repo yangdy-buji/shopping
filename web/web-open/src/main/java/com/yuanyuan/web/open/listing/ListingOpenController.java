@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.ListingProtocolApi;
 import com.yuanyuan.product.api.ListingProtocolApi.ClientType;
 import com.yuanyuan.product.api.ListingProtocolApi.ListingCaller;
@@ -189,7 +190,9 @@ class ListingOpenController {
 
     private static String markdown(MarkdownRequest req) {
         if (req == null || req.markdown() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "markdown is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webOpen.markdownRequired"));
         }
         return req.markdown();
     }

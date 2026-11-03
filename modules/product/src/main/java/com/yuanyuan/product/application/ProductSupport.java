@@ -3,6 +3,7 @@ package com.yuanyuan.product.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
@@ -104,7 +105,9 @@ public class ProductSupport {
             return action.getAsLong();
         }
         if (requestId.length() > 64) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "requestId must be at most 64 characters.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.requestIdTooLong"));
         }
         Long done = sql.requestResult(requestId, operation);
         if (done != null) {
@@ -166,7 +169,8 @@ public class ProductSupport {
         return new BizException(code);
     }
 
-    public static void require(boolean condition, String message) {
+    /** 条件不满足时抛 COMMON_INVALID_ARGUMENT；文案用资源 key，变体带模块名（COMMON_INVALID_ARGUMENT.product.*）。 */
+    public static void require(boolean condition, MessageText message) {
         if (!condition) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, message);
         }

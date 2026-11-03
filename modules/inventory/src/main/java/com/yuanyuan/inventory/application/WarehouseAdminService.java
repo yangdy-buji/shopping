@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.inventory.api.InventoryError;
@@ -159,7 +160,9 @@ class WarehouseAdminService implements WarehouseAdminApi {
         if (cmd.code() != null
                 && !cmd.code().isBlank()
                 && !normalizeCode(cmd.code()).equals(current.code)) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Warehouse code cannot be changed.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.warehouseCodeImmutable"));
         }
         WarehouseRow w = validated(cmd);
         boolean wasDefault = Boolean.TRUE.equals(current.isDefault);
@@ -169,7 +172,8 @@ class WarehouseAdminService implements WarehouseAdminApi {
         }
         if (cmd.isDefault() && !WarehouseStatus.isActive(current.status)) {
             throw new BizException(
-                    InventoryError.INV_WAREHOUSE_DEFAULT_REQUIRED, "A default warehouse must be active.");
+                    InventoryError.INV_WAREHOUSE_DEFAULT_REQUIRED,
+                    MessageText.variant(InventoryError.INV_WAREHOUSE_DEFAULT_REQUIRED, "inactive"));
         }
         LocalDateTime now = now();
         w.id = warehouseId;
@@ -187,7 +191,9 @@ class WarehouseAdminService implements WarehouseAdminApi {
     @Transactional
     public void changeStatus(long sellerId, long warehouseId, String status, long operatorId) {
         if (status == null || !STATUSES.contains(status)) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "status must be ACTIVE, SUSPENDED or CLOSED.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.warehouseStatus"));
         }
         WarehouseRow w = ofSeller(sellerId, warehouseId);
         if (status.equals(w.status)) {
@@ -226,7 +232,9 @@ class WarehouseAdminService implements WarehouseAdminApi {
         for (ServiceAreaDto a : areas == null ? List.<ServiceAreaDto>of() : areas) {
             ServiceAreas.Area n = ServiceAreas.normalize(a.areaType(), a.areaCode(), a.excluded());
             if (unique.put(n.type() + ":" + n.code(), n) != null) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Duplicate area: " + n.code());
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.duplicateArea", n.code()));
             }
         }
         LocalDateTime now = now();
@@ -245,14 +253,20 @@ class WarehouseAdminService implements WarehouseAdminApi {
         List<ServiceCapabilityDto> list = capabilities == null ? List.of() : capabilities;
         for (ServiceCapabilityDto c : list) {
             if (c.serviceType() == null || !c.serviceType().matches("[A-Z][A-Z_]{1,23}")) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid serviceType.");
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.serviceType"));
             }
             if (!seen.add(c.serviceType() + ":" + c.providerId())) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Duplicate service capability.");
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.duplicateCapability"));
             }
             for (String p : c.zipPrefixes() == null ? List.<String>of() : c.zipPrefixes()) {
                 if (p == null || !p.matches("\\d{1,5}")) {
-                    throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid zip prefix: " + p);
+                    throw new BizException(
+                            CommonError.COMMON_INVALID_ARGUMENT,
+                            MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.zipPrefix", p));
                 }
             }
         }
@@ -295,14 +309,20 @@ class WarehouseAdminService implements WarehouseAdminApi {
 
     private WarehouseRow validated(SaveWarehouseCommand cmd) {
         if (cmd.name() == null || cmd.name().isBlank() || cmd.name().length() > 128) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "name is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.warehouseNameRequired"));
         }
         if (cmd.type() == null || !TYPES.contains(cmd.type())) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid warehouse type.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.warehouseType"));
         }
         String operatorType = cmd.operatorType() == null ? "PLATFORM" : cmd.operatorType();
         if (!OPERATOR_TYPES.contains(operatorType)) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "operatorType must be PLATFORM or SELLER.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.operatorType"));
         }
         AddressDto a = cmd.address();
         if (a == null
@@ -312,20 +332,28 @@ class WarehouseAdminService implements WarehouseAdminApi {
                 || !STATE.matcher(a.state().trim().toUpperCase(Locale.ROOT)).matches()
                 || a.postalCode() == null
                 || !ZIP.matcher(a.postalCode().trim()).matches()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "A valid US address is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.warehouseAddress"));
         }
         try {
             ZoneId.of(cmd.timezone());
         } catch (DateTimeException | NullPointerException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid timezone.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.timezone"));
         }
         if (cmd.cutoffTime() == null || cmd.handlingDays() < 0 || cmd.handlingDays() > 30) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "cutoffTime and handlingDays are required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.cutoffRequired"));
         }
         Set<String> caps = new LinkedHashSet<>();
         for (String c : cmd.capabilities() == null ? Set.<String>of() : cmd.capabilities()) {
             if (!CAPABILITIES.contains(c)) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown capability: " + c);
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.unknownCapability", c));
             }
             caps.add(c);
         }
@@ -337,7 +365,9 @@ class WarehouseAdminService implements WarehouseAdminApi {
                 ? "US"
                 : a.country().trim().toUpperCase(Locale.ROOT);
         if (!"US".equals(w.country)) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Only US warehouses are supported.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.warehouseCountry"));
         }
         w.state = a.state().trim().toUpperCase(Locale.ROOT);
         w.city = a.city().trim();
@@ -355,7 +385,9 @@ class WarehouseAdminService implements WarehouseAdminApi {
     private static String normalizeCode(String code) {
         String c = code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
         if (!CODE.matcher(c).matches()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid warehouse code.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.warehouseCode"));
         }
         return c;
     }
@@ -407,7 +439,9 @@ class WarehouseAdminService implements WarehouseAdminApi {
     public void saveRuleChain(SaveRuleChainCommand cmd) {
         List<RuleChainSourcing.RuleConfig> parsed = parseRules(cmd.rules());
         if (cmd.maxPackages() < 1 || cmd.maxPackages() > MAX_PACKAGES_LIMIT) {
-            throw new BizException(InventoryError.INV_RULE_CHAIN_INVALID, "maxPackages must be between 1 and 3.");
+            throw new BizException(
+                    InventoryError.INV_RULE_CHAIN_INVALID,
+                    MessageText.variant(InventoryError.INV_RULE_CHAIN_INVALID, "maxPackages"));
         }
         LocalDateTime now = now();
         sourcing.insertSettingIfAbsent(cmd.sellerId(), now);
@@ -435,7 +469,9 @@ class WarehouseAdminService implements WarehouseAdminApi {
     /** 校验规则链并按 sortOrder 排序：规则码已知、不重复、参数合法。 */
     static List<RuleChainSourcing.RuleConfig> parseRules(List<SourcingRuleView> rules) {
         if (rules == null || rules.isEmpty()) {
-            throw new BizException(InventoryError.INV_RULE_CHAIN_INVALID, "At least one rule is required.");
+            throw new BizException(
+                    InventoryError.INV_RULE_CHAIN_INVALID,
+                    MessageText.variant(InventoryError.INV_RULE_CHAIN_INVALID, "rulesRequired"));
         }
         Set<SourcingRuleCode> seen = new HashSet<>();
         List<SourcingRuleView> sorted = new ArrayList<>(rules);
@@ -444,13 +480,17 @@ class WarehouseAdminService implements WarehouseAdminApi {
         for (SourcingRuleView r : sorted) {
             SourcingRuleCode code = SourcingRuleCode.parse(r.ruleCode());
             if (!seen.add(code)) {
-                throw new BizException(InventoryError.INV_RULE_CHAIN_INVALID, "Duplicate rule: " + code);
+                throw new BizException(
+                        InventoryError.INV_RULE_CHAIN_INVALID,
+                        MessageText.variant(InventoryError.INV_RULE_CHAIN_INVALID, "duplicateRule", code));
             }
             Map<String, Object> params = r.params() == null ? Map.of() : r.params();
             if (code == SourcingRuleCode.NEAREST_ZONE && params.get("zoneTolerance") != null) {
                 int t = toleranceOf(params.get("zoneTolerance"));
                 if (t < 0 || t > 8) {
-                    throw new BizException(InventoryError.INV_RULE_CHAIN_INVALID, "zoneTolerance must be 0–8.");
+                    throw new BizException(
+                            InventoryError.INV_RULE_CHAIN_INVALID,
+                            MessageText.variant(InventoryError.INV_RULE_CHAIN_INVALID, "zoneTolerance"));
                 }
             }
             result.add(new RuleChainSourcing.RuleConfig(code, r.enabled(), params));

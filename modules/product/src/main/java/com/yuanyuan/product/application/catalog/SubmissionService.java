@@ -3,8 +3,10 @@ package com.yuanyuan.product.application.catalog;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.AttrValue;
 import com.yuanyuan.product.api.CatalogAdminApi.ReviewResult;
 import com.yuanyuan.product.api.CatalogAdminApi.ReviewSubmissionCommand;
@@ -229,9 +231,12 @@ public class SubmissionService implements ProductSubmissionApi {
     public long submitNewProduct(long sellerId, SubmitProductCommand cmd) {
         return support.idempotent(cmd.requestId(), "SUBMIT_PRODUCT", () -> {
             catalog.listableLeaf(cmd.categoryId());
-            ProductSupport.require(!ProductSupport.blank(cmd.familyName()), "Family name is required.");
             ProductSupport.require(
-                    cmd.variants() != null && !cmd.variants().isEmpty(), "At least one variant is required.");
+                    !ProductSupport.blank(cmd.familyName()),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.familyNameRequired"));
+            ProductSupport.require(
+                    cmd.variants() != null && !cmd.variants().isEmpty(),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.variantsRequired"));
             if (cmd.brandId() != null) {
                 catalog.brand(cmd.brandId());
             }
@@ -241,11 +246,12 @@ public class SubmissionService implements ProductSubmissionApi {
                                 && cmd.variantSellerSkus().stream().noneMatch(ProductSupport::blank)
                                 && Set.copyOf(cmd.variantSellerSkus()).size()
                                         == cmd.variantSellerSkus().size(),
-                        "variantSellerSkus must give one distinct seller SKU per variant.");
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.variantSellerSkus"));
             }
             for (SaveProductCommand v : cmd.variants()) {
                 ProductSupport.require(
-                        !ProductSupport.blank(v.title()) && v.type() != null, "Each variant needs a title and type.");
+                        !ProductSupport.blank(v.title()) && v.type() != null,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.variantFieldsRequired"));
                 String gtin = Gtins.normalize(v.gtin());
                 if (gtin != null && products.selectCount(new QueryWrapper<ProductRow>().eq("gtin", gtin)) > 0) {
                     // GTIN 命中产品库应直接建 offer，而不是提交新产品
@@ -272,7 +278,7 @@ public class SubmissionService implements ProductSubmissionApi {
                     cmd.fields() != null
                             && !cmd.fields().isEmpty()
                             && EDITABLE.containsAll(cmd.fields().keySet()),
-                    "Only title, modelNumber, mainImage, bulletPoints, inTheBox, detailHtml, weightLb and taxCode can be suggested.");
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.suggestFields"));
             return insert(
                     sellerId,
                     SubmissionType.EDIT_SUGGESTION,
@@ -376,7 +382,9 @@ public class SubmissionService implements ProductSubmissionApi {
             throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE);
         }
         if (!cmd.approve()) {
-            ProductSupport.require(!ProductSupport.blank(cmd.note()), "A rejection note is required.");
+            ProductSupport.require(
+                    !ProductSupport.blank(cmd.note()),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.rejectNoteRequired"));
             transition(s, SubmissionStatus.REJECTED, cmd.note(), cmd.reviewerId(), null);
             support.submissionReviewed(s.id, s.sellerId, false, null, s.listingTaskId);
             return new ReviewResult(s.id, SubmissionStatus.REJECTED, null, List.of());
@@ -390,7 +398,9 @@ public class SubmissionService implements ProductSubmissionApi {
             // 重复产品合并：提交的产品已在库中，直接绑定到已有产品
             result = library.product(cmd.mergeIntoProductId());
             if (!ProductStatus.ACTIVE.name().equals(result.status)) {
-                throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "Merge target must be an active product.");
+                throw new BizException(
+                        ProductError.PRODUCT_ILLEGAL_STATE,
+                        MessageText.variant(ProductError.PRODUCT_ILLEGAL_STATE, "mergeTargetInactive"));
             }
         } else {
             SubmitProductCommand payload = support.read(s.payload, SubmitProductCommand.class);

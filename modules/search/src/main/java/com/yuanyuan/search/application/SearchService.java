@@ -2,6 +2,7 @@ package com.yuanyuan.search.application;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.search.api.SearchApi;
 import com.yuanyuan.search.api.SearchError;
 import com.yuanyuan.search.api.SortType;
@@ -41,7 +42,9 @@ class SearchService implements SearchApi {
     @Override
     public SearchResultView search(SearchQuery q) {
         if (q.page() < 1 || q.size() < 1 || q.size() > MAX_SIZE) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "page must be >= 1 and size in [1, 48]");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.pageRange"));
         }
         if ((long) q.page() * q.size() > MAX_WINDOW) {
             throw new BizException(SearchError.SEARCH_PAGE_TOO_DEEP);

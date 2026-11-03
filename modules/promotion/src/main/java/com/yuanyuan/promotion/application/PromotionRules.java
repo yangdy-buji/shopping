@@ -2,6 +2,7 @@ package com.yuanyuan.promotion.application;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.promotion.api.Bearer;
 import com.yuanyuan.promotion.api.CouponPurpose;
 import com.yuanyuan.promotion.api.CouponType;
@@ -28,31 +29,31 @@ final class PromotionRules {
 
     private PromotionRules() {}
 
-    static BizException invalid(String field, String message) {
+    static BizException invalid(String field, MessageText message) {
         return new BizException(PromotionError.PROMO_RULE_INVALID, message, Map.of("field", field));
     }
 
     static void validatePromotion(PromotionUpsertCommand cmd) {
         if (cmd.sellerId() == null || cmd.type() == null) {
-            throw invalid("type", "Promotion type is required.");
+            throw invalid("type", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "promotionTypeRequired"));
         }
         if (cmd.name() == null || cmd.name().isBlank() || cmd.name().length() > 128) {
-            throw invalid("name", "Name is required (up to 128 characters).");
+            throw invalid("name", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "nameRequired"));
         }
         if (cmd.type() == PromotionType.GIFT) {
-            throw invalid("type", "Gift-with-purchase promotions are not available yet.");
+            throw invalid("type", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "giftUnavailable"));
         }
         if (cmd.exclusive()) {
-            throw invalid("exclusive", "Only gift promotions can be exclusive.");
+            throw invalid("exclusive", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "exclusiveGiftOnly"));
         }
         if (cmd.startAt() == null || (cmd.endAt() != null && !cmd.endAt().isAfter(cmd.startAt()))) {
-            throw invalid("endAt", "The end time must be after the start time.");
+            throw invalid("endAt", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "timeRange"));
         }
         if (cmd.type() == PromotionType.ORDER_THRESHOLD) {
             List<Tier> tiers =
                     cmd.thresholdRules() == null ? null : cmd.thresholdRules().tiers();
             if (tiers == null || tiers.isEmpty() || tiers.size() > 5) {
-                throw invalid("thresholdRules", "Add 1 to 5 tiers.");
+                throw invalid("thresholdRules", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "tierCount"));
             }
             List<Tier> sorted =
                     tiers.stream().sorted(Comparator.comparing(Tier::threshold)).toList();
@@ -62,23 +63,29 @@ final class PromotionRules {
                 if (t.threshold() == null
                         || t.discount() == null
                         || !t.discount().isPositive()) {
-                    throw invalid("thresholdRules", "Each tier needs a threshold and a positive discount.");
+                    throw invalid(
+                            "thresholdRules", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "tierFields"));
                 }
                 if (!t.threshold().greaterThan(t.discount())) {
-                    throw invalid("thresholdRules", "Each threshold must be greater than its discount.");
+                    throw invalid(
+                            "thresholdRules", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "tierThreshold"));
                 }
                 if (!seen.add(t.threshold().amount())) {
-                    throw invalid("thresholdRules", "Tier thresholds must be different.");
+                    throw invalid(
+                            "thresholdRules", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "tierDuplicate"));
                 }
                 if (prevDiscount != null && !t.discount().greaterThan(prevDiscount)) {
-                    throw invalid("thresholdRules", "Higher tiers must give larger discounts.");
+                    throw invalid(
+                            "thresholdRules", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "tierOrder"));
                 }
                 prevDiscount = t.discount();
             }
         } else {
             FreeShippingRule f = cmd.freeShippingRule();
             if (f == null || f.threshold() == null || f.threshold().isNegative()) {
-                throw invalid("freeShippingRule", "A free-shipping threshold is required.");
+                throw invalid(
+                        "freeShippingRule",
+                        MessageText.variant(PromotionError.PROMO_RULE_INVALID, "freeShippingThreshold"));
             }
         }
         Bearer bearer = cmd.bearer() == null ? Bearer.PLATFORM : cmd.bearer();
@@ -89,58 +96,60 @@ final class PromotionRules {
 
     static void validateTemplate(CouponTemplateUpsertCommand cmd) {
         if (cmd.sellerId() == null || cmd.type() == null) {
-            throw invalid("type", "Coupon type is required.");
+            throw invalid("type", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "couponTypeRequired"));
         }
         if (cmd.name() == null || cmd.name().isBlank() || cmd.name().length() > 128) {
-            throw invalid("name", "Name is required (up to 128 characters).");
+            throw invalid("name", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "nameRequired"));
         }
         CouponPurpose purpose = cmd.purpose() == null ? CouponPurpose.MARKETING : cmd.purpose();
         if (cmd.distribution() == null && purpose == CouponPurpose.MARKETING) {
-            throw invalid("distribution", "Choose how the coupon is distributed.");
+            throw invalid(
+                    "distribution", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "distributionRequired"));
         }
         switch (cmd.type()) {
             case AMOUNT_OFF -> {
                 if (cmd.faceValue() == null || !cmd.faceValue().isPositive()) {
-                    throw invalid("faceValue", "Enter the coupon amount.");
+                    throw invalid(
+                            "faceValue", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "amountRequired"));
                 }
             }
             case PERCENT_OFF -> {
                 if (cmd.percentOff() == null
                         || cmd.percentOff().signum() <= 0
                         || cmd.percentOff().compareTo(BigDecimal.valueOf(100)) >= 0) {
-                    throw invalid("percentOff", "The percentage must be between 0 and 100.");
+                    throw invalid("percentOff", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "percentRange"));
                 }
                 if (cmd.maxDiscount() != null && !cmd.maxDiscount().isPositive()) {
-                    throw invalid("maxDiscount", "The maximum discount must be positive.");
+                    throw invalid("maxDiscount", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "maxDiscount"));
                 }
             }
             case SHIPPING_OFF -> {
                 if (cmd.faceValue() != null && !cmd.faceValue().isPositive()) {
-                    throw invalid("faceValue", "Leave the cap empty for free shipping, or enter a positive cap.");
+                    throw invalid("faceValue", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "shippingCap"));
                 }
             }
         }
         if (cmd.threshold() != null && cmd.threshold().isNegative()) {
-            throw invalid("threshold", "The minimum spend cannot be negative.");
+            throw invalid("threshold", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "minSpendNegative"));
         }
         if (cmd.type() == CouponType.AMOUNT_OFF
                 && cmd.threshold() != null
                 && cmd.threshold().isPositive()
                 && !cmd.threshold().greaterThan(cmd.faceValue())) {
-            throw invalid("threshold", "The minimum spend must be greater than the coupon amount.");
+            throw invalid("threshold", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "minSpendTooLow"));
         }
         CouponValidity v = cmd.validity();
         if (v == null || v.type() == null) {
-            throw invalid("validity", "Validity is required.");
+            throw invalid("validity", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "validityRequired"));
         }
         if (v.type() == ValidityType.FIXED && (v.from() == null || v.to() == null || !v.to().isAfter(v.from()))) {
-            throw invalid("validity", "The end date must be after the start date.");
+            throw invalid("validity", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "dateRange"));
         }
         if (v.type() == ValidityType.RELATIVE && (v.days() == null || v.days() <= 0 || v.days() > 3650)) {
-            throw invalid("validity", "Enter 1 to 3650 days.");
+            throw invalid("validity", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "validDays"));
         }
         if (cmd.totalQuantity() != null && cmd.totalQuantity() <= 0) {
-            throw invalid("totalQuantity", "Total quantity must be positive.");
+            throw invalid("totalQuantity", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "totalQuantity"));
         }
         Bearer bearer = cmd.bearer() == null ? Bearer.PLATFORM : cmd.bearer();
         if (purpose == CouponPurpose.MARKETING

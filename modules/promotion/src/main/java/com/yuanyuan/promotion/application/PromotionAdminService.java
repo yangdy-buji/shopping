@@ -6,6 +6,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.idempotency.IdempotencyKey;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
@@ -114,11 +115,13 @@ public class PromotionAdminService implements PromotionAdminApi {
         }
         PromotionRow r = promotionOf(cmd.sellerId(), cmd.id());
         if (!r.type.equals(cmd.type().name())) {
-            throw invalid("type", "The promotion type cannot be changed.");
+            throw invalid("type", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "promotionTypeImmutable"));
         }
         if (PromotionStatus.ACTIVE.name().equals(r.status)
                 || PromotionStatus.ENDED.name().equals(r.status)) {
-            throw new BizException(PromotionError.PROMO_STATUS_INVALID, "Pause the promotion before editing it.");
+            throw new BizException(
+                    PromotionError.PROMO_STATUS_INVALID,
+                    MessageText.variant(PromotionError.PROMO_STATUS_INVALID, "pauseBeforeEdit"));
         }
         int version = r.version;
         fillPromotion(r, cmd, rules, bearer);
@@ -168,7 +171,9 @@ public class PromotionAdminService implements PromotionAdminApi {
             throw new BizException(PromotionError.PROMO_STATUS_INVALID);
         }
         if (to == PromotionStatus.ACTIVE && r.endAt != null && !r.endAt.isAfter(now())) {
-            throw new BizException(PromotionError.PROMO_STATUS_INVALID, "This promotion has already ended.");
+            throw new BizException(
+                    PromotionError.PROMO_STATUS_INVALID,
+                    MessageText.variant(PromotionError.PROMO_STATUS_INVALID, "ended"));
         }
         if (promotions.changeStatus(r.id, r.status, to.name(), r.version, now()) == 0) {
             throw new BizException(PromotionError.PROMO_VERSION_CONFLICT);
@@ -309,10 +314,12 @@ public class PromotionAdminService implements PromotionAdminApi {
         CouponTemplateRow t = templateOf(cmd.sellerId(), cmd.id());
         if (TemplateStatus.ACTIVE.name().equals(t.status)
                 || TemplateStatus.ENDED.name().equals(t.status)) {
-            throw new BizException(PromotionError.PROMO_STATUS_INVALID, "Pause the coupon before editing it.");
+            throw new BizException(
+                    PromotionError.PROMO_STATUS_INVALID,
+                    MessageText.variant(PromotionError.PROMO_STATUS_INVALID, "pauseCouponBeforeEdit"));
         }
         if (t.issuedCount > 0 && !t.type.equals(cmd.type().name())) {
-            throw invalid("type", "The coupon type cannot be changed after coupons were issued.");
+            throw invalid("type", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "couponTypeImmutable"));
         }
         int version = t.version;
         fillTemplate(t, cmd);
@@ -536,7 +543,7 @@ public class PromotionAdminService implements PromotionAdminApi {
         }
     }
 
-    private static BizException invalid(String field, String message) {
+    private static BizException invalid(String field, MessageText message) {
         return PromotionRules.invalid(field, message);
     }
 

@@ -1,6 +1,7 @@
 package com.yuanyuan.inventory.domain;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.inventory.api.InventoryError;
 import java.util.List;
 
@@ -23,7 +24,9 @@ public enum SourcingRuleCode {
         try {
             return valueOf(code);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new BizException(InventoryError.INV_RULE_CHAIN_INVALID, "Unknown sourcing rule: " + code);
+            throw new BizException(
+                    InventoryError.INV_RULE_CHAIN_INVALID,
+                    MessageText.variant(InventoryError.INV_RULE_CHAIN_INVALID, "unknownRule", code));
         }
     }
 }

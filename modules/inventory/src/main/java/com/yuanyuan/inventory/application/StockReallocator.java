@@ -5,6 +5,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.inventory.AllocationReallocated;
 import com.yuanyuan.inventory.api.InventoryError;
 import com.yuanyuan.inventory.api.StockApi.AllocationView;
@@ -97,7 +98,9 @@ class StockReallocator {
                 .orElseThrow(() -> new BizException(InventoryError.INV_ALLOCATION_STATE));
         WarehouseRow target = warehouses.ofSeller(source.sellerId, cmd.toWarehouseId());
         if (!WarehouseStatus.isActive(target.status)) {
-            throw new BizException(InventoryError.INV_ALLOCATION_STATE, "The target warehouse is not active.");
+            throw new BizException(
+                    InventoryError.INV_ALLOCATION_STATE,
+                    MessageText.variant(InventoryError.INV_ALLOCATION_STATE, "targetWarehouseInactive"));
         }
         BigDecimal qty = requestedQuantity(cmd, source);
         boolean deducted = AllocationStatus.DEDUCTED.name().equals(source.status);

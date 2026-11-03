@@ -3,8 +3,10 @@ package com.yuanyuan.product.application.offer;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.BrandAuthStatus;
 import com.yuanyuan.product.api.CatalogAdminApi.BrandAuthorizationView;
 import com.yuanyuan.product.api.ContentReviewStatus;
@@ -48,9 +50,11 @@ public class BrandAuthorizationService {
     public long submit(long sellerId, SubmitBrandAuthorizationCommand cmd) {
         catalog.brand(cmd.brandId());
         ProductSupport.require(
-                cmd.authType() != null && AUTH_TYPES.contains(cmd.authType()), "Unknown authorization type.");
+                cmd.authType() != null && AUTH_TYPES.contains(cmd.authType()),
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.unknownAuthType"));
         ProductSupport.require(
-                cmd.evidence() != null && !cmd.evidence().isEmpty(), "Upload at least one evidence file.");
+                cmd.evidence() != null && !cmd.evidence().isEmpty(),
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.evidenceRequired"));
         LocalDateTime now = support.now();
         BrandAuthorizationRow r = auths.selectOne(new QueryWrapper<BrandAuthorizationRow>()
                 .eq("seller_id", sellerId)

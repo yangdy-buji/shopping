@@ -1,6 +1,7 @@
 package com.yuanyuan.user.application;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.user.api.ConsentApi;
 import com.yuanyuan.user.api.ConsentPurpose;
 import com.yuanyuan.user.api.ConsentSource;
@@ -111,7 +112,9 @@ class ConsentService implements ConsentApi {
                 || c.status() == null
                 || c.source() == null
                 || !PrivacyRules.validTextVersion(c.textVersion())) {
-            throw new BizException(UserError.USER_PRIVACY_REQUEST_INVALID, "invalid consent command");
+            throw new BizException(
+                    UserError.USER_PRIVACY_REQUEST_INVALID,
+                    MessageText.variant(UserError.USER_PRIVACY_REQUEST_INVALID, "consentCommand"));
         }
     }
 }

@@ -7,6 +7,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.product.PriceApprovalRequested;
 import com.yuanyuan.product.api.ChangeRequestStatus;
 import com.yuanyuan.product.api.ChangeSource;
@@ -440,14 +441,18 @@ class PriceChangeService implements PriceSellerApi {
         if (cmd.requestId() == null
                 || cmd.requestId().isBlank()
                 || cmd.requestId().length() > 64) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "requestId is required (max 64 characters).");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.requestIdRequired"));
         }
         validateItems(cmd.items());
     }
 
     private static void validateItems(List<PriceItem> items) {
         if (items == null || items.isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "items must not be empty.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.itemsRequired"));
         }
         if (items.size() > MAX_ITEMS) {
             throw new BizException(PriceError.PRICE_TOO_MANY_ITEMS);
@@ -457,7 +462,9 @@ class PriceChangeService implements PriceSellerApi {
                                 .toList())
                         .size()
                 != items.size()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Each offer and price type may appear once.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.duplicatePriceItem"));
         }
     }
 

@@ -3,6 +3,7 @@ package com.yuanyuan.product.application.catalog;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.AttrValue;
 import com.yuanyuan.product.api.DataSource;
 import com.yuanyuan.product.api.MediaInput;
@@ -63,7 +64,8 @@ class ProductContentWriter {
                 list.stream().collect(Collectors.toMap(VariantAttr::attrId, v -> v, (a, b) -> b));
         if (!byAttr.keySet().equals(new HashSet<>(dims))) {
             throw new BizException(
-                    CommonError.COMMON_INVALID_ARGUMENT, "Variant values must match the family's variant dimensions.");
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.variantValuesMismatch"));
         }
         Map<Long, Map<Long, String>> names = catalog.valueNames(dims);
         List<VariantAttr> out = new ArrayList<>();
@@ -71,7 +73,9 @@ class ProductContentWriter {
             VariantAttr v = byAttr.get(d);
             String name = names.getOrDefault(d, Map.of()).get(v.valueId());
             if (name == null) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown variant value.");
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.unknownVariantValue"));
             }
             out.add(new VariantAttr(d, v.valueId(), name));
         }
@@ -139,7 +143,9 @@ class ProductContentWriter {
         media.delete(new QueryWrapper<ProductMediaRow>().eq("product_id", productId));
         int sort = 0;
         for (MediaInput m : list) {
-            ProductSupport.require(!ProductSupport.blank(m.url()), "Media url is required.");
+            ProductSupport.require(
+                    !ProductSupport.blank(m.url()),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.mediaUrlRequired"));
             ProductMediaRow r = new ProductMediaRow();
             r.id = support.nextId();
             r.productId = productId;

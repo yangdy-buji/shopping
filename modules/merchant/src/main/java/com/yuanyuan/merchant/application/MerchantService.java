@@ -2,6 +2,7 @@ package com.yuanyuan.merchant.application;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.merchant.infrastructure.SellerMapper;
 import com.yuanyuan.merchant.infrastructure.SellerRow;
@@ -24,7 +25,8 @@ class MerchantService implements MerchantApi {
     public SellerView getSeller(long sellerId) {
         SellerRow r = sellers.selectById(sellerId);
         if (r == null) {
-            throw new BizException(CommonError.COMMON_NOT_FOUND, "Seller not found.");
+            throw new BizException(
+                    CommonError.COMMON_NOT_FOUND, MessageText.variant(CommonError.COMMON_NOT_FOUND, "merchant.seller"));
         }
         return new SellerView(r.id, r.name, r.type, r.status);
     }
@@ -33,7 +35,8 @@ class MerchantService implements MerchantApi {
     public ShopView getShop(long shopId) {
         ShopRow r = shops.selectById(shopId);
         if (r == null) {
-            throw new BizException(CommonError.COMMON_NOT_FOUND, "Shop not found.");
+            throw new BizException(
+                    CommonError.COMMON_NOT_FOUND, MessageText.variant(CommonError.COMMON_NOT_FOUND, "merchant.shop"));
         }
         return new ShopView(r.id, r.sellerId, r.name, r.logoUrl, r.status);
     }

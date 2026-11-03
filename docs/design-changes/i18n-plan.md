@@ -166,3 +166,13 @@ PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args)   CheckoutPa
 | 第二阶段每迁移一个模块 | 把模块路径加进 include | 不变 |
 | 第二阶段完成 | 去掉 include 限制（全仓 ERROR）；补充拼接 / `String.formatted` 变体 | 追加“资源里没有被引用的 key”提示（防止死文案） |
 | 加第二种语言时 | — | 追加“新语言文件缺多少 key”的报告（不阻断，回退英文） |
+
+## 9. 第二阶段进度
+
+### X 组（2026-11-03，iteration-4 #260–#269）
+
+- 范围：product（含发品协议）、listing、search、promotion、inventory、user、merchant、platform-config、web-open。
+- 迁移 179 处：`new BizException` 字面量 99 处（product 35、inventory 35、promotion 9、search 8、user 8、merchant 2、web-open 2）+ 小工具调用 79 处（`ProductSupport.require` 27、`FloorContent.invalid` 13、promotion `invalid(field, …)` 39）+ 发品协议 revision 冲突 1 处（2 种文案）。
+- 新增 key 176 个（messages.properties “第二阶段 X 组” 区块）；共用错误码的变体带模块名：`COMMON_INVALID_ARGUMENT.<模块>.<变体>`（§3 补充）。
+- semgrep include 已加入上述 9 个模块路径。
+- 未迁移：promotion `PromoCodeOutcome.message`（跨 trade 契约，随 trade 做）、user `RiskConfigStore` 的解析异常文本、发品协议 Issue 文案（协议内容，保持英文）。
