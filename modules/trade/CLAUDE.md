@@ -104,3 +104,7 @@
   `TradeSqlMapper.countedQuantity` 收 `CountDimension`，SQL 内 `<choose>` 选列（不再 `${column}`）
 - Mapper SQL 与 Lua 脚本为文本块
 - 测试：`application/address/AddressChangeRulesTest`、`application/checkout/OrderSnapshotFactoryTest`；app `TradeFlowIntegrationTest` Order 25（并发退款账本）与 Order 8 追加（关单后到账退款再投递幂等）
+
+## review 跟进 D（2026-11-02，变更 iteration-4 #204、#205）
+- `parent_order.terms_version`（V202612218902）：`OrderPlacementService` 落单时按 `LegalVersions.termsVersion(sys_config)` 写入当时有效的条款版本（服务端为准，`SubmitOrderCommand.acceptedTermsVersions` 不采信）
+- 结算可用券 `CheckoutActionHandlers.CouponSlots.owned` 按 PageQuery 上限 100 翻页（最多 2000 张）

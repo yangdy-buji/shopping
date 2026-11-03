@@ -88,89 +88,109 @@ public class SubmissionService implements ProductSubmissionApi {
 
     // ---------- 匹配 ----------
 
+    /** 匹配候选：产品、得分与命中方式（GTIN / 型号 / 模糊）。 */
+    private record MatchCandidate(ProductRow row, BigDecimal score, String by) {}
+
+    /** 先 GTIN 精确，未命中再品牌 + 型号 + 关键属性，仍未命中才关键词模糊；封禁产品不返回。 */
     @Override
     public List<ProductMatchView> matchProducts(long sellerId, ProductMatchQuery q) {
-        Map<Long, ProductMatchView> out = new LinkedHashMap<>();
-        Map<Long, BigDecimal> scores = new HashMap<>();
-        Map<Long, String> by = new HashMap<>();
-        Map<Long, ProductRow> rows = new HashMap<>();
-        if (!ProductSupport.blank(q.gtin())) {
-            String gtin = Gtins.normalize(q.gtin());
-            ProductRow p = products.selectOne(new QueryWrapper<ProductRow>().eq("gtin", gtin));
-            if (p != null) {
-                rows.put(p.id, p);
-                scores.put(p.id, BigDecimal.ONE.setScale(2));
-                by.put(p.id, ProductMatching.BY_GTIN);
-            }
+        List<MatchCandidate> found = matchByGtin(q);
+        if (found.isEmpty()) {
+            found = matchByModel(q);
         }
-        if (rows.isEmpty() && q.brandId() != null && !ProductSupport.blank(q.modelNumber())) {
-            String model = ProductMatching.normalizeModel(q.modelNumber());
-            List<ProductRow> candidates = products.selectList(new QueryWrapper<ProductRow>()
-                    .eq("brand_id", q.brandId())
-                    .isNotNull("model_number")
-                    .eq(q.categoryId() != null, "category_id", q.categoryId())
-                    .last("LIMIT 500"));
-            Map<Long, String> wanted = normalizedAttrs(q.keyAttrs());
-            for (ProductRow p : candidates) {
-                if (ProductMatching.normalizeModel(p.modelNumber).equals(model)) {
-                    rows.put(p.id, p);
-                    scores.put(p.id, ProductMatching.modelScore(wanted, actualAttrs(p.id)));
-                    by.put(p.id, ProductMatching.BY_MODEL);
-                }
-            }
+        if (found.isEmpty()) {
+            found = matchByKeyword(q);
         }
-        if (rows.isEmpty()) {
-            String text = ProductSupport.blank(q.keyword()) ? q.modelNumber() : q.keyword();
-            if (!ProductSupport.blank(text)) {
-                String longest = java.util.Arrays.stream(text.split("[^A-Za-z0-9]+"))
-                        .max(Comparator.comparingInt(String::length))
-                        .orElse(text);
-                List<ProductRow> candidates = products.selectList(new QueryWrapper<ProductRow>()
-                        .eq(q.categoryId() != null, "category_id", q.categoryId())
-                        .eq(q.brandId() != null, "brand_id", q.brandId())
-                        .and(w -> w.like("title", longest).or().like("model_number", longest))
-                        .last("LIMIT 200"));
-                for (ProductRow p : candidates) {
-                    BigDecimal s = ProductMatching.fuzzyScore(
-                            text, p.title + " " + (p.modelNumber == null ? "" : p.modelNumber));
-                    if (s.signum() > 0) {
-                        rows.put(p.id, p);
-                        scores.put(p.id, s);
-                        by.put(p.id, ProductMatching.BY_FUZZY);
-                    }
-                }
-            }
-        }
-        rows.values().removeIf(p -> ProductStatus.BLOCKED.name().equals(p.status));
-        Set<Long> mine = rows.isEmpty()
+        Map<Long, MatchCandidate> byId = new HashMap<>();
+        found.forEach(c -> byId.put(c.row().id, c));
+        byId.values().removeIf(c -> ProductStatus.BLOCKED.name().equals(c.row().status));
+        Set<Long> mine = byId.isEmpty()
                 ? Set.of()
                 : offers
                         .selectList(new QueryWrapper<OfferRow>()
                                 .select("product_id")
                                 .eq("seller_id", sellerId)
-                                .in("product_id", rows.keySet()))
+                                .in("product_id", byId.keySet()))
                         .stream()
                         .map(o -> o.productId)
                         .collect(Collectors.toSet());
-        rows.values().stream()
-                .sorted(Comparator.comparing((ProductRow p) -> scores.get(p.id))
-                        .reversed()
-                        .thenComparing(p -> p.id))
+        return byId.values().stream()
+                .sorted(Comparator.comparing(MatchCandidate::score).reversed().thenComparing(c -> c.row().id))
                 .limit(MAX_MATCHES)
-                .forEach(p -> out.put(
-                        p.id,
-                        new ProductMatchView(
-                                p.id,
-                                p.familyId,
-                                p.title,
-                                p.gtin,
-                                p.mainImage,
-                                support.readList(p.variantAttrs, ProductLibraryService.VARIANTS),
-                                scores.get(p.id),
-                                by.get(p.id),
-                                mine.contains(p.id),
-                                ProductStatus.valueOf(p.status))));
-        return List.copyOf(out.values());
+                .map(c -> matchView(c, mine.contains(c.row().id)))
+                .toList();
+    }
+
+    private ProductMatchView matchView(MatchCandidate c, boolean alreadySelling) {
+        ProductRow p = c.row();
+        return new ProductMatchView(
+                p.id,
+                p.familyId,
+                p.title,
+                p.gtin,
+                p.mainImage,
+                support.readList(p.variantAttrs, ProductLibraryService.VARIANTS),
+                c.score(),
+                c.by(),
+                alreadySelling,
+                ProductStatus.valueOf(p.status));
+    }
+
+    private List<MatchCandidate> matchByGtin(ProductMatchQuery q) {
+        if (ProductSupport.blank(q.gtin())) {
+            return List.of();
+        }
+        ProductRow p = products.selectOne(new QueryWrapper<ProductRow>().eq("gtin", Gtins.normalize(q.gtin())));
+        return p == null
+                ? List.of()
+                : List.of(new MatchCandidate(p, BigDecimal.ONE.setScale(2), ProductMatching.BY_GTIN));
+    }
+
+    /** 同品牌、型号规范化后相等；得分按关键属性的吻合程度。 */
+    private List<MatchCandidate> matchByModel(ProductMatchQuery q) {
+        if (q.brandId() == null || ProductSupport.blank(q.modelNumber())) {
+            return List.of();
+        }
+        String model = ProductMatching.normalizeModel(q.modelNumber());
+        List<ProductRow> candidates = products.selectList(new QueryWrapper<ProductRow>()
+                .eq("brand_id", q.brandId())
+                .isNotNull("model_number")
+                .eq(q.categoryId() != null, "category_id", q.categoryId())
+                .last("LIMIT 500"));
+        Map<Long, String> wanted = normalizedAttrs(q.keyAttrs());
+        List<MatchCandidate> out = new ArrayList<>();
+        for (ProductRow p : candidates) {
+            if (ProductMatching.normalizeModel(p.modelNumber).equals(model)) {
+                out.add(new MatchCandidate(
+                        p, ProductMatching.modelScore(wanted, actualAttrs(p.id)), ProductMatching.BY_MODEL));
+            }
+        }
+        return out;
+    }
+
+    /** 关键词（缺省用型号）里最长的词做 LIKE 初筛，再按模糊得分保留正分。 */
+    private List<MatchCandidate> matchByKeyword(ProductMatchQuery q) {
+        String text = ProductSupport.blank(q.keyword()) ? q.modelNumber() : q.keyword();
+        if (ProductSupport.blank(text)) {
+            return List.of();
+        }
+        String longest = java.util.Arrays.stream(text.split("[^A-Za-z0-9]+"))
+                .max(Comparator.comparingInt(String::length))
+                .orElse(text);
+        List<ProductRow> candidates = products.selectList(new QueryWrapper<ProductRow>()
+                .eq(q.categoryId() != null, "category_id", q.categoryId())
+                .eq(q.brandId() != null, "brand_id", q.brandId())
+                .and(w -> w.like("title", longest).or().like("model_number", longest))
+                .last("LIMIT 200"));
+        List<MatchCandidate> out = new ArrayList<>();
+        for (ProductRow p : candidates) {
+            BigDecimal s =
+                    ProductMatching.fuzzyScore(text, p.title + " " + (p.modelNumber == null ? "" : p.modelNumber));
+            if (s.signum() > 0) {
+                out.add(new MatchCandidate(p, s, ProductMatching.BY_FUZZY));
+            }
+        }
+        return out;
     }
 
     private static Map<Long, String> normalizedAttrs(List<AttrValue> attrs) {

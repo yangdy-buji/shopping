@@ -54,7 +54,9 @@ public enum FulfillmentError implements ErrorCode {
     /** 发货规则或发货设置的 expectedVersion 不一致。 */
     FUL_SETTING_CONFLICT(ErrorCategory.CONFLICT, "The settings were modified. Please refresh and try again."),
     /** 物流渠道不可用（熔断）：自动打单转人工队列。 */
-    FUL_CHANNEL_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "The shipping service is temporarily unavailable.");
+    FUL_CHANNEL_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "The shipping service is temporarily unavailable."),
+    /** 发货数量不合法：包裹行数量须为正且不超过该行未发数量（2026-11-02 review 跟进 D，原误用 FUL_AFTERSALE_HOLD）。 */
+    FUL_SHIP_QUANTITY_INVALID(ErrorCategory.BUSINESS_RULE, "The quantity exceeds what is left to ship for this item.");
 
     private final ErrorCategory category;
     private final String message;

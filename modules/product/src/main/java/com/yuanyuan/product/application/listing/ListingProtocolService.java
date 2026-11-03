@@ -356,6 +356,7 @@ class ListingProtocolService implements ListingProtocolApi {
                         List.of(revisionIssue(parsed, latest, message))));
     }
 
+    /** 事务内落库：校验未通过只记 VALIDATION_FAILED；通过则 IN_REVIEW、替换旧版本、调用转换端口，快速通道直接 APPROVED。 */
     private SubmissionView persist(
             ListingCaller caller,
             String markdown,
@@ -364,10 +365,42 @@ class ListingProtocolService implements ListingProtocolApi {
             boolean passed,
             boolean publishIntent,
             Map<String, String> rehosted) {
-        ListingDocument d = v.doc();
         LocalDateTime now = store.now();
-        long id = ids.nextId();
+        ListingSubmissionRow r = newSubmission(caller, markdown, sha, v, passed, publishIntent, now);
+        store.submissions.insert(r);
+        if (!passed) {
+            log.info(
+                    "listing submission {} VALIDATION_FAILED errors={} client={}",
+                    r.submissionNo,
+                    r.errorCount,
+                    r.clientType);
+            return store.view(r);
+        }
+        supersedeOlder(r);
+        ConversionResult result = convertAndLink(caller, r, v.doc(), publishIntent, rehosted, now);
+        if (result.fastTrackApproved()) {
+            fastTrackApprove(r, result, publishIntent, now);
+        }
+        log.info(
+                "listing submission {} {} offers={} client={}",
+                r.submissionNo,
+                r.status,
+                result.offers().size(),
+                r.clientType);
+        return store.view(r);
+    }
+
+    private ListingSubmissionRow newSubmission(
+            ListingCaller caller,
+            String markdown,
+            String sha,
+            ListingValidator.Validated v,
+            boolean passed,
+            boolean publishIntent,
+            LocalDateTime now) {
+        ListingDocument d = v.doc();
         ListingSubmissionRow r = new ListingSubmissionRow();
+        long id = ids.nextId();
         r.id = id;
         // 对外单号：LS + 雪花 id 的 36 进制（大写）；纯数字长串会被日志掩码误判为卡号
         r.submissionNo = "LS" + Long.toString(id, 36).toUpperCase(java.util.Locale.ROOT);
@@ -395,17 +428,11 @@ class ListingProtocolService implements ListingProtocolApi {
         r.version = 0;
         r.createdAt = now;
         r.updatedAt = now;
-        store.submissions.insert(r);
-        if (!passed) {
-            log.info(
-                    "listing submission {} VALIDATION_FAILED errors={} client={}",
-                    r.submissionNo,
-                    r.errorCount,
-                    r.clientType);
-            return store.view(r);
-        }
+        return r;
+    }
 
-        // 审核中的旧版本置 SUPERSEDED，并撤回其产品提交
+    /** 同一 externalRef 审核中的旧版本置 SUPERSEDED，并撤回其产品提交。 */
+    private void supersedeOlder(ListingSubmissionRow r) {
         for (ListingSubmissionRow old : store.inReview(r.sellerId, r.externalRef)) {
             if (old.id.equals(r.id)) {
                 continue;
@@ -413,7 +440,16 @@ class ListingProtocolService implements ListingProtocolApi {
             store.transition(old, SubmissionStatus.IN_REVIEW, SubmissionStatus.SUPERSEDED, null);
             converter.withdraw(old.sellerId, old.submissionNo, old.productSubmissionId);
         }
+    }
 
+    /** 同一事务同步调用转换端口（先匹配后建品，#62），写 listing_submission_offer 并回填产品提交 id。 */
+    private ConversionResult convertAndLink(
+            ListingCaller caller,
+            ListingSubmissionRow r,
+            ListingDocument d,
+            boolean publishIntent,
+            Map<String, String> rehosted,
+            LocalDateTime now) {
         Long brandId =
                 catalog.findBrand(d.brand()).map(ListingCatalog.Brand::id).orElse(null);
         ConversionResult result = converter.convert(new ListingConverter.ConversionRequest(
@@ -447,28 +483,25 @@ class ListingProtocolService implements ListingProtocolApi {
                             .eq("id", r.id));
             r.productSubmissionId = result.productSubmissionId();
         }
-        if (result.fastTrackApproved()) {
-            store.transition(r, SubmissionStatus.IN_REVIEW, SubmissionStatus.APPROVED, u -> u.set("reviewed_at", now));
-            r.reviewedAt = now;
-            events.publishEvent(new ListingSubmissionApproved(
-                    DomainEvent.newEventId(),
-                    r.submissionNo,
-                    store.nowInstant(),
-                    r.submissionNo,
-                    r.sellerId,
-                    r.externalRef,
-                    r.revision,
-                    r.clientType,
-                    result.offers().stream().map(OfferLink::offerId).toList(),
-                    publishIntent));
-        }
-        log.info(
-                "listing submission {} {} offers={} client={}",
+        return result;
+    }
+
+    /** 快速通道：全部命中且内容审核已直接通过，提交直接 APPROVED 并发 ListingSubmissionApproved。 */
+    private void fastTrackApprove(
+            ListingSubmissionRow r, ConversionResult result, boolean publishIntent, LocalDateTime now) {
+        store.transition(r, SubmissionStatus.IN_REVIEW, SubmissionStatus.APPROVED, u -> u.set("reviewed_at", now));
+        r.reviewedAt = now;
+        events.publishEvent(new ListingSubmissionApproved(
+                DomainEvent.newEventId(),
                 r.submissionNo,
-                r.status,
-                result.offers().size(),
-                r.clientType);
-        return store.view(r);
+                store.nowInstant(),
+                r.submissionNo,
+                r.sellerId,
+                r.externalRef,
+                r.revision,
+                r.clientType,
+                result.offers().stream().map(OfferLink::offerId).toList(),
+                publishIntent));
     }
 
     /** 进入 IN_REVIEW 起 2 个工作日（业务日按 America/Los_Angeles，跳过周末；节假日表待运营日历上线）。 */

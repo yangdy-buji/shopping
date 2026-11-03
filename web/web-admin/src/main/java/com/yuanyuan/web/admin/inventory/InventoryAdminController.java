@@ -23,6 +23,7 @@ import jakarta.validation.constraints.NotEmpty;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -210,15 +211,7 @@ class InventoryAdminController {
                 idKeyword = k;
             } else {
                 // 标题 / sellerSku 由商品模块解析成 offerId，再交给库存按 id 过滤（库存不读商品表）
-                offerIds = sellerOffers
-                        .listOffers(
-                                SELLER,
-                                new CatalogAdminApi.OfferQuery(null, null, null, null, k, null),
-                                new PageQuery(1, MAX_KEYWORD_OFFERS))
-                        .items()
-                        .stream()
-                        .map(CatalogAdminApi.OfferListItemView::offerId)
-                        .toList();
+                offerIds = keywordOfferIds(k);
             }
         }
         PageResult<StockManageApi.StockRowView> r = stock.listStock(new StockManageApi.StockListQuery(
@@ -250,6 +243,26 @@ class InventoryAdminController {
     }
 
     private static final int MAX_KEYWORD_OFFERS = 200;
+
+    /** 关键词命中的 offer id，最多 MAX_KEYWORD_OFFERS 个；按 PageQuery 上限（100）翻页读取。 */
+    private List<Long> keywordOfferIds(String keyword) {
+        List<Long> ids = new ArrayList<>();
+        for (int page = 1; ids.size() < MAX_KEYWORD_OFFERS; page++) {
+            PageResult<CatalogAdminApi.OfferListItemView> r = sellerOffers.listOffers(
+                    SELLER,
+                    new CatalogAdminApi.OfferQuery(null, null, null, null, keyword, null),
+                    new PageQuery(page, PageQuery.MAX_SIZE));
+            r.items().stream()
+                    .map(CatalogAdminApi.OfferListItemView::offerId)
+                    .limit(MAX_KEYWORD_OFFERS - ids.size())
+                    .forEach(ids::add);
+            if (r.items().isEmpty() || (long) page * PageQuery.MAX_SIZE >= r.total()) {
+                break;
+            }
+        }
+        return ids;
+    }
+
     private static final int SNAPSHOT_BATCH = 200;
 
     private Map<Long, OfferInternalApi.OfferSnapshotView> snapshots(List<Long> offerIds) {

@@ -36,6 +36,9 @@ public class ParentOrderRow {
     public String riskIdentity;
     public Integer addressChangeCount;
     public Boolean giftOrder;
+    /** 下单时接受的 Terms of Use 版本（V202612218902；历史订单为 null）。 */
+    public String termsVersion;
+
     public String extAttrs;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;

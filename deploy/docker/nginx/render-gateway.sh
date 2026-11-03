@@ -10,6 +10,8 @@
 #   GATEWAY_REALIP_FROM   可信上游网段，逗号或空格分隔
 #   GATEWAY_OPS_ALLOW     ops 主机允许的来源网段，逗号或空格分隔
 #   GATEWAY_S3_BUCKET     对象存储桶（缺省 shop-media）
+#   GATEWAY_OPEN_RATE     开放接口（/open/、/skills/、/.well-known/agent-skills.json、/llms.txt）每 IP 速率，如 10r/s、600r/m（缺省 10r/s）
+#   GATEWAY_OPEN_BURST    开放接口每 IP 突发（缺省 20，超出返回 429）
 #   BUYER_WEB_PORT / ADMIN_WEB_PORT、SHOP_PUBLIC_PORT_SUFFIX
 # 配置不合法时退出非 0（容器启动失败，部署冒烟会暴露），不生成半套配置。
 set -eu
@@ -27,11 +29,18 @@ export BUYER_WEB_PORT=${BUYER_WEB_PORT:-3000}
 export ADMIN_WEB_PORT=${ADMIN_WEB_PORT:-8080}
 export GATEWAY_S3_BUCKET=${GATEWAY_S3_BUCKET:-shop-media}
 export SHOP_PUBLIC_PORT_SUFFIX=${SHOP_PUBLIC_PORT_SUFFIX:-}
+GW_OPEN_RATE=${GATEWAY_OPEN_RATE:-10r/s}
+GW_OPEN_BURST=${GATEWAY_OPEN_BURST:-20}
 
 case "$BUYER_WEB_PORT$ADMIN_WEB_PORT" in *[!0-9]*) fail "前端上游端口须为数字" ;; esac
 case "$GATEWAY_S3_BUCKET" in *[!a-z0-9.-]*|"") fail "GATEWAY_S3_BUCKET 不合法：$GATEWAY_S3_BUCKET" ;; esac
 case "$SHOP_PUBLIC_PORT_SUFFIX" in ""|:[0-9]*) ;; *) fail "SHOP_PUBLIC_PORT_SUFFIX 须为空或 :端口" ;; esac
 case "$SHOP_PUBLIC_PORT_SUFFIX" in :*[!0-9]*) fail "SHOP_PUBLIC_PORT_SUFFIX 须为空或 :端口" ;; esac
+# 开放接口限流参数（只允许 数字r/s 或 数字r/m 与非负整数，防止配置注入）
+echo "$GW_OPEN_RATE" | grep -Eq '^[1-9][0-9]{0,5}r/[sm]$' || fail "GATEWAY_OPEN_RATE 须形如 10r/s 或 600r/m：$GW_OPEN_RATE"
+case "$GW_OPEN_BURST" in ""|*[!0-9]*) fail "GATEWAY_OPEN_BURST 须为非负整数：$GW_OPEN_BURST" ;; esac
+[ ${#GW_OPEN_BURST} -le 6 ] || fail "GATEWAY_OPEN_BURST 过大：$GW_OPEN_BURST"
+export GW_OPEN_RATE GW_OPEN_LIMIT="limit_req zone=shop_open burst=$GW_OPEN_BURST nodelay;"
 [ "$LEGACY" = 1 ] || [ "$DOMAINS" = 1 ] || fail "GATEWAY_LEGACY_PORTS 与 GATEWAY_DOMAINS 至少开启一个"
 
 # 网段列表 → 每个一行指令（只允许 IPv4 / IPv6 地址与前缀长度字符，防止配置注入）
@@ -47,7 +56,7 @@ GW_REALIP_LINES=$(cidr_lines set_real_ip_from "${GATEWAY_REALIP_FROM:-127.0.0.1}
 export GW_REALIP_LINES
 
 render() { # render 模板文件：只替换列出的变量
-  envsubst '${GW_REALIP_LINES} ${BUYER_WEB_PORT} ${ADMIN_WEB_PORT} ${GW_LISTEN} ${GW_DEFAULT_BODY} ${GW_OPS_ALLOW_LINES}
+  envsubst '${GW_REALIP_LINES} ${GW_OPEN_RATE} ${GW_OPEN_LIMIT} ${BUYER_WEB_PORT} ${ADMIN_WEB_PORT} ${GW_LISTEN} ${GW_DEFAULT_BODY} ${GW_OPS_ALLOW_LINES}
     ${GW_ALL_HOSTS} ${GATEWAY_S3_BUCKET} ${SHOP_PUBLIC_PORT_SUFFIX} ${SHOP_HOST_WWW} ${SHOP_HOST_APEX} ${SHOP_HOST_ADMIN}
     ${SHOP_HOST_OPEN} ${SHOP_HOST_HOOKS} ${SHOP_HOST_STATIC} ${SHOP_HOST_MEDIA} ${SHOP_HOST_OPS}' < "$T/$1"
 }
@@ -87,4 +96,4 @@ tmp=$(mktemp)
 } > "$tmp"
 mv "$tmp" "$OUT"
 chmod 644 "$OUT"
-echo "$ME: 已生成 $OUT（旧端口方式 $LEGACY，域名方式 $DOMAINS，TLS $TLS）"
+echo "$ME: 已生成 $OUT（旧端口方式 $LEGACY，域名方式 $DOMAINS，TLS $TLS，开放接口限流 $GW_OPEN_RATE burst $GW_OPEN_BURST）"

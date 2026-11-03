@@ -20,6 +20,7 @@ import com.yuanyuan.product.api.VariantAttr;
 import com.yuanyuan.product.api.WarrantyView;
 import com.yuanyuan.product.application.ProductSupport;
 import com.yuanyuan.product.application.catalog.CategoryService;
+import com.yuanyuan.product.application.catalog.FrontendCategoryService;
 import com.yuanyuan.product.application.catalog.ProductLibraryService;
 import com.yuanyuan.product.infrastructure.catalog.CategoryMapper;
 import com.yuanyuan.product.infrastructure.catalog.CategoryRow;
@@ -52,6 +53,7 @@ public class OfferInternalService implements OfferInternalApi {
     private final WarrantyTermsMapper warranties;
     private final ProductLibraryService library;
     private final CategoryService catalog;
+    private final FrontendCategoryService frontendCategories;
     private final ProductSupport support;
 
     OfferInternalService(
@@ -61,6 +63,7 @@ public class OfferInternalService implements OfferInternalApi {
             WarrantyTermsMapper warranties,
             ProductLibraryService library,
             CategoryService catalog,
+            FrontendCategoryService frontendCategories,
             ProductSupport support) {
         this.offers = offers;
         this.products = products;
@@ -68,6 +71,7 @@ public class OfferInternalService implements OfferInternalApi {
         this.warranties = warranties;
         this.library = library;
         this.catalog = catalog;
+        this.frontendCategories = frontendCategories;
         this.support = support;
     }
 
@@ -244,7 +248,7 @@ public class OfferInternalService implements OfferInternalApi {
                 p.categoryId,
                 path.stream().map(c -> c.id).toList(),
                 path.stream().map(c -> c.name).toList(),
-                catalog.frontendCategoriesOf(p.categoryId),
+                frontendCategories.frontendCategoriesOf(p.categoryId),
                 p.brandId,
                 brandName,
                 ProductType.valueOf(p.productType),

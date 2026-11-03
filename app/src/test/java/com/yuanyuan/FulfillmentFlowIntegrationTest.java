@@ -950,6 +950,14 @@ class FulfillmentFlowIntegrationTest {
                         + "\",\"quantity\":\"1\"}]}]}");
         assertThat(partial.statusCode()).as(partial.body()).isEqualTo(200);
         assertThat(body(partial).get("status").asString()).isEqualTo("PARTIALLY_SHIPPED");
+        // 超出未发数量：数量类错误码（422），不是售后暂停
+        HttpResponse<String> tooMany = admin.post(
+                path,
+                "{\"addressVersion\":1,\"packages\":[{\"carrierCode\":\"USPS\","
+                        + "\"trackingNo\":\"9400111111111111111114\",\"items\":[{\"itemId\":\"" + p.itemId()
+                        + "\",\"quantity\":\"999\"}]}]}");
+        assertThat(tooMany.statusCode()).as(tooMany.body()).isEqualTo(422);
+        assertThat(body(tooMany).get("code").asString()).isEqualTo("FUL_SHIP_QUANTITY_INVALID");
         assertThat(admin.post(
                                 path,
                                 "{\"addressVersion\":1,\"packages\":[{\"carrierCode\":\"USPS\","
@@ -980,6 +988,10 @@ class FulfillmentFlowIntegrationTest {
         assertThat(body(imported).get("errors").findValuesAsString("code"))
                 .contains("FORMAT_INVALID", "TRACKING_REUSED");
         assertThat(status(p.deliveryNo())).isEqualTo("SHIPPED");
+        // 承运商筛选大小写不敏感：usps 与 USPS 结果一致
+        JsonNode byLowerCarrier =
+                body(admin.get("/api/admin/v1/fulfillment/deliveries?tab=ALL&carrierCode=usps&size=100"));
+        assertThat(byLowerCarrier.get("items").findValuesAsString("deliveryNo")).contains(p.deliveryNo());
         assertThat(events.of(OrderShipped.class)).anySatisfy(e -> {
             assertThat(e.orderNo()).isEqualTo(p.orderNo());
             assertThat(e.deliveryBy()).isEqualTo("SELLER");

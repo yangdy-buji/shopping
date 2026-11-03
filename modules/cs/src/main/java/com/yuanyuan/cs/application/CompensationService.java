@@ -310,7 +310,8 @@ class CompensationService {
     }
 
     private BuyerCouponApi.CouponView findCoupon(long buyerId, long couponId) {
-        for (int page = 1; page <= 10; page++) {
+        // 最多翻 2000 张券（PageQuery 上限由 200 改为 100 后页数随之加倍，扫描范围不变）
+        for (int page = 1; page <= 2000 / PageQuery.MAX_SIZE; page++) {
             PageResult<BuyerCouponApi.CouponView> p =
                     promotions.listCoupons(null, buyerId, null, new PageQuery(page, PageQuery.MAX_SIZE));
             for (BuyerCouponApi.CouponView c : p.items()) {

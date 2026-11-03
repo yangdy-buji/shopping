@@ -132,7 +132,7 @@ class CsAdminController {
                 assignee,
                 slaFilter(sla),
                 keyword,
-                new PageQuery(page, Math.min(size, 100))));
+                new PageQuery(page, size)));
         return new CsCasePage(r.items().stream().map(CsCaseItem::of).toList(), r.total(), r.page(), r.size());
     }
 
@@ -314,7 +314,7 @@ class CsAdminController {
                 orderNo == null || orderNo.isBlank() ? null : orderNo,
                 createdFrom,
                 createdTo,
-                new PageQuery(page, Math.min(size, 100))));
+                new PageQuery(page, size)));
         return new CsCompensationPage(
                 r.items().stream().map(CsCompensationItem::of).toList(), r.total(), r.page(), r.size());
     }

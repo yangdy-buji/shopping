@@ -46,3 +46,6 @@
 ## 全面 review（2026-11-02，分支 refactor/review-reverse）
 - 拆分：`CaseService` 保留建单、坐席操作、结案 / 重开、迁移与时间线；`RequesterCaseService`（买家 / 外部工具回复、撤回、评价、外部关闭结案、坐席外部回复、自动关单）、`CaseQueries`（我的工单、统一队列）
 - 枚举：`domain.CaseVisibility`（时间线可见范围）、`domain.ResolutionCode`（结案码）；库里仍存枚举名
+
+## review 跟进 D（2026-11-02，变更 iteration-4 #205）
+- `CompensationService.findCoupon` 按 PageQuery 上限 100 翻页，扫描范围仍为 2000 张
