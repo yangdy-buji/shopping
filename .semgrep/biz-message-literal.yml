@@ -2,9 +2,9 @@
 # 已迁移到资源 key 的代码不得再写死提示文案：BizException 用 new BizException(ErrorCode)（默认文案）或
 # new BizException(ErrorCode, MessageText.of/variant(...))；计价警告用 PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args...)。
 # 文案写在 common-core/src/main/resources/i18n/messages.properties，接口层按 Accept-Language 解析。
-# 范围：只覆盖已迁移的路径（第一阶段 + 第二阶段 X 组：product、listing、search、promotion、inventory、user、merchant、platform-config、web-open；
-# 第二阶段 · 交易：trade 全模块）。其余模块仍有约 315 处字面量文案（含拼接与三元），第二阶段逐模块迁移后把路径加进 include，
-# 全部迁移完成后去掉 include 限制（见 i18n-plan.md“守护收紧计划”）。
+# 范围：第二阶段（X 组、Y 组、交易）全部迁移完成后（iteration-4 #296），去掉逐模块 include，覆盖全仓主代码（**/src/main/**）；
+# 测试代码不在范围内（替身与旧数据兼容用例需要写固定文案）。第二阶段 · 交易同时补充 formatted / String.format / 三元表达式，
+# 以及交易提示记录（PriceChange、CartAdjustment、ActionView）的字面量模式。
 # 自测：semgrep --test --metrics=off --config .semgrep/biz-message-literal.yml .semgrep/biz-message-literal.java（反例 fixture 为同名 .java，ruleid / ok 注释标注期望）。
 rules:
   - id: biz-message-literal
@@ -21,33 +21,7 @@ rules:
         - docs/design-changes/i18n-plan.md
     paths:
       include:
-        - "common-core/src/main/**"
-        - "common/src/main/**"
-        - "pricing-core/src/main/**"
-        # 第二阶段 · 交易（iteration-4 #290–#299）：trade 全模块（原先只含计价步骤、PriceWarnings、CheckoutViews）
-        - "modules/trade/src/main/**"
-        # 第二阶段 X 组（iteration-4 #260–#269）
-        - "modules/product/src/main/**"
-        - "modules/listing/src/main/**"
-        - "modules/search/src/main/**"
-        - "modules/promotion/src/main/**"
-        - "modules/inventory/src/main/**"
-        - "modules/user/src/main/**"
-        - "modules/merchant/src/main/**"
-        - "modules/platform-config/src/main/**"
-        - "web/web-open/src/main/**"
-        # 第二阶段 Y 组（设计变更 iteration-4 #276）
-        - "modules/payment/src/main/**"
-        - "modules/fulfillment/src/main/**"
-        - "modules/aftersale/src/main/**"
-        - "modules/cs/src/main/**"
-        - "modules/settlement/src/main/**"
-        - "modules/report/src/main/**"
-        - "modules/notification/src/main/**"
-        - "channel/*/src/main/**"
-        - "web/web-admin/src/main/**"
-        - "web/web-buyer/src/main/**"
-        - "web/web-hook/src/main/**"
+        - "**/src/main/**"
         - "**/biz-message-literal.java"
     pattern-either:
       - pattern: new BizException($CODE, "...", ...)

@@ -10,6 +10,7 @@ import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.PriceContext;
 import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.pricing.core.PriceStep;
+import com.yuanyuan.pricing.core.PriceWarning;
 import com.yuanyuan.pricing.core.PricingMode;
 import com.yuanyuan.pricing.core.PromotionQuote;
 import com.yuanyuan.pricing.core.SplitGroup;
@@ -167,11 +168,9 @@ public class OrderPromotionStep implements PriceStep {
             List<SplitGroup> groups = e.getValue();
             if (fq == null || !fq.deliverable()) {
                 String seller = "seller:" + groups.getFirst().sellerId();
-                // 履约给出的原因是自由英文文案，原样展示（第二阶段由履约返回原因码，见 i18n-plan.md）
-                t.warn(
-                        fq == null || fq.undeliverableReason() == null
-                                ? PriceWarnings.variant(PriceWarnings.UNDELIVERABLE, seller, PriceWarnings.V_ORDER)
-                                : PriceWarnings.literal(PriceWarnings.UNDELIVERABLE, seller, fq.undeliverableReason()));
+                // 履约返回原因码与文案 key（price.warning.UNDELIVERABLE.noTemplate / serviceLevel / region / regionUnknown，
+                // iteration-4 #272、#293），按 key 构造警告、接口层按 Locale 解析；只有自由英文（旧数据 / 替身）时原样转述
+                t.warn(undeliverable(fq, seller));
                 groups.forEach(g -> t.setGroupFreight(g.groupKey(), Money.zero(t.currency())));
                 continue;
             }
@@ -339,5 +338,20 @@ public class OrderPromotionStep implements PriceStep {
                 q.totalDiscount() == null ? Money.zero(currency) : q.totalDiscount(),
                 q.quoteId(),
                 q.promotionVersionDigest());
+    }
+
+    /** 不可配送警告：无报价 → 默认 order 变体；履约给出文案 key → keyed；只有自由英文 → literal。 */
+    static PriceWarning undeliverable(FulfillmentApi.FreightQuote fq, String lineKey) {
+        if (fq != null && fq.undeliverableText() != null) {
+            return PriceWarning.keyed(
+                    PriceWarnings.UNDELIVERABLE,
+                    lineKey,
+                    PriceWarnings.isBlocking(PriceWarnings.UNDELIVERABLE),
+                    fq.undeliverableText());
+        }
+        if (fq == null || fq.undeliverableReason() == null) {
+            return PriceWarnings.variant(PriceWarnings.UNDELIVERABLE, lineKey, PriceWarnings.V_ORDER);
+        }
+        return PriceWarnings.literal(PriceWarnings.UNDELIVERABLE, lineKey, fq.undeliverableReason());
     }
 }
