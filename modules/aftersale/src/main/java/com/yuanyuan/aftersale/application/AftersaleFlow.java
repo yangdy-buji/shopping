@@ -56,7 +56,9 @@ import org.springframework.stereotype.Component;
 class AftersaleFlow {
 
     /** 不涉及赠品退回的原因：未收到货、丢件、退回发件人（赠品视为同样未收到，不扣）。 */
-    static final Set<String> NO_GIFT_REASONS = Set.of("NOT_RECEIVED", "PACKAGE_LOST", "RETURN_TO_SENDER");
+    /** 不要求退回赠品、不扣赠品价值的原因（召回：赠品留给买家，变更 iteration-5 #70）。 */
+    static final Set<String> NO_GIFT_REASONS =
+            Set.of("NOT_RECEIVED", "PACKAGE_LOST", "RETURN_TO_SENDER", "PRODUCT_RECALL");
 
     final AftersaleSupport s;
     final AftersaleStore store;
