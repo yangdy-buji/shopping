@@ -10,7 +10,7 @@
 - 前端继续按 `code` 分支，不解析 `message`。
 - 文案参数不得含个人信息（邮箱、电话、地址、卡信息）；日志记 code 与 key，不记本地化后的文本。
 
-## 2. 现状盘点（2026-11-02，main 580deb5 + 本切片）
+## 2. 现状盘点（2026-11-03，main af9d2c78 + 本切片）
 
 ### 2.1 后端 BizException
 
@@ -19,7 +19,7 @@
 
 | 模块 | new BizException | 字面量文案 | 去重 (code, message) |
 | --- | ---: | ---: | ---: |
-| web-admin | 67 | 48 | 40 |
+| web-admin | 75 | 56 | 46 |
 | product | 140 | 35 | 35 |
 | inventory | 81 | 35 | 35 |
 | web-buyer | 45 | 33 | 31 |
@@ -33,16 +33,17 @@
 | channel-tax | 13 | 6 | 6 |
 | cs | 21 | 5 | 5 |
 | channel-open | 5 | 4 | 3 |
-| payment | 52 | 4 | 4 |
+| payment | 58 | 4 | 4 |
 | channel-logistics | 9 | 3 | 3 |
 | web-open | 9 | 2 | 2 |
 | merchant | 2 | 2 | 2 |
-| 其余（common、common-core、pricing-core、channel-payment、channel-messaging、notification、report） | 26 | 0 | 0 |
-| **合计** | **830** | **306** | **273** |
+| channel-messaging | 2 | 1 | 1 |
+| 其余（common、common-core、pricing-core、channel-payment、notification、report） | 25 | 0 | 0 |
+| **合计** | **846** | **315** | **279** |
 
-- 涉及 52 个错误码；其中 34 个码有不止一种字面量文案（第二阶段用 `CODE.variant` 区分）。
-- 其余 524 处是 `new BizException(ErrorCode)` 或文案等于默认文案，已经自动按 code 走资源文件。
-- 错误码枚举 22 个、272 个值，默认英文文案已全部抽到 `i18n/messages.properties`（以 code 为 key）。
+- 涉及 53 个错误码；其中 34 个码有不止一种字面量文案（第二阶段用 `CODE.variant` 区分）。
+- 其余 531 处是 `new BizException(ErrorCode)` 或文案等于默认文案，已经自动按 code 走资源文件。
+- 错误码枚举 22 个、279 个值，默认英文文案已全部抽到 `i18n/messages.properties`（以 code 为 key）。
 
 ### 2.2 其他后端用户可见文案（第一阶段未动）
 
@@ -152,8 +153,8 @@ PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args)   CheckoutPa
 | 4 | payment、promotion、user | 21 | 买家可见 |
 | 5 | fulfillment（含 undeliverableReason 原因码） | 33 | 买家物流 + 运营 |
 | 6 | inventory、product、search、cs | 83 | 以运营可见为主 |
-| 7 | settlement、merchant、channel-*、web-open | 25 | 运营 / 开放接口 |
-| 8 | web-admin | 48 | 运营后台，最后 |
+| 7 | settlement、merchant、channel-*、web-open | 28 | 运营 / 开放接口 |
+| 8 | web-admin | 56 | 运营后台，最后 |
 
 同时把 `CsrfFilter`、Bean Validation 字段消息、`invalid("...")` 小工具一并迁移。
 
