@@ -4,6 +4,7 @@ import { calls, lastDialog, renderPage, serve } from "../../test-utils";
 import { CredentialPoolPage } from "./CredentialPoolPage";
 import { StoresPage } from "./StoresPage";
 import { VoucherDeskPage } from "./VoucherDeskPage";
+import { fromFulfillmentConfig, toFulfillmentConfig } from "../product/VirtualConfigFields";
 
 beforeEach(() => {
   calls.length = 0;
@@ -125,5 +126,20 @@ describe("凭证池与门店（迭代 5 切片 5A）", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: /OK|确定|确 定/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/merchant/stores"))).toBe(true));
     expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ name: "SF", state: "CA", status: "ACTIVE" });
+  });
+});
+
+describe("商品履约配置表单（迭代 5 切片 5A）", () => {
+  it("服务券与凭证配置的表单值往返", () => {
+    const v = { vcTotalUses: 4, vcValidityMode: "DAYS" as const, vcValidDays: 30, vcAllStores: false, vcStoreIds: ["1", "2"], vcMaxPer: 2, vcRefundPolicy: "ANYTIME" };
+    const cfg = toFulfillmentConfig("VOUCHER", v);
+    expect(cfg).toEqual({ totalUses: 4, maxUsesPerRedemption: 2, refundPolicy: "ANYTIME", validDays: 30, storeIds: [1, 2] });
+    expect(fromFulfillmentConfig(cfg)).toMatchObject({ vcTotalUses: 4, vcValidDays: 30, vcStoreIds: ["1", "2"], vcAllStores: false });
+    expect(toFulfillmentConfig("VOUCHER", { ...v, vcValidityMode: "DATE", vcValidTo: "2027-01-31", vcAllStores: true })).toMatchObject({
+      validTo: "2027-01-31",
+      allStores: true,
+    });
+    expect(toFulfillmentConfig("CREDENTIAL", {})).toEqual({ source: "POOL", delivery: "LINK", lowStockThreshold: 10, autoCompleteDays: 3 });
+    expect(toFulfillmentConfig("PHYSICAL", v)).toBeUndefined();
   });
 });
