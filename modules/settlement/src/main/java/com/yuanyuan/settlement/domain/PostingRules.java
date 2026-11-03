@@ -178,6 +178,7 @@ public final class PostingRules {
         return tax;
     }
 
+    /** 付款凭证（PAY / 子单号）；全零子单返回 null（不出凭证，收入确认台账照常建行）。 */
     public static Journal forOrderPaid(OrderPaid e) {
         Money pay = e.payAmount();
         Money zero = Money.zero(pay.currency());
@@ -206,6 +207,11 @@ public final class PostingRules {
                             e.bizNo(),
                             sum.toPlainString(),
                             pay.toPlainString()));
+        }
+        if (pay.isZero() && tax.isZero() && deferred.isZero() && compensation.isZero()) {
+            // 全零子单（如赠品与主商品不同仓时单独成组的赠品子单：原价与等额 GIFT_PROMO 相抵）：不出凭证，
+            // 与 forRecognition / forAftersaleRefunded 的“0 不出凭证”一致（交易缺陷修复 iteration-4 #287）
+            return null;
         }
         List<Posting> ps = new ArrayList<>();
         ps.add(Posting.debit(BUYER_RECEIPT_SUSPENSE, pay));

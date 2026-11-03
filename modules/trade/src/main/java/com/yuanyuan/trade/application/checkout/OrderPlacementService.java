@@ -166,14 +166,17 @@ public class OrderPlacementService {
      */
     @Transactional
     public Placed place(
-            CheckoutSession s,
+            CheckoutSession session,
             CheckoutCalculator.Calculation calc,
             String parentOrderNo,
             String submitToken,
             Attempt attempt) {
         TradePriceContext ctx = calc.priced().context();
-        PriceResult r = calc.priced().result();
+        PriceResult priced = calc.priced().result();
         ReceiverSnapshot receiver = calc.receiver();
+        // 落单用本次计算规范化后的输入：配送方式与子单参数（配送备注等）已按新分组键继承（iteration-4 #283），
+        // 会话里保存的原始输入可能仍挂在旧分组键上
+        CheckoutSession s = session.withInput(calc.normalizedInput(), session.version());
         Instant now = clock.instant();
         LocalDateTime nowDb = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
         long userId = s.userId();
@@ -192,7 +195,11 @@ public class OrderPlacementService {
         attempt.resources.add("PROMOTION");
         lockPromotion(ctx, parentOrderNo);
         attempt.resources.add("INVENTORY");
-        StockOutcome stockOutcome = lockStock(ctx, r, receiver, parentOrderNo, keys);
+        StockOutcome stockOutcome = lockStock(ctx, priced, receiver, parentOrderNo, keys);
+        // 只缺赠品时被放弃的赠品行不落单：从计价结果中去掉它们，子单与父单金额随之扣减，与落库的行和明细之和一致（#281）；
+        // 赠品单独成组且赠品全被放弃的分组不建子单
+        PriceResult r = OrderRows.withoutLines(priced, stockOutcome.droppedGiftKeys());
+        Set<String> emptyGroups = emptyGroups(ctx, r, stockOutcome.droppedGiftKeys());
 
         // 落单：付款时限按是否低库存取不同的 sys_config（低库存缩短，减少恶意占库存；专题 14 §4）。
         // 低库存取预演与实际预占两者之一为真即可（lockStock 合并了两者）
@@ -206,11 +213,15 @@ public class OrderPlacementService {
         p.termsVersion = LegalVersions.termsVersion(config);
         parents.insert(p);
 
-        Written written = writeOrders(s, ctx, r, parentOrderNo, receiver, keys, stockOutcome.droppedGiftKeys(), nowDb);
+        Written written = writeOrders(
+                s, ctx, r, parentOrderNo, receiver, keys, stockOutcome.droppedGiftKeys(), emptyGroups, nowDb);
         List<OrderCreated.AppliedDiscount> discounts =
-                writeDetails(r, parentOrderNo, keys, stockOutcome.droppedGiftKeys(), nowDb);
+                writeDetails(r, parentOrderNo, keys, stockOutcome.droppedGiftKeys(), emptyGroups, nowDb);
         sql.insertSaga(parentOrderNo, submitToken, userId, "", "DONE", nowDb);
-        List<String> orderNos = List.copyOf(keys.orderNoByGroup().values());
+        List<String> orderNos = keys.orderNoByGroup().entrySet().stream()
+                .filter(e -> !emptyGroups.contains(e.getKey()))
+                .map(Map.Entry::getValue)
+                .toList();
         PriceResult.Totals t = r.totals();
         events.publishEvent(new OrderCreated(
                 UUID.randomUUID().toString(),
@@ -229,12 +240,37 @@ public class OrderPlacementService {
         return new Placed(parentOrderNo, orderNos, t.pay(), payDeadline);
     }
 
+    /**
+     * 行全部是被放弃赠品的分组（赠品单独成组后提交时整组缺货）：不建子单。这类分组的子单级金额（运费、运费税、州规定费用）应为 0
+     * （赠品不计运费、计税净额为 0），不为 0 时不能静默丢弃——按换仓回滚，让买家重新确认。
+     */
+    private static Set<String> emptyGroups(TradePriceContext ctx, PriceResult r, Set<String> droppedGiftKeys) {
+        Set<String> out = new HashSet<>();
+        if (droppedGiftKeys.isEmpty()) {
+            return out;
+        }
+        for (SplitGroup g : ctx.groups()) {
+            if (!droppedGiftKeys.containsAll(g.lineKeys())) {
+                continue;
+            }
+            PriceResult.GroupResult gr = r.groups().stream()
+                    .filter(x -> x.groupKey().equals(g.groupKey()))
+                    .findFirst()
+                    .orElse(null);
+            if (gr != null && !gr.payAmount().isZero()) {
+                throw new WarehouseChanged();
+            }
+            out.add(g.groupKey());
+        }
+        return out;
+    }
+
     /** 落单写入的产出：OrderCreated 需要的行摘要与各子单扩展属性。 */
     private record Written(List<OrderLineBrief> briefs, Map<String, Map<String, String>> orderExtAttrs) {}
 
     /**
-     * 逐个拆单分组写子单、订单日志（CREATE）与订单行；只缺赠品时被放弃的赠品行不落单。
-     * 子单金额取计价分组结果（GroupResult），仍包含被放弃赠品的原价与等额 GIFT_PROMO（二者相抵，应付不变；见 iteration-4 #253）。
+     * 逐个拆单分组写子单、订单日志（CREATE）与订单行；只缺赠品时被放弃的赠品行不落单，整组被放弃的分组不建子单。
+     * 子单金额取已扣除被放弃赠品的分组结果（{@link OrderRows#withoutLines}）。
      */
     private Written writeOrders(
             CheckoutSession s,
@@ -244,6 +280,7 @@ public class OrderPlacementService {
             ReceiverSnapshot receiver,
             Keys keys,
             Set<String> droppedGiftKeys,
+            Set<String> emptyGroups,
             LocalDateTime nowDb) {
         Map<Long, String> brands = brands(ctx);
         Map<String, PriceResult.GroupResult> groupResults = new HashMap<>();
@@ -252,6 +289,9 @@ public class OrderPlacementService {
         List<OrderLineBrief> briefs = new ArrayList<>();
         Map<String, Map<String, String>> orderExtAttrs = new LinkedHashMap<>();
         for (SplitGroup g : ctx.groups()) {
+            if (emptyGroups.contains(g.groupKey())) {
+                continue;
+            }
             String orderNo = keys.orderNoByGroup().get(g.groupKey());
             TradeOrderRow o = OrderRows.order(
                     ids.nextId(), s, ctx, g, groupResults.get(g.groupKey()), orderNo, parentOrderNo, receiver, nowDb);
@@ -430,8 +470,8 @@ public class OrderPlacementService {
             }
             lowStock |= res.lowStock();
             // 换仓检测：实际分配仓与计价分组仓不同 → 运费分摊、税（按发货地）、预计送达都可能变化，整单回滚让买家重新确认。
-            // 已知问题：GiftStep 把赠品行并入触发商品分组（仓 = 主商品仓），而库存在主商品仓赠品不足时会把赠品另选仓，
-            // 这里就会判为换仓；重新确认后计价结果不变，买家再次提交仍会失败（多仓场景，见 iteration-4 #252）
+            // 赠品行的分组仓来自 GiftStep 的同形预演（主商品仓赠品不足时赠品已单独成组，#280），库存未变化时与实际分配一致；
+            // CONFIRM 之后库存变化导致换仓时重新确认（预演缓存 5 分钟内重新确认可能仍得到旧分组）
             for (StockApi.AllocationView a : res.allocations()) {
                 String lineKey = lineKeyByItem.get(a.itemId());
                 SplitGroup g = ctx.groups().stream()
@@ -445,8 +485,9 @@ public class OrderPlacementService {
                     throw new WarehouseChanged();
                 }
             }
-            // 只缺赠品：主商品已锁定，赠品“送完即止”——营销释放赠品份数，赠品行与其金额明细不落单。
-            // 设计要求随后按去掉赠品后的行重算税（金额变化不算价格变化）；赠品原价被 100% GIFT_PROMO 冲为 0，税基通常不变，实现未重算
+            // 只缺赠品：主商品已锁定，赠品“送完即止”——营销释放赠品份数，赠品行与其金额明细不落单（金额扣减见 OrderRows.withoutLines）。
+            // 设计要求随后按去掉赠品后的行重算税：赠品计税基数是优惠后净额（原价 − 等额 GIFT_PROMO = 0，pricing-core TaxBases），
+            // 去掉它不改变任何分组的计税基数，所以不重新调用税务引擎（#281）
             if (res.onlyGiftShort()) {
                 for (StockApi.ShortageLine sl : res.giftShortages()) {
                     String key = lineKeyByItem.get(sl.itemId());
@@ -465,7 +506,12 @@ public class OrderPlacementService {
      * 被放弃的赠品行不落；TAX 明细缺 sourceId 时记子单的税务计算 ID（税务 commit / reverse 用）。返回各子单的优惠（OrderCreated.discounts）。
      */
     private List<OrderCreated.AppliedDiscount> writeDetails(
-            PriceResult r, String parentOrderNo, Keys keys, Set<String> droppedGiftKeys, LocalDateTime nowDb) {
+            PriceResult r,
+            String parentOrderNo,
+            Keys keys,
+            Set<String> droppedGiftKeys,
+            Set<String> emptyGroups,
+            LocalDateTime nowDb) {
         List<OrderCreated.AppliedDiscount> discounts = new ArrayList<>();
         // 明细 → 子单：行级明细按行所在分组定子单，子单级明细（运费、运费优惠、运费税、州规定费用）按明细自带的 groupKey
         for (AmountDetail d : r.details()) {
@@ -473,7 +519,9 @@ public class OrderPlacementService {
                 continue;
             }
             String groupKey = d.lineKey() != null ? keys.groupByLine().get(d.lineKey()) : d.groupKey();
-            String orderNo = keys.orderNoByGroup().get(groupKey);
+            String orderNo = emptyGroups.contains(groupKey)
+                    ? null
+                    : keys.orderNoByGroup().get(groupKey);
             if (orderNo == null) {
                 continue;
             }

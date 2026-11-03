@@ -116,6 +116,14 @@ class PostingRulesTest {
                         new Posting("DEFERRED_REVENUE", "C", Money.usd("50.00")));
     }
 
+    /** 赠品单独成组的子单：原价与等额 GIFT_PROMO 相抵、实付 0，不出凭证（此前 Journal.of 去 0 后为空抛 SETTLE_LEDGER_UNBALANCED）。 */
+    @Test
+    void zeroGiftOrderPaidPostsNothing() {
+        assertThat(PostingRules.forOrderPaid(
+                        paid(List.of(d("ITEM_PRICE", "5.00", null), d("GIFT_PROMO", "-5.00", null)), "0.00")))
+                .isNull();
+    }
+
     @Test
     void mismatchedDetailsAndUnbalancedJournalsAreRejected() {
         assertThatThrownBy(() -> PostingRules.forOrderPaid(paid(List.of(d("ITEM_PRICE", "10.00", null)), "11.00")))

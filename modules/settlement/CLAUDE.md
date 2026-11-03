@@ -60,3 +60,6 @@
 
 ## review-money（2026-11-02）
 - `PostingRules` 金额组件分类统一走 `isTax` / `isCompensationCoupon`；`Posting.DEBIT` / `CREDIT` 常量（库中仍存 D / C）
+
+## 交易缺陷修复（2026-11-03，变更 iteration-4 #287）
+- `PostingRules.forOrderPaid` 对全零子单（赠品异仓单独成组的 0 元子单）返回 null、不出凭证；`LedgerService` 仍建收入确认台账行。测试 `domain/PostingRulesTest#zeroGiftOrderPaidPostsNothing`、app `TradeFlowIntegrationTest` Order 26

@@ -1875,6 +1875,313 @@ class TradeFlowIntegrationTest {
                 .isEqualTo("PARTIAL");
     }
 
+    // ---------------------------------------------------------------- 交易缺陷修复（iteration-4 #280–#289）
+
+    static final long OFFER_MAIN_X = 7401L; // 只在奥克兰仓（1）有货
+    static final long OFFER_GIFT_FAR = 7402L; // 赠品，只在第二个仓（2）有货
+    static final long OFFER_GIFT_NEAR = 7403L; // 赠品，只在奥克兰仓有货
+
+    @Autowired
+    com.yuanyuan.trade.api.CartApi carts;
+
+    /**
+     * 真实库存（不经 SwitchableStock 的多仓模拟）+ 第二个仓：主商品只在主仓、赠品只在第二个仓。
+     * 修复前计价把赠品并入主商品分组，sourceAndLock 把赠品分到第二个仓，提交恒为 TRADE_PRICE_CHANGED（#252）；
+     * 修复后计价就把赠品单独成组（子单金额 0），提交一次成功，子单与分配一致。
+     * 后两段依赖预演缓存（5 分钟，按“商家 + 邮编前 3 位 + 行”）：确认后清空赠品库存，提交时计价仍按确认时的预演分组、
+     * 实际预占只缺赠品——模拟“确认后赠品被别人买光”。
+     */
+    @Test
+    @Order(26)
+    void giftOnlyInAnotherWarehouseShipsSeparatelyAndDroppedGiftsKeepAmountsConsistent() throws Exception {
+        jdbc.sql(
+                        "INSERT INTO warehouse (id, seller_id, code, name, type, operator_type, country, state, city, postal_code,"
+                                + " address_line1, timezone, cutoff_time, handling_days, capabilities, priority, is_default, status,"
+                                + " created_at, updated_at) VALUES (2, 1, 'EWR9', 'Newark Gift Center', 'SELF_OPERATED', 'PLATFORM',"
+                                + " 'US', 'NJ', 'Newark', '07114', '1 Gift Way', 'America/New_York', '14:00:00', 1, JSON_ARRAY(), 50,"
+                                + " 0, 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .update();
+        catalog.put(new TradeTestCatalog.Item(OFFER_MAIN_X, 8401L, 9401L, "Desk Lamp", "30.00", "Black"));
+        catalog.put(new TradeTestCatalog.Item(OFFER_GIFT_FAR, 8402L, 9402L, "Lamp Bulb", "5.00", "Warm"));
+        catalog.put(new TradeTestCatalog.Item(OFFER_GIFT_NEAR, 8403L, 9403L, "Lamp Cloth", "5.00", "Grey"));
+        insertStock(OFFER_MAIN_X, 1L, 100);
+        insertStock(OFFER_GIFT_FAR, 2L, 100);
+        insertStock(OFFER_GIFT_NEAR, 1L, 100);
+
+        promotion.giftOfferId = OFFER_GIFT_FAR;
+        try {
+            // A：赠品单独成组，一次提交成功
+            JsonNode page = buyNow(caAddressId, OFFER_MAIN_X);
+            assertThat(component(page, "submitBar")
+                            .get("data")
+                            .get("orderCount")
+                            .asInt())
+                    .isEqualTo(2);
+            HttpResponse<String> submitted = buyer.post(
+                    "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                    submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
+            assertThat(submitted.statusCode()).as(submitted.body()).isEqualTo(200);
+            String parent = body(submitted).get("parentOrderNo").asString();
+            assertThat(body(submitted).get("orderNos")).hasSize(2);
+            String giftOrder = jdbc.sql(
+                            "SELECT i.order_no FROM order_item i JOIN trade_order o ON o.order_no = i.order_no"
+                                    + " WHERE o.parent_order_no = ? AND i.item_type = 'GIFT'")
+                    .param(parent)
+                    .query(String.class)
+                    .single();
+            Map<String, Object> gift = jdbc.sql(
+                            "SELECT warehouse_id, item_amount, discount_amount, freight_amount, tax_amount, pay_amount"
+                                    + " FROM trade_order WHERE order_no = ?")
+                    .param(giftOrder)
+                    .query()
+                    .singleRow();
+            assertThat(((Number) gift.get("warehouse_id")).longValue()).isEqualTo(2L);
+            assertThat((BigDecimal) gift.get("item_amount")).isEqualByComparingTo("5.00");
+            assertThat((BigDecimal) gift.get("discount_amount")).isEqualByComparingTo("5.00");
+            assertThat((BigDecimal) gift.get("freight_amount")).isEqualByComparingTo("0");
+            assertThat((BigDecimal) gift.get("pay_amount")).isEqualByComparingTo("0");
+            // 库存分配与子单一致：赠品分在第二个仓、记在赠品子单下
+            assertThat(jdbc.sql("SELECT warehouse_id FROM order_allocation WHERE order_no = ?")
+                            .param(giftOrder)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(2L);
+            assertAmountsConsistent(parent);
+            // 付款后 0 元赠品子单走完下游：两张子单都待发货、各发 OrderPaid、赠品分配扣减、确认邮件一封，
+            // 结算对全零子单不出凭证但建收入确认台账行（#287），所有监听都已完成（无反复重投）
+            publishPaid(parent, total(parent));
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+                assertThat(events.of(OrderPaid.class).stream()
+                                .filter(e -> e.parentOrderNo().equals(parent))
+                                .count())
+                        .isEqualTo(2);
+                assertThat(jdbc.sql("SELECT status FROM trade_order WHERE parent_order_no = ?")
+                                .param(parent)
+                                .query(String.class)
+                                .list())
+                        .containsOnly("WAIT_SHIP");
+                assertThat(jdbc.sql("SELECT status FROM order_allocation WHERE order_no = ?")
+                                .param(giftOrder)
+                                .query(String.class)
+                                .single())
+                        .isEqualTo("DEDUCTED");
+                assertThat(jdbc.sql("SELECT COUNT(*) FROM ledger_revenue_recognition WHERE order_no = ?")
+                                .param(giftOrder)
+                                .query(Long.class)
+                                .single())
+                        .isEqualTo(1L);
+                assertThat(jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                                        + " AND serialized_event LIKE ?")
+                                .param("%" + parent + "%")
+                                .query(Long.class)
+                                .single())
+                        .isZero();
+                assertThat(mail.sent.stream()
+                                .filter(m -> m.subject().equals("Order confirmed: " + parent))
+                                .count())
+                        .isEqualTo(1);
+            });
+
+            // B：确认后第二个仓赠品售罄 → 只缺赠品，赠品分组整组放弃，不建空子单
+            JsonNode again = buyNow(caAddressId, OFFER_MAIN_X);
+            assertThat(component(again, "submitBar")
+                            .get("data")
+                            .get("orderCount")
+                            .asInt())
+                    .isEqualTo(2);
+            setAvailable(OFFER_GIFT_FAR, 2L, 0);
+            HttpResponse<String> dropped = buyer.post(
+                    "/api/buyer/v1/checkout/sessions/" + again.get("sid").asString() + "/submit",
+                    submitBody(again.get("version").asLong(), submitToken(again), payOf(again), "tok_success"));
+            assertThat(dropped.statusCode()).as(dropped.body()).isEqualTo(200);
+            String droppedParent = body(dropped).get("parentOrderNo").asString();
+            assertThat(body(dropped).get("orderNos")).hasSize(1);
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM trade_order WHERE parent_order_no = ?")
+                            .param(droppedParent)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(1L);
+            assertThat(events.of(OrderCreated.class).stream()
+                            .filter(e -> e.bizNo().equals(droppedParent))
+                            .findFirst()
+                            .orElseThrow()
+                            .orderNos())
+                    .hasSize(1);
+            assertAmountsConsistent(droppedParent);
+        } finally {
+            promotion.giftOfferId = null;
+        }
+
+        // C：赠品与主商品同仓，确认后售罄 → 赠品行不落单，子单金额不再含赠品原价与 GIFT_PROMO（#253）
+        promotion.giftOfferId = OFFER_GIFT_NEAR;
+        try {
+            JsonNode page = buyNow(caAddressId, OFFER_MAIN_X);
+            assertThat(component(page, "submitBar")
+                            .get("data")
+                            .get("orderCount")
+                            .asInt())
+                    .isEqualTo(1);
+            setAvailable(OFFER_GIFT_NEAR, 1L, 0);
+            HttpResponse<String> r = buyer.post(
+                    "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                    submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
+            assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+            String parent = body(r).get("parentOrderNo").asString();
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM order_item i JOIN trade_order o ON o.order_no = i.order_no"
+                                    + " WHERE o.parent_order_no = ? AND i.item_type = 'GIFT'")
+                            .param(parent)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+            Map<String, Object> o = jdbc.sql(
+                            "SELECT item_amount, discount_amount FROM trade_order WHERE parent_order_no = ?")
+                    .param(parent)
+                    .query()
+                    .singleRow();
+            assertThat((BigDecimal) o.get("item_amount")).isEqualByComparingTo("30.00");
+            assertThat((BigDecimal) o.get("discount_amount")).isEqualByComparingTo("0");
+            assertThat(jdbc.sql("SELECT total_item_amount FROM parent_order WHERE parent_order_no = ?")
+                            .param(parent)
+                            .query(BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo("30.00");
+            assertAmountsConsistent(parent);
+        } finally {
+            promotion.giftOfferId = null;
+        }
+    }
+
+    /** 同一买家多个设备同时加购同一商品：写回按 cart_meta.version 条件更新串行化，冲突重试，不丢失任何一次加购（#284）。 */
+    @Test
+    @Order(27)
+    void concurrentCartAddsAreSerializedByVersion() throws Exception {
+        long user = Long.parseLong(buyerId);
+        com.yuanyuan.trade.api.CartApi.CartOwner owner = new com.yuanyuan.trade.api.CartApi.CartOwner(user, null);
+        int threads = 4;
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger ok = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger conflicts = new java.util.concurrent.atomic.AtomicInteger();
+        List<Thread> workers = new ArrayList<>();
+        BigDecimal before = cartQuantity(user, OFFER_MAIN_X);
+        for (int i = 0; i < threads; i++) {
+            workers.add(Thread.ofPlatform().start(() -> {
+                try {
+                    start.await();
+                    carts.add(
+                            owner,
+                            new com.yuanyuan.trade.api.CartApi.AddCartItemCommand(
+                                    OFFER_MAIN_X, null, List.of(), com.yuanyuan.common.Quantity.ONE, Map.of()));
+                    ok.incrementAndGet();
+                } catch (com.yuanyuan.common.BizException e) {
+                    conflicts.incrementAndGet(); // 5 次重试仍冲突：COMMON_CONFLICT，买家重试即可
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+        }
+        start.countDown();
+        for (Thread t : workers) {
+            t.join();
+        }
+        assertThat(ok.get() + conflicts.get()).isEqualTo(threads);
+        assertThat(ok.get()).isPositive();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM cart_item WHERE user_id = ? AND offer_id = ?")
+                        .params(user, OFFER_MAIN_X)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        // 每次成功的加购都体现在数量上（修复前并发写回以后写者为准，数量会少）
+        assertThat(cartQuantity(user, OFFER_MAIN_X)).isEqualByComparingTo(before.add(BigDecimal.valueOf(ok.get())));
+
+        // 确定性复现：事务 A 读到购物车后，另一个设备加购并提交；A 再按旧快照写回必须被拒绝（修复前会覆盖掉对方的加购）
+        BigDecimal beforeRace = cartQuantity(user, OFFER_MAIN_X);
+        tx.executeWithoutResult(s -> {
+            com.yuanyuan.trade.application.cart.CartModel snapshot = cartStores.loadUser(user);
+            Thread other = Thread.ofPlatform()
+                    .start(() -> carts.add(
+                            owner,
+                            new com.yuanyuan.trade.api.CartApi.AddCartItemCommand(
+                                    OFFER_MAIN_X, null, List.of(), com.yuanyuan.common.Quantity.ONE, Map.of())));
+            try {
+                other.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            com.yuanyuan.trade.application.cart.CartModel stale = snapshot.copy();
+            stale.lines.forEach(l -> l.quantity = l.quantity.plus(com.yuanyuan.common.Quantity.ONE));
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> cartStores.saveUser(user, snapshot, stale))
+                    .hasMessage("cart version changed");
+            s.setRollbackOnly();
+        });
+        assertThat(cartQuantity(user, OFFER_MAIN_X)).isEqualByComparingTo(beforeRace.add(BigDecimal.ONE));
+    }
+
+    @Autowired
+    com.yuanyuan.trade.application.cart.CartStores cartStores;
+
+    BigDecimal cartQuantity(long user, long offer) {
+        return jdbc.sql("SELECT COALESCE(SUM(quantity), 0) FROM cart_item WHERE user_id = ? AND offer_id = ?")
+                .params(user, offer)
+                .query(BigDecimal.class)
+                .single();
+    }
+
+    void insertStock(long offer, long warehouse, int available) {
+        jdbc.sql(
+                        "INSERT INTO stock (id, seller_id, offer_id, product_id, warehouse_id, available, locked, committed, defective, safety_stock,"
+                                + " in_stock, version, created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?, 0, 0, 0, 0, 1, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .params(offer * 10 + warehouse + 1_000_000, offer, offer + 1000, warehouse, available)
+                .update();
+    }
+
+    void setAvailable(long offer, long warehouse, int available) {
+        jdbc.sql("UPDATE stock SET available = ?, version = version + 1 WHERE offer_id = ? AND warehouse_id = ?")
+                .params(available, offer, warehouse)
+                .update();
+    }
+
+    /** 每张子单的金额与它落库的金额明细之和一致，父单合计与子单之和一致（报表一致性巡检的口径）。 */
+    void assertAmountsConsistent(String parent) {
+        List<Map<String, Object>> orders = jdbc.sql(
+                        "SELECT order_no, item_amount, discount_amount, pay_amount FROM trade_order WHERE parent_order_no = ?")
+                .param(parent)
+                .query()
+                .listOfRows();
+        BigDecimal item = BigDecimal.ZERO;
+        BigDecimal pay = BigDecimal.ZERO;
+        for (Map<String, Object> o : orders) {
+            String orderNo = (String) o.get("order_no");
+            BigDecimal detailPay = jdbc.sql(
+                            "SELECT COALESCE(SUM(amount), 0) FROM order_amount_detail WHERE order_no = ?")
+                    .param(orderNo)
+                    .query(BigDecimal.class)
+                    .single();
+            BigDecimal detailItem = jdbc.sql(
+                            "SELECT COALESCE(SUM(amount), 0) FROM order_amount_detail WHERE order_no = ? AND type = 'ITEM_PRICE'")
+                    .param(orderNo)
+                    .query(BigDecimal.class)
+                    .single();
+            BigDecimal detailDiscount = jdbc.sql(
+                            "SELECT COALESCE(-SUM(amount), 0) FROM order_amount_detail WHERE order_no = ?"
+                                    + " AND type IN ('ORDER_PROMO', 'COUPON', 'GIFT_PROMO', 'ITEM_PROMO')")
+                    .param(orderNo)
+                    .query(BigDecimal.class)
+                    .single();
+            assertThat((BigDecimal) o.get("pay_amount")).as(orderNo).isEqualByComparingTo(detailPay);
+            assertThat((BigDecimal) o.get("item_amount")).as(orderNo).isEqualByComparingTo(detailItem);
+            assertThat((BigDecimal) o.get("discount_amount")).as(orderNo).isEqualByComparingTo(detailDiscount);
+            item = item.add((BigDecimal) o.get("item_amount"));
+            pay = pay.add((BigDecimal) o.get("pay_amount"));
+        }
+        Map<String, Object> p = jdbc.sql(
+                        "SELECT total_item_amount, total_pay_amount FROM parent_order WHERE parent_order_no = ?")
+                .param(parent)
+                .query()
+                .singleRow();
+        assertThat((BigDecimal) p.get("total_item_amount")).isEqualByComparingTo(item);
+        assertThat((BigDecimal) p.get("total_pay_amount")).isEqualByComparingTo(pay);
+    }
+
     Map<String, Object> recalcRow(String orderNo) {
         return jdbc.sql("SELECT * FROM order_tax_recalc WHERE order_no = ?")
                 .param(orderNo)

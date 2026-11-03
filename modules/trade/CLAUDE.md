@@ -118,3 +118,12 @@
 - 计价警告只给 key + 参数：`PriceWarnings.of(code, lineKey)` / `variant(code, lineKey, V_*, args…)`（变体常量 `V_*`）、`keyed`（结算页补充的 RISK_BLOCKED / RISK_CHALLENGE）、`literal`（只用于转述履约 undeliverableReason）；文案在 common-core `i18n/messages.properties`，web-buyer 按 Locale 解析。禁止在 pricing 步骤、PriceWarnings、CheckoutViews 写字面量文案（semgrep `biz-message-literal`）
 - `PurchaseLimitService.LineVerdict` 追加 `limit`、`perCustomer`（限购警告文案 `LIMIT_EXCEEDED.perOrder/perCustomer`）
 - 测试 `domain/PriceWarningsTextTest`（英文逐字不变、key 与参数、Redis 旧 JSON 可读）
+
+## 交易缺陷修复（2026-11-03，变更 iteration-4 #280–#286）
+- 赠品归组：`GiftStep`（35）加入赠品行后按卖家用同形请求（商品行 + 带主商品 offer 的赠品行）调 previewSourcing，经 `SplitPlanner` 重拆——同仓并入主商品分组，异仓单独成组（运费 0、只提供 STANDARD、按其仓估算送达）；重拆改变商品分组或超上限时退回并入主商品分组。`SplitStep` 的 `previewLine` / `recordPreview` / `splitLines` / `estimate` 为共用静态方法；`TradePricingFacts.previewWarehouse` 为 lineKey → 仓
+- 落单：`OrderRows.withoutLines` 去掉只缺赠品时被放弃的赠品行（子单 / 父单金额随之扣减）；整组被放弃的赠品分组不建子单；落单读 `calc.normalizedInput()`（继承后的配送方式与子单参数）
+- 结算：`CheckoutCalculator` 复用会话风控结论（地址未变时，`reusable` / `known`），子单参数按 `inheritByGroup` 与配送方式同规则继承；提交比对用 `PriceSnapshot.sameBuyerVisible`（任何买家可见价格项变化都重新确认）；废单原因换仓记 PRICE_CHANGED、CHALLENGE 记 RISK_CHALLENGE
+- 购物车：登录购物车写回按 cart_meta.version 条件递增（`TradeSqlMapper.casCartVersion`，事务外 `ensureCartMeta` 建行），冲突回滚后重读重试最多 5 次，仍冲突 COMMON_CONFLICT；`deleteUserLines` 先递增版本再删行
+- 运费分摊复用 pricing-core `FreightSplitter`
+- 测试：`application/pricing/GiftStepTest`、`application/checkout/CheckoutRiskReuseTest`、`application/checkout/OrderRowsTest`、`CheckoutCalculatorTest` 追加；app `TradeFlowIntegrationTest` Order 26（真实库存第二个仓：赠品异仓单独成组一次提交成功、赠品分组整组缺货不建子单、同仓赠品缺货金额一致）、Order 27（并发加购不丢数量）
+- 后续项（#286）：`PriceCalcApi.display` 60 秒匿名缓存（随详情页接入）、购物车凑单提示（需营销 Nudge 带卖家与文案 key）
