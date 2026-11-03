@@ -2138,15 +2138,15 @@ class TradeFlowIntegrationTest {
     }
 
     static final long OFFER_TWO_WAREHOUSES = 7404L; // 奥克兰仓与第二个仓（Order 26 建的 EWR9）都有货
+    static final long OFFER_TWO_WAREHOUSES_SLOW = 7405L; // 同上，Order 29 用（独立的预演缓存条目）
 
     /**
-     * 选仓预演缓存在换仓回滚后失效（iteration-4 #295），真实库存与真实 PreviewCache（不经 SwitchableStock 的多仓模拟）：
-     * 确认时预演分到奥克兰仓并缓存 → 奥克兰仓售罄 → 提交时实际分到第二个仓，换仓回滚 409 TRADE_PRICE_CHANGED →
-     * 买家按返回的最新页面立即重新确认，提交成功且子单在第二个仓。修复前最新页面与重新确认都拿 5 分钟内的旧预演，反复 409。
+     * 提交时只换了仓、买家看得到的金额与预计送达都没变（iteration-2 #86 → iteration-4 #330）：不再回滚让买家重新确认，
+     * 按重算结果直接落单，子单落在实际预占的仓。确认后把仓 1 清空模拟“库存在确认后变化”。
      */
     @Test
     @Order(28)
-    void reconfirmRightAfterAWarehouseSwitchSucceeds() throws Exception {
+    void warehouseSwitchWithSameAmountsAndDeliveryPlacesDirectly() throws Exception {
         catalog.put(new TradeTestCatalog.Item(OFFER_TWO_WAREHOUSES, 8404L, 9404L, "Desk Fan", "40.00", "White"));
         insertStock(OFFER_TWO_WAREHOUSES, 1L, 100);
         insertStock(OFFER_TWO_WAREHOUSES, 2L, 100);
@@ -2154,20 +2154,9 @@ class TradeFlowIntegrationTest {
         String sid = page.get("sid").asString();
         setAvailable(OFFER_TWO_WAREHOUSES, 1L, 0);
 
-        HttpResponse<String> changed = buyer.post(
-                "/api/buyer/v1/checkout/sessions/" + sid + "/submit",
-                submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
-        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(409);
-        JsonNode err = body(changed);
-        assertThat(err.get("code").asString()).isEqualTo("TRADE_PRICE_CHANGED");
-        assertThat(err.get("details").get("reasons").toString()).contains("GROUP_CHANGED");
-        JsonNode latest = err.get("details").get("latest");
-        // 结算变化提示仍是同样的英文（price.change.GROUP_CHANGED，#291）
-        assertThat(latest.get("messages").toString()).contains("Your items have been regrouped for shipping.");
-
         HttpResponse<String> ok = buyer.post(
                 "/api/buyer/v1/checkout/sessions/" + sid + "/submit",
-                submitBody(latest.get("version").asLong(), submitToken(latest), payOf(latest), "tok_success"));
+                submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
         assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
         String parent = body(ok).get("parentOrderNo").asString();
         assertThat(jdbc.sql("SELECT warehouse_id FROM trade_order WHERE parent_order_no = ?")
@@ -2175,6 +2164,50 @@ class TradeFlowIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isEqualTo(2L);
+        assertThat(new BigDecimal(body(ok).get("payAmount").get("amount").asString()))
+                .isEqualByComparingTo(new BigDecimal(payOf(page)));
+        assertAmountsConsistent(parent);
+    }
+
+    /**
+     * 换仓后预计送达变了（仓 2 多 4 天在途）：仍回滚并要求重新确认（TRADE_PRICE_CHANGED，GROUP_CHANGED），
+     * 结算变化提示同样的英文（price.change.GROUP_CHANGED，#291）；买家立即用新 token 重新提交成功（预演缓存已清，#295）。
+     */
+    @Test
+    @Order(29)
+    void warehouseSwitchThatChangesDeliveryRequiresReconfirmation() throws Exception {
+        catalog.put(new TradeTestCatalog.Item(OFFER_TWO_WAREHOUSES_SLOW, 8405L, 9405L, "Floor Fan", "40.00", "White"));
+        insertStock(OFFER_TWO_WAREHOUSES_SLOW, 1L, 100);
+        insertStock(OFFER_TWO_WAREHOUSES_SLOW, 2L, 100);
+        fulfillment.extraDaysByWarehouse.put(2L, 4);
+        try {
+            JsonNode page = buyNow(caAddressId, OFFER_TWO_WAREHOUSES_SLOW);
+            String sid = page.get("sid").asString();
+            setAvailable(OFFER_TWO_WAREHOUSES_SLOW, 1L, 0);
+
+            HttpResponse<String> changed = buyer.post(
+                    "/api/buyer/v1/checkout/sessions/" + sid + "/submit",
+                    submitBody(page.get("version").asLong(), submitToken(page), payOf(page), "tok_success"));
+            assertThat(changed.statusCode()).as(changed.body()).isEqualTo(409);
+            JsonNode err = body(changed);
+            assertThat(err.get("code").asString()).isEqualTo("TRADE_PRICE_CHANGED");
+            assertThat(err.get("details").get("reasons").toString()).contains("GROUP_CHANGED");
+            JsonNode latest = err.get("details").get("latest");
+            assertThat(latest.get("messages").toString()).contains("Your items have been regrouped for shipping.");
+
+            HttpResponse<String> ok = buyer.post(
+                    "/api/buyer/v1/checkout/sessions/" + sid + "/submit",
+                    submitBody(latest.get("version").asLong(), submitToken(latest), payOf(latest), "tok_success"));
+            assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
+            String parent = body(ok).get("parentOrderNo").asString();
+            assertThat(jdbc.sql("SELECT warehouse_id FROM trade_order WHERE parent_order_no = ?")
+                            .param(parent)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(2L);
+        } finally {
+            fulfillment.extraDaysByWarehouse.clear();
+        }
     }
 
     void insertStock(long offer, long warehouse, int available) {

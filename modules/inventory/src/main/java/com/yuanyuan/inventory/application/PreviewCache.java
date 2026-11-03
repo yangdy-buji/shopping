@@ -1,5 +1,6 @@
 package com.yuanyuan.inventory.application;
 
+import com.yuanyuan.common.cache.LocalCacheInvalidation;
 import com.yuanyuan.inventory.api.StockApi.PreviewSourcingQuery;
 import com.yuanyuan.inventory.api.StockApi.PreviewSourcingResult;
 import java.time.Clock;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,7 +22,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>失效（提示文案 I18N 第二阶段 · 交易顺带修复，iteration-4 #295）：交易提交时实际预占仓与预演分组不一致（换仓回滚、
  * TRADE_PRICE_CHANGED）说明库存已变化，交易经 {@code StockApi.evictPreview} 按 (卖家, offer) 清掉含这些 offer 的条目，
- * 买家立即重新确认时预演按当前库存重算。只清本实例（进程内缓存），多实例部署时其他实例的条目最多陈旧 5 分钟。
+ * 买家立即重新确认时预演按当前库存重算。本实例先清，再经 {@link LocalCacheInvalidation}（Redis pub/sub）广播给其他实例（iteration-4 #333）；
+ * 广播丢失时其他实例的条目最多陈旧 5 分钟。
  *
  * <p>行不排序：{@code PreviewSourcingResult.allocations} 与请求行按位置一一对应（交易按位置把预演仓对应回计价行），
  * 换了顺序的同一组行若命中同一条缓存，会把仓对应到错误的行（交易缺陷修复 iteration-4 #280）。
@@ -34,11 +37,59 @@ class PreviewCache {
     /** @param offers 请求中出现的 offer（行与赠品的主商品），失效时按它匹配 */
     private record Entry(PreviewSourcingResult result, Instant expiresAt, long sellerId, Set<Long> offers) {}
 
+    /** 跨实例失效的主题（频道 shop:cache-evict:inventory.preview），负载 "卖家:offer,offer,…"。 */
+    static final String TOPIC = "inventory.preview";
+
     private final Map<String, Entry> entries = new ConcurrentHashMap<>();
     private final Clock clock;
+    private final LocalCacheInvalidation invalidation;
 
     PreviewCache(Clock clock) {
+        this(clock, null);
+    }
+
+    @Autowired
+    PreviewCache(Clock clock, LocalCacheInvalidation invalidation) {
         this.clock = clock;
+        this.invalidation = invalidation;
+        if (invalidation != null) {
+            invalidation.subscribe(TOPIC, this::onEvictMessage);
+        }
+    }
+
+    /** 广播失效给其他实例（本实例已先清）；发布失败只记日志，其他实例按 TTL 过期。 */
+    void broadcastEvict(long sellerId, Collection<Long> offerIds) {
+        if (invalidation == null || offerIds == null || offerIds.isEmpty()) {
+            return;
+        }
+        invalidation.broadcast(TOPIC, encode(sellerId, offerIds));
+    }
+
+    static String encode(long sellerId, Collection<Long> offerIds) {
+        return sellerId + ":" + offerIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+    }
+
+    /** 收到失效消息（含本实例自己发出的，重复清除无副作用）；格式不对的消息忽略。 */
+    void onEvictMessage(String payload) {
+        if (payload == null) {
+            return;
+        }
+        int i = payload.indexOf(':');
+        if (i <= 0) {
+            return;
+        }
+        try {
+            long seller = Long.parseLong(payload.substring(0, i));
+            Set<Long> offers = new HashSet<>();
+            for (String part : payload.substring(i + 1).split(",")) {
+                if (!part.isBlank()) {
+                    offers.add(Long.parseLong(part.trim()));
+                }
+            }
+            evict(seller, offers);
+        } catch (NumberFormatException ignored) {
+            // 非本格式的消息
+        }
     }
 
     static String key(PreviewSourcingQuery q) {

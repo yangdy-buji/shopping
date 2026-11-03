@@ -264,12 +264,27 @@ public class CheckoutApplicationService {
         try {
             return placement.place(s, calc, parentOrderNo, cmd.submitToken(), attempt);
         } catch (OrderPlacementService.WarehouseChanged e) {
-            // 实际预占的发货仓与预拆单不同（库存在 CONFIRM 后变化）：事务已回滚、资源已释放；按 CONFIRM 重新计算并让买家确认
-            // （设计为“金额不变直接落单”，实现一律重新确认，变更 iteration-2 #86，待用户复核）。买家收到的是价格变化，
-            // 废单原因记 PRICE_CHANGED（不再记 STOCK_SHORT，报表区分换仓与缺货，iteration-4 #285）；
-            // 重算复用本次提交刚得到的风控结论，不再调一次风控（#282）。
-            // 先清库存的选仓预演缓存（#295）：否则重算与买家立即重新确认都拿到 5 分钟内的旧分组，提交再次换仓失败
+            // 实际预占的发货仓与预拆单不同（库存在 CONFIRM 后变化）：事务已回滚、资源已释放（限购与配额的 Redis 计数由 afterCompletion
+            // 同步扣回，营销锁与库存预占随事务回滚）。先清库存的选仓预演缓存（#295），再按当前库存重算：
+            // 只换了仓、买家看得到的金额与预计送达都不变 → 用重算结果直接落单（设计“仓库变化但金额不变直接落单”，iteration-2 #86 → iteration-4 #330）；
+            // 金额、运费、税或预计送达有变化 → 回滚并让买家重新确认（TRADE_PRICE_CHANGED，GROUP_CHANGED / DELIVERY_CHANGED）。
+            // 重算复用本次提交刚得到的风控结论，不再调一次风控（#282）
             placement.evictPreviews(calc);
+            CheckoutCalculator.Calculation resubmit = resubmitIfUnchanged(s, cmd, calc);
+            if (resubmit != null) {
+                try {
+                    return placement.place(s, resubmit, parentOrderNo, cmd.submitToken(), attempt);
+                } catch (OrderPlacementService.WarehouseChanged again) {
+                    // 重算后仍换仓（库存持续变化）：不再重试，按重新确认处理
+                    placement.evictPreviews(resubmit);
+                } catch (BizException be) {
+                    abort(parentOrderNo, s, cmd.submitToken(), abortReason(be), attempt);
+                    throw be;
+                } catch (RuntimeException re) {
+                    abort(parentOrderNo, s, cmd.submitToken(), "TX_ROLLBACK", attempt);
+                    throw re;
+                }
+            }
             CheckoutCalculator.Calculation fresh = calculator.compute(
                     s,
                     s.input(),
@@ -292,6 +307,68 @@ public class CheckoutApplicationService {
             abort(parentOrderNo, s, cmd.submitToken(), "TX_ROLLBACK", attempt);
             throw e;
         }
+    }
+
+    /**
+     * 换仓后按当前库存重算 SUBMIT（复用本次风控结论与税务复用），与买家确认时看到的结果比对（iteration-4 #330）：
+     * 买家可见金额（{@link PriceSnapshot#sameBuyerVisible}：行、单价、商品金额、优惠、运费、运费优惠、税、州规定费用、应付）
+     * 与 CONFIRM 快照一致、应付等于客户端 expectedPayAmount、各行预计送达窗口不变、且无阻断警告时返回重算结果供直接落单；否则返回 null。
+     * 重算本身失败（阻断、风控等）也返回 null，由调用方按重新确认处理。
+     */
+    private CheckoutCalculator.Calculation resubmitIfUnchanged(
+            CheckoutSession s, SubmitOrderCommand cmd, CheckoutCalculator.Calculation first) {
+        CheckoutSnapshot confirmed = store.snapshot(cmd.submitToken());
+        if (confirmed == null) {
+            return null;
+        }
+        CheckoutCalculator.Calculation again;
+        try {
+            again = calculator.compute(
+                    s,
+                    s.input(),
+                    PricingMode.SUBMIT,
+                    cmd.clientIp(),
+                    CheckoutService.reuse(confirmed),
+                    first.result(),
+                    List.of(),
+                    0,
+                    s.version(),
+                    first.snapshot().riskVerdict());
+        } catch (BizException e) {
+            return null;
+        }
+        boolean same = confirmed.amounts().sameBuyerVisible(again.snapshot().amounts())
+                && (cmd.expectedPayAmount() == null
+                        || cmd.expectedPayAmount().compareTo(again.snapshot().payAmount()) == 0)
+                && sameDelivery(first.result(), again.result())
+                && PriceWarnings.firstBlocking(again.result().warnings()).isEmpty();
+        return same ? again : null;
+    }
+
+    /**
+     * 各行预计送达窗口（最早 / 最晚日期）是否一致：按 lineKey 比较所在分组的 deliveryEstimate；行集合不同或任一行窗口变化即为不一致。
+     * 只比日期，不比分组键、发货仓与 beforeCutoff（买家看不到仓，截单时刻提示不影响承诺）。
+     */
+    static boolean sameDelivery(CheckoutApi.CheckoutResult before, CheckoutApi.CheckoutResult after) {
+        return deliveryByLine(before).equals(deliveryByLine(after));
+    }
+
+    private static Map<String, List<java.time.LocalDate>> deliveryByLine(CheckoutApi.CheckoutResult r) {
+        Map<String, List<java.time.LocalDate>> out = new java.util.HashMap<>();
+        if (r == null || r.groups() == null) {
+            return out;
+        }
+        for (CheckoutApi.SplitGroupView g : r.groups()) {
+            CheckoutApi.DeliveryEstimateView d = g.deliveryEstimate();
+            List<java.time.LocalDate> window =
+                    d == null ? java.util.Arrays.asList(null, null) : java.util.Arrays.asList(d.earliest(), d.latest());
+            if (g.lines() != null) {
+                for (CheckoutApi.CheckoutLineView l : g.lines()) {
+                    out.put(l.lineKey(), window);
+                }
+            }
+        }
+        return out;
     }
 
     /** 价格变化时把最新计算写回会话（版本不变，只换 token），旧 token 快照删除；会话已被并发修改则放弃写回（买家刷新即可）。 */

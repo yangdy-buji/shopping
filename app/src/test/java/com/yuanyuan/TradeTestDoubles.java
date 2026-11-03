@@ -42,6 +42,7 @@ public final class TradeTestDoubles {
         public volatile Money standard = Money.usd("5.99");
         public volatile Money expedited = Money.usd("14.99");
         public final Set<String> blockedStates = ConcurrentHashMap.newKeySet();
+        public final java.util.Map<Long, Integer> extraDaysByWarehouse = new ConcurrentHashMap<>();
         public final List<FreightQuery> queries = new CopyOnWriteArrayList<>();
 
         @Override
@@ -72,7 +73,15 @@ public final class TradeTestDoubles {
         public DeliveryEstimate estimateDelivery(EstimateDeliveryQuery q) {
             LocalDate today = q.orderTime().atZone(ZoneOffset.UTC).toLocalDate();
             int fast = "EXPEDITED".equals(q.serviceLevel()) ? 1 : 3;
-            return new DeliveryEstimate(today.plusDays(1), today.plusDays(fast + 1), today.plusDays(fast + 3), true);
+            // 按仓追加的在途天数（测试控制“换仓后预计送达变化”，iteration-4 #330）
+            int extra = q.warehouses() == null
+                    ? 0
+                    : q.warehouses().stream()
+                            .mapToInt(w -> extraDaysByWarehouse.getOrDefault(w.warehouseId(), 0))
+                            .max()
+                            .orElse(0);
+            return new DeliveryEstimate(
+                    today.plusDays(1), today.plusDays(fast + 1 + extra), today.plusDays(fast + 3 + extra), true);
         }
 
         // 迭代 3：建履约单与改地址（原 PendingI3StubsSettleTrade.Fake，履约真实实现合并后并入，集成测试行为保持确定）

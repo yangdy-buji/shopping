@@ -1,5 +1,8 @@
 package com.yuanyuan.common;
 
+import com.yuanyuan.common.cache.InProcessCacheInvalidation;
+import com.yuanyuan.common.cache.LocalCacheInvalidation;
+import com.yuanyuan.common.cache.RedisCacheInvalidation;
 import com.yuanyuan.common.crypto.AesGcmSecretCipher;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.crypto.SecurityKeys;
@@ -40,7 +43,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Role;
 import org.springframework.core.Ordered;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.web.servlet.LocaleResolver;
@@ -69,6 +74,33 @@ public class CommonConfiguration {
     @ConditionalOnMissingBean
     IdempotencyStore idempotencyStore(StringRedisTemplate redis) {
         return new RedisIdempotencyStore(redis);
+    }
+
+    /** 进程内缓存跨实例失效（Redis pub/sub）的监听容器；只订阅 shop:cache-evict:* 频道。 */
+    @Bean
+    @ConditionalOnClass(StringRedisTemplate.class)
+    @ConditionalOnBean({StringRedisTemplate.class, RedisConnectionFactory.class})
+    @ConditionalOnMissingBean(name = "cacheInvalidationListenerContainer")
+    RedisMessageListenerContainer cacheInvalidationListenerContainer(RedisConnectionFactory factory) {
+        RedisMessageListenerContainer c = new RedisMessageListenerContainer();
+        c.setConnectionFactory(factory);
+        return c;
+    }
+
+    @Bean
+    @ConditionalOnClass(StringRedisTemplate.class)
+    @ConditionalOnBean(name = "cacheInvalidationListenerContainer")
+    @ConditionalOnMissingBean(LocalCacheInvalidation.class)
+    LocalCacheInvalidation redisCacheInvalidation(
+            StringRedisTemplate redis, RedisMessageListenerContainer cacheInvalidationListenerContainer) {
+        return new RedisCacheInvalidation(redis, cacheInvalidationListenerContainer);
+    }
+
+    /** 没有 Redis 时（纯模块测试）只在本进程回调。 */
+    @Bean
+    @ConditionalOnMissingBean(LocalCacheInvalidation.class)
+    LocalCacheInvalidation inProcessCacheInvalidation() {
+        return new InProcessCacheInvalidation();
     }
 
     /**
