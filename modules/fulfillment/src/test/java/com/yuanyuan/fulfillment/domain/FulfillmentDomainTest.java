@@ -2,6 +2,8 @@ package com.yuanyuan.fulfillment.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.common.i18n.DefaultMessages;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.UndeliverableReason;
 import com.yuanyuan.fulfillment.domain.FreightCalculator.ChargeMode;
 import com.yuanyuan.fulfillment.domain.FreightCalculator.Item;
 import com.yuanyuan.fulfillment.domain.FreightCalculator.Rule;
@@ -66,10 +68,20 @@ class FulfillmentDomainTest {
         Template t = new Template(1, ChargeMode.BY_WEIGHT, RULES);
         var ae = FreightCalculator.charge(t, "STANDARD", "AE", List.of(new Item(d("1"), d("1"))));
         assertThat(ae.deliverable()).isFalse();
-        assertThat(ae.reason()).contains("AE");
+        // 原因码 + 资源 key；英文渲染与迁移前的自由文案逐字一致（提示文案 I18N 第二阶段 Y 组）
+        assertThat(ae.reason()).isEqualTo(UndeliverableReason.REGION_RESTRICTED);
+        assertThat(ae.reasonText().key()).isEqualTo("price.warning.UNDELIVERABLE.region");
+        assertThat(DefaultMessages.find(ae.reasonText())).hasValue("This item can't be shipped to AE.");
         Template noExpedited = new Template(2, ChargeMode.FIXED, List.of(RULES.get(2)));
         var missing = FreightCalculator.charge(noExpedited, "EXPEDITED", "CA", List.of(new Item(d("1"), d("1"))));
         assertThat(missing.deliverable()).isFalse();
+        assertThat(missing.reason()).isEqualTo(UndeliverableReason.SERVICE_LEVEL_UNAVAILABLE);
+        assertThat(DefaultMessages.find(missing.reasonText()))
+                .hasValue("Shipping option expedited isn't available for this address.");
+        assertThat(DefaultMessages.find(UndeliverableReason.REGION_RESTRICTED.text(null)))
+                .hasValue("This item can't be shipped to this address.");
+        assertThat(DefaultMessages.find(UndeliverableReason.NO_FREIGHT_TEMPLATE.text(null)))
+                .hasValue("Shipping is not configured for this seller.");
         assertThat(FreightCalculator.charge(noExpedited, "STANDARD", null, List.of(new Item(d("5"), d("99"))))
                         .fee())
                 .isEqualByComparingTo("5.99");

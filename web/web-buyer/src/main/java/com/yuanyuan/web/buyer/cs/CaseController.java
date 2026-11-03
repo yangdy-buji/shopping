@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.cs.api.BuyerCaseApi;
@@ -195,7 +196,10 @@ class CaseController {
     @PostMapping("/cases/{caseNo}/rating")
     void rate(@PathVariable String caseNo, @RequestBody CaseRateRequest req, HttpServletRequest http) {
         if (req.score() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "score is required.", Map.of("field", "score"));
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.scoreIsRequired"),
+                    Map.of("field", "score"));
         }
         cases.rate(Auth.buyer(http).accountId(), caseNo, req.score(), req.comment());
     }
@@ -236,7 +240,7 @@ class CaseController {
         if (v == null || v.isBlank() || v.length() > 64) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    "requestId is required (max 64).",
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.requestIdMax64"),
                     Map.of("field", "requestId"));
         }
         return v.trim();
@@ -246,7 +250,10 @@ class CaseController {
         try {
             return CaseStatus.valueOf(s.trim().toUpperCase());
         } catch (IllegalArgumentException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown status.", Map.of("field", "statuses"));
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.unknownStatus"),
+                    Map.of("field", "statuses"));
         }
     }
 }

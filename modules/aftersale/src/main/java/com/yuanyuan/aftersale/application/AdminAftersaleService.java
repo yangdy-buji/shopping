@@ -18,6 +18,7 @@ import com.yuanyuan.aftersale.domain.TimeoutRules;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.TimeoutConfigRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -76,7 +77,9 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
     @Transactional
     public ForceRefundResult requestForceRefund(PlatformAftersaleCommand cmd) {
         if (!cmd.force() || cmd.type() == null) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "force refund command required");
+            throw new BizException(
+                    AftersaleError.AFTERSALE_STATE_INVALID,
+                    MessageText.variant(AftersaleError.AFTERSALE_STATE_INVALID, "forceRefundCommandRequired"));
         }
         String key = AftersaleStore.truncate("FORCE:" + platformKey(cmd), 160);
         // 按订单串行：“已执行 + 待复核”累计的读取与本次登记必须原子，否则并发的拆单请求各自读到旧累计、都不超过阈值而绕过双人复核。
@@ -118,7 +121,9 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
                 reviews.byNo(cmd.reviewNo()).orElseThrow(() -> new BizException(AftersaleError.AFTERSALE_NOT_FOUND));
         ForceRefundReviewView v = row.view();
         if (!ForceRefundReviewStatus.PENDING.name().equals(v.status())) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "review is not pending");
+            throw new BizException(
+                    AftersaleError.AFTERSALE_STATE_INVALID,
+                    MessageText.variant(AftersaleError.AFTERSALE_STATE_INVALID, "reviewIsNotPending"));
         }
         if (!ForceRefundReviewRule.canReview(v.requestedBy(), cmd.reviewerId())) {
             throw new BizException(AftersaleError.AFTERSALE_SELF_REVIEW);
@@ -126,7 +131,9 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
         ForceRefundReviewStatus status =
                 cmd.approved() ? ForceRefundReviewStatus.APPROVED : ForceRefundReviewStatus.REJECTED;
         if (reviews.review(v.reviewNo(), row.version(), status, cmd.reviewerId(), cmd.remark()) == 0) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "review changed concurrently");
+            throw new BizException(
+                    AftersaleError.AFTERSALE_STATE_INVALID,
+                    MessageText.variant(AftersaleError.AFTERSALE_STATE_INVALID, "reviewChangedConcurrently"));
         }
         if (cmd.approved()) {
             // 以发起人的申请执行（initiator = PLATFORM，操作人 = 发起人）；执行失败整个事务回滚，记录仍为 PENDING
@@ -161,7 +168,9 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
         ForceRefundReviewStatus st = status == null || status.isBlank()
                 ? ForceRefundReviewStatus.PENDING
                 : ForceRefundReviewStatus.parse(status.trim())
-                        .orElseThrow(() -> new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "invalid status"));
+                        .orElseThrow(() -> new BizException(
+                                AftersaleError.AFTERSALE_STATE_INVALID,
+                                MessageText.variant(AftersaleError.AFTERSALE_STATE_INVALID, "invalidStatus")));
         return reviews.list(st);
     }
 
@@ -216,7 +225,9 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
         if (cmd.node() == null
                 || cmd.timeoutMinutes() <= 0
                 || TimeoutAction.parse(cmd.timeoutAction()).isEmpty()) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "invalid timeout config");
+            throw new BizException(
+                    AftersaleError.AFTERSALE_STATE_INVALID,
+                    MessageText.variant(AftersaleError.AFTERSALE_STATE_INVALID, "invalidTimeoutConfig"));
         }
         TimeoutConfigRow r = new TimeoutConfigRow();
         r.aftersaleType = cmd.type() == null ? TimeoutRules.ANY : cmd.type().name();

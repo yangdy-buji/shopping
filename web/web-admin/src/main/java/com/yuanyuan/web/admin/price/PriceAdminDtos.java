@@ -2,6 +2,7 @@ package com.yuanyuan.web.admin.price;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.ChangeSource;
 import com.yuanyuan.product.api.GuardrailScope;
 import com.yuanyuan.product.api.PriceSellerApi;
@@ -161,7 +162,9 @@ final class PriceAdminDtos {
 
     static PriceSellerApi.ChangePriceCommand command(PriceChangeRequestBody req, long op) {
         if (req.items() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "items must not be empty.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.itemsMustNotBeEmpty"));
         }
         return new PriceSellerApi.ChangePriceCommand(
                 requestId(req.requestId()),
@@ -176,7 +179,9 @@ final class PriceAdminDtos {
 
     static String requestId(String id) {
         if (id == null || id.isBlank() || id.length() > 64) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "requestId is required (max 64 characters).");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.requestIdMax64Characters"));
         }
         return id;
     }

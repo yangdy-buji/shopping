@@ -5,6 +5,7 @@ import com.yuanyuan.channel.open.api.SupportToolApi;
 import com.yuanyuan.channel.open.domain.SharedSecretSigner;
 import com.yuanyuan.channel.open.domain.SupportProvider;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -54,7 +55,9 @@ class StubSupportProvider implements SupportProvider {
         String id = text(n, "id");
         String type = text(n, "type");
         if (id == null || type == null) {
-            throw new BizException(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "Malformed payload.");
+            throw new BizException(
+                    ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID,
+                    MessageText.variant(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "malformedPayload"));
         }
         JsonNode t = n.path("ticket");
         JsonNode m = n.path("message");
@@ -121,14 +124,18 @@ class StubSupportProvider implements SupportProvider {
         try {
             return JSON.readTree(body == null ? new byte[0] : body);
         } catch (RuntimeException e) {
-            throw new BizException(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "Malformed payload.");
+            throw new BizException(
+                    ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID,
+                    MessageText.variant(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "malformedPayload"));
         }
     }
 
     private static void limit(String value, int max) {
         if (value != null && value.length() > max) {
             throw new BizException(
-                    ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "Malformed payload: field too long.");
+                    ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID,
+                    MessageText.variant(
+                            ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "malformedPayloadFieldTooLong"));
         }
     }
 

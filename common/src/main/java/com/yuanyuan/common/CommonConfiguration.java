@@ -5,6 +5,7 @@ import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.event.TransientLockRetryInterceptor;
+import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
 import com.yuanyuan.common.idempotency.RedisIdempotencyStore;
 import com.yuanyuan.common.job.JobHeartbeat;
@@ -22,6 +23,7 @@ import java.time.Clock;
 import java.util.List;
 import org.springframework.aop.support.DefaultPointcutAdvisor;
 import org.springframework.aop.support.annotation.AnnotationMatchingPointcut;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.ApplicationRunner;
@@ -41,6 +43,7 @@ import org.springframework.core.Ordered;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.web.servlet.LocaleResolver;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -173,8 +176,13 @@ public class CommonConfiguration {
         }
 
         @Bean
-        FilterRegistrationBean<CsrfFilter> csrfFilter(@Value("${shop.security.secure-cookies:true}") boolean secure) {
-            FilterRegistrationBean<CsrfFilter> bean = new FilterRegistrationBean<>(new CsrfFilter(secure));
+        FilterRegistrationBean<CsrfFilter> csrfFilter(
+                @Value("${shop.security.secure-cookies:true}") boolean secure,
+                ObjectProvider<ShopMessages> messages,
+                ObjectProvider<LocaleResolver> localeResolver) {
+            // 拒绝文案按 Accept-Language 本地化（提示文案 I18N 第二阶段 Y 组，变更 iteration-4 #274）
+            FilterRegistrationBean<CsrfFilter> bean = new FilterRegistrationBean<>(
+                    new CsrfFilter(secure, messages.getIfAvailable(), localeResolver.getIfAvailable()));
             bean.addUrlPatterns("/api/*");
             // 在会话过滤器之后、业务之前；不依赖会话
             bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 100);

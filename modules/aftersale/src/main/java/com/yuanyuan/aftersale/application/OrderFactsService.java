@@ -11,6 +11,7 @@ import com.yuanyuan.aftersale.infrastructure.AftersaleRows.LocalAmountRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.ComponentBalance;
@@ -60,7 +61,9 @@ class OrderFactsService {
         ItemForAftersale item(long itemId) {
             ItemForAftersale it = items.get(itemId);
             if (it == null) {
-                throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND, "item " + itemId);
+                throw new BizException(
+                        AftersaleError.AFTERSALE_ORDER_NOT_FOUND,
+                        MessageText.variant(AftersaleError.AFTERSALE_ORDER_NOT_FOUND, "item", itemId));
             }
             return it;
         }
@@ -68,7 +71,9 @@ class OrderFactsService {
         LineFacts line(long itemId) {
             LineFacts l = lines.get(itemId);
             if (l == null) {
-                throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND, "item " + itemId);
+                throw new BizException(
+                        AftersaleError.AFTERSALE_ORDER_NOT_FOUND,
+                        MessageText.variant(AftersaleError.AFTERSALE_ORDER_NOT_FOUND, "item", itemId));
             }
             return l;
         }
@@ -88,10 +93,14 @@ class OrderFactsService {
         try {
             order = trade.getOrderForAftersale(orderNo, List.of());
         } catch (BizException e) {
-            throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND, orderNo);
+            throw new BizException(
+                    AftersaleError.AFTERSALE_ORDER_NOT_FOUND,
+                    MessageText.variant(AftersaleError.AFTERSALE_ORDER_NOT_FOUND, "order", orderNo));
         }
         if (order == null) {
-            throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND, orderNo);
+            throw new BizException(
+                    AftersaleError.AFTERSALE_ORDER_NOT_FOUND,
+                    MessageText.variant(AftersaleError.AFTERSALE_ORDER_NOT_FOUND, "order", orderNo));
         }
         RefundableView refundable = trade.getRefundable(orderNo);
         String exclude = excludeAftersaleNo == null ? "" : excludeAftersaleNo;

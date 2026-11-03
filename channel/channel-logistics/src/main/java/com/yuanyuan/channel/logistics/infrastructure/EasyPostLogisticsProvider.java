@@ -14,6 +14,7 @@ import com.yuanyuan.channel.logistics.api.ShipmentDirection;
 import com.yuanyuan.channel.logistics.api.VoidStatus;
 import com.yuanyuan.channel.logistics.domain.PurchaseLookup;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -118,7 +119,10 @@ final class EasyPostLogisticsProvider implements LogisticsProvider, PurchaseLook
         JsonNode bought = post("/v2/shipments/" + shipmentId + "/buy", body, "buy");
         CreateShipmentResult r = EasyPostCodec.purchased(bought, this::standardCarrier);
         if (r == null) {
-            throw new BizException(LogisticsError.CHANNEL_LOGISTICS_UNAVAILABLE, "EasyPost returned no postage label.");
+            throw new BizException(
+                    LogisticsError.CHANNEL_LOGISTICS_UNAVAILABLE,
+                    MessageText.variant(
+                            LogisticsError.CHANNEL_LOGISTICS_UNAVAILABLE, "easyPostReturnedNoPostageLabel"));
         }
         return r;
     }
@@ -216,7 +220,9 @@ final class EasyPostLogisticsProvider implements LogisticsProvider, PurchaseLook
             event = JSON.readTree(request.body());
         } catch (RuntimeException e) {
             throw new BizException(
-                    LogisticsError.CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID, "Malformed webhook body.");
+                    LogisticsError.CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID,
+                    MessageText.variant(
+                            LogisticsError.CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID, "malformedWebhookBody"));
         }
         return EasyPostCodec.notification(event, this::standardCarrier);
     }
@@ -289,7 +295,9 @@ final class EasyPostLogisticsProvider implements LogisticsProvider, PurchaseLook
                     .retrieve()
                     .body(JsonNode.class);
             if (n == null) {
-                throw new BizException(LogisticsError.CHANNEL_LOGISTICS_UNAVAILABLE, "Empty EasyPost response.");
+                throw new BizException(
+                        LogisticsError.CHANNEL_LOGISTICS_UNAVAILABLE,
+                        MessageText.variant(LogisticsError.CHANNEL_LOGISTICS_UNAVAILABLE, "emptyEasyPostResponse"));
             }
             return n;
         } catch (RestClientResponseException e) {

@@ -83,3 +83,8 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 ## 代码质量 · 枚举化（2026-11-02，变更 iteration-4 #210–#217）
 - `FulfillCommand.fulfillmentType` / `deliveryBy`、`FulfillmentView.type`、`FreightTemplateDto.deliveryBy`、`FreightQuery.deliveryBy`、事件 deliveryBy 及 Row（fulfillment_order、delivery_order、freight_template）改为 `FulfillmentType` / `DeliveryBy`；空值默认用 `orPhysical` / `orPlatform`；`QueryWrapper` 条件传 `.name()`
 - 运费模板配送方的合法性由类型保证（删除 `DELIVERY_BY` 集合），字符串解析与报错（FUL_FREIGHT_TEMPLATE_INVALID）在 web-admin 控制器
+
+## 提示文案 I18N 第二阶段 · Y 组（2026-11-03，变更 iteration-4 #270–#272）
+- 错误文案全部改为 `MessageText.variant(Code, "…")`，文案在 common-core `i18n/messages.properties`（区块“第二阶段 Y 组”）
+- `FulfillmentApi.UndeliverableReason`（NO_FREIGHT_TEMPLATE / SERVICE_LEVEL_UNAVAILABLE / REGION_RESTRICTED，`text(arg)` → key `price.warning.UNDELIVERABLE.*`）；`FreightQuote` 追加 `undeliverableCode`、`undeliverableText`（5 参构造器保留），`undeliverableReason` 仍为英文（由资源渲染，逐字不变）；`FreightCalculator.Result` 为原因码 + MessageText。交易展示改用 key 的跟进见 #273
+- 测试：`application/FreightTemplateValidationMessageTest`、`application/FulfillmentMessageTextTest`（迁移后英文逐字不变、key 正确）

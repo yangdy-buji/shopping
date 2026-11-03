@@ -6,6 +6,7 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeQueryResult;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.payment.api.PaymentAdminApi;
 import com.yuanyuan.payment.api.PaymentError;
 import com.yuanyuan.payment.domain.DisputeRules;
@@ -173,7 +174,9 @@ class DisputeAdminService implements PaymentAdminApi {
         DisputeRow r = lock(disputeNo);
         editable(r);
         if (r.acceptRequestedAt != null) {
-            throw new BizException(PaymentError.PAY_DISPUTE_STATE, "accept already requested");
+            throw new BizException(
+                    PaymentError.PAY_DISPUTE_STATE,
+                    MessageText.variant(PaymentError.PAY_DISPUTE_STATE, "acceptAlreadyRequested"));
         }
         r.acceptedBy = operatorId;
         r.acceptRequestedAt = s.nowUtc();
@@ -248,7 +251,9 @@ class DisputeAdminService implements PaymentAdminApi {
     private void save(DisputeRow r) {
         LocalDateTime now = s.nowUtc();
         if (disputes.update(r, now) == 0) {
-            throw new BizException(PaymentError.PAY_DISPUTE_STATE, "concurrent update");
+            throw new BizException(
+                    PaymentError.PAY_DISPUTE_STATE,
+                    MessageText.variant(PaymentError.PAY_DISPUTE_STATE, "concurrentUpdate"));
         }
         r.version = r.version + 1;
         r.updatedAt = now;
@@ -268,11 +273,15 @@ class DisputeAdminService implements PaymentAdminApi {
         Map<String, String> out = new TreeMap<>();
         for (Map.Entry<String, String> e : fields.entrySet()) {
             if (!EVIDENCE_FIELDS.contains(e.getKey())) {
-                throw new BizException(PaymentError.PAY_DISPUTE_EVIDENCE_INVALID, "unsupported field " + e.getKey());
+                throw new BizException(
+                        PaymentError.PAY_DISPUTE_EVIDENCE_INVALID,
+                        MessageText.variant(PaymentError.PAY_DISPUTE_EVIDENCE_INVALID, "unsupportedField", e.getKey()));
             }
             String v = e.getValue() == null ? "" : e.getValue().trim();
             if (v.length() > 20000) {
-                throw new BizException(PaymentError.PAY_DISPUTE_EVIDENCE_INVALID, "field too long " + e.getKey());
+                throw new BizException(
+                        PaymentError.PAY_DISPUTE_EVIDENCE_INVALID,
+                        MessageText.variant(PaymentError.PAY_DISPUTE_EVIDENCE_INVALID, "fieldTooLong", e.getKey()));
             }
             if (!v.isEmpty()) {
                 out.put(e.getKey(), v);

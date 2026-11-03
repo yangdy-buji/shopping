@@ -23,6 +23,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
@@ -383,7 +384,9 @@ class AftersaleAdminController {
             @PathVariable String reviewNo, @RequestBody AfsForceRefundReviewRequest req, HttpServletRequest http) {
         SessionPrincipal p = Auth.admin(http);
         if (req == null || req.approved() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "approved is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.approvedIsRequired"));
         }
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("approved", req.approved());

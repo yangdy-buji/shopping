@@ -26,6 +26,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.aftersale.AftersaleCreated;
 import com.yuanyuan.pricing.core.ItemType;
@@ -128,12 +129,16 @@ class AftersaleFlow {
         OrderContext ctx = spec.ctx();
         boolean unshipped = spec.type() == AftersaleType.REFUND_ONLY_UNSHIPPED;
         if (spec.lines() == null || spec.lines().isEmpty()) {
-            throw new BizException(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "no items");
+            throw new BizException(
+                    AftersaleError.AFTERSALE_QUANTITY_EXCEEDED,
+                    MessageText.variant(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "noItems"));
         }
         Map<Long, ItemRow> items = new LinkedHashMap<>();
         for (LineSpec l : spec.lines()) {
             if (items.containsKey(l.itemId())) {
-                throw new BizException(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "duplicate item " + l.itemId());
+                throw new BizException(
+                        AftersaleError.AFTERSALE_QUANTITY_EXCEEDED,
+                        MessageText.variant(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "duplicateItem", l.itemId()));
             }
             items.put(l.itemId(), itemRow(no, ctx, l, spec.type()));
         }
@@ -301,7 +306,9 @@ class AftersaleFlow {
         LineFacts lf = ctx.line(l.itemId());
         Quantity q = l.quantity() == null ? lf.remainingQty() : l.quantity();
         if (q.isNegative() || (q.isZero() && type != AftersaleType.REFUND_ONLY_SHIPPED)) {
-            throw new BizException(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "item " + l.itemId());
+            throw new BizException(
+                    AftersaleError.AFTERSALE_QUANTITY_EXCEEDED,
+                    MessageText.variant(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "item", l.itemId()));
         }
         Money amount = l.amount() != null ? l.amount() : RefundMath.quantityCap(lf, q);
         if (it.itemType() == ItemType.GIFT) {
@@ -309,10 +316,14 @@ class AftersaleFlow {
         }
         String v = RefundMath.lineViolation(lf, q, amount);
         if (RefundMath.QUANTITY_EXCEEDED.equals(v)) {
-            throw new BizException(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "item " + l.itemId());
+            throw new BizException(
+                    AftersaleError.AFTERSALE_QUANTITY_EXCEEDED,
+                    MessageText.variant(AftersaleError.AFTERSALE_QUANTITY_EXCEEDED, "item", l.itemId()));
         }
         if (v != null) {
-            throw new BizException(AftersaleError.AFTERSALE_AMOUNT_EXCEEDED, "item " + l.itemId() + " " + v);
+            throw new BizException(
+                    AftersaleError.AFTERSALE_AMOUNT_EXCEEDED,
+                    MessageText.variant(AftersaleError.AFTERSALE_AMOUNT_EXCEEDED, "itemViolations", l.itemId(), v));
         }
         ItemRow r = new ItemRow();
         r.id = s.id();
@@ -416,7 +427,9 @@ class AftersaleFlow {
             }
         }
         if (spec.giftChoiceRequired()) {
-            throw new BizException(AftersaleError.AFTERSALE_GIFT_CHOICE_REQUIRED, "gift " + giftItemId);
+            throw new BizException(
+                    AftersaleError.AFTERSALE_GIFT_CHOICE_REQUIRED,
+                    MessageText.variant(AftersaleError.AFTERSALE_GIFT_CHOICE_REQUIRED, "gift", giftItemId));
         }
         return spec.type() == AftersaleType.RETURN_REFUND ? GiftHandling.RETURN : GiftHandling.KEEP_DEDUCT;
     }
@@ -467,7 +480,9 @@ class AftersaleFlow {
                     : Money.usd(it.applyAmount);
             String v = RefundMath.lineViolation(ctx.line(it.itemId), AftersaleSupport.qty(it.quantity), amount);
             if (v != null) {
-                throw new BizException(AftersaleError.AFTERSALE_AMOUNT_EXCEEDED, "item " + it.itemId + " " + v);
+                throw new BizException(
+                        AftersaleError.AFTERSALE_AMOUNT_EXCEEDED,
+                        MessageText.variant(AftersaleError.AFTERSALE_AMOUNT_EXCEEDED, "itemViolations", it.itemId, v));
             }
             it.approvedAmount = amount.amount();
             it.updatedAt = s.nowUtc();

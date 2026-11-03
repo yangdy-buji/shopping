@@ -68,6 +68,7 @@
 
 - review 跟进 B 资金正确性（2026-11-02，变更 iteration-4 #180–#188）：`PaymentFlowIntegrationTest` 以 @Primary 注册 `ChannelPaymentOverrides`（默认委托 stripe-mock，用例注入 stripe-mock 无法表达的渠道状态：requires_action、取消时恰好成功、退款错误；记录退款调用时是否仍在事务作用域内）；Order 9 放弃的 3DS（截止前 / 窗口内 PAYING、截止 + 10 分钟取消并关单、requires_payment_method 立即取消、渠道处理中不取消、取消与到账竞态 PaySucceeded 只一次）；Order 10 再次发起支付替换陈旧尝试（含刚提交不打断、取消时成功 / 渠道不可用不新建）；Order 11 调用方事务内 refund / retryRefund 提交后才调渠道、回滚后由兜底补发；Order 12 退款异常（渠道已退不释放额度、兜底不重发、后台列表与处理（不允许动作 400、备注必填、重复处理 409、审计）、退避与超限转人工后重新提交成功、成功后又失败登记且重放只一次）
 - 提示文案 I18N（变更 iteration-4 #236）：`MessageResourceGuardTest`——全部 ErrorCode 枚举值在 `i18n/messages.properties` 有条目且英文与 defaultMessage 逐字一致、代码中引用的 key 存在、每个计价警告码有文案、语言文件 key 与占位符一致
+- 提示文案 I18N 第二阶段 Y 组（#275、#277）：`ValidationMessageI18nTest`（Bean Validation 字段消息经同一 messageSource、按 Locale 切换）、`MessageResourceDuplicateKeyTest`（资源文件同一 key 只能登记一次）
 
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。

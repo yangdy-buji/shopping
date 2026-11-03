@@ -2,6 +2,7 @@ package com.yuanyuan.settlement.application;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.pricing.core.DisputeSplit;
@@ -68,7 +69,9 @@ class DisputeLedgerListener {
         }
         RecognitionRow r = recognitions.lock(e.bizNo());
         if (r == null) {
-            throw new BizException(SettlementError.SETTLE_EVENT_OUT_OF_ORDER, "order " + e.bizNo());
+            throw new BizException(
+                    SettlementError.SETTLE_EVENT_OUT_OF_ORDER,
+                    MessageText.variant(SettlementError.SETTLE_EVENT_OUT_OF_ORDER, "order", e.bizNo()));
         }
         if (r.recognizedAt != null) {
             // 已转收入说明已出库：交易不会以 DISPUTE_LOST 关闭已出库子单，出现即数据异常
@@ -77,7 +80,9 @@ class DisputeLedgerListener {
         }
         BigDecimal left = nz(r.deferredBooked).subtract(nz(r.refundedBefore)).subtract(nz(r.disputeReversed));
         if (left.signum() < 0) {
-            throw new BizException(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order " + r.orderNo);
+            throw new BizException(
+                    SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED,
+                    MessageText.variant(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order", r.orderNo));
         }
         Journal j =
                 PostingRules.forDisputeCancelReversal(r.orderNo, e.eventId(), e.occurredAt(), money(left, r.currency));

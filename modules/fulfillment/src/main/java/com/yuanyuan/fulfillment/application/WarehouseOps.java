@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.api.PackageStatus;
@@ -184,7 +185,9 @@ class WarehouseOps {
     /** 合并面单与拣货单，返回批次号（管理后台据此下载）；面单下载在事务外，只有最后的插入是一条自动提交语句。 */
     String mergeLabels(long sellerId, List<String> packageNos, long operatorId) {
         if (packageNos == null || packageNos.isEmpty() || packageNos.size() > 200) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Select 1 to 200 packages.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.select1To200Packages"));
         }
         Map<String, List<PackageItemRow>> items = s.packageItems(packageNos);
         try (PDDocument out = new PDDocument()) {
@@ -195,7 +198,8 @@ class WarehouseOps {
                         || p.labelUrl == null
                         || PackageStatus.VOIDED.name().equals(p.status)) {
                     throw new BizException(
-                            FulfillmentError.FUL_PACKAGE_NOT_FOUND, "Package " + no + " has no printable label.");
+                            FulfillmentError.FUL_PACKAGE_NOT_FOUND,
+                            MessageText.variant(FulfillmentError.FUL_PACKAGE_NOT_FOUND, "noPrintableLabel", no));
                 }
                 pickSheet(out, p, items.getOrDefault(no, List.of()));
                 byte[] label =
@@ -217,14 +221,19 @@ class WarehouseOps {
             labelBatches.insert(b);
             return b.batchNo;
         } catch (IOException e) {
-            throw new BizException(FulfillmentError.FUL_LABEL_FAILED, "Could not merge labels.", e);
+            throw new BizException(
+                    FulfillmentError.FUL_LABEL_FAILED,
+                    MessageText.variant(FulfillmentError.FUL_LABEL_FAILED, "couldNotMergeLabels"),
+                    e);
         }
     }
 
     byte[] labelBatch(long sellerId, String batchNo) {
         LabelBatchRow b = labelBatches.selectById(batchNo);
         if (b == null || b.sellerId != sellerId || b.expiresAt.isBefore(s.nowLdt())) {
-            throw new BizException(FulfillmentError.FUL_PACKAGE_NOT_FOUND, "Label batch not found or expired.");
+            throw new BizException(
+                    FulfillmentError.FUL_PACKAGE_NOT_FOUND,
+                    MessageText.variant(FulfillmentError.FUL_PACKAGE_NOT_FOUND, "labelBatchNotFoundOr"));
         }
         return b.content;
     }

@@ -7,6 +7,7 @@ import com.yuanyuan.aftersale.api.ReturnMethod;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -204,7 +205,9 @@ public final class ReturnPolicyEngine {
         }
         boolean shipped = r.timing().shipped();
         if ((r.type() == AftersaleType.REFUND_ONLY_UNSHIPPED) == shipped) {
-            throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "type " + r.type() + " shipped=" + shipped);
+            throw new BizException(
+                    AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                    MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "typeShipped", r.type(), shipped));
         }
         if (r.byBuyer() && reason.requireEvidence() && r.evidenceCount() == 0) {
             throw new BizException(AftersaleError.AFTERSALE_EVIDENCE_REQUIRED);
@@ -213,11 +216,15 @@ public final class ReturnPolicyEngine {
         Instant deadline = null;
         if (shipped) {
             if (r.type() == AftersaleType.RETURN_REFUND && r.policy().refundOnly()) {
-                throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "refund only");
+                throw new BizException(
+                        AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                        MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "refundOnly"));
             }
             if (reason.responsibility() == Responsibility.BUYER) {
                 if (r.policy().nonReturnable()) {
-                    throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "non-returnable");
+                    throw new BizException(
+                            AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                            MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "nonReturnable"));
                 }
                 deadline = returnDeadline(r.policy(), r.timing(), cfg);
             } else {

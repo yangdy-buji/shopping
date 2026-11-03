@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.config.LegalVersions;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.user.api.AuthApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -170,7 +171,9 @@ class SocialLoginController {
     private OidcProvider enabled(String provider) {
         OidcProvider p = providers.get(provider);
         if (p == null || !p.enabled()) {
-            throw new BizException(CommonError.COMMON_NOT_FOUND, "This sign-in option isn't available.");
+            throw new BizException(
+                    CommonError.COMMON_NOT_FOUND,
+                    MessageText.variant(CommonError.COMMON_NOT_FOUND, "webBuyer.thisSignInOptionIsnt"));
         }
         return p;
     }

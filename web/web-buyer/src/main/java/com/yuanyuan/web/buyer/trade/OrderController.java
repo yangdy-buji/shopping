@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
@@ -69,7 +70,9 @@ class OrderController {
         try {
             t = tab == null || tab.isBlank() ? BuyerOrderTab.ALL : BuyerOrderTab.valueOf(tab);
         } catch (IllegalArgumentException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Tab is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.tabIsInvalid"));
         }
         PageResult<BuyerOrderApi.OrderCardView> r = orders.list(userId, t, new PageQuery(page, Math.min(size, 50)));
         return new OrderResponses.OrderPageResponse(
@@ -149,7 +152,10 @@ class OrderController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest http) {
         if (req == null || req.expectedVersion() == null || req.addressId() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "addressId and expectedVersion are required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(
+                            CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.addressIdAndExpectedVersionAreRequired"));
         }
         long userId = Auth.buyer(http).accountId();
         String requestId = idempotencyKey == null || idempotencyKey.isBlank()
@@ -208,7 +214,9 @@ class OrderController {
         try {
             return Long.parseLong(s.trim());
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Id is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.idIsInvalid"));
         }
     }
 

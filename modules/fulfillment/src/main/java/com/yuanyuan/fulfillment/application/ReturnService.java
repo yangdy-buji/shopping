@@ -6,6 +6,7 @@ import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.ClaimCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.CreateReturnLabelCommand;
@@ -102,7 +103,10 @@ class ReturnService {
         for (ReturnLineDto l : cmd.lines()) {
             DeliveryItemRow i = items.get(l.itemId());
             if (i == null) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown item " + l.itemId());
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(
+                                CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.unknownItem", l.itemId()));
             }
             lines.add(new ParcelEstimator.Line(i.itemId, l.quantity().value(), i.weightLb));
             value = value.add(i.payAmount.multiply(l.quantity().value()).divide(i.quantity, 2, RoundingMode.HALF_UP));
@@ -271,7 +275,9 @@ class ReturnService {
         if (cmd == null
                 || !FulfillmentStore.names(ClaimStatus.FILED, ClaimStatus.PAID, ClaimStatus.DENIED)
                         .contains(cmd.claimStatus())) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "claimStatus must be FILED, PAID or DENIED.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.claimStatusMustBeFILEDPAID"));
         }
         PackageRow p = s.pkg(cmd.packageNo());
         tx.executeWithoutResult(t -> s.packages.update(

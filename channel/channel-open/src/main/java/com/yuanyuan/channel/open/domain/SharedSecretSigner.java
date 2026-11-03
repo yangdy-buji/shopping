@@ -3,6 +3,7 @@ package com.yuanyuan.channel.open.domain;
 import com.yuanyuan.channel.open.api.ChannelOpenError;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.MessageText;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -30,38 +31,39 @@ public final class SharedSecretSigner {
 
     public void verify(Map<String, String> headers, byte[] body, Instant now) {
         if (secret == null) {
-            throw invalid("support tool secret not configured");
+            throw invalid(MessageText.variant(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "secretNotConfigured"));
         }
         String ts = headers == null ? null : headers.get(TIMESTAMP_HEADER);
         String sig = headers == null ? null : headers.get(SIGNATURE_HEADER);
         if (ts == null || sig == null) {
-            throw invalid("missing signature headers");
+            throw invalid(MessageText.variant(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "missingHeaders"));
         }
         Instant signedAt;
         try {
             signedAt = Instant.ofEpochSecond(Long.parseLong(ts.trim()));
         } catch (NumberFormatException | DateTimeException e) {
             // 非数字或超出 Instant 范围（如 17 位秒数）都按验签失败（400），不能冒成 500
-            throw invalid("bad timestamp");
+            throw invalid(MessageText.variant(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "badTimestamp"));
         }
         if (Duration.between(signedAt, now).abs().compareTo(tolerance) > 0) {
-            throw invalid("timestamp outside tolerance");
+            throw invalid(
+                    MessageText.variant(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "timestampOutsideTolerance"));
         }
         String expected = sign(ts.trim(), body);
         if (!Hashes.constantTimeEquals(expected, sig.trim().toLowerCase(Locale.ROOT))) {
-            throw invalid("signature mismatch");
+            throw invalid(MessageText.variant(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "mismatch"));
         }
     }
 
     public String sign(String timestamp, byte[] body) {
         if (secret == null) {
-            throw invalid("support tool secret not configured");
+            throw invalid(MessageText.variant(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "secretNotConfigured"));
         }
         return Hashes.hmacSha256Hex(
                 secret, timestamp + "." + new String(body == null ? new byte[0] : body, StandardCharsets.UTF_8));
     }
 
-    private static BizException invalid(String why) {
-        return new BizException(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, "Invalid signature: " + why);
+    private static BizException invalid(MessageText why) {
+        return new BizException(ChannelOpenError.CHANNEL_OPEN_SIGNATURE_INVALID, why);
     }
 }

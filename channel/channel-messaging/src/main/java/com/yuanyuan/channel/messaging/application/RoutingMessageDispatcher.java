@@ -7,6 +7,7 @@ import com.yuanyuan.channel.messaging.api.MessagingError;
 import com.yuanyuan.channel.messaging.api.OutboundMessage;
 import com.yuanyuan.channel.messaging.api.SendReceipt;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import java.util.Collection;
@@ -82,7 +83,7 @@ class RoutingMessageDispatcher implements MessageDispatcher {
             log.warn("no message channel provider: channel={}", channel.key());
             throw new BizException(
                     MessagingError.CHANNEL_MESSAGING_NO_PROVIDER,
-                    "No provider is configured for channel " + channel.key());
+                    MessageText.variant(MessagingError.CHANNEL_MESSAGING_NO_PROVIDER, "channel", channel.key()));
         }
         OutboundMessage effective = adapt(message, p.capabilities());
         try {

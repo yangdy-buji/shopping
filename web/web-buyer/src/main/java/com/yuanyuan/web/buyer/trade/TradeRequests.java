@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.trade.api.CartAction;
 import com.yuanyuan.trade.api.CheckoutAction;
 import com.yuanyuan.trade.api.CouponMode;
@@ -76,7 +77,9 @@ final class TradeRequests {
         try {
             return Long.parseLong(s);
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, field + " is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.fieldInvalid", field));
         }
     }
 
@@ -88,7 +91,9 @@ final class TradeRequests {
         try {
             return Quantity.of(s);
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Quantity is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.quantityIsInvalid"));
         }
     }
 
@@ -97,12 +102,16 @@ final class TradeRequests {
             return null;
         }
         if (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency())) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Currency is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.currencyIsInvalid"));
         }
         try {
             return Money.usd(new BigDecimal(m.amount().trim()));
         } catch (NumberFormatException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Amount is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.amountIsInvalid"));
         }
     }
 
@@ -142,7 +151,9 @@ final class TradeRequests {
         try {
             return mode == null ? CouponMode.AUTO : CouponMode.valueOf(mode);
         } catch (IllegalArgumentException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Coupon mode is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.couponModeIsInvalid"));
         }
     }
 

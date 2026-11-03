@@ -3,6 +3,7 @@ package com.yuanyuan.aftersale.domain;
 import com.yuanyuan.aftersale.api.AftersaleError;
 import com.yuanyuan.aftersale.api.AftersaleStatus;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
@@ -58,7 +59,9 @@ public final class AftersaleTransitions {
     /** 不允许的迁移抛 AFTERSALE_STATE_INVALID。 */
     public static void check(AftersaleStatus from, AftersaleStatus to) {
         if (!canMove(from, to)) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, from + " -> " + to);
+            throw new BizException(
+                    AftersaleError.AFTERSALE_STATE_INVALID,
+                    MessageText.variant(AftersaleError.AFTERSALE_STATE_INVALID, "transition", from, to));
         }
     }
 
@@ -68,6 +71,8 @@ public final class AftersaleTransitions {
                 return;
             }
         }
-        throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "status " + actual);
+        throw new BizException(
+                AftersaleError.AFTERSALE_STATE_INVALID,
+                MessageText.variant(AftersaleError.AFTERSALE_STATE_INVALID, "status", actual));
     }
 }

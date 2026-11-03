@@ -6,6 +6,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.SecretCipher;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.Direction;
@@ -430,7 +431,9 @@ class FulfillmentStore {
                         false);
             }
         }
-        throw new BizException(FulfillmentError.FUL_STATE_INVALID, "No ship-from address for warehouse " + warehouseId);
+        throw new BizException(
+                FulfillmentError.FUL_STATE_INVALID,
+                MessageText.variant(FulfillmentError.FUL_STATE_INVALID, "noShipFrom", warehouseId));
     }
 
     long shipFromId(long warehouseId) {

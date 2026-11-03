@@ -21,6 +21,7 @@ import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ReturnShipmentRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.CreateReturnLabelCommand;
@@ -112,7 +113,9 @@ class ReturnFlow {
             }
         }
         if (wid == null) {
-            throw new BizException(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "no return warehouse");
+            throw new BizException(
+                    AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                    MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "noReturnWarehouse"));
         }
         o.returnMethod = method.name();
         o.returnWarehouseId = wid;
@@ -430,7 +433,9 @@ class ReturnFlow {
             throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID);
         }
         if (in.result() == null) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "result required");
+            throw new BizException(
+                    AftersaleError.AFTERSALE_STATE_INVALID,
+                    MessageText.variant(AftersaleError.AFTERSALE_STATE_INVALID, "resultRequired"));
         }
         if (r == null) {
             r = new ReturnShipmentRow();
@@ -543,7 +548,9 @@ class ReturnFlow {
             if (lowered != null && !postRefund) {
                 Money approved = Money.usd(it.approvedAmount != null ? it.approvedAmount : it.applyAmount);
                 if (lowered.isNegative() || lowered.greaterThan(approved)) {
-                    throw new BizException(AftersaleError.AFTERSALE_AMOUNT_EXCEEDED, "item " + it.itemId);
+                    throw new BizException(
+                            AftersaleError.AFTERSALE_AMOUNT_EXCEEDED,
+                            MessageText.variant(AftersaleError.AFTERSALE_AMOUNT_EXCEEDED, "item", it.itemId));
                 }
                 it.inspectedAmount = lowered.amount();
             }

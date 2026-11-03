@@ -7,6 +7,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
@@ -102,7 +103,9 @@ class SellerShipService {
 
     private ShipResult shipInTx(ShipCommand cmd) {
         if (cmd == null || cmd.packages() == null || cmd.packages().isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At least one package is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.atLeastOnePackageIs"));
         }
         DeliveryOrderRow owned = s.ownedDelivery(cmd.sellerId(), cmd.deliveryNo());
         DeliveryOrderRow d = s.deliveryForUpdate(owned.deliveryNo);
@@ -200,14 +203,16 @@ class SellerShipService {
             if (q.signum() <= 0 || q.compareTo(open.getOrDefault(l.itemId(), BigDecimal.ZERO)) > 0) {
                 throw new BizException(
                         FulfillmentError.FUL_SHIP_QUANTITY_INVALID,
-                        "Item %s cannot be shipped in this quantity.".formatted(l.itemId()),
+                        MessageText.variant(FulfillmentError.FUL_SHIP_QUANTITY_INVALID, "item", l.itemId()),
                         Map.of("itemId", String.valueOf(l.itemId())));
             }
             lines.merge(l.itemId(), q, BigDecimal::add);
             open.merge(l.itemId(), q.negate(), BigDecimal::add);
         }
         if (lines.isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Nothing left to ship.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.nothingLeftToShip"));
         }
         return lines;
     }
@@ -231,11 +236,15 @@ class SellerShipService {
         String code = carrierCode == null ? "" : carrierCode.trim().toUpperCase(Locale.ROOT);
         CarrierRow c = s.carrier(code);
         if (c == null || !Boolean.TRUE.equals(c.enabled) || !Boolean.TRUE.equals(c.sellerSelectable)) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown carrier.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.unknownCarrier"));
         }
         if ("OTHER".equals(code)
                 && (nameOther == null || nameOther.isBlank() || url == null || !url.startsWith("http"))) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Carrier name and tracking link are required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.carrierNameAndTrackingLink"));
         }
         String t = trackingNo == null ? "" : trackingNo.trim().toUpperCase(Locale.ROOT);
         if (t.isEmpty() || t.length() > 64 || (c.trackingRegex != null && !Pattern.matches(c.trackingRegex, t))) {

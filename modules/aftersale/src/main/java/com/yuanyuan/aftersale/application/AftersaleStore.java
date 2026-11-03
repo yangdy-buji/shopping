@@ -19,6 +19,7 @@ import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ReturnShipmentRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.aftersale.AftersaleStatusChanged;
 import java.time.Instant;
 import java.util.List;
@@ -122,7 +123,9 @@ class AftersaleStore {
     void save(OrderRow o) {
         o.updatedAt = s.nowUtc();
         if (orders.updateByVersion(o) == 0) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID, "concurrent update " + o.aftersaleNo);
+            throw new BizException(
+                    AftersaleError.AFTERSALE_STATE_INVALID,
+                    MessageText.variant(AftersaleError.AFTERSALE_STATE_INVALID, "concurrentUpdate", o.aftersaleNo));
         }
         o.version = o.version + 1;
     }

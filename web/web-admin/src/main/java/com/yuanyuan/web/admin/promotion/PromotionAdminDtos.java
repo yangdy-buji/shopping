@@ -3,6 +3,7 @@ package com.yuanyuan.web.admin.promotion;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.promotion.api.AudienceRule;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
 import com.yuanyuan.promotion.api.CouponValidity;
@@ -345,7 +346,9 @@ final class PromotionAdminDtos {
         String a = m.amount().trim();
         if (!AMOUNT.matcher(a).matches()
                 || (m.currency() != null && !m.currency().isBlank() && !"USD".equals(m.currency()))) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid amount: " + a);
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidAmountValue", a));
         }
         return Money.usd(new BigDecimal(a));
     }
@@ -357,7 +360,9 @@ final class PromotionAdminDtos {
         try {
             return new BigDecimal(s.trim());
         } catch (NumberFormatException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid number: " + s);
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidNumberValue", s));
         }
     }
 
@@ -369,7 +374,9 @@ final class PromotionAdminDtos {
             }
             return v;
         } catch (NumberFormatException | NullPointerException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid id.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidId"));
         }
     }
 
@@ -384,7 +391,9 @@ final class PromotionAdminDtos {
         try {
             return Enum.valueOf(type, value);
         } catch (IllegalArgumentException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, field + " is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.fieldInvalid", field));
         }
     }
 

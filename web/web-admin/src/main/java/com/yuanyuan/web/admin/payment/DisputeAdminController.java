@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
@@ -171,7 +172,9 @@ class DisputeAdminController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         if (status != null && !status.isBlank() && !STATUSES.contains(status)) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Unknown status.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.unknownStatus"));
         }
         return payments.listDisputes(new PaymentAdminApi.DisputeQuery(status, keyword, new PageQuery(page, size)))
                 .map(DisputeRow::of);
@@ -286,7 +289,9 @@ class DisputeAdminController {
             @PathVariable String disputeNo, @RequestBody DisputeReviewRequest req, HttpServletRequest http) {
         long op = Auth.admin(http).accountId();
         if (req == null || req.approved() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "approved is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.approvedIsRequired"));
         }
         DisputeView v;
         try {
@@ -319,7 +324,9 @@ class DisputeAdminController {
         try {
             return Long.parseLong(s.trim());
         } catch (NumberFormatException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid assigneeId.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidAssigneeId"));
         }
     }
 
