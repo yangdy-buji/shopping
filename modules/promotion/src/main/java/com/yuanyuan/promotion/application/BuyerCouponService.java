@@ -6,6 +6,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
@@ -206,7 +207,9 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
         }
         PromoCodeRow code = promoCodes.find(PromoCodeService.normalize(cmd.code()));
         if (codes.redeem(code.id, PromoSupport.ldt(now)) == 0) {
-            throw new BizException(PromotionError.PROMO_CODE_INVALID, "This promo code has been fully redeemed.");
+            throw new BizException(
+                    PromotionError.PROMO_CODE_INVALID,
+                    MessageText.variant(PromotionError.PROMO_CODE_INVALID, "fullyRedeemed"));
         }
         CouponTemplateRow t = template(code.templateId);
         CouponRow c = issuer.issue(new CouponIssuer.Spec(
@@ -271,7 +274,9 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
             return Map.of();
         }
         if (offerIds.size() > MAX_TAG_BATCH) {
-            throw new BizException(PromotionError.PROMO_RULE_INVALID, "At most 500 offers per request.");
+            throw new BizException(
+                    PromotionError.PROMO_RULE_INVALID,
+                    MessageText.variant(PromotionError.PROMO_RULE_INVALID, "offerBatchLimit"));
         }
         Map<Long, QuoteLine> lines = offerLines(offerIds);
         Set<Long> sellers = lines.values().stream().map(QuoteLine::sellerId).collect(Collectors.toSet());

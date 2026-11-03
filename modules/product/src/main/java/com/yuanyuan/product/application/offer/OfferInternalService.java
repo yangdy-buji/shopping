@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.CursorPage;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.api.BillingMode;
@@ -83,7 +84,9 @@ public class OfferInternalService implements OfferInternalApi {
             return List.of();
         }
         if (offerIds.size() > MAX_BATCH) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At most 200 offers per call.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.offerBatchLimit"));
         }
         Map<Long, OfferRow> byId =
                 offers.selectByIds(offerIds).stream().collect(Collectors.toMap(o -> o.id, Function.identity()));
@@ -214,7 +217,9 @@ public class OfferInternalService implements OfferInternalApi {
             return List.of();
         }
         if (productIds.size() > MAX_BATCH) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At most 200 products per call.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.productBatchLimit"));
         }
         List<Long> ids = productIds.stream().distinct().toList();
         Map<Long, ProductRow> byId =

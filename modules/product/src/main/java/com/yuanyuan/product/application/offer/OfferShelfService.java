@@ -3,6 +3,8 @@ package com.yuanyuan.product.application.offer;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.inventory.api.StockQueryApi;
@@ -259,7 +261,9 @@ public class OfferShelfService {
 
     @Transactional
     public BatchResult ban(List<Long> offerIds, String reason) {
-        ProductSupport.require(!ProductSupport.blank(reason), "A reason is required.");
+        ProductSupport.require(
+                !ProductSupport.blank(reason),
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.reasonRequired"));
         List<Long> ok = new ArrayList<>();
         Map<Long, String> failed = new LinkedHashMap<>();
         for (Long id : offerIds) {
@@ -369,7 +373,9 @@ public class OfferShelfService {
     public void bindExistingProduct(long offerId, ProductRow product, ContentReviewStatus review) {
         OfferRow o = offers.selectById(offerId);
         if (o == null || o.productId != null) {
-            throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "The offer is already bound to a product.");
+            throw new BizException(
+                    ProductError.PRODUCT_ILLEGAL_STATE,
+                    MessageText.variant(ProductError.PRODUCT_ILLEGAL_STATE, "offerAlreadyBound"));
         }
         bind(o, product, review, true);
     }
@@ -401,7 +407,9 @@ public class OfferShelfService {
             throw new BizException(ProductError.PRODUCT_SUBMISSION_NOT_FOUND);
         }
         if (o.productId != null || !"NEW_PRODUCT".equals(s.submissionType) || !"PENDING".equals(s.status)) {
-            throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "The offer can't be moved to this submission.");
+            throw new BizException(
+                    ProductError.PRODUCT_ILLEGAL_STATE,
+                    MessageText.variant(ProductError.PRODUCT_ILLEGAL_STATE, "offerSubmissionMismatch"));
         }
         if (Long.valueOf(submissionId).equals(o.submissionId)) {
             return;

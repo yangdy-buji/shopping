@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.user.api.RiskApi;
@@ -127,7 +128,7 @@ class AuthService implements AuthApi {
         if (email == null || !EmailAddresses.isValid(email)) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    "Your account didn't share an email address. Please sign in with email.");
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "user.socialEmailMissing"));
         }
         UserRow existing = accounts.findByEmail(email);
         if (existing != null) {
@@ -234,7 +235,9 @@ class AuthService implements AuthApi {
     private static String requireEmail(String raw) {
         if (!EmailAddresses.isValid(raw)) {
             throw new BizException(
-                    CommonError.COMMON_INVALID_ARGUMENT, "Enter a valid email address.", Map.of("field", "email"));
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "user.email"),
+                    Map.of("field", "email"));
         }
         return EmailAddresses.normalize(raw);
     }

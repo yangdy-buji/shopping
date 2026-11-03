@@ -5,6 +5,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.inventory.api.InventoryError;
 import com.yuanyuan.inventory.api.StockManageApi;
@@ -132,7 +133,9 @@ class StockManageService implements StockManageApi {
         if (cmd.requestId() == null
                 || cmd.requestId().isBlank()
                 || cmd.requestId().length() > 64) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "requestId is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.requestIdRequired"));
         }
         StockAdjustmentRow prior = adjustments.selectOne(new QueryWrapper<StockAdjustmentRow>()
                 .eq("seller_id", cmd.sellerId())
@@ -143,12 +146,16 @@ class StockManageService implements StockManageApi {
         AdjustmentType type = AdjustmentType.parse(cmd.type());
         warehouses.ofSeller(cmd.sellerId(), cmd.warehouseId());
         if (cmd.lines() == null || cmd.lines().isEmpty()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "At least one line is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.linesRequired"));
         }
         Set<Long> seen = new HashSet<>();
         for (AdjustmentLine l : cmd.lines()) {
             if (!seen.add(l.offerId())) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Duplicate offer in adjustment.");
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.duplicateAdjustOffer"));
             }
             type.validate(l.quantity(), l.unitCost());
             if (sibling(cmd.sellerId(), l.offerId(), cmd.warehouseId()) == null) {
@@ -202,7 +209,7 @@ class StockManageService implements StockManageApi {
             if (!row.levels().apply(delta).isValid()) {
                 throw new BizException(
                         InventoryError.INV_ADJUST_INSUFFICIENT,
-                        "Not enough stock for offer " + i.offerId + ".",
+                        MessageText.variant(InventoryError.INV_ADJUST_INSUFFICIENT, "offer", String.valueOf(i.offerId)),
                         Map.of("offerId", String.valueOf(i.offerId)));
             }
             if (type == AdjustmentType.INBOUND) {

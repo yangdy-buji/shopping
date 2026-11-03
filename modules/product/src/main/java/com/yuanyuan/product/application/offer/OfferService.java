@@ -5,6 +5,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.product.api.BatchResult;
@@ -130,7 +131,9 @@ class OfferService implements OfferSellerApi {
         ProductRow product = null;
         ProductSubmissionRow submission = null;
         if (cmd.productId() != null) {
-            ProductSupport.require(cmd.submissionId() == null, "Use either productId or submissionId.");
+            ProductSupport.require(
+                    cmd.submissionId() == null,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.productOrSubmission"));
             product = products.selectById(cmd.productId());
             if (product == null) {
                 throw new BizException(ProductError.PRODUCT_NOT_FOUND);
@@ -138,17 +141,22 @@ class OfferService implements OfferSellerApi {
             if (!ProductStatus.ACTIVE.name().equals(product.status)) {
                 // 停产与封禁的产品不能新建 offer
                 throw new BizException(
-                        ProductError.PRODUCT_ILLEGAL_STATE, "Offers can only be created for active products.");
+                        ProductError.PRODUCT_ILLEGAL_STATE,
+                        MessageText.variant(ProductError.PRODUCT_ILLEGAL_STATE, "offerNeedsActiveProduct"));
             }
         } else {
-            ProductSupport.require(cmd.submissionId() != null, "Choose a product or a pending product submission.");
+            ProductSupport.require(
+                    cmd.submissionId() != null,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.productRequired"));
             submission = submissions.selectById(cmd.submissionId());
             if (submission == null || submission.sellerId != sellerId) {
                 throw new BizException(ProductError.PRODUCT_SUBMISSION_NOT_FOUND);
             }
             if (!SubmissionType.NEW_PRODUCT.name().equals(submission.submissionType)
                     || !SubmissionStatus.PENDING.name().equals(submission.status)) {
-                throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "The submission is not pending.");
+                throw new BizException(
+                        ProductError.PRODUCT_ILLEGAL_STATE,
+                        MessageText.variant(ProductError.PRODUCT_ILLEGAL_STATE, "submissionNotPending"));
             }
         }
         LocalDateTime now = support.now();
@@ -189,7 +197,9 @@ class OfferService implements OfferSellerApi {
             throw new BizException(ProductError.PRODUCT_VERSION_CONFLICT);
         }
         if (cmd.productId() != null && !cmd.productId().equals(o.productId)) {
-            throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE, "The product of an offer can't be changed.");
+            throw new BizException(
+                    ProductError.PRODUCT_ILLEGAL_STATE,
+                    MessageText.variant(ProductError.PRODUCT_ILLEGAL_STATE, "offerProductImmutable"));
         }
         ProductRow product = o.productId == null ? null : products.selectById(o.productId);
         OfferRow before = copy(o);
@@ -224,8 +234,10 @@ class OfferService implements OfferSellerApi {
     private void apply(OfferRow o, long sellerId, SaveOfferCommand cmd, ProductRow product) {
         ProductSupport.require(
                 !ProductSupport.blank(cmd.sellerSku()) && cmd.sellerSku().trim().length() <= 64,
-                "Seller SKU is required (max 64).");
-        ProductSupport.require(cmd.fulfillmentType() != null, "Fulfillment type is required.");
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.sellerSkuRequired"));
+        ProductSupport.require(
+                cmd.fulfillmentType() != null,
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.fulfillmentTypeRequired"));
         ItemCondition condition = cmd.condition() == null ? ItemCondition.NEW : cmd.condition();
         SaleMode saleMode = cmd.saleMode() == null ? SaleMode.IN_STOCK : cmd.saleMode();
         if (condition != ItemCondition.NEW || saleMode != SaleMode.IN_STOCK) {
@@ -234,19 +246,20 @@ class OfferService implements OfferSellerApi {
         }
         if (!OfferShelfPolicy.PHASE1_FULFILLMENT.contains(cmd.fulfillmentType())) {
             throw new BizException(
-                    ProductError.PRODUCT_NOT_SUPPORTED_YET, "This fulfillment type isn't available yet.");
+                    ProductError.PRODUCT_NOT_SUPPORTED_YET,
+                    MessageText.variant(ProductError.PRODUCT_NOT_SUPPORTED_YET, "fulfillmentType"));
         }
         if (product != null
                 && ProductType.GOODS.name().equals(product.productType)
                         != (cmd.fulfillmentType() == FulfillmentType.PHYSICAL)) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
-                    "Physical goods use PHYSICAL fulfillment; virtual products use VOUCHER or CREDENTIAL.");
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.fulfillmentTypeMismatch"));
         }
         if (cmd.deliveryModes() != null) {
             ProductSupport.require(
                     cmd.deliveryModes().stream().allMatch(Objects::nonNull),
-                    "Delivery modes must be PLATFORM or SELLER.");
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.deliveryModes"));
         }
         if (cmd.warrantyTermsId() != null) {
             WarrantyTermsRow w = warranties.selectById(cmd.warrantyTermsId());
@@ -259,10 +272,12 @@ class OfferService implements OfferSellerApi {
             CategoryRow c = categories.selectById(product.categoryId);
             rp = c == null ? null : support.read(c.defaultReturnPolicy, ReturnPolicy.class);
         }
-        ProductSupport.require(rp != null, "Return policy is required.");
+        ProductSupport.require(
+                rp != null, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.returnPolicyRequired"));
         if (cmd.handlingDays() != null) {
             ProductSupport.require(
-                    cmd.handlingDays() >= 0 && cmd.handlingDays() <= 30, "Handling days must be between 0 and 30.");
+                    cmd.handlingDays() >= 0 && cmd.handlingDays() <= 30,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.handlingDaysRange"));
         }
         o.sellerSku = cmd.sellerSku().trim();
         o.itemCondition = condition.name();
@@ -356,7 +371,7 @@ class OfferService implements OfferSellerApi {
     public long saveWarrantyTerms(long sellerId, SaveWarrantyTermsCommand cmd) {
         ProductSupport.require(
                 !ProductSupport.blank(cmd.name()) && !ProductSupport.blank(cmd.coverage()) && cmd.durationDays() > 0,
-                "Name, coverage and duration are required.");
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.warrantyRequired"));
         LocalDateTime now = support.now();
         WarrantyTermsRow w;
         if (cmd.termsId() == null) {
