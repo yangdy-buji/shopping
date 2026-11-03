@@ -41,8 +41,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>链路位置：<b>购物车（本类）</b> → 结算会话（CheckoutService.createSession 复制勾选行）→ 计价管线 → 下单 → 支付；
  * 下单成功后由 OrderCreated 事件按 cart_item_id 删除本次结算的行（不是支付后删，06-交易“提交订单”第 8 步）。
  *
- * <p>处理模型：{@link #mutate} 读出 {@link CartModel}（内存模型）→ 复制一份 → 操作在副本上按顺序执行 → {@link CartStores} 按差异写回。
- * 任一操作抛异常则整批不写回。数量在每次变化后由 {@link #cap} 按可售量与限购截断（截断而不是报错，记 adjustments 告知买家）。
+ * <p>处理模型：{@code mutate} 读出 {@link CartModel}（内存模型）→ 复制一份 → 操作在副本上按顺序执行 → {@link CartStores} 按差异写回。
+ * 任一操作抛异常则整批不写回。数量在每次变化后由 {@code cap} 按可售量与限购截断（截断而不是报错，记 adjustments 告知买家）。
  * 行状态（失效原因）、合计与优惠由 {@link CartViews} 用 CART 模式计价得出，与 PriceCalcApi.cart 同一引擎（不算运费与税）。
  *
  * <p>并发：游客购物车用 Redis Lua 比较 version 写回，冲突重读重试最多 5 次；登录购物车在本地事务内读改写，cart_meta.version 只做
@@ -429,7 +429,7 @@ class CartService implements CartApi {
 
     /**
      * 换规格候选：当前产品与其同族兄弟产品（变体）下、同一卖家的在售非赠品 offer，附有效价、是否有货、可买上限与不可选原因。
-     * 候选范围与 {@link #changeSku} 的校验一致（同族、同卖家），按 offerId 排序保证稳定。
+     * 候选范围与 {@code changeSku} 的校验一致（同族、同卖家），按 offerId 排序保证稳定。
      */
     @Override
     public SpecOptionsView specOptions(CartOwner owner, String lineKey) {

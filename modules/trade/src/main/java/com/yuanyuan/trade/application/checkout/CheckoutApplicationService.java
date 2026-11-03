@@ -206,8 +206,10 @@ public class CheckoutApplicationService {
             abort(parentOrderNo, s, cmd.submitToken(), "RISK_BLOCKED", attempt);
             throw new BizException(UserError.RISK_CHALLENGE_REQUIRED);
         }
-        // 价格比对：与本 token 的 CONFIRM 快照比较各组件金额，并与前端展示的 expectedPayAmount 比较；不一致不静默改价，
+        // 价格比对：与本 token 的 CONFIRM 快照比较应付总额（PriceSnapshot.samePayAmount 只比 totals.pay），并与前端展示的
+        // expectedPayAmount 比较；不一致不静默改价，
         // 返回 TRADE_PRICE_CHANGED（附最新结果、变化原因与新 token），买家确认后重提（06-交易“提交订单”第 2 步；专题 04 §4.2）。
+        // 应付总额不变时（如单价升、优惠等额增加）照常落单，订单金额以本次 SUBMIT 结果为准
         // 快照过期（10 分钟）也按价格变化处理，原因 SNAPSHOT_EXPIRED
         Money pay = calc.snapshot().payAmount();
         boolean changed = snapshot == null
