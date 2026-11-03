@@ -67,7 +67,7 @@ class PostPaymentService {
 
     private void recordFee(PayTransactionRow t, ChannelPaymentQueryResult q) {
         Money fee = q.fee();
-        String charge = q.channelChargeId() != null ? q.channelChargeId() : t.channelChargeId;
+        String charge = t.channelChargeId != null ? t.channelChargeId : q.channelChargeId();
         if (fee == null || fee.isZero() || charge == null) {
             return;
         }

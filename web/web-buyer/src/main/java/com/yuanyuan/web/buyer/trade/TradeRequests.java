@@ -7,6 +7,7 @@ import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.trade.api.CartAction;
 import com.yuanyuan.trade.api.CheckoutAction;
+import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.api.CouponMode;
 import java.math.BigDecimal;
 import java.util.List;
@@ -58,7 +59,28 @@ final class TradeRequests {
 
     record MoneyRequest(String amount, String currency) {}
 
-    record PaymentMethodRequest(String methodType, String confirmationRef) {}
+    /**
+     * @param savedMethodId 使用已保存的卡（id 字符串，切片 P A28）；与 confirmationRef 二选一
+     * @param savePaymentMethod 保存本次的卡
+     */
+    record PaymentMethodRequest(
+            String methodType, String confirmationRef, String savedMethodId, Boolean savePaymentMethod) {
+
+        CheckoutApi.PaymentMethodConfirmation toConfirmation() {
+            Long saved = null;
+            if (savedMethodId != null && !savedMethodId.isBlank()) {
+                try {
+                    saved = Long.parseLong(savedMethodId.trim());
+                } catch (NumberFormatException e) {
+                    throw new BizException(
+                            CommonError.COMMON_INVALID_ARGUMENT,
+                            MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.invalidSavedMethodId"));
+                }
+            }
+            return new CheckoutApi.PaymentMethodConfirmation(
+                    methodType, saved == null ? confirmationRef : null, saved, Boolean.TRUE.equals(savePaymentMethod));
+        }
+    }
 
     record SubmitRequest(
             Long expectVersion,

@@ -1158,6 +1158,415 @@ class PaymentFlowIntegrationTest {
         }
     }
 
+    // ---------------------------------------------------------------- 切片 P（变更 iteration-4 #360–#366）
+
+    @Autowired
+    com.yuanyuan.payment.api.PaymentOpsAdminApi ops;
+
+    @Autowired
+    com.yuanyuan.payment.api.ReconcileAdminApi reconcile;
+
+    @Autowired
+    com.yuanyuan.payment.api.SavedMethodApi savedMethods;
+
+    /** A17：渠道永久失败的退款转线下（支票），后台登记后另一人复核 → OFFLINE_DONE、银行出款流水与账本、RefundSucceeded(OFFLINE)。 */
+    @Test
+    @Order(13)
+    void offlineRefundNeedsASecondReviewerAndPostsToTheBank() throws Exception {
+        channel.reset();
+        try {
+            channel.refund = c -> new com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelRefundResult(
+                    "re_" + uuid(),
+                    com.yuanyuan.channel.payment.api.RefundChannelStatus.FAILED,
+                    Money.usd("4.00"),
+                    "expired_or_canceled_card");
+            BigDecimal refundedBefore = jdbc.sql("SELECT refunded_amount FROM pay_transaction WHERE txn_no = ?")
+                    .param(paidTxnNo)
+                    .query(BigDecimal.class)
+                    .single();
+            PaymentApi.RefundView failed = payments.refund(new PaymentApi.RefundRequestCommand(
+                    RefundBizType.AFTERSALE, "AS-OFF-" + uuid(), paidPayNo, null, Money.usd("4.00"), "return"));
+            assertThat(failed.status()).isEqualTo(RefundStatus.FAILED);
+            String no = failed.refundNo();
+
+            // 后台查询：退款单与渠道尝试（永久失败），可执行重试或线下登记
+            JsonNode detail = body(send("GET", "/api/admin/v1/payment/refunds/" + no, null));
+            assertThat(detail.get("attempts").get(0).get("permanentFailure").asBoolean()).isTrue();
+            assertThat(texts(detail.get("allowedActions"))).containsExactly("RETRY", "OFFLINE_REQUEST");
+            JsonNode list = body(send("GET", "/api/admin/v1/payment/refunds?status=FAILED&keyword=" + no, null));
+            assertThat(list.get("total").asLong()).isEqualTo(1);
+            JsonNode order = body(send("GET", "/api/admin/v1/payment/orders/" + paidPayNo, null));
+            assertThat(order.get("transactions").get(0).get("txnNo").asString()).isEqualTo(paidTxnNo);
+            assertThat(body(send("GET", "/api/admin/v1/payment/orders?keyword=" + paidTxnNo, null))
+                            .get("total")
+                            .asLong())
+                    .isEqualTo(1);
+
+            // 登记：渠道非法 400；登记后 OFFLINE_PENDING，可退余额重新预留
+            assertThat(send(
+                                    "POST",
+                                    "/api/admin/v1/payment/refunds/" + no + "/offline",
+                                    "{\"channel\":\"CASH\",\"offlineRef\":\"1\"}")
+                            .statusCode())
+                    .isEqualTo(400);
+            HttpResponse<String> requested = send(
+                    "POST",
+                    "/api/admin/v1/payment/refunds/" + no + "/offline",
+                    "{\"channel\":\"CHECK\",\"offlineRef\":\"100234\",\"remark\":\"card closed\"}");
+            assertThat(requested.statusCode()).as(requested.body()).isEqualTo(200);
+            assertThat(body(requested).get("refund").get("status").asString()).isEqualTo("OFFLINE_PENDING");
+            assertThat(body(requested).get("offline").get("channel").asString()).isEqualTo("CHECK");
+            // 登记人自己复核：403
+            HttpResponse<String> self = send(
+                    "POST", "/api/admin/v1/payment/refunds/" + no + "/offline/review", "{\"approved\":true}");
+            assertThat(self.statusCode()).as(self.body()).isEqualTo(403);
+            assertThat(body(self).get("code").asString()).isEqualTo("PAY_REVIEW_REQUIRED");
+
+            // 另一人复核通过
+            var done = ops.reviewOfflineRefund(no, true, 99_999L);
+            assertThat(done.refund().status()).isEqualTo("OFFLINE_DONE");
+            assertThat(done.refund().method()).isEqualTo("OFFLINE");
+            assertThat(payments.queryRefund(no).status()).isEqualTo(RefundStatus.OFFLINE_DONE);
+            assertThat(jdbc.sql("SELECT refunded_amount FROM pay_transaction WHERE txn_no = ?")
+                            .param(paidTxnNo)
+                            .query(BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo(refundedBefore.add(new BigDecimal("4.00")));
+            assertThat(events.of(RefundSucceeded.class, paidParent)).anySatisfy(e -> {
+                assertThat(e.refundNo()).isEqualTo(no);
+                assertThat(e.method()).isEqualTo("OFFLINE");
+            });
+            assertThat(count("SELECT COUNT(*) FROM pay_flow WHERE provider = 'offline' AND type = 'REFUND'"
+                            + " AND channel_ref = '" + no + "'"))
+                    .isEqualTo(1);
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(ledger.journalsByBiz("REFUND", no))
+                            .singleElement()
+                            .satisfies(j -> assertThat(j.postings())
+                                    .contains(new PostingView("PLATFORM_BANK", "C", Money.usd("4.00")))));
+            JsonNode audits =
+                    body(send("GET", "/api/admin/v1/system/audit-logs?action=payment:refund:offline-review", null));
+            assertThat(audits.get("total").asLong()).isGreaterThanOrEqualTo(1);
+        } finally {
+            channel.reset();
+        }
+    }
+
+    /** A18：渠道日对账——收款匹配并按渠道明细补写手续费、提现补写、渠道有我方无先待次日、调整项进待办、差异双人复核、重跑幂等。 */
+    @Test
+    @Order(14)
+    void dailyReconciliationMatchesFlowsRecordsFeesAndPayoutsAndQueuesDiffs() throws Exception {
+        channel.reset();
+        try {
+            // 新的一笔收款：渠道查询不给手续费（收款时不记 FEE），由对账补写
+            String parent = parent();
+            PaymentStartView s = start(parent, "50.00");
+            String pi = channelPaymentId(s.txnNo());
+            String charge = "ch_" + uuid();
+            channel.queries.put(pi, query(pi, ChannelStatus.SUCCEEDED, Money.usd("50.00")));
+            assertThat(webhook(paymentIntentEvent("evt_" + uuid(), "payment_intent.succeeded", pi, 5000, charge))
+                            .statusCode())
+                    .isEqualTo(200);
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(payOrderStatus(parent)).isEqualTo("PAID"));
+            assertThat(count("SELECT COUNT(*) FROM pay_flow WHERE type = 'FEE' AND channel_ref = '" + charge + "'"))
+                    .isZero();
+
+            java.time.LocalDate day = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1);
+            String payout = "po_" + uuid();
+            String unknownRefund = "re_" + uuid();
+            String adjustment = "txn_a_" + uuid();
+            Instant at = day.atTime(12, 0).toInstant(java.time.ZoneOffset.UTC);
+            channel.settlement = d -> new com.yuanyuan.channel.payment.api.ChannelPaymentApi.SettlementBatchView(
+                    "stripe",
+                    d,
+                    List.of(
+                            new com.yuanyuan.channel.payment.api.ChannelPaymentApi.SettlementLineView(
+                                    charge,
+                                    "txn_c_" + charge,
+                                    "CHARGE",
+                                    Money.usd("50.00"),
+                                    Money.usd("1.75"),
+                                    Money.usd("48.25"),
+                                    at,
+                                    "charge",
+                                    pi),
+                            new com.yuanyuan.channel.payment.api.ChannelPaymentApi.SettlementLineView(
+                                    payout,
+                                    "txn_p_" + payout,
+                                    "PAYOUT",
+                                    Money.usd("-200.00"),
+                                    Money.zero(),
+                                    Money.usd("-200.00"),
+                                    at,
+                                    "payout",
+                                    null),
+                            new com.yuanyuan.channel.payment.api.ChannelPaymentApi.SettlementLineView(
+                                    unknownRefund,
+                                    "txn_r_" + unknownRefund,
+                                    "REFUND",
+                                    Money.usd("-5.00"),
+                                    Money.zero(),
+                                    Money.usd("-5.00"),
+                                    at,
+                                    "refund",
+                                    null),
+                            new com.yuanyuan.channel.payment.api.ChannelPaymentApi.SettlementLineView(
+                                    adjustment,
+                                    adjustment,
+                                    "ADJUSTMENT",
+                                    Money.usd("-2.00"),
+                                    Money.zero(),
+                                    Money.usd("-2.00"),
+                                    at,
+                                    "fee",
+                                    null)));
+
+            HttpResponse<String> run = send(
+                    "POST",
+                    "/api/admin/v1/payment/reconcile/runs",
+                    "{\"provider\":\"stripe\",\"day\":\"" + day + "\"}");
+            assertThat(run.statusCode()).as(run.body()).isEqualTo(200);
+            assertThat(body(run).get("status").asString()).isEqualTo("RECONCILED");
+            assertThat(body(run).get("lineCount").asInt()).isEqualTo(4);
+            assertThat(body(run).get("autoCount").asInt()).isEqualTo(1);
+
+            // 收款对平、手续费按渠道明细补写并对平（账本借 CHANNEL_FEE）
+            assertThat(count("SELECT COUNT(*) FROM pay_flow WHERE type = 'COLLECT' AND channel_ref = '" + charge
+                            + "' AND reconciled = 1"))
+                    .isEqualTo(1);
+            assertThat(jdbc.sql(
+                                    "SELECT amount FROM pay_flow WHERE type = 'FEE' AND channel_ref = ? AND reconciled = 1")
+                            .param(charge)
+                            .query(BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo("1.75");
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(ledger.journalsByBiz("FEE", parent))
+                            .singleElement()
+                            .satisfies(j -> assertThat(j.postings())
+                                    .contains(new PostingView("CHANNEL_FEE", "D", Money.usd("1.75")))));
+            // 提现补写 PAYOUT 流水，账本借 PLATFORM_BANK
+            assertThat(count("SELECT COUNT(*) FROM pay_flow WHERE type = 'PAYOUT' AND channel_ref = '" + payout
+                            + "' AND reconciled = 1"))
+                    .isEqualTo(1);
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(ledger.journalsByBiz("PAYOUT", payout))
+                            .singleElement()
+                            .satisfies(j -> assertThat(j.postings())
+                                    .contains(new PostingView("PLATFORM_BANK", "D", Money.usd("200.00")))));
+
+            JsonNode diffs =
+                    body(send("GET", "/api/admin/v1/payment/reconcile/diffs?day=" + day + "&size=100", null));
+            JsonNode pending = null;
+            JsonNode open = null;
+            for (JsonNode d : diffs.get("items")) {
+                if (unknownRefund.equals(d.get("channelRef").asString())) {
+                    pending = d;
+                }
+                if (adjustment.equals(d.get("channelRef").asString())) {
+                    open = d;
+                }
+            }
+            assertThat(pending).as(diffs.toString()).isNotNull();
+            assertThat(pending.get("status").asString()).isEqualTo("PENDING_NEXT_DAY");
+            assertThat(open).as(diffs.toString()).isNotNull();
+            assertThat(open.get("status").asString()).isEqualTo("OPEN");
+            assertThat(body(send("GET", "/api/admin/v1/payment/reconcile/counts", null))
+                            .get("open")
+                            .asLong())
+                    .isGreaterThanOrEqualTo(1);
+
+            // 手工处置：说明必填；同一人复核 403；另一人复核通过 → IGNORED
+            String id = open.get("id").asString();
+            assertThat(send("POST", "/api/admin/v1/payment/reconcile/diffs/" + id + "/resolve", "{\"ignore\":true}")
+                            .statusCode())
+                    .isEqualTo(400);
+            HttpResponse<String> resolving = send(
+                    "POST",
+                    "/api/admin/v1/payment/reconcile/diffs/" + id + "/resolve",
+                    "{\"ignore\":true,\"resolution\":\"Radar fee, booked manually\"}");
+            assertThat(resolving.statusCode()).as(resolving.body()).isEqualTo(200);
+            assertThat(body(resolving).get("status").asString()).isEqualTo("RESOLVING");
+            assertThat(send("POST", "/api/admin/v1/payment/reconcile/diffs/" + id + "/review", "{\"approved\":true}")
+                            .statusCode())
+                    .isEqualTo(403);
+            assertThat(reconcile
+                            .approveDiffResolution(Long.parseLong(id), true, 99_999L)
+                            .status())
+                    .isEqualTo("IGNORED");
+
+            // 重跑同一天：不重复补写，已处置与自动补单的差异保留
+            HttpResponse<String> rerun = send(
+                    "POST",
+                    "/api/admin/v1/payment/reconcile/runs",
+                    "{\"provider\":\"stripe\",\"day\":\"" + day + "\"}");
+            assertThat(rerun.statusCode()).as(rerun.body()).isEqualTo(200);
+            assertThat(count("SELECT COUNT(*) FROM pay_flow WHERE type = 'FEE' AND channel_ref = '" + charge + "'"))
+                    .isEqualTo(1);
+            assertThat(count("SELECT COUNT(*) FROM pay_flow WHERE type = 'PAYOUT' AND channel_ref = '" + payout + "'"))
+                    .isEqualTo(1);
+            assertThat(jdbc.sql("SELECT status FROM reconcile_diff WHERE id = ?")
+                            .param(Long.parseLong(id))
+                            .query(String.class)
+                            .single())
+                    .isEqualTo("IGNORED");
+            assertThat(count("SELECT COUNT(*) FROM reconcile_diff WHERE biz_date = '" + day
+                            + "' AND status = 'AUTO_FIXED'"))
+                    .isEqualTo(1);
+            // 今天及以后不能对账
+            assertThatThrownBy(() -> reconcile.runReconcile("stripe", day.plusDays(1)))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).code())
+                    .isEqualTo("PAY_RECONCILE_INVALID");
+        } finally {
+            channel.reset();
+        }
+    }
+
+    /** A28：勾选保存 → 渠道 Customer + setup_future_usage，收款成功后落库；下次用已保存的卡直接确认；别人不能用；删除。 */
+    @Test
+    @Order(15)
+    void savedCardIsStoredAfterPaymentAndCanPayTheNextOrder() throws Exception {
+        channel.reset();
+        resetFailureCounters();
+        try {
+            String parent = parent();
+            PayableToken t = token(parent, "30.00", Instant.now().plus(Duration.ofMinutes(15)));
+            PaymentStartView first = payments.startPayment(new PaymentApi.StartPaymentCommand(
+                    UUID.randomUUID().toString(), t, PaymentMethodType.CARD, null, true, "203.0.113.1", "sess-" + BUYER));
+            String customer = jdbc.sql("SELECT channel_customer_id FROM pay_customer WHERE user_id = ?")
+                    .param(BUYER)
+                    .query(String.class)
+                    .single();
+            assertThat(customer).startsWith("cus_");
+            assertThat(jdbc.sql("SELECT setup_future_usage FROM pay_transaction WHERE txn_no = ?")
+                            .param(first.txnNo())
+                            .query(String.class)
+                            .single())
+                    .isEqualTo("ON_SESSION");
+            // 改为不保存：不复用带 setup_future_usage 的尝试
+            PaymentStartView plain = payments.startPayment(new PaymentApi.StartPaymentCommand(
+                    UUID.randomUUID().toString(), t, PaymentMethodType.CARD, null, false, "203.0.113.1", "sess-" + BUYER));
+            assertThat(plain.txnNo()).isNotEqualTo(first.txnNo());
+            PaymentStartView save = payments.startPayment(new PaymentApi.StartPaymentCommand(
+                    UUID.randomUUID().toString(), t, PaymentMethodType.CARD, null, true, "203.0.113.1", "sess-" + BUYER));
+            String pi = channelPaymentId(save.txnNo());
+            String pm = "pm_" + uuid();
+            String fp = "fp_" + uuid();
+            channel.queries.put(
+                    pi,
+                    new ChannelPaymentQueryResult(
+                            pi,
+                            ChannelStatus.SUCCEEDED,
+                            Money.usd("30.00"),
+                            Money.usd("30.00"),
+                            null,
+                            "txn_bt_" + uuid(),
+                            null,
+                            null,
+                            new com.yuanyuan.channel.payment.api.ChannelPaymentApi.PaymentMethodPreview(
+                                    pm,
+                                    com.yuanyuan.channel.payment.api.PaymentMethodType.CARD,
+                                    fp,
+                                    "visa",
+                                    "4242",
+                                    12,
+                                    2031,
+                                    "US"),
+                            Money.usd("1.17"),
+                            customer));
+            String charge = "ch_" + uuid();
+            assertThat(webhook(paymentIntentEvent("evt_" + uuid(), "payment_intent.succeeded", pi, 3000, charge))
+                            .statusCode())
+                    .isEqualTo(200);
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(savedMethods.listSavedMethods(BUYER))
+                            .anySatisfy(v -> assertThat(v.expYear()).isEqualTo(2031)));
+            // 收款手续费随成功后的查询记 FEE（channel_ref = charge）
+            assertThat(jdbc.sql("SELECT amount FROM pay_flow WHERE type = 'FEE' AND channel_ref = ?")
+                            .param(charge)
+                            .query(BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo("1.17");
+            PaymentApi.SavedMethodView saved = savedMethods.listSavedMethods(BUYER).stream()
+                    .filter(v -> Integer.valueOf(2031).equals(v.expYear()))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(saved.isDefault()).isTrue();
+            assertThat(saved.last4()).isEqualTo("4242");
+            assertThat(jdbc.sql("SELECT channel_pm_id FROM saved_payment_method WHERE id = ?")
+                            .param(saved.id())
+                            .query(String.class)
+                            .single())
+                    .isEqualTo(pm);
+
+            // 下一单用已保存的卡：prepare 不需要确认令牌，confirm 直接确认
+            String next = parent();
+            PayableToken t2 = token(next, "12.00", Instant.now().plus(Duration.ofMinutes(15)));
+            PaymentStartView s2 = payments.startPayment(new PaymentApi.StartPaymentCommand(
+                    UUID.randomUUID().toString(),
+                    t2,
+                    PaymentMethodType.CARD,
+                    saved.id(),
+                    false,
+                    "203.0.113.1",
+                    "sess-" + BUYER));
+            assertThat(s2.savedMethods()).extracting(PaymentApi.SavedMethodView::id).contains(saved.id());
+            assertThat(jdbc.sql("SELECT saved_method_id FROM pay_transaction WHERE txn_no = ?")
+                            .param(s2.txnNo())
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(saved.id());
+            PaymentMethodPreviewView p2 = prepare(s2, null);
+            assertThat(p2.last4()).isEqualTo("4242");
+            assertThat(p2.paymentIdentity()).hasSize(64);
+            PaymentConfirmView c2 = confirm(s2, p2.paymentIdentity(), "ALLOW", null);
+            assertThat(c2.status()).isIn(TxnStatus.FAILED, TxnStatus.PROCESSING, TxnStatus.SUCCEEDED);
+
+            // 别的买家不能用这张卡
+            PayableToken other = signer.signed(new PayableToken(
+                    parent(),
+                    PayerType.BUYER,
+                    BUYER + 1,
+                    Money.usd("5.00"),
+                    "NORMAL",
+                    Instant.now().plus(Duration.ofMinutes(15)).truncatedTo(ChronoUnit.MILLIS),
+                    Instant.now().truncatedTo(ChronoUnit.MILLIS),
+                    null));
+            assertThatThrownBy(() -> payments.startPayment(new PaymentApi.StartPaymentCommand(
+                            UUID.randomUUID().toString(),
+                            other,
+                            PaymentMethodType.CARD,
+                            saved.id(),
+                            false,
+                            "203.0.113.1",
+                            "sess-x")))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).code())
+                    .isEqualTo("PAY_METHOD_NOT_FOUND");
+
+            // 删除：渠道解除关联（stripe-mock）后不再列出、不能再用
+            savedMethods.deleteSavedMethod(BUYER, saved.id());
+            assertThat(savedMethods.listSavedMethods(BUYER))
+                    .extracting(PaymentApi.SavedMethodView::id)
+                    .doesNotContain(saved.id());
+            assertThatThrownBy(() -> payments.startPayment(new PaymentApi.StartPaymentCommand(
+                            UUID.randomUUID().toString(),
+                            token(parent(), "5.00", Instant.now().plus(Duration.ofMinutes(15))),
+                            PaymentMethodType.CARD,
+                            saved.id(),
+                            false,
+                            "203.0.113.1",
+                            "sess-" + BUYER)))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).code())
+                    .isEqualTo("PAY_METHOD_NOT_FOUND");
+        } finally {
+            channel.reset();
+        }
+    }
+
     static List<String> texts(JsonNode array) {
         List<String> out = new java.util.ArrayList<>();
         array.forEach(n -> out.add(n.asString()));

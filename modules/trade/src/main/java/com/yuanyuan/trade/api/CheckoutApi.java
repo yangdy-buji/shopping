@@ -244,9 +244,23 @@ public interface CheckoutApi {
      * 支付方式确认凭证。
      *
      * @param methodType CARD / APPLE_PAY / GOOGLE_PAY / PAYPAL（迭代 2 只有前三种）
-     * @param confirmationRef Stripe ConfirmationToken 或 PayPal 授权结果
+     * @param confirmationRef Stripe ConfirmationToken 或 PayPal 授权结果；使用已保存的卡时为空
+     * @param savedMethodId 使用已保存的卡（支付 SavedMethodApi 的 id；切片 P A28，变更 iteration-4 #366）
+     * @param savePaymentMethod 保存本次的卡（买家勾选“保存此卡”，支付以 setup_future_usage = on_session 创建）
      */
-    record PaymentMethodConfirmation(String methodType, String confirmationRef) {}
+    record PaymentMethodConfirmation(
+            String methodType, String confirmationRef, Long savedMethodId, boolean savePaymentMethod) {
+
+        /** 迭代 2 的构造器（新卡、不保存），保持源码兼容。 */
+        public PaymentMethodConfirmation(String methodType, String confirmationRef) {
+            this(methodType, confirmationRef, null, false);
+        }
+
+        /** 有可用的支付方式：确认令牌或已保存的卡。 */
+        public boolean present() {
+            return savedMethodId != null || confirmationRef != null && !confirmationRef.isBlank();
+        }
+    }
 
     /**
      * 提交结果（两份设计取并集，变更 #25）。

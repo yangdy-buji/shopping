@@ -48,6 +48,7 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
         refund = null;
         refundCalls.clear();
         canceled.clear();
+        settlement = null;
     }
 
     @Override
@@ -113,6 +114,25 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
     @Override
     public DisputeQueryResult acceptDispute(String provider, String channelDisputeId) {
         return real.acceptDispute(provider, channelDisputeId);
+    }
+
+    /** 渠道日结算明细：非空时由它应答（stripe-mock 的余额交易是固定样例，无法与本地数据对应），为空委托 stripe-mock。 */
+    public volatile Function<java.time.LocalDate, SettlementBatchView> settlement;
+
+    @Override
+    public SettlementBatchView fetchSettlement(String provider, java.time.LocalDate day) {
+        Function<java.time.LocalDate, SettlementBatchView> f = settlement;
+        return f != null ? f.apply(day) : real.fetchSettlement(provider, day);
+    }
+
+    @Override
+    public String ensureCustomer(String provider, String payerRef) {
+        return real.ensureCustomer(provider, payerRef);
+    }
+
+    @Override
+    public void detachPaymentMethod(String provider, String channelPaymentMethodId) {
+        real.detachPaymentMethod(provider, channelPaymentMethodId);
     }
 
     /** 抛渠道错误的取消动作。 */
