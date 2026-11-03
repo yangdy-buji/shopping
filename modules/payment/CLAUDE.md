@@ -88,4 +88,4 @@
 - 测试：`application/PaymentOpsAdminServiceTest`、`ReconcileServiceTest`、`SavedMethodServiceTest`；`ReconcileJobTest`；app `PaymentFlowIntegrationTest` Order 13（线下退款）、14（日对账）、15（保存与使用已保存的卡，stripe-mock）、16（Balance Transactions 调用形态对 stripe-mock）
 
 ## 一期收尾切片 O（2026-11-03，变更 iteration-4 #386）
-- `PaymentTodoCounts`（common `TodoCountApi`）：DISPUTE_EVIDENCE_DUE、REFUND_EXCEPTION_OPEN；渠道日对账差异随日对账交付后追加
+- `PaymentTodoCounts`（common `TodoCountApi`）：DISPUTE_EVIDENCE_DUE、REFUND_EXCEPTION_OPEN、RECONCILE_DIFF_OPEN（OPEN / RESOLVING）、REFUND_OFFLINE_PENDING

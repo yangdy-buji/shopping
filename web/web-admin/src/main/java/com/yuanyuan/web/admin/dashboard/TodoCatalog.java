@@ -99,6 +99,18 @@ final class TodoCatalog {
                     "/fulfillment/shipping"),
             // 财务
             new Entry(
+                    "RECONCILE_DIFF_OPEN",
+                    "FINANCE",
+                    "支付对账差异",
+                    List.of(Permissions.PAYMENT_RECONCILE),
+                    "/payment/reconcile"),
+            new Entry(
+                    "REFUND_OFFLINE_PENDING",
+                    "FINANCE",
+                    "线下退款待登记",
+                    List.of(Permissions.PAYMENT_REFUND_MANAGE),
+                    "/payment/ops"),
+            new Entry(
                     "REFUND_FAILED",
                     "FINANCE",
                     "退款失败",
