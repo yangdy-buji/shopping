@@ -98,6 +98,8 @@ final class AftersaleTestDoubles {
         volatile Money labelFee = Money.usd("6.50");
         /** 拦截被调用时回调（参数为售后单号），用于断言此刻还没有退款。 */
         volatile java.util.function.Consumer<String> onIntercept = no -> {};
+        /** 买退货面单时回调（参数为售后单号），用于在购买期间并发改动售后单。 */
+        volatile java.util.function.Consumer<String> onCreateLabel = no -> {};
 
         FulfillmentApi create(Supplier<Object> delegate) {
             Map<String, InvocationHandler> h = new ConcurrentHashMap<>();
@@ -116,6 +118,7 @@ final class AftersaleTestDoubles {
             });
             h.put("createReturnLabel", (p, m, a) -> {
                 FulfillmentApi.CreateReturnLabelCommand cmd = (FulfillmentApi.CreateReturnLabelCommand) a[0];
+                onCreateLabel.accept(cmd.aftersaleNo());
                 return new ReturnLabelView(
                         "PKR" + cmd.aftersaleNo(),
                         "USPS",
@@ -226,6 +229,9 @@ final class AftersaleTestDoubles {
         final Map<String, Money> refunds = new ConcurrentHashMap<>();
         volatile boolean rejectNext;
         volatile boolean holdNext;
+        /** 下一次 retryRefund 被支付拒绝（退款暂停）。 */
+        volatile boolean rejectRetryNext;
+
         volatile Money paid = Money.usd("100000.00");
 
         PaymentApi create(Supplier<Object> delegate) {
@@ -243,7 +249,13 @@ final class AftersaleTestDoubles {
                 refunds.put(cmd.bizNo(), cmd.amount());
                 return view(cmd.bizNo(), cmd.amount(), RefundStatus.PROCESSING);
             });
-            h.put("retryRefund", (p, m, a) -> view("retry", Money.zero(), RefundStatus.PROCESSING));
+            h.put("retryRefund", (p, m, a) -> {
+                if (rejectRetryNext) {
+                    rejectRetryNext = false;
+                    throw new BizException(PaymentError.PAY_REFUND_ON_HOLD);
+                }
+                return view("retry", Money.zero(), RefundStatus.PROCESSING);
+            });
             h.put(
                     "queryByParentOrder",
                     (p, m, a) -> new PaymentApi.PayOrderView(

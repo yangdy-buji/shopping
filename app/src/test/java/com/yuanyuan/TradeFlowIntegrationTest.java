@@ -523,6 +523,12 @@ class TradeFlowIntegrationTest {
                         .query(String.class)
                         .single())
                 .isEqualTo("UNPAID");
+        // 下单记录当时有效的条款版本（服务端按 site.legal.terms-version 记录，review 跟进 D #204）
+        assertThat(jdbc.sql("SELECT terms_version FROM parent_order WHERE parent_order_no = ?")
+                        .param(paidParent)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("2026-11-02");
         assertThat(jdbc.sql("SELECT COUNT(*) FROM order_amount_detail WHERE parent_order_no = ?")
                         .param(paidParent)
                         .query(Long.class)

@@ -11,7 +11,7 @@
 | `www.{base}` | 买家站 | `/api/buyer/*` → 后端 web；`/healthz` → 后端就绪探针；其余 → buyer-web | `/api/*`（非 buyer）、`/webhooks/*`、`/open/*`、`/skills/*`、`/v3/*`、`/.well-known/agent-skills.json`、`/llms.txt` 一律 404 |
 | `{base}`（裸域） | — | 301 → `https://www.{base}` + 原路径与查询串 | — |
 | `admin.{base}` | 管理后台 | `/api/admin/*`（含客服工具侧栏 `/api/admin/v1/cs/tool-sidebar/*`）→ 后端 web；其余 → admin-web | `/api/*`（非 admin）、`/webhooks/*`、`/open/*`、`/skills/*`、`/v3/*` 404 |
-| `open.{base}` | 开放平台 | `/open/*`（发品协议；MCP 上线后同在 `/open/` 下）、`/skills/*`、`/.well-known/agent-skills.json`、`/llms.txt`、`/v3/api-docs/open` → 后端 web | 其余 404（含 `/v3/api-docs` 汇总与 buyer / admin 分组） |
+| `open.{base}` | 开放平台 | `/open/*`（发品协议；MCP 上线后同在 `/open/` 下）、`/skills/*`、`/.well-known/agent-skills.json`、`/llms.txt`、`/v3/api-docs/open` → 后端 web（前四类按 IP 限流，超限 429） | 其余 404（含 `/v3/api-docs` 汇总与 buyer / admin 分组） |
 | `hooks.{base}` | 外部回调 | `/webhooks/*`（Stripe、EasyPost、客服工具）→ 后端 web | 其余 404 |
 | `static.{base}` | 公开商品图 | `GET / HEAD /product/*` → MinIO `/{桶}/product/*`（不转发 Cookie / Authorization，缓存 1 天） | 私有前缀（`aftersale/` 等）与其他路径 404，写方法 403 |
 | `media.{base}` | 预签名直传与签名读取 | `/{桶}/*` 且带 SigV4 查询签名（`X-Amz-Signature`）或 CORS 预检 → MinIO，原样透传 Host 与 URI（签名包含 Host） | 无签名 403，桶外路径 404 |
@@ -39,6 +39,7 @@
 | `GATEWAY_TLS_DIR` | 空（prod.env `/etc/shop/tls`） | 仓库外的证书目录，内含 `fullchain.pem` + `privkey.pem`；设置后网关监听 443、80 只做 301 跳转 |
 | `GATEWAY_TLS_OFFLOAD` | 空 | prod 不给证书目录时须设 `1`，表示 TLS 在网关前的代理 / 负载均衡终止（此时域名端口应绑 127.0.0.1） |
 | `GATEWAY_OPS_ALLOW` | `127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | ops 主机允许的来源（逗号分隔） |
+| `GATEWAY_OPEN_RATE` / `GATEWAY_OPEN_BURST` | `10r/s` / `20` | 开放接口（`/open/*`、`/skills/*`、`/.well-known/agent-skills.json`、`/llms.txt`）按来源 IP 限流，旧端口与域名方式共用一个区，超限 429；Webhook 不限流（review 跟进 D #203） |
 | `GATEWAY_REALIP_FROM` | `127.0.0.1`（prod.env 为 Docker 网桥 + Cloudflare 网段） | 网关只信任这些上游的 X-Forwarded-For（逗号分隔，渲染脚本逐个生成 `set_real_ip_from`） |
 
 推导出的值与使用方：

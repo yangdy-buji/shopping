@@ -7557,6 +7557,7 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -7707,6 +7708,7 @@ export interface operations {
             query?: {
                 type?: "ACCOUNT" | "EMAIL_DOMAIN" | "ADDRESS" | "DEVICE" | "IP" | "CARD";
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -7833,6 +7835,7 @@ export interface operations {
                 status?: string;
                 keyword?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -7909,6 +7912,7 @@ export interface operations {
                 status?: string;
                 keyword?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -8031,6 +8035,7 @@ export interface operations {
             query?: {
                 templateId?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -8221,6 +8226,7 @@ export interface operations {
             query?: {
                 status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -8293,6 +8299,7 @@ export interface operations {
                 status?: "DRAFT" | "ACTIVE" | "RETIRED" | "BLOCKED";
                 keyword?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -8439,6 +8446,7 @@ export interface operations {
                 brandId?: string;
                 keyword?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -8977,6 +8985,7 @@ export interface operations {
                 categoryId?: string;
                 keyword?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -9331,6 +9340,7 @@ export interface operations {
             query?: {
                 status?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -9750,6 +9760,7 @@ export interface operations {
                 createdFrom?: string;
                 createdTo?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -10702,6 +10713,7 @@ export interface operations {
                 targetType?: string;
                 targetId?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -10730,6 +10742,7 @@ export interface operations {
                 paidFrom?: string;
                 paidTo?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -10914,6 +10927,7 @@ export interface operations {
                 from?: string;
                 to?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11124,6 +11138,7 @@ export interface operations {
                 buyerId?: string;
                 templateId?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11171,6 +11186,7 @@ export interface operations {
                 status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
                 type?: "NEW_PRODUCT" | "EDIT_SUGGESTION";
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11219,6 +11235,7 @@ export interface operations {
                 contentReviewStatus?: "PENDING" | "APPROVED" | "REJECTED";
                 keyword?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11243,6 +11260,7 @@ export interface operations {
             query?: {
                 status?: "PENDING" | "ACTIVE" | "EXPIRED" | "REVOKED";
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11313,6 +11331,7 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11338,6 +11357,7 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11387,6 +11407,7 @@ export interface operations {
                 status?: string;
                 keyword?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11436,6 +11457,7 @@ export interface operations {
                 createdFrom?: string;
                 createdTo?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11510,6 +11532,7 @@ export interface operations {
                 from?: string;
                 to?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11558,6 +11581,7 @@ export interface operations {
                 keyword?: string;
                 lowStockOnly?: boolean;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11584,6 +11608,7 @@ export interface operations {
                 from?: string;
                 to?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11612,6 +11637,7 @@ export interface operations {
                 from?: string;
                 to?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11705,6 +11731,7 @@ export interface operations {
                 warehouseId?: string;
                 carrierCode?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11797,6 +11824,7 @@ export interface operations {
                 sla?: string;
                 keyword?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;
@@ -11870,6 +11898,7 @@ export interface operations {
                 orderNo?: string;
                 keyword?: string;
                 page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
             };
             header?: never;

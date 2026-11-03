@@ -203,6 +203,12 @@ class AccountFlowIntegrationTest {
                         .query(String.class)
                         .single())
                 .isEqualTo("ann.flow@example.test");
+        // 注册记录当前条款版本（sys_config site.legal.terms-version，review 跟进 D #204）
+        assertThat(jdbc.sql("SELECT terms_version FROM `user` WHERE id = ?")
+                        .param(Long.parseLong(userId))
+                        .query(String.class)
+                        .single())
+                .isEqualTo("2026-11-02");
         assertThat(jdbc.sql("SELECT attempts FROM otp_challenge WHERE id = ?")
                         .param(Long.parseLong(challengeId))
                         .query(Integer.class)
@@ -542,5 +548,48 @@ class AccountFlowIntegrationTest {
         Matcher m = Pattern.compile(regex).matcher(text);
         assertThat(m.find()).as(text).isTrue();
         return m.group(1);
+    }
+
+    @Autowired
+    com.yuanyuan.notification.api.NotificationSendApi notifications;
+
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
+
+    /**
+     * 发信移出调用方事务（review 跟进 C，变更 iteration-4 #190）：事务内调用 sendNow 只登记到提交后发送，
+     * 调用方回滚则不发、也不留发送日志；提交后发一封；再调用（含重投）按发送日志去重，不重复发信。
+     */
+    @Test
+    void sendNowInsideATransactionSendsOnlyAfterCommitAndOnce() {
+        String id = java.util.UUID.randomUUID().toString();
+        String to = "rollback-" + id + "@example.com";
+        var cmd = new com.yuanyuan.notification.api.NotificationSendApi.SendNowCommand(
+                "RB-" + id, "AUTH_NEW_DEVICE", "EMAIL", "BUYER", 9_000_001L, to, java.util.Map.of());
+        tx.executeWithoutResult(st -> {
+            assertThat(notifications.sendNow(cmd).status()).isEqualTo("PENDING");
+            st.setRollbackOnly();
+        });
+        assertThat(mail.sent).noneMatch(m -> m.to().equals(to));
+        assertThat(logStatus("RB-" + id)).isEmpty();
+
+        tx.executeWithoutResult(st -> {
+            notifications.sendNow(cmd);
+            assertThat(mail.sent).as("not sent before commit").noneMatch(m -> m.to().equals(to));
+        });
+        assertThat(mail.sent.stream().filter(m -> m.to().equals(to)).count()).isEqualTo(1);
+        assertThat(logStatus("RB-" + id)).containsExactly("SENT");
+
+        assertThat(notifications.sendNow(cmd).status()).isEqualTo("SENT");
+        tx.executeWithoutResult(
+                st -> assertThat(notifications.sendNow(cmd).status()).isEqualTo("SENT"));
+        assertThat(mail.sent.stream().filter(m -> m.to().equals(to)).count()).isEqualTo(1);
+    }
+
+    private List<String> logStatus(String requestId) {
+        return jdbc.sql("SELECT status FROM notification_send_log WHERE event_id = ?")
+                .param(requestId)
+                .query(String.class)
+                .list();
     }
 }

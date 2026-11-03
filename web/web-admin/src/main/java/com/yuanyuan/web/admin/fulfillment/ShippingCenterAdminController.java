@@ -136,12 +136,7 @@ class ShippingCenterAdminController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         PageResult<DeliveryOrderRowView> r = seller.listDeliveryOrders(new DeliveryOrderQuery(
-                SELLER,
-                tab,
-                optionalWarehouseId(warehouseId),
-                carrierCode,
-                keyword,
-                new PageQuery(page, Math.min(size, 100))));
+                SELLER, tab, optionalWarehouseId(warehouseId), carrierCode, keyword, new PageQuery(page, size)));
         return new ShipDeliveryPage(
                 r.items().stream().map(ShipDeliveryRow::of).toList(), r.total(), r.page(), r.size());
     }

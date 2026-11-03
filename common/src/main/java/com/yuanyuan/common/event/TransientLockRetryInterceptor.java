@@ -1,12 +1,17 @@
 package com.yuanyuan.common.event;
 
+import java.lang.reflect.Method;
 import java.sql.SQLTransactionRollbackException;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.aop.ProxyMethodInvocation;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.dao.PessimisticLockingFailureException;
 
 /**
@@ -18,6 +23,12 @@ import org.springframework.dao.PessimisticLockingFailureException;
  *
  * <p>并发处理同一订单的多个监听（如售后状态变化与退款、履约事件）按不同顺序更新同一组行时会互相死锁；MySQL 只回滚其中一个，立即重试即可成功
  * （迭代 4 设计变更 #12）。
+ *
+ * <p>不重跑的情况（review 跟进 C，变更 #191）：
+ * <ul>
+ *   <li>方法或类标注 {@link NoLockRetry}：监听器同步调用了尚不幂等的外部渠道，重跑会重复产生外部副作用；</li>
+ *   <li>线程已被中断（应用关闭、执行器取消）：不再退避重试，原异常照常抛出并保留中断标志。</li>
+ * </ul>
  */
 public final class TransientLockRetryInterceptor implements MethodInterceptor {
 
@@ -25,6 +36,10 @@ public final class TransientLockRetryInterceptor implements MethodInterceptor {
 
     private final int maxAttempts;
     private final long baseBackoffMillis;
+    private final Map<ExclusionKey, Boolean> excluded = new ConcurrentHashMap<>();
+
+    /** 缓存键：同一方法被不同子类继承时，类级注解可能不同。 */
+    private record ExclusionKey(Method method, Class<?> targetClass) {}
 
     public TransientLockRetryInterceptor(int maxAttempts, long baseBackoffMillis) {
         if (maxAttempts < 1) {
@@ -36,7 +51,7 @@ public final class TransientLockRetryInterceptor implements MethodInterceptor {
 
     @Override
     public Object invoke(MethodInvocation invocation) throws Throwable {
-        if (!(invocation instanceof ProxyMethodInvocation pmi)) {
+        if (!(invocation instanceof ProxyMethodInvocation pmi) || isExcluded(invocation)) {
             return invocation.proceed();
         }
         for (int attempt = 1; ; attempt++) {
@@ -44,7 +59,9 @@ public final class TransientLockRetryInterceptor implements MethodInterceptor {
                 // 每次用克隆重新走后续拦截器链（含事务拦截器）；同一个 invocation 二次 proceed 会跳过事务直接调目标
                 return pmi.invocableClone().proceed();
             } catch (Throwable e) {
-                if (attempt >= maxAttempts || !isTransientLockFailure(e)) {
+                if (attempt >= maxAttempts
+                        || !isTransientLockFailure(e)
+                        || Thread.currentThread().isInterrupted()) {
                     throw e;
                 }
                 log.warn(
@@ -53,9 +70,26 @@ public final class TransientLockRetryInterceptor implements MethodInterceptor {
                         invocation.getMethod().getName(),
                         attempt,
                         maxAttempts - 1);
-                sleep(attempt);
+                if (!sleep(attempt)) {
+                    throw e; // 退避中被中断：停止重试
+                }
             }
         }
+    }
+
+    /** 方法或其所在类标注了 {@link NoLockRetry}（按目标类上最具体的方法判断，结果按方法缓存）。 */
+    private boolean isExcluded(MethodInvocation invocation) {
+        Method method = invocation.getMethod();
+        Object target = invocation.getThis();
+        Class<?> targetClass = target == null ? method.getDeclaringClass() : AopUtils.getTargetClass(target);
+        return excluded.computeIfAbsent(new ExclusionKey(method, targetClass), k -> {
+            Method m = k.method();
+            Class<?> type = k.targetClass();
+            Method specific = AopUtils.getMostSpecificMethod(m, type);
+            return AnnotatedElementUtils.hasAnnotation(specific, NoLockRetry.class)
+                    || AnnotatedElementUtils.hasAnnotation(m, NoLockRetry.class)
+                    || AnnotatedElementUtils.hasAnnotation(type, NoLockRetry.class);
+        });
     }
 
     static boolean isTransientLockFailure(Throwable e) {
@@ -67,15 +101,18 @@ public final class TransientLockRetryInterceptor implements MethodInterceptor {
         return false;
     }
 
-    private void sleep(int attempt) {
+    /** 退避等待；被中断时恢复中断标志并返回 false。 */
+    private boolean sleep(int attempt) {
         if (baseBackoffMillis <= 0) {
-            return;
+            return true;
         }
         long jitter = ThreadLocalRandom.current().nextLong(baseBackoffMillis + 1);
         try {
             Thread.sleep(baseBackoffMillis * attempt + jitter);
+            return true;
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
+            return false;
         }
     }
 }

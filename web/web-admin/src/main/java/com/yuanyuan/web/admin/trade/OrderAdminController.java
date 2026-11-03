@@ -180,7 +180,7 @@ class OrderAdminController {
                 st,
                 createdFrom,
                 createdTo,
-                new PageQuery(page, Math.min(size, 100))));
+                new PageQuery(page, size)));
         return new OrderPage(
                 r.items().stream()
                         .map(o -> new OrderRow(

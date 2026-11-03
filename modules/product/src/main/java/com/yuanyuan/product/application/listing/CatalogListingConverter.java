@@ -103,17 +103,36 @@ class CatalogListingConverter implements ListingConverter {
     @Override
     public ConversionResult convert(ConversionRequest req) {
         ListingDocument d = req.document();
-        long sellerId = req.sellerId();
         CategoryRow category = categories.category(d.categoryId());
         CategoryTemplateView template = categories.getCategoryTemplate(category.id);
         String detailHtml = ListingContentRenderer.detailHtml(d.description(), d.specifications());
 
         // 1. 先匹配
-        int n = d.variants().size();
-        List<ProductRow> matched = new ArrayList<>(n);
-        List<OfferRow> existing = new ArrayList<>(n);
+        List<VariantMatch> matches = matchVariants(req, d);
+        // 2. 未命中的变体合并为一个 NEW_PRODUCT 产品提交
+        Long productSubmissionId = submitUnmatched(req, d, category, template, detailHtml, matches);
+        // 3. 每个变体一个 offer 草稿（同一 sellerSku 已有则更新）
+        List<OfferLink> links = new ArrayList<>();
+        for (int i = 0; i < matches.size(); i++) {
+            links.add(saveOfferDraft(req, d, i, matches.get(i), productSubmissionId, category, detailHtml));
+        }
+        // 4. 快速通道：全部命中产品库且各 offer 内容审核已直接通过（品牌在本商家已授权清单中，与 saveOffer 同一判定）
+        Set<Long> offerIds = new LinkedHashSet<>();
+        links.forEach(l -> offerIds.add(l.offerId()));
+        boolean fastTrack = matches.stream().allMatch(m -> m.product() != null)
+                && !offerIds.isEmpty()
+                && offers.selectByIds(offerIds).stream()
+                        .allMatch(o -> ContentReviewStatus.APPROVED.name().equals(o.contentReviewStatus));
+        return new ConversionResult(productSubmissionId, links, fastTrack);
+    }
+
+    /** 变体的匹配结果：命中的产品（未命中为 null）与同一 sellerSku / offerId 的已有 offer（没有为 null）。 */
+    private record VariantMatch(Variant variant, ProductRow product, OfferRow owner) {}
+
+    private List<VariantMatch> matchVariants(ConversionRequest req, ListingDocument d) {
+        List<VariantMatch> out = new ArrayList<>(d.variants().size());
         for (Variant v : d.variants()) {
-            OfferRow owner = existingOffer(sellerId, v);
+            OfferRow owner = existingOffer(req.sellerId(), v);
             ProductRow p = match(v, req.brandId(), d.modelNumber());
             if (owner != null && owner.productId != null) {
                 if (p != null && !p.id.equals(owner.productId)) {
@@ -129,76 +148,76 @@ class CatalogListingConverter implements ListingConverter {
                         ProductError.PRODUCT_ILLEGAL_STATE,
                         "The catalog product for sellerSku " + v.sellerSku() + " is no longer sold.");
             }
-            matched.add(p);
-            existing.add(owner);
+            out.add(new VariantMatch(v, p, owner));
         }
+        return out;
+    }
 
-        // 2. 未命中的变体合并为一个 NEW_PRODUCT 产品提交
-        List<Integer> unmatched = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            if (matched.get(i) == null) {
-                unmatched.add(i);
+    /** 未命中的变体合并为一个多变体 NEW_PRODUCT 产品提交；全部命中时返回 null。 */
+    private Long submitUnmatched(
+            ConversionRequest req,
+            ListingDocument d,
+            CategoryRow category,
+            CategoryTemplateView template,
+            String detailHtml,
+            List<VariantMatch> matches) {
+        List<SaveProductCommand> variants = new ArrayList<>();
+        List<String> skus = new ArrayList<>();
+        for (VariantMatch m : matches) {
+            if (m.product() == null) {
+                variants.add(productCommand(d, m.variant(), req, template, detailHtml));
+                skus.add(m.variant().sellerSku());
             }
         }
-        Long productSubmissionId = null;
-        if (!unmatched.isEmpty()) {
-            List<SaveProductCommand> variants = new ArrayList<>();
-            List<String> skus = new ArrayList<>();
-            for (int i : unmatched) {
-                Variant v = d.variants().get(i);
-                variants.add(productCommand(d, v, req, template, detailHtml));
-                skus.add(v.sellerSku());
-            }
-            productSubmissionId = submissions.submitNewProduct(
-                    sellerId,
-                    new SubmitProductCommand(
-                            requestId(req, "new"),
-                            category.id,
-                            req.brandId(),
-                            d.title(),
-                            variantAttrIds(d, template),
-                            variants,
-                            evidence(d),
-                            req.listingTaskId(),
-                            req.submissionNo(),
-                            skus));
+        if (variants.isEmpty()) {
+            return null;
         }
+        return submissions.submitNewProduct(
+                req.sellerId(),
+                new SubmitProductCommand(
+                        requestId(req, "new"),
+                        category.id,
+                        req.brandId(),
+                        d.title(),
+                        variantAttrIds(d, template),
+                        variants,
+                        evidence(d),
+                        req.listingTaskId(),
+                        req.submissionNo(),
+                        skus));
+    }
 
-        // 3. 每个变体一个 offer 草稿（同一 sellerSku 已有则更新）
-        List<OfferLink> links = new ArrayList<>();
-        Set<Long> offerIds = new LinkedHashSet<>();
-        for (int i = 0; i < n; i++) {
-            Variant v = d.variants().get(i);
-            ProductRow p = matched.get(i);
-            OfferRow owner = existing.get(i);
-            if (owner != null && owner.productId == null) {
-                if (p != null) {
-                    // 此前版本未命中、本版命中产品库：改绑已有产品，内容审核按快速通道规则
-                    shelf.bindExistingProduct(owner.id, p, brandAuth.initialReview(sellerId, p));
-                } else {
-                    // 上一版被驳回 / 撤回后的新版本：沿用草稿，改挂到本版的产品提交
-                    shelf.relinkSubmission(owner.id, productSubmissionId);
-                }
+    /** 建 / 更新一个变体的 offer 草稿；命中产品库时内容不一致另生成修改建议（#66）。 */
+    private OfferLink saveOfferDraft(
+            ConversionRequest req,
+            ListingDocument d,
+            int i,
+            VariantMatch m,
+            Long productSubmissionId,
+            CategoryRow category,
+            String detailHtml) {
+        Variant v = m.variant();
+        ProductRow p = m.product();
+        OfferRow owner = m.owner();
+        if (owner != null && owner.productId == null) {
+            if (p != null) {
+                // 此前版本未命中、本版命中产品库：改绑已有产品，内容审核按快速通道规则
+                shelf.bindExistingProduct(owner.id, p, brandAuth.initialReview(req.sellerId(), p));
+            } else {
+                // 上一版被驳回 / 撤回后的新版本：沿用草稿，改挂到本版的产品提交
+                shelf.relinkSubmission(owner.id, productSubmissionId);
             }
-            long offerId = offerApi.saveOffer(
-                            sellerId, offerCommand(req, d, v, i, owner, p, productSubmissionId, category))
-                    .offerId();
-            offerIds.add(offerId);
-            Long editId = p == null ? null : suggestEdit(req, d, v, i, p, detailHtml);
-            links.add(new OfferLink(
-                    v.sellerSku(),
-                    offerId,
-                    p == null ? null : p.id,
-                    p == null ? MatchResult.NEW_PRODUCT : MatchResult.MATCHED,
-                    editId));
         }
-
-        // 4. 快速通道：全部命中产品库且各 offer 内容审核已直接通过（品牌在本商家已授权清单中，与 saveOffer 同一判定）
-        boolean fastTrack = unmatched.isEmpty()
-                && !offerIds.isEmpty()
-                && offers.selectByIds(offerIds).stream()
-                        .allMatch(o -> ContentReviewStatus.APPROVED.name().equals(o.contentReviewStatus));
-        return new ConversionResult(productSubmissionId, links, fastTrack);
+        long offerId = offerApi.saveOffer(
+                        req.sellerId(), offerCommand(req, d, v, i, owner, p, productSubmissionId, category))
+                .offerId();
+        Long editId = p == null ? null : suggestEdit(req, d, v, i, p, detailHtml);
+        return new OfferLink(
+                v.sellerSku(),
+                offerId,
+                p == null ? null : p.id,
+                p == null ? MatchResult.NEW_PRODUCT : MatchResult.MATCHED,
+                editId);
     }
 
     private OfferRow existingOffer(long sellerId, Variant v) {

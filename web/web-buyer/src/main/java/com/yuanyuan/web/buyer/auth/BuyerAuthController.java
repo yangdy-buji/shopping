@@ -2,6 +2,8 @@ package com.yuanyuan.web.buyer.auth;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.config.LegalVersions;
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
@@ -47,19 +49,19 @@ class BuyerAuthController {
 
     private final AuthApi auth;
     private final Clock clock;
-    private final String termsVersion;
+    private final SysConfig config;
     private final String privacyVersion;
     private final boolean secureCookies;
 
     BuyerAuthController(
             AuthApi auth,
             Clock clock,
-            @Value("${shop.legal.terms-version:2026-11-01}") String termsVersion,
+            SysConfig config,
             @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion,
             @Value("${shop.security.secure-cookies:true}") boolean secureCookies) {
         this.auth = auth;
         this.clock = clock;
-        this.termsVersion = termsVersion;
+        this.config = config;
         this.privacyVersion = privacyVersion;
         this.secureCookies = secureCookies;
     }
@@ -95,7 +97,8 @@ class BuyerAuthController {
                 parseId(req.challengeId()),
                 req.email(),
                 req.code(),
-                termsVersion,
+                // 注册时记录提交时刻的当前条款版本（sys_config site.legal.terms-version，服务端为准）
+                LegalVersions.termsVersion(config),
                 privacyVersion,
                 Boolean.TRUE.equals(req.marketingEmailOptIn()),
                 clientIp(http),

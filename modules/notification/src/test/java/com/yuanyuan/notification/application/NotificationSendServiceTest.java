@@ -1,0 +1,191 @@
+package com.yuanyuan.notification.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.yuanyuan.channel.messaging.api.EmailSender;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.notification.api.NotificationSendApi.SendNowCommand;
+import com.yuanyuan.notification.api.NotificationSendApi.SendResult;
+import com.yuanyuan.notification.infrastructure.NotificationTemplateMapper;
+import com.yuanyuan.notification.infrastructure.NotificationTemplateRow;
+import com.yuanyuan.notification.infrastructure.SendLogMapper;
+import com.yuanyuan.notification.infrastructure.SendLogRow;
+import com.yuanyuan.notification.infrastructure.SuppressionMapper;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/** 发送日志幂等与事务边界（review 跟进 C，变更 iteration-4 #190）。 */
+class NotificationSendServiceTest {
+
+    static final Instant NOW = Instant.parse("2026-11-02T10:00:00Z");
+    static final LocalDateTime NOW_UTC = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
+
+    NotificationTemplateMapper templates = mock(NotificationTemplateMapper.class);
+    SendLogMapper logs = mock(SendLogMapper.class);
+    SuppressionMapper suppression = mock(SuppressionMapper.class);
+    EmailSender email = mock(EmailSender.class);
+    NotificationSendService service = new NotificationSendService(
+            templates,
+            logs,
+            suppression,
+            email,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            mock(PlatformTransactionManager.class));
+
+    SendNowCommand cmd = new SendNowCommand("R1", "AUTH_OTP", "EMAIL", "BUYER", 7L, "a@example.com", Map.of());
+
+    @BeforeEach
+    void setUp() {
+        NotificationTemplateRow tpl = new NotificationTemplateRow();
+        tpl.version = 3;
+        tpl.subject = "s";
+        tpl.body = "b";
+        when(templates.selectList(any())).thenReturn(List.of(tpl));
+        when(email.send(any())).thenReturn(new EmailSender.EmailResult("test", "<1@test>"));
+        when(logs.update(any(), any())).thenReturn(1);
+    }
+
+    @AfterEach
+    void clearSync() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        TransactionSynchronizationManager.setActualTransactionActive(false);
+    }
+
+    @Test
+    void firstSendClaimsThenSendsAndRecordsSent() {
+        SendResult r = service.sendNow(cmd);
+        assertThat(r.status()).isEqualTo("SENT");
+        verify(logs).insert(any(SendLogRow.class));
+        verify(email).send(any());
+        verify(logs).update(any(), any());
+    }
+
+    @Test
+    void existingResultIsReturnedWithoutSending() {
+        when(logs.selectOne(any())).thenReturn(row("SENT", NOW_UTC, 0));
+        assertThat(service.sendNow(cmd).status()).isEqualTo("SENT");
+        when(logs.selectOne(any())).thenReturn(row("FAILED", NOW_UTC, 0));
+        assertThat(service.sendNow(cmd).status()).isEqualTo("FAILED");
+        verify(email, never()).send(any());
+    }
+
+    @Test
+    void freshPendingIsInFlightAndNotSentAgain() {
+        when(logs.selectOne(any())).thenReturn(row("PENDING", NOW_UTC.minusSeconds(30), 0));
+        assertThat(service.sendNow(cmd).status()).isEqualTo("PENDING");
+        verify(email, never()).send(any());
+        verify(logs, never()).update(any(), any());
+    }
+
+    @Test
+    void stalePendingIsReclaimedAndResent() {
+        when(logs.selectOne(any())).thenReturn(row("PENDING", NOW_UTC.minusMinutes(10), 1));
+        assertThat(service.sendNow(cmd).status()).isEqualTo("SENT");
+        verify(email).send(any());
+        verify(logs, times(2)).update(any(), any()); // 占用 + 回写
+    }
+
+    @Test
+    void stalePendingLostToAConcurrentReclaimIsNotSent() {
+        when(logs.selectOne(any())).thenReturn(row("PENDING", NOW_UTC.minusMinutes(10), 1));
+        when(logs.update(any(), any())).thenReturn(0);
+        assertThat(service.sendNow(cmd).status()).isEqualTo("PENDING");
+        verify(email, never()).send(any());
+    }
+
+    @Test
+    void exhaustedAttemptsBecomeFailed() {
+        when(logs.selectOne(any()))
+                .thenReturn(row("PENDING", NOW_UTC.minusMinutes(10), NotificationSendService.MAX_ATTEMPTS - 1));
+        assertThat(service.sendNow(cmd).status()).isEqualTo("FAILED");
+        verify(email, never()).send(any());
+    }
+
+    @Test
+    void channelRejectionIsTerminalButTransientFailurePropagatesAndKeepsTheClaim() {
+        when(email.send(any())).thenThrow(new BizException(CommonError.COMMON_INVALID_ARGUMENT));
+        assertThat(service.sendNow(cmd).status()).isEqualTo("FAILED");
+
+        org.mockito.Mockito.doThrow(new IllegalStateException("timeout"))
+                .when(email)
+                .send(any());
+        assertThatThrownBy(() -> service.sendNow(
+                        new SendNowCommand("R2", "AUTH_OTP", "EMAIL", "BUYER", 7L, "a@example.com", Map.of())))
+                .isInstanceOf(IllegalStateException.class);
+        verify(logs, times(1)).update(any(), any()); // 只有第一封回写了 FAILED，第二封保持 PENDING
+    }
+
+    @Test
+    void insideATransactionSendsOnlyAfterCommitAndOnlyOnce() {
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        assertThat(service.sendNow(cmd).status()).isEqualTo("PENDING");
+        verify(email, never()).send(any());
+        verify(logs, never()).insert(any(SendLogRow.class));
+
+        List<TransactionSynchronization> syncs = TransactionSynchronizationManager.getSynchronizations();
+        TransactionSynchronizationManager.clearSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(false);
+        syncs.forEach(TransactionSynchronization::afterCommit);
+        syncs.forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_COMMITTED));
+        verify(email, times(1)).send(any());
+    }
+
+    @Test
+    void insideARolledBackTransactionNothingIsSent() {
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        service.sendNow(cmd);
+        List<TransactionSynchronization> syncs = TransactionSynchronizationManager.getSynchronizations();
+        TransactionSynchronizationManager.clearSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(false);
+        syncs.forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+        verify(email, never()).send(any());
+        verify(logs, never()).insert(any(SendLogRow.class));
+    }
+
+    @Test
+    void registeredDuringAfterCommitStillSendsOnCompletion() {
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        service.sendNow(cmd);
+        List<TransactionSynchronization> syncs = TransactionSynchronizationManager.getSynchronizations();
+        TransactionSynchronizationManager.clearSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(false);
+        // 在别的回调的 afterCommit 阶段登记：只收到 afterCompletion
+        syncs.forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_COMMITTED));
+        verify(email, times(1)).send(any());
+    }
+
+    private static SendLogRow row(String status, LocalDateTime updatedAt, int retries) {
+        SendLogRow r = new SendLogRow();
+        r.id = 1L;
+        r.messageNo = "M1";
+        r.templateCode = "AUTH_OTP";
+        r.templateVersion = 3;
+        r.status = status;
+        r.retryCount = retries;
+        r.updatedAt = updatedAt;
+        return r;
+    }
+}

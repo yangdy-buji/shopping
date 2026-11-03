@@ -349,32 +349,66 @@ class RefundFlow {
         return n;
     }
 
-    /** 人工重试：未发出的重新发出；已失败的转调支付重试（新建渠道尝试）。须在事务内。 */
-    void retry(Agg a, long operatorId) {
-        if (a.status() != AftersaleStatus.REFUNDING) {
-            throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID);
-        }
-        if (Boolean.TRUE.equals(a.o.disputeHold)) {
-            throw new BizException(AftersaleError.AFTERSALE_DISPUTE_HOLD);
-        }
+    /** 已失败退款的重试：退款单号与重试前的 refund_status（支付拒绝时据此恢复）。 */
+    private record RetryClaim(String refundNo, String previousStatus) {}
+
+    /**
+     * 人工重试：未发出的重新发出；已失败的转调支付重试（新建渠道尝试）。自己管理短事务，不依赖调用方事务
+     * （占位不再与调用方的审计记录原子：支付拒绝时占位已回滚为原状态，审计随调用方事务回滚）。
+     *
+     * <p>事务边界（review 跟进 C，变更 iteration-4 #194）：先在独立新事务内锁售后单、置 PROCESSING 并提交（并发的第二次重试看到
+     * PROCESSING 即幂等返回），再在事务与行锁之外调支付 retryRefund（其内部重开退款单并调渠道）；支付拒绝（暂停、超额等）或调用异常时
+     * 用新事务把 refund_status 恢复为重试前的值并原样抛出，管理后台照旧同步看到错误。
+     */
+    void retry(String no, long operatorId) {
         Actor actor = Actor.platform(operatorId);
-        if (a.o.refundNo == null) {
-            a.o.refundStatus = null;
+        // 用独立新事务占位：管理后台控制器为了与审计同事务会包一层事务，若加入它，行锁要等到整个请求结束才释放
+        RetryClaim claim = s.txNew(st -> {
+            Agg a = store.lock(no);
+            if (a.status() != AftersaleStatus.REFUNDING) {
+                throw new BizException(AftersaleError.AFTERSALE_STATE_INVALID);
+            }
+            if (Boolean.TRUE.equals(a.o.disputeHold)) {
+                throw new BizException(AftersaleError.AFTERSALE_DISPUTE_HOLD);
+            }
+            if (a.o.refundNo == null) {
+                a.o.refundStatus = null;
+                store.save(a.o);
+                store.log(no, actor, AftersaleAction.REFUND_REQUESTED, null, null, "retry", null, false);
+                s.afterCommit("dispatch refund " + no, () -> dispatch(no));
+                return null;
+            }
+            String rs = a.o.refundStatus;
+            if (!AftersaleRefundStatus.FAILED.name().equals(rs)
+                    && !AftersaleRefundStatus.OFFLINE_PENDING.name().equals(rs)) {
+                return null; // 处理中或已成功：幂等
+            }
+            a.o.refundStatus = AftersaleRefundStatus.PROCESSING.name();
             store.save(a.o);
-            store.log(a.no(), actor, AftersaleAction.REFUND_REQUESTED, null, null, "retry", null, false);
-            String no = a.no();
-            s.afterCommit("dispatch refund " + no, () -> dispatch(no));
+            store.log(no, actor, AftersaleAction.REFUND_REQUESTED, null, null, "retry " + a.o.refundNo, null, false);
+            return new RetryClaim(a.o.refundNo, rs);
+        });
+        if (claim == null) {
             return;
         }
-        String rs = a.o.refundStatus;
-        if (!AftersaleRefundStatus.FAILED.name().equals(rs)
-                && !AftersaleRefundStatus.OFFLINE_PENDING.name().equals(rs)) {
-            return; // 处理中或已成功：幂等
+        try {
+            payment.retryRefund(claim.refundNo(), operatorId);
+        } catch (RuntimeException e) {
+            s.txNew(st -> {
+                Agg a = store.lock(no);
+                if (AftersaleRefundStatus.PROCESSING.name().equals(a.o.refundStatus)
+                        && claim.refundNo().equals(a.o.refundNo)) {
+                    a.o.refundStatus = claim.previousStatus();
+                    store.save(a.o);
+                    String code = e instanceof BizException b
+                            ? b.code()
+                            : e.getClass().getSimpleName();
+                    store.log(no, actor, AftersaleAction.REFUND_FAILED, null, null, "retry " + code, null, false);
+                }
+                return null;
+            });
+            throw e;
         }
-        a.o.refundStatus = AftersaleRefundStatus.PROCESSING.name();
-        store.save(a.o);
-        store.log(a.no(), actor, AftersaleAction.REFUND_REQUESTED, null, null, "retry " + a.o.refundNo, null, false);
-        payment.retryRefund(a.o.refundNo, operatorId);
     }
 
     /**

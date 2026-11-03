@@ -70,23 +70,43 @@ public class ConsistencyCheckService {
                 config.getDuration("trade.auto-complete.no-promise", Duration.ofDays(10)),
                 Duration.ofDays(5));
         Map<Integer, Integer> hits = new TreeMap<>();
-        for (String orderNo :
-                queries.consistencyCandidates(BusinessDay.start(businessDay), BusinessDay.end(businessDay))) {
-            try {
-                Optional<ConsistencyRules.Facts> facts = queries.consistencyFacts(orderNo);
-                if (facts.isEmpty()) {
-                    continue;
-                }
-                for (Integer no : ConsistencyRules.check(facts.get(), d, now)) {
-                    hits.merge(no, 1, Integer::sum);
-                    record(businessDay, no, orderNo, facts.get());
-                }
-            } catch (RuntimeException e) {
-                log.warn("consistency check skipped an order: order={}", orderNo, e);
+        Instant from = BusinessDay.start(businessDay);
+        Instant to = BusinessDay.end(businessDay);
+        // 按子单号游标翻页（变更 iteration-4 #195）：候选再多也只一页页取，不一次性载入
+        String after = "";
+        List<String> page;
+        do {
+            page = queries.consistencyCandidates(from, to, after, CrossModuleQueries.CANDIDATE_PAGE);
+            for (String orderNo : page) {
+                check(businessDay, orderNo, d, now, hits);
             }
-        }
+            if (!page.isEmpty()) {
+                after = page.getLast();
+            }
+        } while (page.size() == CrossModuleQueries.CANDIDATE_PAGE);
         report(hits);
         return hits;
+    }
+
+    /** 巡检一张子单；单张取数失败只记日志，不影响其他子单。 */
+    private void check(
+            LocalDate businessDay,
+            String orderNo,
+            ConsistencyRules.Durations d,
+            Instant now,
+            Map<Integer, Integer> hits) {
+        try {
+            Optional<ConsistencyRules.Facts> facts = queries.consistencyFacts(orderNo);
+            if (facts.isEmpty()) {
+                return;
+            }
+            for (Integer no : ConsistencyRules.check(facts.get(), d, now)) {
+                hits.merge(no, 1, Integer::sum);
+                record(businessDay, no, orderNo, facts.get());
+            }
+        } catch (RuntimeException e) {
+            log.warn("consistency check skipped an order: order={}", orderNo, e);
+        }
     }
 
     private void record(LocalDate day, int no, String orderNo, ConsistencyRules.Facts f) {

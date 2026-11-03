@@ -54,6 +54,7 @@ class AftersaleCloser {
         refund.releaseAll(a);
         ReturnShipmentRow r = a.shipment;
         if (r != null && r.labelUrl != null && r.shippedAt == null && !Boolean.TRUE.equals(r.labelVoided)) {
+            // 只在本事务内登记作废（履约 VoidService），渠道作废在提交后调用，不在售后单行锁内（变更 iteration-4 #193）
             fulfillment.voidReturnLabel(o.aftersaleNo);
             r.labelVoided = true;
             r.updatedAt = s.nowUtc();
