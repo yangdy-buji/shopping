@@ -74,4 +74,4 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 长方法拆分：`FulfillCreator.fulfill`、`DeliveryControl.reship` / `updateReceiver`、`SellerShipService.shipInTx`、`ShipmentProgress.shipPackage`、`ReturnService.createReturnLabel`、`DeliveryQueries.list`（并按页批量读明细与包裹）
 
 ## review 跟进 C（2026-11-02，变更 iteration-4 #195）
-- 报表索引迁移 V202612218803（delivery_order idx_updated，供 report 钱货互锁巡检候选）
+- 报表索引迁移 V202612219103（delivery_order idx_updated，供 report 钱货互锁巡检候选）

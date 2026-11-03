@@ -107,5 +107,5 @@
 
 ## review 跟进 C（2026-11-02，变更 iteration-4 #192）
 - 锁序约定：同一事务既改 trade_order 又改 order_item 时先 `OrderProgressMapper.lockOrder`；`OrderAftersaleListener` 两个监听（AftersaleStatusChanged、AftersaleRefunded）都先锁子单行
-- 报表索引迁移 V202612218801（trade_order idx_paid / idx_updated、parent_order idx_paid、order_refund_detail idx_created、order_tax_recalc idx_quoted，供 report 只读查询，#195）
+- 报表索引迁移 V202612219101（trade_order idx_paid / idx_updated、parent_order idx_paid、order_refund_detail idx_created、order_tax_recalc idx_quoted，供 report 只读查询，#195）
 - 测试 `application/order/OrderAftersaleLockOrderTest`
