@@ -1,0 +1,29 @@
+package com.yuanyuan.events.fulfillment;
+
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.model.FulfillmentType;
+import java.time.Instant;
+
+/**
+ * 虚拟子单交付完成（服务券全部发券、数字凭证全部发放；迭代 5 切片 5A，变更 iteration-5 #3）。bizNo = orderNo。
+ * 订阅：trade（WAIT_SHIP → SHIPPED，凭证子单设 auto_complete_at = 发放 + N 天）、notification（发券 / 凭证邮件，只带“查看”链接，不含券码与凭证）。
+ * 实物子单仍以 OrderShipped 推进，不发本事件。
+ *
+ * @param units 发放的券张数或凭证份数
+ * @param validTo 服务券最早到期时间（凭证为空）
+ */
+public record FulfillmentSucceeded(
+        String eventId,
+        String bizNo,
+        Instant occurredAt,
+        String fulfillmentNo,
+        String orderNo,
+        String parentOrderNo,
+        long buyerId,
+        long sellerId,
+        int periodNo,
+        FulfillmentType type,
+        Instant fulfilledAt,
+        int units,
+        Instant validTo)
+        implements DomainEvent {}

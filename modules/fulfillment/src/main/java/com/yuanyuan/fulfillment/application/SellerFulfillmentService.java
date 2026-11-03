@@ -4,9 +4,11 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.api.PackageStatus;
@@ -60,7 +62,10 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
             WarehouseOps warehouseOps,
             DelayService delays,
             DeliveryControl control,
-            SellerShipService sellerShip) {
+            SellerShipService sellerShip,
+            VoucherService vouchers,
+            CredentialService credentials,
+            VirtualLifecycle virtualLifecycle) {
         this.templates = templates;
         this.rules = rules;
         this.reader = reader;
@@ -75,6 +80,71 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
         this.delays = delays;
         this.control = control;
         this.sellerShip = sellerShip;
+        this.vouchers = vouchers;
+        this.credentials = credentials;
+        this.virtualLifecycle = virtualLifecycle;
+    }
+
+    private final VoucherService vouchers;
+    private final CredentialService credentials;
+    private final VirtualLifecycle virtualLifecycle;
+
+    // ---------------- 迭代 5 切片 5A：核销台与凭证池 ----------------
+
+    @Override
+    @Transactional(readOnly = true)
+    public VoucherLookupView lookupVoucher(LookupVoucherQuery query) {
+        return vouchers.lookup(query);
+    }
+
+    @Override
+    public BuyerFulfillmentApi.RedemptionView redeem(RedeemCommand cmd) {
+        return vouchers.redeem(cmd);
+    }
+
+    @Override
+    public void reverseRedemption(long sellerId, String redemptionNo, long operatorId) {
+        vouchers.reverse(sellerId, redemptionNo, operatorId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResult<RedemptionRowView> listRedemptions(RedemptionQuery query) {
+        return vouchers.list(query);
+    }
+
+    @Override
+    public ImportResult importCredentials(ImportCredentialsCommand cmd) {
+        return credentials.importCredentials(cmd);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CredentialPoolView> listCredentialPools(long sellerId) {
+        return credentials.pools(sellerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResult<CredentialPoolItemView> listCredentialPoolItems(
+            long sellerId, long offerId, String status, com.yuanyuan.common.PageQuery page) {
+        return credentials.items(sellerId, offerId, status, page);
+    }
+
+    @Override
+    public void voidCredential(long sellerId, long poolId, long operatorId) {
+        credentials.voidCredential(sellerId, poolId, operatorId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<VirtualFailureView> listVirtualFailures(long sellerId) {
+        return virtualLifecycle.failures(sellerId);
+    }
+
+    @Override
+    public void retryVirtualFulfillment(long sellerId, String orderNo, long operatorId) {
+        virtualLifecycle.retryManually(sellerId, orderNo);
     }
 
     private final FulfillmentStore store;

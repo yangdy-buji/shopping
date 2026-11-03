@@ -73,6 +73,8 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
                         : disabled(
                                 actionCode,
                                 MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "trackingUnavailable"));
+            // 查看券 / 凭证（虚拟子单，迭代 5 切片 5A）：阶段白名单内即可用，内容与可用性由履约按券 / 凭证判定
+            case OrderActionCodes.VIEW_CODE -> new ActionView(actionCode, true, null, null);
             case OrderActionCodes.CANCEL_AFTER_PAY, OrderActionCodes.CANCEL_BY_OPS -> cancelAfterPay(actionCode, ctx);
             case OrderActionCodes.MODIFY_ADDRESS -> modifyAddress(ctx);
             // 再次购买：把仍在售的商品按当前价加入购物车（不可售的由执行侧逐行跳过并提示），阶段白名单内即可用
@@ -284,7 +286,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
                 f.status(),
                 BuiltinFlow.FLOW_CODE,
                 BuiltinFlow.stageOf(f.status()),
-                BuiltinFlow.stageActions(f.status()),
+                BuiltinFlow.stageActions(f.status(), f.fulfillmentType()),
                 f.fulfillmentType(),
                 f.addressChangeCount(),
                 f.addressVersion(),

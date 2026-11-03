@@ -18,4 +18,9 @@ public class FulfillmentItemRow {
     public String itemType;
     public Long parentItemId;
     public BigDecimal quantity;
+    /** 迭代 5 切片 5A：虚拟履约重试用的下单快照。 */
+    public String title;
+
+    public BigDecimal payAmount;
+    public String fulfillmentConfig;
 }

@@ -33,6 +33,7 @@ import com.yuanyuan.events.fulfillment.ShipmentCancelRequired;
 import com.yuanyuan.events.fulfillment.ShipmentDelayed;
 import com.yuanyuan.events.fulfillment.ShipmentPickedUp;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
+import com.yuanyuan.events.fulfillment.VoucherExpired;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.events.payment.DisputeOpened;
 import com.yuanyuan.events.payment.RefundFailed;
@@ -185,6 +186,14 @@ class AftersaleEventListener {
                             "SHIPMENT_DELAY",
                             Initiator.SYSTEM,
                             Actor.SYSTEM));
+        }
+    }
+
+    /** 服务券到期且策略为“过期自动退”：系统建仅退款退未用次数（迭代 5 切片 5A，变更 iteration-5 #6、#16）。 */
+    @ApplicationModuleListener
+    void on(VoucherExpired e) {
+        if (e.autoRefund() && e.unusedUses() > 0 && guard.firstTime(e.eventId(), "aftersale.voucherExpired")) {
+            systemSafe("VOUCHER_EXPIRED:" + e.voucherNo(), () -> apps.systemVoucherExpired(e.orderNo(), e.itemId()));
         }
     }
 

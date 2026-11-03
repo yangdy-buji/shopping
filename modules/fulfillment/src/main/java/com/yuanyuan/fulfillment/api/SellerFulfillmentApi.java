@@ -5,6 +5,7 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -331,4 +332,155 @@ public interface SellerFulfillmentApi {
             boolean showTrackingBeforePickup,
             int expectedVersion,
             Long operatorId) {}
+
+    // ---------------- 迭代 5 切片 5A：服务券核销台与凭证池（管理后台“核销台”“凭证池”，变更 iteration-5 #1–#29） ----------------
+
+    /**
+     * 核销台查券：扫码令牌（验签、未过期），或 8 位备用码 + 买家手机号后 4 位（下单时没有手机号的券只核对备用码）。
+     * 返回剩余次数与门店是否适用供核销员确认；令牌 / 备用码无效抛 FUL_REDEEM_CODE_INVALID。门店须属于该商家且启用。
+     */
+    default VoucherLookupView lookupVoucher(LookupVoucherQuery query) {
+        throw notYet();
+    }
+
+    /**
+     * 核销：条件更新扣次数（状态、有效期、门店范围、剩余次数、单次上限），同一事务写核销流水并发 VoucherRedeemed。幂等键 requestId：
+     * 重复提交返回上次结果。
+     */
+    default BuyerFulfillmentApi.RedemptionView redeem(RedeemCommand cmd) {
+        throw notYet();
+    }
+
+    /** 撤销误核销：撤销时限内（fulfillment.voucher.reverse-window，默认 10 分钟）由核销员撤销，超时须客服处理（FUL_REDEMPTION_REVERSE_DENIED）。 */
+    default void reverseRedemption(long sellerId, String redemptionNo, long operatorId) {
+        throw notYet();
+    }
+
+    /** 核销记录（按核销时间倒序）。 */
+    default PageResult<RedemptionRowView> listRedemptions(RedemptionQuery query) {
+        throw notYet();
+    }
+
+    /**
+     * 导入凭证：整批加密入库（AES-GCM），按 (offer, 指纹) 去重；幂等键 (sellerId, batchNo)：重复导入同一批次返回原结果。
+     * offer 须为该商家的 CREDENTIAL 商品；单批上限 5000 条、每条不超过 512 字符。
+     */
+    default ImportResult importCredentials(ImportCredentialsCommand cmd) {
+        throw notYet();
+    }
+
+    /** 凭证池概况（按 offer：可用 / 已分配 / 已作废数与低库存阈值）。 */
+    default List<CredentialPoolView> listCredentialPools(long sellerId) {
+        throw notYet();
+    }
+
+    /** 凭证池明细（不含凭证内容，只显示指纹前 8 位）。 */
+    default PageResult<CredentialPoolItemView> listCredentialPoolItems(
+            long sellerId, long offerId, String status, PageQuery page) {
+        throw notYet();
+    }
+
+    /** 作废未分配的凭证（已分配的凭证随退款撤销作废）。 */
+    default void voidCredential(long sellerId, long poolId, long operatorId) {
+        throw notYet();
+    }
+
+    /** 虚拟履约异常队列：发券 / 发放失败（如凭证池不足）待人工处理的子单。 */
+    default List<VirtualFailureView> listVirtualFailures(long sellerId) {
+        throw notYet();
+    }
+
+    /** 人工重试发券 / 发放（补充凭证后）；成功即推进子单。 */
+    default void retryVirtualFulfillment(long sellerId, String orderNo, long operatorId) {
+        throw notYet();
+    }
+
+    /**
+     * @param redeemToken 扫码得到的动态核销码；为空时用 backupCode + phoneLast4
+     */
+    record LookupVoucherQuery(long sellerId, long storeId, String redeemToken, String backupCode, String phoneLast4) {
+        @Override
+        public String toString() {
+            return "LookupVoucherQuery[sellerId=" + sellerId + ", storeId=" + storeId + "]";
+        }
+    }
+
+    /**
+     * @param buyerMasked 买家掩码（如 “J***”），不含联系方式
+     * @param maxUsesPerRedemption 单次最多核销次数
+     * @param redeemable 当前可在该门店核销
+     * @param reason 不可核销原因（文案 key 变体：expired / notStarted / storeNotEligible / usedUp / refunding / closed）
+     */
+    record VoucherLookupView(
+            String voucherNo,
+            String orderNo,
+            String title,
+            String buyerMasked,
+            int totalUses,
+            int usedUses,
+            int remainingUses,
+            int maxUsesPerRedemption,
+            Instant validTo,
+            boolean storeEligible,
+            boolean redeemable,
+            String reason) {}
+
+    record RedeemCommand(
+            String requestId,
+            long sellerId,
+            String voucherNo,
+            long storeId,
+            int uses,
+            long operatorId,
+            String deviceId) {}
+
+    record RedemptionQuery(long sellerId, Long storeId, String voucherNo, PageQuery page) {}
+
+    record RedemptionRowView(
+            String redemptionNo,
+            String voucherNo,
+            String orderNo,
+            String title,
+            long storeId,
+            String storeName,
+            int uses,
+            long operatorId,
+            Instant redeemedAt,
+            Instant reversedAt,
+            boolean reversible) {}
+
+    /** @param secrets 每行一条凭证（明文只在本次调用内存中，入库即加密；不写日志） */
+    record ImportCredentialsCommand(
+            long sellerId, long offerId, String batchNo, List<String> secrets, long operatorId) {
+        @Override
+        public String toString() {
+            return "ImportCredentialsCommand[sellerId=" + sellerId + ", offerId=" + offerId + ", batchNo=" + batchNo
+                    + ", count=" + (secrets == null ? 0 : secrets.size()) + "]";
+        }
+    }
+
+    /** @param rejected 空行或超长被拒的行数 */
+    record ImportResult(String batchNo, int imported, int duplicates, int rejected, int availableAfter) {}
+
+    record CredentialPoolView(
+            long offerId, int available, int allocated, int voided, int lowStockThreshold, boolean low) {}
+
+    /** @param status AVAILABLE / ALLOCATED / VOIDED */
+    record CredentialPoolItemView(
+            long id,
+            long offerId,
+            String batchNo,
+            String fingerprintPrefix,
+            String status,
+            Instant allocatedAt,
+            Instant createdAt) {}
+
+    record VirtualFailureView(
+            String fulfillmentNo,
+            String orderNo,
+            FulfillmentType type,
+            String lastError,
+            int retryCount,
+            Instant nextRetryAt,
+            Instant createdAt) {}
 }

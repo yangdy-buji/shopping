@@ -25,6 +25,11 @@ public class FulfillmentOrderRow {
     public LocalDateTime shippedEventAt;
     public LocalDateTime deliveredEventAt;
     public LocalDateTime fulfilledAt;
+    /** 迭代 5 切片 5A：虚拟履约失败重试。 */
+    public Integer retryCount;
+
+    public LocalDateTime nextRetryAt;
+    public String lastError;
     public Integer version;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;

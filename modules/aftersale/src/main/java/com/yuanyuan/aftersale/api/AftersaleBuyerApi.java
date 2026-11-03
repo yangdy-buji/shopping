@@ -85,7 +85,48 @@ public interface AftersaleBuyerApi {
             Money estimatedLabelFee,
             boolean policyIn,
             List<GiftToReturnView> giftsToReturn,
-            List<LinkedServiceView> linkedServices) {}
+            List<LinkedServiceView> linkedServices,
+            VirtualRefundView virtual) {
+
+        /** 追加 virtual 前的构造器（实物）。 */
+        public EligibilityView(
+                List<AftersaleType> allowedTypes,
+                List<ReasonOption> reasons,
+                Quantity maxQuantity,
+                Money maxRefundable,
+                Instant deadline,
+                String notAllowedReason,
+                List<ReturnMethod> returnMethods,
+                Money estimatedLabelFee,
+                boolean policyIn,
+                List<GiftToReturnView> giftsToReturn,
+                List<LinkedServiceView> linkedServices) {
+            this(
+                    allowedTypes,
+                    reasons,
+                    maxQuantity,
+                    maxRefundable,
+                    deadline,
+                    notAllowedReason,
+                    returnMethods,
+                    estimatedLabelFee,
+                    policyIn,
+                    giftsToReturn,
+                    linkedServices,
+                    null);
+        }
+    }
+
+    /**
+     * 虚拟商品可退（迭代 5 切片 5A）：服务券按次、凭证按份，金额为全部可退时的履约报价。
+     *
+     * @param type VOUCHER / CREDENTIAL
+     * @param maxUses 服务券可退次数（凭证为 0）
+     * @param maxQuantity 凭证可退份数（服务券为 0）
+     * @param block 不可直接退的原因（NON_REFUNDABLE / CREDENTIAL_VIEWED：可申请，客服核实；NOTHING_LEFT / NOT_ISSUED：不可申请）
+     */
+    record VirtualRefundView(
+            String type, boolean refundable, int maxUses, Quantity maxQuantity, Money amount, String block) {}
 
     record ApplyAftersaleCommand(
             String requestId,

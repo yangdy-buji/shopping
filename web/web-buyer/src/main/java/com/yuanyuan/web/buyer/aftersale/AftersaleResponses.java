@@ -219,7 +219,8 @@ final class AftersaleResponses {
             List<String> returnMethods,
             AfsMoney estimatedLabelFee,
             boolean policyIn,
-            List<AfsGiftToReturn> giftsToReturn) {
+            List<AfsGiftToReturn> giftsToReturn,
+            AfsVirtual virtual) {
         static AfsEligibility of(AftersaleBuyerApi.EligibilityView v) {
             return new AfsEligibility(
                     v.allowedTypes().stream().map(Enum::name).toList(),
@@ -240,7 +241,26 @@ final class AftersaleResponses {
                                     g.title(),
                                     qty(g.quantity()),
                                     AfsMoney.of(g.deductIfNotReturned())))
-                            .toList());
+                            .toList(),
+                    AfsVirtual.of(v.virtual()));
+        }
+    }
+
+    /**
+     * 虚拟商品可退（迭代 5 切片 5A）：type VOUCHER / CREDENTIAL；maxUses 服务券可退次数、maxQuantity 凭证可退份数；
+     * block 为 NON_REFUNDABLE / CREDENTIAL_VIEWED 时可申请但需客服核实。
+     */
+    record AfsVirtual(String type, boolean refundable, int maxUses, String maxQuantity, AfsMoney amount, String block) {
+        static AfsVirtual of(AftersaleBuyerApi.VirtualRefundView v) {
+            return v == null
+                    ? null
+                    : new AfsVirtual(
+                            v.type(),
+                            v.refundable(),
+                            v.maxUses(),
+                            qty(v.maxQuantity()),
+                            AfsMoney.of(v.amount()),
+                            v.block());
         }
     }
 

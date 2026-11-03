@@ -54,6 +54,7 @@ class FulfillmentService implements FulfillmentApi {
     private final DeliveryQueries queries;
     private final ReturnService returns;
     private final LabelService labels;
+    private final VirtualRefunds virtual;
 
     FulfillmentService(
             FreightTemplates templates,
@@ -64,7 +65,8 @@ class FulfillmentService implements FulfillmentApi {
             DeliveryControl control,
             DeliveryQueries queries,
             ReturnService returns,
-            LabelService labels) {
+            LabelService labels,
+            VirtualRefunds virtual) {
         this.templates = templates;
         this.transit = transit;
         this.zones = zones;
@@ -74,6 +76,7 @@ class FulfillmentService implements FulfillmentApi {
         this.queries = queries;
         this.returns = returns;
         this.labels = labels;
+        this.virtual = virtual;
     }
 
     // ---------------- 迭代 3：实物履约（切片 1） ----------------
@@ -115,7 +118,47 @@ class FulfillmentService implements FulfillmentApi {
 
     @Override
     public InterceptResultView interceptDelivery(InterceptCommand cmd) {
+        com.yuanyuan.fulfillment.infrastructure.FulfillmentOrderRow fo = virtual.virtualOrder(cmd.orderNo());
+        if (fo != null) {
+            // 虚拟子单没有发货单：未发放前取消即停止发放（迭代 5 切片 5A）
+            return virtual.intercept(fo, cmd);
+        }
         return control.intercept(cmd);
+    }
+
+    // ---------------- 迭代 5 切片 5A：虚拟商品 ----------------
+
+    @Override
+    @Transactional(readOnly = true)
+    public RefundQuoteView quoteRefund(QuoteRefundQuery query) {
+        return virtual.quote(query);
+    }
+
+    @Override
+    public RefundQuoteView freezeForRefund(FreezeCommand cmd) {
+        return virtual.freeze(cmd);
+    }
+
+    @Override
+    public void revoke(RevokeCommand cmd) {
+        virtual.revoke(cmd);
+    }
+
+    @Override
+    public void unfreeze(String aftersaleNo) {
+        virtual.unfreeze(aftersaleNo);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public VirtualOrderState virtualState(String orderNo) {
+        return virtual.state(orderNo);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Integer> credentialAvailability(List<Long> offerIds) {
+        return virtual.availability(offerIds);
     }
 
     @Override

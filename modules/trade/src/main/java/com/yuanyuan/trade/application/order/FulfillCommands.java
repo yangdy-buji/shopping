@@ -46,7 +46,8 @@ final class FulfillCommands {
                             Money.usd(i.payAmount),
                             os == null ? null : os.weightLb(),
                             os == null ? null : os.hazmatClass(),
-                            TradeJson.readStringMap(i.extAttrs));
+                            TradeJson.readStringMap(i.extAttrs),
+                            os == null ? null : os.fulfillmentConfig());
                 })
                 .toList();
         Map<String, String> ext = new LinkedHashMap<>(TradeJson.readStringMap(p.extAttrs));

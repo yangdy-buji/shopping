@@ -5,5 +5,9 @@ public enum FulfillmentOrderStatus {
     PENDING,
     IN_PROGRESS,
     FULFILLED,
-    FAILED
+    FAILED,
+    /** 虚拟子单部分权益已撤销（退款）：迭代 5 切片 5A。 */
+    PARTIALLY_REVOKED,
+    /** 虚拟子单全部权益已撤销，或发放前取消。 */
+    REVOKED
 }

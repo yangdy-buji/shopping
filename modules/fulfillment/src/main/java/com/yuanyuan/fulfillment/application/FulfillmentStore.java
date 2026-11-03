@@ -349,6 +349,10 @@ class FulfillmentStore {
         return JSON.readValue(json, new TypeReference<List<String>>() {});
     }
 
+    static String truncate(String s, int max) {
+        return s == null || s.length() <= max ? s : s.substring(0, max);
+    }
+
     static String json(Object o) {
         return o == null ? null : JSON.writeValueAsString(o);
     }

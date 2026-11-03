@@ -175,6 +175,32 @@ public interface OrderProgressMapper {
             @Param("qty") BigDecimal quantity,
             @Param("now") LocalDateTime now);
 
+    /** 虚拟子单权益到终态即完成（迭代 5 切片 5A）：不看截止时间，有暂停原因时不完成。 */
+    @Update("""
+            UPDATE trade_order SET status = 'COMPLETED', stage = 'COMPLETED', stage_entered_at = #{now},
+            complete_type = #{type}, completed_at = #{now}, version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND status = 'SHIPPED' AND auto_complete_held = 0
+            AND fulfillment_type IN ('VOUCHER', 'CREDENTIAL')
+            """)
+    int completeVirtual(
+            @Param("no") String orderNo, @Param("type") String completeType, @Param("now") LocalDateTime now);
+
+    /** 服务券子单不按时间自动完成：权益未到终态时清掉被暂停恢复写入的截止时间（迭代 5 切片 5A）。 */
+    @Update("""
+            UPDATE trade_order SET auto_complete_at = NULL, updated_at = #{now}
+            WHERE order_no = #{no} AND status = 'SHIPPED' AND fulfillment_type = 'VOUCHER'
+            """)
+    int clearAutoComplete(@Param("no") String orderNo, @Param("now") LocalDateTime now);
+
+    /** 虚拟子单交付后、买家获得价值前（券未核销、凭证未查看）全额退款关单（迭代 5 切片 5A）。 */
+    @Update("""
+            UPDATE trade_order SET status = 'CLOSED', stage = 'CLOSED', stage_entered_at = #{now}, closed_at = #{now},
+            close_reason = 'ALL_REFUNDED', version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND status = 'SHIPPED' AND fulfillment_type IN ('VOUCHER', 'CREDENTIAL')
+            AND refunded_amount >= pay_amount
+            """)
+    int closeVirtualAllRefunded(@Param("no") String orderNo, @Param("now") LocalDateTime now);
+
     /** 交付前全额退款关单（WAIT_SHIP 且未出库）。 */
     @Update("""
             UPDATE trade_order SET status = 'CLOSED', stage = 'CLOSED', stage_entered_at = #{now}, closed_at = #{now},

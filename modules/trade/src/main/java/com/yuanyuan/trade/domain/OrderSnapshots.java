@@ -35,7 +35,39 @@ public final class OrderSnapshots {
             boolean giftOnly,
             long offerVersion,
             java.math.BigDecimal weightLb,
-            String hazmatClass) {}
+            String hazmatClass,
+            java.util.Map<String, Object> fulfillmentConfig) {
+
+        /** 迭代 5 之前的形态（实物没有履约配置；旧快照反序列化时 fulfillmentConfig 为空）。 */
+        public OfferSnapshot(
+                long offerId,
+                String sellerSku,
+                String condition,
+                String saleMode,
+                FulfillmentType fulfillmentType,
+                Integer handlingDays,
+                String warrantyTerms,
+                String returnPolicyVersion,
+                boolean giftOnly,
+                long offerVersion,
+                java.math.BigDecimal weightLb,
+                String hazmatClass) {
+            this(
+                    offerId,
+                    sellerSku,
+                    condition,
+                    saleMode,
+                    fulfillmentType,
+                    handlingDays,
+                    warrantyTerms,
+                    returnPolicyVersion,
+                    giftOnly,
+                    offerVersion,
+                    weightLb,
+                    hazmatClass,
+                    null);
+        }
+    }
 
     public record AfterSalePolicy(int returnDays, boolean refundOnly, boolean freeReturn, String policyVersion) {}
 }

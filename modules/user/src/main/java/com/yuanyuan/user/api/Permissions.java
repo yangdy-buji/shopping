@@ -70,6 +70,14 @@ public final class Permissions {
     /** 渠道日对账：手动触发对账、差异手工处置与复核（双人复核）。 */
     public static final String PAYMENT_RECONCILE = "payment:reconcile";
 
+    // ---- 迭代 5 切片 5A 追加（变更 iteration-5 #9、#13） ----
+    /** 服务券核销台：查券、核销、撤销误核销、核销记录。 */
+    public static final String FULFILLMENT_VOUCHER_REDEEM = "fulfillment:voucher:redeem";
+    /** 数字凭证池：导入、作废、发放异常处理（敏感：凭证即商品价值）。 */
+    public static final String FULFILLMENT_CREDENTIAL = "fulfillment:credential";
+    /** 门店管理（服务券适用门店）。 */
+    public static final String MERCHANT_STORE = "merchant:store";
+
     public record Definition(String code, String name, boolean sensitive) {}
 
     public static final List<Definition> ALL = List.of(
@@ -110,7 +118,10 @@ public final class Permissions {
             new Definition(PAYMENT_REFUND_EXCEPTION, "退款异常处理", true),
             new Definition(PAYMENT_READ, "支付与退款查看", true),
             new Definition(PAYMENT_REFUND_MANAGE, "退款重试与线下退款", true),
-            new Definition(PAYMENT_RECONCILE, "渠道对账与差异处置", true));
+            new Definition(PAYMENT_RECONCILE, "渠道对账与差异处置", true),
+            new Definition(FULFILLMENT_VOUCHER_REDEEM, "服务券核销", false),
+            new Definition(FULFILLMENT_CREDENTIAL, "数字凭证池", true),
+            new Definition(MERCHANT_STORE, "门店管理", false));
 
     private Permissions() {}
 }

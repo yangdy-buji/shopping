@@ -1,7 +1,9 @@
 package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.trade.OrderCompleted;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.trade.api.AutoCompleteHoldReason;
 import com.yuanyuan.trade.api.CompleteType;
 import com.yuanyuan.trade.api.OperatorType;
@@ -39,18 +41,21 @@ public class OrderCompletionService {
     private final SysConfig config;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final FulfillmentApi fulfillment;
 
     OrderCompletionService(
             OrderProgressMapper progress,
             OrderLines orders,
             SysConfig config,
             ApplicationEventPublisher events,
-            Clock clock) {
+            Clock clock,
+            FulfillmentApi fulfillment) {
         this.progress = progress;
         this.orders = orders;
         this.config = config;
         this.events = events;
         this.clock = clock;
+        this.fulfillment = fulfillment;
     }
 
     Duration promiseBuffer() {
@@ -151,8 +156,21 @@ public class OrderCompletionService {
         if (o == null || !OrderStatus.SHIPPED.name().equals(o.status)) {
             return false;
         }
-        CompleteType type = o.deliveredAt != null ? CompleteType.DELIVERED_PLUS_N : CompleteType.PROMISE_PLUS_BUFFER;
         LocalDateTime now = now();
+        CompleteType type;
+        if (o.fulfillmentType == FulfillmentType.VOUCHER) {
+            // 服务券不按时间完成（专题“虚拟商品与租赁”：全部核销、过期结算或全额退款后完成）：未到终态清掉截止时间
+            FulfillmentApi.VirtualOrderState st = fulfillment.virtualState(orderNo);
+            if (st == null || !st.settled()) {
+                progress.clearAutoComplete(orderNo, now);
+                return false;
+            }
+            type = CompleteType.VIRTUAL_SETTLED;
+        } else if (o.fulfillmentType == FulfillmentType.CREDENTIAL) {
+            type = CompleteType.ISSUED_PLUS_N;
+        } else {
+            type = o.deliveredAt != null ? CompleteType.DELIVERED_PLUS_N : CompleteType.PROMISE_PLUS_BUFFER;
+        }
         if (progress.completeIfDue(orderNo, type.name(), now) == 0) {
             return false;
         }
@@ -166,6 +184,39 @@ public class OrderCompletionService {
                 type.name(),
                 now);
         publishCompleted(o, type, now);
+        return true;
+    }
+
+    /**
+     * 虚拟子单权益到终态即完成（服务券用完 / 过期结算 / 退完；凭证全部已查看）：读履约交付事实，未到终态或有暂停原因返回 false。
+     * 迭代 5 切片 5A，变更 iteration-5 #20。
+     */
+    public boolean completeVirtualIfSettled(String orderNo) {
+        TradeOrderRow o = orders.order(orderNo);
+        if (o == null
+                || !OrderStatus.SHIPPED.name().equals(o.status)
+                || o.fulfillmentType == null
+                || o.fulfillmentType == FulfillmentType.PHYSICAL) {
+            return false;
+        }
+        FulfillmentApi.VirtualOrderState st = fulfillment.virtualState(orderNo);
+        if (st == null || !st.settled()) {
+            return false;
+        }
+        LocalDateTime now = now();
+        if (progress.completeVirtual(orderNo, CompleteType.VIRTUAL_SETTLED.name(), now) == 0) {
+            return false;
+        }
+        orders.log(
+                orderNo,
+                OrderStatus.SHIPPED.name(),
+                OrderStatus.COMPLETED.name(),
+                OrderTrigger.AUTO_COMPLETE.name(),
+                OperatorType.SYSTEM.name(),
+                null,
+                CompleteType.VIRTUAL_SETTLED.name(),
+                now);
+        publishCompleted(o, CompleteType.VIRTUAL_SETTLED, now);
         return true;
     }
 

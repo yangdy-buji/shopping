@@ -20,10 +20,12 @@ public interface AftersaleLineMapper {
     @Insert(
             "INSERT INTO aftersale_item (id, aftersale_no, item_id, offer_id, product_id, title, item_type, parent_item_id,"
                     + " work_order_no, quantity, line_quantity, line_pay_amount, line_refunded_before, max_refundable, apply_amount,"
-                    + " approved_amount, inspected_amount, restock, restock_condition, restocked, currency, created_at, updated_at)"
+                    + " approved_amount, inspected_amount, virtual_uses, restock, restock_condition, restocked, currency, created_at,"
+                    + " updated_at)"
                     + " VALUES (#{r.id}, #{r.aftersaleNo}, #{r.itemId}, #{r.offerId}, #{r.productId}, #{r.title}, #{r.itemType},"
                     + " #{r.parentItemId}, #{r.workOrderNo}, #{r.quantity}, #{r.lineQuantity}, #{r.linePayAmount},"
                     + " #{r.lineRefundedBefore}, #{r.maxRefundable}, #{r.applyAmount}, #{r.approvedAmount}, #{r.inspectedAmount},"
+                    + " #{r.virtualUses},"
                     + " #{r.restock}, #{r.restockCondition}, 0, #{r.currency}, #{r.createdAt}, #{r.updatedAt})")
     int insertItem(@Param("r") ItemRow row);
 

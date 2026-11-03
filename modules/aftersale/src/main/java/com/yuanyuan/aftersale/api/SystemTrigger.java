@@ -11,5 +11,7 @@ public enum SystemTrigger {
     SCHEDULE_EXPIRED,
     BUYER_CANCEL_IN_COOLING,
     BUYER_CANCEL_REQUEST,
-    EARLY_FRAUD_WARNING
+    EARLY_FRAUD_WARNING,
+    /** 服务券到期，按“过期自动退”策略退未用次数（迭代 5 切片 5A）。 */
+    VOUCHER_EXPIRED
 }

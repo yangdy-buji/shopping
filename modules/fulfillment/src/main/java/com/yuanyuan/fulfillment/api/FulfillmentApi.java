@@ -286,7 +286,37 @@ public interface FulfillmentApi {
             Money payAmount,
             BigDecimal weightLb,
             String hazmatClass,
-            Map<String, String> extAttrs) {}
+            Map<String, String> extAttrs,
+            Map<String, Object> fulfillmentConfig) {
+
+        /** 追加 fulfillmentConfig 前的构造器（实物行不需要履约配置）。 */
+        public FulfillmentLineDto(
+                long itemId,
+                long offerId,
+                long productId,
+                String itemType,
+                Long parentItemId,
+                String title,
+                Quantity quantity,
+                Money payAmount,
+                BigDecimal weightLb,
+                String hazmatClass,
+                Map<String, String> extAttrs) {
+            this(
+                    itemId,
+                    offerId,
+                    productId,
+                    itemType,
+                    parentItemId,
+                    title,
+                    quantity,
+                    payAmount,
+                    weightLb,
+                    hazmatClass,
+                    extAttrs,
+                    null);
+        }
+    }
 
     /** @param status PENDING / IN_PROGRESS / FULFILLED / FAILED */
     record FulfillmentView(
@@ -407,4 +437,102 @@ public interface FulfillmentApi {
 
     /** @param claimStatus FILED / PAID / DENIED */
     record ClaimCommand(String packageNo, String claimStatus, Money claimAmount, long operatorId) {}
+
+    // ---------------- 迭代 5 切片 5A：虚拟商品（服务券、数字凭证；变更 iteration-5 #1–#29） ----------------
+
+    /**
+     * 虚拟商品可退金额（售后 apply 前展示，不冻结）。服务券按次折算：行实付 × 可退次数 ÷ 行总次数（向下取整到分），退该行最后剩余次数时
+     * 取“行实付 − 已用次数折算 − 已退”消除尾差；凭证按份。refundable = false 时 block 给出原因，amount 仍为按事实可退的金额
+     * （不可退商品、已查看凭证由客服审核后仍可强制退，见 {@link FreezeCommand#override}）。实物行返回 NOT_VIRTUAL。
+     */
+    default RefundQuoteView quoteRefund(QuoteRefundQuery query) {
+        throw notYet();
+    }
+
+    /**
+     * 退款前冻结权益：服务券把可退次数转入 frozen_uses（冻结期间不能核销），凭证标记退款中（不能查看）。返回实际冻结的结果（与 quote 同口径，
+     * 在同一事务内按最新事实计算，避免 quote 与冻结之间被核销）。幂等键 aftersaleNo + itemId：重复调用返回原冻结结果。
+     */
+    default RefundQuoteView freezeForRefund(FreezeCommand cmd) {
+        throw notYet();
+    }
+
+    /** 退款成功后撤销权益：冻结次数转入已退 / 凭证作废（库存池凭证标记作废）。幂等键 aftersaleNo。 */
+    default void revoke(RevokeCommand cmd) {
+        throw notYet();
+    }
+
+    /** 退款失败、售后关闭或驳回时解冻；没有冻结记录直接返回。幂等。 */
+    default void unfreeze(String aftersaleNo) {
+        throw notYet();
+    }
+
+    /** 虚拟子单的交付事实（交易完成 / 关单判定、售后、客服侧栏）；实物子单或未建履约单返回 null。 */
+    default VirtualOrderState virtualState(String orderNo) {
+        throw notYet();
+    }
+
+    /** 凭证池可用数（结算校验与商品页）：按 offerId 返回 AVAILABLE 条数；不在池中的 offer 返回 0。 */
+    default Map<Long, Integer> credentialAvailability(List<Long> offerIds) {
+        throw notYet();
+    }
+
+    /**
+     * 虚拟商品售后参数（专题“虚拟商品与租赁”RefundAsk）：quantity = 退几份（凭证）；uses = 服务券退几次，为空表示该行全部剩余。
+     */
+    record RefundAsk(Quantity quantity, Integer uses) {
+        public static RefundAsk allRemaining() {
+            return new RefundAsk(null, null);
+        }
+    }
+
+    record QuoteRefundQuery(String orderNo, long itemId, RefundAsk ask) {}
+
+    /** 不可退原因（文案 key {@code FUL_REFUND_NOT_ALLOWED.<名称>}）。 */
+    enum RefundBlock {
+        /** 实物行：按实物售后规则处理。 */
+        NOT_VIRTUAL,
+        /** 尚未发券 / 发放（未交付，按未发货取消处理）。 */
+        NOT_ISSUED,
+        /** 商品配置为不可退。 */
+        NON_REFUNDABLE,
+        /** 凭证已查看：只在凭证无效时经客服核实后退。 */
+        CREDENTIAL_VIEWED,
+        /** 没有可退的次数 / 份数（已用完、已退或冻结中）。 */
+        NOTHING_LEFT
+    }
+
+    /**
+     * @param uses 本次可退（或已冻结）的服务券次数（凭证为 0）
+     * @param quantity 本次可退（或已冻结）的凭证份数（服务券为 0：按次退款不计件，售后行数量记 0）
+     * @param block refundable = false 的原因
+     */
+    record RefundQuoteView(
+            boolean refundable, Money amount, int uses, Quantity quantity, RefundBlock block, FulfillmentType type) {}
+
+    /** @param override 客服审核通过的强制退款：忽略 NON_REFUNDABLE / CREDENTIAL_VIEWED（仍不能超过事实可退） */
+    record FreezeCommand(String aftersaleNo, String orderNo, long itemId, RefundAsk ask, boolean override) {}
+
+    /** @param reason REFUNDED / CANCELLED / FRAUD */
+    record RevokeCommand(String aftersaleNo, String orderNo, long itemId, String reason) {}
+
+    /**
+     * @param status 履约单状态 IN_PROGRESS / FULFILLED / FAILED / PARTIALLY_REVOKED / REVOKED
+     * @param issued 已发券 / 已发放
+     * @param valueDelivered 买家已获得价值（服务券有核销、凭证已查看或已随邮件明文发送）：之后全额退款不再关单
+     * @param settled 全部权益已到终态（券用完 / 已退 / 过期结算完毕；凭证全部已查看或已作废），子单可完成
+     * @param units 券张数或凭证份数
+     * @param fulfilledAt 发放完成时间
+     * @param autoCompleteDays 凭证发放后自动完成天数（服务券为 0）
+     */
+    record VirtualOrderState(
+            String orderNo,
+            FulfillmentType type,
+            String status,
+            boolean issued,
+            boolean valueDelivered,
+            boolean settled,
+            int units,
+            Instant fulfilledAt,
+            int autoCompleteDays) {}
 }

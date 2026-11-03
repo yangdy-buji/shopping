@@ -52,6 +52,7 @@ class AftersaleApplications {
     private final OrderFactsService facts;
     private final ReasonCatalog reasons;
     private final RiskApi risk;
+    private final VirtualAftersale virtual;
 
     AftersaleApplications(
             AftersaleSupport s,
@@ -59,7 +60,9 @@ class AftersaleApplications {
             AftersaleFlow flow,
             OrderFactsService facts,
             ReasonCatalog reasons,
-            RiskApi risk) {
+            RiskApi risk,
+            VirtualAftersale virtual) {
+        this.virtual = virtual;
         this.s = s;
         this.store = store;
         this.flow = flow;
@@ -126,6 +129,9 @@ class AftersaleApplications {
         }
         boolean byBuyer = in.initiator() == Initiator.BUYER;
         ReasonDef reason = reasons.require(in.reasonCode());
+        if (VirtualAftersale.isVirtual(ctx) && in.type() != AftersaleType.REFUND_ONLY_UNSHIPPED) {
+            return applyVirtual(ctx, in, reason, null);
+        }
         List<LineSpec> lines = lines(ctx, in.items(), byBuyer);
         BuyerRisk r = risk(ctx.order().userId());
         Plan plan = plan(ctx, in.type(), reason, lines, in.evidenceKeys(), r, byBuyer, in.returnMethod());
@@ -152,6 +158,65 @@ class AftersaleApplications {
                 null));
         route(a, plan.decision(), policyIn, in.actor());
         return a;
+    }
+
+    /**
+     * 虚拟商品仅退款（迭代 5 切片 5A）：金额与政策来自履约报价；政策内先冻结权益再自动同意（进入退款中），政策外待客服审核，
+     * 客服同意时再冻结（override）。
+     */
+    private Agg applyVirtual(OrderContext ctx, ApplyInput in, ReasonDef reason, SystemTrigger trigger) {
+        if (VirtualAftersale.VOUCHER_EXPIRED.equals(reason.code()) && in.initiator() == Initiator.BUYER) {
+            throw new BizException(AftersaleError.AFTERSALE_REASON_INVALID);
+        }
+        VirtualAftersale.Plan plan = virtual.plan(ctx, in.type(), reason, in.items(), in.force());
+        Agg a = flow.create(new CreateSpec(
+                ctx,
+                in.type(),
+                in.initiator(),
+                trigger,
+                reason,
+                in.description(),
+                in.evidenceKeys(),
+                plan.lines(),
+                List.of(),
+                false,
+                plan.policyIn(),
+                in.actor(),
+                in.caseNo(),
+                null));
+        if (plan.policyIn()) {
+            virtual.freeze(a, in.force());
+        }
+        route(a, null, plan.policyIn(), in.actor());
+        return a;
+    }
+
+    /** 服务券过期自动退款（VoucherExpired autoRefund，系统建单、政策内）：退该行全部剩余次数。 */
+    String systemVoucherExpired(String orderNo, long itemId) {
+        OrderContext ctx = facts.load(orderNo, "", false);
+        if (store.lines.itemLockOwner(itemId) != null) {
+            log.info("order {} item {} already in aftersale, expiry refund skipped", orderNo, itemId);
+            return null;
+        }
+        Agg a = applyVirtual(
+                ctx,
+                new ApplyInput(
+                        null,
+                        orderNo,
+                        AftersaleType.REFUND_ONLY_SHIPPED,
+                        List.of(new ItemApply(itemId, null, null, null)),
+                        List.of(),
+                        VirtualAftersale.VOUCHER_EXPIRED,
+                        null,
+                        List.of(),
+                        null,
+                        Initiator.SYSTEM,
+                        Actor.SYSTEM,
+                        false,
+                        null),
+                reasons.require(VirtualAftersale.VOUCHER_EXPIRED),
+                SystemTrigger.VOUCHER_EXPIRED);
+        return a.no();
     }
 
     /** 路由：未发货仅退款先拦截；政策内自动同意；政策外待审核（一期客服）。 */

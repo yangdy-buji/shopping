@@ -2,6 +2,7 @@ package com.yuanyuan.aftersale.application;
 
 import com.yuanyuan.aftersale.api.AftersaleAction;
 import com.yuanyuan.aftersale.api.AftersaleBuyerApi;
+import com.yuanyuan.aftersale.api.AftersaleBuyerApi.VirtualRefundView;
 import com.yuanyuan.aftersale.api.AftersaleDetailView;
 import com.yuanyuan.aftersale.api.AftersaleError;
 import com.yuanyuan.aftersale.api.AftersaleListQuery;
@@ -73,6 +74,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
     private final AftersaleViews views;
     private final FulfillmentApi fulfillment;
     private final RedeliveryAddresses redelivery;
+    private final VirtualAftersale virtual;
 
     BuyerAftersaleService(
             AftersaleSupport s,
@@ -83,7 +85,9 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             ReasonCatalog reasons,
             AftersaleViews views,
             FulfillmentApi fulfillment,
-            RedeliveryAddresses redelivery) {
+            RedeliveryAddresses redelivery,
+            VirtualAftersale virtual) {
+        this.virtual = virtual;
         this.s = s;
         this.store = store;
         this.flow = flow;
@@ -104,6 +108,9 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
         }
         ItemForAftersale it = ctx.item(q.itemId());
         LineFacts line = ctx.line(q.itemId());
+        if (VirtualAftersale.isVirtual(ctx)) {
+            return virtualEligibility(ctx, it);
+        }
         PolicyConfig cfg = s.policy();
         PolicySnapshot policy = OrderFactsService.policy(it);
         LineTiming timing = ctx.timing(q.itemId());
@@ -188,6 +195,54 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                 notAllowed == null && !risk.abuseListed(),
                 gifts,
                 List.of());
+    }
+
+    /** 虚拟商品（迭代 5 切片 5A）：只有仅退款，金额与可退次数 / 份数来自履约报价，原因只给虚拟商品原因。 */
+    private EligibilityView virtualEligibility(OrderContext ctx, ItemForAftersale it) {
+        var order = ctx.order();
+        FulfillmentApi.RefundQuoteView quote =
+                virtual.quote(order.orderNo(), it.itemId(), FulfillmentApi.RefundAsk.allRemaining());
+        String notAllowed = null;
+        if (it.itemType() != ItemType.GOODS) {
+            notAllowed = "This item is refunded together with the item it came with.";
+        } else if (store.lines.itemLockOwner(it.itemId()) != null) {
+            notAllowed = "There is already an open request for this item.";
+        } else if (quote.block() == FulfillmentApi.RefundBlock.NOT_ISSUED) {
+            notAllowed = "This item hasn't been delivered yet. Cancel the order instead.";
+        } else if (quote.amount() == null || !quote.amount().isPositive()) {
+            notAllowed = "There is nothing left to refund on this item.";
+        }
+        boolean viewedOrNonRefundable = quote.block() == FulfillmentApi.RefundBlock.CREDENTIAL_VIEWED
+                || quote.block() == FulfillmentApi.RefundBlock.NON_REFUNDABLE;
+        List<AftersaleType> types = notAllowed == null ? List.of(AftersaleType.REFUND_ONLY_SHIPPED) : List.of();
+        List<ReasonOption> options = notAllowed != null
+                ? List.of()
+                : reasons.selectableVirtual(order.fulfillmentType()).stream()
+                        // 已查看的凭证只能以“凭证无效”申请（客服核实）
+                        .filter(d -> quote.block() != FulfillmentApi.RefundBlock.CREDENTIAL_VIEWED
+                                || VirtualAftersale.CODE_INVALID.equals(d.code()))
+                        .map(d -> new ReasonOption(d.code(), d.name(), d.responsibility(), d.requireEvidence()))
+                        .toList();
+        Money amount = quote.amount() == null ? Money.zero() : quote.amount();
+        return new EligibilityView(
+                types,
+                options,
+                quote.quantity() == null ? Quantity.ZERO : quote.quantity(),
+                amount,
+                null,
+                notAllowed,
+                List.of(),
+                Money.zero(),
+                notAllowed == null && quote.refundable(),
+                List.of(),
+                List.of(),
+                new VirtualRefundView(
+                        order.fulfillmentType().name(),
+                        quote.refundable(),
+                        quote.uses(),
+                        quote.quantity() == null ? Quantity.ZERO : quote.quantity(),
+                        amount,
+                        quote.block() == null ? null : quote.block().name()));
     }
 
     @Override

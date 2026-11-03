@@ -31,4 +31,6 @@ report:
   - delivery_item         # fulfillment：发货单未发数量（库存每日对账 committed 核对）
   - product               # product：产品后台类目（工作台经营汇总按类目归集，变更 iteration-4 #387）
   - category              # product：后台类目名称（工作台类目下钻展示，变更 iteration-4 #387）
+  - voucher               # fulfillment：服务券次数与状态（巡检组合 13、14，迭代 5 切片 5A，变更 iteration-5 #23）
+  - credential_delivery   # fulfillment：凭证发放与查看（巡检组合 13、14）
   - event_publication     # infra：事件发布登记未完成数（每日对账汇总）

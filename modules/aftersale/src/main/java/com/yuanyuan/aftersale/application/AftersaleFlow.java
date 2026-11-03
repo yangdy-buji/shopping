@@ -71,6 +71,7 @@ class AftersaleFlow {
     final AftersaleCloser closer;
     private final PromotionCalcApi promotion;
     private final TradeInternalApi trade;
+    final VirtualAftersale virtual;
 
     AftersaleFlow(
             AftersaleSupport s,
@@ -83,7 +84,9 @@ class AftersaleFlow {
             ReshipFlow reships,
             AftersaleCloser closer,
             PromotionCalcApi promotion,
-            TradeInternalApi trade) {
+            TradeInternalApi trade,
+            VirtualAftersale virtual) {
+        this.virtual = virtual;
         this.s = s;
         this.store = store;
         this.facts = facts;
@@ -99,7 +102,12 @@ class AftersaleFlow {
 
     // ================================================================ 建单
 
-    record LineSpec(long itemId, Quantity quantity, Money amount) {}
+    /** @param uses 服务券退几次（虚拟商品，迭代 5 切片 5A；其他行为空） */
+    record LineSpec(long itemId, Quantity quantity, Money amount, Integer uses) {
+        LineSpec(long itemId, Quantity quantity, Money amount) {
+            this(itemId, quantity, amount, null);
+        }
+    }
 
     /**
      * 建单参数。
@@ -342,6 +350,7 @@ class AftersaleFlow {
         r.lineRefundedBefore = lf.lineRefunded().amount();
         r.maxRefundable = RefundMath.quantityCap(lf, q).amount();
         r.applyAmount = amount.amount();
+        r.virtualUses = l.uses();
         r.restock = false;
         r.restocked = false;
         r.currency = "USD";
@@ -526,6 +535,15 @@ class AftersaleFlow {
             }
             case REFUND_ONLY_SHIPPED -> {
                 store.keepAllGifts(a);
+                if (VirtualAftersale.isVirtual(o.fulfillmentType)) {
+                    // 虚拟商品：金额以冻结结果为准（客服同意即 override：已查看凭证、不可退券经核实后退）
+                    for (ItemRow it : a.items) {
+                        it.approvedAmount = it.applyAmount;
+                        store.lines.updateItem(it);
+                    }
+                    o.approvedAmount = o.applyAmount;
+                    virtual.freeze(a, true);
+                }
                 refund.start(a, actor, AftersaleAction.APPROVE, content);
             }
             case RESHIP -> {

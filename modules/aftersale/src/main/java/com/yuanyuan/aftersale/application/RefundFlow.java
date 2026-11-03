@@ -274,6 +274,13 @@ class RefundFlow {
                 offline ? AftersaleAction.OFFLINE_REFUND : AftersaleAction.REFUND_SUCCEEDED,
                 null);
         restock(a);
+        if (VirtualAftersale.isVirtual(o.fulfillmentType)) {
+            // 虚拟商品：退款成功后撤销权益（冻结次数转已退 / 凭证作废），先于释放与 AftersaleRefunded（交易据此判断完成或关单）
+            for (var it : a.items) {
+                fulfillment.revoke(new com.yuanyuan.fulfillment.api.FulfillmentApi.RevokeCommand(
+                        o.aftersaleNo, o.orderNo, it.itemId, "REFUNDED"));
+            }
+        }
         releaseAll(a);
         s.publisher.publishEvent(refundedEvent(a));
     }
@@ -588,8 +595,13 @@ class RefundFlow {
         store.lines.unlockItems(o.aftersaleNo);
         store.lines.unlockFreight(o.aftersaleNo);
         trade.resumeAutoComplete(o.orderNo, AutoCompleteHoldReason.AFTERSALE, o.aftersaleNo);
-        if (AftersaleType.REFUND_ONLY_UNSHIPPED.name().equals(o.type)) {
+        if (AftersaleType.REFUND_ONLY_UNSHIPPED.name().equals(o.type)
+                && !VirtualAftersale.isVirtual(o.fulfillmentType)) {
             fulfillment.releaseDelivery(o.aftersaleNo, o.orderNo);
+        }
+        if (VirtualAftersale.isVirtual(o.fulfillmentType)) {
+            // 关闭 / 驳回后关闭 / 退款失败转人工关闭：解冻（退款成功时已 revoke，这里为空操作）
+            fulfillment.unfreeze(o.aftersaleNo);
         }
     }
 

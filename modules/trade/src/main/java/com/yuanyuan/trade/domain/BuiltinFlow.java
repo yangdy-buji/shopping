@@ -71,6 +71,42 @@ public final class BuiltinFlow {
         };
     }
 
+    /**
+     * 按履约类型的动作白名单（迭代 5 切片 5A，变更 iteration-5 #19）：服务券与数字凭证没有物流与收货地址——待发货不改地址，
+     * 已交付 / 已完成用 VIEW_CODE（查看券 / 凭证）代替 VIEW_LOGISTICS。实物同 {@link #stageActions(OrderStatus)}。
+     */
+    public static Map<Viewer, Set<String>> stageActions(OrderStatus status, FulfillmentType fulfillmentType) {
+        Map<Viewer, Set<String>> base = stageActions(status);
+        if (fulfillmentType == null || fulfillmentType == FulfillmentType.PHYSICAL) {
+            return base;
+        }
+        Map<Viewer, Set<String>> out = new java.util.EnumMap<>(Viewer.class);
+        for (Map.Entry<Viewer, Set<String>> e : base.entrySet()) {
+            Set<String> actions = new java.util.LinkedHashSet<>(e.getValue());
+            actions.remove(OrderActionCodes.MODIFY_ADDRESS);
+            if (actions.remove(OrderActionCodes.VIEW_LOGISTICS)) {
+                actions.add(OrderActionCodes.VIEW_CODE);
+            }
+            if (e.getKey() == Viewer.BUYER && status == OrderStatus.COMPLETED) {
+                actions.add(OrderActionCodes.VIEW_CODE);
+            }
+            out.put(e.getKey(), Set.copyOf(actions));
+        }
+        return out;
+    }
+
+    /** 虚拟子单的买家文案：服务券已交付为 Ready to use、凭证为 Code issued，完成为 Completed（不显示 Shipped / Delivered）。 */
+    public static String buyerStatusText(OrderStatus status, FulfillmentType fulfillmentType) {
+        if (fulfillmentType == null || fulfillmentType == FulfillmentType.PHYSICAL) {
+            return buyerStatusText(status);
+        }
+        return switch (status) {
+            case SHIPPED -> fulfillmentType == FulfillmentType.VOUCHER ? "Ready to use" : "Code issued";
+            case COMPLETED -> "Completed";
+            default -> buyerStatusText(status);
+        };
+    }
+
     /** 买家视角的阶段文案（买家端全局规范：Payment pending / Ordered / Shipped / Delivered / Canceled）。 */
     public static String buyerStatusText(OrderStatus status) {
         return switch (status) {
