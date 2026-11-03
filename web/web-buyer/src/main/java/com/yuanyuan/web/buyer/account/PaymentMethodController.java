@@ -62,7 +62,7 @@ class PaymentMethodController {
         }
     }
 
-    @Operation(summary = "已保存的支付方式（默认在前，过期的不列）")
+    @Operation(operationId = "savedPaymentMethodList", summary = "已保存的支付方式（默认在前，过期的不列）")
     @GetMapping
     List<SavedPaymentMethod> list(HttpServletRequest http) {
         long userId = Auth.buyer(http).accountId();
@@ -71,14 +71,14 @@ class PaymentMethodController {
                 .toList();
     }
 
-    @Operation(summary = "设为默认")
+    @Operation(operationId = "savedPaymentMethodSetDefault", summary = "设为默认")
     @PostMapping("/{id}/default")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void setDefault(@PathVariable String id, HttpServletRequest http) {
         savedMethods.setDefault(Auth.buyer(http).accountId(), parse(id));
     }
 
-    @Operation(summary = "删除（先在支付渠道解除关联；被订阅使用时 PAY_METHOD_IN_USE）")
+    @Operation(operationId = "savedPaymentMethodDelete", summary = "删除（先在支付渠道解除关联；被订阅使用时 PAY_METHOD_IN_USE）")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@PathVariable String id, HttpServletRequest http) {

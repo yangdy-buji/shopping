@@ -285,7 +285,9 @@ class PaymentOpsAdminController {
 
     // ---------------------------------------------------------------- 查询
 
-    @Operation(summary = "支付单搜索（keyword：支付单号 / 父单号 / 尝试流水号 / 渠道 PaymentIntent 或 Charge ID；from、to 为洛杉矶业务日 yyyy-MM-dd）")
+    @Operation(
+            operationId = "paymentOpsSearchPayOrders",
+            summary = "支付单搜索（keyword：支付单号 / 父单号 / 尝试流水号 / 渠道 PaymentIntent 或 Charge ID；from、to 为洛杉矶业务日 yyyy-MM-dd）")
     @RequirePermission(Permissions.PAYMENT_READ)
     @GetMapping("/orders")
     PageResult<PayOrderRow> searchPayOrders(
@@ -303,14 +305,14 @@ class PaymentOpsAdminController {
                 .map(PayOrderRow::of);
     }
 
-    @Operation(summary = "支付单详情（支付尝试、资金流水、退款单）")
+    @Operation(operationId = "paymentOpsGetPayOrder", summary = "支付单详情（支付尝试、资金流水、退款单）")
     @RequirePermission(Permissions.PAYMENT_READ)
     @GetMapping("/orders/{payNo}")
     PayOrderDetail getPayOrder(@PathVariable String payNo) {
         return PayOrderDetail.of(ops.getPayOrder(payNo));
     }
 
-    @Operation(summary = "退款单搜索（keyword：退款单号 / 支付单号 / 业务单号 / 交易流水号 / 渠道退款 ID）")
+    @Operation(operationId = "paymentOpsSearchRefunds", summary = "退款单搜索（keyword：退款单号 / 支付单号 / 业务单号 / 交易流水号 / 渠道退款 ID）")
     @RequirePermission(Permissions.PAYMENT_READ)
     @GetMapping("/refunds")
     PageResult<PayRefundRow> searchRefunds(
@@ -325,14 +327,14 @@ class PaymentOpsAdminController {
                 .map(PayRefundRow::of);
     }
 
-    @Operation(summary = "退款单详情（每次渠道尝试、线下退款登记、可执行操作）")
+    @Operation(operationId = "paymentOpsGetRefund", summary = "退款单详情（每次渠道尝试、线下退款登记、可执行操作）")
     @RequirePermission(Permissions.PAYMENT_READ)
     @GetMapping("/refunds/{refundNo}")
     PayRefundDetail getRefund(@PathVariable String refundNo) {
         return PayRefundDetail.of(ops.getRefund(refundNo));
     }
 
-    @Operation(summary = "待办计数：失败待处理的退款、待复核的线下退款")
+    @Operation(operationId = "paymentOpsCounts", summary = "待办计数：失败待处理的退款、待复核的线下退款")
     @RequirePermission(Permissions.PAYMENT_READ)
     @GetMapping("/ops-counts")
     PaymentOpsCounts counts() {
@@ -342,7 +344,7 @@ class PaymentOpsAdminController {
 
     // ---------------------------------------------------------------- 操作
 
-    @Operation(summary = "退款失败重试（新建渠道尝试）")
+    @Operation(operationId = "paymentOpsRetryRefund", summary = "退款失败重试（新建渠道尝试）")
     @RequirePermission(Permissions.PAYMENT_REFUND_MANAGE)
     @PostMapping("/refunds/{refundNo}/retry")
     PayRefundDetail retryRefund(@PathVariable String refundNo, HttpServletRequest http) {
@@ -350,7 +352,9 @@ class PaymentOpsAdminController {
         return audited(http, op, "payment:refund:retry", refundNo, Map.of(), null, () -> ops.retryRefund(refundNo, op));
     }
 
-    @Operation(summary = "登记线下退款（支票 CHECK / 银行转账 BANK_TRANSFER，填支票号或转账流水号），待另一人复核")
+    @Operation(
+            operationId = "paymentOpsRequestOfflineRefund",
+            summary = "登记线下退款（支票 CHECK / 银行转账 BANK_TRANSFER，填支票号或转账流水号），待另一人复核")
     @RequirePermission(Permissions.PAYMENT_REFUND_MANAGE)
     @PostMapping("/refunds/{refundNo}/offline")
     PayRefundDetail requestOfflineRefund(
@@ -374,7 +378,7 @@ class PaymentOpsAdminController {
                         new OfflineRefundCommand(refundNo, req.channel(), req.offlineRef(), req.remark(), op)));
     }
 
-    @Operation(summary = "复核线下退款（复核人不能是登记人）：通过 → 线下已退款并通知售后；驳回 → 回到退款失败")
+    @Operation(operationId = "paymentOpsReviewOfflineRefund", summary = "复核线下退款（复核人不能是登记人）：通过 → 线下已退款并通知售后；驳回 → 回到退款失败")
     @RequirePermission(Permissions.PAYMENT_REFUND_MANAGE)
     @PostMapping("/refunds/{refundNo}/offline/review")
     PayRefundDetail reviewOfflineRefund(

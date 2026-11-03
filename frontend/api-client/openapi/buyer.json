@@ -266,6 +266,30 @@
         }
       }
     },
+    "/api/buyer/v1/payment-methods/{id}/default": {
+      "post": {
+        "tags": [
+          "buyer-payment-method"
+        ],
+        "summary": "设为默认",
+        "operationId": "savedPaymentMethodSetDefault",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
       "post": {
         "tags": [
@@ -1777,6 +1801,30 @@
         }
       }
     },
+    "/api/buyer/v1/payment-methods": {
+      "get": {
+        "tags": [
+          "buyer-payment-method"
+        ],
+        "summary": "已保存的支付方式（默认在前，过期的不列）",
+        "operationId": "savedPaymentMethodList",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SavedPaymentMethod"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/orders": {
       "get": {
         "tags": [
@@ -2660,6 +2708,30 @@
         }
       }
     },
+    "/api/buyer/v1/payment-methods/{id}": {
+      "delete": {
+        "tags": [
+          "buyer-payment-method"
+        ],
+        "summary": "删除（先在支付渠道解除关联；被订阅使用时 PAY_METHOD_IN_USE）",
+        "operationId": "savedPaymentMethodDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/buyer/v1/auth/sessions/{sessionId}": {
       "delete": {
         "tags": [
@@ -2910,6 +2982,12 @@
           },
           "confirmationRef": {
             "type": "string"
+          },
+          "savedMethodId": {
+            "type": "string"
+          },
+          "savePaymentMethod": {
+            "type": "boolean"
           }
         }
       },
@@ -4317,6 +4395,37 @@
           "completedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "SavedPaymentMethod": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "last4": {
+            "type": "string"
+          },
+          "expMonth": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expYear": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "usedBySubscription": {
+            "type": "boolean"
           }
         }
       },

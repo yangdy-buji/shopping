@@ -140,7 +140,7 @@ class ReconcileAdminController {
 
     record ReconcileReviewRequest(Boolean approved) {}
 
-    @Operation(summary = "对账批次（按日期倒序）")
+    @Operation(operationId = "paymentReconcileBatches", summary = "对账批次（按日期倒序）")
     @RequirePermission(Permissions.PAYMENT_READ)
     @GetMapping("/batches")
     PageResult<ReconcileBatch> batches(
@@ -151,6 +151,7 @@ class ReconcileAdminController {
     }
 
     @Operation(
+            operationId = "paymentReconcileDiffs",
             summary =
                     "对账差异（status：PENDING_NEXT_DAY / OPEN / AUTO_FIXED / RESOLVING / RESOLVED / IGNORED；day 为 UTC 日 yyyy-MM-dd）")
     @RequirePermission(Permissions.PAYMENT_READ)
@@ -168,7 +169,7 @@ class ReconcileAdminController {
                 .map(ReconcileDiff::of);
     }
 
-    @Operation(summary = "对账待办计数（待处理、待复核、待次日复核）")
+    @Operation(operationId = "paymentReconcileCounts", summary = "对账待办计数（待处理、待复核、待次日复核）")
     @RequirePermission(Permissions.PAYMENT_READ)
     @GetMapping("/counts")
     ReconcileCounts counts() {
@@ -176,7 +177,7 @@ class ReconcileAdminController {
         return new ReconcileCounts(c.open(), c.resolving(), c.pendingNextDay());
     }
 
-    @Operation(summary = "手动对账（某渠道某个已过去的 UTC 日；可重跑，已处置的差异保留）")
+    @Operation(operationId = "paymentReconcileRun", summary = "手动对账（某渠道某个已过去的 UTC 日；可重跑，已处置的差异保留）")
     @RequirePermission(Permissions.PAYMENT_RECONCILE)
     @PostMapping("/runs")
     ReconcileBatch run(@RequestBody ReconcileRunRequest req, HttpServletRequest http) {
@@ -202,7 +203,7 @@ class ReconcileAdminController {
                 () -> reconcile.runReconcile(provider, day)));
     }
 
-    @Operation(summary = "发起差异手工处置（处置说明必填），等待另一人复核")
+    @Operation(operationId = "paymentReconcileResolve", summary = "发起差异手工处置（处置说明必填），等待另一人复核")
     @RequirePermission(Permissions.PAYMENT_RECONCILE)
     @PostMapping("/diffs/{id}/resolve")
     ReconcileDiff resolve(@PathVariable String id, @RequestBody ReconcileResolveRequest req, HttpServletRequest http) {
@@ -227,7 +228,7 @@ class ReconcileAdminController {
                 () -> reconcile.resolveDiff(diffId, ignore, text, op)));
     }
 
-    @Operation(summary = "复核差异手工处置（复核人不能是发起人）")
+    @Operation(operationId = "paymentReconcileReview", summary = "复核差异手工处置（复核人不能是发起人）")
     @RequirePermission(Permissions.PAYMENT_RECONCILE)
     @PostMapping("/diffs/{id}/review")
     ReconcileDiff review(@PathVariable String id, @RequestBody ReconcileReviewRequest req, HttpServletRequest http) {

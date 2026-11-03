@@ -1191,7 +1191,8 @@ class PaymentFlowIntegrationTest {
 
             // 后台查询：退款单与渠道尝试（永久失败），可执行重试或线下登记
             JsonNode detail = body(send("GET", "/api/admin/v1/payment/refunds/" + no, null));
-            assertThat(detail.get("attempts").get(0).get("permanentFailure").asBoolean()).isTrue();
+            assertThat(detail.get("attempts").get(0).get("permanentFailure").asBoolean())
+                    .isTrue();
             assertThat(texts(detail.get("allowedActions"))).containsExactly("RETRY", "OFFLINE_REQUEST");
             JsonNode list = body(send("GET", "/api/admin/v1/payment/refunds?status=FAILED&keyword=" + no, null));
             assertThat(list.get("total").asLong()).isEqualTo(1);
@@ -1217,8 +1218,8 @@ class PaymentFlowIntegrationTest {
             assertThat(body(requested).get("refund").get("status").asString()).isEqualTo("OFFLINE_PENDING");
             assertThat(body(requested).get("offline").get("channel").asString()).isEqualTo("CHECK");
             // 登记人自己复核：403
-            HttpResponse<String> self = send(
-                    "POST", "/api/admin/v1/payment/refunds/" + no + "/offline/review", "{\"approved\":true}");
+            HttpResponse<String> self =
+                    send("POST", "/api/admin/v1/payment/refunds/" + no + "/offline/review", "{\"approved\":true}");
             assertThat(self.statusCode()).as(self.body()).isEqualTo(403);
             assertThat(body(self).get("code").asString()).isEqualTo("PAY_REVIEW_REQUIRED");
 
@@ -1272,7 +1273,8 @@ class PaymentFlowIntegrationTest {
             assertThat(count("SELECT COUNT(*) FROM pay_flow WHERE type = 'FEE' AND channel_ref = '" + charge + "'"))
                     .isZero();
 
-            java.time.LocalDate day = java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1);
+            java.time.LocalDate day =
+                    java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1);
             String payout = "po_" + uuid();
             String unknownRefund = "re_" + uuid();
             String adjustment = "txn_a_" + uuid();
@@ -1335,8 +1337,7 @@ class PaymentFlowIntegrationTest {
             assertThat(count("SELECT COUNT(*) FROM pay_flow WHERE type = 'COLLECT' AND channel_ref = '" + charge
                             + "' AND reconciled = 1"))
                     .isEqualTo(1);
-            assertThat(jdbc.sql(
-                                    "SELECT amount FROM pay_flow WHERE type = 'FEE' AND channel_ref = ? AND reconciled = 1")
+            assertThat(jdbc.sql("SELECT amount FROM pay_flow WHERE type = 'FEE' AND channel_ref = ? AND reconciled = 1")
                             .param(charge)
                             .query(BigDecimal.class)
                             .single())
@@ -1356,8 +1357,7 @@ class PaymentFlowIntegrationTest {
                             .satisfies(j -> assertThat(j.postings())
                                     .contains(new PostingView("PLATFORM_BANK", "D", Money.usd("200.00")))));
 
-            JsonNode diffs =
-                    body(send("GET", "/api/admin/v1/payment/reconcile/diffs?day=" + day + "&size=100", null));
+            JsonNode diffs = body(send("GET", "/api/admin/v1/payment/reconcile/diffs?day=" + day + "&size=100", null));
             JsonNode pending = null;
             JsonNode open = null;
             for (JsonNode d : diffs.get("items")) {
@@ -1434,7 +1434,13 @@ class PaymentFlowIntegrationTest {
             String parent = parent();
             PayableToken t = token(parent, "30.00", Instant.now().plus(Duration.ofMinutes(15)));
             PaymentStartView first = payments.startPayment(new PaymentApi.StartPaymentCommand(
-                    UUID.randomUUID().toString(), t, PaymentMethodType.CARD, null, true, "203.0.113.1", "sess-" + BUYER));
+                    UUID.randomUUID().toString(),
+                    t,
+                    PaymentMethodType.CARD,
+                    null,
+                    true,
+                    "203.0.113.1",
+                    "sess-" + BUYER));
             String customer = jdbc.sql("SELECT channel_customer_id FROM pay_customer WHERE user_id = ?")
                     .param(BUYER)
                     .query(String.class)
@@ -1447,10 +1453,22 @@ class PaymentFlowIntegrationTest {
                     .isEqualTo("ON_SESSION");
             // 改为不保存：不复用带 setup_future_usage 的尝试
             PaymentStartView plain = payments.startPayment(new PaymentApi.StartPaymentCommand(
-                    UUID.randomUUID().toString(), t, PaymentMethodType.CARD, null, false, "203.0.113.1", "sess-" + BUYER));
+                    UUID.randomUUID().toString(),
+                    t,
+                    PaymentMethodType.CARD,
+                    null,
+                    false,
+                    "203.0.113.1",
+                    "sess-" + BUYER));
             assertThat(plain.txnNo()).isNotEqualTo(first.txnNo());
             PaymentStartView save = payments.startPayment(new PaymentApi.StartPaymentCommand(
-                    UUID.randomUUID().toString(), t, PaymentMethodType.CARD, null, true, "203.0.113.1", "sess-" + BUYER));
+                    UUID.randomUUID().toString(),
+                    t,
+                    PaymentMethodType.CARD,
+                    null,
+                    true,
+                    "203.0.113.1",
+                    "sess-" + BUYER));
             String pi = channelPaymentId(save.txnNo());
             String pm = "pm_" + uuid();
             String fp = "fp_" + uuid();
@@ -1512,7 +1530,9 @@ class PaymentFlowIntegrationTest {
                     false,
                     "203.0.113.1",
                     "sess-" + BUYER));
-            assertThat(s2.savedMethods()).extracting(PaymentApi.SavedMethodView::id).contains(saved.id());
+            assertThat(s2.savedMethods())
+                    .extracting(PaymentApi.SavedMethodView::id)
+                    .contains(saved.id());
             assertThat(jdbc.sql("SELECT saved_method_id FROM pay_transaction WHERE txn_no = ?")
                             .param(s2.txnNo())
                             .query(Long.class)
