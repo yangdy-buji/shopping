@@ -8,12 +8,14 @@ import { SimilarItems } from "./similar-items";
 import { VariantSelector } from "./variant-selector";
 import { itemParams } from "@/lib/analytics";
 import { primaryOffer, productJsonLd, serializeJsonLd, siteUrl, variantGroups, type ProductPage } from "@/lib/product";
+import { aggregateRatingLd, type RatingSummary } from "@/lib/reviews";
+import { ProductReviews, RatingBadge } from "@/components/review/product-reviews";
 
 /**
  * 商品详情主体（买家端页面清单 #4，桌面端左图右购买区）：图集、品牌与标题、价格、变体、购买区、要点、包装清单、规格、图文、Prop 65 警示，
- * 以及 schema.org Product 结构化数据。图文 detailHtml 已由商品模块用白名单净化（设计变更 #25）。
+ * 评价区（按款汇总，迭代 5 切片 5B），以及 schema.org Product 结构化数据（有评价时带 aggregateRating）。图文 detailHtml 已由商品模块用白名单净化（设计变更 #25）。
  */
-export function ProductDetail({ page }: { page: ProductPage }) {
+export function ProductDetail({ page, ratingSummary }: { page: ProductPage; ratingSummary?: RatingSummary | null }) {
   const offer = primaryOffer(page);
   const title = page.title ?? "";
   const images: GalleryImage[] = [];
@@ -30,13 +32,14 @@ export function ProductDetail({ page }: { page: ProductPage }) {
       <script
         type="application/ld+json"
         // 已转义 “<”，商家内容不能闭合 script
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(productJsonLd(page, siteUrl())) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(productJsonLd(page, siteUrl(), aggregateRatingLd(ratingSummary))) }}
       />
       <div className="grid gap-8 md:grid-cols-2">
         <ProductGallery images={images} title={title} />
         <div className="space-y-5">
           {page.brandName && <p className="text-sm font-medium text-brand-700">{page.brandName}</p>}
           <h1 className="text-2xl font-semibold">{title}</h1>
+          <RatingBadge summary={ratingSummary} />
           {page.status === "RETIRED" && (
             <p role="note" className="rounded border border-warning-700 p-3 text-sm text-warning-700">
               This product has been discontinued.
@@ -128,6 +131,9 @@ export function ProductDetail({ page }: { page: ProductPage }) {
             dangerouslySetInnerHTML={{ __html: page.detailHtml }}
           />
         </section>
+      )}
+      {page.familyId && (
+        <ProductReviews familyId={page.familyId} productId={page.productId} initialSummary={ratingSummary ?? null} />
       )}
       {page.status === "RETIRED" && <SimilarItems items={page.similar ?? []} />}
     </article>

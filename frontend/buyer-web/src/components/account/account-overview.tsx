@@ -74,6 +74,14 @@ export function AccountOverview() {
           Contact us
         </Link>
       </section>
+      <section aria-labelledby="rev-h" className="space-y-2">
+        <h2 id="rev-h" className="text-lg font-semibold">
+          Reviews
+        </h2>
+        <Link href="/account/reviews" className="underline">
+          Review your purchases
+        </Link>
+      </section>
       <section aria-labelledby="msg-h" className="space-y-2">
         <h2 id="msg-h" className="text-lg font-semibold">
           Messages

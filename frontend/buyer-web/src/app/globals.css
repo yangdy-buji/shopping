@@ -15,6 +15,7 @@
   --color-danger-600: #b42318;   /* 白底 6.5:1 */
   --color-success-700: #1b6e3a;
   --color-warning-700: #8a5300;
+  --color-star: #b45309;         /* 评价星级（图形 ≥ 3:1） */
   --radius-control: 0.5rem;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
