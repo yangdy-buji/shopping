@@ -77,4 +77,4 @@
 - 退款重发：暂时性错误（UNAVAILABLE / RATE_LIMITED / AUTH_FAILED）指数退避（1 分钟起、单次 ≤ 1 小时）最多 10 次（`RefundEngine.MAX_AUTO_RETRIES`），refund_attempt.retry_count / next_retry_at（V202612218701）；charge_already_refunded（`CHANNEL_PAYMENT_ALREADY_REFUNDED`）不释放预留
 - 退款异常待办：表 pay_refund_exception；`application/RefundExceptions`（登记 + 指标 shop_payment_refund_exceptions_total{type}）、`application/RefundExceptionService`（api `RefundExceptionAdminApi`：列表、处理 ACKNOWLEDGE / RESUBMIT / MARK_SUCCEEDED / MARK_FAILED）；类型 FAILED_AFTER_SUCCEEDED（不自动冲回）、RETRY_EXHAUSTED、CHANNEL_ALREADY_REFUNDED；渠道结果到达自动关闭后两类
 - 错误码追加 PAY_REFUND_EXCEPTION_NOT_FOUND / STATE / ACTION_INVALID
-- 测试：`application/RefundEngineTest`（退避、超限、渠道已退、成功后又失败、自动关闭）；app `PaymentFlowIntegrationTest` Order 9–12
+- 测试：`application/RefundEngineTest`（退避、超限、渠道已退、成功后又失败、自动关闭）、`application/RefundExceptionServiceTest`（类型与动作、状态校验、重新提交）；app `PaymentFlowIntegrationTest` Order 9–12
