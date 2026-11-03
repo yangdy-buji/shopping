@@ -56,3 +56,6 @@
 - 缺陷修复：`/orders/parents/{parent}/payment-result` 曾只在买家订单第 1 页 50 条里找子单，改为按创建时间倒序翻页（同一父单子单相邻，找到后遇到其他父单即停，最多 20 页）
 - 组件 id 前缀（line: / group: / shop: / shipping: / note:）只在 `page/PageSupport` 定义
 - 风险（未改，需 trade 追加 api）：支付结果页的状态映射（notPayableReason → SUCCEEDED / CLOSED / FAILED / PROCESSING）写在接口层；子单详情逐个 detail 调用（N+1），宜由 BuyerOrderApi 提供按父单查询
+
+## review 跟进 D（2026-11-02，变更 iteration-4 #204）
+- 注册（验证码、社交登录）的条款版本改读 sys_config `site.legal.terms-version`（`LegalVersions`）；`shop.legal.terms-version` / `TERMS_VERSION` 已移除、不再生效。买家列表 size 仍在接口层限 50

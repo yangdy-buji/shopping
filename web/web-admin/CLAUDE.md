@@ -69,3 +69,6 @@
 - 拆分（行为、路径与 OpenAPI schema 不变）：`aftersale/AftersaleAdminDtos`、`price/PriceAdminDtos`、`product/ProductLibraryDtos`（请求 / 响应 record 与入参转换移出控制器）；
   `payment/DisputeEvidenceAssembler.build` 按证据分段拆为私有方法
 - 分页：PageQuery 统一上限 200（超出 400）；部分接口另按 100 截断（`Math.min(size, 100)`），两种口径并存，未统一（改变对外行为）
+
+## review 跟进 D（2026-11-02，变更 iteration-4 #205）
+- 分页 size 上限由 `PageQuery`（100，超限截断）统一处理，接口层不再写 `Math.min(size, 100)`；库存关键字查 offer 按 100 翻页取最多 200 个

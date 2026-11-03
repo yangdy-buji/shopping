@@ -26,7 +26,7 @@
 - [ ] **★ 集体诉讼与陪审团放弃**：放弃条款被认定无效时，相应请求改在法院审理并中止（已写）；加州等州对“公共禁令救济”不能放弃有判例，需要律师确认是否增加例外。
 - [ ] **★ 批量仲裁（25 件以上分批）**：参照近年主流电商新增的条款写成；AAA 的批量仲裁规则与费用会变，需要核对现行规则。
 - [ ] **★ 仲裁费用**：写“按 AAA 消费者规则分担，1 万美元以下请求报销申请费，除非仲裁员认定滥诉”；这是对商家的财务承诺，金额需要确认。
-- [ ] **★ 同意方式（可执行性）**：登录页有 “By continuing, you agree to our Terms of Use…”，结算页 Pay 按钮下有 “By placing your order, you agree to our Terms of Use (including the arbitration agreement)…” 的就近告知（#147）；但账号与订单都**没有记录所接受的条款版本**（user 表 `terms_version` 未写入），举证时较弱，建议上线前补记录。
+- [ ] **★ 同意方式（可执行性）**：登录页有 “By continuing, you agree to our Terms of Use…”，结算页 Pay 按钮下有 “By placing your order, you agree to our Terms of Use (including the arbitration agreement)…” 的就近告知（#147）；条款版本记录已补（设计变更 iteration-4 #204）：注册写 `user.terms_version` 与 TERMS 同意记录、下单写 `parent_order.terms_version`，版本取 sys_config `site.legal.terms-version`（与页面 Last updated 同日期）。请确认：修改 Terms 时运营须同时改该配置；是否需要对已有账号重新征求同意（重大变更时发 POLICY_UPDATE 邮件，设计已有）。
 - [ ] **★ 适用法律与管辖**：用户没有提供主体注册州，所以写成“FAA + 联邦法 + 买家居住州法律，未仲裁的争议由买家居住县的法院管辖”。这种写法对消费者友好、风险较低；主流电商通常指定公司所在州的法律，确认注册州后可以改。
 - [ ] **★ 责任限制**：责任上限取“该商品或订单实付”与 100 美元中的较高者，同时排除间接损失；人身伤害与欺诈除外，也写了“部分州不允许”的但书。上限金额是商业决定。
 - [ ] **★ 默示担保免责**：排除适销性与特定用途适用性；Magnuson-Moss 规定，商家提供书面保修时不得排除默示担保。须确认自营商品是否由我方提供书面保修（目前只有制造商保修）。
