@@ -14,12 +14,14 @@ import com.yuanyuan.report.domain.FinanceRows.OrderTotals;
 import com.yuanyuan.report.domain.FinanceRows.PostingLine;
 import com.yuanyuan.report.domain.FinanceRows.RecalcLine;
 import com.yuanyuan.report.domain.FinanceRows.RefundPaid;
+import com.yuanyuan.report.domain.FinanceRows.TaxDayTotal;
 import com.yuanyuan.report.domain.FinanceRows.TaxLine;
 import com.yuanyuan.report.domain.FinanceRows.TaxRefundLine;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +54,7 @@ public final class FinanceReports {
 
     // ---------------------------------------------------------------- 按州销售税
 
+    /** 按行明细出报表：先按业务日 + 州汇总（与 SQL 聚合同一口径，见 {@link #taxDayTotals}），再出报表。 */
     public static SalesTaxReport salesTax(
             LocalDate from,
             LocalDate to,
@@ -60,25 +63,67 @@ public final class FinanceReports {
             List<TaxRefundLine> refunds,
             List<RecalcLine> recalcs,
             List<PostingLine> postings) {
-        Map<String, Acc> acc = new TreeMap<>();
-        Map<String, Set<String>> orders = new TreeMap<>();
-        Map<String, Set<String>> estimated = new TreeMap<>();
-        BigDecimal orderTax = BigDecimal.ZERO;
+        return salesTaxFromTotals(from, to, granularity, taxDayTotals(lines), refunds, recalcs, postings);
+    }
+
+    /**
+     * 行明细 → 业务日 + 州汇总：有税的行（tax &gt; 0）的其余组件计应税销售额，否则计免税；子单数按子单号去重。
+     * 与 CrossModuleQueries.taxDayTotals 的 SQL 口径一致（每张子单只有一个付款时间，日计数相加即月计数）。
+     */
+    public static List<TaxDayTotal> taxDayTotals(List<TaxLine> lines) {
+        Map<String, TaxDayTotal> out = new TreeMap<>();
+        Map<String, Set<String>> orders = new HashMap<>();
+        Map<String, Set<String>> estimated = new HashMap<>();
         for (TaxLine l : lines) {
-            String key = key(granularity, l.paidAt(), l.state());
-            Acc a = acc.computeIfAbsent(key, k -> new Acc());
-            orders.computeIfAbsent(key, k -> new HashSet<>()).add(l.orderNo());
+            Instant day = BusinessDay.start(BusinessDay.of(l.paidAt()));
+            String state = l.state() == null ? "" : l.state();
+            String key = day + "|" + state;
+            Set<String> os = orders.computeIfAbsent(key, k -> new HashSet<>());
+            Set<String> es = estimated.computeIfAbsent(key, k -> new HashSet<>());
+            os.add(l.orderNo());
             if (l.estimated()) {
-                estimated.computeIfAbsent(key, k -> new HashSet<>()).add(l.orderNo());
+                es.add(l.orderNo());
             }
-            if (nz(l.tax()).signum() > 0) {
-                a.taxable = a.taxable.add(nz(l.net()));
-            } else {
-                a.exempt = a.exempt.add(nz(l.net()));
-            }
-            a.tax = a.tax.add(nz(l.tax()));
-            a.fee = a.fee.add(nz(l.fee()));
-            orderTax = orderTax.add(nz(l.tax())).add(nz(l.fee()));
+            boolean taxed = nz(l.tax()).signum() > 0;
+            TaxDayTotal t = out.getOrDefault(
+                    key,
+                    new TaxDayTotal(
+                            day, state, 0, 0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO));
+            out.put(
+                    key,
+                    new TaxDayTotal(
+                            day,
+                            state,
+                            os.size(),
+                            es.size(),
+                            taxed ? t.taxable().add(nz(l.net())) : t.taxable(),
+                            taxed ? t.exempt() : t.exempt().add(nz(l.net())),
+                            t.tax().add(nz(l.tax())),
+                            t.fee().add(nz(l.fee()))));
+        }
+        return List.copyOf(out.values());
+    }
+
+    /** 按业务日 + 州汇总出按州销售税报表（取数已在 SQL 内按业务日聚合，变更 iteration-4 #195）。 */
+    public static SalesTaxReport salesTaxFromTotals(
+            LocalDate from,
+            LocalDate to,
+            Granularity granularity,
+            List<TaxDayTotal> totals,
+            List<TaxRefundLine> refunds,
+            List<RecalcLine> recalcs,
+            List<PostingLine> postings) {
+        Map<String, Acc> acc = new TreeMap<>();
+        BigDecimal orderTax = BigDecimal.ZERO;
+        for (TaxDayTotal t : totals) {
+            Acc a = acc.computeIfAbsent(key(granularity, t.day(), t.state()), k -> new Acc());
+            a.orders += t.orders();
+            a.estimated += t.estimatedOrders();
+            a.taxable = a.taxable.add(nz(t.taxable()));
+            a.exempt = a.exempt.add(nz(t.exempt()));
+            a.tax = a.tax.add(nz(t.tax()));
+            a.fee = a.fee.add(nz(t.fee()));
+            orderTax = orderTax.add(nz(t.tax())).add(nz(t.fee()));
         }
         BigDecimal refundTax = BigDecimal.ZERO;
         for (TaxRefundLine r : refunds) {
@@ -101,7 +146,7 @@ public final class FinanceReports {
             rows.add(new SalesTaxRow(
                     parts[0],
                     parts[1],
-                    orders.getOrDefault(key, Set.of()).size(),
+                    a.orders,
                     usd(a.taxable),
                     usd(a.exempt),
                     usd(a.tax),
@@ -109,7 +154,7 @@ public final class FinanceReports {
                     usd(a.taxRefunded),
                     usd(a.feeRefunded),
                     usd(a.tax.add(a.fee).subtract(a.taxRefunded).subtract(a.feeRefunded)),
-                    estimated.getOrDefault(key, Set.of()).size(),
+                    a.estimated,
                     a.pending,
                     usd(a.recalcDiff)));
         });
@@ -132,6 +177,8 @@ public final class FinanceReports {
     }
 
     private static final class Acc {
+        int orders;
+        int estimated;
         BigDecimal taxable = BigDecimal.ZERO;
         BigDecimal exempt = BigDecimal.ZERO;
         BigDecimal tax = BigDecimal.ZERO;

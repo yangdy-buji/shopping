@@ -28,6 +28,20 @@ public final class FinanceRows {
             BigDecimal fee,
             BigDecimal net) {}
 
+    /**
+     * 一个业务日（day 为该日开始时刻）一个州的付款子单汇总（SQL 按业务日聚合，变更 iteration-4 #195）：
+     * 子单数与其中降级估算的子单数；taxable / exempt 为有税 / 无税行的其余组件合计；tax、fee 为税与州规定费用。
+     */
+    public record TaxDayTotal(
+            Instant day,
+            String state,
+            int orders,
+            int estimatedOrders,
+            BigDecimal taxable,
+            BigDecimal exempt,
+            BigDecimal tax,
+            BigDecimal fee) {}
+
     /** 一张退款单在一张子单上冲回的税、州规定费用与其余组件（交易退款账本）。 */
     public record TaxRefundLine(String state, Instant refundedAt, BigDecimal tax, BigDecimal fee, BigDecimal net) {}
 

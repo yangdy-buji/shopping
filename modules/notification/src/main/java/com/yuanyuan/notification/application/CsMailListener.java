@@ -1,6 +1,6 @@
 package com.yuanyuan.notification.application;
 
-import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.event.NoLockRetry;
 import com.yuanyuan.events.cs.CaseCreated;
 import com.yuanyuan.events.cs.CaseReplied;
 import com.yuanyuan.events.cs.CaseResolved;
@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 
 /**
  * 客服邮件（通知与统计 §2 客服行；变更 iteration-3 #125）：
@@ -26,57 +27,46 @@ import org.springframework.stereotype.Component;
  * 收件人只取事件里的请求方 userId（经 RecipientResolver 解析），邮件变量只有工单号与链接，不会带出其他买家的信息。
  */
 @Component
+@NoLockRetry
 class CsMailListener {
 
     private static final Logger log = LoggerFactory.getLogger(CsMailListener.class);
 
-    private final ConsumedEventGuard guard;
     private final EventTemplateMappingMapper mappings;
     private final NotificationSendApi sender;
     private final RecipientResolver recipients;
     private final String buyerBaseUrl;
 
     CsMailListener(
-            ConsumedEventGuard guard,
             EventTemplateMappingMapper mappings,
             NotificationSendApi sender,
             RecipientResolver recipients,
             @Value("${shop.buyer.base-url:http://localhost:8000}") String buyerBaseUrl) {
-        this.guard = guard;
         this.mappings = mappings;
         this.sender = sender;
         this.recipients = recipients;
         this.buyerBaseUrl = buyerBaseUrl;
     }
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(CaseCreated e) {
         if (!"BUYER".equals(e.requesterType()) || "CHAT".equals(e.channel()) || e.requesterId() <= 0) {
-            return;
-        }
-        if (!guard.firstTime(e.eventId(), "notification.caseCreated")) {
             return;
         }
         send("CaseCreated", "CS_CASE_RECEIVED", "CS_CASE_RECEIVED:" + e.caseNo(), e.requesterId(), e.caseNo());
     }
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(CaseReplied e) {
         if (!"BUYER".equals(e.requesterType()) || e.requesterId() <= 0) {
-            return;
-        }
-        if (!guard.firstTime(e.eventId(), "notification.caseReplied")) {
             return;
         }
         send("CaseReplied", "CS_CASE_REPLIED", "CS_CASE_REPLIED:" + e.caseEventId(), e.requesterId(), e.caseNo());
     }
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(CaseResolved e) {
         if (!"BUYER".equals(e.requesterType()) || e.requesterId() <= 0 || "WITHDRAWN".equals(e.resolutionCode())) {
-            return;
-        }
-        if (!guard.firstTime(e.eventId(), "notification.caseResolved")) {
             return;
         }
         send("CaseResolved", "CS_CASE_RESOLVED", "CS_CASE_RESOLVED:" + e.eventId(), e.requesterId(), e.caseNo());

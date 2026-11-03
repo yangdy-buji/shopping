@@ -1,0 +1,37 @@
+# 项目自定义 Semgrep 规则（review 跟进 C，设计变更 iteration-4 #196）。
+# 防鉴权绕过回归：安全、CSRF、会话、鉴权相关代码不得用 HttpServletRequest#getRequestURI() 做判断。
+# 原始串未解码、含分号路径参数，Spring MVC 匹配处理器时却会解码并忽略分号参数，/api;x/admin/…、/api/%61dmin/… 仍路由到管理后台，
+# 用原始串做前缀比较的鉴权 / CSRF / 会话选择就能被绕过（迭代 4 edge 组修复过 SessionConfiguration）。一律用 RequestPaths.of(request)。
+# 只允许出现在日志调用的参数里（记录原始请求便于排查）。
+# 自测：semgrep --test .semgrep/（反例 fixture 为同名 .java，ruleid / ok 注释标注期望）。CI 主扫描以 --config .semgrep 引入，并排除本目录。
+rules:
+  - id: request-uri-in-security-decision
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Security / CSRF / session / auth code must not branch on getRequestURI() (raw, undecoded, keeps ;params,
+      so /api;x/admin or /api/%61dmin bypass prefix checks). Use RequestPaths.of(request). Logging only.
+    metadata:
+      category: security
+      cwe: "CWE-863: Incorrect Authorization"
+      references:
+        - common/src/main/java/com/yuanyuan/common/web/RequestPaths.java
+    paths:
+      include:
+        - "**/auth/**"
+        - "**/security/**"
+        - "**/*Security*.java"
+        - "**/*Csrf*.java"
+        - "**/*Session*.java"
+        - "**/*Auth*.java"
+        - "**/*Access*.java"
+        - "**/*Filter.java"
+        - "**/*Interceptor.java"
+        - "**/request-uri-in-security.java"
+    patterns:
+      - pattern: $REQ.getRequestURI()
+      - pattern-not-inside: $LOG.trace(...)
+      - pattern-not-inside: $LOG.debug(...)
+      - pattern-not-inside: $LOG.info(...)
+      - pattern-not-inside: $LOG.warn(...)
+      - pattern-not-inside: $LOG.error(...)

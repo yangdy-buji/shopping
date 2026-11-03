@@ -44,6 +44,7 @@ class AftersaleSupport {
     final SysConfig config;
     private final TransactionTemplate txNew;
     private final TransactionTemplate tx;
+    private final TransactionTemplate noTx;
 
     AftersaleSupport(
             IdGenerator ids,
@@ -58,11 +59,21 @@ class AftersaleSupport {
         this.txNew = new TransactionTemplate(tm);
         this.txNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.tx = new TransactionTemplate(tm);
+        this.noTx = new TransactionTemplate(tm);
+        this.noTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
     }
 
     /** 独立新事务（提交后回调里只能用新事务）。 */
     <T> T txNew(TransactionCallback<T> action) {
         return txNew.execute(action);
+    }
+
+    /**
+     * 挂起当前事务（若有）后执行：调其他模块的外部操作前用。afterCommit 回调里线程上仍绑着已提交的旧事务，
+     * 被调方 REQUIRED 的写入会加入它（提交与事务事件都不可靠），挂起后被调方自己开新事务（变更 iteration-4 #193）。
+     */
+    <T> T outsideTx(TransactionCallback<T> action) {
+        return noTx.execute(action);
     }
 
     /** 加入当前事务，没有则新建。 */

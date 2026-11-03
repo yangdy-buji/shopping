@@ -24,6 +24,7 @@ import com.yuanyuan.report.api.ReconciliationApi.ReconciliationView;
 import com.yuanyuan.report.api.ReportError;
 import com.yuanyuan.report.domain.AmountRules;
 import com.yuanyuan.report.domain.ConsistencyRules;
+import com.yuanyuan.report.domain.FinanceReports;
 import com.yuanyuan.report.domain.FinanceRows.AccountTotal;
 import com.yuanyuan.report.domain.FinanceRows.OrderTotals;
 import com.yuanyuan.report.domain.FinanceRows.PostingLine;
@@ -103,10 +104,29 @@ class ReportApplicationTest {
                         new ConsistencyRules.PaymentFact(d("50.00"), d("0"), d("0"), d("0"), false)));
     }
 
+    /** 候选按子单号游标翻页（变更 iteration-4 #195）：满页继续取下一页，游标为上一页最后一个子单号。 */
+    @Test
+    void consistencyCandidatesArePagedByOrderNoCursor() {
+        SysConfig config = key -> Optional.empty();
+        List<String> first = new ArrayList<>();
+        for (int i = 0; i < CrossModuleQueries.CANDIDATE_PAGE; i++) {
+            first.add("S%05d".formatted(i));
+        }
+        when(queries.consistencyCandidates(any(), any(), eq(""), eq(CrossModuleQueries.CANDIDATE_PAGE)))
+                .thenReturn(first);
+        when(queries.consistencyCandidates(any(), any(), eq(first.getLast()), eq(CrossModuleQueries.CANDIDATE_PAGE)))
+                .thenReturn(List.of("S99999"));
+        when(queries.consistencyFacts(anyString())).thenReturn(Optional.empty());
+        new ConsistencyCheckService(queries, mapper, config, ids, meters(), CLOCK).run(DAY);
+        verify(queries, times(CrossModuleQueries.CANDIDATE_PAGE + 1)).consistencyFacts(anyString());
+        verify(queries).consistencyFacts("S99999");
+        verify(queries, times(2)).consistencyCandidates(any(), any(), anyString(), anyInt());
+    }
+
     @Test
     void consistencyCheckRecordsHitsAndMetrics() {
         SysConfig config = key -> Optional.empty();
-        when(queries.consistencyCandidates(any(), any())).thenReturn(List.of("S1", "S2", "S3"));
+        when(queries.consistencyCandidates(any(), any(), eq(""), anyInt())).thenReturn(List.of("S1", "S2", "S3"));
         when(queries.consistencyFacts("S1")).thenReturn(Optional.of(closedButNotRefunded()));
         when(queries.consistencyFacts("S2")).thenReturn(Optional.empty());
         when(queries.consistencyFacts("S3")).thenThrow(new IllegalStateException("boom"));
@@ -306,8 +326,9 @@ class ReportApplicationTest {
                 .thenReturn(List.of(
                         new AccountTotal("DEFERRED_REVENUE", d("1.00"), d("4.00")),
                         new AccountTotal("PLATFORM_BANK", d("3.00"), d("0"))));
-        when(queries.taxLines(any(), any()))
-                .thenReturn(List.of(new TaxLine("S1", "CO", at, false, 1, d("1.00"), d("0"), d("9.00"))));
+        when(queries.taxDayTotals(any(), any()))
+                .thenReturn(FinanceReports.taxDayTotals(
+                        List.of(new TaxLine("S1", "CO", at, false, 1, d("1.00"), d("0"), d("9.00")))));
         when(queries.taxRefunds(any(), any())).thenReturn(List.of());
         when(queries.recalcs(any(), any())).thenReturn(List.of());
         when(queries.orderTotals(any(), any()))

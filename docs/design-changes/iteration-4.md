@@ -17,7 +17,7 @@
 ## 二、实现中的细化与偏差
 
 编号段：前置 #10–#19；切片 1 报表与对账 #20–#39；切片 2 支付加固与安全 #40–#59；切片 3 运维与上线 #60–#79；切片 4 前端合规与质量 #80–#99；切片 5 验收 #100–#119；上线前收尾 A 安全与售后 #120–#129。
-编号段：前置 #10–#19；切片 1 报表与对账 #20–#39；切片 2 支付加固与安全 #40–#59；切片 3 运维与上线 #60–#79；切片 4 前端合规与质量 #80–#99；切片 5 验收 #100–#119；上线前收尾 C 法律页面上线 #140–#149；上线前收尾 E 域名配置化 #170–#179。
+编号段：前置 #10–#19；切片 1 报表与对账 #20–#39；切片 2 支付加固与安全 #40–#59；切片 3 运维与上线 #60–#79；切片 4 前端合规与质量 #80–#99；切片 5 验收 #100–#119；上线前收尾 C 法律页面上线 #140–#149；上线前收尾 E 域名配置化 #170–#179；review 跟进 C #190–#199。
 
 ### 前置
 
@@ -177,6 +177,23 @@
 | 177 | 前端 CSP 放行图片 / 直传源 | admin-web 安全头改为模板 `security-headers.conf.template`（nginx 官方镜像 envsubst，只替换 `CSP_` 变量，输出到 nginx 用户可写的 `/etc/nginx/snippets`）：`img-src 'self' data: ${CSP_IMG_SRC}`、`connect-src 'self' ${CSP_CONNECT_SRC}`；buyer-web 结算与支付页严格 CSP 的 `img-src` 追加运行时 `CSP_IMG_SRC`（只接受 http(s) 源）。未开启域名方式时 compose 缺省为本机 MinIO 端口 | 修复既有问题：admin-web CSP（安全自查 S-02 起）`default-src 'self'` 拦截了浏览器直传 MinIO 与商品图预览，结算页严格 CSP 拦截了商品缩略图；换成 static / media 域名后同样跨源。回滚到旧 admin-web 镜像时恢复旧 CSP（只允许同源），不影响启动 | 买家端前端架构 §5；非功能与安全基线 §10 | 待回写 |
 | 178 | Cookie 与 CORS | 会话、XSRF、购物车、设备 Cookie 本就 host-only（无 `Domain`），`AccountFlowIntegrationTest` 断言买家与员工登录的 `Set-Cookie` 不含 `Domain`；GA4 `cookie_domain: "none"`（缺省 auto 会写到 `.{base}` 并带到 admin / open / hooks）；不新增 CORS（接口与页面同源，跨源只有浏览器到 media 的对象存储请求，由 MinIO / S3 应答） | 用户要求买家与后台 Cookie 不跨子域共享（主流做法 host-only） | API 与鉴权规范 §7；隐私与合规（统计 Cookie） | 已决定 |
 | 179 | 发件人与 dev 子域 | `MAIL_FROM` 缺省 `VoyageSeek <system@{base}>`（staging 同样用基础域名，SES 只验证一个发信域；显示名取法律主体默认值 VoyageSeek LLC 的简称）；dev 的可选域名方式用 `www.dev.{base}` 等（自签证书同时覆盖 `*.dev.{base}`）。SPF / DKIM / DMARC 与 Cloudflare 记录只文档化（domains.md 第 8 节） | 用户规划发信 system@{base}；dev 与 staging 同机，各自用子域避免互相覆盖 hosts | 通知与统计“渠道：邮件” | **请用户确认**发件显示名 |
+
+### review 跟进 C：事务边界、锁序、索引与防回归规则（#190–#199）
+
+2026-11-02 全面 review（core / money / reverse 组）发现项的跟进，分支 fix/review-tx-followup。
+
+| # | 事项 | 实现 | 理由 | 回写位置 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 190 | 通知发信移出事务、按发送日志幂等 | `NotificationSendService`：发送日志占位与回写各一个 REQUIRES_NEW 短事务，调邮件渠道在事务外；调用方处在事务中（如隐私请求回执）时登记到提交后发送（afterCommit，afterCommit 阶段内登记的退到 afterCompletion(COMMITTED)），回滚则不发，此时返回 PENDING（`SendResult.status` 追加 PENDING，messageNo 可能为空）。事件驱动的邮件监听器（Trade / Fulfillment / Cs / Dispute）改为 `@ApplicationModuleListener(propagation = NOT_SUPPORTED)`，去掉 consumed_event 登记（requestId 均由业务号 / 事件号构成，重投稳定），去重由发送日志承担；渠道临时异常照常抛出、占位保持 PENDING，事件发布登记重投时超过租约 2 分钟（短于重投间隔 5 分钟）的 PENDING 以条件更新（retry_count + updated_at）重新占用再发，最多 5 次后置 FAILED（error_code NOTIFY_RETRY_EXHAUSTED）；渠道明确拒绝（BizException）仍为终态 FAILED | 原先发信在监听器事务内：事务回滚（含死锁整段重跑）后发送日志随之消失，重投再发一封；邮件渠道无幂等键 | 通知与统计“发送记录与幂等” | 已实现，待回写；剩余风险见 #198 |
+| 191 | 锁重试排除与中断 | common `@NoLockRetry`（方法或类）：`TransientLockRetryInterceptor` 不整段重跑，失败交事件发布登记重投；重试前与退避中检测线程中断，中断即停止并保留中断标志。标注：四个邮件监听器类。逐个核对其余同步调外部渠道的监听器后保留重试：税务 `TaxProvider.commit / reverse / adjust` 分别按 calculationId / refundNo（拒付号-序号）/ changeNo 幂等（OrderFollowUpListener、OrderTaxReverseListener、OrderDisputeListener、AddressRefundListener）；支付退款、面单作废、拦截等经 afterCommit 或幂等键（PaidAfterClosed、DeliveryControl、DisputeLossCloser、售后监听） | 整段重跑会重复不幂等的外部副作用；不能整类撤掉售后等监听的死锁保护（#12） | — | 已实现 |
+| 192 | 交易售后监听锁序 | `OrderAftersaleListener.on(AftersaleStatusChanged)` 在写 order_item 前 `OrderProgressMapper.lockOrder`（子单行不存在时直接返回），`on(AftersaleRefunded)` 也在最前面加锁；锁序约定（先 trade_order 后 order_item）写入 `lockOrder` Javadoc | 原先状态变化先写行再写子单、退款（RefundLedger）先锁子单再写行，并发时互相死锁 | 专题 10“并发与锁” | 已实现，待回写 |
+| 193 | 退货面单购买移出售后单行锁 | `ReturnFlow.ensureLabel` 三段：短事务锁行校验并组装请求 → 挂起事务（`AftersaleSupport.outsideTx`，NOT_SUPPORTED：从 afterCommit 进入时线程上仍绑着已提交的旧事务，被调方 REQUIRED 写入不能加入它）后调 `FulfillmentApi.createReturnLabel`（履约按“售后单号#1”幂等）→ 短事务重新锁行回写；购买期间售后单被关闭或改为自寄（关闭 / 自寄时还没有面单所以不会作废）时自行 `voidReturnLabel` 并置 label_voided。`submitReturn` 与 `AftersaleCloser.close` 中的 `voidReturnLabel` 经核实只在同一事务内登记（履约 ReturnService 的 TransactionTemplate 为 REQUIRED，VoidService 提交后才调渠道），渠道调用本不在行锁内，只补注释 | 原先买面单（EasyPost 询价 + 购买）期间一直持有售后单行锁，买家撤销等请求要等锁 | 售后“退货面单” | 已实现，待回写；剩余风险见 #198 |
+| 194 | 人工重试退款移出行锁 | `AdminAftersaleService.retryRefund` 去掉 @Transactional；`RefundFlow.retry(no, operatorId)` 先独立新事务（REQUIRES_NEW：管理后台控制器为与审计同事务包了外层事务，加入它则行锁要到请求结束才放）锁行、置 PROCESSING 并提交（并发的第二次看到 PROCESSING 幂等返回），再在事务外调 `PaymentApi.retryRefund`；支付拒绝或异常时新事务恢复重试前的 refund_status、记 REFUND_FAILED 并原样抛出（管理后台仍同步看到错误）。代价：占位不再与审计记录原子（支付拒绝时占位已恢复、审计随外层回滚） | 原先在售后单行锁内调支付（重开退款单 + 渠道退款） | 售后“退款失败重试” | 已实现，待回写 |
+| 195 | 报表查询索引与聚合 | 迁移按归属模块：V202612219101（trade：trade_order idx_paid / idx_updated、parent_order idx_paid、order_refund_detail idx_created、order_tax_recalc idx_quoted）、V202612219102（aftersale：aftersale_order idx_updated）、V202612219103（fulfillment：delivery_order idx_updated）；ledger_journal(occurred_at)、refund_order(updated_at) 已有。集成测试 EXPLAIN 断言 possible_keys。`CrossModuleQueries.postings` 与 `taxDayTotals`（取代 taxLines）以业务日派生表 `(VALUES ROW(...)) AS d (s, e)` JOIN 聚合，边界在 Java 按洛杉矶时区计算（不依赖 MySQL 时区表，含夏令时 23 / 25 小时日），366 天期间最多 366 × 组合行；按州销售税改经 `FinanceReports.salesTaxFromTotals`（行明细入口 `salesTax` 保留并经 `taxDayTotals` 同口径汇总）。`consistencyCandidates` 改为按子单号游标翻页（每页 500，四个 UNION 分支各带 order_no > 游标） | money 组发现：区间条件无索引全表扫描；366 天期间逐凭证 / 逐行取回、候选无上限 | 通知与统计 §7；专题 10 §7 | 已实现，待回写 |
+| 196 | 防鉴权绕过回归规则 | `.semgrep/request-uri-in-security.yml`（ERROR）：auth / security / Session / Csrf / Auth / Access / Filter / Interceptor 相关文件中禁止 `getRequestURI()`，只放行日志调用参数；反例 fixture `.semgrep/request-uri-in-security.java`（3 个 ruleid、3 个 ok）。semgrep.yml 先 `semgrep --test` 自测，主扫描追加 `--config .semgrep` 并排除该目录；当前代码零命中 | edge 组修过 SessionConfiguration 的同类绕过，需要机器守护 | 非功能与安全基线 §10 | 已实现，待回写；本地 CI 脚本（协调人共享）尚未加入本地规则，见报告 |
+| 197 | 风控 requestId 并发重复计数 | `RiskCounters.incrementOnce`：同一 Lua 脚本内先 `SET risk:req:{requestId} NX EX 600`，占到才 INCR，没占到只读当前计数（已含占到者的一次）求判定；判定记录 INSERT IGNORE 以先写入者为准 | core 组发现：assess 先查判定记录再求值，并发的同一请求都查不到、都计数 | 用户“风控” | 已实现，待回写 |
+| 198 | 剩余风险（记录） | ① 发信：渠道已受理、回写 SENT 前进程退出 → 租约过后重投会再发一封（邮件渠道无幂等键）；调用方在事务中时为“提交后发送”，提交后、发送前进程退出则不发（至多一次）。② 面单：外部购买成功、回写前进程退出 → 下次 ensureLabel（买家查看面单）按幂等键取回同一张；若售后单此后已关闭且无人再调用，面单需人工作废（履约面单列表可见）；两个 ensureLabel 同时进入购买段（如首次购买失败后买家多个标签页同时查看面单）不再被行锁串行，渠道层登记为先查后写，可能各买一张，需人工作废多余面单。③ 重试退款：置 PROCESSING 提交后、调支付前进程退出 → 售后单停在 PROCESSING 而支付退款单仍为 FAILED，需人工再点重试（当前判定为处理中幂等返回，须先由运营核对） | 不引入新的补偿任务，保持改动最小 | — | 记录；②（并发购买占位）与 ③ 是否加占位 / 补偿任务**请用户决定** |
+| 199 | 本地 CI 与自定义规则 | 本地门禁脚本（GitHub Actions 停摆期间的 local-ci.sh）的 semgrep 步骤与 semgrep.yml 口径不同，未含 `--config .semgrep` 与 `semgrep --test`；本切片已手工跑通两者（零命中 / 自测通过） | 脚本为协调人共享，本切片不修改 | — | 留给协调人同步 |
 
 ### review 跟进 D 大类拆分与小决定（#200–#209）
 

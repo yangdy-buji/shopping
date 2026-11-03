@@ -194,6 +194,9 @@ public interface OrderProgressMapper {
     /**
      * 退款账本写入前锁住子单行（行已存在，是记录锁而不是间隙锁）：同一子单的多笔退款串行化，
      * 保证“组件累计 ≤ 原值”的校验与 refunded_amount 回写读到彼此已提交的账本（READ COMMITTED 下否则会丢失更新）。
+     *
+     * <p>锁序约定（review 跟进 C，变更 iteration-4 #192）：同一事务既要改 trade_order 又要改 order_item 时，一律先调用本方法锁子单行，
+     * 再写订单行（售后状态变化与售后退款两个监听器原先顺序相反，并发时互相死锁）。
      */
     @Select("SELECT order_no FROM trade_order WHERE order_no = #{no} FOR UPDATE")
     String lockOrder(@Param("no") String orderNo);

@@ -64,3 +64,7 @@
 - 验证码校验：`UPDATE … attempts = attempts + 1 WHERE attempts < max_attempts` 占用一次后再比对，成功消费时退回该次计次（attempts 仍为失败次数）
 - 状态枚举 `domain/AdminStatus`、`BuyerStatus`、`ApiKeyStatus`（库里存枚举名）
 - 远程登出 / 全部登出改为单条条件 UPDATE
+
+## review 跟进 C（2026-11-02，变更 iteration-4 #197）
+- 风控计数 `RiskCounters.incrementOnce`：同一 Lua 内先 `SET risk:req:{requestId} NX EX 600`，占到才 INCR，没占到只读计数；同一 requestId 并发判定只计一次
+- 测试 app `RiskIntegrationTest#concurrentAssessWithTheSameRequestIdCountsOnce`

@@ -128,26 +128,43 @@ class ReturnFlow {
         a.shipment = r;
     }
 
-    /** 生成预付面单（幂等：已有面单直接返回）；面单费按责任计入从退款扣除的面单费或卖家承担运费。独立事务。 */
+    /** 本次要买的面单：在第一段短事务内读出，事务外调用履约。 */
+    private record LabelRequest(ReturnShipmentRow current, CreateReturnLabelCommand command) {}
+
+    /**
+     * 生成预付面单（幂等：已有面单直接返回）；面单费按责任计入从退款扣除的面单费或卖家承担运费。
+     *
+     * <p>三段（review 跟进 C，变更 iteration-4 #193）：外部面单购买（EasyPost）不在售后单行锁内——
+     * ① 短事务锁行、校验并组装请求；② 挂起事务后调履约 createReturnLabel（履约按“售后单号#1”幂等：已写包裹直接返回，
+     * 渠道层按同一键登记、重试先查上次是否已买到）；
+     * ③ 短事务重新锁行回写。②期间售后单被关闭或改为买家自寄时，关闭 / 自寄看不到面单而不会作废它，所以③发现不再需要时自行作废。
+     * 剩余风险：②成功后、③之前进程退出，面单已买未回写，下次 ensureLabel（买家查看面单）按幂等键取回同一张面单；
+     * 两个 ensureLabel 同时进入②（例如首次购买失败后买家多个标签页同时查看面单）不再被行锁串行，渠道登记是先查后写，可能各买一张（#198）。
+     */
     ReturnShipmentRow ensureLabel(String no) {
+        LabelRequest req = s.txNew(st -> labelRequest(store.lock(no)));
+        if (req.command() == null) {
+            return req.current();
+        }
+        ReturnLabelView v = s.outsideTx(st -> fulfillment.createReturnLabel(req.command()));
         return s.txNew(st -> {
             Agg a = store.lock(no);
             ReturnShipmentRow r = a.shipment;
-            if (r == null || r.labelUrl != null || Boolean.TRUE.equals(r.labelVoided)) {
+            if (r == null || r.labelUrl != null) {
+                return r; // 并发的另一次已回写同一张面单
+            }
+            if (labelRequest(a).command() == null) {
+                // 购买期间状态已变（关闭 / 自寄 / 已作废）：作废刚买的面单（履约登记，提交后调渠道）
+                fulfillment.voidReturnLabel(no);
+                if (!Boolean.TRUE.equals(r.labelVoided)) {
+                    r.labelVoided = true;
+                    r.updatedAt = s.nowUtc();
+                    store.misc.updateShipment(r);
+                    r.version++;
+                }
                 return r;
             }
-            ReturnMethod m = ReturnMethod.valueOf(r.method);
-            boolean waiting = a.status() == AftersaleStatus.WAIT_BUYER_RETURN;
-            if (!waiting || (m != ReturnMethod.PREPAID_LABEL && m != ReturnMethod.QR_CODE)) {
-                return r;
-            }
-            List<ReturnLineDto> lines = a.items.stream()
-                    .filter(i -> i.quantity.signum() > 0)
-                    .map(i -> new ReturnLineDto(i.itemId, new Quantity(i.quantity)))
-                    .toList();
             boolean charge = Boolean.TRUE.equals(r.chargeBuyer);
-            ReturnLabelView v = fulfillment.createReturnLabel(
-                    new CreateReturnLabelCommand(no, a.o.orderNo, a.o.returnWarehouseId, lines, charge));
             r.packageNo = v.packageNo();
             r.carrierCode = v.carrierCode();
             r.trackingNo = v.trackingNo();
@@ -170,6 +187,27 @@ class ReturnFlow {
         });
     }
 
+    /** 是否需要买面单：已有、已作废、不在待买家退货或不是预付面单 / 二维码方式时 command 为空。 */
+    private LabelRequest labelRequest(Agg a) {
+        ReturnShipmentRow r = a.shipment;
+        if (r == null || r.labelUrl != null || Boolean.TRUE.equals(r.labelVoided)) {
+            return new LabelRequest(r, null);
+        }
+        ReturnMethod m = ReturnMethod.valueOf(r.method);
+        boolean waiting = a.status() == AftersaleStatus.WAIT_BUYER_RETURN;
+        if (!waiting || (m != ReturnMethod.PREPAID_LABEL && m != ReturnMethod.QR_CODE)) {
+            return new LabelRequest(r, null);
+        }
+        List<ReturnLineDto> lines = a.items.stream()
+                .filter(i -> i.quantity.signum() > 0)
+                .map(i -> new ReturnLineDto(i.itemId, new Quantity(i.quantity)))
+                .toList();
+        return new LabelRequest(
+                r,
+                new CreateReturnLabelCommand(
+                        a.no(), a.o.orderNo, a.o.returnWarehouseId, lines, Boolean.TRUE.equals(r.chargeBuyer)));
+    }
+
     // ================================================================ 退货
 
     /** 买家自寄：填写运单（运费自理）→ 退货在途；作废未使用的预付面单；订阅轨迹。 */
@@ -188,6 +226,7 @@ class ReturnFlow {
         }
         boolean hadLabel = r.labelUrl != null && !Boolean.TRUE.equals(r.labelVoided);
         if (hadLabel) {
+            // 只在本事务内登记作废（履约 VoidService），渠道作废在提交后调用，不在售后单行锁内（变更 iteration-4 #193）
             fulfillment.voidReturnLabel(a.no());
             r.labelVoided = true;
             if (Boolean.TRUE.equals(r.chargeBuyer)) {

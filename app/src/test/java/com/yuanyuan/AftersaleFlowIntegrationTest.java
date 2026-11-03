@@ -1020,7 +1020,16 @@ class AftersaleFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() ->
                         assertThat(row(v2.aftersaleNo()).get("refund_status")).isEqualTo("OFFLINE_PENDING"));
+        // 支付拒绝重试（变更 iteration-4 #194）：调支付在售后单行锁外，拒绝时恢复重试前的 refund_status 并照旧同步报错；
+        // 像管理后台控制器一样包在外层事务里（与审计同事务），占位用独立事务，恢复时不会等外层持有的行锁
+        PAYMENT.rejectRetryNext = true;
+        long started = System.nanoTime();
+        assertThatThrownBy(() -> tx.executeWithoutResult(st -> admin.retryRefund(v2.aftersaleNo(), 5L)))
+                .hasFieldOrPropertyWithValue("code", "PAY_REFUND_ON_HOLD");
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(10));
+        assertThat(row(v2.aftersaleNo()).get("refund_status")).isEqualTo("OFFLINE_PENDING");
         assertThat(admin.retryRefund(v2.aftersaleNo(), 5L).status()).isEqualTo(AftersaleStatus.REFUNDING);
+        assertThat(row(v2.aftersaleNo()).get("refund_status")).isEqualTo("PROCESSING");
         assertThat(PAYMENT.calls.stream().anyMatch(c -> c.method().equals("retryRefund")))
                 .isTrue();
         admin.retryRefund(v2.aftersaleNo(), 5L); // 处理中：幂等
@@ -1037,6 +1046,57 @@ class AftersaleFlowIntegrationTest {
                         .isEqualTo("This item has already been refunded."));
         assertThatThrownBy(() -> admin.retryRefund(v2.aftersaleNo(), 5L))
                 .hasFieldOrPropertyWithValue("code", "AFTERSALE_STATE_INVALID");
+    }
+
+    /**
+     * 退货面单在售后单行锁之外购买（变更 iteration-4 #193）：购买期间买家撤销不会被行锁挡住；
+     * 撤销时还没有面单，关闭流程不作废，回写阶段发现单已关闭，自行作废刚买的面单。
+     */
+    @Test
+    @Order(13)
+    void labelBoughtWhileTheBuyerCancelsIsVoidedWithoutBlockingTheCancel() {
+        long user = nextUser();
+        long a = nextItem();
+        Seeded o = seed(user, "SHIPPED", daysAgo(6), daysAgo(3), "0", new Line(a, "GOODS", 2, "60.00", "0"));
+        java.util.concurrent.atomic.AtomicReference<AftersaleStatus> cancelled =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        FULFILLMENT.onCreateLabel = no -> {
+            FULFILLMENT.onCreateLabel = x -> {};
+            // 另一个请求线程撤销：旧实现在买面单时持有售后单行锁，这里会等锁直到超时
+            Thread t = new Thread(
+                    () -> cancelled.set(buyer.cancel(new AftersaleBuyerApi.CancelAftersaleCommand(rid(), user, no))
+                            .status()));
+            t.start();
+            try {
+                t.join(15_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        long voids = FULFILLMENT.count("voidReturnLabel");
+        AftersaleView v = buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                rid(),
+                user,
+                o.orderNo(),
+                AftersaleType.RETURN_REFUND,
+                List.of(item(a, 1)),
+                List.of(),
+                "ORDERED_BY_MISTAKE",
+                null,
+                List.of(),
+                ReturnMethod.PREPAID_LABEL));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(cancelled.get()).isEqualTo(AftersaleStatus.CLOSED));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(FULFILLMENT.count("voidReturnLabel")).isEqualTo(voids + 1));
+        Map<String, Object> shipment = jdbc.sql(
+                        "SELECT label_url, label_voided FROM return_shipment WHERE aftersale_no = ?")
+                .param(v.aftersaleNo())
+                .query()
+                .singleRow();
+        assertThat(shipment.get("label_url")).isNull();
+        assertThat(((Number) shipment.get("label_voided")).intValue()).isEqualTo(1);
     }
 
     /**

@@ -9,7 +9,7 @@ import com.yuanyuan.report.domain.FinanceRows.OrderTotals;
 import com.yuanyuan.report.domain.FinanceRows.PostingLine;
 import com.yuanyuan.report.domain.FinanceRows.RecalcLine;
 import com.yuanyuan.report.domain.FinanceRows.RefundPaid;
-import com.yuanyuan.report.domain.FinanceRows.TaxLine;
+import com.yuanyuan.report.domain.FinanceRows.TaxDayTotal;
 import com.yuanyuan.report.domain.FinanceRows.TaxRefundLine;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -38,16 +38,16 @@ public class CrossModuleQueries {
 
     // ---------------------------------------------------------------- 账本（settlement）
 
-    /** [from, to) 内凭证的分录，按凭证 + 科目 + 方向聚合。 */
+    /**
+     * [from, to) 内凭证的分录，按业务日 + 业务类型 + 科目 + 方向聚合（变更 iteration-4 #195：最长 366 天的期间不再逐凭证取回）；
+     * occurredAt 为所在业务日的开始时刻。业务日边界由 {@link #dayBuckets} 在 Java 里按洛杉矶时区算好传入，不依赖 MySQL 时区表。
+     */
     public List<PostingLine> postings(Instant from, Instant to) {
-        return jdbc.sql("""
-                        SELECT j.occurred_at, j.biz_type, p.account_code, p.direction, SUM(p.amount) AS amount
-                        FROM ledger_journal j JOIN ledger_posting p ON p.journal_no = j.journal_no
-                        WHERE j.occurred_at >= ? AND j.occurred_at < ?
-                        GROUP BY j.journal_no, j.occurred_at, j.biz_type, p.account_code, p.direction""")
-                .params(utc(from), utc(to))
+        DayBuckets d = dayBuckets(from, to);
+        return jdbc.sql(postingsSql(d))
+                .params(d.paramsWith(utc(from), utc(to)))
                 .query((rs, n) -> new PostingLine(
-                        instant(rs, "occurred_at"),
+                        instant(rs, "day_start"),
                         rs.getString("biz_type"),
                         rs.getString("account_code"),
                         rs.getString("direction"),
@@ -79,28 +79,60 @@ public class CrossModuleQueries {
 
     // ---------------------------------------------------------------- 订单金额（trade）
 
-    /** [from, to) 内付款的子单，按行（子单级金额 item_id 记 0）汇总税、州规定费用与其余组件。 */
-    public List<TaxLine> taxLines(Instant from, Instant to) {
-        return jdbc.sql("""
-                        SELECT o.order_no, JSON_UNQUOTE(JSON_EXTRACT(o.receiver_snapshot, '$.state')) AS state,
-                        o.paid_at, o.tax_estimated, COALESCE(d.item_id, 0) AS item_id,
-                        SUM(CASE WHEN d.type = 'TAX' THEN d.amount ELSE 0 END) AS tax,
-                        SUM(CASE WHEN d.type = 'REGULATORY_FEE' THEN d.amount ELSE 0 END) AS fee,
-                        SUM(CASE WHEN d.type NOT IN ('TAX', 'REGULATORY_FEE') THEN d.amount ELSE 0 END) AS net
-                        FROM trade_order o JOIN order_amount_detail d ON d.order_no = o.order_no
-                        WHERE o.paid_at >= ? AND o.paid_at < ?
-                        GROUP BY o.order_no, state, o.paid_at, o.tax_estimated, COALESCE(d.item_id, 0)""")
-                .params(utc(from), utc(to))
-                .query((rs, n) -> new TaxLine(
-                        rs.getString("order_no"),
+    /**
+     * [from, to) 内付款的子单按业务日 + 州汇总（变更 iteration-4 #195）：内层按子单 + 行（子单级金额 item_id 记 0）汇总税、
+     * 州规定费用与其余组件，外层按行是否有税归入应税 / 免税销售额，子单数与估算子单数按子单号去重。口径与
+     * {@link com.yuanyuan.report.domain.FinanceReports#taxDayTotals} 一致。
+     */
+    public List<TaxDayTotal> taxDayTotals(Instant from, Instant to) {
+        DayBuckets d = dayBuckets(from, to);
+        return jdbc.sql(taxDayTotalsSql(d))
+                .params(d.paramsWith(utc(from), utc(to)))
+                .query((rs, n) -> new TaxDayTotal(
+                        instant(rs, "day_start"),
                         nullToEmpty(rs.getString("state")),
-                        instant(rs, "paid_at"),
-                        rs.getInt("tax_estimated") == 1,
-                        rs.getLong("item_id"),
-                        rs.getBigDecimal("tax"),
-                        rs.getBigDecimal("fee"),
-                        rs.getBigDecimal("net")))
+                        rs.getInt("orders"),
+                        rs.getInt("estimated_orders"),
+                        nz(rs.getBigDecimal("taxable")),
+                        nz(rs.getBigDecimal("exempt")),
+                        nz(rs.getBigDecimal("tax")),
+                        nz(rs.getBigDecimal("fee"))))
                 .list();
+    }
+
+    /**
+     * 分录按业务日聚合的 SQL（参数：业务日分桶，随后 from、to）。外层再带一次整体区间条件：只靠与派生表的非等值 JOIN 限定时，
+     * 优化器可能选 hash join 扫全部历史凭证；有了区间条件 ledger_journal 一定走 idx_occurred 的范围扫描。
+     */
+    static String postingsSql(DayBuckets d) {
+        return """
+                SELECT d.s AS day_start, j.biz_type, p.account_code, p.direction, SUM(p.amount) AS amount
+                FROM %s
+                JOIN ledger_journal j ON j.occurred_at >= d.s AND j.occurred_at < d.e
+                JOIN ledger_posting p ON p.journal_no = j.journal_no
+                WHERE j.occurred_at >= ? AND j.occurred_at < ?
+                GROUP BY d.s, j.biz_type, p.account_code, p.direction""".formatted(d.table());
+    }
+
+    /** 付款子单按业务日 + 州汇总的 SQL（参数：业务日分桶，随后 from、to；内层子查询带整体区间条件走 idx_paid）。 */
+    static String taxDayTotalsSql(DayBuckets d) {
+        return """
+                        SELECT d.s AS day_start, x.state, COUNT(DISTINCT x.order_no) AS orders,
+                        COUNT(DISTINCT CASE WHEN x.tax_estimated = 1 THEN x.order_no END) AS estimated_orders,
+                        SUM(CASE WHEN x.tax > 0 THEN x.net ELSE 0 END) AS taxable,
+                        SUM(CASE WHEN x.tax > 0 THEN 0 ELSE x.net END) AS exempt,
+                        SUM(x.tax) AS tax, SUM(x.fee) AS fee
+                        FROM %s
+                        JOIN (SELECT o.order_no, JSON_UNQUOTE(JSON_EXTRACT(o.receiver_snapshot, '$.state')) AS state,
+                              o.paid_at, o.tax_estimated, COALESCE(ad.item_id, 0) AS item_id,
+                              SUM(CASE WHEN ad.type = 'TAX' THEN ad.amount ELSE 0 END) AS tax,
+                              SUM(CASE WHEN ad.type = 'REGULATORY_FEE' THEN ad.amount ELSE 0 END) AS fee,
+                              SUM(CASE WHEN ad.type NOT IN ('TAX', 'REGULATORY_FEE') THEN ad.amount ELSE 0 END) AS net
+                              FROM trade_order o JOIN order_amount_detail ad ON ad.order_no = o.order_no
+                              WHERE o.paid_at >= ? AND o.paid_at < ?
+                              GROUP BY o.order_no, state, o.paid_at, o.tax_estimated, COALESCE(ad.item_id, 0)) x
+                        ON x.paid_at >= d.s AND x.paid_at < d.e
+                        GROUP BY d.s, x.state""".formatted(d.table());
     }
 
     /** [from, to) 内写入交易退款账本的退款（不含关单后到账的全额退回：那笔从未计入销售），按子单 + 退款单汇总。 */
@@ -248,17 +280,31 @@ public class CrossModuleQueries {
 
     // ---------------------------------------------------------------- 钱货互锁巡检
 
-    /** [from, to) 内有变化的已付款子单：子单、售后单、发货单或退款单有更新。 */
-    public List<String> consistencyCandidates(Instant from, Instant to) {
+    /** 钱货互锁巡检候选每页条数。 */
+    public static final int CANDIDATE_PAGE = 500;
+
+    /**
+     * [from, to) 内有变化的已付款子单（子单、售后单、发货单或退款单有更新），按子单号升序、子单号大于 after 的一页，最多 limit 条
+     * （游标翻页，变更 iteration-4 #195：大促后一天的候选可能很多，不再一次取回）。after 为空串表示从头开始。
+     */
+    public List<String> consistencyCandidates(Instant from, Instant to, String after, int limit) {
         LocalDateTime f = utc(from);
         LocalDateTime t = utc(to);
+        String a = after == null ? "" : after;
         return jdbc.sql("""
-                        SELECT order_no FROM trade_order WHERE updated_at >= ? AND updated_at < ? AND paid_at IS NOT NULL
-                        UNION SELECT a.order_no FROM aftersale_order a WHERE a.updated_at >= ? AND a.updated_at < ?
-                        UNION SELECT d.order_no FROM delivery_order d WHERE d.updated_at >= ? AND d.updated_at < ?
+                        SELECT order_no FROM trade_order
+                        WHERE updated_at >= ? AND updated_at < ? AND paid_at IS NOT NULL AND order_no > ?
+                        UNION SELECT a.order_no FROM aftersale_order a
+                        WHERE a.updated_at >= ? AND a.updated_at < ? AND a.order_no > ?
+                        UNION SELECT d.order_no FROM delivery_order d
+                        WHERE d.updated_at >= ? AND d.updated_at < ? AND d.order_no > ?
                         UNION SELECT o.order_no FROM refund_order r JOIN pay_order po ON po.pay_no = r.pay_no
                         JOIN trade_order o ON o.parent_order_no = po.parent_order_no
-                        WHERE r.updated_at >= ? AND r.updated_at < ? ORDER BY 1""").params(f, t, f, t, f, t, f, t).query(String.class).list();
+                        WHERE r.updated_at >= ? AND r.updated_at < ? AND o.order_no > ?
+                        ORDER BY 1 LIMIT ?""")
+                .params(f, t, a, f, t, a, f, t, a, f, t, a, limit)
+                .query(String.class)
+                .list();
     }
 
     /** 一张已付款子单的五个维度事实；子单不存在或未付款返回空。 */
@@ -455,6 +501,41 @@ public class CrossModuleQueries {
             BigDecimal difference) {}
 
     // ---------------------------------------------------------------- 工具
+
+    /**
+     * 业务日分桶：[from, to) 按洛杉矶业务日切开，作为派生表 d(s, e) 参与 JOIN（每个业务日一行，含夏令时切换日的 23 / 25 小时）。
+     * 期间最长 366 天，参数最多 734 个。
+     */
+    record DayBuckets(String table, List<Object> params) {
+        Object[] args() {
+            return params.toArray();
+        }
+
+        Object[] paramsWith(Object... more) {
+            List<Object> all = new java.util.ArrayList<>(params);
+            all.addAll(List.of(more));
+            return all.toArray();
+        }
+    }
+
+    static DayBuckets dayBuckets(Instant from, Instant to) {
+        List<Object> params = new java.util.ArrayList<>();
+        StringBuilder rows = new StringBuilder();
+        for (LocalDate day = BusinessDay.of(from); BusinessDay.start(day).isBefore(to); day = day.plusDays(1)) {
+            Instant s = BusinessDay.start(day).isBefore(from) ? from : BusinessDay.start(day);
+            Instant e = BusinessDay.end(day).isAfter(to) ? to : BusinessDay.end(day);
+            rows.append(rows.isEmpty() ? "" : ", ").append("ROW(CAST(? AS DATETIME(3)), CAST(? AS DATETIME(3)))");
+            params.add(utc(s));
+            params.add(utc(e));
+        }
+        if (rows.isEmpty()) {
+            // 空期间：给一个不会命中任何行的空区间，SQL 结构不变
+            rows.append("ROW(CAST(? AS DATETIME(3)), CAST(? AS DATETIME(3)))");
+            params.add(utc(from));
+            params.add(utc(from));
+        }
+        return new DayBuckets("(VALUES " + rows + ") AS d (s, e)", List.copyOf(params));
+    }
 
     private record OrderRow(
             String status,

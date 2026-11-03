@@ -14,11 +14,29 @@ import org.springframework.stereotype.Component;
 @Component
 public class RiskCounters {
 
+    /**
+     * 先以 SET NX 占用请求号（KEYS[1]，ARGV[1] 为占位秒数），占到才对其余键 INCR；没占到（同一 requestId 的并发 / 重复判定）只读当前值。
+     * 返回 {占到 ? 1 : 0, 各键计数...}。占位与计数在同一脚本内原子完成（review 跟进 C，变更 iteration-4 #197）。
+     */
     @SuppressWarnings("rawtypes")
-    private static final DefaultRedisScript<List> INCR_ALL = new DefaultRedisScript<>(
-            "local r = {} for i, k in ipairs(KEYS) do local n = redis.call('INCR', k) "
-                    + "if n == 1 then redis.call('EXPIRE', k, ARGV[i]) end r[i] = n end return r",
-            List.class);
+    private static final DefaultRedisScript<List> CLAIM_AND_INCR = new DefaultRedisScript<>("""
+            local claimed = redis.call('SET', KEYS[1], '1', 'NX', 'EX', ARGV[1])
+            local r = {claimed and 1 or 0}
+            for i = 2, #KEYS do
+              local n
+              if claimed then
+                n = redis.call('INCR', KEYS[i])
+                if n == 1 then redis.call('EXPIRE', KEYS[i], ARGV[i]) end
+              else
+                n = tonumber(redis.call('GET', KEYS[i]) or '0')
+              end
+              r[i] = n
+            end
+            return r
+            """, List.class);
+
+    /** 一次判定的计数结果：claimed = 本次占到请求号并计了数；counts 与传入的键同序。 */
+    public record Counts(boolean claimed, List<Long> counts) {}
 
     private final StringRedisTemplate redis;
 
@@ -26,17 +44,23 @@ public class RiskCounters {
         this.redis = redis;
     }
 
-    /** 各键加 1 并返回加后的值（与 keys 同序）；ttls 为各键的过期时间。 */
-    public List<Long> incrementAll(List<String> keys, List<Duration> ttls) {
-        if (keys.isEmpty()) {
-            return List.of();
+    /**
+     * 同一请求号只计一次：占用 claimKey（过期 claimTtl）成功才各键加 1；占用失败（并发或重复的同一 requestId）返回各键当前值、不加。
+     */
+    public Counts incrementOnce(String claimKey, Duration claimTtl, List<String> keys, List<Duration> ttls) {
+        List<String> allKeys = new ArrayList<>(keys.size() + 1);
+        allKeys.add(claimKey);
+        allKeys.addAll(keys);
+        Object[] args = new Object[keys.size() + 1];
+        args[0] = String.valueOf(claimTtl.toSeconds());
+        for (int i = 0; i < ttls.size(); i++) {
+            args[i + 1] = String.valueOf(ttls.get(i).toSeconds());
         }
-        Object[] args = ttls.stream().map(d -> String.valueOf(d.toSeconds())).toArray();
-        List<?> raw = redis.execute(INCR_ALL, keys, args);
+        List<?> raw = redis.execute(CLAIM_AND_INCR, allKeys, args);
         List<Long> out = new ArrayList<>(keys.size());
-        for (Object o : raw) {
-            out.add(((Number) o).longValue());
+        for (int i = 1; i < raw.size(); i++) {
+            out.add(((Number) raw.get(i)).longValue());
         }
-        return out;
+        return new Counts(((Number) raw.getFirst()).longValue() == 1, out);
     }
 }

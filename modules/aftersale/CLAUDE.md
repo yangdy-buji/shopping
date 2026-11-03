@@ -57,3 +57,9 @@
 - 枚举：`domain.TimeoutAction`（超时动作，未识别按 ALERT）、`domain.ForceRefundReviewStatus`、`domain.RestockCondition`
 - 强制退款按订单串行：`requestForceRefund` 以 `INSERT … ON DUPLICATE KEY UPDATE` 在 aftersale_request 建锚点行或对已有行加排他锁（`FORCE_ORDER_LOCK:{orderNo}`，`AftersaleMiscMapper.lockAnchor`；不用 INSERT IGNORE + FOR UPDATE，撞键时共享锁升级会死锁），再读累计与登记；回归 app `AftersaleFlowIntegrationTest#concurrentForceRefundsOnOneOrderCannotBypassTheReviewThreshold`、`#simultaneousForceRefundsOnAnOrderWithAnExistingAnchorDoNotDeadlock`、`#forceRefundAcceptsEmptyDescriptionAndReviewRemark`（说明 / 备注可空）
 - 超时扫描 `dueForTimeout` 直接带回截止时间作游标（去掉逐单查询）
+
+## review 跟进 C（2026-11-02，变更 iteration-4 #193、#194）
+- `ReturnFlow.ensureLabel` 三段（短事务校验 → 事务外买面单 → 短事务回写），购买期间单已关闭 / 改自寄时自行作废；`submitReturn` / `AftersaleCloser.close` 的 `voidReturnLabel` 只是同事务登记（渠道提交后调用）
+- `RefundFlow.retry(no, operatorId)` 自管短事务：置 PROCESSING 提交后在事务外调 `PaymentApi.retryRefund`，失败恢复原 refund_status 并抛出；`AdminAftersaleService.retryRefund` 不再 @Transactional
+- 报表索引迁移 V202612219102（aftersale_order idx_updated）
+- 测试：app `AftersaleFlowIntegrationTest#labelBoughtWhileTheBuyerCancelsIsVoidedWithoutBlockingTheCancel`、`#policyReturnWithPrepaidLabelRefundsOnFirstScanAndRestocksOnInspection`（支付拒绝重试恢复状态）
