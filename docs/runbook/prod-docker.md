@@ -95,7 +95,7 @@ TLS 与域名（[domains.md](domains.md)）：网关只渲染域名虚拟主机�
 | `SHOP_DATA_KEY` | 应用层字段加密（收货地址等）。**必须离线备份**；不可轮换为新值（旧数据将无法解密） |
 | `SHOP_HMAC_KEY` | 签名与令牌 HMAC |
 | `DB_PASSWORD` / `DB_ROOT_PASSWORD` | MySQL 应用账号 / root（只在数据卷首次创建前生成；卷已存在而缺少时拒绝部署，须从离线备份恢复 secrets） |
-| `REPORT_DB_PASSWORD` | 报表只读账号 `shop_report`（`GRANT SELECT ON shop.*`，部署脚本每次幂等创建并同步密码；迭代 4 #20） |
+| `REPORT_DB_PASSWORD` | 报表只读账号 `shop_report`（`GRANT SELECT ON shop.*`，部署脚本每次幂等创建并同步密码；迭代 4 #20）。staging 同样使用该账号：`DEPLOY_ENV=staging scripts/deploy-dev-local.sh` 迁移后幂等创建，密码首次部署自动生成到 `staging.secrets`（#389）；dev 不设，复用主数据源的只读连接 |
 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | 对象存储 |
 | `SUPPORT_TOOL_STUB_SECRET` | 客服工具通用桩共享密钥（选定 Gorgias / Zendesk 后改为对应工具的密钥） |
 | `BOOTSTRAP_ADMIN_PASSWORD` | 初始管理员密码（首次登录后修改并绑定 TOTP） |
@@ -127,7 +127,7 @@ set -a; . deploy/env/prod.env; set +a; docker compose --profile app --profile ob
 | 恢复 | `scripts/ops/restore-drill.sh --backup <全量> [--binlog-dir <binlog 目录>] [--until "UTC 时间"]`：恢复到临时容器、逐表核对行数；真实恢复在核对后把数据导回（或切换到恢复出的实例） | 本地演练数据量下 10 秒级；生产数据量的耗时待生产主机演练（RTO 主要取决于下载与导入时间） |
 | Redis | 不备份：只存会话、结算会话、限流与风控计数等可重建数据；丢失的影响是用户重新登录、重新进入结算（设计 §9 原文） | — |
 | OpenSearch | 不备份：worker 每日全量重建，丢失后启动即自动重建索引 | ≤ 1 小时 |
-| MinIO（商品图片、面单等） | **未覆盖**：设计是 S3 版本控制 + 跨区复制，Docker 阶段建议 `mc mirror --overwrite` 每日同步到 S3 兼容存储（与上传钩子同一个桶的另一前缀），或尽早把 `S3_ENDPOINT` 指向真实 S3 | 待用户确认（设计变更 #155） |
+| MinIO（商品图片、售后凭证、面单、发品上传、发券名单） | `scripts/ops/minio-backup.sh mirror --env prod` 每日增量镜像到 `{BACKUP_DIR}/minio/shop-media`（只复制新增与变化的对象，源端删除的对象在备份中保留，防误删），写 `last-mirror.json`；本次新写入的每个文件调用一次 `BACKUP_UPLOAD_CMD`（`{rel}` = 对象 key，保持目录结构，如 `aws s3 cp --only-show-errors --sse AES256 {} s3://<桶>/shop-prod/minio/{rel}`）；或设 `MINIO_BACKUP_TARGET` 为 rclone 远端直接复制到 S3 兼容存储。`minio-backup.sh check` 逐对象比对源桶与备份。工具为 rclone（镜像 `rclone/rclone:1.71.2`）：MinIO 已停止发布 mc 二进制与镜像（dl.min.io 返回 410），rclone `copy` 与 `mc mirror --overwrite` 同义（变更 #155、#390） | RPO ≤ 1 天（每日镜像；新上传的商品图片在当天内可从商家 / 发品协议重新上传）；恢复耗时取决于对象量，演练见下 |
 | secrets 文件 | 首次部署后离线备份（第 3 节第 7 步），变更后重新备份；**数据库备份没有它无法使用**（加密字段） | — |
 
 定时任务（生产主机部署用户的 crontab；时间为 UTC，避开业务高峰 = 太平洋时间凌晨）：
@@ -135,7 +135,25 @@ set -a; . deploy/env/prod.env; set +a; docker compose --profile app --profile ob
 ```cron
 30 10 * * *  cd ~/shopping && scripts/ops/mysql-backup.sh full   --env prod >> /var/backups/shop-prod/backup.log 2>&1
 */5 * * * *  cd ~/shopping && scripts/ops/mysql-backup.sh binlog --env prod >> /var/backups/shop-prod/backup.log 2>&1
+10 11 * * *  cd ~/shopping && scripts/ops/minio-backup.sh mirror --env prod >> /var/backups/shop-prod/backup.log 2>&1
+40 11 * * 1  cd ~/shopping && scripts/ops/minio-backup.sh check  --env prod >> /var/backups/shop-prod/backup.log 2>&1
 ```
+
+MinIO 临时前缀（不必长期保留，可在备份桶 / 本机目录按前缀清理）：`listing-upload/`（发品协议上传图片，提交通过后已转存到 `product/listing/`）、`promotion/issue-list/`（发券名单 CSV，发券时已解析入批次）。MinIO 桶本身一期不设生命周期规则（单节点社区版），清理随 AWS S3 生命周期规则落地。
+
+MinIO 恢复：先用 `scripts/ops/minio-restore-drill.sh --backup /var/backups/shop-prod/minio [--compare-live shop-prod]` 恢复到临时 MinIO 并核对；再把备份复制回线上桶（只补缺失与不同的对象，不删除线上多出的对象）：
+
+```bash
+# 凭证只经环境变量传入；目标为线上项目的 MinIO（compose 网络内地址 minio:9000）
+set -a; . ~/.config/yuanyuan/prod.secrets; set +a
+docker run --rm --network shop-prod_default -v /var/backups/shop-prod/minio:/backup:ro \
+  -e RCLONE_CONFIG_DST_TYPE=s3 -e RCLONE_CONFIG_DST_PROVIDER=Minio -e RCLONE_CONFIG_DST_ENDPOINT=http://minio:9000 \
+  -e RCLONE_CONFIG_DST_FORCE_PATH_STYLE=true -e RCLONE_CONFIG_DST_ACCESS_KEY_ID="$MINIO_ROOT_USER" \
+  -e RCLONE_CONFIG_DST_SECRET_ACCESS_KEY="$MINIO_ROOT_PASSWORD" rclone/rclone:1.71.2 --config /dev/null \
+  copy /backup/shop-media dst:shop-media --checksum
+```
+
+开发机（macOS + Colima）上演练时，备份目录须在用户主目录下（Colima 只把 `$HOME` 挂进虚拟机，`/tmp` 下的目录在容器里是空的）。
 
 恢复步骤（数据事故）：先止血（功能开关 / 维护）→ 用 `restore-drill.sh --keep --until "<事故前 UTC 时间>"` 恢复到临时容器并核对 → 按影响范围选择：人工修数（从临时容器导出受影响表 / 行，推荐）或整库替换（停 web / worker → 用临时容器的 `mysqldump` 导入生产库 → 起应用 → 冒烟）。不直接在生产库上重放 binlog。
 
@@ -155,6 +173,20 @@ set -a; . deploy/env/prod.env; set +a; docker compose --profile app --profile ob
 | 截止时间恢复 | 同上加 `--until "2026-11-02 12:36:10"`（备份后写入发生在 12:36:20） | 恢复结果与全量一致（7,284 行），截止时间生效 |
 
 临时容器与 compose 项目已删除。生产主机上的首次演练（真实数据量、异地副本下载）在上线前由协调人执行并补记录。
+
+### MinIO 备份 + 恢复演练记录（2026-11-03，一期收尾切片 O）
+
+源：临时 compose 项目 `odrill` 的 MinIO（`alpine/minio:RELEASE.2025-10-15T17-29-55Z`，桶 `shop-media`，对象含多级目录与带空格的 key）。
+
+| 步骤 | 命令 | 结果 |
+| --- | --- | --- |
+| 首次镜像 | `minio-backup.sh mirror --project odrill --target <目录>`（`BACKUP_UPLOAD_CMD='mkdir -p <上传>/$(dirname {rel}) && cp {} <上传>/{rel}'` 模拟上传） | 3 个对象、2,064 字节，1 秒；钩子按对象 key 上传 3 个文件；`last-mirror.json` 写入 |
+| 增量镜像 | 源端改 1 个、加 1 个、删 1 个后再执行 | 只复制并上传 2 个（改、加）；源端删除的对象在备份中保留 |
+| 比对 | `minio-backup.sh check …` | 一致；篡改备份中的一个文件后 `check` 退出 1（sizes differ） |
+| 钩子失败 | `BACKUP_UPLOAD_CMD=false` | 每个文件报“上传失败（本地副本保留）”，退出 1 |
+| 恢复演练 | `minio-restore-drill.sh --backup <目录> --compare-live odrill` | 临时 MinIO（独立网络、随机凭证）恢复 4 个对象，备份 ↔ 恢复逐对象一致，线上桶每个对象都在恢复结果中；2–3 秒 |
+
+临时容器与网络已删除。生产主机上的首次演练在上线前由协调人执行并补记录。
 
 ## 7. 安全基线对照（Docker 阶段）
 
