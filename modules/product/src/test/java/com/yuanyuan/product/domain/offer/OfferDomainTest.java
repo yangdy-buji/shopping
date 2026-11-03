@@ -194,11 +194,31 @@ class OfferDomainTest {
                 r.condition(),
                 RETURNS,
                 null,
-                Map.of("validDays", 365),
+                Map.of("totalUses", 12, "validDays", 365, "allStores", true),
                 null,
                 null,
                 0);
         assertThat(OfferShelfPolicy.evaluate(voucherOk)).isEmpty();
+        // 配置不合法：按履约同一套校验逐项给出原因（迭代 5 切片 5A）
+        OfferShelfPolicy.Facts voucherBad = new OfferShelfPolicy.Facts(
+                OfferStatus.OFF_SHELF,
+                ProductStatus.ACTIVE,
+                ContentReviewStatus.APPROVED,
+                true,
+                null,
+                FulfillmentType.VOUCHER,
+                r.saleMode(),
+                r.condition(),
+                RETURNS,
+                null,
+                Map.of("validDays", 365),
+                null,
+                null,
+                0);
+        assertThat(codes(voucherBad))
+                .containsExactly(
+                        "CONFIG_INCOMPLETE:fulfillmentConfig.totalUses",
+                        "CONFIG_INCOMPLETE:fulfillmentConfig.storeIds");
 
         OfferShelfPolicy.Facts onSite = new OfferShelfPolicy.Facts(
                 OfferStatus.DRAFT,

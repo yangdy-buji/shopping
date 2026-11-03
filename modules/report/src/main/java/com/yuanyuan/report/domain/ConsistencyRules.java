@@ -268,7 +268,7 @@ public final class ConsistencyRules {
             hits.add(4);
         }
         boolean auto = "COMPLETED".equals(f.status()) && f.completeType() != null && !"OPS".equals(f.completeType());
-        boolean virtualCompletion = VIRTUAL_COMPLETION.contains(f.completeType());
+        boolean virtualCompletion = f.completeType() != null && VIRTUAL_COMPLETION.contains(f.completeType());
         if (auto && !virtualCompletion && !completionAllowed(f, d)) {
             hits.add(5);
         }
