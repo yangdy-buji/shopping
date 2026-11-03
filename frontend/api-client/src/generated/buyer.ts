@@ -92,6 +92,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/rebuy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 再次购买：把该订单仍在售的商品按当前价加入购物车（赠品与服务不加回）；加不进的商品返回标题（iteration-4 #335） */
+        post: operations["rebuy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
         parameters: {
             query?: never;
@@ -842,6 +859,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 收据（父单维度，付款后可用；按订单快照即时生成，含已退款；买家端渲染为可打印页，iteration-4 #335） */
+        get: operations["receipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/parents/{parentOrderNo}/payment-result": {
         parameters: {
             query?: never;
@@ -868,6 +902,40 @@ export interface paths {
         };
         /** 付款后改收货地址试算（父单维度：是否可改、按子单运费与税差额、应退差额、新的预计送达） */
         get: operations["previewAddressChange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/offers/{offerId}/price-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 详情页预估到手价（DISPLAY 计价；游客 60 秒缓存；以结算页为准）；无有效价时 204 */
+        get: operations["price"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/offers/{offerId}/delivery-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 详情页按邮编预计送达（选仓预演 + 履约时效，不锁库存）；不可配送时 deliverable = false 并给原因 */
+        get: operations["delivery"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1291,6 +1359,11 @@ export interface components {
             advertising?: boolean;
             gpc?: boolean;
         };
+        RebuyResponse: {
+            /** Format: int32 */
+            added?: number;
+            unavailableTitles?: string[];
+        };
         DelayRespondRequest: {
             deliveryNo?: string;
             /** Format: int32 */
@@ -1434,6 +1507,7 @@ export interface components {
             cartItemIds?: string[];
             buyNowLines?: components["schemas"]["BuyNowLineRequest"][];
             addressId?: string;
+            reorderNo?: string;
         };
         Component: {
             id?: string;
@@ -1932,6 +2006,29 @@ export interface components {
             description?: string;
             location?: string;
         };
+        ReceiptOrderResponse: {
+            orderNo?: string;
+            status?: string;
+            lines?: components["schemas"]["LineResponse"][];
+            price?: components["schemas"]["PriceResponse"];
+            refunded?: components["schemas"]["TradeMoney"];
+        };
+        ReceiptResponse: {
+            receiptNo?: string;
+            /** Format: int32 */
+            revision?: number;
+            parentOrderNo?: string;
+            /** Format: date-time */
+            orderedAt?: string;
+            /** Format: date-time */
+            paidAt?: string;
+            paymentMethodBrief?: string;
+            giftOrder?: boolean;
+            shipTo?: components["schemas"]["ReceiverResponse"];
+            orders?: components["schemas"]["ReceiptOrderResponse"][];
+            totals?: components["schemas"]["PriceResponse"];
+            refunded?: components["schemas"]["TradeMoney"];
+        };
         PaymentResultResponse: {
             status?: string;
             parentOrderNo?: string;
@@ -1956,6 +2053,34 @@ export interface components {
             orderNo?: string;
             freightDiff?: components["schemas"]["TradeMoney"];
             taxDiff?: components["schemas"]["TradeMoney"];
+        };
+        PriceEstimateResponse: {
+            offerId?: string;
+            regularPrice?: {
+                [key: string]: unknown;
+            };
+            effectivePrice?: {
+                [key: string]: unknown;
+            };
+            estimatedFinalPrice?: {
+                [key: string]: unknown;
+            };
+            hasDiscount?: boolean;
+            couponClaimRequired?: boolean;
+            couponTemplateId?: string;
+            promotionTags?: string[];
+        };
+        DeliveryEstimateResponse: {
+            offerId?: string;
+            shippable?: boolean;
+            deliverable?: boolean;
+            /** Format: date */
+            earliest?: string;
+            /** Format: date */
+            latest?: string;
+            beforeCutoff?: boolean;
+            reasonCode?: string;
+            reason?: string;
         };
         CaseCompensation: {
             compensationNo?: string;
@@ -2446,6 +2571,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    rebuy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RebuyResponse"];
+                };
             };
         };
     };
@@ -3593,6 +3740,28 @@ export interface operations {
             };
         };
     };
+    receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReceiptResponse"];
+                };
+            };
+        };
+    };
     paymentResult: {
         parameters: {
             query?: never;
@@ -3635,6 +3804,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AddressChangePreviewResponse"];
+                };
+            };
+        };
+    };
+    price: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PriceEstimateResponse"];
+                };
+            };
+        };
+    };
+    delivery: {
+        parameters: {
+            query: {
+                zip: string;
+                quantity?: string;
+            };
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DeliveryEstimateResponse"];
                 };
             };
         };

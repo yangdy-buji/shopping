@@ -68,10 +68,11 @@ export const tradeApi = {
   orders: (tab: string, page = 1) => request<OrderPage>(`${BUYER}/orders?tab=${tab}&page=${page}&size=20`),
   order: (orderNo: string) => request<OrderDetail>(`${BUYER}/orders/${encodeURIComponent(orderNo)}`),
   cancel: (orderNo: string) => request<void>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/cancel`, { method: "POST", body: {} }),
-  pay: (parentOrderNo: string, confirmationRef: string) =>
+  /** 待付款父单重新支付：传确认令牌（新卡），或传 paymentMethod 对象（已保存的卡，见 saved-payment-methods.paymentMethodBody）。 */
+  pay: (parentOrderNo: string, method: string | Record<string, unknown>) =>
     request<SubmitResponse>(`${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/pay`, {
       method: "POST",
-      body: { paymentMethod: { methodType: "CARD", confirmationRef } },
+      body: { paymentMethod: typeof method === "string" ? { methodType: "CARD", confirmationRef: method } : method },
       idempotencyKey: newIdempotencyKey(),
     }),
   /** 付款后改收货地址试算（父单维度）。 */

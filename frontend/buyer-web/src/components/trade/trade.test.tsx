@@ -574,6 +574,25 @@ describe("Orders", () => {
   });
 });
 
+describe("RepayView 已保存的卡", () => {
+  it("重新支付默认用默认卡：不生成确认令牌，提交 savedMethodId", async () => {
+    serve(
+      { path: "/api/buyer/v1/payment-methods", body: [{ id: "77", brand: "visa", last4: "4242", expMonth: 12, expYear: 2030, isDefault: true }] },
+      { path: "/api/buyer/v1/orders/parents/P1/payment-result", body: { status: "FAILED", payAmount: { amount: "12.00", currency: "USD" }, orders: [] } },
+      { method: "POST", path: "/api/buyer/v1/orders/parents/P1/pay", body: { parentOrderNo: "P1", paymentStatus: "SUCCEEDED" } },
+    );
+    stripe.createConfirmationToken.mockClear();
+    render(<RepayView parent="P1" />);
+    await screen.findByText(/4242/);
+    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P1"));
+    expect(stripe.createConfirmationToken).not.toHaveBeenCalled();
+    expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/pay"))?.body).toEqual({
+      paymentMethod: { methodType: "CARD", savedMethodId: "77" },
+    });
+  });
+});
+
 describe("AddToCart", () => {
   it("加购成功提示；被调整时显示原因", async () => {
     serve({ method: "POST", path: "/api/buyer/v1/cart/items", body: cartPage() });

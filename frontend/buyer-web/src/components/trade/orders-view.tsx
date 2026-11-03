@@ -13,6 +13,7 @@ import { AddressChangePanel } from "./address-change";
 import { MoneyText } from "./parts";
 import { GENERIC_ERROR } from "@/lib/copy";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
+import { NEW_CARD, paymentMethodBody, SavedPaymentPicker, type PaymentChoice } from "./saved-payment-methods";
 
 /** 订单列表页签（交易 BuyerOrderTab）。 */
 const TABS = [
@@ -325,6 +326,8 @@ export function RepayView({ parent }: { parent: string }) {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 重新支付也可用已保存的卡（切片 P A28 的后续，接在订单“去支付”页）
+  const [choice, setChoice] = useState<PaymentChoice>(NEW_CARD);
   const payment = useRef<PaymentHandle>(null);
   const router = useRouter();
 
@@ -346,12 +349,12 @@ export function RepayView({ parent }: { parent: string }) {
     setBusy(true);
     setNotice(null);
     try {
-      const token = await payment.current.createConfirmationToken();
-      if (!token.token) {
-        setNotice(token.error ?? "Please check your payment details.");
+      const token = choice.savedMethodId ? { token: undefined } : await payment.current.createConfirmationToken();
+      if (!choice.savedMethodId && !token.token) {
+        setNotice(("error" in token && token.error) || "Please check your payment details.");
         return;
       }
-      const r = await tradeApi.pay(parent, token.token);
+      const r = await tradeApi.pay(parent, paymentMethodBody(choice, token.token));
       if (r.paymentStatus === "REQUIRES_ACTION" && r.nextActionClientSecret) {
         await payment.current.handleNextAction(r.nextActionClientSecret);
       }
@@ -370,7 +373,10 @@ export function RepayView({ parent }: { parent: string }) {
         Order {parent} · <MoneyText value={{ amount, currency: "USD" }} />
       </p>
       {notice && <p role="alert" className="text-sm text-danger-600">{notice}</p>}
-      <PaymentForm ref={payment} amount={amount} />
+      <SavedPaymentPicker value={choice} onChange={setChoice} />
+      <div hidden={!!choice.savedMethodId}>
+        <PaymentForm ref={payment} amount={amount} saveCard={choice.saveCard} />
+      </div>
       <Button loading={busy} onClick={pay}>
         Pay
       </Button>
