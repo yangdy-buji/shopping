@@ -118,6 +118,7 @@ class CsrfFilterTest {
                 .isEqualTo("{\"code\":\"COMMON_FORBIDDEN\",\"message\":"
                         + "\"Votre session a expiré. Actualisez la page et réessayez.\"}");
         assertThat(CsrfFilter.jsonEscape("a\"b\\c\n")).isEqualTo("a\\\"b\\\\c\\n");
+        assertThat(CsrfFilter.jsonEscape("\r\t\u0001")).isEqualTo("\\r\\t\\u0001");
     }
 
     private MockHttpServletResponse run(String method, String uri, String cookie, String header) throws Exception {

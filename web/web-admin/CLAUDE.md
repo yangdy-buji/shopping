@@ -77,3 +77,6 @@
 
 ## 代码质量 · 枚举化（2026-11-02，变更 iteration-4 #213、#214）
 - 保存 offer（fulfillmentType、deliveryModes）与运费模板（deliveryBy）的请求体保持 string，控制器用 `FulfillmentType.parse` / `DeliveryBy.parse`（忽略大小写）解析，非法值分别 PRODUCT_NOT_SUPPORTED_YET、COMMON_INVALID_ARGUMENT、FUL_FREIGHT_TEMPLATE_INVALID；响应（OfferItem、OfferDetail、FreightTemplateItem、ShipDeliveryRow）为枚举；单测 `product/OfferAdminRequestTest`
+
+## 提示文案 I18N 第二阶段 · Y 组（变更 iteration-4 #270、#271）
+- 入参校验文案改为 `MessageText.variant`（`cs/CsAdminDtos.invalid` 收 MessageText）；测试 `AdminMessageTextTest`（反射调用各控制器的解析方法，英文逐字不变、key 正确）

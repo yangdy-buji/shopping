@@ -87,3 +87,4 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 ## 提示文案 I18N 第二阶段 · Y 组（2026-11-03，变更 iteration-4 #270–#272）
 - 错误文案全部改为 `MessageText.variant(Code, "…")`，文案在 common-core `i18n/messages.properties`（区块“第二阶段 Y 组”）
 - `FulfillmentApi.UndeliverableReason`（NO_FREIGHT_TEMPLATE / SERVICE_LEVEL_UNAVAILABLE / REGION_RESTRICTED，`text(arg)` → key `price.warning.UNDELIVERABLE.*`）；`FreightQuote` 追加 `undeliverableCode`、`undeliverableText`（5 参构造器保留），`undeliverableReason` 仍为英文（由资源渲染，逐字不变）；`FreightCalculator.Result` 为原因码 + MessageText。交易展示改用 key 的跟进见 #273
+- 测试：`application/FreightTemplateValidationMessageTest`、`application/FulfillmentMessageTextTest`（迁移后英文逐字不变、key 正确）
