@@ -90,3 +90,6 @@
 - `account/InboxController`：`/inbox`、`/inbox/unread-count`、`/inbox/read`、`/inbox/read-all`
 - `auth/AccountSecurityController`：`/auth/email-change/start | confirm-current | confirm-new | undo`（敏感操作 15 分钟内登录过；完成后当前会话换新 id）
 - `account/AccountClosureController`：`GET /account/closure-check`、`POST /account/close`
+
+## 一期收尾切片 F（变更 iteration-4 #398）
+- 隐私导出 `site/PrivacyExportAssembler` 追加 `savedPaymentMethods`（经 SavedMethodApi：类型、品牌、尾号、有效期）

@@ -5298,6 +5298,28 @@
           }
         }
       },
+      "ExportPaymentMethod": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "last4": {
+            "type": "string"
+          },
+          "expMonth": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expYear": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ExportProfile": {
         "type": "object",
         "properties": {
@@ -5412,6 +5434,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ExportReturn"
+            }
+          },
+          "savedPaymentMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportPaymentMethod"
             }
           }
         }

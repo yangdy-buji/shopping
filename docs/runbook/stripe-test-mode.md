@@ -38,7 +38,7 @@ STRIPE_WEBHOOK_SECRET=whsec_…          # 替换部署脚本为 stripe-mock 生
 
 然后部署（合并到 main 由自托管 runner 自动执行，也可手动）：`scripts/deploy-dev-local.sh`。buyer-web 会带可发布密钥重新构建，结算页出现 Payment Element。
 
-开启真实税务计算（功能开关表 feature_flag，种子关闭）：
+开启真实税务计算（功能开关 `tax.stripe`，种子关闭）：管理后台“系统设置 / 参数与功能开关” → 功能开关页签打开 `tax.stripe`（记审计）。无后台权限时用 SQL：
 
 ```bash
 docker compose -p shop exec -T mysql mysql -ushop -pshop shop \

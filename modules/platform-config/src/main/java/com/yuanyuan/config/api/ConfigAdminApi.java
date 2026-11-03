@@ -1,0 +1,58 @@
+package com.yuanyuan.config.api;
+
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * 管理后台“系统设置 / 参数与功能开关”（管理后台 #16；一期收尾切片 F，变更 iteration-4 #396，检查表 D1）。调用方：web-admin
+ * （权限 system:config，与 AuditApi.record 在同一事务内调用；审计不在本模块，平台配置不依赖用户模块）。
+ * <ul>
+ *   <li>只能修改迁移已登记的键（不新建、不删除）；sys_config 按 value_type 校验；条件更新 WHERE version = expectedVersion，0 行即冲突；</li>
+ *   <li>热生效：事务提交后清空本实例的进程内快照（下一次读取即为新值），其他实例（另一 web 副本、worker）最迟 30 秒；</li>
+ *   <li>敏感键（键名含 secret / password / token / api-key）的值在视图与变更结果中掩码。</li>
+ * </ul>
+ */
+public interface ConfigAdminApi {
+
+    List<SysConfigView> listConfigs();
+
+    List<FeatureFlagView> listFlags();
+
+    /** @return 变更前后的值（敏感键已掩码），供调用方写审计 */
+    ConfigChange updateConfig(UpdateConfigCommand cmd);
+
+    /** 开关：enabled 与规则 JSON（整体替换；为空 = 开启后全量），规则须能解析为环境 / 白名单 / 百分比规则。 */
+    ConfigChange updateFlag(UpdateFlagCommand cmd);
+
+    /** @param value 敏感键为掩码值 */
+    record SysConfigView(
+            String key,
+            String value,
+            String valueType,
+            String description,
+            boolean sensitive,
+            int version,
+            long updatedBy,
+            Instant updatedAt) {}
+
+    record FeatureFlagView(
+            String key,
+            boolean enabled,
+            String rules,
+            String description,
+            int version,
+            long updatedBy,
+            Instant updatedAt) {}
+
+    record UpdateConfigCommand(String key, String value, int expectedVersion, long operatorId) {}
+
+    record UpdateFlagCommand(String key, boolean enabled, String rules, int expectedVersion, long operatorId) {}
+
+    /**
+     * @param kind SYS_CONFIG / FEATURE_FLAG
+     * @param oldValue 修改前（开关为 enabled 与规则，敏感值掩码）
+     * @param newValue 修改后
+     * @param version 修改后的版本
+     */
+    record ConfigChange(String kind, String key, String oldValue, String newValue, int version) {}
+}

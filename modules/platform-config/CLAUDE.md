@@ -11,7 +11,10 @@
 - `com.yuanyuan.config.domain` / `application` / `infrastructure`：模块内部，其他模块不可访问
 
 ## 对外 api
-（暂无）
+- `ConfigAdminApi`（调用方：web-admin，一期收尾切片 F，变更 iteration-4 #396）：`listConfigs`、`listFlags`、`updateConfig`、`updateFlag`。只改已登记的键；sys_config 按 value_type 校验（`domain/ConfigValues`）；开关规则须能解析为 `FlagRule`（未知字段拒绝）；条件更新 WHERE version（0 行 → CONFIG_VERSION_CONFLICT）；事务提交后清空本实例快照（其他实例 ≤ 30 秒）；敏感键（secret / password / token / api-key）值掩码。审计由 web-admin 与修改同一事务记录（本模块不依赖用户模块）
+- `ConfigError`（CONFIG_）：CONFIG_KEY_NOT_FOUND、CONFIG_VALUE_INVALID（变体 CONFIG_VALUE_INVALID.*）、CONFIG_VERSION_CONFLICT
+- 实现：`application/DbSysConfig`、`DbFeatureFlags`（common 的 SysConfig / FeatureFlags，30 秒快照）、`ConfigAdminService`
+- 测试：`domain/ConfigValuesTest`、`application/DbConfigTest`；app `AccountFlowIntegrationTest#staffLoginRequiresTotpAndPermissionsAreEnforced`（后台参数与开关）
 
 ## 依赖的模块
 按总纲 §3“模块间 api 调用矩阵”。

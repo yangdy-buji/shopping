@@ -35,7 +35,7 @@
 - 一期渠道固定 stripe（ChannelRouter / provider_route 随 PayPal 加入）；卡更新事件记 IGNORED（拒付与早期欺诈预警见迭代 4）
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、channel-payment。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、channel-payment、user（一期收尾切片 F #398：隐私处理器回执 PrivacyTaskApi 与法律保留 LegalHoldApi，同客服；user 不依赖 payment，无环）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 登记在 `db/table-owners.yml`（module: payment）。
@@ -89,3 +89,8 @@
 
 ## 一期收尾切片 O（2026-11-03，变更 iteration-4 #386）
 - `PaymentTodoCounts`（common `TodoCountApi`）：DISPUTE_EVIDENCE_DUE、REFUND_EXCEPTION_OPEN、RECONCILE_DIFF_OPEN（OPEN / RESOLVING）、REFUND_OFFLINE_PENDING
+
+## 一期收尾切片 F（2026-11-03，变更 iteration-4 #398、#399，检查表 D2）
+- `application/PaymentPrivacyHandler`：订阅 PrivacyRequestCreated（modules 含 payment，监听器 NOT_SUPPORTED）；EXPORT 回执已保存卡张数；DELETE 法律保留跳过，否则逐张 Stripe detach 后删除 saved_payment_method，任一失败回执 FAILED（可重试），全部成功后 pay_customer 去标识（user_id → -id、erased_at，V202612222401）；回执保留说明为支付记录 7 年
+- `SavedMethodMapper` 追加 allOf / deleteSaved / customersOf / eraseCustomer；data_inventory 补登 47 saved_payment_method、48 pay_customer（handler payment）
+- 测试：`application/PaymentPrivacyHandlerTest`；app `PrivacyRightsIntegrationTest#closingTheAccountDetachesSavedCardsAndDeidentifiesThePaymentCustomer`（stripe-mock）

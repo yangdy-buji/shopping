@@ -95,3 +95,8 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - `FulfillmentTodoCounts`（common `TodoCountApi`）：LABEL_FAILED、WAIT_OUTBOUND、SELLER_SHIP_PENDING、SELLER_SHIP_OVERDUE、SHIP_DEADLINE_SOON、LOGISTICS_EXCEPTION、RETURNED_TO_SENDER、CLAIM_DEADLINE_SOON
 - InterceptTimeoutJob / FulfillmentRetryJob 关闭（一期拦截与建单同步确定，#391；3PL 二期再做）
 - 测试：app `FulfillmentFlowIntegrationTest#reallocationMovesUnshippedDeliveriesAndClaimDeadlineIsReminded`
+
+## 一期收尾切片 F（2026-11-03，变更 iteration-4 #394、#395，检查表 F1）
+- 退回原因：`domain/ReturnToSenderReasons`（status_detail 精确匹配 → 承运商文字：拒收 > 无人领取 > 地址短语；从新到旧回看最近 20 条轨迹）；`ShipmentProgress.returnReason` 在仓库扫到退回件时判定 ReturnToSenderReceived.returnReason（原先写死 OTHER）。取值待 EasyPost 测试 key 核实
+- easypost-mock `advance` 可带 `status_detail` / `message`
+- 测试：`domain/ReturnToSenderReasonsTest`、`application/ShipmentProgressReturnReasonTest`；app `FulfillmentReturnChainIntegrationTest#returnToSenderForAnAddressProblemOffersRedeliveryButRefusalRefunds`（webhook → 售后 RTS_CHOICE / 拒收直接退款）
