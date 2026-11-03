@@ -70,3 +70,7 @@
 ## 提示文案 I18N 第二阶段 · 交易（变更 iteration-4 #294）
 - `CheckoutPageAssembler.localized` 同时解析结算变化提示与优惠码结果（无警告时也解析）；`CartPageAssembler` 解析购物车调整提示；`OrderController.reason` 按 `ActionView.reasonKey` 解析可执行操作原因；`TradeWeb.withPage` 本地化 TRADE_SUBMIT_BLOCKED 的 details.reason 并去掉 reasonKey / reasonArgs。响应 DTO 不变
 - 测试 `page/CheckoutWarningLocaleTest#changesAndPromoCodesAreResolvedWithThePageLocale`
+
+## 一期收尾 · 切片 P（变更 iteration-4 #366）
+- `/api/buyer/v1/payment-methods`（GET 列表、POST `{id}/default`、DELETE `{id}`，`account/PaymentMethodController`）
+- 提交订单与重新支付的 paymentMethod 追加 `savedMethodId`（字符串）、`savePaymentMethod`（`TradeRequests.PaymentMethodRequest.toConfirmation`）

@@ -68,3 +68,6 @@
 ## review 跟进 C（2026-11-02，变更 iteration-4 #197）
 - 风控计数 `RiskCounters.incrementOnce`：同一 Lua 内先 `SET risk:req:{requestId} NX EX 600`，占到才 INCR，没占到只读计数；同一 requestId 并发判定只计一次
 - 测试 app `RiskIntegrationTest#concurrentAssessWithTheSameRequestIdCountsOnce`
+
+## 一期收尾 · 切片 P（变更 iteration-4 #361、#364）
+- 权限点追加 payment:read（支付与退款查看）、payment:refund:manage（退款重试与线下退款）、payment:reconcile（渠道对账与差异处置）；迁移 V202612222003 授给预置角色财务

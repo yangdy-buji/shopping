@@ -174,5 +174,7 @@ class RefundCalculatorTest {
         List<ComponentAmount> all = RefundCalculator.split(line, Money.usd("15.00"), true);
         assertThat(all.get(1).purpose()).isEqualTo("COMPENSATION");
         assertThat(all.get(1).amount()).isEqualTo(Money.usd("-5.00"));
+        assertThat(new ComponentAmount(AmountComponent.TAX, "", null, Money.usd("1.00")).purpose())
+                .isNull();
     }
 }
