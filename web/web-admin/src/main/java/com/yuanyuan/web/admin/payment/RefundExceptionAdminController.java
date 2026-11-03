@@ -110,7 +110,7 @@ class RefundExceptionAdminController {
     @Operation(summary = "退款异常待办（status：OPEN / RESOLVED，空 = 全部）")
     @RequirePermission(Permissions.PAYMENT_REFUND_EXCEPTION)
     @GetMapping
-    PageResult<RefundExceptionRow> list(
+    PageResult<RefundExceptionRow> listRefundExceptions(
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
@@ -125,7 +125,7 @@ class RefundExceptionAdminController {
     @Operation(summary = "处理退款异常（ACKNOWLEDGE 已知悉 / RESUBMIT 按原尝试号重发 / MARK_SUCCEEDED、MARK_FAILED 按渠道后台核对结果推进；备注必填）")
     @RequirePermission(Permissions.PAYMENT_REFUND_EXCEPTION)
     @PostMapping("/{id}/resolve")
-    RefundExceptionRow resolve(
+    RefundExceptionRow resolveRefundException(
             @PathVariable String id, @RequestBody RefundExceptionResolveRequest req, HttpServletRequest http) {
         long op = Auth.admin(http).accountId();
         long exceptionId = parseId(id);
