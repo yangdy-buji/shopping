@@ -178,7 +178,15 @@ class NotificationSendService implements NotificationSendApi {
                 throw new BizException(NotificationError.NOTIFY_CHANNEL_NOT_SUPPORTED);
             }
             SendReceipt r = deliverer.deliver(new ChannelDeliverer.Delivery(
-                    channel, row.messageNo, cmd.recipientType(), cmd.recipientId(), cmd.address(), subject, body));
+                    channel,
+                    row.messageNo,
+                    cmd.recipientType(),
+                    cmd.recipientId(),
+                    cmd.address(),
+                    subject,
+                    body,
+                    tpl.category,
+                    cmd.variables() == null ? null : cmd.variables().get("link")));
             finish(row, SENT, r.provider(), r.providerMessageId(), "");
         } catch (BizException e) {
             // 渠道明确拒绝（地址无效、未配置等）：终态 FAILED，不再重试
@@ -196,7 +204,14 @@ class NotificationSendService implements NotificationSendApi {
 
     private SendLogRow newRow(SendNowCommand cmd) {
         NotificationTemplateRow tpl = template(cmd.templateCode(), cmd.channel(), null);
-        String addressHash = addressHash(channelOf(cmd.channel()), cmd.address());
+        MessageChannel ch = channelOf(cmd.channel());
+        // 站内信没有地址：按收件人身份（类型:id）取哈希（变更 iteration-4 #311）
+        String addressHash = addressHash(
+                ch,
+                ch == MessageChannel.INBOX
+                                && (cmd.address() == null || cmd.address().isBlank())
+                        ? cmd.recipientType() + ":" + cmd.recipientId()
+                        : cmd.address());
         LocalDateTime now = now();
         SendLogRow row = new SendLogRow();
         row.messageNo = newMessageNo();

@@ -1,0 +1,172 @@
+package com.yuanyuan.notification.application;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.event.NoLockRetry;
+import com.yuanyuan.events.aftersale.AftersaleRefunded;
+import com.yuanyuan.events.aftersale.AftersaleStatusChanged;
+import com.yuanyuan.events.cs.CaseReplied;
+import com.yuanyuan.events.fulfillment.OrderDelivered;
+import com.yuanyuan.events.fulfillment.PackageShipped;
+import com.yuanyuan.events.promotion.CouponExpiring;
+import com.yuanyuan.events.trade.OrderClosed;
+import com.yuanyuan.events.trade.OrderPaid;
+import com.yuanyuan.notification.api.NotificationSendApi;
+import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+
+/**
+ * 站内信（通知与统计 §2 映射表的“站内信”列；一期收尾 A3，变更 iteration-4 #312）：订单（确认、关闭、发货、签收）、售后（状态、退款）、
+ * 券到期、客服回复。映射以 event_template_mapping 为准（渠道含 INBOX 才发）；经 sendNow(channel = INBOX) 写入，按 requestId 幂等。
+ * 与邮件监听器相互独立（邮件仍由各 *MailListener 发送）。站内信只给买家，不需要收件地址。
+ */
+@Component
+@NoLockRetry
+class InboxListener {
+
+    private static final Logger log = LoggerFactory.getLogger(InboxListener.class);
+    private static final DateTimeFormatter DATE =
+            DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).withZone(ZoneId.of("America/Los_Angeles"));
+
+    private final EventTemplateMappingMapper mappings;
+    private final NotificationSendApi sender;
+
+    InboxListener(EventTemplateMappingMapper mappings, NotificationSendApi sender) {
+        this.mappings = mappings;
+        this.sender = sender;
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(OrderPaid e) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("orderNo", e.bizNo());
+        v.put("link", "/orders/" + e.bizNo());
+        send("OrderPaid", "ORDER_CONFIRMED", "INBOX:ORDER_CONFIRMED:" + e.bizNo(), e.userId(), v);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(OrderClosed e) {
+        if (e.userId() <= 0) {
+            return;
+        }
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("parentOrderNo", e.parentOrderNo());
+        v.put("reasonText", closeReason(e.reason(), e.wasPaid()));
+        v.put("link", "/orders");
+        send("OrderClosed", "ORDER_CLOSED", "INBOX:ORDER_CLOSED:" + e.eventId(), e.userId(), v);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(PackageShipped e) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("orderNo", e.orderNo());
+        v.put("carrierLine", e.carrierCode() == null || e.carrierCode().isBlank() ? "" : " with " + e.carrierCode());
+        v.put("link", "/orders/" + e.orderNo());
+        send("PackageShipped", "ORDER_SHIPPED", "INBOX:ORDER_SHIPPED:" + e.packageNo(), e.buyerId(), v);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(OrderDelivered e) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("orderNo", e.orderNo());
+        v.put("link", "/orders/" + e.orderNo());
+        send("OrderDelivered", "ORDER_DELIVERED", "INBOX:ORDER_DELIVERED:" + e.orderNo(), e.buyerId(), v);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(AftersaleStatusChanged e) {
+        String text = aftersaleStatus(e.to());
+        if (text == null) {
+            return;
+        }
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("aftersaleNo", e.aftersaleNo());
+        v.put("orderNo", e.orderNo());
+        v.put("statusText", text);
+        v.put("link", "/returns/" + e.aftersaleNo());
+        send(
+                "AftersaleStatusChanged",
+                "AFTERSALE_UPDATE",
+                "INBOX:AFTERSALE_UPDATE:" + e.aftersaleNo() + ":" + e.to(),
+                e.userId(),
+                v);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(AftersaleRefunded e) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("orderNo", e.orderNo());
+        v.put("refundAmount", money(e.refundTotal()));
+        v.put("link", "/returns/" + e.aftersaleNo());
+        send("AftersaleRefunded", "REFUND_ISSUED", "INBOX:REFUND_ISSUED:" + e.refundNo(), e.userId(), v);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(CouponExpiring e) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("couponName", e.name() == null || e.name().isBlank() ? "Your coupon" : e.name());
+        v.put("validTo", e.validTo() == null ? "" : DATE.format(e.validTo()));
+        v.put("link", "/account/coupons");
+        send("CouponExpiring", "COUPON_NOTICE", "INBOX:COUPON_NOTICE:" + e.couponId(), e.buyerId(), v);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(CaseReplied e) {
+        if (!"BUYER".equals(e.requesterType()) || e.requesterId() <= 0 || "CHAT".equals(e.channel())) {
+            return;
+        }
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("caseNo", e.caseNo());
+        v.put("link", "/account/cases/" + e.caseNo());
+        send("CaseReplied", "CS_CASE_REPLIED", "INBOX:CS_CASE_REPLIED:" + e.caseEventId(), e.requesterId(), v);
+    }
+
+    private void send(String eventType, String template, String requestId, long buyerId, Map<String, String> v) {
+        if (buyerId <= 0 || mappings.inboxEnabled(eventType, "BUYER", template) == 0) {
+            return;
+        }
+        NotificationSendApi.SendResult r = sender.sendNow(
+                new NotificationSendApi.SendNowCommand(requestId, template, "INBOX", "BUYER", buyerId, null, v));
+        if ("FAILED".equals(r.status())) {
+            log.warn("inbox message failed: template={} messageNo={}", template, r.messageNo());
+        }
+    }
+
+    static String closeReason(String reason, boolean wasPaid) {
+        if (wasPaid) {
+            return "it was canceled and refunded.";
+        }
+        return "PAY_TIMEOUT".equals(reason) ? "payment was not completed in time." : "it was canceled before payment.";
+    }
+
+    /** 只对买家有意义的节点发站内信；其他内部状态（INTERCEPTING 等）不发。 */
+    static String aftersaleStatus(String to) {
+        if (to == null) {
+            return null;
+        }
+        return switch (to) {
+            case "WAIT_SELLER_AUDIT" -> "under review";
+            case "WAIT_BUYER_RETURN" -> "approved — please send the item back";
+            case "WAIT_SELLER_RECEIVE" -> "return on its way to us";
+            case "REJECTED" -> "not approved";
+            case "REFUNDING" -> "refund in progress";
+            case "RESHIPPING" -> "replacement on its way";
+            case "CLOSED" -> "closed";
+            default -> null;
+        };
+    }
+
+    private static String money(Money m) {
+        return m == null
+                ? ""
+                : "$" + m.amount().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+    }
+}

@@ -23,6 +23,10 @@ user:
   - consent_record
   - consent_state
   - privacy_request
+  - privacy_task
+  - data_inventory
+  - legal_hold
+  - email_change_request
   - admin_account
   - permission
   - admin_role
@@ -45,6 +49,7 @@ notification:
   - suppression_list
   - event_template_mapping
   - notification_order_digest
+  - inbox_message
 inventory:
   - warehouse
   - warehouse_service_area
