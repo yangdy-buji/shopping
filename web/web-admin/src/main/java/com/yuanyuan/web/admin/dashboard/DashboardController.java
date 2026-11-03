@@ -37,8 +37,14 @@ class DashboardController {
     private static final Logger log = LoggerFactory.getLogger(DashboardController.class);
     private static final long SELLER = MerchantApi.SELF_SELLER_ID;
 
+    /** 指标缓存 60 秒（只读报表连接池小，工作台每分钟自动刷新、多人同时打开）。 */
+    static final java.time.Duration METRICS_TTL = java.time.Duration.ofSeconds(60);
+
     private final TodoAggregator todos;
     private final OpsDashboardApi metrics;
+    private volatile CachedMetrics cached;
+
+    private record CachedMetrics(DashMetrics value, java.time.Instant expiresAt) {}
 
     DashboardController(TodoAggregator todos, OpsDashboardApi metrics) {
         this.todos = todos;
@@ -116,13 +122,24 @@ class DashboardController {
         DashMetrics m = null;
         if (me.hasPermission(Permissions.TRADE_ORDER_READ) || me.hasPermission(Permissions.SETTLEMENT_READ)) {
             try {
-                m = of(metrics.metrics(null, SELLER));
+                m = cachedMetrics();
             } catch (RuntimeException ex) {
                 // 指标来自只读报表连接：不可用时只降级指标区，待办照常返回
                 log.warn("dashboard metrics unavailable: {}", ex.toString());
             }
         }
         return new DashboardView(out, m);
+    }
+
+    private DashMetrics cachedMetrics() {
+        java.time.Instant now = java.time.Instant.now();
+        CachedMetrics c = cached;
+        if (c != null && c.expiresAt().isAfter(now)) {
+            return c.value();
+        }
+        DashMetrics fresh = of(metrics.metrics(null, SELLER));
+        cached = new CachedMetrics(fresh, now.plus(METRICS_TTL));
+        return fresh;
     }
 
     static DashMetrics of(OpsDashboardApi.DashboardMetrics d) {

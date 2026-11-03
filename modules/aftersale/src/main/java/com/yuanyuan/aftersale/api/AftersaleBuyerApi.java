@@ -123,7 +123,15 @@ public interface AftersaleBuyerApi {
             String state,
             String zip,
             String country,
-            String phone) {}
+            String phone) {
+        /** 掩码：只露州与邮编前 3 位，避免日志与异常拼接带出明文地址。 */
+        @Override
+        public String toString() {
+            return "RedeliveryAddress[name=***, street1=***, street2=***, city=***, state=" + state + ", zip="
+                    + (zip == null || zip.length() < 3 ? "***" : zip.substring(0, 3) + "**") + ", country=" + country
+                    + ", phone=***]";
+        }
+    }
 
     record ModifyAftersaleCommand(
             String requestId,
