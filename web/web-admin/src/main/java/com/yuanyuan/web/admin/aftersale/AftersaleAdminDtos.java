@@ -13,6 +13,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.user.api.RiskApi;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -40,12 +41,16 @@ final class AftersaleAdminDtos {
                 return null;
             }
             if (currency != null && !currency.isBlank() && !"USD".equals(currency)) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Only USD is supported.");
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.onlyUSDIsSupported"));
             }
             try {
                 return Money.usd(amount.trim());
             } catch (RuntimeException e) {
-                throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid amount.");
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidAmount"));
             }
         }
     }
@@ -408,7 +413,9 @@ final class AftersaleAdminDtos {
         try {
             return Quantity.of(s.trim());
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid quantity.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidQuantity"));
         }
     }
 
@@ -416,7 +423,9 @@ final class AftersaleAdminDtos {
         try {
             return Long.parseLong(s.trim());
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Invalid id.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.invalidId"));
         }
     }
 
@@ -424,7 +433,10 @@ final class AftersaleAdminDtos {
         try {
             return Enum.valueOf(type, v);
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, type.getSimpleName() + " is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(
+                            CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.fieldInvalid", type.getSimpleName()));
         }
     }
 }

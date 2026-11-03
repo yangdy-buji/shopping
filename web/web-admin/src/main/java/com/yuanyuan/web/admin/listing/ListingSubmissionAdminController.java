@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
@@ -188,7 +189,9 @@ class ListingSubmissionAdminController {
         try {
             return Long.parseLong(id.trim());
         } catch (NumberFormatException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "categoryId must be a number.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.categoryIdMustBeANumber"));
         }
     }
 }

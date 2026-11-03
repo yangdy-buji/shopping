@@ -2,6 +2,7 @@ package com.yuanyuan.web.buyer.trade;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
@@ -57,7 +58,9 @@ class CheckoutController {
         try {
             source = CheckoutSource.valueOf(req.source());
         } catch (RuntimeException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Checkout source is invalid.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.checkoutSourceIsInvalid"));
         }
         List<Long> cartItemIds = req.cartItemIds() == null
                 ? List.of()

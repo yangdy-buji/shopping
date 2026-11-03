@@ -26,3 +26,4 @@
 - `BizException`：`(ErrorCode, MessageText[, details])`、`messageKey()` / `messageArgs()` / `errorCode()`、`withDetails`；`(ErrorCode)` 或文案等于默认文案时隐式 key = 错误码，其他自定义文案无 key（接口层原样返回）
 - 错误码枚举的 defaultMessage 与资源文件逐字一致（app `MessageResourceGuardTest`）；新增错误码两处同时加
 - 测试 `BizExceptionTest`（隐式 / 显式 key、英文解析、withDetails）
+- 第二阶段 Y 组（#271）：`BizException(ErrorCode, MessageText, Throwable)`（包装底层异常时保留 key）；资源末尾区块“第二阶段 Y 组”（payment / fulfillment / aftersale / cs / settlement / channel-* / web-admin / web-buyer）

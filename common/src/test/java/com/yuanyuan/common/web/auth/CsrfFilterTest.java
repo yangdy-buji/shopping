@@ -2,11 +2,18 @@ package com.yuanyuan.common.web.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.common.i18n.DefaultMessages;
+import com.yuanyuan.common.i18n.ShopMessages;
 import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
 
 class CsrfFilterTest {
 
@@ -76,6 +83,42 @@ class CsrfFilterTest {
     void ignoresOpenApiAndWebhooks() throws Exception {
         assertThat(run("POST", "/open/listing/v1/x", null, null).getStatus()).isEqualTo(200);
         assertThat(run("POST", "/webhooks/stripe", null, null).getStatus()).isEqualTo(200);
+    }
+
+    /** 拒绝文案按 Accept-Language 本地化，英文与迁移前逐字一致（提示文案 I18N 第二阶段 Y 组，变更 iteration-4 #274）。 */
+    @Test
+    void rejectionMessageIsLocalized() throws Exception {
+        String english =
+                "{\"code\":\"COMMON_FORBIDDEN\",\"message\":\"Your session has expired. Please refresh the page and try again.\"}";
+        // 未装配资源（旧构造器）：固定英文
+        assertThat(run("POST", "/api/buyer/v1/x", null, null).getContentAsString())
+                .isEqualTo(english);
+
+        ResourceBundleMessageSource source = new ResourceBundleMessageSource();
+        source.setBasename(DefaultMessages.BASENAME);
+        source.setDefaultEncoding(StandardCharsets.UTF_8.name());
+        source.setFallbackToSystemLocale(false);
+        source.setAlwaysUseMessageFormat(true);
+        AcceptHeaderLocaleResolver resolver = new AcceptHeaderLocaleResolver();
+        resolver.setSupportedLocales(List.of(Locale.US, Locale.FRENCH));
+        resolver.setDefaultLocale(Locale.US);
+        CsrfFilter localized = new CsrfFilter(true, new ShopMessages(source), resolver);
+
+        MockHttpServletRequest en = new MockHttpServletRequest("POST", "/api/buyer/v1/x");
+        MockHttpServletResponse enRes = new MockHttpServletResponse();
+        localized.doFilter(en, enRes, new MockFilterChain());
+        assertThat(enRes.getStatus()).isEqualTo(403);
+        assertThat(enRes.getContentAsString()).isEqualTo(english);
+
+        MockHttpServletRequest fr = new MockHttpServletRequest("POST", "/api/admin/v1/x");
+        fr.addHeader("Accept-Language", "fr");
+        MockHttpServletResponse frRes = new MockHttpServletResponse();
+        localized.doFilter(fr, frRes, new MockFilterChain());
+        assertThat(frRes.getContentAsString(StandardCharsets.UTF_8))
+                .isEqualTo("{\"code\":\"COMMON_FORBIDDEN\",\"message\":"
+                        + "\"Votre session a expiré. Actualisez la page et réessayez.\"}");
+        assertThat(CsrfFilter.jsonEscape("a\"b\\c\n")).isEqualTo("a\\\"b\\\\c\\n");
+        assertThat(CsrfFilter.jsonEscape("\r\t\u0001")).isEqualTo("\\r\\t\\u0001");
     }
 
     private MockHttpServletResponse run(String method, String uri, String cookie, String header) throws Exception {

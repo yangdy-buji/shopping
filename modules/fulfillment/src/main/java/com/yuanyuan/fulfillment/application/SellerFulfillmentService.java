@@ -2,7 +2,9 @@ package com.yuanyuan.fulfillment.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
@@ -101,7 +103,8 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
                 || cmd.deliveryNos().isEmpty()
                 || cmd.deliveryNos().size() > 100) {
             throw new BizException(
-                    com.yuanyuan.common.CommonError.COMMON_INVALID_ARGUMENT, "Select 1 to 100 shipments.");
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.select1To100Shipments"));
         }
         List<LabelOutcome> outcomes = new ArrayList<>();
         for (String no : cmd.deliveryNos()) {
@@ -264,15 +267,21 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
         } else {
             FreightTemplateRow current = owned(t.sellerId(), t.id());
             if (!"ACTIVE".equals(current.status)) {
-                throw new BizException(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "The template is disabled.");
+                throw new BizException(
+                        FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID,
+                        MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "theTemplateIsDisabled"));
             }
             if (t.version() == null) {
-                throw new BizException(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "version is required.");
+                throw new BizException(
+                        FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID,
+                        MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "versionIsRequired"));
             }
             boolean wasDefault = Boolean.TRUE.equals(current.isDefault);
             if (wasDefault && (!t.isDefault() || !Objects.equals(current.deliveryBy, deliveryBy))) {
                 throw new BizException(
-                        FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "Set another default template first.");
+                        FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID,
+                        MessageText.variant(
+                                FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "setAnotherDefaultTemplateFirst"));
             }
             makeDefault = t.isDefault();
             row.id = t.id();
@@ -349,7 +358,9 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
         }
         if (Boolean.TRUE.equals(t.isDefault)) {
             throw new BizException(
-                    FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "Set another default template before disabling.");
+                    FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID,
+                    MessageText.variant(
+                            FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "setAnotherDefaultTemplateBefore"));
         }
         if (templates.disable(
                         templateId, t.version, operatorId, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC))
@@ -368,21 +379,21 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
 
     static void validate(FreightTemplateDto t, DeliveryBy deliveryBy) {
         if (t.name() == null || t.name().isBlank() || t.name().trim().length() > 64) {
-            invalid("name is required (at most 64 characters).");
+            throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "nameRequired"));
         }
         FreightCalculator.ChargeMode mode = null;
         try {
             mode = FreightCalculator.ChargeMode.valueOf(Objects.requireNonNull(t.chargeMode()));
         } catch (IllegalArgumentException | NullPointerException e) {
-            invalid("chargeMode must be FIXED, BY_WEIGHT or BY_QUANTITY.");
+            throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "chargeMode"));
         }
         if (t.rules() == null || t.rules().isEmpty()) {
-            invalid("At least one rule is required.");
+            throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "ruleRequired"));
         }
         Map<String, Integer> allRules = new HashMap<>();
         for (FreightRuleDto r : t.rules()) {
             if (r.serviceLevel() == null || !SERVICE_LEVELS.contains(r.serviceLevel())) {
-                invalid("serviceLevel must be STANDARD or EXPEDITED.");
+                throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "serviceLevel"));
             }
             if ("ALL".equals(r.regionType())) {
                 allRules.merge(r.serviceLevel(), 1, Integer::sum);
@@ -392,37 +403,39 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
                         || r.regionCodes().stream()
                                 .anyMatch(c -> c == null
                                         || !c.trim().toUpperCase(Locale.ROOT).matches("[A-Z]{2}"))) {
-                    invalid("STATE rules need two-letter state codes.");
+                    throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "stateCodes"));
                 }
             } else {
-                invalid("regionType must be ALL or STATE.");
+                throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "regionType"));
             }
             if (!r.undeliverable()) {
                 if (r.firstUnit() == null
                         || r.firstUnit().signum() < 0
                         || (mode != FreightCalculator.ChargeMode.FIXED
                                 && r.firstUnit().signum() == 0)) {
-                    invalid("firstUnit must be positive.");
+                    throw invalid(
+                            MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "firstUnitPositive"));
                 }
                 BigDecimal first = amount(r.firstFee());
                 BigDecimal add = amount(r.additionalFee());
                 BigDecimal addUnit = r.additionalUnit() == null ? BigDecimal.ZERO : r.additionalUnit();
                 if (first.signum() < 0 || add.signum() < 0 || addUnit.signum() < 0) {
-                    invalid("Fees and units cannot be negative.");
+                    throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "negative"));
                 }
                 if (first.compareTo(MAX_FEE) > 0 || add.compareTo(MAX_FEE) > 0) {
-                    invalid("Fee is too large.");
+                    throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "feeTooLarge"));
                 }
                 if (add.signum() > 0 && addUnit.signum() == 0) {
-                    invalid("additionalUnit is required when additionalFee is set.");
+                    throw invalid(MessageText.variant(
+                            FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "additionalUnitRequired"));
                 }
             } else if (r.firstUnit() == null) {
-                invalid("firstUnit is required.");
+                throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "firstUnitRequired"));
             }
         }
         for (FreightRuleDto r : t.rules()) {
             if (allRules.getOrDefault(r.serviceLevel(), 0) != 1) {
-                invalid("Each service level needs exactly one ALL rule.");
+                throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "oneAllRule"));
             }
         }
     }
@@ -432,7 +445,7 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
             return BigDecimal.ZERO;
         }
         if (!Money.USD.equals(m.currency())) {
-            invalid("Only USD is supported.");
+            throw invalid(MessageText.variant(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, "usdOnly"));
         }
         return m.amount();
     }
@@ -444,7 +457,8 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
                 .toList();
     }
 
-    private static void invalid(String message) {
-        throw new BizException(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, message);
+    /** 调用处写 {@code throw invalid(...)}：异常在调用方抛出（JaCoCo 才能把该行计为已执行）。 */
+    private static BizException invalid(MessageText message) {
+        return new BizException(FulfillmentError.FUL_FREIGHT_TEMPLATE_INVALID, message);
     }
 }

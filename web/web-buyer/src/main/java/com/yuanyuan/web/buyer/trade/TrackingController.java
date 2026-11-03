@@ -2,6 +2,7 @@ package com.yuanyuan.web.buyer.trade;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi;
@@ -125,7 +126,9 @@ class TrackingController {
         try {
             response = DelayResponse.valueOf(req.response());
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "Response must be CONSENT or CANCEL.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.responseMustBeCONSENTOr"));
         }
         return DelayNoticeResponse.of(fulfillment.respondDelayNotice(new BuyerFulfillmentApi.RespondDelayCommand(
                 Auth.buyer(http).accountId(), req.deliveryNo(), req.seq(), response)));

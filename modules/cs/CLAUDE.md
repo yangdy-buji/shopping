@@ -49,3 +49,6 @@
 
 ## review 跟进 D（2026-11-02，变更 iteration-4 #205）
 - `CompensationService.findCoupon` 按 PageQuery 上限 100 翻页，扫描范围仍为 2000 张
+
+## 提示文案 I18N 第二阶段 · Y 组（变更 iteration-4 #270、#271）
+- 错误文案改为 `MessageText.variant`；`CsSupport.invalid(field, MessageText)`；测试 `application/CsSupportMessageTest`、`application/CsMessageTextTest`

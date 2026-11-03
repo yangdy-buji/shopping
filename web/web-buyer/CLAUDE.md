@@ -63,3 +63,6 @@
 ## 提示文案 I18N（变更 iteration-4 #231、#233）
 - `PageContext.locale` 取请求 Locale（`ShopMessages.currentLocale()`，Accept-Language 经 common 的 localeResolver）；`CheckoutPageAssembler.localized` 按该 Locale 解析计价警告（messages 与 submitBar.blockReason）
 - `TradeWeb.withPage` 用 `BizException.withDetails` 改写 details，保留文案 key
+
+## 提示文案 I18N 第二阶段 · Y 组（变更 iteration-4 #270）
+- 入参校验文案改为 `MessageText.variant`；测试 `BuyerMessageTextTest`（反射调用各控制器的解析方法，英文逐字不变、key 正确）

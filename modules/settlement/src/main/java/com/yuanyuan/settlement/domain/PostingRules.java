@@ -2,6 +2,7 @@ package com.yuanyuan.settlement.domain;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.RefundSplitBrief;
 import com.yuanyuan.events.aftersale.RefundedItem;
@@ -200,8 +201,12 @@ public final class PostingRules {
         if (sum.compareTo(pay) != 0) {
             throw new BizException(
                     SettlementError.SETTLE_EVENT_AMOUNT_MISMATCH,
-                    "order %s details %s != payAmount %s"
-                            .formatted(e.bizNo(), sum.toPlainString(), pay.toPlainString()));
+                    MessageText.variant(
+                            SettlementError.SETTLE_EVENT_AMOUNT_MISMATCH,
+                            "payDetails",
+                            e.bizNo(),
+                            sum.toPlainString(),
+                            pay.toPlainString()));
         }
         if (pay.isZero() && tax.isZero() && deferred.isZero() && compensation.isZero()) {
             // 全零子单（如赠品与主商品不同仓时单独成组的赠品子单：原价与等额 GIFT_PROMO 相抵）：不出凭证，
@@ -277,11 +282,12 @@ public final class PostingRules {
         if (expected.compareTo(e.refundTotal()) != 0) {
             throw new BizException(
                     SettlementError.SETTLE_EVENT_AMOUNT_MISMATCH,
-                    "refund %s splits %s != refundTotal %s"
-                            .formatted(
-                                    e.refundNo(),
-                                    expected.toPlainString(),
-                                    e.refundTotal().toPlainString()));
+                    MessageText.variant(
+                            SettlementError.SETTLE_EVENT_AMOUNT_MISMATCH,
+                            "refundSplits",
+                            e.refundNo(),
+                            expected.toPlainString(),
+                            e.refundTotal().toPlainString()));
         }
         return new RefundBreakdown(s.minus(t).minus(gift).minus(restock), t, label, e.refundTotal());
     }

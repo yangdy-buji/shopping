@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.trade.api.TaxRecalcQueryApi;
 import com.yuanyuan.trade.api.TaxRecalcQueryApi.TaxRecalcQuery;
@@ -107,7 +108,9 @@ class TaxRecalcAdminController {
     private static TaxRecalcQuery query(
             String status, String orderNo, String state, String paidFrom, String paidTo, PageQuery page) {
         if (status != null && !status.isBlank() && !STATUSES.contains(status)) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "status must be PENDING, QUOTED or COMMITTED");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.statusMustBePENDINGQUOTED"));
         }
         return new TaxRecalcQuery(
                 blank(status),

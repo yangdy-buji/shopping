@@ -55,12 +55,21 @@ public class BizException extends RuntimeException {
     }
 
     public BizException(ErrorCode errorCode, MessageText text, Map<String, Object> details) {
+        this(errorCode, text, details, null);
+    }
+
+    /** 带资源 key 与参数的文案并保留原因（第二阶段 Y 组：渠道调用失败等包装底层异常的场景）。 */
+    public BizException(ErrorCode errorCode, MessageText text, Throwable cause) {
+        this(errorCode, text, Map.of(), cause);
+    }
+
+    private BizException(ErrorCode errorCode, MessageText text, Map<String, Object> details, Throwable cause) {
         this(
                 errorCode.code(),
                 errorCode.category(),
                 DefaultMessages.find(Objects.requireNonNull(text, "text")).orElse(errorCode.defaultMessage()),
                 details,
-                null,
+                cause,
                 errorCode,
                 text.key(),
                 text.args());

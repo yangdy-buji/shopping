@@ -5,6 +5,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.inventory.api.StockApi;
@@ -240,7 +241,9 @@ class WarehouseAdminController {
             @PathVariable String warehouseId, @Valid @RequestBody WarehouseSaveRequest req, HttpServletRequest http) {
         long id = InventoryAdminController.id(warehouseId);
         if (req.version() == null) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "version is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.versionRequired"));
         }
         long operator = Auth.admin(http).accountId();
         SaveWarehouseCommand cmd = command(req, operator);
@@ -313,7 +316,9 @@ class WarehouseAdminController {
         try {
             cutoff = LocalTime.parse(req.cutoffTime().trim());
         } catch (DateTimeParseException e) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "cutoffTime must be HH:mm.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.cutoffTimeMustBeHHMm"));
         }
         return new SaveWarehouseCommand(
                 SELLER,
@@ -437,7 +442,9 @@ class WarehouseAdminController {
             HttpServletRequest http) {
         String requestId = req.requestId() != null && !req.requestId().isBlank() ? req.requestId() : idempotencyKey;
         if (requestId == null || requestId.isBlank()) {
-            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "requestId is required.");
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.requestIdRequired"));
         }
         long operator = Auth.admin(http).accountId();
         StockApi.ReallocateCommand cmd = new StockApi.ReallocateCommand(

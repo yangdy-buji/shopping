@@ -10,6 +10,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.web.auth.RequirePermission;
@@ -181,7 +182,10 @@ class OfferAdminController {
         private static FulfillmentType fulfillmentType(String value) {
             return FulfillmentType.parse(value)
                     .orElseThrow(() -> new BizException(
-                            ProductError.PRODUCT_NOT_SUPPORTED_YET, "This fulfillment type isn't available yet."));
+                            ProductError.PRODUCT_NOT_SUPPORTED_YET,
+                            MessageText.variant(
+                                    ProductError.PRODUCT_NOT_SUPPORTED_YET,
+                                    "webAdmin.thisFulfillmentTypeIsntAvailable")));
         }
 
         private static List<DeliveryBy> deliveryModes(List<String> values) {
@@ -191,7 +195,10 @@ class OfferAdminController {
             return values.stream()
                     .map(v -> DeliveryBy.parse(v)
                             .orElseThrow(() -> new BizException(
-                                    CommonError.COMMON_INVALID_ARGUMENT, "Delivery modes must be PLATFORM or SELLER.")))
+                                    CommonError.COMMON_INVALID_ARGUMENT,
+                                    MessageText.variant(
+                                            CommonError.COMMON_INVALID_ARGUMENT,
+                                            "webAdmin.deliveryModesMustBePLATFORM"))))
                     .toList();
         }
     }

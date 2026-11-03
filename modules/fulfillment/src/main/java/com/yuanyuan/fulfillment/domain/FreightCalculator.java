@@ -1,5 +1,7 @@
 package com.yuanyuan.fulfillment.domain;
 
+import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.fulfillment.api.FulfillmentApi.UndeliverableReason;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Comparator;
@@ -37,10 +39,13 @@ public final class FreightCalculator {
     /** @param weightOz 单件重量（oz），未知为空（按 0） */
     public record Item(BigDecimal quantity, BigDecimal weightOz) {}
 
-    /** @param reason 不可配送时面向买家的英文提示 */
-    public record Result(boolean deliverable, BigDecimal fee, String reason) {
-        static Result undeliverable(String reason) {
-            return new Result(false, BigDecimal.ZERO, reason);
+    /**
+     * @param reason 不可配送原因码（可配送为 null）
+     * @param reasonText 不可配送时面向买家的文案 key 与参数（{@link UndeliverableReason#text}，提示文案 I18N 第二阶段 Y 组）
+     */
+    public record Result(boolean deliverable, BigDecimal fee, UndeliverableReason reason, MessageText reasonText) {
+        static Result undeliverable(UndeliverableReason reason, MessageText text) {
+            return new Result(false, BigDecimal.ZERO, reason, text);
         }
     }
 
@@ -48,11 +53,12 @@ public final class FreightCalculator {
         Rule rule = match(t, serviceLevel, state);
         if (rule == null) {
             return Result.undeliverable(
-                    "Shipping option " + serviceLevel.toLowerCase(Locale.ROOT) + " isn't available for this address.");
+                    UndeliverableReason.SERVICE_LEVEL_UNAVAILABLE,
+                    UndeliverableReason.SERVICE_LEVEL_UNAVAILABLE.text(serviceLevel.toLowerCase(Locale.ROOT)));
         }
         if (rule.undeliverable()) {
             return Result.undeliverable(
-                    "This item can't be shipped to " + (state == null ? "this address" : state) + ".");
+                    UndeliverableReason.REGION_RESTRICTED, UndeliverableReason.REGION_RESTRICTED.text(state));
         }
         BigDecimal units = switch (t.mode()) {
             case FIXED -> BigDecimal.ZERO;
@@ -69,7 +75,7 @@ public final class FreightCalculator {
             BigDecimal steps = units.subtract(rule.firstUnit()).divide(rule.additionalUnit(), 0, RoundingMode.CEILING);
             fee = fee.add(rule.additionalFee().multiply(steps));
         }
-        return new Result(true, fee.setScale(2, RoundingMode.HALF_UP), null);
+        return new Result(true, fee.setScale(2, RoundingMode.HALF_UP), null, null);
     }
 
     /** 同一服务级别：STATE 规则（包含收货州）优先于 ALL，各自按 priority 升序取第一条。 */
