@@ -279,6 +279,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/paypal-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重新支付选 PayPal：按父单应付金额建 PayPal 订单，买家批准后带订单号调 /pay（methodType = PAYPAL） */
+        post: operations["orderRepayPayPalOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/parents/{parentOrderNo}/pay": {
         parameters: {
             query?: never;
@@ -562,6 +579,23 @@ export interface paths {
         put?: never;
         /** 提交订单并付款（幂等键 submitToken；价格变化 TRADE_PRICE_CHANGED，details.latest 为最新组件树） */
         post: operations["submit_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/checkout/sessions/{sid}/paypal-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单前；同一 token 幂等） */
+        post: operations["checkoutPayPalOrder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1293,6 +1327,23 @@ export interface paths {
         };
         /** 已保存的支付方式（默认在前，过期的不列） */
         get: operations["savedPaymentMethodList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/payment-methods/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 收银台可用的支付方式（按应付金额与渠道路由；PayPal 带 JS SDK 的 clientId 与环境） */
+        get: operations["paymentOptionList"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2086,6 +2137,16 @@ export interface components {
         CancelRequest: {
             reason?: string;
         };
+        PayPalOrderResponse: {
+            provider?: string;
+            orderId?: string;
+            approveUrl?: string;
+            amount?: components["schemas"]["TradeMoney"];
+        };
+        TradeMoney: {
+            amount?: string;
+            currency?: string;
+        };
         PayRequest: {
             paymentMethod?: components["schemas"]["PaymentMethodRequest"];
             captchaToken?: string;
@@ -2106,10 +2167,6 @@ export interface components {
             paymentStatus?: string;
             nextActionClientSecret?: string;
             failReason?: string;
-        };
-        TradeMoney: {
-            amount?: string;
-            currency?: string;
         };
         AddressChangeRequest: {
             addressId?: string;
@@ -2302,6 +2359,9 @@ export interface components {
             captchaToken?: string;
             marketingSmsOptIn?: boolean;
             paymentMethod?: components["schemas"]["PaymentMethodRequest"];
+        };
+        PayPalOrderRequest: {
+            submitToken?: string;
         };
         ActionRequest: {
             type?: string;
@@ -3017,6 +3077,13 @@ export interface components {
             isDefault?: boolean;
             usedBySubscription?: boolean;
         };
+        PaymentOption: {
+            method?: string;
+            provider?: string;
+            clientConfig?: {
+                [key: string]: string;
+            };
+        };
         ActionResponse: {
             code?: string;
             enabled?: boolean;
@@ -3467,6 +3534,7 @@ export interface components {
             returnShipment?: components["schemas"]["AfsShipment"];
             timeline?: components["schemas"]["AfsLog"][];
             actions?: string[];
+            refundTo?: string;
         };
         AfsGift: {
             giftItemId?: string;
@@ -4010,6 +4078,28 @@ export interface operations {
             };
         };
     };
+    orderRepayPayPalOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PayPalOrderResponse"];
+                };
+            };
+        };
+    };
     pay: {
         parameters: {
             query?: never;
@@ -4459,6 +4549,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SubmitResponse"];
+                };
+            };
+        };
+    };
+    checkoutPayPalOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayPalOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PayPalOrderResponse"];
                 };
             };
         };
@@ -5522,6 +5638,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SavedPaymentMethod"][];
+                };
+            };
+        };
+    };
+    paymentOptionList: {
+        parameters: {
+            query?: {
+                amount?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PaymentOption"][];
                 };
             };
         };
