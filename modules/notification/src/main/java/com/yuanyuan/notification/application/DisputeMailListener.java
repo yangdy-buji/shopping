@@ -97,7 +97,7 @@ class DisputeMailListener {
             log.warn("ops mail skipped, shop.notification.ops-email not configured: template={}", template);
             return;
         }
-        sender.sendNow(
+        sender.sendForEvent(
                 new NotificationSendApi.SendNowCommand(requestId, template, "EMAIL", "ADMIN", 0L, opsEmail, vars));
     }
 }

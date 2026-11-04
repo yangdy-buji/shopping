@@ -73,7 +73,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -103,7 +102,9 @@ class PromotionIntegrationTest {
         @Bean
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+            return new GenericContainer<>("redis:7.4-alpine")
+                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
+                    .withExposedPorts(6379);
         }
 
         @Bean
@@ -115,22 +116,22 @@ class PromotionIntegrationTest {
     static class PromoEvents {
         final List<DomainEvent> received = new CopyOnWriteArrayList<>();
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(BudgetAlert e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(CouponIssued e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(CouponReturned e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(PromotionChanged e) {
             received.add(e);
         }

@@ -17,7 +17,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class RedisIdempotencyStoreTest {
 
     @Container
-    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4-alpine")
+            .withCommand("redis-server", "--notify-keyspace-events", "Egx")
+            .withExposedPorts(6379);
 
     static LettuceConnectionFactory factory;
     static RedisIdempotencyStore store;

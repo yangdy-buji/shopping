@@ -6,10 +6,22 @@ import java.util.Map;
  * 同步发送（通知与统计 §6）：只用于验证码、账户安全提醒等必须立即送达、且不对应领域事件的消息。
  * 幂等键 requestId：同一请求号 + 模板 + 渠道 + 收件人只发送一次，重复调用返回首次结果。
  * 调渠道不在数据库事务内：调用方处在事务中时登记到提交后发送，回滚则不发。
+ *
+ * <p>重投（变更 iteration-5 #302）：发送日志不存地址与正文，只有事件发布登记能带着原始事件再来一次。
+ * <ul>
+ *   <li>{@link #sendNow}：同步调用方用。只尝试一次，渠道临时故障记 FAILED（CHANNEL_EMAIL_UNAVAILABLE），不抛异常，不重投；
+ *   <li>{@link #sendForEvent}：事件监听器用。临时故障抛出，事件保持未完成，由补投带退避重试。
+ * </ul>
  */
 public interface NotificationSendApi {
 
     SendResult sendNow(SendNowCommand cmd);
+
+    /**
+     * 事件监听器发送：幂等键同 {@link #sendNow}。这次没有结果时抛异常（临时故障，或还没到下一次尝试时间、另一方正在发），
+     * 监听器不要捕获：事件发布登记保持未完成才会补投。次数用尽记 FAILED（NOTIFY_RETRY_EXHAUSTED）后正常返回。
+     */
+    SendResult sendForEvent(SendNowCommand cmd);
 
     /**
      * @param channel EMAIL / SMS / INBOX（channel-messaging 的 MessageChannel 名称）。一期只有邮件有供应商与模板；

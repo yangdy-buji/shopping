@@ -52,7 +52,7 @@ class PriceApprovalMailListener {
         v.put("offerId", String.valueOf(e.offerId()));
         v.put("hits", e.hits() == null ? "" : String.join(", ", e.hits()));
         v.put("adminUrl", adminBaseUrl + "/prices");
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 TEMPLATE + ":" + e.changeRequestId(), TEMPLATE, "EMAIL", "ADMIN", 0L, opsEmail, v));
     }
 }

@@ -115,6 +115,10 @@ set -a; . deploy/env/prod.env; set +a; docker compose --profile app --profile ob
 
 预检规则（拒绝部署）：`SHOP_DOMAIN_MODE` 不是 1 或 `GATEWAY_LEGACY_PORTS` 不是 0；证书目录缺失 / 证书不覆盖全部主机名（未设 `GATEWAY_TLS_OFFLOAD=1` 时）；上节必需项为空或格式不符；`STRIPE_*` 不是 live 前缀；EasyPost 测试 key / 占位值；`MAIL_HOST=mailpit` 或本地默认发件人；并强制 `EASYPOST_ACCEPT_TEST_EVENTS=false`、`SECURE_COOKIES=true`、`ADDRESS_VERIFIER=easypost`、`STRIPE_BASE_URL` / `EASYPOST_BASE_URL` 为真实端点、`OPENSEARCH_REPLICAS=0`、`SWAGGER_UI_ENABLED` 未开启。警告（不阻断）：Grafana SMTP 未配置（醒目框）、无 webhook、无 Google 登录、数据卷已存在但 24 小时内没有全量备份。
 
+### JVM 内存（变更 iteration-5 #301）
+
+web / worker 上限 2048MB，堆 55%（`JAVA_HEAP_PERCENT`）、元空间上限 320MB、代码缓存上限 128MB；预期占用约 1.7GB，最坏约 1.9GB。容器被 OOM 杀掉（`shop-restart-loop`）或压测时用 NativeMemoryTracking 复核：`JAVA_EXTRA_OPTS` 由部署时的 shell 环境传入（compose 插值，优先于 env 文件），例如 `JAVA_EXTRA_OPTS=-XX:NativeMemoryTracking=summary scripts/deploy-prod.sh ...`，然后 `docker exec <容器> jcmd 1 VM.native_memory summary`。NMT 本身多占约 5–10% 内存，查完去掉重新部署。
+
 ## 6. 备份与恢复
 
 设计（非功能与安全基线 §9）：MySQL RPO ≤ 5 分钟、RTO ≤ 2 小时，备份保留 14 天，上线前演练一次、之后每季度一次。Docker 阶段的对应做法：
@@ -208,7 +212,7 @@ docker run --rm --network shop-prod_default -v /var/backups/shop-prod/minio:/bac
 | --- | --- | --- |
 | `deploy/compose.prod.yaml` + `deploy/env/prod.env` | ECS 任务定义（web / worker / buyer-web / migrate）、ALB、CloudFront | 环境变量按 prod.env 搬到任务定义；`OPENSEARCH_REPLICAS=1`（多节点） |
 | MySQL 容器 + `mysql-backup.sh` + binlog 复制 | RDS Multi-AZ，自动备份 14 天 + PITR，每周快照跨区复制 | 去掉备份 cron；恢复演练改为 RDS PITR 到新实例（`restore-drill.sh` 的逐表校验 SQL 可复用：`--compare-live` 换成连接新实例） |
-| Redis 容器 | ElastiCache | `REDIS_HOST` |
+| Redis 容器 | ElastiCache | `REDIS_HOST`；**参数组必须设 `notify-keyspace-events=Egx`**（托管 Redis 禁用 CONFIG，应用不再设置；不开启时会话能用，但过期后主体索引不清理，会话列表与远程登出读到已过期会话；变更 iteration-5 #300） |
 | OpenSearch 容器 | OpenSearch Service（TLS + 认证） | `OPENSEARCH_URL` |
 | MinIO | S3 + CloudFront | `S3_ENDPOINT` 留空、任务角色凭证、`S3_PUBLIC_BASE_URL` |
 | SES SMTP 凭证（secrets） | SES（任务角色或 SMTP 凭证存 Secrets Manager） | — |

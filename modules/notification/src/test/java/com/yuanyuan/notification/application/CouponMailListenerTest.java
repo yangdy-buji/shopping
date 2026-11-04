@@ -55,7 +55,7 @@ class CouponMailListenerTest {
         listener.on(issued(CouponIssued.REFUND_REISSUE, "AS9"));
         ArgumentCaptor<NotificationSendApi.SendNowCommand> c =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender).sendNow(c.capture());
+        verify(sender).sendForEvent(c.capture());
         assertThat(c.getValue().requestId()).isEqualTo("COUPON_REFUND_REISSUED:77");
         assertThat(c.getValue().templateCode()).isEqualTo("COUPON_REFUND_REISSUED");
         assertThat(c.getValue().channel()).isEqualTo("EMAIL");
@@ -75,20 +75,20 @@ class CouponMailListenerTest {
         listener.on(issued(CouponIssued.REFUND_REISSUE, "AS9"));
         when(mappings.templates("CouponIssued", "BUYER")).thenReturn(List.of());
         listener.on(issued(CouponIssued.REFUND_REISSUE, "AS9"));
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
     }
 
     @Test
     void inboxMessageOnlyForRefundReissue() {
         when(mappings.inboxEnabled("CouponIssued", "BUYER", CouponMailListener.TEMPLATE))
                 .thenReturn(1);
-        when(sender.sendNow(any())).thenReturn(new NotificationSendApi.SendResult("M1", "SENT"));
+        when(sender.sendForEvent(any())).thenReturn(new NotificationSendApi.SendResult("M1", "SENT"));
         inbox.on(issued(null, null));
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
         inbox.on(issued(CouponIssued.REFUND_REISSUE, "AS9"));
         ArgumentCaptor<NotificationSendApi.SendNowCommand> c =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender).sendNow(c.capture());
+        verify(sender).sendForEvent(c.capture());
         assertThat(c.getValue().channel()).isEqualTo("INBOX");
         assertThat(c.getValue().requestId()).isEqualTo("INBOX:COUPON_REFUND_REISSUED:77");
         assertThat(c.getValue().variables())

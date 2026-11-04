@@ -47,7 +47,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.containers.GenericContainer;
@@ -83,7 +82,9 @@ class PriceFlowIntegrationTest {
         @Bean
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+            return new GenericContainer<>("redis:7.4-alpine")
+                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
+                    .withExposedPorts(6379);
         }
 
         /** 从真实时间开始（员工 TOTP 按时钟校验），之后由测试拨动。 */
@@ -158,12 +159,12 @@ class PriceFlowIntegrationTest {
         final List<PriceChanged> changed = new CopyOnWriteArrayList<>();
         final List<PriceApprovalRequested> approvals = new CopyOnWriteArrayList<>();
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(PriceChanged e) {
             changed.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(PriceApprovalRequested e) {
             approvals.add(e);
         }

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.notification.api.NotificationSendApi;
@@ -37,18 +38,16 @@ class OtpServiceTest {
     final SecurityKeys keys = SecurityKeys.fromBase64(
             Base64.getEncoder().encodeToString(new byte[32]),
             Base64.getEncoder().encodeToString(new byte[32]));
+    final RedisRateLimiter limiter = mock(RedisRateLimiter.class);
+    final NotificationSendApi notifications = mock(NotificationSendApi.class);
     OtpService otp;
 
     @BeforeEach
     void setUp() {
+        when(limiter.tryAcquireCooldown(anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(true);
         otp = new OtpService(
-                challenges,
-                jdbc,
-                mock(RedisRateLimiter.class),
-                mock(NotificationSendApi.class),
-                keys,
-                mock(RiskGate.class),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                challenges, jdbc, limiter, notifications, keys, mock(RiskGate.class), Clock.fixed(NOW, ZoneOffset.UTC));
         OtpChallengeRow row = new OtpChallengeRow();
         row.id = 42L;
         row.purpose = "LOGIN";
@@ -58,6 +57,50 @@ class OtpServiceTest {
         row.maxAttempts = 5;
         row.expiresAt = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC).plusMinutes(5);
         when(challenges.selectById(42L)).thenReturn(row);
+    }
+
+    // ---------------------------------------------------------------- 发送失败如实报错（变更 iteration-5 #302）
+
+    void sendResult(String status) {
+        when(challenges.insert(org.mockito.ArgumentMatchers.any(OtpChallengeRow.class)))
+                .thenAnswer(i -> {
+                    i.<OtpChallengeRow>getArgument(0).id = 43L;
+                    return 1;
+                });
+        when(notifications.sendNow(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new NotificationSendApi.SendResult("M1", status));
+    }
+
+    @Test
+    void loginCodeThatCouldNotBeSentFailsWithTheSocialLoginHintAndFreesTheCooldown() {
+        sendResult("FAILED");
+        assertThatThrownBy(() -> otp.send(EMAIL, "LOGIN", "1.1.1.1", "d", 7L, null))
+                .isInstanceOfSatisfying(BizException.class, e -> {
+                    org.assertj.core.api.Assertions.assertThat(e.code()).isEqualTo("AUTH_OTP_SEND_FAILED");
+                    org.assertj.core.api.Assertions.assertThat(e.messageKey()).isEqualTo("AUTH_OTP_SEND_FAILED.login");
+                });
+        org.mockito.Mockito.verify(limiter).reset("otp:cd:" + Hashes.emailHash(EMAIL));
+    }
+
+    @Test
+    void otherPurposesGetThePlainMessage() {
+        sendResult("FAILED");
+        assertThatThrownBy(() -> otp.send(EMAIL, "STEP_UP", "1.1.1.1", "d", 7L, null))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> org.assertj.core.api.Assertions.assertThat(e.messageKey())
+                                .isEqualTo("AUTH_OTP_SEND_FAILED"));
+    }
+
+    @Test
+    void sentOrSuppressedCodesDoNotFail() {
+        sendResult("SENT");
+        assertThatCode(() -> otp.send(EMAIL, "LOGIN", "1.1.1.1", "d", 7L, null)).doesNotThrowAnyException();
+        sendResult("SUPPRESSED");
+        when(limiter.tryAcquireCooldown(anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(true);
+        assertThatCode(() -> otp.send(EMAIL, "LOGIN", "1.1.1.1", "d", 7L, null)).doesNotThrowAnyException();
+        org.mockito.Mockito.verify(limiter, org.mockito.Mockito.never()).reset(anyString());
     }
 
     @Test

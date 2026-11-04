@@ -49,19 +49,19 @@ class InboxTest {
     void listenerSendsOnlyWhenMappingHasInbox() {
         EventTemplateMappingMapper mappings = mock(EventTemplateMappingMapper.class);
         NotificationSendApi sender = mock(NotificationSendApi.class);
-        when(sender.sendNow(any())).thenReturn(new NotificationSendApi.SendResult("M1", "SENT"));
+        when(sender.sendForEvent(any())).thenReturn(new NotificationSendApi.SendResult("M1", "SENT"));
         InboxListener l = new InboxListener(mappings, sender);
         CaseReplied e = new CaseReplied("e1", "CS1", Instant.now(), "CS1", "BUYER", 9, "WEB", 77);
 
         when(mappings.inboxEnabled(eq("CaseReplied"), eq("BUYER"), anyString())).thenReturn(0);
         l.on(e);
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
 
         when(mappings.inboxEnabled(eq("CaseReplied"), eq("BUYER"), anyString())).thenReturn(1);
         l.on(e);
         ArgumentCaptor<NotificationSendApi.SendNowCommand> cmd =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender).sendNow(cmd.capture());
+        verify(sender).sendForEvent(cmd.capture());
         assertThat(cmd.getValue().channel()).isEqualTo("INBOX");
         assertThat(cmd.getValue().recipientId()).isEqualTo(9L);
         assertThat(cmd.getValue().variables()).containsEntry("link", "/account/cases/CS1");

@@ -48,7 +48,7 @@ class CsMailListenerTest {
         listener.on(created("WEB", "BUYER"));
         ArgumentCaptor<NotificationSendApi.SendNowCommand> c =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender).sendNow(c.capture());
+        verify(sender).sendForEvent(c.capture());
         assertThat(c.getValue().templateCode()).isEqualTo("CS_CASE_RECEIVED");
         assertThat(c.getValue().recipientId()).isEqualTo(42L);
         assertThat(c.getValue().requestId()).isEqualTo("CS_CASE_RECEIVED:CS1");
@@ -61,7 +61,7 @@ class CsMailListenerTest {
     void noReceiptForChatOrGuest() {
         listener.on(created("CHAT", "BUYER"));
         listener.on(created("WEB", "GUEST"));
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
     }
 
     @Test
@@ -69,23 +69,23 @@ class CsMailListenerTest {
         listener.on(new CaseReplied("e2", "CS1", NOW, "CS1", "BUYER", 42, "WEB", 777));
         ArgumentCaptor<NotificationSendApi.SendNowCommand> c =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender).sendNow(c.capture());
+        verify(sender).sendForEvent(c.capture());
         assertThat(c.getValue().requestId()).isEqualTo("CS_CASE_REPLIED:777");
         assertThat(c.getValue().variables()).containsOnlyKeys("caseNo", "caseUrl");
         listener.on(new CaseReplied("e3", "CS2", NOW, "CS2", "RIGHTS_HOLDER", 0, "EMAIL", 778));
-        verify(sender).sendNow(any());
+        verify(sender).sendForEvent(any());
     }
 
     @Test
     void resolvedMailSkipsWithdrawnAndDisabledMappingAndMissingRecipient() {
         listener.on(new CaseResolved("e4", "CS1", NOW, "CS1", "INQUIRY", 42, "BUYER", "ANSWERED", 10, 20, false));
-        verify(sender).sendNow(any());
+        verify(sender).sendForEvent(any());
         listener.on(new CaseResolved("e5", "CS1", NOW, "CS1", "INQUIRY", 42, "BUYER", "WITHDRAWN", 10, 20, false));
         when(mappings.templates("CaseResolved", "BUYER")).thenReturn(List.of());
         listener.on(new CaseResolved("e6", "CS1", NOW, "CS1", "INQUIRY", 42, "BUYER", "ANSWERED", 10, 20, false));
         when(mappings.templates("CaseResolved", "BUYER")).thenReturn(List.of("CS_CASE_RESOLVED"));
         listener.on(new CaseResolved("e7", "CS9", NOW, "CS9", "INQUIRY", 43, "BUYER", "ANSWERED", 10, 20, false));
-        verify(sender).sendNow(any());
+        verify(sender).sendForEvent(any());
     }
 
     /** 重投（同一事件再到达）用同一 requestId：去重由发送日志承担（review 跟进 C，#190），监听器不再登记消费记录。 */
@@ -97,7 +97,7 @@ class CsMailListenerTest {
         listener.on(e);
         ArgumentCaptor<NotificationSendApi.SendNowCommand> c =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender, org.mockito.Mockito.times(2)).sendNow(c.capture());
+        verify(sender, org.mockito.Mockito.times(2)).sendForEvent(c.capture());
         assertThat(c.getAllValues())
                 .extracting(NotificationSendApi.SendNowCommand::requestId)
                 .containsOnly("CS_CASE_RECEIVED:CS1");

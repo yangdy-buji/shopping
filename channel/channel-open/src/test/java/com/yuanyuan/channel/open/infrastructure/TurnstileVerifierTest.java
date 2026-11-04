@@ -93,4 +93,23 @@ class TurnstileVerifierTest {
         TurnstileVerifier v = new TurnstileVerifier(true, SITE_KEY, PASS_SECRET, url);
         assertThat(v.verify("XXXX.DUMMY.TOKEN.XXXX", null).errorCodes()).containsExactly("unavailable");
     }
+
+    /** 对端不回话：读超时兜住，按不可用处理（变更 iteration-5 #303）。 */
+    @Test
+    void silentEndpointFailsClosedWithinTheConfiguredTimeout() throws IOException {
+        try (java.net.ServerSocket silent = new java.net.ServerSocket(0)) {
+            HumanVerificationApi api = new HumanVerificationConfiguration()
+                    .humanVerificationApi(
+                            true,
+                            SITE_KEY,
+                            PASS_SECRET,
+                            "http://127.0.0.1:" + silent.getLocalPort() + "/siteverify",
+                            java.time.Duration.ofMillis(200),
+                            java.time.Duration.ofMillis(200));
+            long start = System.nanoTime();
+            assertThat(api.verify("XXXX.DUMMY.TOKEN.XXXX", null).errorCodes()).containsExactly("unavailable");
+            assertThat(java.time.Duration.ofNanos(System.nanoTime() - start))
+                    .isLessThan(java.time.Duration.ofSeconds(5));
+        }
+    }
 }

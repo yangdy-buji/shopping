@@ -49,7 +49,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -94,7 +93,9 @@ class TradeFlowIntegrationTest {
         @Bean
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+            return new GenericContainer<>("redis:7.4-alpine")
+                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
+                    .withExposedPorts(6379);
         }
 
         @Bean
@@ -150,52 +151,52 @@ class TradeFlowIntegrationTest {
     static class TradeEvents {
         final List<DomainEvent> received = new CopyOnWriteArrayList<>();
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(OrderCreated e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(OrderPaid e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(OrderClosed e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(PaidAfterClosed e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(SubmitAborted e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(CartItemAdded e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(com.yuanyuan.events.trade.OrderCancelRequested e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(com.yuanyuan.events.trade.OrderAddressChanged e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(com.yuanyuan.events.trade.OrderAdjustmentRefunded e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(com.yuanyuan.events.trade.OrderCompleted e) {
             received.add(e);
         }

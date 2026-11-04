@@ -1,6 +1,7 @@
 package com.yuanyuan.channel.open.infrastructure;
 
 import com.yuanyuan.channel.open.api.HumanVerificationApi;
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,7 +20,9 @@ class HumanVerificationConfiguration {
             @Value("${shop.channel.turnstile.site-key:}") String siteKey,
             @Value("${shop.channel.turnstile.secret-key:}") String secretKey,
             @Value("${shop.channel.turnstile.verify-url:https://challenges.cloudflare.com/turnstile/v0/siteverify}")
-                    String verifyUrl) {
-        return new TurnstileVerifier(enabled, siteKey, secretKey, verifyUrl);
+                    String verifyUrl,
+            @Value("${shop.channel.turnstile.connect-timeout:PT2S}") Duration connectTimeout,
+            @Value("${shop.channel.turnstile.read-timeout:PT3S}") Duration readTimeout) {
+        return new TurnstileVerifier(enabled, siteKey, secretKey, verifyUrl, connectTimeout, readTimeout);
     }
 }

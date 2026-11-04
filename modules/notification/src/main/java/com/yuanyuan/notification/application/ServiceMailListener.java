@@ -179,7 +179,8 @@ class ServiceMailListener {
             log.warn("ops mail skipped, shop.notification.ops-email not configured: template={}", template);
             return;
         }
-        sender.sendNow(new NotificationSendApi.SendNowCommand(requestId, template, "EMAIL", "ADMIN", 0L, opsEmail, v));
+        sender.sendForEvent(
+                new NotificationSendApi.SendNowCommand(requestId, template, "EMAIL", "ADMIN", 0L, opsEmail, v));
     }
 
     private void send(String eventType, String template, String requestId, long buyerId, Map<String, String> vars) {
@@ -191,7 +192,7 @@ class ServiceMailListener {
             log.info("service mail skipped, no recipient: template={}", template);
             return;
         }
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 requestId, template, "EMAIL", "BUYER", buyerId, to.get().email(), vars));
     }
 }

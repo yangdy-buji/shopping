@@ -179,7 +179,7 @@ class TradeMailListener {
                 .map(r -> JSON.readValue(r.payload, OrderDigest.class))
                 .toList();
         PaymentDigest pay = JSON.readValue(payment.get().payload, PaymentDigest.class);
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 "ORDER_CONFIRMED:" + parentOrderNo,
                 "ORDER_CONFIRMED",
                 "EMAIL",
@@ -277,7 +277,7 @@ class TradeMailListener {
         v.put("parentOrderNo", e.parentOrderNo());
         v.put("paidAmount", usd(e.amount().amount()));
         v.put("shopUrl", buyerBaseUrl);
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 "PAID_AFTER_CLOSED:" + e.parentOrderNo(),
                 "PAID_AFTER_CLOSED",
                 "EMAIL",

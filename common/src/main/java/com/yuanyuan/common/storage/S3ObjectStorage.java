@@ -136,7 +136,12 @@ public class S3ObjectStorage implements ObjectStorage {
         S3ClientBuilder b = S3Client.builder()
                 .region(Region.of(props.region()))
                 .credentialsProvider(credentials(props))
-                .httpClient(UrlConnectionHttpClient.create())
+                .httpClient(UrlConnectionHttpClient.builder()
+                        .connectionTimeout(props.connectTimeout())
+                        .socketTimeout(props.socketTimeout())
+                        .build())
+                .overrideConfiguration(o ->
+                        o.apiCallAttemptTimeout(props.apiCallAttemptTimeout()).apiCallTimeout(props.apiCallTimeout()))
                 .serviceConfiguration(S3Configuration.builder()
                         .pathStyleAccessEnabled(props.pathStyle())
                         .build());

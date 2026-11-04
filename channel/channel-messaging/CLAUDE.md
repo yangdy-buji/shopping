@@ -45,3 +45,7 @@
 ## 迭代 6 切片 6B（变更 iteration-5 #154）
 - `OutboundMessage` 追加 headers、promotional（5 参构造器保留）；`SmtpEmailProvider` 写附加邮件头（去换行）、营销邮件用 `shop.messaging.email.marketing-from`（MAIL_MARKETING_FROM，空则同 from）；测试 `infrastructure/SmtpEmailProviderTest`
 - 上线前：SES 的 DKIM 须覆盖 List-Unsubscribe 与 List-Unsubscribe-Post（RFC 8058），未在真实 SES 上验证
+
+## 验收修复 A（变更 iteration-5 #302）
+- `api/ChannelTemporaryException`：临时故障（消息不含地址、不带原始异常）；SPI 约定：明确拒绝抛 BizException，临时故障抛它，调用方决定是否重投
+- `infrastructure/SmtpFailures`：按 SMTP 返回码分类。5xx、地址错、构造错 → `CHANNEL_EMAIL_REJECTED`（终态）；4xx、连接失败、超时、鉴权失败 → 临时；发送成功后关连接失败 → 算已发。上文“失败抛 CHANNEL_EMAIL_UNAVAILABLE”不再成立（它现在只是同步路径写入发送日志的错误码）

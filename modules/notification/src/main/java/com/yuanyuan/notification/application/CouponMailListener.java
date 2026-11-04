@@ -59,7 +59,7 @@ class CouponMailListener {
         }
         Map<String, String> v = variables(e);
         v.put("couponsUrl", buyerBaseUrl + "/account/coupons");
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 TEMPLATE + ":" + e.couponId(),
                 TEMPLATE,
                 "EMAIL",

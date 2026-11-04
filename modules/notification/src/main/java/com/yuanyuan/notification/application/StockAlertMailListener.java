@@ -55,7 +55,7 @@ class StockAlertMailListener {
         Map<String, String> v = new LinkedHashMap<>();
         v.put("productTitle", e.productTitle());
         v.put("productUrl", link(buyerBaseUrl, e.productUrl()));
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 SendPolicy.BACK_IN_STOCK_TEMPLATE + ":" + e.alertId() + ":" + e.cycle(),
                 SendPolicy.BACK_IN_STOCK_TEMPLATE,
                 "EMAIL",

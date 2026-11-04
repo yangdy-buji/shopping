@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.channel.messaging.api.ChannelTemporaryException;
 import com.yuanyuan.channel.messaging.api.MessageChannel;
 import com.yuanyuan.channel.messaging.api.MessageDispatcher;
 import com.yuanyuan.channel.messaging.api.MessagingError;
@@ -25,6 +26,7 @@ import com.yuanyuan.notification.infrastructure.NotificationTemplateRow;
 import com.yuanyuan.notification.infrastructure.SendLogMapper;
 import com.yuanyuan.notification.infrastructure.SendLogRow;
 import com.yuanyuan.notification.infrastructure.SuppressionMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -50,6 +52,8 @@ class NotificationSendServiceTest {
     SuppressionMapper suppression = mock(SuppressionMapper.class);
     MessageDispatcher email = mock(MessageDispatcher.class);
     SendPolicy policy = mock(SendPolicy.class);
+    final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+
     NotificationSendService service = new NotificationSendService(
             templates,
             logs,
@@ -57,7 +61,8 @@ class NotificationSendServiceTest {
             policy,
             List.of(new ExternalChannelDeliverer(email)),
             Clock.fixed(NOW, ZoneOffset.UTC),
-            mock(PlatformTransactionManager.class));
+            mock(PlatformTransactionManager.class),
+            new NotificationSendMetrics(meters));
 
     SendNowCommand cmd = new SendNowCommand("R1", "AUTH_OTP", "EMAIL", "BUYER", 7L, "a@example.com", Map.of());
 
@@ -126,9 +131,114 @@ class NotificationSendServiceTest {
     @Test
     void exhaustedAttemptsBecomeFailed() {
         when(logs.selectOne(any()))
-                .thenReturn(row("PENDING", NOW_UTC.minusMinutes(10), NotificationSendService.MAX_ATTEMPTS - 1));
+                .thenReturn(row("PENDING", NOW_UTC.minusHours(2), NotificationSendService.MAX_ATTEMPTS - 1));
         assertThat(service.sendNow(cmd).status()).isEqualTo("FAILED");
         verify(email, never()).dispatch(any());
+        assertThat(failed("retry_exhausted")).isEqualTo(1.0);
+    }
+
+    double failed(String reason) {
+        return meters.get("shop.notification.send.failed")
+                .tag("reason", reason)
+                .counter()
+                .count();
+    }
+
+    // ---------------------------------------------------------------- 重投（变更 iteration-5 #302）
+
+    @Test
+    void backoffDoublesFromTwoMinutesUpToAnHour() {
+        assertThat(java.util.stream.IntStream.range(0, NotificationSendService.MAX_ATTEMPTS - 1)
+                        .mapToLong(i -> NotificationSendService.backoff(i).toMinutes())
+                        .boxed()
+                        .toList())
+                .containsExactly(2L, 4L, 8L, 16L, 32L, 60L, 60L);
+        assertThat(NotificationSendService.backoff(40)).isEqualTo(NotificationSendService.MAX_BACKOFF);
+    }
+
+    @Test
+    void forEventTemporaryFailurePropagatesAndKeepsTheClaim() {
+        when(email.dispatch(any()))
+                .thenThrow(new ChannelTemporaryException(MessagingError.CHANNEL_EMAIL_UNAVAILABLE, "smtp 421"));
+        assertThatThrownBy(() -> service.sendForEvent(cmd)).isInstanceOf(ChannelTemporaryException.class);
+        verify(logs, never()).update(any(), any());
+        assertThat(failed("sync_temporary")).isZero();
+    }
+
+    /** 回归：没到期时若正常返回，监听器结束、事件被标记完成，邮件永远停在 PENDING（修复前只重试 1 次就断链）。 */
+    @Test
+    void forEventNotYetDueKeepsTheEventIncomplete() {
+        when(logs.selectOne(any())).thenReturn(row("PENDING", NOW_UTC.minusMinutes(3), 1));
+        assertThatThrownBy(() -> service.sendForEvent(cmd)).isInstanceOf(NotificationRetryLaterException.class);
+        verify(email, never()).dispatch(any());
+        verify(logs, never()).update(any(), any());
+    }
+
+    @Test
+    void forEventLostReclaimKeepsTheEventIncomplete() {
+        when(logs.selectOne(any())).thenReturn(row("PENDING", NOW_UTC.minusMinutes(10), 1));
+        when(logs.update(any(), any())).thenReturn(0);
+        assertThatThrownBy(() -> service.sendForEvent(cmd)).isInstanceOf(NotificationRetryLaterException.class);
+        verify(email, never()).dispatch(any());
+    }
+
+    /** 回归：同一请求号的两个事件并发（OrderPaid 与 PaySucceeded），后到的等先到的结果，事件正常完成，不多等一轮补投。 */
+    @Test
+    void forEventWaitsForAConcurrentSenderAndReturnsItsResult() {
+        when(logs.selectOne(any()))
+                .thenReturn(row("PENDING", NOW_UTC.minusSeconds(1), 0))
+                .thenReturn(row("PENDING", NOW_UTC.minusSeconds(1), 0))
+                .thenReturn(row("SENT", NOW_UTC, 0));
+        assertThat(service.sendForEvent(cmd).status()).isEqualTo("SENT");
+        verify(email, never()).dispatch(any());
+    }
+
+    @Test
+    void forEventGivesUpWaitingWhenTheOtherSenderHasNoResult() {
+        service.inFlightWait = java.time.Duration.ofMillis(300);
+        when(logs.selectOne(any())).thenReturn(row("PENDING", NOW_UTC.minusNanos(1_000_000), 0));
+        assertThatThrownBy(() -> service.sendForEvent(cmd)).isInstanceOf(NotificationRetryLaterException.class);
+        verify(email, never()).dispatch(any());
+    }
+
+    @Test
+    void forEventDueIsResentOnce() {
+        when(logs.selectOne(any())).thenReturn(row("PENDING", NOW_UTC.minusMinutes(5), 1));
+        assertThat(service.sendForEvent(cmd).status()).isEqualTo("SENT");
+        verify(email).dispatch(any());
+    }
+
+    @Test
+    void forEventExhaustedEndsNormallySoTheEventCompletes() {
+        when(logs.selectOne(any()))
+                .thenReturn(row("PENDING", NOW_UTC.minusHours(2), NotificationSendService.MAX_ATTEMPTS - 1));
+        assertThat(service.sendForEvent(cmd).status()).isEqualTo("FAILED");
+        verify(email, never()).dispatch(any());
+        assertThat(failed("retry_exhausted")).isEqualTo(1.0);
+    }
+
+    @Test
+    void forEventFinishedRowIsReturnedWithoutSending() {
+        when(logs.selectOne(any())).thenReturn(row("SENT", NOW_UTC.minusMinutes(1), 0));
+        assertThat(service.sendForEvent(cmd).status()).isEqualTo("SENT");
+        verify(email, never()).dispatch(any());
+    }
+
+    @Test
+    void forEventInsideATransactionFallsBackToAfterCommit() {
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        assertThat(service.sendForEvent(cmd).status()).isEqualTo("PENDING");
+        verify(email, never()).dispatch(any());
+    }
+
+    @Test
+    void syncTemporaryFailureIsRecordedAsFailedAndCounted() {
+        when(email.dispatch(any()))
+                .thenThrow(new ChannelTemporaryException(MessagingError.CHANNEL_EMAIL_UNAVAILABLE, "smtp 421"));
+        assertThat(service.sendNow(cmd).status()).isEqualTo("FAILED");
+        verify(logs).update(any(), any());
+        assertThat(failed("sync_temporary")).isEqualTo(1.0);
     }
 
     @Test
@@ -244,7 +354,7 @@ class NotificationSendServiceTest {
     @Test
     void blockedByPolicyDoesNotReachTheChannel() {
         when(policy.evaluate(any(), any(), any(), any())).thenReturn(SendPolicy.Verdict.suppressed("NOTIFY_X"));
-        assertThat(service.deliver(cmd).status()).isEqualTo("SUPPRESSED");
+        assertThat(service.deliver(cmd, false).status()).isEqualTo("SUPPRESSED");
         verify(email, never()).dispatch(any());
     }
 
@@ -262,7 +372,7 @@ class NotificationSendServiceTest {
         when(policy.evaluate(any(), any(), any(), any()))
                 .thenReturn(new SendPolicy.Verdict(null, null, "Footer", Map.of("List-Unsubscribe", "<u>")));
         when(email.dispatch(any())).thenReturn(new SendReceipt(MessageChannel.EMAIL, "smtp", "<1>"));
-        service.deliver(cmd);
+        service.deliver(cmd, false);
         ArgumentCaptor<OutboundMessage> sent = ArgumentCaptor.forClass(OutboundMessage.class);
         verify(email).dispatch(sent.capture());
         assertThat(sent.getValue().textBody()).isEqualTo("Body\n\nFooter");
@@ -279,7 +389,8 @@ class NotificationSendServiceTest {
                         policy,
                         List.of(new ExternalChannelDeliverer(email), new ExternalChannelDeliverer(email)),
                         Clock.fixed(NOW, ZoneOffset.UTC),
-                        mock(PlatformTransactionManager.class)))
+                        mock(PlatformTransactionManager.class),
+                        NotificationSendMetrics.noop()))
                 .isInstanceOf(IllegalStateException.class);
     }
 

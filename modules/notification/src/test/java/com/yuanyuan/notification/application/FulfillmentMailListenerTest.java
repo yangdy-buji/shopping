@@ -70,7 +70,7 @@ class FulfillmentMailListenerTest {
         listener.on(shipped(42L, LocalDate.of(2026, 12, 12), LocalDate.of(2026, 12, 14), "https://usps/9400"));
         ArgumentCaptor<NotificationSendApi.SendNowCommand> cmd =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender).sendNow(cmd.capture());
+        verify(sender).sendForEvent(cmd.capture());
         assertThat(cmd.getValue().requestId()).isEqualTo("ORDER_SHIPPED:PK1");
         assertThat(cmd.getValue().variables())
                 .containsEntry("itemsText", "- Widget x 2\n- Item x 1")
@@ -112,7 +112,7 @@ class FulfillmentMailListenerTest {
                 "tok.en+/"));
         ArgumentCaptor<NotificationSendApi.SendNowCommand> cmd =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender, org.mockito.Mockito.times(2)).sendNow(cmd.capture());
+        verify(sender, org.mockito.Mockito.times(2)).sendForEvent(cmd.capture());
         assertThat(cmd.getAllValues().get(0).templateCode()).isEqualTo("SHIPMENT_DELAYED");
         assertThat(cmd.getAllValues().get(0).variables()).containsEntry("newShipBy", "Dec 16, 2026");
         assertThat(cmd.getAllValues().get(1).templateCode()).isEqualTo("SHIPMENT_DELAY_CONSENT_REQUIRED");
@@ -136,15 +136,15 @@ class FulfillmentMailListenerTest {
                 "DL1",
                 List.of(new LineQuantity(1, Quantity.of(1))),
                 "BUYER_DECLINED"));
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
         listener.on(new ShipmentCancelRequired(
                 "e5", "DL1", Instant.now(), "O1", 7L, "DL1", List.of(), "DELAY_NOT_CONSENTED"));
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
         listener.on(
                 new ShipmentCancelRequired("e6", "DL1", Instant.now(), "O1", 42L, "DL1", List.of(), "SELLER_OVERDUE"));
-        verify(sender).sendNow(any());
+        verify(sender).sendForEvent(any());
         when(mappings.templates("PackageShipped", "BUYER")).thenReturn(List.of());
         listener.on(shipped(42L, null, null, null));
-        verify(sender).sendNow(any());
+        verify(sender).sendForEvent(any());
     }
 }

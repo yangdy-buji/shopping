@@ -70,7 +70,7 @@ class RecallMailListenerTest {
 
         ArgumentCaptor<NotificationSendApi.SendNowCommand> sent =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender).sendNow(sent.capture());
+        verify(sender).sendForEvent(sent.capture());
         assertThat(sent.getValue().channel()).isEqualTo("INBOX");
         verifyNoInteractions(recipients);
     }

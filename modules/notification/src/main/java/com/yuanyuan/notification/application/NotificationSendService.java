@@ -2,6 +2,7 @@ package com.yuanyuan.notification.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.channel.messaging.api.ChannelTemporaryException;
 import com.yuanyuan.channel.messaging.api.MessageChannel;
 import com.yuanyuan.channel.messaging.api.SendReceipt;
 import com.yuanyuan.common.BizException;
@@ -41,10 +42,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>占位与回写各自一个短的新事务（REQUIRES_NEW）。已提交的发送日志就是“发过 / 正在发”的凭据，
  *       调用方事务回滚、事件重投都不会因为日志随之回滚而重复发信；</li>
  *   <li>调用方处在事务中（如隐私请求受理回执）：登记到该事务提交后再发，回滚则不发（这时返回 PENDING）；</li>
- *   <li>事件驱动的邮件监听器不开事务（NOT_SUPPORTED），直接发送。渠道非业务异常（超时等）照常抛出，占位保持 PENDING；
- *       事件发布登记重投时，超过 {@link #CLAIM_LEASE} 的 PENDING 以条件更新重新占用再发，最多 {@link #MAX_ATTEMPTS} 次，之后置 FAILED。</li>
+ *   <li>事件驱动的监听器不开事务（NOT_SUPPORTED），经 {@link #sendForEvent} 发送。临时故障（{@link ChannelTemporaryException}）抛出，
+ *       占位保持 PENDING，事件保持未完成；事件发布登记补投时，到期的 PENDING（{@link #backoff}：2、4、8、16、32、60、60 分钟）以条件更新
+ *       重新占用再发，最多 {@link #MAX_ATTEMPTS} 次（约 3 小时），之后置 FAILED 并计指标。没到期时同样抛出：
+ *       正常返回会让事件被标记完成，重试链就断了（变更 iteration-5 #302）。另一方可能正在发时先等它的结果。</li>
+ *   <li>同步调用（{@link #sendNow}）只尝试一次：临时故障记 FAILED 并计指标，调用方（验证码、账户安全提醒）拿到结果自行处理。</li>
  * </ul>
- * 仍可能重复的窗口：渠道已受理、回写 SENT 之前进程退出（邮件渠道没有幂等键，一期接受）。
+ * 进程在发送途中退出留下的 PENDING 由 {@link SendLogSweepJob} 收尾。
+ * 仍可能重复的窗口：渠道已受理、回写 SENT 之前进程退出或回复丢失（邮件渠道没有幂等键，一期接受）。
  *
  * <p>渠道分派（消息渠道 SPI，变更 iteration-4 #222）：按发送日志的渠道选 {@link ChannelDeliverer}。EMAIL / SMS 经 channel-messaging
  * 路由到配置的供应商；没有投递器（INBOX 尚未实现）或没有供应商（一期短信）时抛业务异常，发送日志记 FAILED 与错误码，不静默丢弃。
@@ -55,10 +60,14 @@ class NotificationSendService implements NotificationSendApi {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationSendService.class);
 
-    /** 占位租约：短于事件发布登记的重投间隔（shop.events.resubmit-older-than，默认 5 分钟），长于一次渠道调用的超时。 */
+    /** 首次重试前的等待，同时是占位租约：长于一次渠道调用的超时。之后每次翻倍。 */
     static final Duration CLAIM_LEASE = Duration.ofMinutes(2);
-    /** 同一封邮件最多发送尝试次数（含首次）。 */
-    static final int MAX_ATTEMPTS = 5;
+    /** 重试间隔上限。 */
+    static final Duration MAX_BACKOFF = Duration.ofHours(1);
+    /** 同一封邮件最多发送尝试次数（含首次）：覆盖约 3 小时的渠道故障。 */
+    static final int MAX_ATTEMPTS = 8;
+    /** 轮询并发发送方结果的间隔。 */
+    private static final Duration IN_FLIGHT_POLL = Duration.ofMillis(200);
 
     static final String PENDING = "PENDING";
     static final String SENT = "SENT";
@@ -73,6 +82,9 @@ class NotificationSendService implements NotificationSendApi {
     private final Map<MessageChannel, ChannelDeliverer> deliverers = new EnumMap<>(MessageChannel.class);
     private final Clock clock;
     private final TransactionTemplate txNew;
+    private final NotificationSendMetrics metrics;
+    /** 一次渠道调用的上限（SMTP 连接 3 秒 + 读写各 5 秒，留余量）；测试可调小。 */
+    Duration inFlightWait = Duration.ofSeconds(15);
 
     NotificationSendService(
             NotificationTemplateMapper templates,
@@ -81,7 +93,8 @@ class NotificationSendService implements NotificationSendApi {
             SendPolicy policy,
             List<ChannelDeliverer> deliverers,
             Clock clock,
-            PlatformTransactionManager tm) {
+            PlatformTransactionManager tm,
+            NotificationSendMetrics metrics) {
         this.templates = templates;
         this.sendLogs = sendLogs;
         this.suppression = suppression;
@@ -96,6 +109,7 @@ class NotificationSendService implements NotificationSendApi {
         this.clock = clock;
         this.txNew = new TransactionTemplate(tm);
         this.txNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.metrics = metrics;
     }
 
     @Override
@@ -110,7 +124,18 @@ class NotificationSendService implements NotificationSendApi {
             deferUntilCommitted(cmd);
             return new SendResult(existing == null ? null : existing.messageNo, PENDING);
         }
-        return deliver(cmd);
+        return deliver(cmd, false);
+    }
+
+    @Override
+    public SendResult sendForEvent(SendNowCommand cmd) {
+        channelOf(cmd.channel());
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            // 事件监听器都不开事务（NOT_SUPPORTED）；万一在事务里，提交后才能发，这次的结果带不回事件发布登记
+            return sendNow(cmd);
+        }
+        return deliver(cmd, true);
     }
 
     /**
@@ -139,7 +164,7 @@ class NotificationSendService implements NotificationSendApi {
                 }
                 done = true;
                 try {
-                    deliver(cmd);
+                    deliver(cmd, false);
                 } catch (RuntimeException e) {
                     log.warn(
                             "deferred notification send failed: template={}, cause={}",
@@ -150,12 +175,22 @@ class NotificationSendService implements NotificationSendApi {
         });
     }
 
-    /** 不在调用方事务内执行：占位 → 渠道 → 回写，占位与回写各一个短事务。 */
-    SendResult deliver(SendNowCommand cmd) {
+    /**
+     * 不在调用方事务内执行：占位 → 渠道 → 回写，占位与回写各一个短事务。
+     *
+     * @param forEvent 事件监听器调用：这次没有结果时抛异常，让事件保持未完成
+     */
+    SendResult deliver(SendNowCommand cmd, boolean forEvent) {
         SendLogRow row = findExisting(cmd);
         if (row != null) {
-            if (!PENDING.equals(row.status) || !reclaim(row)) {
-                // 已有结果；或另一方正在发送（租约未过）；或次数已用尽
+            if (!PENDING.equals(row.status)) {
+                return new SendResult(row.messageNo, row.status);
+            }
+            if (!reclaim(row)) {
+                // 还没到下一次尝试时间、另一方正在发送；或次数已用尽（此时 row 已是 FAILED）
+                if (forEvent && PENDING.equals(row.status)) {
+                    return awaitInFlight(cmd, row);
+                }
                 return new SendResult(row.messageNo, row.status);
             }
         } else {
@@ -210,9 +245,48 @@ class NotificationSendService implements NotificationSendApi {
                     channel,
                     e.code());
             finish(row, FAILED, "", "", e.code());
+        } catch (ChannelTemporaryException e) {
+            log.warn(
+                    "notification send temporarily failed: messageNo={}, template={}, channel={}, attempt={}, cause={}",
+                    row.messageNo,
+                    row.templateCode,
+                    channel,
+                    (row.retryCount == null ? 0 : row.retryCount) + 1,
+                    e.getMessage());
+            if (forEvent) {
+                // 占位保持 PENDING，事件保持未完成，到期后由补投重新占用
+                throw e;
+            }
+            // 同步调用没有重投的来源（发送日志不存地址与正文）：记终态，调用方按结果处理
+            finish(row, FAILED, "", "", e.code());
+            metrics.failed(NotificationSendMetrics.SYNC_TEMPORARY);
         }
-        // 其他异常（超时、连接失败）向上抛出：占位保持 PENDING，等租约过期后由重投重新占用
+        // 其他异常（数据库等）向上抛出：占位保持 PENDING，事件路径由补投重新占用，其余由 SendLogSweepJob 收尾
         return new SendResult(row.messageNo, row.status);
+    }
+
+    /**
+     * 事件路径遇到 PENDING：刚占位的可能正被并发的另一方发送（同一请求号的两个事件，如 OrderPaid 与 PaySucceeded 收齐时都会触发订单确认），
+     * 等它出结果，不必让这个事件多等一轮补投（至少 5 分钟）。监听器不开事务、不占连接，跑在虚拟线程上，等待的代价很小。
+     * 超过上次尝试时间 {@link #inFlightWait} 的不可能还在发（渠道超时更短），是在等退避，直接让事件保持未完成。
+     */
+    private SendResult awaitInFlight(SendNowCommand cmd, SendLogRow row) {
+        if (row.updatedAt != null && row.updatedAt.isAfter(now().minus(inFlightWait))) {
+            long deadline = System.nanoTime() + inFlightWait.toNanos();
+            while (System.nanoTime() < deadline) {
+                try {
+                    Thread.sleep(IN_FLIGHT_POLL);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                SendLogRow current = findExisting(cmd);
+                if (current != null && !PENDING.equals(current.status)) {
+                    return new SendResult(current.messageNo, current.status);
+                }
+            }
+        }
+        throw new NotificationRetryLaterException(row.messageNo);
     }
 
     private SendLogRow newRow(SendNowCommand cmd) {
@@ -255,19 +329,31 @@ class NotificationSendService implements NotificationSendApi {
         }
     }
 
+    /** 第 attempts 次重试前的等待：2 分钟起每次翻倍，封顶 1 小时。 */
+    static Duration backoff(int attempts) {
+        int shift = Math.min(Math.max(attempts, 0), 10);
+        Duration d = CLAIM_LEASE.multipliedBy(1L << shift);
+        return d.compareTo(MAX_BACKOFF) > 0 ? MAX_BACKOFF : d;
+    }
+
     /**
-     * 重新占用租约已过期的 PENDING（上次发送中途异常或进程退出）：以读到的 retry_count 与 updated_at 为条件更新，
+     * 重新占用到期的 PENDING（上次发送中途异常或进程退出）：以读到的 retry_count 与 updated_at 为条件更新，
      * 并发的重投只有一方成功。次数用尽置 FAILED。
      */
     private boolean reclaim(SendLogRow row) {
         LocalDateTime now = now();
-        if (row.updatedAt != null && row.updatedAt.isAfter(now.minus(CLAIM_LEASE))) {
+        int attempts = row.retryCount == null ? 0 : row.retryCount;
+        if (row.updatedAt != null && row.updatedAt.isAfter(now.minus(backoff(attempts)))) {
             return false;
         }
-        int attempts = row.retryCount == null ? 0 : row.retryCount;
         if (attempts + 1 >= MAX_ATTEMPTS) {
-            log.warn("notification send gave up after {} attempts: messageNo={}", attempts + 1, row.messageNo);
+            log.error(
+                    "notification send gave up after {} attempts: messageNo={}, template={}",
+                    attempts + 1,
+                    row.messageNo,
+                    row.templateCode);
             finish(row, FAILED, "", "", RETRY_EXHAUSTED);
+            metrics.failed(NotificationSendMetrics.RETRY_EXHAUSTED);
             return false;
         }
         Integer n = txNew.execute(st -> sendLogs.update(

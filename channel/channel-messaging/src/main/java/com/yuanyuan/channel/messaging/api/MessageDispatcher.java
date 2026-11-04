@@ -10,7 +10,7 @@ public interface MessageDispatcher {
 
     /**
      * @throws com.yuanyuan.common.BizException CHANNEL_MESSAGING_NO_PROVIDER：该渠道没有可用供应商（未配置路由且无唯一供应商、
-     *     或路由指向未注册的供应商）；以及供应商抛出的业务异常（如 CHANNEL_EMAIL_UNAVAILABLE）
+     *     或路由指向未注册的供应商）；以及供应商抛出的业务异常（如 CHANNEL_EMAIL_REJECTED）。临时故障抛 {@link ChannelTemporaryException}
      */
     SendReceipt dispatch(OutboundMessage message);
 

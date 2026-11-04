@@ -60,7 +60,7 @@ class AftersaleMailListener {
         v.put("orderNo", e.orderNo());
         v.put("aftersaleNo", e.aftersaleNo());
         v.put("returnUrl", buyerBaseUrl + "/returns/" + e.aftersaleNo());
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 TEMPLATE + ":" + e.aftersaleNo(),
                 TEMPLATE,
                 "EMAIL",

@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 指标 | 应用 `/actuator/prometheus`（管理端口 8081） | Micrometer：HTTP（按 SLO 阈值分桶）、JVM、Hikari、任务心跳、事件积压、依赖健康、业务计数。OTel 代理只导出链路（`OTEL_METRICS_EXPORTER=none`） |
 | 采集 | `deploy/docker/alloy/config.alloy` | alloy 发现本 compose 项目（`SHOP_COMPOSE_PROJECT`）的 web / worker 容器，每 15 秒抓取，remote write 到 lgtm 内的 Prometheus；`job` = web / worker |
-| 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，25 条，PromQL；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
+| 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，33 条，PromQL；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
 | 联系点与通知策略 | `deploy/docker/grafana/provisioning/alerting/shop-contact-points.yaml` | `shop-email`（邮件，默认）、`shop-email-webhook`（邮件 + webhook，配置了 webhook 时）、`shop-webhook`（只 webhook）；按 severity 分路由与重复间隔；旧联系点 `shop-mailpit` 由 provisioning 删除 |
 | 看板 | `deploy/docker/grafana/dashboards/*.json` | `shop / 交易健康`（业务漏斗、下单与支付、错误率、p95、事件与任务心跳）、`shop / 应用资源`（依赖健康、JVM、CPU、连接池、重启） |
 
@@ -98,6 +98,11 @@ staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scr
 | shop-tax-fallback | P2 | Stripe Tax 开启时 10 分钟内出现备用税率估算 | [税务降级](incidents.md#税务降级) |
 | shop-opensearch-down | P2 | OpenSearch 健康检查失败，持续 3 分钟 | [搜索降级](incidents.md#搜索降级) |
 | shop-search-degraded | P2 | 查询熔断打开，或 5 分钟内有买家搜索走了 MySQL 降级（含强制降级开关），持续 5 分钟 | [搜索降级](incidents.md#搜索降级) |
+| shop-search-index-write-failed | P2 | 10 分钟内有索引写入失败，持续 5 分钟 | [磁盘水位](incidents.md#opensearch-磁盘水位与写入失败) |
+| shop-opensearch-disk | P2 | OpenSearch 磁盘使用率 > 80%，持续 10 分钟（早于 85% 低水位） | 同上 |
+| shop-opensearch-write-blocked | P2 | 集群或索引有写入块，持续 2 分钟 | 同上 |
+| shop-notification-send-failed | P2 | 15 分钟内有通知最终没发出（重试用尽、同步发送临时故障、PENDING 卡住） | [通知发送失败](incidents.md#通知发送失败) |
+| shop-messaging-rejected-rate | P2 | 15 分钟内邮件被渠道拒绝 > 5 封且占比 > 20%，持续 5 分钟 | [通知发送失败](incidents.md#通知发送失败) |
 | shop-jvm-heap | P2 | 堆使用率 > 90%，持续 10 分钟 | [OOM](incidents.md#内存与-oom) |
 | shop-restart-loop | P2 | 30 分钟内重启 ≥ 2 次（疑似 OOM） | 同上 |
 | shop-db-pool-pending | P3 | 有请求等待数据库连接，持续 5 分钟 | [数据库故障](incidents.md#数据库故障) |
@@ -114,6 +119,9 @@ staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scr
 | `event_publication_incomplete`、`event_publication_oldest_incomplete_age_seconds` | `EventPublicationMetrics`（worker） | 查询失败为 -1 |
 | `shop_dependency_up{component=db\|redis\|opensearch}` | `DependencyHealthMetrics` | 1 UP / 0 DOWN / -1 未注册 |
 | `shop_search_breaker_state`、`shop_search_degraded_total{reason=unavailable\|forced}` | `SearchMetrics`（web） | 熔断状态 0 关闭 / 1 半开 / 2 打开；买家搜索走 MySQL 降级的次数 |
+| `shop_search_index_write_failed_total{op=incremental\|rebuild}` | `SearchMetrics` | 索引写入失败次数，预注册为 0 |
+| `shop_search_disk_used_percent`、`shop_search_write_blocked` | `SearchMetrics`（worker 的 `search.cluster-probe` 每分钟更新） | 数据节点最高磁盘使用率；是否有写入块（1 / 0）；未巡检或查询失败 -1 |
+| `shop_notification_send_failed_total{reason=retry_exhausted\|sync_temporary\|stale_pending}` | `NotificationSendMetrics` | 最终没发出的通知数，预注册为 0；不含模板与收件人 |
 | `shop_orders_created_total`、`shop_orders_created_amount_total{currency}`、`shop_orders_closed_total` | `BusinessEventMetrics`（领域事件，提交后计数） | 金额仅用于看板 |
 | `shop_payments_total{outcome,reason,class}` | 同上 | class = ok / business（卡拒绝、风控）/ technical |
 | `shop_refunds_total{outcome,permanent}` | 同上 | |

@@ -39,3 +39,6 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不写业务表、不含业务规则；密钥只在本模块读取
+
+## 验收修复 A（变更 iteration-5 #303）
+- 超时配置化 `shop.channel.easypost.{connect-timeout, read-timeout, address-connect-timeout, address-read-timeout}`（默认 3、10、2、3 秒）。无熔断（基线 §4 要求，待后续）

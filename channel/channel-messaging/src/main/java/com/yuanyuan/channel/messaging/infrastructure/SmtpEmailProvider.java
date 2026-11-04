@@ -1,6 +1,7 @@
 package com.yuanyuan.channel.messaging.infrastructure;
 
 import com.yuanyuan.channel.messaging.api.ChannelProvider;
+import com.yuanyuan.channel.messaging.api.ChannelTemporaryException;
 import com.yuanyuan.channel.messaging.api.MessageChannel;
 import com.yuanyuan.channel.messaging.api.MessagingError;
 import com.yuanyuan.channel.messaging.api.OutboundMessage;
@@ -9,6 +10,8 @@ import com.yuanyuan.common.BizException;
 import jakarta.mail.internet.MimeMessage;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -20,9 +23,13 @@ import org.springframework.stereotype.Component;
  * （email-smtp.{region}.amazonaws.com，SMTP 凭证在 Secrets Manager）。
  * 用 SMTP 而不是 SES SDK：同一实现覆盖本地与生产，少一个依赖；退信与投诉经 SNS → web-hook 回传（后续迭代）。
  * 路由：shop.messaging.routes.email=smtp（默认）。
+ * 失败按 {@link SmtpFailures} 分类：5xx 与地址错误抛 CHANNEL_EMAIL_REJECTED（终态）；其余抛 {@link ChannelTemporaryException}（可重投）。
+ * 仍可能重复：服务器已接受邮件但回复丢失（DATA 之后超时）时会重投，SMTP 没有幂等键。
  */
 @Component
 class SmtpEmailProvider implements ChannelProvider {
+
+    private static final Logger log = LoggerFactory.getLogger(SmtpEmailProvider.class);
 
     static final String CODE = "smtp";
     private static final Capabilities CAPABILITIES = new Capabilities(true, true);
@@ -57,6 +64,7 @@ class SmtpEmailProvider implements ChannelProvider {
 
     @Override
     public SendReceipt send(OutboundMessage message) {
+        String messageId = "<" + UUID.randomUUID() + "@yuanyuan>";
         try {
             MimeMessage mime = mail.createMimeMessage();
             boolean html = message.htmlBody() != null;
@@ -70,7 +78,6 @@ class SmtpEmailProvider implements ChannelProvider {
             } else {
                 h.setText(message.textBody(), false);
             }
-            String messageId = "<" + UUID.randomUUID() + "@yuanyuan>";
             mime.setHeader("Message-ID", messageId);
             for (Map.Entry<String, String> header : message.headers().entrySet()) {
                 mime.setHeader(header.getKey(), singleLine(header.getValue()));
@@ -78,10 +85,28 @@ class SmtpEmailProvider implements ChannelProvider {
             mail.send(mime);
             return new SendReceipt(MessageChannel.EMAIL, CODE, messageId);
         } catch (MailException | jakarta.mail.MessagingException e) {
-            throw new BizException(
-                    MessagingError.CHANNEL_EMAIL_UNAVAILABLE,
-                    MessagingError.CHANNEL_EMAIL_UNAVAILABLE.defaultMessage(),
-                    e);
+            SmtpFailures.Verdict verdict = SmtpFailures.classify(e);
+            // 只记分类与返回码：JavaMail 的异常文本会回显收件地址
+            switch (verdict.kind()) {
+                case DELIVERED -> {
+                    log.warn("smtp connection close failed after the message was accepted");
+                    return new SendReceipt(MessageChannel.EMAIL, CODE, messageId);
+                }
+                case PERMANENT -> {
+                    log.warn(
+                            "smtp rejected the message: returnCode={} type={}",
+                            verdict.returnCode(),
+                            e.getClass().getSimpleName());
+                    throw new BizException(
+                            MessagingError.CHANNEL_EMAIL_REJECTED,
+                            MessagingError.CHANNEL_EMAIL_REJECTED.defaultMessage());
+                }
+                default ->
+                    throw new ChannelTemporaryException(
+                            MessagingError.CHANNEL_EMAIL_UNAVAILABLE,
+                            "smtp temporary failure: returnCode=" + verdict.returnCode() + " type="
+                                    + e.getClass().getSimpleName());
+            }
         }
     }
 

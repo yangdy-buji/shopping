@@ -31,7 +31,9 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      # 命令超时 500 毫秒（非功能与安全基线 §4）；建连单独放宽：Redis 刚启动或容器重启时 TCP 建连慢，不能跟命令共用 500 毫秒
       timeout: 500ms
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:3s}
   flyway:
     # 迁移由 migrate 角色执行（部署前的一次性任务）；web / worker 启动时不迁移
     enabled: false
@@ -46,6 +48,10 @@ spring:
       redis:
         repository-type: indexed
         namespace: shop:session
+        # 启动时不执行 CONFIG SET notify-keyspace-events（变更 iteration-5 #300）：托管 Redis（ElastiCache）禁用 CONFIG，
+        # 且 500 毫秒命令超时下 Redis 一慢应用就起不来（2026-11-04 dev worker 连续崩溃）。
+        # keyspace 通知由 Redis 侧开启：compose 的 --notify-keyspace-events Egx；托管 Redis 在参数组设置（docs/runbook/prod-docker.md）
+        configure-action: none
   mail:
     # 本地与 dev 为 Mailpit；生产为 SES SMTP 端点（凭证来自 Secrets Manager）
     host: ${MAIL_HOST:localhost}
@@ -180,6 +186,11 @@ shop:
       accept-test-events: ${EASYPOST_ACCEPT_TEST_EVENTS:false}
       # 服务端下载面单（合并打印）时替换面单地址的 scheme + host（模拟服务的面单地址是浏览器地址）；为空不替换
       label-fetch-base-url: ${EASYPOST_LABEL_FETCH_BASE_URL:}
+      # 超时（非功能与安全基线 §4）：地址校验 3 秒（买家在等）；面单与轨迹读 10 秒
+      connect-timeout: PT3S
+      read-timeout: PT10S
+      address-connect-timeout: PT2S
+      address-read-timeout: PT3S
     paypal:
       # PayPal 直连（channel-payment，迭代 5 切片 5E）。dev / staging 指向 paypal-mock（PAYPAL_BASE_URL），沙箱 https://api-m.sandbox.paypal.com，
       # 生产 https://api-m.paypal.com；client id / secret 为空时收银台不展示 PayPal、调用即报渠道不可用、webhook 一律拒绝
@@ -202,7 +213,7 @@ shop:
       base-url: ${STRIPE_BASE_URL:https://api.stripe.com}
       api-key: ${STRIPE_API_KEY:}
       webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
-      connect-timeout-ms: 3000
+      connect-timeout-ms: 2000
       read-timeout-ms: 10000
       max-network-retries: 1
       webhook-tolerance-seconds: 300
@@ -229,6 +240,8 @@ shop:
       site-key: ${TURNSTILE_SITE_KEY:}
       secret-key: ${TURNSTILE_SECRET_KEY:}
       verify-url: ${TURNSTILE_VERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
+      connect-timeout: PT2S
+      read-timeout: PT3S
   oidc:
     google:
       client-id: ${GOOGLE_CLIENT_ID:}
@@ -255,6 +268,11 @@ shop:
       secret-key: ${S3_SECRET_KEY:}
       path-style: ${S3_PATH_STYLE:true}
       auto-create-bucket: ${S3_AUTO_CREATE_BUCKET:false}
+      # 服务端操作（上传、读取、删除）的超时；预签名不走网络。SDK 默认没有总超时，重试时可能卡很久
+      connect-timeout: PT2S
+      socket-timeout: PT30S
+      api-call-attempt-timeout: PT30S
+      api-call-timeout: PT60S
   report:
     # 报表模块跨模块只读例外的独立只读数据源（用户决定 #4）：生产 / staging 指向同库只授 SELECT 的只读账号；
     # 为空时复用主数据源连接参数（dev / test），连接一律 readOnly（服务端会话 READ ONLY）

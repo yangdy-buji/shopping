@@ -29,7 +29,8 @@ class IndexBootstrapJobTest {
     final RebuildLock lock = mock(RebuildLock.class);
     final SimpleLock held = mock(SimpleLock.class);
     final JobHeartbeat heartbeat = mock(JobHeartbeat.class);
-    final IndexRebuildService rebuild = new IndexRebuildService(source, indexer, store, lock, Clock.systemUTC(), 0.5);
+    final IndexRebuildService rebuild =
+            new IndexRebuildService(source, indexer, store, lock, Clock.systemUTC(), 0.5, SearchMetrics.noop());
     final IndexBootstrapJob job = new IndexBootstrapJob(rebuild, heartbeat);
 
     @Test

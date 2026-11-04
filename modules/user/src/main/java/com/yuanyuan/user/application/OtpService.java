@@ -3,6 +3,7 @@ package com.yuanyuan.user.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.crypto.SecurityKeys;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.UserError;
@@ -98,8 +99,19 @@ class OtpService {
         row.codeHash = codeHash(row.id, code);
         challenges.updateById(row);
 
-        notifications.sendNow(new NotificationSendApi.SendNowCommand(
+        NotificationSendApi.SendResult sent = notifications.sendNow(new NotificationSendApi.SendNowCommand(
                 "otp-" + row.id, "AUTH_OTP", "EMAIL", "BUYER", recipientId, email, Map.of("code", code)));
+        // 明确发不出去就如实告诉买家，不返回“已发送”（非功能与安全基线 §4：提示改用 Google / Apple 登录；变更 iteration-5 #302）。
+        // 验证码 10 分钟过期，不重投，买家重新获取。结果与账号是否存在无关，不泄露注册状态
+        if (sent != null && "FAILED".equals(sent.status())) {
+            // 这次没发出去，不占冷却：否则买家按提示重试只会拿到“请稍候”
+            limiter.reset("otp:cd:" + target);
+            throw AuthService.PURPOSE_LOGIN.equals(purpose)
+                    ? new BizException(
+                            UserError.AUTH_OTP_SEND_FAILED,
+                            MessageText.variant(UserError.AUTH_OTP_SEND_FAILED, "login"))
+                    : new BizException(UserError.AUTH_OTP_SEND_FAILED);
+        }
         return row.id;
     }
 

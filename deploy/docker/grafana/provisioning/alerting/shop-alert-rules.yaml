@@ -307,6 +307,58 @@ groups:
         annotations:
           summary: '最早未完成的事件已等待 {{ $$values.A.Value }} 秒（> 15 分钟）'
           runbook_url: docs/runbook/incidents.md#事件积压
+      - uid: shop-notification-send-failed
+        title: 通知发送失败（没有发出去）
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum(increase(shop_notification_send_failed_total[15m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '有通知最终没发出：重试用尽、同步发送遇到渠道临时故障，或发送日志卡住；看 reason 标签'
+          runbook_url: docs/runbook/incidents.md#通知发送失败
+      - uid: shop-messaging-rejected-rate
+        title: 邮件被渠道拒绝比例偏高
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(sum(increase(shop_messaging_send_total{channel="email",outcome="rejected"}[15m])) > 5) / sum(increase(shop_messaging_send_total{channel="email"}[15m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.2] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: '15 分钟内 {{ $$values.A.Value }} 的邮件被渠道明确拒绝（5xx 是终态、不重投）：SES 账号暂停、发件人未验证时所有邮件都会这样'
+          runbook_url: docs/runbook/incidents.md#通知发送失败
       - uid: shop-job-heartbeat
         title: 定时任务心跳缺失
         condition: B
@@ -687,6 +739,84 @@ groups:
         annotations:
           summary: 'OpenSearch 查询熔断打开或买家搜索走 MySQL 降级（结果可能不完整、没有分面、联想为空）；下单不受影响'
           runbook_url: docs/runbook/incidents.md#搜索降级
+      - uid: shop-search-index-write-failed
+        title: 搜索索引写入失败
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum(increase(shop_search_index_write_failed_total[10m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: '索引写入持续失败（常见原因磁盘水位 403）：搜索里的价格、库存、上下架会变旧；事件由 worker 补投，修复后自动追平'
+          runbook_url: docs/runbook/incidents.md#opensearch-磁盘水位与写入失败
+      - uid: shop-opensearch-disk
+        title: OpenSearch 磁盘接近水位
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max(shop_search_disk_used_percent)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [80] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: P2
+        annotations:
+          summary: 'OpenSearch 磁盘使用率 {{ $$values.A.Value }}%（85% 不再分配分片，95% 索引只读）；同机的 MySQL 与镜像也在这块盘上'
+          runbook_url: docs/runbook/incidents.md#opensearch-磁盘水位与写入失败
+      - uid: shop-opensearch-write-blocked
+        title: OpenSearch 写入被阻止
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max(shop_search_write_blocked)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels:
+          severity: P2
+        annotations:
+          summary: 'OpenSearch 集群或索引有写入块（磁盘到达洪水位时自动设置）：索引写入全部 403'
+          runbook_url: docs/runbook/incidents.md#opensearch-磁盘水位与写入失败
       - uid: shop-jvm-heap
         title: JVM 堆使用率超过 90%
         condition: B

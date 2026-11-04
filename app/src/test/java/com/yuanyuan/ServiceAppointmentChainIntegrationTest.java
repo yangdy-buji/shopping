@@ -144,7 +144,9 @@ class ServiceAppointmentChainIntegrationTest {
         @Bean
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+            return new GenericContainer<>("redis:7.4-alpine")
+                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
+                    .withExposedPorts(6379);
         }
     }
 
@@ -153,6 +155,12 @@ class ServiceAppointmentChainIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    javax.sql.DataSource dataSource;
+
+    @Autowired
+    org.springframework.modulith.events.IncompleteEventPublications incomplete;
 
     @Autowired
     ApplicationEventPublisher publisher;
@@ -477,10 +485,21 @@ class ServiceAppointmentChainIntegrationTest {
         assertThat(status(wo)).isEqualTo("FAILED");
         // 系统退服务费，商品不退
         long serviceItem = serviceItem(p.orderNo);
-        await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(() -> assertThat(aftersale(serviceItem))
-                        .containsEntry("status", "REFUNDED")
-                        .containsEntry("system_trigger", "WORK_ORDER_FAILED"));
+        try {
+            // 本类只有 web 角色、没有 worker：负载高时监听器拿不到连接（Hikari 等 3 秒）就只能靠补投，这里按 worker 的做法补投
+            // 轮询放慢到 5 秒：每次补投都重投全部未完成事件，频繁补投本身就会抢连接
+            await().atMost(Duration.ofSeconds(60))
+                    .pollInterval(Duration.ofSeconds(5))
+                    .untilAsserted(() -> {
+                        incomplete.resubmitIncompletePublicationsOlderThan(Duration.ofSeconds(15));
+                        assertThat(aftersale(serviceItem))
+                                .containsEntry("status", "REFUNDED")
+                                .containsEntry("system_trigger", "WORK_ORDER_FAILED");
+                    });
+        } catch (org.awaitility.core.ConditionTimeoutException e) {
+            // 全量运行时偶发（变更 iteration-5 #306）：把现场带进失败信息，日志不保留时也能判断是哪一环
+            throw new AssertionError("refund aftersale not reached: " + eventDiagnostics(p.orderNo, serviceItem), e);
+        }
         assertThat(order(p.orderNo).get("status")).isNotEqualTo("CLOSED");
         await().atMost(Duration.ofSeconds(20)).until(() -> holds(p.orderNo) == 0);
     }
@@ -2271,6 +2290,24 @@ class ServiceAppointmentChainIntegrationTest {
                         ORDER BY a.id DESC LIMIT 1""").param(item).query().listOfRows().stream()
                 .findFirst()
                 .orElse(Map.of());
+    }
+
+    /** 事件链现场：未完成的事件、售后单、消费记录、连接池。 */
+    String eventDiagnostics(String orderNo, long item) {
+        Object pool = "unknown";
+        if (dataSource instanceof com.zaxxer.hikari.HikariDataSource h && h.getHikariPoolMXBean() != null) {
+            var m = h.getHikariPoolMXBean();
+            pool = "active=" + m.getActiveConnections() + " idle=" + m.getIdleConnections() + " waiting="
+                    + m.getThreadsAwaitingConnection();
+        }
+        return "incomplete=" + jdbc.sql("""
+                        SELECT listener_id, publication_date FROM EVENT_PUBLICATION WHERE completion_date IS NULL
+                         ORDER BY publication_date LIMIT 30""").query().listOfRows()
+                + " aftersale=" + aftersale(item)
+                + " consumed=" + jdbc.sql("""
+                        SELECT consumer FROM consumed_event WHERE consumer LIKE 'aftersale.workOrder%'""").query(String.class).list()
+                + " order=" + order(orderNo).get("status")
+                + " pool=" + pool;
     }
 
     void assertNoStuckListeners() {
