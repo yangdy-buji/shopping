@@ -289,7 +289,9 @@ class NotificationSendService implements NotificationSendApi {
                     Thread.currentThread().interrupt();
                     break;
                 }
-                SendLogRow current = findExisting(cmd);
+                // 新事务读：监听器 NOT_SUPPORTED 时事务同步仍开启，整个方法共用一个 SqlSession，直接读只会拿到一级缓存里的 PENDING，
+                // 对方发完了也看不到，15 秒后抛出，事件要等下一轮补投（变更 iteration-5 #348）
+                SendLogRow current = txNew.execute(s -> findExisting(cmd));
                 if (current != null && !PENDING.equals(current.status)) {
                     return new SendResult(current.messageNo, current.status);
                 }
