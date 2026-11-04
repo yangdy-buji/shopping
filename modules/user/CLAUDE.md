@@ -108,3 +108,6 @@
 
 ## 迭代 6 切片 6A（变更 iteration-5 #135）
 - 权限点 fulfillment:service:provider / dispatch / technician；V202612224405 授自营运营（技师端不进预置角色）并登记 data_inventory 3901–3903（RETAINED）
+
+## 波次 3 切片 U2（变更 iteration-5 #236）
+- 新权限 `search:ops`（搜索运营），迁移 V202612224602 授予预置“自营运营”（角色 id 2）
