@@ -36,7 +36,7 @@ class StockValuation {
 
     /**
      * 按单价收货（采购入库、期初、可售退货按原出库成本回到均价）：在数量变更之前调用，在手数量取变更前的全仓 available + locked + committed。
-     * 先尝试建成本行（首次定价），已存在再加行锁读旧均价重算；不能先对不存在的行 SELECT … FOR UPDATE（间隙锁死锁）。
+     * 已有成本行时加行锁读旧均价重算；没有时尝试建行（首次定价），不能先对不存在的行 SELECT … FOR UPDATE（间隙锁死锁）。
      *
      * @return 第一次定价时被一并计价的已在库数量（没有旧成本且在手 > 0），否则 0
      */
@@ -44,7 +44,9 @@ class StockValuation {
         BigDecimal onHand = stocks.onHand(offerId);
         LocalDateTime now = ledger.now();
         BigDecimal unit = unitCost.setScale(4, RoundingMode.HALF_UP);
-        if (misc.insertCostIfAbsent(offerId, sellerId, unit, onHand.add(quantity), now) == 1) {
+        // 先普通读：已有成本行直接加行锁（不走 INSERT IGNORE，避免重复键 S 锁再升级 X 锁的死锁）；没有才尝试建行
+        if (misc.avgCost(offerId) == null
+                && misc.insertCostIfAbsent(offerId, sellerId, unit, onHand.add(quantity), now) == 1) {
             return onHand.signum() > 0 ? onHand : BigDecimal.ZERO;
         }
         MovingAverageCost.Receipt r = MovingAverageCost.receive(onHand, misc.lockAvgCost(offerId), quantity, unitCost);

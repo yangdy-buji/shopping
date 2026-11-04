@@ -265,6 +265,15 @@ class StockManageService implements StockManageApi {
             StockDelta delta,
             List<StockValueChanged.Line> values) {
         if (type.isCostReceipt()) {
+            if (type == AdjustmentType.OPENING && items.countOtherConfirmedOpening(i.offerId, a.adjustmentNo) == 0) {
+                // 期初第一次出现的 offer：已在库但从未入账的数量（D2 之前的 INBOUND 有成本行却没有凭证）按当前均价一并计入期初；
+                // 没有成本行的由 receive 按本行单价补记
+                BigDecimal avg = valuation.average(i.offerId);
+                if (avg != null) {
+                    values.add(StockValuation.line(
+                            i.offerId, a.warehouseId, StockValueChanged.COST_ADOPTION, stocks.onHand(i.offerId), avg));
+                }
+            }
             BigDecimal adopted = valuation.receive(i.offerId, a.sellerId, i.quantity, i.unitCost);
             String reason = type == AdjustmentType.OPENING ? StockValueChanged.OPENING : StockValueChanged.PURCHASE;
             values.add(StockValuation.line(i.offerId, a.warehouseId, reason, i.quantity, i.unitCost));

@@ -701,25 +701,43 @@ class InventoryFlowIntegrationTest {
         publish(offerChanged(offer, product, OfferChangeType.CREATED, "GOODS"));
         await().atMost(Duration.ofSeconds(20))
                 .until(() -> count("SELECT COUNT(*) FROM stock WHERE offer_id = " + offer) == 1);
+        // 另一个 offer 模拟 D2 之前的库存：有成本行（旧 INBOUND）、有在库、从未入账
+        long legacy = 9004L;
+        publish(offerChanged(legacy, 8004L, OfferChangeType.CREATED, "GOODS"));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> count("SELECT COUNT(*) FROM stock WHERE offer_id = " + legacy) == 1);
+        List<Long> offers = List.of(offer, legacy);
         List<String> bizNos = new ArrayList<>();
         BigDecimal[] cogs = {BigDecimal.ZERO};
 
         // 1. 无成本的数量调整：不出凭证（账面与估值同为 0）
         bizNos.add(adjust("pi-adjust-0", offer, "ADJUST", "3", null));
-        assertValuation(offer, bizNos, cogs[0], "0");
+        bizNos.add(adjust("pi-legacy-0", legacy, "ADJUST", "4", null));
+        assertValuation(offers, bizNos, cogs[0], "0");
+        jdbc.sql("INSERT INTO offer_cost (offer_id, seller_id, avg_unit_cost, qty_basis, currency, version, updated_at)"
+                        + " VALUES (?, 1, 3.0000, 4, 'USD', 0, UTC_TIMESTAMP(3))")
+                .param(legacy)
+                .update();
 
-        // 2. 期初：2 件 @4.00 + 已在库 3 件按 4.00 补记 → 借 INVENTORY_ASSET 20 贷 OPENING_BALANCE_EQUITY 20
+        // 2. 期初：offer 2 件 @4.00 + 已在库 3 件按 4.00 补记（20）；legacy 数量 0，已在库 4 件按现有均价 3.00 计入（12）
+        //    → 借 INVENTORY_ASSET 32 贷 OPENING_BALANCE_EQUITY 32；legacy 均价不变
         HttpResponse<String> opening = send(
                 "POST",
                 "/api/admin/v1/inventory/opening-balance",
                 "{\"warehouseId\":\"1\",\"lines\":[{\"offerId\":\"" + offer
-                        + "\",\"quantity\":\"2\",\"unitCost\":\"4.00\"}]}",
+                        + "\",\"quantity\":\"2\",\"unitCost\":\"4.00\"},{\"offerId\":\"" + legacy
+                        + "\",\"quantity\":\"0\",\"unitCost\":\"9.99\"}]}",
                 null);
         assertThat(opening.statusCode()).as(opening.body()).isEqualTo(201);
         String openingNo = body(opening).get("adjustmentNo").asString();
         bizNos.add(openingNo);
-        assertThat(journalTotal(openingNo, "OPENING_BALANCE_EQUITY", "C")).isEqualByComparingTo("20.00");
-        assertValuation(offer, bizNos, cogs[0], "20.00");
+        assertThat(journalTotal(openingNo, "OPENING_BALANCE_EQUITY", "C")).isEqualByComparingTo("32.00");
+        assertThat(jdbc.sql("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = ?")
+                        .param(legacy)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("3.0000");
+        assertValuation(offers, bizNos, cogs[0], "32.00");
         // 每仓只能一次；普通调整单不能用 OPENING
         HttpResponse<String> again = send(
                 "POST",
@@ -743,7 +761,7 @@ class InventoryFlowIntegrationTest {
         String inbound = adjust("pi-inbound-1", offer, "INBOUND", "5", "6.00");
         bizNos.add(inbound);
         assertThat(journalTotal(inbound, "PURCHASE_PAYABLE", "C")).isEqualByComparingTo("30.00");
-        assertValuation(offer, bizNos, cogs[0], "50.00");
+        assertValuation(offers, bizNos, cogs[0], "62.00");
 
         // 4. 盘点实盘 12（盘盈 2 @5）→ 贷 INVENTORY_GAIN_LOSS 10；5. 调减 1 → 借 INVENTORY_GAIN_LOSS 5
         String count = adjust("pi-count", offer, "STOCKTAKE", "12", null);
@@ -752,14 +770,14 @@ class InventoryFlowIntegrationTest {
         String minus = adjust("pi-minus", offer, "ADJUST", "-1", null);
         bizNos.add(minus);
         assertThat(journalTotal(minus, "INVENTORY_GAIN_LOSS", "D")).isEqualByComparingTo("5.00");
-        assertValuation(offer, bizNos, cogs[0], "55.00");
+        assertValuation(offers, bizNos, cogs[0], "67.00");
 
         // 6. 报损 1：残次零账面，借 INVENTORY_GAIN_LOSS 5；7. 残次销毁不出凭证
         String damage = adjust("pi-damage", offer, "DAMAGE", "1", null);
         bizNos.add(damage);
         assertThat(journalTotal(damage, "INVENTORY_GAIN_LOSS", "D")).isEqualByComparingTo("5.00");
         String scrap = adjust("pi-scrap", offer, "SCRAP", "1", null);
-        assertValuation(offer, bizNos, cogs[0], "50.00");
+        assertValuation(offers, bizNos, cogs[0], "62.00");
         assertThat(count("SELECT COUNT(*) FROM ledger_journal WHERE biz_no = '" + scrap + "'"))
                 .isZero();
 
@@ -785,11 +803,11 @@ class InventoryFlowIntegrationTest {
         stockApi.shippedCosts("PK-PI1")
                 .forEach(c -> cogs[0] = cogs[0].add(c.cost().amount()));
         assertThat(cogs[0]).isEqualByComparingTo("10.00");
-        assertValuation(offer, bizNos, cogs[0], "40.00");
+        assertValuation(offers, bizNos, cogs[0], "52.00");
 
         // 9. 再入库 2 件 @10.00 → 均价 (8 × 5 + 2 × 10) ÷ 10 = 6.00
         bizNos.add(adjust("pi-inbound-2", offer, "INBOUND", "2", "10.00"));
-        assertValuation(offer, bizNos, cogs[0], "60.00");
+        assertValuation(offers, bizNos, cogs[0], "72.00");
 
         // 10. 可售退货 1 件：按原出库成本 5.00 冲回 COGS（ReturnRestocked），并按 5.00 回到均价 (10 × 6 + 5) ÷ 11 = 5.9091
         stockApi.restore(new StockApi.RestoreCommand("AS-PI1", "O-PI1", 93, WH, Quantity.of(1), true));
@@ -799,13 +817,13 @@ class InventoryFlowIntegrationTest {
                         .query(BigDecimal.class)
                         .single())
                 .isEqualByComparingTo("5.9091");
-        assertValuation(offer, bizNos, cogs[0], "65.00");
+        assertValuation(offers, bizNos, cogs[0], "77.00");
 
         // 11. 残次退货 1 件：成本留在 COGS（不冲回），残次零账面，均价不变
         stockApi.restore(new StockApi.RestoreCommand("AS-PI2", "O-PI1", 93, WH, Quantity.of(1), false));
         assertThat(count("SELECT COUNT(*) FROM ledger_journal WHERE biz_no = 'AS-PI2'"))
                 .isZero();
-        assertValuation(offer, bizNos, cogs[0], "65.00");
+        assertValuation(offers, bizNos, cogs[0], "77.00");
 
         // 账实核对任务能跑通：若有 VALUATION 差异，账面取自 INVENTORY_ASSET 余额（本测试类其他 offer 的出库未经履约记 COGS，全局会有差额）
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
@@ -855,8 +873,8 @@ class InventoryFlowIntegrationTest {
                         v -> v.signum() > 0);
     }
 
-    /** 本 offer 的 INVENTORY_ASSET 账面 − 模拟的出库成本 = 在库数量 × 均价（容差 0.01）= expected。 */
-    void assertValuation(long offerId, List<String> bizNos, BigDecimal shippedCost, String expected) {
+    /** 这些 offer 的 INVENTORY_ASSET 账面 − 模拟的出库成本 = 在库数量 × 均价（容差 0.01）= expected。 */
+    void assertValuation(List<Long> offerIds, List<String> bizNos, BigDecimal shippedCost, String expected) {
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             BigDecimal book = BigDecimal.ZERO;
             for (String no : bizNos) {
@@ -869,7 +887,7 @@ class InventoryFlowIntegrationTest {
             BigDecimal value =
                     jdbc.sql("""
                             SELECT COALESCE(SUM((s.available + s.locked + s.committed) * c.avg_unit_cost), 0)
-                            FROM stock s LEFT JOIN offer_cost c ON c.offer_id = s.offer_id WHERE s.offer_id = ?""").param(offerId).query(BigDecimal.class).single();
+                            FROM stock s LEFT JOIN offer_cost c ON c.offer_id = s.offer_id WHERE s.offer_id IN (:ids)""").param("ids", offerIds).query(BigDecimal.class).single();
             assertThat(book).isEqualByComparingTo(expected);
             assertThat(book.subtract(value).abs()).isLessThanOrEqualTo(new BigDecimal("0.01"));
         });
