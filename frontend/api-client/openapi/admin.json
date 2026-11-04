@@ -5260,6 +5260,59 @@
         }
       }
     },
+    "/api/admin/v1/inventory/opening-balance": {
+      "get": {
+        "tags": [
+          "admin-inventory"
+        ],
+        "summary": "已录入的期初库存（每仓至多一张 OPENING 调整单）",
+        "operationId": "openingBalances",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdjustmentRecord"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-inventory"
+        ],
+        "summary": "录入期初库存（每仓一次，提交即确认；数量加到可售、按单价定移动加权成本，结算记 借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY）",
+        "operationId": "recordOpeningBalance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningBalanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitAdjustmentResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/inventory/allocations/reallocate": {
       "post": {
         "tags": [
@@ -15685,6 +15738,57 @@
           }
         }
       },
+      "AdjustmentLineRequest": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "quantity": {
+            "type": "string",
+            "minLength": 1
+          },
+          "unitCost": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "offerId",
+          "quantity"
+        ]
+      },
+      "OpeningBalanceRequest": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdjustmentLineRequest"
+            },
+            "minItems": 1
+          },
+          "remark": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lines",
+          "warehouseId"
+        ]
+      },
+      "SubmitAdjustmentResponse": {
+        "type": "object",
+        "properties": {
+          "adjustmentNo": {
+            "type": "string"
+          }
+        }
+      },
       "ReallocateRequest": {
         "type": "object",
         "properties": {
@@ -15739,26 +15843,6 @@
           }
         }
       },
-      "AdjustmentLineRequest": {
-        "type": "object",
-        "properties": {
-          "offerId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "quantity": {
-            "type": "string",
-            "minLength": 1
-          },
-          "unitCost": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "offerId",
-          "quantity"
-        ]
-      },
       "SubmitAdjustmentRequest": {
         "type": "object",
         "properties": {
@@ -15798,14 +15882,6 @@
           "type",
           "warehouseId"
         ]
-      },
-      "SubmitAdjustmentResponse": {
-        "type": "object",
-        "properties": {
-          "adjustmentNo": {
-            "type": "string"
-          }
-        }
       },
       "VoucherRedeemRequest": {
         "type": "object",
@@ -21222,6 +21298,72 @@
           }
         }
       },
+      "AdjustmentItem": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "unitCost": {
+            "type": "string"
+          },
+          "beforeAvailable": {
+            "type": "string"
+          },
+          "afterAvailable": {
+            "type": "string"
+          }
+        }
+      },
+      "AdjustmentRecord": {
+        "type": "object",
+        "properties": {
+          "adjustmentNo": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "poRef": {
+            "type": "string"
+          },
+          "recoveryAmount": {
+            "type": "string"
+          },
+          "operatorId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdjustmentItem"
+            }
+          }
+        }
+      },
       "PageResultStockLogItem": {
         "type": "object",
         "properties": {
@@ -21299,72 +21441,6 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
-          }
-        }
-      },
-      "AdjustmentItem": {
-        "type": "object",
-        "properties": {
-          "offerId": {
-            "type": "string"
-          },
-          "quantity": {
-            "type": "string"
-          },
-          "unitCost": {
-            "type": "string"
-          },
-          "beforeAvailable": {
-            "type": "string"
-          },
-          "afterAvailable": {
-            "type": "string"
-          }
-        }
-      },
-      "AdjustmentRecord": {
-        "type": "object",
-        "properties": {
-          "adjustmentNo": {
-            "type": "string"
-          },
-          "warehouseId": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "remark": {
-            "type": "string"
-          },
-          "supplierName": {
-            "type": "string"
-          },
-          "poRef": {
-            "type": "string"
-          },
-          "recoveryAmount": {
-            "type": "string"
-          },
-          "operatorId": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "confirmedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdjustmentItem"
-            }
           }
         }
       },

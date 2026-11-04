@@ -2042,6 +2042,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/inventory/opening-balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 已录入的期初库存（每仓至多一张 OPENING 调整单） */
+        get: operations["openingBalances"];
+        put?: never;
+        /** 录入期初库存（每仓一次，提交即确认；数量加到可售、按单价定移动加权成本，结算记 借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY） */
+        post: operations["recordOpeningBalance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/inventory/allocations/reallocate": {
         parameters: {
             query?: never;
@@ -5916,6 +5934,19 @@ export interface components {
             /** Format: int32 */
             sampleSize?: number;
         };
+        AdjustmentLineRequest: {
+            offerId: string;
+            quantity: string;
+            unitCost?: string;
+        };
+        OpeningBalanceRequest: {
+            warehouseId: string;
+            lines: components["schemas"]["AdjustmentLineRequest"][];
+            remark?: string;
+        };
+        SubmitAdjustmentResponse: {
+            adjustmentNo?: string;
+        };
         ReallocateRequest: {
             requestId?: string;
             orderNo: string;
@@ -5932,11 +5963,6 @@ export interface components {
             warehouseId?: string;
             status?: string;
         };
-        AdjustmentLineRequest: {
-            offerId: string;
-            quantity: string;
-            unitCost?: string;
-        };
         SubmitAdjustmentRequest: {
             requestId?: string;
             warehouseId: string;
@@ -5946,9 +5972,6 @@ export interface components {
             supplierName?: string;
             poRef?: string;
             recoveryAmount?: string;
-        };
-        SubmitAdjustmentResponse: {
-            adjustmentNo?: string;
         };
         VoucherRedeemRequest: {
             requestId?: string;
@@ -7853,6 +7876,29 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
+        AdjustmentItem: {
+            offerId?: string;
+            quantity?: string;
+            unitCost?: string;
+            beforeAvailable?: string;
+            afterAvailable?: string;
+        };
+        AdjustmentRecord: {
+            adjustmentNo?: string;
+            warehouseId?: string;
+            type?: string;
+            status?: string;
+            remark?: string;
+            supplierName?: string;
+            poRef?: string;
+            recoveryAmount?: string;
+            operatorId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            confirmedAt?: string;
+            items?: components["schemas"]["AdjustmentItem"][];
+        };
         PageResultStockLogItem: {
             items?: components["schemas"]["StockLogItem"][];
             /** Format: int64 */
@@ -7881,29 +7927,6 @@ export interface components {
             operator?: string;
             /** Format: date-time */
             createdAt?: string;
-        };
-        AdjustmentItem: {
-            offerId?: string;
-            quantity?: string;
-            unitCost?: string;
-            beforeAvailable?: string;
-            afterAvailable?: string;
-        };
-        AdjustmentRecord: {
-            adjustmentNo?: string;
-            warehouseId?: string;
-            type?: string;
-            status?: string;
-            remark?: string;
-            supplierName?: string;
-            poRef?: string;
-            recoveryAmount?: string;
-            operatorId?: string;
-            /** Format: date-time */
-            createdAt?: string;
-            /** Format: date-time */
-            confirmedAt?: string;
-            items?: components["schemas"]["AdjustmentItem"][];
         };
         PageResultAdjustmentRecord: {
             items?: components["schemas"]["AdjustmentRecord"][];
@@ -12051,6 +12074,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SourcingSimulation"];
+                };
+            };
+        };
+    };
+    openingBalances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdjustmentRecord"][];
+                };
+            };
+        };
+    };
+    recordOpeningBalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningBalanceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmitAdjustmentResponse"];
                 };
             };
         };

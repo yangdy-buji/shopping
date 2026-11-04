@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Propagation;
 /**
  * 赔付券退款补发邮件（切片 D2，变更 iteration-4 #407）：营销在部分退款时补发等额赔付券（CouponIssued，reason = REFUND_REISSUE）→
  * COUPON_REFUND_REISSUED：告诉买家退款里有一部分是店铺抵用金、已补发为新券，说明金额、有效期与使用方式。交易类（不受营销同意约束），
- * 不含营销内容。其他发券（领取、批量发放、客服赔付）不经这里，原有行为不变。映射与模板见 V202612223101；收件人经 RecipientResolver
+ * 不含营销内容。其他发券（领取、批量发放、客服赔付）不经这里，原有行为不变。映射与模板见 V202612223601；收件人经 RecipientResolver
  * 按 userId 解析，变量不含个人信息。
  */
 @Component
