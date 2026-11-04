@@ -83,6 +83,16 @@ public class S3ObjectStorage implements ObjectStorage {
     }
 
     @Override
+    public boolean exists(String key) {
+        try {
+            client().headObject(h -> h.bucket(props.bucket()).key(key));
+            return true;
+        } catch (software.amazon.awssdk.services.s3.model.NoSuchKeyException e) {
+            return false;
+        }
+    }
+
+    @Override
     public void delete(String key) {
         client().deleteObject(d -> d.bucket(props.bucket()).key(key));
     }

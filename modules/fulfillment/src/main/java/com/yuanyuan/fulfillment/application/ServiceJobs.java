@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
  *   <li>fulfillment.service-schedule：洛杉矶每天 09:20 待预约提醒（签收后 14 天起每 7 天）与 60 天到期取消
  *   <li>fulfillment.service-visit-remind：每小时第 25 分，上门前一天提醒
  *   <li>fulfillment.provider-license：洛杉矶每天 06:40 扫描资质到期（30 天提醒、到期停派）
+ *   <li>fulfillment.service-proof-retention：洛杉矶每天 03:35 删除工单终结满 2 年的完工照片、签名与定位（变更 iteration-5 #285）
  * </ul>
  */
 @Component
@@ -27,6 +28,7 @@ public class ServiceJobs {
     static final String SCHEDULE = "fulfillment.service-schedule";
     static final String VISIT = "fulfillment.service-visit-remind";
     static final String LICENSE = "fulfillment.provider-license";
+    static final String PROOF_RETENTION = "fulfillment.service-proof-retention";
     private static final int BATCH = 500;
 
     private final ServiceAppointmentService service;
@@ -71,6 +73,13 @@ public class ServiceJobs {
     public void licenses() {
         service.scanLicenses();
         heartbeat.success(LICENSE);
+    }
+
+    @Scheduled(cron = "0 35 3 * * *", zone = "America/Los_Angeles")
+    @SchedulerLock(name = PROOF_RETENTION, lockAtMostFor = "PT1H")
+    public void proofRetention() {
+        service.purgeExpiredProofs();
+        heartbeat.success(PROOF_RETENTION);
     }
 
     private static void each(String job, List<String> nos, Consumer<String> action) {

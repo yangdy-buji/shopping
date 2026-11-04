@@ -29,6 +29,9 @@ public final class ServiceWorkOrderOpsApi {
 
         /** 签收后预约（INSTALL / ASSEMBLY）或改约；改约须在原时段开始前 24 小时以上。幂等键 idempotencyKey。 */
         WorkOrderView schedule(long buyerId, String workOrderNo, ScheduleCommand cmd);
+
+        /** 隐私导出：本人全部工单的凭证（序列号除外）。 */
+        List<ProofExportView> exportProofs(long buyerId);
     }
 
     /** 自营技师端（手机网页）；technicianUserId 为登录的管理后台账号，由它解析技师。 */
@@ -40,7 +43,10 @@ public final class ServiceWorkOrderOpsApi {
 
         void start(long technicianUserId, String workOrderNo, GeoPoint at);
 
-        /** 登记凭证：照片先直传对象存储，再登记 fileKey。 */
+        /** 签发凭证照片的预签名上传（只限派给本技师的未终结工单）。 */
+        ProofUploadView presignProof(long technicianUserId, String workOrderNo, ProofUploadCommand cmd);
+
+        /** 登记凭证：照片先经 {@link #presignProof} 直传对象存储，再登记 fileKey（只接受本工单签发且已上传的键）。 */
         void addProof(long technicianUserId, String workOrderNo, ProofCommand cmd);
 
         /** 完工：须有完工照片 + 签名。 */
@@ -52,6 +58,9 @@ public final class ServiceWorkOrderOpsApi {
 
     /** 服务方、时段与工单管理（运营后台）。 */
     public interface ServiceProviderAdminApi {
+
+        /** 运营代录时上传线下回传的凭证照片（未终结工单）。 */
+        ProofUploadView presignProof(String workOrderNo, ProofUploadCommand cmd);
 
         long createProvider(CreateProviderCommand cmd);
 
@@ -119,7 +128,17 @@ public final class ServiceWorkOrderOpsApi {
         }
     }
 
-    public record ProofView(String proofType, String fileKey, String content, Instant at) {}
+    /** @param url 文件的短时签名地址（10 分钟）；不是上传接口签发的历史键为空 */
+    public record ProofView(String proofType, String fileKey, String url, String content, Instant at) {}
+
+    /** 上传凭证照片的请求：只收 JPEG / PNG / WebP，最大 15 MB。 */
+    public record ProofUploadCommand(String contentType, long contentLength) {}
+
+    /** @param fileKey 上传成功后登记时传回；putUrl 预签名 PUT（须带同样的 Content-Type） */
+    public record ProofUploadView(String fileKey, String putUrl, String contentType, Instant expiresAt) {}
+
+    /** 隐私导出：本人工单的凭证（url 为短时签名地址）。 */
+    public record ProofExportView(String workOrderNo, String orderNo, String proofType, String url, Instant at) {}
 
     public record WorkOrderLogView(String action, String toStatus, String operatorType, Instant at, String remark) {}
 

@@ -33,7 +33,7 @@ class UserPrivacyHandler {
 
     static final String USER_RETAINED =
             "Consent and opt-out records, fraud-prevention and security logs are kept as" + " permitted by law";
-    /** 进入 privacy_request.completion_note（VARCHAR(500)，超长截断）：保持简短，别把后面模块的保留原因挤掉。 */
+    /** 进入回执邮件（privacy_request.completion_note，按整条原因汇总，变更 iteration-5 #280）：对买家讲清楚即可，保持简短。 */
     static final String NOTIFICATION_RETAINED = "Email logs (2 years) and opt-out lists keep only hashed addresses";
 
     static final String LEGAL_HOLD = "Kept under a legal hold";

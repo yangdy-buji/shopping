@@ -51,6 +51,9 @@ public interface ServiceAppointmentApi {
     /** 售后：取消单张未开工工单（服务单独退款）；IN_PROGRESS / COMPLETED 返回 cancelled = false。 */
     CancelWorkOrderResult cancelWorkOrder(CancelWorkOrderCommand cmd);
 
+    /** 主商品只退部分件数：工单不取消，上门件数减到还要服务的数量。 */
+    WorkOrderView reduceWorkOrderQuantity(ReduceWorkOrderQuantityCommand cmd);
+
     /** 售后：已完成工单因质量问题免费返工；新工单 PENDING_SCHEDULE，redoOf 指向原单，原单保持 COMPLETED。幂等键 bizNo + workOrderNo。 */
     WorkOrderView createRedoWorkOrder(RedoWorkOrderCommand cmd);
 
@@ -111,6 +114,9 @@ public interface ServiceAppointmentApi {
     record WorkOrderHoldCommand(String bizNo, String workOrderNo, String reason) {}
 
     record CancelWorkOrderCommand(String bizNo, String workOrderNo, String reason) {}
+
+    /** @param quantity 还要服务的件数（只减不增） */
+    record ReduceWorkOrderQuantityCommand(String bizNo, String workOrderNo, Quantity quantity) {}
 
     record CancelWorkOrderResult(boolean cancelled, WorkOrderView workOrder) {}
 

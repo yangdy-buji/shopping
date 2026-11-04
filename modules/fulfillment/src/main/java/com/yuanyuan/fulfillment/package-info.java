@@ -2,5 +2,11 @@
 @org.springframework.modulith.ApplicationModule(
         id = "fulfillment",
         displayName = "履约",
-        allowedDependencies = {"config :: api", "inventory :: api", "channel-logistics :: api", "merchant :: api"})
+        allowedDependencies = {
+            "config :: api",
+            "inventory :: api",
+            "channel-logistics :: api",
+            "merchant :: api",
+            "user :: api"
+        })
 package com.yuanyuan.fulfillment;

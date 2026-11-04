@@ -207,6 +207,7 @@ IPv6：**不要加 AAAA 记录**。网关只绑 IPv4（`0.0.0.0:80 / 443`）；�
 注意：
 
 - SES 新账号在沙箱中只能发给已验证地址，上线前申请移出沙箱（同时说明退信与投诉处理：设计“退信与投诉回调写抑制名单”）。
+- 退信口径（变更 iteration-5 #290）：`SuppressionApi` 的写入来源是 SES 退信与投诉（SNS → `/webhooks/…`，随 SES 账号落地），SMTP 同步错误不写抑制名单。回调上线前保持 SES 账号级抑制列表开启，并在控制台监控退信率（SES 超过 5% 预警、10% 可能暂停发信）。
 - 事务类与营销类邮件分子域（设计“通知与统计”）：营销上线时另建如 `news.{base}` 的 SES 身份与 DKIM，不与 `system@` 共用信誉。
 - `rua` 收件箱 `dmarc@{base}` 需要真实可收信（或用 Cloudflare 的 DMARC Management 免费汇总报告，记录由 Cloudflare 给出）。
 - Grafana 告警邮件（`GF_SMTP_FROM`）可用同一发信域，如 `alerts@{base}`。

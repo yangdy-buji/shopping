@@ -96,3 +96,8 @@
 
 ## 波次 3 切片 U4（变更 iteration-5 #274、#276）
 - `application/ListingMailListener`：ListingReviewOverdue → 运营邮件 LISTING_REVIEW_OVERDUE（映射与模板 4800，V202612224804；requestId 含事件号）；模板 OPEN_API_KEY_UNUSED（4801）由用户模块 sendNow
+
+## 波次 2 遗留修复 W2F（变更 iteration-5 #288–#291）
+- 待预约提醒与超期取消文案不再说“已送达”（V202612224903）
+- `SuppressionApi` 仍无调用方：写入来源是 SES 退信 / 投诉（SNS → web-hook），待外部账号；SMTP 阶段不写抑制名单（口径见 iteration-5 #290）
+- 弃购端到端（真实购物车行 → 真实 SMTP）：app `ServiceAppointmentChainIntegrationTest#abandonedCartMailListsRealCartLinesFromTheRealCart`

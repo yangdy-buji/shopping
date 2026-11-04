@@ -124,3 +124,6 @@
 - 权限点 `listing:skill:release`（敏感，V202612224802 授自营运营）
 - `application/OpenApiKeyHousekeeping` + `OpenApiKeyJobs`（worker，user.open-api-key-housekeeping，每日）：到期置 EXPIRED；未使用提醒 OPEN_API_KEY_UNUSED 发给创建人（退到 ops-email），每个闲置期一次（unused_reminded_at）；sys_config open.api-key.idle-reminder-days；`ApiKeys.idle` 与后台列表 `ApiKeyView.idle` 同一判定
 - 测试 `application/OpenApiKeyHousekeepingTest`、`domain/ApiKeysTest`
+## 波次 2 遗留修复 W2F（变更 iteration-5 #280、#284、#285）
+- completion_note 加长到 VARCHAR(4000)（V202612224901）；`PrivacyTaskService.summaryOf` 按整条原因汇总，不出现半句
+- `PrivacyStore.HANDLER_MODULES` 追加 fulfillment（完工照片）；data_inventory 3902 改由 fulfillment 处理（V202612224902）；履约的保留原因改由处理器回执

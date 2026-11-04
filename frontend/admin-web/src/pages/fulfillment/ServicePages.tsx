@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, DatePicker, Descriptions, Drawer, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag } from "antd";
 import dayjs from "dayjs";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   LICENSE_TYPES,
   recordOptions,
@@ -492,7 +492,7 @@ function WorkOrderDrawer({ no, row, onClose }: { no: string; row?: SvcWorkOrder;
             onChange={setStatus}
             options={recordOptions(w?.status)}
           />
-          <Input aria-label="凭证文件键" placeholder="凭证文件键（完工、现场不具备条件必填）" value={fileKey} onChange={(e) => setFileKey(e.target.value)} />
+          <ProofUpload label="凭证照片（完工、现场不具备条件必填）" value={fileKey} upload={(f) => serviceAdminApi.uploadProof(no, f)} onChange={setFileKey} />
           <Input aria-label="备注" placeholder="备注" value={remark} onChange={(e) => setRemark(e.target.value)} />
           <Button
             type="primary"
@@ -529,13 +529,97 @@ function WorkOrderDrawer({ no, row, onClose }: { no: string; row?: SvcWorkOrder;
   );
 }
 
-/** 技师端（页面 36 手机适配）：今日工单、开工、登记凭证、完工、上报爽约或现场不具备条件。 */
+/** 凭证照片：选择文件后由后端签发预签名上传、浏览器直传对象存储，回填文件键（变更 iteration-5 #283）。 */
+function ProofUpload({ label, value, upload, onChange }: { label: string; value: string; upload: (file: File) => Promise<string>; onChange: (key: string) => void }) {
+  const { message } = App.useApp();
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+
+  const pick = async (file: File) => {
+    setBusy(true);
+    try {
+      onChange(await upload(file));
+    } catch (e) {
+      message.error(errorMessage(e, "上传失败"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Space>
+      <Button loading={busy} onClick={() => ref.current?.click()}>
+        {value ? `${label}：已上传，重新选择` : `上传${label}`}
+      </Button>
+      <input
+        ref={ref}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        capture="environment"
+        hidden
+        aria-label={label}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void pick(f);
+          e.target.value = "";
+        }}
+      />
+    </Space>
+  );
+}
+
+/** 一张工单的技师操作：凭证按工单签发，状态放在卡片里，不能串到别的工单。 */
+function TechnicianCard({ w, run }: { w: SvcWorkOrder; run: (fn: () => Promise<unknown>) => Promise<void> }) {
+  const no = w.workOrderNo ?? "";
+  const [fileKey, setFileKey] = useState("");
+  const [signature, setSignature] = useState("");
+  return (
+    <Card size="small" title={`${w.windowCode ?? ""} ${w.title ?? ""}`} extra={<Tag>{WORK_ORDER_STATUS[w.status ?? ""]}</Tag>}>
+      <Space direction="vertical" style={{ width: "100%" }}>
+        {w.status === "DISPATCHED" && (
+          <Button type="primary" onClick={() => run(() => serviceAdminApi.techStart(no))}>
+            开工
+          </Button>
+        )}
+        {(w.status === "DISPATCHED" || w.status === "IN_PROGRESS") && (
+          <ProofUpload label="现场照片或完工照片" value={fileKey} upload={(f) => serviceAdminApi.techUploadProof(no, f)} onChange={setFileKey} />
+        )}
+        {w.status === "IN_PROGRESS" && (
+          <>
+            <ProofUpload label="买家签字照片" value={signature} upload={(f) => serviceAdminApi.techUploadProof(no, f)} onChange={setSignature} />
+            <Button
+              type="primary"
+              disabled={!fileKey || !signature}
+              onClick={() =>
+                run(async () => {
+                  await serviceAdminApi.techProof(no, "AFTER_PHOTO", fileKey);
+                  await serviceAdminApi.techProof(no, "SIGNATURE", signature);
+                  await serviceAdminApi.techComplete(no);
+                })
+              }
+            >
+              完工
+            </Button>
+          </>
+        )}
+        {(w.status === "DISPATCHED" || w.status === "IN_PROGRESS") && (
+          <Space>
+            <Button onClick={() => run(() => serviceAdminApi.techException(no, "BUYER_NO_SHOW", []))}>客户不在</Button>
+            <Button danger disabled={!fileKey} onClick={() => run(() => serviceAdminApi.techException(no, "SITE_NOT_READY", [fileKey]))}>
+              不具备安装条件
+            </Button>
+          </Space>
+        )}
+      </Space>
+    </Card>
+  );
+}
+
+/** 技师端（页面 36 手机适配）：今日工单、开工、上传凭证、完工、上报爽约或现场不具备条件。 */
 export function TechnicianPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["my-work-orders"], queryFn: () => serviceAdminApi.myWorkOrders(dayjs().format("YYYY-MM-DD")) });
-  const [fileKey, setFileKey] = useState("");
-  const [signature, setSignature] = useState("");
 
   const run = async (fn: () => Promise<unknown>) => {
     try {
@@ -551,46 +635,7 @@ export function TechnicianPage() {
     <Space direction="vertical" style={{ width: "100%" }}>
       {(list.data ?? []).length === 0 && <Card>今天没有工单</Card>}
       {(list.data ?? []).map((w) => (
-        <Card key={w.workOrderNo} size="small" title={`${w.windowCode ?? ""} ${w.title ?? ""}`} extra={<Tag>{WORK_ORDER_STATUS[w.status ?? ""]}</Tag>}>
-          <Space direction="vertical" style={{ width: "100%" }}>
-            {w.status === "DISPATCHED" && (
-              <Button type="primary" onClick={() => run(() => serviceAdminApi.techStart(w.workOrderNo ?? ""))}>
-                开工
-              </Button>
-            )}
-            {w.status === "IN_PROGRESS" && (
-              <>
-                <Input aria-label="完工照片文件键" placeholder="完工照片文件键" value={fileKey} onChange={(e) => setFileKey(e.target.value)} />
-                <Input aria-label="买家签字文件键" placeholder="买家签字文件键" value={signature} onChange={(e) => setSignature(e.target.value)} />
-                <Button
-                  type="primary"
-                  disabled={!fileKey || !signature}
-                  onClick={() =>
-                    run(async () => {
-                      await serviceAdminApi.techProof(w.workOrderNo ?? "", "AFTER_PHOTO", fileKey);
-                      await serviceAdminApi.techProof(w.workOrderNo ?? "", "SIGNATURE", signature);
-                      await serviceAdminApi.techComplete(w.workOrderNo ?? "");
-                    })
-                  }
-                >
-                  完工
-                </Button>
-              </>
-            )}
-            {(w.status === "DISPATCHED" || w.status === "IN_PROGRESS") && (
-              <Space>
-                <Button onClick={() => run(() => serviceAdminApi.techException(w.workOrderNo ?? "", "BUYER_NO_SHOW", []))}>客户不在</Button>
-                <Button
-                  danger
-                  disabled={!fileKey}
-                  onClick={() => run(() => serviceAdminApi.techException(w.workOrderNo ?? "", "SITE_NOT_READY", [fileKey]))}
-                >
-                  不具备安装条件
-                </Button>
-              </Space>
-            )}
-          </Space>
-        </Card>
+        <TechnicianCard key={w.workOrderNo} w={w} run={run} />
       ))}
     </Space>
   );

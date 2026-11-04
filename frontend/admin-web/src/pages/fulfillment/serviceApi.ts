@@ -9,7 +9,16 @@ export type SvcSlot = S["SvcSlotRow"];
 export type SvcCapacity = S["SvcCapacityRow"];
 export type WorkOrderPage = S["PageResultSvcWorkOrderRow"];
 
+export type SvcProofUpload = S["SvcProofUploadResponse"];
+
 const base = "/api/admin/v1/service";
+
+/** 按签发结果把文件直传对象存储，返回登记用的文件键。 */
+async function putProof(ticket: SvcProofUpload, file: File): Promise<string> {
+  const res = await fetch(ticket.putUrl ?? "", { method: "PUT", headers: { "Content-Type": ticket.contentType ?? file.type }, body: file });
+  if (!res.ok) throw new Error(`upload failed: ${res.status}`);
+  return ticket.fileKey ?? "";
+}
 
 /** 服务商、产能与工单（管理后台页面 19、36；迭代 6 切片 6A）。 */
 export const serviceAdminApi = {
@@ -65,6 +74,15 @@ export const serviceAdminApi = {
       method: "POST",
       body: { ...body, requestId: newIdempotencyKey() },
     }),
+  /** 运营代录：上传线下回传的凭证照片。 */
+  uploadProof: async (no: string, file: File) =>
+    putProof(
+      await request<SvcProofUpload>(`${base}/work-orders/${encodeURIComponent(no)}/proof-uploads`, {
+        method: "POST",
+        body: { contentType: file.type, contentLength: file.size },
+      }),
+      file,
+    ),
   pickup: (deliveryNo: string) =>
     request<void>(`${base}/deliveries/${encodeURIComponent(deliveryNo)}/pickup`, { method: "POST" }),
 
@@ -73,6 +91,15 @@ export const serviceAdminApi = {
   myWorkOrder: (no: string) => request<SvcWorkOrderDetail>(`${base}/technician/work-orders/${encodeURIComponent(no)}`),
   techStart: (no: string) =>
     request<void>(`${base}/technician/work-orders/${encodeURIComponent(no)}/start`, { method: "POST" }),
+  /** 技师端：上传凭证照片。 */
+  techUploadProof: async (no: string, file: File) =>
+    putProof(
+      await request<SvcProofUpload>(`${base}/technician/work-orders/${encodeURIComponent(no)}/proof-uploads`, {
+        method: "POST",
+        body: { contentType: file.type, contentLength: file.size },
+      }),
+      file,
+    ),
   techProof: (no: string, proofType: string, fileKey?: string, content?: string) =>
     request<void>(`${base}/technician/work-orders/${encodeURIComponent(no)}/proofs`, {
       method: "POST",

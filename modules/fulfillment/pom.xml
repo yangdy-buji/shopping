@@ -36,6 +36,10 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>merchant</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>user</artifactId>
+    </dependency>
     <!-- 合并打印面单（变更 iteration-3 #45） -->
     <dependency>
       <groupId>org.apache.pdfbox</groupId>

@@ -90,7 +90,8 @@ class ServiceOrderController {
 
     record ServiceTimelineEntry(String action, String status, Instant at) {}
 
-    record ServiceProofEntry(String proofType, Instant at) {}
+    /** @param url 文件的短时签名地址；没有文件的凭证（确认码等）为空 */
+    record ServiceProofEntry(String proofType, String url, Instant at) {}
 
     record ServiceOrderDetailResponse(
             ServiceOrderResponse workOrder,
@@ -137,7 +138,7 @@ class ServiceOrderController {
                 d.technicianMaskedPhone(),
                 d.noShowCount(),
                 d.proofs().stream()
-                        .map(p -> new ServiceProofEntry(p.proofType(), p.at()))
+                        .map(p -> new ServiceProofEntry(p.proofType(), p.url(), p.at()))
                         .toList(),
                 d.timeline().stream()
                         .map(l -> new ServiceTimelineEntry(l.action(), l.toStatus(), l.at()))

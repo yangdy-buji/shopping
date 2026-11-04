@@ -104,3 +104,6 @@
 ## 切片 U3（变更 iteration-5 #240–#241）
 - `app/ops/JobCatalog`（worker 启动时登记任务清单，手动执行白名单 MANUAL_ALLOWED）、`JobRunAdvisorConfiguration`（拦截 @SchedulerLock 方法回写运行结果；排在 ShedLock 之内）、`ManualJobRunner`（认领并按同名锁执行手动请求；system.job-run-purge）。**新定时任务要手动执行须加入白名单**
 - 测试：`app/ops/ManualJobRunnerTest`（真实 ShedLock 代理：没拿到锁不记录、同锁、SKIPPED、失败类名）；`AdminContentOpsIntegrationTest`（真实 HTTP：任务大盘、帮助中心版本、通知模板与映射、流程查看、MSRP 队列、税务配置、发品指标）
+## 波次 2 遗留修复 W2F（变更 iteration-5 #280–#289）
+- `AppIntegrationTest#committedOpenApiSpecsAreUpToDate` 比对文本（键序、格式、内容任一漂移都失败）；写出模式与 `generate.mjs` 逐字节相同；`springdoc.writer-with-order-by-keys: true`
+- `ServiceAppointmentChainIntegrationTest` 追加 MinIO + easypost-mock，主商品真实签收、改地址、未提货转快递、旧机回收、INCLUDED、换服务方、已完工与部分件数联动、6 个定时任务入口（`createBean(ServiceJobs.class)`）、完工照片上传与隐私、12 个模板内容、弃购

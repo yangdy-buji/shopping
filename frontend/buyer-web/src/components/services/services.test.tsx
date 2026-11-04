@@ -133,6 +133,24 @@ describe("ServiceOrderView", () => {
     expect(screen.queryByRole("button", { name: "Cancel this service" })).toBeNull();
   });
 
+  it("shows completion photos through their signed urls, not other proofs", async () => {
+    serve({
+      path: "/api/buyer/v1/service-orders/WO1",
+      body: {
+        workOrder: { ...order, status: "COMPLETED", bookable: false },
+        timeline: [],
+        proofs: [
+          { proofType: "AFTER_PHOTO", url: "https://s3.test/a.jpg?sig=1" },
+          { proofType: "SIGNATURE", url: "https://s3.test/s.jpg?sig=2" },
+        ],
+      },
+    });
+    render(<ServiceOrderView workOrderNo="WO1" />);
+    const photo = await screen.findByAltText("Completion photo 1");
+    expect(photo.getAttribute("src")).toBe("https://s3.test/a.jpg?sig=1");
+    expect(screen.queryByAltText("Completion photo 2")).toBeNull();
+  });
+
   it("explains the 24-hour rule when it can't be changed", async () => {
     serve({ path: "/api/buyer/v1/service-orders/WO1", body: { workOrder: { ...order, status: "DISPATCHED", bookable: false, reschedulable: false }, timeline: [] } });
     render(<ServiceOrderView workOrderNo="WO1" />);
