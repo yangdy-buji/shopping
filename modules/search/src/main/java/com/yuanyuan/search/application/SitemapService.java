@@ -188,8 +188,12 @@ public class SitemapService {
 
     // ---------- 每日全量校正 ----------
 
-    /** 补漏（事件丢失、上线前已有的商品）并清理保留期满的停产款。 */
-    public void reconcile() {
+    /**
+     * 补漏（事件丢失、上线前已有的商品）并清理保留期满的停产款。顺带清空“内容没变不重写”的记录：
+     * 对象存储被恢复或清空后，最迟一天重新写全部文件。
+     */
+    public synchronized void reconcile() {
+        writtenHash.clear();
         Set<Long> seen = new HashSet<>();
         LocalDateTime now = now();
         String cursor = null;
@@ -303,9 +307,10 @@ public class SitemapService {
     /** 启用且有在售商品的前台类目（空类目页对搜索引擎是软 404）。 */
     List<Url> categoryUrls() {
         List<FrontendCategory> all = source.frontendCategories();
+        CategoryTree tree = new CategoryTree(all);
         List<Url> urls = new ArrayList<>();
         for (FrontendCategory c : all) {
-            Collection<Long> backend = new CategoryTree(all).backendCategoryIds(c.id());
+            Collection<Long> backend = tree.backendCategoryIds(c.id());
             if (!backend.isEmpty() && !source.searchCandidates(null, backend, 1).isEmpty()) {
                 urls.add(new Url(baseUrl + "/c/" + c.slug() + "-" + c.id(), null));
             }

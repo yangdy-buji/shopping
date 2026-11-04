@@ -167,34 +167,30 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
       <button type="submit" className="rounded-r-control bg-brand-600 px-4 font-medium text-white hover:bg-brand-700">
         Search
       </button>
-      <ul
-        id={listId}
-        role="listbox"
-        aria-label="Search suggestions"
-        hidden={!open}
-        className="absolute left-0 right-0 top-full z-20 mt-1 max-h-96 overflow-auto rounded-control border border-line bg-white py-1 shadow-lg"
-      >
-        {options.map((s, i) => (
-          <li
-            key={`${s.kind}-${s.text}-${s.categoryId ?? ""}`}
-            id={`${listId}-${i}`}
-            role="option"
-            aria-selected={i === active}
-            // mousedown 先于输入框失焦，点击不会被关闭打断
-            onMouseDown={(e) => {
-              e.preventDefault();
-              go(s);
-            }}
-            className={`flex cursor-pointer items-center justify-between gap-3 px-3 py-2 ${i === active ? "bg-surface-muted" : ""}`}
-          >
-            <span className="truncate">{s.text}</span>
-            <span className="shrink-0 text-sm text-ink-muted">
-              {s.categoryName ? `in ${s.categoryName}` : s.kind === "history" ? "Recent" : s.kind === "hot" ? "Popular" : ""}
-            </span>
-          </li>
-        ))}
+      <div hidden={!open} className="absolute left-0 right-0 top-full z-20 mt-1 rounded-control border border-line bg-white shadow-lg">
+        <ul id={listId} role="listbox" aria-label="Search suggestions" className="max-h-96 overflow-auto py-1">
+          {options.map((s, i) => (
+            <li
+              key={`${s.kind}-${s.text}-${s.categoryId ?? ""}`}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              // mousedown 先于输入框失焦，点击不会被关闭打断
+              onMouseDown={(e) => {
+                e.preventDefault();
+                go(s);
+              }}
+              className={`flex cursor-pointer items-center justify-between gap-3 px-3 py-2 ${i === active ? "bg-surface-muted" : ""}`}
+            >
+              <span className="truncate">{s.text}</span>
+              <span className="shrink-0 text-sm text-ink-muted">
+                {s.categoryName ? `in ${s.categoryName}` : s.kind === "history" ? "Recent" : s.kind === "hot" ? "Popular" : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
         {open && options.some((s) => s.kind === "history") && (
-          <li role="presentation" className="border-t border-line px-3 py-1 text-right">
+          <div className="border-t border-line px-3 py-1 text-right">
             <button
               type="button"
               className="text-sm underline"
@@ -206,9 +202,9 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
             >
               Clear recent searches
             </button>
-          </li>
+          </div>
         )}
-      </ul>
+      </div>
     </form>
   );
 }

@@ -161,7 +161,7 @@
 | 236 | 权限与后台 | 新权限 search:ops，授预置“自营运营”（V202612224602）；路径 `/api/admin/v1/search/ops/**`，写操作记审计，DTO 前缀 SearchOps；页面“营销与导购 / 搜索运营”：零结果报表（默认）、同义词、搜索词干预、热搜词、联想词干预与运行状态。生效时限写在每个页签上 | 管理后台 #4 属营销与导购；重建入口原在 system:config，这里只开放“同义词立即生效”一个动作 | 管理后台 #4 | 待回写，请用户确认 |
 | 237 | sitemap | 款页：sitemap_entry 由 SitemapListener（独立消费者 search.sitemap）增量维护；任一产品可搜索在售 → ACTIVE；否则有停产 → RETIRED（保留 90 天，详情页仍 200）；封禁、不可搜索、全部下架立即删除；从未收录的停产款不加回。lastmod 只在 ProductChanged 或收录状态、slug 变化时更新（价格库存不动）。类目页只列启用且有在售商品的前台类目；内容页：首页 + 法律页（受 site.legal-pages 控制，帮助中心留给 U3）。worker 每 15 分钟生成（内容没变不重写）、每日校正补漏；先写分片后写索引，每片 ≤ 5 万 | 设计“SEO 与 sitemap”“按上下架增量”；扫 1 万行的代价可忽略，不做脏标记 | 搜索与导购“SEO 与 sitemap”；买家端前端架构 §7 | 待回写 |
 | 238 | sitemap 发布路径 | 写对象存储键 sitemap/*.xml（不进公开前缀）；Docker 阶段没有 CDN：买家站路由 /sitemap.xml、/sitemap-{name}.xml 回源后端 `GET /catalog/sitemaps/{name}`（名字白名单，s-maxage 1 小时）。子文件放根路径（协议：sitemap 只能收录所在路径之下的 URL）。robots.txt 由静态文件改为 app/robots.ts，输出 Sitemap 绝对地址（SITE_URL），Disallow 不变 | 设计“经 CDN 发布”，AWS 阶段可让 CDN 回源同一路径 | 搜索与导购“SEO 与 sitemap” | 待回写，请用户确认 |
-| 239 | 定时任务与未做 | 待登记到专题“超时与定时任务”：search.suggest-sync（每 5 分钟）、search.hot-terms（每日 03:40 LA，含统计清理，保留 search.query-stat.retention-days 默认 400 天）、search.sitemap-generate（每 15 分钟）、search.sitemap-reconcile（每日 03:10 LA）。未做：cms_page 帮助页 sitemap（U3）；搜索词干预的定时窗口后台表单入口（接口与生效逻辑已有，页面只保留已有值）；移动端 search_after（设计，页码分页已回写）；活动标签 BOOST 依赖营销写 tags（字段已有） | — | 超时与定时任务 | 待回写 |
+| 239 | 定时任务与未做 | 待登记到专题“超时与定时任务”：search.suggest-sync（每 5 分钟）、search.hot-terms（每日 03:40 LA，含统计清理，保留 search.query-stat.retention-days 默认 400 天）、search.sitemap-generate（每 15 分钟）、search.sitemap-reconcile（每日 03:10 LA）。未做：cms_page 帮助页 sitemap（U3）；移动端 search_after（设计，页码分页已回写）；活动标签 BOOST 依赖营销写 tags（字段已有） | — | 超时与定时任务 | 待回写 |
 
 ## 切片 6C FTC 二次延迟界面与评估文档（#170–#179，分支 feat/i6-ftc-delay）
 

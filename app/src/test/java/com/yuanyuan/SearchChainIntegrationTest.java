@@ -240,7 +240,10 @@ class SearchChainIntegrationTest {
         ok("POST", "/api/admin/v1/offers/off-shelf", Map.of("offerIds", List.of(acOffer), "reason", "test"));
         await().atMost(WAIT)
                 .untilAsserted(() -> assertThat(productIds(search("q=polarix"))).containsExactly(fanProduct));
-        assertThat(search("q=polar+breeze").get("total").asLong()).isZero();
+        JsonNode afterOffShelf = search("q=polar+breeze");
+        assertThat(afterOffShelf.get("total").asLong())
+                .as(afterOffShelf.toString())
+                .isZero();
     }
 
     void searchOps(String acProduct, String fanProduct, String brand, String cooling) throws Exception {
@@ -305,7 +308,10 @@ class SearchChainIntegrationTest {
             }
         }
         JsonNode on = ok(
-                "PUT", "/api/admin/v1/system/feature-flags/search.force-degraded", Map.of("enabled", true, "version", version));
+                "PUT",
+                "/api/admin/v1/system/feature-flags/search.force-degraded",
+                Map.of("enabled", true, "version", version));
+        expectDegraded = true;
         try {
             JsonNode degraded = search("q=breeze+polar");
             assertThat(degraded.get("degraded").asBoolean()).isTrue();
@@ -316,6 +322,7 @@ class SearchChainIntegrationTest {
             assertThat(productIds(search("categoryId=" + cooling))).containsExactly(acProduct);
             assertThat(search("q=not-a-product").get("total").asLong()).isZero();
         } finally {
+            expectDegraded = false;
             ok(
                     "PUT",
                     "/api/admin/v1/system/feature-flags/search.force-degraded",
@@ -424,6 +431,8 @@ class SearchChainIntegrationTest {
 
     // ---------------------------------------------------------------- 搜索
 
+    boolean expectDegraded;
+
     JsonNode search(String query) throws Exception {
         HttpResponse<String> r = buyer.send(
                 HttpRequest.newBuilder(uri("/api/buyer/v1/catalog/search?" + query))
@@ -431,7 +440,10 @@ class SearchChainIntegrationTest {
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(r.statusCode()).as("search " + query + " → " + r.body()).isEqualTo(200);
-        return json.readTree(r.body());
+        JsonNode body = json.readTree(r.body());
+        // 降级结果直接读 MySQL，比索引新：不能拿来判断“事件已进索引”
+        assertThat(body.get("degraded").asBoolean()).as("degraded " + query).isEqualTo(expectDegraded);
+        return body;
     }
 
     static List<String> productIds(JsonNode result) {

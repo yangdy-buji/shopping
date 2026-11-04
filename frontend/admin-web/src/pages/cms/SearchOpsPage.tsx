@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { App, Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
+import { toLocalInput } from "./HomeConfigPage";
 import { adminApi, type SearchOpsHotTerm, type SearchOpsSuggestTerm, type SearchOpsSynonym, type SearchOpsTermRule } from "../../api";
 
 /**
@@ -40,6 +41,11 @@ function fmt(iso?: string | null) {
 export function dateInput(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** datetime-local 的值 → ISO；空为 undefined（不限时）。 */
+export function windowIso(local?: string): string | undefined {
+  return local ? new Date(local).toISOString() : undefined;
 }
 
 /** 表单里的 "1, 2" → ["1","2"]。 */
@@ -282,11 +288,13 @@ interface RuleForm {
   field?: string;
   value?: string;
   factor?: number;
+  startAt?: string;
+  endAt?: string;
 }
 
 /** 表单值 → 接口请求：只带当前动作用到的字段。 */
 export function toRuleRequest(v: RuleForm) {
-  const base = { query: v.query, action: v.action as SearchOpsTermRule["action"] };
+  const base = { query: v.query, action: v.action as SearchOpsTermRule["action"], startAt: windowIso(v.startAt), endAt: windowIso(v.endAt) };
   switch (v.action) {
     case "PIN":
     case "BLOCK":
@@ -321,8 +329,8 @@ function RulesTab() {
     setEditing(r);
     form.setFieldsValue(
       r === "new"
-        ? { query: "", action: "PIN", productIds: "", url: "", field: "brand_id", value: "", factor: undefined }
-        : { query: r.query, action: r.action, productIds: (r.productIds ?? []).join(", "), url: r.url ?? "", field: r.field ?? "brand_id", value: r.value ?? "", factor: r.factor },
+        ? { query: "", action: "PIN", productIds: "", url: "", field: "brand_id", value: "", factor: undefined, startAt: "", endAt: "" }
+        : { query: r.query, action: r.action, productIds: (r.productIds ?? []).join(", "), url: r.url ?? "", field: r.field ?? "brand_id", value: r.value ?? "", factor: r.factor, startAt: toLocalInput(r.startAt) ?? "", endAt: toLocalInput(r.endAt) ?? "" },
     );
   };
   return (
@@ -386,7 +394,7 @@ function RulesTab() {
             const ok = await save(() =>
               row === "new" || row === null
                 ? adminApi.searchOpsCreateTermRule({ ...toRuleRequest(v), status: "ACTIVE" })
-                : adminApi.searchOpsUpdateTermRule(row.id as string, { ...toRuleRequest(v), startAt: row.startAt, endAt: row.endAt, status: row.status, version: row.version }),
+                : adminApi.searchOpsUpdateTermRule(row.id as string, { ...toRuleRequest(v), status: row.status, version: row.version }),
             );
             if (ok) setEditing(null);
           }}
@@ -425,6 +433,12 @@ function RulesTab() {
               </Form.Item>
             </>
           )}
+          <Form.Item name="startAt" label="开始时间（可选）">
+            <Input type="datetime-local" />
+          </Form.Item>
+          <Form.Item name="endAt" label="结束时间（可选）">
+            <Input type="datetime-local" />
+          </Form.Item>
           <Button type="primary" htmlType="submit">
             保存
           </Button>
@@ -438,10 +452,10 @@ function HotTab() {
   const save = useSave("search-ops-hot");
   const { data, isLoading } = useQuery({ queryKey: ["search-ops-hot"], queryFn: () => adminApi.searchOpsListHotTerms() });
   const [editing, setEditing] = useState<SearchOpsHotTerm | "new" | null>(null);
-  const [form] = Form.useForm<{ term: string; sort: number }>();
+  const [form] = Form.useForm<{ term: string; sort: number; startAt?: string; endAt?: string }>();
   const open = (r: SearchOpsHotTerm | "new") => {
     setEditing(r);
-    form.setFieldsValue(r === "new" ? { term: "", sort: 100 } : { term: r.term, sort: r.sort });
+    form.setFieldsValue(r === "new" ? { term: "", sort: 100, startAt: "", endAt: "" } : { term: r.term, sort: r.sort, startAt: toLocalInput(r.startAt) ?? "", endAt: toLocalInput(r.endAt) ?? "" });
   };
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
@@ -493,8 +507,8 @@ function HotTab() {
             const row = editing;
             const ok = await save(() =>
               row === "new" || row === null
-                ? adminApi.searchOpsCreateHotTerm({ term: v.term, sort: v.sort, status: "ACTIVE" })
-                : adminApi.searchOpsUpdateHotTerm(row.id as string, { term: v.term, sort: v.sort, startAt: row.startAt, endAt: row.endAt, status: row.status, version: row.version }),
+                ? adminApi.searchOpsCreateHotTerm({ term: v.term, sort: v.sort, startAt: windowIso(v.startAt), endAt: windowIso(v.endAt), status: "ACTIVE" })
+                : adminApi.searchOpsUpdateHotTerm(row.id as string, { term: v.term, sort: v.sort, startAt: windowIso(v.startAt), endAt: windowIso(v.endAt), status: row.status, version: row.version }),
             );
             if (ok) setEditing(null);
           }}
@@ -504,6 +518,12 @@ function HotTab() {
           </Form.Item>
           <Form.Item name="sort" label="排序（小的优先）" rules={[{ required: true, message: "请填写排序" }]}>
             <InputNumber min={0} max={999} style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="startAt" label="开始时间（可选）">
+            <Input type="datetime-local" />
+          </Form.Item>
+          <Form.Item name="endAt" label="结束时间（可选）">
+            <Input type="datetime-local" />
           </Form.Item>
           <Button type="primary" htmlType="submit">
             保存

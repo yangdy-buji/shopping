@@ -342,6 +342,11 @@ class SearchOpsIntegrationTest {
                 new SearchQuery("harbor lantern", null, null, null, null, null, false, null, null, null, 2, 2));
         assertThat(ids(page2)).hasSize(1).doesNotContain(62003L);
         assertThat(ids(page2)).doesNotContainAnyElementsOf(ids(pinned));
+        // 每页条数不超过置顶数：自然结果取 0 条（查询仍要拿 total）
+        SearchResultView onlyPinned = search.search(
+                new SearchQuery("harbor lantern", null, null, null, null, null, false, null, null, null, 1, 1));
+        assertThat(ids(onlyPinned)).containsExactly(62003L);
+        assertThat(onlyPinned.total()).isEqualTo(3);
         // 显式排序不受置顶影响
         SearchResultView byPrice = search.search(new SearchQuery(
                 "harbor lantern", null, null, null, null, null, false, null, null, SortType.PRICE_ASC, 1, 24));
@@ -569,7 +574,8 @@ class SearchOpsIntegrationTest {
     void breakerOpensWhenQueriesFailAndFallsBack() throws Exception {
         product(66001, 6600, "Birch Serving Tray", "35.00");
         awaitIndexed("birch", 66001L);
-        // 查询连续失败（这里用会抛错的查询替代真的停容器：容器与其他测试共用）
+        // 查询连续失败（这里用会抛错的查询替代真的停容器：容器与其他测试共用）；先清掉等待索引时累积的成功次数
+        breaker.reset();
         Supplier<Object> failing = () -> {
             throw new com.yuanyuan.search.infrastructure.OpenSearchClient.OpenSearchUnavailableException("down");
         };

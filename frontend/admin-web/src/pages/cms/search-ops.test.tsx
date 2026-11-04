@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, renderPage, serve } from "../../test-utils";
-import { dateInput, parseIds, SearchOpsPage, toRuleRequest } from "./SearchOpsPage";
+import { dateInput, parseIds, SearchOpsPage, toRuleRequest, windowIso } from "./SearchOpsPage";
 
 const OPS = "/api/admin/v1/search/ops";
 
@@ -101,5 +101,8 @@ describe("搜索运营", () => {
     expect(toRuleRequest({ query: "q", action: "REDIRECT", url: "/x" })).toEqual({ query: "q", action: "REDIRECT", url: "/x" });
     expect(toRuleRequest({ query: "q", action: "BOOST", field: "brand_id", value: "5", factor: 2 })).toEqual({ query: "q", action: "BOOST", field: "brand_id", value: "5", factor: 2 });
     expect(dateInput(new Date(2026, 0, 5))).toBe("2026-01-05");
+    expect(windowIso("")).toBeUndefined();
+    expect(windowIso("2026-11-04T08:00")).toBe(new Date("2026-11-04T08:00").toISOString());
+    expect(toRuleRequest({ query: "q", action: "BLOCK", startAt: "2026-11-04T08:00" }).startAt).toBe(new Date("2026-11-04T08:00").toISOString());
   });
 });
