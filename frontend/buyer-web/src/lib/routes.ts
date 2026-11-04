@@ -3,3 +3,6 @@
  * proxy 与分析加载器共用这一份清单。
  */
 export const PAYMENT_ROUTES = ["/checkout", "/pay"];
+
+/** 地址栏带签名令牌的邮件落地页：不加载分析脚本，令牌不进 GA4 的 page_location（变更 iteration-5 #172）。 */
+export const PRIVATE_TOKEN_ROUTES = ["/delay-response", "/reviews/opt-out"];

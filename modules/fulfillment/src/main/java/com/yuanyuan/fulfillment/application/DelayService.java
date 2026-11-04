@@ -6,20 +6,26 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.crypto.SecurityKeys;
+import com.yuanyuan.common.crypto.SignedTokens;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.DelayNoticeResponded;
 import com.yuanyuan.events.fulfillment.DelayNoticeSent;
 import com.yuanyuan.events.fulfillment.LineQuantity;
 import com.yuanyuan.events.fulfillment.ShipmentCancelRequired;
 import com.yuanyuan.events.fulfillment.ShipmentDelayed;
+import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.DelayLinkLine;
+import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.DelayLinkView;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.DelayNoticeView;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.RespondDelayCommand;
 import com.yuanyuan.fulfillment.api.DelayConsent;
 import com.yuanyuan.fulfillment.api.DelayResponse;
+import com.yuanyuan.fulfillment.api.DelayResponseSource;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.RegisterShipByCommand;
 import com.yuanyuan.fulfillment.domain.DelayNoticeStatus;
 import com.yuanyuan.fulfillment.domain.DelayPolicy;
+import com.yuanyuan.fulfillment.domain.DelayResponsePolicy;
 import com.yuanyuan.fulfillment.infrastructure.DelayNoticeMapper;
 import com.yuanyuan.fulfillment.infrastructure.DelayNoticeRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
@@ -27,6 +33,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,8 +47,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>截止前 24 小时提醒仓库或商家（告警日志，每个期限一次）</li>
  *   <li>current_ship_by 前 12 小时（fulfillment.ftc.notice-lead）仍未发出：发 ShipmentDelayed；登记延迟通知（delivery_delay_notice，seq 递增）并发 DelayNoticeSent（通知模块发邮件）；
  *       当前期限顺延到新预计发货日当天结束。待回复期间不再重复通知</li>
- *   <li>回复：CONSENT → EXPRESS；CANCEL → DECLINED 并发 ShipmentCancelRequired(BUYER_DECLINED)；到截止未回复：可视为同意的 → DEEMED，
- *       须明确同意的 → 发 ShipmentCancelRequired(DELAY_NOT_CONSENTED)（售后建系统未发货仅退款并拦截）</li>
+ *   <li>二次及以后的延迟：提前 fulfillment.ftc.renewed-notice-lead（默认 3 天，不超过上次通知到期限的一半）发出，截止 = 旧期限（变更 iteration-5 #170）</li>
+ *   <li>回复（登录态或邮件签名链接）：CONSENT → EXPRESS；CANCEL → DECLINED 并发 ShipmentCancelRequired(BUYER_DECLINED)；到截止未回复：可视为同意的 → DEEMED，
+ *       须明确同意的 → 发 ShipmentCancelRequired(DELAY_NOT_CONSENTED)（售后建系统未发货仅退款并拦截）。可否回复只由 DelayResponsePolicy 判定</li>
  *   <li>商家配送：超期置 overdue_flag；超原承诺 5 天（fulfillment.seller-overdue-cancel-days）仍未发货发 ShipmentCancelRequired(SELLER_OVERDUE)</li>
  * </ul>
  */
@@ -49,15 +57,21 @@ import org.springframework.transaction.support.TransactionTemplate;
 class DelayService {
 
     private static final Logger log = LoggerFactory.getLogger(DelayService.class);
+    /** 邮件签名链接的令牌用途（主题 = 发货单号.seq，不含个人信息）。 */
+    static final String LINK_PURPOSE = "ftc-delay-response";
+    /** 令牌在新发货日之后再保留的时间：过了回复截止仍要能打开看结果，发货前也可能取消；能否操作由 DelayResponsePolicy 判定。 */
+    private static final Duration LINK_GRACE = Duration.ofDays(30);
 
     private final FulfillmentStore s;
     private final DelayNoticeMapper notices;
     private final TransactionTemplate tx;
+    private final SecurityKeys keys;
 
-    DelayService(FulfillmentStore s, DelayNoticeMapper notices, TransactionTemplate tx) {
+    DelayService(FulfillmentStore s, DelayNoticeMapper notices, TransactionTemplate tx, SecurityKeys keys) {
         this.s = s;
         this.notices = notices;
         this.tx = tx;
+        this.keys = keys;
     }
 
     /** ShipOverdueJob：提醒、超期延迟通知与商家配送超期取消。返回发出的延迟通知数。 */
@@ -82,7 +96,10 @@ class DelayService {
                 FulfillmentJobs.SHIP_OVERDUE,
                 s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
                         .in("status", FulfillmentStore.UNSHIPPED)
-                        .le("current_ship_by", s.ldt(now.plus(noticeLead())))
+                        // 候选按各自可能的最大提前量取，精确判定在 sendNotice（二次通知提前量另有上限）
+                        .and(w -> w.nested(
+                                        x -> x.eq("delay_seq", 0).le("current_ship_by", s.ldt(now.plus(noticeLead()))))
+                                .or(x -> x.gt("delay_seq", 0).le("current_ship_by", s.ldt(now.plus(renewedLead())))))
                         .notIn(
                                 "delay_notice_status",
                                 FulfillmentStore.names(DelayNoticeStatus.SENT, DelayNoticeStatus.CANCELLED))
@@ -116,13 +133,33 @@ class DelayService {
         return s.config.getDuration("fulfillment.ftc.notice-lead", Duration.ofHours(12));
     }
 
+    /** 二次及以后通知的提前量（sys_config fulfillment.ftc.renewed-notice-lead，默认 3 天）：截止就是旧期限，要给买家留回复时间。 */
+    private Duration renewedLead() {
+        return s.config.getDuration("fulfillment.ftc.renewed-notice-lead", Duration.ofDays(3));
+    }
+
+    private Duration leadFor(DeliveryOrderRow d) {
+        if (d.delaySeq == 0) {
+            return noticeLead();
+        }
+        DelayNoticeRow last = notices.selectOne(new QueryWrapper<DelayNoticeRow>()
+                .eq("delivery_no", d.deliveryNo)
+                .eq("seq", d.delaySeq));
+        return last == null
+                ? noticeLead()
+                : DelayPolicy.renewedLead(
+                        renewedLead(),
+                        FulfillmentStore.instant(last.sentAt),
+                        FulfillmentStore.instant(d.currentShipBy));
+    }
+
     private boolean sendNotice(String deliveryNo) {
         DeliveryOrderRow d = s.deliveryForUpdate(deliveryNo);
         Instant now = s.now();
         if (!FulfillmentStore.UNSHIPPED.contains(d.status)
                 || DelayNoticeStatus.SENT.name().equals(d.delayNoticeStatus)
                 || DelayNoticeStatus.CANCELLED.name().equals(d.delayNoticeStatus)
-                || FulfillmentStore.instant(d.currentShipBy).isAfter(now.plus(noticeLead()))) {
+                || FulfillmentStore.instant(d.currentShipBy).isAfter(now.plus(leadFor(d)))) {
             return false;
         }
         int seq = d.delaySeq + 1;
@@ -135,7 +172,11 @@ class DelayService {
         Instant promised = FulfillmentStore.instant(d.promisedShipBy);
         boolean consentRequired = DelayPolicy.consentRequired(seq, newShipBy, promised);
         Duration window = s.config.getDuration("fulfillment.ftc.reply-window", Duration.ofDays(3));
-        Instant deadline = DelayPolicy.consentDeadline(now, window, consentRequired, newShipBy);
+        Instant oldShipBy = FulfillmentStore.instant(d.currentShipBy);
+        Instant deadline = DelayPolicy.consentDeadline(now, window, consentRequired, newShipBy, seq, oldShipBy);
+        if (seq > 1 && DelayPolicy.renewedNoticeLate(now, oldShipBy)) {
+            log.warn("ALERT renewed delay notice sent late, reply window used: delivery={} seq={}", d.deliveryNo, seq);
+        }
         DelayNoticeRow n = new DelayNoticeRow();
         n.id = s.ids.nextId();
         n.deliveryNo = d.deliveryNo;
@@ -154,6 +195,7 @@ class DelayService {
                 new UpdateWrapper<DeliveryOrderRow>()
                         .set("delay_seq", seq)
                         .set("delay_notice_status", DelayNoticeStatus.SENT.name())
+                        .set("delay_consent", DelayConsent.NONE.name()) // 上一次的同意不覆盖这一次
                         .set("consent_deadline_at", s.ldt(deadline))
                         .set("current_ship_by", s.ldt(DelayPolicy.endOfDay(newShipBy)))
                         .set("registered_new_ship_by", null)
@@ -184,7 +226,12 @@ class DelayService {
                 LocalDate.ofInstant(FulfillmentStore.instant(d.currentShipBy), DelayPolicy.BUSINESS_ZONE),
                 newShipBy,
                 consentRequired,
-                deadline));
+                deadline,
+                SignedTokens.issue(
+                        keys.hmacKey(),
+                        LINK_PURPOSE,
+                        d.deliveryNo + "." + seq,
+                        DelayPolicy.endOfDay(newShipBy).plus(LINK_GRACE))));
         return true;
     }
 
@@ -205,18 +252,20 @@ class DelayService {
 
     private void resolve(DelayNoticeRow n) {
         DeliveryOrderRow d = s.deliveryForUpdate(n.deliveryNo);
-        boolean latest = n.seq.equals(d.delaySeq);
-        String response = !latest || !FulfillmentStore.UNSHIPPED.contains(d.status)
-                ? "EXPIRED"
-                : Boolean.TRUE.equals(n.consentRequired) ? "EXPIRED" : "DEEMED";
+        // 已进入取消（如商家配送超期）的不再视为同意，否则会覆盖 CANCELLED 状态
+        boolean open = n.seq.equals(d.delaySeq)
+                && FulfillmentStore.UNSHIPPED.contains(d.status)
+                && !DelayNoticeStatus.CANCELLED.name().equals(d.delayNoticeStatus);
+        String response = open && !Boolean.TRUE.equals(n.consentRequired) ? "DEEMED" : "EXPIRED";
         int u = notices.update(
                 null,
                 new UpdateWrapper<DelayNoticeRow>()
                         .set("response", response)
                         .set("responded_at", s.nowLdt())
+                        .set("response_source", DelayResponseSource.SYSTEM.name())
                         .eq("id", n.id)
                         .isNull("response"));
-        if (u == 0 || !latest || !FulfillmentStore.UNSHIPPED.contains(d.status)) {
+        if (u == 0 || !open) {
             return;
         }
         if ("DEEMED".equals(response)) {
@@ -258,24 +307,91 @@ class DelayService {
         if (n == null) {
             throw new BizException(FulfillmentError.FUL_DELAY_NOTICE_NOT_FOUND);
         }
-        String wanted = cmd.response().name();
+        return apply(d, n, cmd.response(), DelayResponseSource.BUYER_LOGIN);
+    }
+
+    /** 签名链接落地页：只读，打开不会改变任何状态（邮件扫描器会预取链接）。 */
+    DelayLinkView viewByToken(String token) {
+        LinkTarget t = parse(token);
+        DelayNoticeRow n = linkNotice(t);
+        return linkView(view(n, s.delivery(t.deliveryNo())), n);
+    }
+
+    @Transactional
+    DelayLinkView respondByToken(String token, DelayResponse response) {
+        if (response == null) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        LinkTarget t = parse(token);
+        DeliveryOrderRow d = s.deliveryForUpdate(t.deliveryNo());
+        DelayNoticeRow n = linkNotice(t);
+        return linkView(apply(d, n, response, DelayResponseSource.EMAIL_LINK), n);
+    }
+
+    private record LinkTarget(String deliveryNo, int seq) {}
+
+    private LinkTarget parse(String token) {
+        Optional<String> subject = SignedTokens.verify(keys.hmacKey(), LINK_PURPOSE, token, s.now());
+        if (subject.isEmpty()) {
+            throw new BizException(FulfillmentError.FUL_DELAY_LINK_INVALID);
+        }
+        int dot = subject.get().lastIndexOf('.');
+        try {
+            return new LinkTarget(
+                    subject.get().substring(0, dot),
+                    Integer.parseInt(subject.get().substring(dot + 1)));
+        } catch (RuntimeException e) {
+            throw new BizException(FulfillmentError.FUL_DELAY_LINK_INVALID);
+        }
+    }
+
+    private DelayNoticeRow linkNotice(LinkTarget t) {
+        DelayNoticeRow n = notices.selectOne(new QueryWrapper<DelayNoticeRow>()
+                .eq("delivery_no", t.deliveryNo())
+                .eq("seq", t.seq()));
+        if (n == null) {
+            throw new BizException(FulfillmentError.FUL_DELAY_LINK_INVALID);
+        }
+        return n;
+    }
+
+    private DelayLinkView linkView(DelayNoticeView v, DelayNoticeRow n) {
+        return new DelayLinkView(
+                n.orderNo,
+                v,
+                s.items(n.deliveryNo).stream()
+                        .map(i -> new DelayLinkLine(i.title, i.quantity))
+                        .toList());
+    }
+
+    /** 回复的唯一执行入口（登录态与签名链接共用）；调用方已锁住发货单。 */
+    private DelayNoticeView apply(
+            DeliveryOrderRow d, DelayNoticeRow n, DelayResponse wantedResponse, DelayResponseSource source) {
+        String wanted = wantedResponse.name();
         if (wanted.equals(n.response)) {
             return view(n, d);
         }
-        if (n.response != null
-                || !n.seq.equals(d.delaySeq)
-                || !FulfillmentStore.UNSHIPPED.contains(d.status)
-                || FulfillmentStore.instant(n.consentDeadlineAt).isBefore(s.now())) {
+        DelayResponsePolicy.Facts facts = facts(n, d);
+        boolean allowed = wantedResponse == DelayResponse.CONSENT
+                ? DelayResponsePolicy.canConsent(facts)
+                : DelayResponsePolicy.canCancel(facts);
+        if (!allowed) {
             throw new BizException(FulfillmentError.FUL_DELAY_RESPONSE_CLOSED);
         }
-        notices.update(
-                null,
-                new UpdateWrapper<DelayNoticeRow>()
-                        .set("response", wanted)
-                        .set("responded_at", s.nowLdt())
-                        .eq("id", n.id)
-                        .isNull("response"));
-        if (cmd.response() == DelayResponse.CONSENT) {
+        UpdateWrapper<DelayNoticeRow> update = new UpdateWrapper<DelayNoticeRow>()
+                .set("response", wanted)
+                .set("responded_at", s.nowLdt())
+                .set("response_source", source.name())
+                .eq("id", n.id);
+        if (n.response == null) {
+            update.isNull("response");
+        } else {
+            update.eq("response", n.response);
+        }
+        if (notices.update(null, update) == 0) {
+            throw new BizException(FulfillmentError.FUL_DELAY_RESPONSE_CLOSED);
+        }
+        if (wantedResponse == DelayResponse.CONSENT) {
             s.deliveries.update(
                     null,
                     new UpdateWrapper<DeliveryOrderRow>()
@@ -365,11 +481,19 @@ class DelayService {
         return out;
     }
 
+    private DelayResponsePolicy.Facts facts(DelayNoticeRow n, DeliveryOrderRow d) {
+        return new DelayResponsePolicy.Facts(
+                n.response,
+                n.seq.equals(d.delaySeq),
+                FulfillmentStore.UNSHIPPED.contains(d.status),
+                DelayNoticeStatus.CANCELLED.name().equals(d.delayNoticeStatus),
+                Boolean.TRUE.equals(n.consentRequired),
+                FulfillmentStore.instant(n.consentDeadlineAt),
+                s.now());
+    }
+
     DelayNoticeView view(DelayNoticeRow n, DeliveryOrderRow d) {
-        boolean respondable = n.response == null
-                && n.seq.equals(d.delaySeq)
-                && FulfillmentStore.UNSHIPPED.contains(d.status)
-                && FulfillmentStore.instant(n.consentDeadlineAt).isAfter(s.now());
+        DelayResponsePolicy.Facts facts = facts(n, d);
         DelayResponse response = "CONSENT".equals(n.response)
                 ? DelayResponse.CONSENT
                 : "CANCEL".equals(n.response) ? DelayResponse.CANCEL : null;
@@ -383,7 +507,10 @@ class DelayService {
                 FulfillmentStore.instant(n.sentAt),
                 response,
                 FulfillmentStore.instant(n.respondedAt),
-                n.seq.equals(d.delaySeq) ? DelayConsent.valueOf(d.delayConsent) : null,
-                respondable);
+                DelayResponsePolicy.consent(n.response),
+                DelayResponsePolicy.canConsent(facts),
+                DelayResponsePolicy.canCancel(facts),
+                DelayResponsePolicy.outcome(facts),
+                n.responseSource == null ? null : DelayResponseSource.valueOf(n.responseSource));
     }
 }

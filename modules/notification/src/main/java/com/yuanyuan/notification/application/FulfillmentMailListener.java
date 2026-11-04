@@ -8,6 +8,8 @@ import com.yuanyuan.events.fulfillment.ShipmentCancelRequired;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.api.RecipientResolver;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -29,7 +31,7 @@ import org.springframework.transaction.annotation.Propagation;
  * 履约邮件（通知与统计 §2；设计变更 iteration-3 #55）：
  * <ul>
  *   <li>ORDER_SHIPPED：每个包裹一封（PackageShipped），含该包裹的商品、承运商、运单号、预计送达与查询链接；OrderShipped 只推进子单状态，不发邮件</li>
- *   <li>SHIPMENT_DELAYED / SHIPMENT_DELAY_CONSENT_REQUIRED：FTC 延迟通知（DelayNoticeSent），按 consentRequired 选模板，入口指向订单详情的“同意等待 / 取消”</li>
+ *   <li>SHIPMENT_DELAYED / SHIPMENT_DELAY_CONSENT_REQUIRED：FTC 延迟通知（DelayNoticeSent），按 consentRequired 选模板，入口是免登录回复页 /delay-response?token=（变更 iteration-5 #172），订单详情也可回复</li>
  *   <li>ORDER_AUTO_CANCELED：超期未同意或商家超期 5 天的自动取消（ShipmentCancelRequired，买家主动取消不再另发）</li>
  * </ul>
  * 映射以 event_template_mapping 为准；收件人经 RecipientResolver 按 buyerId 解析，邮件内容只取事件负载；发送按 requestId 幂等。
@@ -41,6 +43,7 @@ class FulfillmentMailListener {
     private static final Logger log = LoggerFactory.getLogger(FulfillmentMailListener.class);
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
+    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm a", Locale.US);
     private static final Set<String> AUTO_CANCEL_REASONS = Set.of("DELAY_NOT_CONSENTED", "SELLER_OVERDUE");
 
     private final EventTemplateMappingMapper mappings;
@@ -148,10 +151,17 @@ class FulfillmentMailListener {
                         : "The new expected ship date is " + DATE.format(e.newShipBy()) + ".");
         v.put("consentDeadline", dateTime(e.consentDeadlineAt()));
         v.put("orderUrl", baseUrl + "/orders/" + e.orderNo());
+        v.put(
+                "respondUrl",
+                e.respondToken() == null
+                        ? baseUrl + "/orders/" + e.orderNo()
+                        : baseUrl + "/delay-response?token="
+                                + URLEncoder.encode(e.respondToken(), StandardCharsets.UTF_8));
         return v;
     }
 
+    /** 截止是具体时刻，不只写日期：写“Dec 12”而当天上午截止，买家当天下午回复就过期了。 */
     static String dateTime(Instant i) {
-        return i == null ? "" : DATE.format(i.atZone(BUSINESS_ZONE));
+        return i == null ? "" : DATE_TIME.format(i.atZone(BUSINESS_ZONE)) + " PT";
     }
 }

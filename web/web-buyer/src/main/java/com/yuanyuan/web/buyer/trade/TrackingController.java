@@ -91,7 +91,9 @@ class TrackingController {
             Instant sentAt,
             String response,
             Instant respondedAt,
-            boolean respondable) {
+            boolean respondable,
+            boolean canCancel,
+            String outcome) {
         static DelayNoticeResponse of(DelayNoticeView n) {
             return new DelayNoticeResponse(
                     n.deliveryNo(),
@@ -103,7 +105,9 @@ class TrackingController {
                     n.sentAt(),
                     n.response() == null ? null : n.response().name(),
                     n.respondedAt(),
-                    n.respondable());
+                    n.respondable(),
+                    n.canCancel(),
+                    n.outcome().name());
         }
     }
 
@@ -118,7 +122,7 @@ class TrackingController {
     /** response：CONSENT（同意等待）/ CANCEL（取消并全额退款）。 */
     record DelayRespondRequest(String deliveryNo, int seq, String response) {}
 
-    @Operation(summary = "回复延迟通知（只能回复最新一次且未过截止；重复同一回复幂等）")
+    @Operation(summary = "回复延迟通知（同意须在截止前且未回复；发货前都可取消；重复同一回复幂等）")
     @PostMapping("/delay-notices/respond")
     DelayNoticeResponse respond(
             @PathVariable String orderNo, @RequestBody DelayRespondRequest req, HttpServletRequest http) {

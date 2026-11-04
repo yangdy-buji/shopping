@@ -202,7 +202,9 @@ class ShippingCenterAdminController {
             Instant sentAt,
             String response,
             Instant respondedAt,
-            String consent) {
+            String consent,
+            String outcome,
+            String responseSource) {
         static ShipDelayNotice of(DelayNoticeView n) {
             return new ShipDelayNotice(
                     n.deliveryNo(),
@@ -214,12 +216,14 @@ class ShippingCenterAdminController {
                     n.sentAt(),
                     n.response() == null ? null : n.response().name(),
                     n.respondedAt(),
-                    n.consent() == null ? null : n.consent().name());
+                    n.consent() == null ? null : n.consent().name(),
+                    n.outcome().name(),
+                    n.responseSource() == null ? null : n.responseSource().name());
         }
     }
 
     @Operation(summary = "FTC 延迟通知记录与买家回复（订单详情）")
-    @RequirePermission(Permissions.FULFILLMENT_SHIP)
+    @RequirePermission({Permissions.FULFILLMENT_SHIP, Permissions.TRADE_ORDER_READ})
     @GetMapping("/orders/{orderNo}/delay-notices")
     List<ShipDelayNotice> delayNotices(@PathVariable String orderNo) {
         return seller.listDelayNotices(SELLER, orderNo).stream()

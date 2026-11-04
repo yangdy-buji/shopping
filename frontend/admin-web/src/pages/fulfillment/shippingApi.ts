@@ -11,6 +11,7 @@ export type ShipHandover = S["ShipHandover"];
 export type ShipCarrier = S["ShipCarrier"];
 export type ShipManualRequest = S["ShipManualRequest"];
 export type ShipImportResult = S["ShipImportResult"];
+export type ShipDelayNotice = S["ShipDelayNotice"];
 
 const base = "/api/admin/v1/fulfillment";
 
@@ -27,6 +28,8 @@ export const shippingApi = {
   deliveries: (tab: string, keyword: string | undefined, page: number, size = 20) =>
     request<ShipDeliveryPage>(`${base}/deliveries?${qs({ tab, keyword, page, size })}`),
   packages: (orderNo: string) => request<ShipPackageRow[]>(`${base}/orders/${encodeURIComponent(orderNo)}/packages`),
+  /** FTC 延迟通知记录与买家回复（fulfillment:ship 或 trade:order:read）。 */
+  delayNotices: (orderNo: string) => request<ShipDelayNotice[]>(`${base}/orders/${encodeURIComponent(orderNo)}/delay-notices`),
   batchLabels: (deliveryNos: string[], overrides: ShipLabelOverride[] = []) =>
     request<ShipLabelOutcome[]>(`${base}/labels/batch`, { method: "POST", body: { deliveryNos, overrides } }),
   merge: (packageNos: string[]) => request<S["ShipMergeResult"]>(`${base}/labels/merge`, { method: "POST", body: { packageNos } }),

@@ -22,6 +22,16 @@ class BuyerFulfillmentService implements BuyerFulfillmentApi {
         this.credentials = credentials;
     }
 
+    @Override
+    public DelayLinkView delayNoticeByToken(String token) {
+        return delays.viewByToken(token);
+    }
+
+    @Override
+    public DelayLinkView respondDelayNoticeByToken(String token, com.yuanyuan.fulfillment.api.DelayResponse response) {
+        return delays.respondByToken(token, response);
+    }
+
     // ---------------- 迭代 5 切片 5A：服务券与数字凭证 ----------------
 
     @Override

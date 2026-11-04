@@ -52,3 +52,4 @@
 | 2026-11-04 | PR #109 合并：切片 5D，投诉与举报（#80–#99，迁移实际改号到 V2026122237xx） |
 | 2026-11-04 | PR #110 合并：切片 D2，库存账务补齐与补发券通知文案（iteration-4 #403–#409，迁移 V202612223801） |
 | 2026-11-04 | 波次 1 完成。dev 演示全部通过：全链路 70、服务券 17、评价 47、召回 36、投诉 34、PayPal 22（PayPal 仅对 mock）。设计变更已回写主文档与 `docs/design/`（分支 docs/wave1-writeback）。外部条件见 `docs/handoff.md`；波次 2、3 未开工 |
+| 2026-11-04 | 切片 6C 完成编码（分支 feat/i6-ftc-delay）：FTC 二次延迟免登录链接与登录态回复、二次延迟截止按旧期限、同意后可取消、后台状态；演示脚本 `scripts/demo/iteration-6/ftc-delay.py`；评估文档 `docs/evaluations/bnpl.md`、`docs/evaluations/phase2-readiness.md`（变更 #170–#179） |

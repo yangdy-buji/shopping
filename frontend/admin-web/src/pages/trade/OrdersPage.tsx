@@ -3,6 +3,7 @@ import { Button, Card, Descriptions, Drawer, Form, Input, List, Select, Space, T
 import { useState } from "react";
 import { tradeAdminApi, type OrderFilter, type OrderRow } from "../../api";
 import { RecognitionCard } from "../settlement/RecognitionCard";
+import { DelayNoticesCard } from "./DelayNoticesCard";
 import { OrderOpsPanel } from "./OrderOpsPanel";
 
 /** 子单状态（后台文案）。 */
@@ -137,6 +138,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
               ))}
             </Descriptions>
           )}
+          <DelayNoticesCard orderNo={orderNo} />
           <RemarksCard orderNo={orderNo} />
           <RecognitionCard orderNo={orderNo} />
           <Card size="small" title="状态日志">

@@ -560,7 +560,7 @@
         "tags": [
           "buyer-tracking"
         ],
-        "summary": "回复延迟通知（只能回复最新一次且未过截止；重复同一回复幂等）",
+        "summary": "回复延迟通知（同意须在截止前且未回复；发货前都可取消；重复同一回复幂等）",
         "operationId": "respond",
         "parameters": [
           {
@@ -803,6 +803,66 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/MarkReadResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/delay-responses": {
+      "get": {
+        "tags": [
+          "buyer-tracking"
+        ],
+        "summary": "邮件链接查看延迟通知（只读，免登录）",
+        "operationId": "delayResponseByToken",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelayLinkResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "buyer-tracking"
+        ],
+        "summary": "邮件链接回复延迟通知（免登录；判定同登录态）",
+        "operationId": "respondDelayByToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelayLinkRespondRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelayLinkResponse"
                 }
               }
             }
@@ -4776,6 +4836,12 @@
           },
           "respondable": {
             "type": "boolean"
+          },
+          "canCancel": {
+            "type": "boolean"
+          },
+          "outcome": {
+            "type": "string"
           }
         }
       },
@@ -4926,6 +4992,70 @@
           "marked": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "DelayLinkRespondRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string"
+          }
+        }
+      },
+      "DelayLinkLineResponse": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
+      "DelayLinkResponse": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "originalShipBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "newShipBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "consentRequired": {
+            "type": "boolean"
+          },
+          "consentDeadlineAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "respondable": {
+            "type": "boolean"
+          },
+          "canCancel": {
+            "type": "boolean"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DelayLinkLineResponse"
+            }
           }
         }
       },

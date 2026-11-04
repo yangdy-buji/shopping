@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { flushQueued, isPaymentRoute } from "@/lib/analytics";
+import { PRIVATE_TOKEN_ROUTES } from "@/lib/routes";
 import { useConsent } from "./consent-provider";
 
 type GtagWindow = Window & {
@@ -15,7 +16,8 @@ export const GTAG_SRC = "https://www.googletagmanager.com/gtag/js";
 
 /** 是否应加载 gtag：配置了衡量 ID、已同意分析、且不在结算与支付路由（三者同时满足）。 */
 export function shouldLoadGtag(measurementId: string | undefined, analytics: boolean, path: string): boolean {
-  return !!measurementId && analytics && !isPaymentRoute(path);
+  const privateToken = PRIVATE_TOKEN_ROUTES.some((p) => path === p || path.startsWith(p + "/"));
+  return !!measurementId && analytics && !isPaymentRoute(path) && !privateToken;
 }
 
 /**

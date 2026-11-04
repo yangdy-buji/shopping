@@ -113,3 +113,7 @@
 ## 迭代 5 切片 5D 投诉与举报（变更 iteration-5 #81、#86）
 - `cs/CaseController`：`POST /cs/complaints`（@BuyerOnly，requestId 或 Idempotency-Key）、`POST /cs/complaints/evidence-uploads`（预签名 PUT，键 cs/complaint/{买家}/{uuid}.ext，照片或视频 ≤ 20MB）；服务单详情追加 complaint（裁决与理由，不含处置细节）
 - `cs/ReportController`：`POST /cs/reports`（免登录；登录买家的举报记本人；`PublicRateLimiter.REPORT` 限频 + 人机验证）
+
+## 迭代 6 切片 6C（变更 iteration-5 #172）
+- `trade/DelayResponseController`（@PublicEndpoint，no-store）：`GET /delay-responses?token=`（只读）、`POST /delay-responses`（{token, response}）；`PublicRateLimiter.DELAY_LINK` 限频。响应无个人信息
+- `/orders/{no}/delay-notices` 响应追加 canCancel、outcome

@@ -3,6 +3,7 @@ import { request, type BuyerComponents } from "@yuanyuan/api-client";
 type S = BuyerComponents["schemas"];
 export type PackageTracking = S["PackageTrackingResponse"];
 export type DelayNotice = S["DelayNoticeResponse"];
+export type DelayLink = S["DelayLinkResponse"];
 
 const BUYER = "/api/buyer/v1";
 
@@ -15,6 +16,10 @@ export const trackingApi = {
       method: "POST",
       body: { deliveryNo, seq, response },
     }),
+  /** 邮件签名链接（免登录）：查看只读，回复才生效。 */
+  delayLink: (token: string) => request<DelayLink>(`${BUYER}/delay-responses?token=${encodeURIComponent(token)}`),
+  respondDelayLink: (token: string, response: "CONSENT" | "CANCEL") =>
+    request<DelayLink>(`${BUYER}/delay-responses`, { method: "POST", body: { token, response } }),
 };
 
 export const TRACK_STATUS_TEXT: Record<string, string> = {

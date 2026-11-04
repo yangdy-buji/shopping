@@ -23,7 +23,8 @@ public interface BuyerFulfillmentApi {
 
     /**
      * 回复延迟通知：CONSENT 记 EXPRESS 同意并以 newShipBy 为新期限；CANCEL 记 DECLINED 并发 ShipmentCancelRequired（售后建系统未发货仅退款）。
-     * 只能回复最新一次且未过 consent_deadline_at 的通知，否则 FUL_DELAY_RESPONSE_CLOSED。幂等键 deliveryNo + seq（同一回复重复调用返回原结果）。
+     * 判定见 DelayNoticeView.respondable / canCancel，不满足时 FUL_DELAY_RESPONSE_CLOSED：同意只能在截止前且未回复时；
+     * 取消在最新一次且未发货时都可以（包括同意或视为同意之后）。同一回复重复调用返回原结果。
      */
     DelayNoticeView respondDelayNotice(RespondDelayCommand cmd);
 
@@ -48,6 +49,9 @@ public interface BuyerFulfillmentApi {
      * @param consentRequired true = 必须买家明确同意（新日期超过原承诺 30 天或二次延迟），截止前未同意自动取消
      * @param response 买家回复，未回复为空
      * @param respondable 可回复（最新一次、未过截止、未回复）
+     * @param canCancel 现在可选择取消退款（同意或视为同意后，发货前仍可取消）
+     * @param outcome 这一次通知的结果
+     * @param responseSource 回复来源，未回复为空
      */
     record DelayNoticeView(
             String deliveryNo,
@@ -60,9 +64,28 @@ public interface BuyerFulfillmentApi {
             DelayResponse response,
             Instant respondedAt,
             DelayConsent consent,
-            boolean respondable) {}
+            boolean respondable,
+            boolean canCancel,
+            DelayNoticeOutcome outcome,
+            DelayResponseSource responseSource) {}
 
     record RespondDelayCommand(long buyerId, String deliveryNo, int seq, DelayResponse response) {}
+
+    // ---------------- 迭代 6 切片 6C：邮件签名链接（免登录，变更 iteration-5 #172） ----------------
+
+    /** 签名链接落地页：通知 + 子单号 + 受影响商品；不含收件人、地址等个人信息。令牌无效或过期抛 FUL_DELAY_LINK_INVALID。 */
+    default DelayLinkView delayNoticeByToken(String token) {
+        throw new UnsupportedOperationException("delay link not implemented");
+    }
+
+    /** 经签名链接回复；判定与登录态回复相同，只有归属从令牌得出。 */
+    default DelayLinkView respondDelayNoticeByToken(String token, DelayResponse response) {
+        throw new UnsupportedOperationException("delay link not implemented");
+    }
+
+    record DelayLinkLine(String title, java.math.BigDecimal quantity) {}
+
+    record DelayLinkView(String orderNo, DelayNoticeView notice, List<DelayLinkLine> lines) {}
 
     // ---------------- 迭代 5 切片 5A：我的服务券与数字凭证（变更 iteration-5 #1–#29） ----------------
 

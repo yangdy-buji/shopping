@@ -39,6 +39,15 @@ public class PublicRateLimiter {
     public static final Scene REPORT =
             new Scene("report", Duration.ofHours(1), "web.rate.report.per-ip", 10, "web.rate.report.per-subject", 5);
 
+    /** FTC 延迟通知邮件链接（/delay-responses，迭代 6 切片 6C）：每 IP 每小时、每令牌每小时。 */
+    public static final Scene DELAY_LINK = new Scene(
+            "delay-link",
+            Duration.ofHours(1),
+            "web.rate.delay-link.per-ip",
+            120,
+            "web.rate.delay-link.per-subject",
+            30);
+
     private static final Logger log = LoggerFactory.getLogger(PublicRateLimiter.class);
 
     private final StringRedisTemplate redis;
