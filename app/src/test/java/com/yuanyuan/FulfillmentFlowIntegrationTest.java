@@ -62,6 +62,7 @@ import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -831,6 +832,66 @@ class FulfillmentFlowIntegrationTest {
         HttpResponse<String> adminNotices =
                 admin.get("/api/admin/v1/fulfillment/orders/" + express.orderNo() + "/delay-notices");
         assertThat(body(adminNotices).get(0).get("consentRequired").asBoolean()).isTrue();
+    }
+
+    /**
+     * 新发货日很近时（登记为次日）：视为同意型的首次截止不晚于中点，结算后二次通知能在旧期限前发出，截止 = 旧期限，不走迟发兜底（变更 iteration-5 #191）。
+     */
+    @Test
+    @Order(8)
+    void nearRegisteredShipDateStillLetsTheRenewedNoticeGoOutBeforeTheOldDeadline() throws Exception {
+        Paid near = paid(
+                "F5",
+                "94110",
+                "0.5",
+                "10.00",
+                DeliveryBy.PLATFORM,
+                Instant.now(),
+                Instant.now().minus(Duration.ofHours(1)));
+        LocalDate tomorrow =
+                LocalDate.now(java.time.ZoneId.of("America/Los_Angeles")).plusDays(1);
+        HttpResponse<String> reg = admin.post(
+                "/api/admin/v1/fulfillment/deliveries/" + near.deliveryNo() + "/ship-by",
+                "{\"newShipBy\":\"" + tomorrow + "\",\"reason\":\"short delay\"}");
+        assertThat(reg.statusCode()).as(reg.body()).isEqualTo(200);
+        jobs.shipOverdue();
+
+        Map<String, Object> first = jdbc.sql("SELECT * FROM delivery_delay_notice WHERE delivery_no = ? AND seq = 1")
+                .param(near.deliveryNo())
+                .query()
+                .singleRow();
+        assertThat(((Number) first.get("consent_required")).intValue()).isZero();
+        LocalDateTime deadline = (LocalDateTime) first.get("consent_deadline_at");
+        LocalDateTime sentAt = (LocalDateTime) first.get("sent_at");
+        LocalDateTime shipBy = (LocalDateTime) row(near.deliveryNo()).get("current_ship_by");
+        assertThat(Duration.between(sentAt, deadline).toMillis())
+                .isCloseTo(Duration.between(sentAt, shipBy).toMillis() / 2, org.assertj.core.data.Offset.offset(5L));
+
+        // 时间快进到首次截止后 1 小时（截止任务每小时一次，这是最晚的结算时刻）：三个时间一起前移
+        long shift = Duration.between(LocalDateTime.now(java.time.ZoneOffset.UTC), deadline)
+                        .toSeconds()
+                + 3600;
+        jdbc.sql(
+                        "UPDATE delivery_delay_notice SET sent_at = DATE_SUB(sent_at, INTERVAL ? SECOND),"
+                                + " consent_deadline_at = DATE_SUB(consent_deadline_at, INTERVAL ? SECOND) WHERE delivery_no = ?")
+                .params(shift, shift, near.deliveryNo())
+                .update();
+        jdbc.sql("UPDATE delivery_order SET current_ship_by = DATE_SUB(current_ship_by, INTERVAL ? SECOND)"
+                        + " WHERE delivery_no = ?")
+                .params(shift, near.deliveryNo())
+                .update();
+        LocalDateTime oldShipBy = (LocalDateTime) row(near.deliveryNo()).get("current_ship_by");
+        assertThat(oldShipBy).isAfter(LocalDateTime.now(java.time.ZoneOffset.UTC));
+
+        jobs.delayConsent();
+        assertThat(row(near.deliveryNo()).get("delay_consent")).isEqualTo("DEEMED");
+        jobs.shipOverdue();
+        Map<String, Object> second = jdbc.sql("SELECT * FROM delivery_delay_notice WHERE delivery_no = ? AND seq = 2")
+                .param(near.deliveryNo())
+                .query()
+                .singleRow();
+        assertThat(((Number) second.get("consent_required")).intValue()).isEqualTo(1);
+        assertThat(second.get("consent_deadline_at")).isEqualTo(oldShipBy);
     }
 
     // ---------------------------------------------------------------- 异常、退回、丢件、轮询

@@ -233,7 +233,11 @@ class ShippingDomainTest {
                 .isTrue();
         assertThat(DelayPolicy.consentRequired(1, null, promised)).isTrue();
         Instant sent = Instant.parse("2026-12-10T18:00:00Z");
+        // 视为同意型：不晚于发出到新发货日当天结束的中点（变更 iteration-5 #191）；日期够远时仍是回复窗口
+        Instant nearEnd = DelayPolicy.endOfDay(LocalDate.of(2026, 12, 11));
         assertThat(DelayPolicy.consentDeadline(sent, Duration.ofDays(3), false, LocalDate.of(2026, 12, 11)))
+                .isEqualTo(sent.plus(Duration.between(sent, nearEnd).dividedBy(2)));
+        assertThat(DelayPolicy.consentDeadline(sent, Duration.ofDays(3), false, LocalDate.of(2026, 12, 30)))
                 .isEqualTo(sent.plus(Duration.ofDays(3)));
         assertThat(DelayPolicy.consentDeadline(sent, Duration.ofDays(3), true, LocalDate.of(2026, 12, 11)))
                 .isEqualTo(DelayPolicy.endOfDay(LocalDate.of(2026, 12, 11)));
@@ -252,6 +256,15 @@ class ShippingDomainTest {
         assertThat(DelayPolicy.renewedNoticeLate(sent, soon)).isTrue();
         assertThat(DelayPolicy.consentDeadline(sent, Duration.ofDays(3), true, LocalDate.of(2026, 12, 30), 2, soon))
                 .isEqualTo(sent.plus(Duration.ofDays(3)));
+        // 最晚的情形：当天深夜发出、新发货日次日。首次结算（中点）+ 任务间隔后发二次通知，仍不算迟发
+        Instant lateNight = Instant.parse("2026-12-11T07:50:00Z"); // 洛杉矶 12-10 23:50
+        Instant nextDayEnd = DelayPolicy.endOfDay(LocalDate.of(2026, 12, 11));
+        Instant settled = DelayPolicy.consentDeadline(lateNight, Duration.ofDays(3), false, LocalDate.of(2026, 12, 11));
+        assertThat(settled)
+                .isBeforeOrEqualTo(
+                        nextDayEnd.minus(DelayPolicy.renewedLead(Duration.ofDays(3), lateNight, nextDayEnd)));
+        assertThat(DelayPolicy.renewedNoticeLate(settled.plus(Duration.ofMinutes(75)), nextDayEnd))
+                .isFalse();
         // 提前量：配置值，但不超过上次通知到期限的一半
         assertThat(DelayPolicy.renewedLead(Duration.ofDays(3), sent, sent.plus(Duration.ofDays(10))))
                 .isEqualTo(Duration.ofDays(3));

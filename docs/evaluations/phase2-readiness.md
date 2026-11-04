@@ -56,17 +56,19 @@
 
 ### 调用矩阵与代码的差异（需回写总纲）
 
-`allowedDependencies` 比总纲 §3 表格多出下面这些方向，部分在总纲变更节有记录，但表格本身没更新：
+`allowedDependencies` 比总纲 §3 表格多出下面这些方向。它们都有变更记录，只是表格本身没更新：
 
 | 方向 | 代码用途 | 总纲表格 |
 | --- | --- | --- |
-| aftersale → user | RiskApi.refundRisk（#18） | 表格未列，变更节有 |
-| cs → notification | 游客工单回执（#304） | 表格未列，变更节有 |
-| product → fulfillment | listFreightTemplates（#337） | 表格未列，变更节有，待用户确认 |
-| user → channel-open | 人机验证（#300） | 表格未列，变更节有 |
-| payment → user | 实际 5 处 | **未找到记录** |
-| product → user | 实际 5 处 | **未找到记录** |
-| fulfillment → merchant | 门店（iteration-5 #5A） | 表格未列 |
+| aftersale → user | RiskApi.refundRisk（iteration-3 #18） | 表格未列，总纲变更节有 |
+| cs → notification | 游客工单回执（iteration-4 #304） | 表格未列，总纲变更节有 |
+| product → fulfillment | listFreightTemplates（iteration-4 #337） | 表格未列，总纲变更节有，**待用户确认** |
+| user → channel-open | 人机验证（iteration-4 #300） | 表格未列，总纲变更节有 |
+| product → user | 评价隐私处理器回执与法律保留：`PrivacyTaskApi`、`LegalHoldApi`（iteration-5 #47） | 表格未列，总纲变更节有，**待用户确认** |
+| fulfillment → merchant | 核销时校验与读取门店：`MerchantApi`（iteration-5 #9） | 表格未列，总纲变更节有，**待用户确认** |
+| payment → user | 支付隐私处理器回执与法律保留：`PrivacyTaskApi`、`LegalHoldApi`（iteration-4 #398，`PaymentPrivacyHandler`，5 处 import 都在这个类） | 表格未列；变更表 #398 明确写了追加依赖且已回写支付、用户、隐私分页，但**总纲变更节没有这条，矩阵变化也没有请用户确认过** |
+
+product → user 与 payment → user 是同一机制（隐私处理器），方向都无环。总纲表格留给统一回写。
 
 **允许但没用到**（可收紧）：search → promotion、notification → merchant、settlement → payment（二期 FundTransferApi 预留）、report → user / merchant / channel-messaging（静态 import 未命中，确认后再收紧）、listing → product / fulfillment。
 
@@ -187,7 +189,7 @@
 
 ### 现在就值得做的小事
 
-1. **回写总纲 §3 表格**（见第 1 节差异），尤其确认 payment → user、product → user。
+1. **回写总纲 §3 表格**（见第 1 节差异），一并确认 product → fulfillment、product → user、fulfillment → merchant、payment → user。
 2. **收紧未使用的 allowedDependencies**，让矩阵如实。
 3. **处理 listing 空模块**：要么删，要么按设计把站内发品助手放进去。
 
