@@ -4992,7 +4992,7 @@
           "admin-store"
         ],
         "summary": "门店列表（含停用）",
-        "operationId": "list_2",
+        "operationId": "list_3",
         "responses": {
           "200": {
             "description": "OK",
@@ -5755,7 +5755,7 @@
           "admin-freight"
         ],
         "summary": "运费模板列表（含已停用）",
-        "operationId": "list_3",
+        "operationId": "list_4",
         "responses": {
           "200": {
             "description": "OK",
@@ -6527,7 +6527,7 @@
           "admin-cms"
         ],
         "summary": "楼层列表（全部状态，按排序）",
-        "operationId": "list_4",
+        "operationId": "list_5",
         "parameters": [
           {
             "name": "page",
@@ -7604,7 +7604,7 @@
           "admin-settlement-tax-recalc"
         ],
         "summary": "补算记录（status：PENDING 等 Stripe Tax 可用 / QUOTED 已重算待提交 / COMMITTED 已提交；orderNo 可为子单或父单号）",
-        "operationId": "list_5",
+        "operationId": "list_6",
         "parameters": [
           {
             "name": "status",
@@ -8726,7 +8726,7 @@
           "admin-privacy"
         ],
         "summary": "隐私请求列表（status、type、dueWithinDays 只看 N 天内到期的进行中请求、requestNo）",
-        "operationId": "list_6",
+        "operationId": "list_7",
         "parameters": [
           {
             "name": "status",
@@ -9817,7 +9817,7 @@
           "admin-listing"
         ],
         "summary": "发品提交记录列表",
-        "operationId": "list_7",
+        "operationId": "list_8",
         "parameters": [
           {
             "name": "submissionNo",
@@ -10838,7 +10838,7 @@
           "admin-aftersale"
         ],
         "summary": "售后队列与列表（queue：POLICY_REVIEW / NOT_RECEIVED_REVIEW / WAIT_INSPECT / RESHIP / INTERCEPT_FAILED / REFUND_FAILED / ALL）",
-        "operationId": "list_8",
+        "operationId": "list_9",
         "parameters": [
           {
             "name": "queue",

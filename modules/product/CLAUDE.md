@@ -137,5 +137,5 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 ## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
 - 上架前置条件：券与凭证的履约配置按履约 `VirtualConfig.validate` 逐项给原因（`OfferShelfPolicy`）
 - 商品详情 `OfferBrief.fulfillmentDisplay` = `VirtualConfig.display`（购买前条款）
-- 发品协议：offer.fulfillmentConfig（`ListingDocument.Offer` 追加，YAML 任意映射转普通 Map，`OfferChecks` 同一套校验，实物忽略），转换器带入 SaveOfferCommand；技能包 1.3.0
+- 发品协议：offer.fulfillmentConfig（`ListingDocument.Offer` 追加，YAML 任意映射转普通 Map，`OfferChecks` 同一套校验，实物忽略），转换器带入 SaveOfferCommand；技能包 1.4.0
 - 测试：`OfferDomainTest`（配置不合法原因）、`ListingValidatorTest#voucherOfferNeedsAValidFulfillmentConfig`

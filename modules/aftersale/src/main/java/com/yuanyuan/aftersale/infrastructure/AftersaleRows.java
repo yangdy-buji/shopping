@@ -82,7 +82,7 @@ public final class AftersaleRows {
         public BigDecimal applyAmount;
         public BigDecimal approvedAmount;
         public BigDecimal inspectedAmount;
-        /** 服务券退款次数（迭代 5 切片 5A，V202612222604）。 */
+        /** 服务券退款次数（迭代 5 切片 5A，V202612223264）。 */
         public Integer virtualUses;
 
         public Boolean restock;

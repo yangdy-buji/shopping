@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Propagation;
  *   <li>VoucherExpiring → VOUCHER_EXPIRY（到期前提醒）
  *   <li>CredentialPoolLow → 运营邮件 CREDENTIAL_POOL_LOW（shop.notification.ops-email）
  * </ul>
- * 交易类消息（TRANSACTIONAL），不需营销同意、不夹带营销内容。映射与模板见 V202612222606。去重靠发送日志的 requestId。
+ * 交易类消息（TRANSACTIONAL），不需营销同意、不夹带营销内容。映射与模板见 V202612223266。去重靠发送日志的 requestId。
  */
 @Component
 @NoLockRetry

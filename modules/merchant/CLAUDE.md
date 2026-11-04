@@ -25,6 +25,6 @@
 
 ## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
 - `MerchantApi` 追加门店：`listStores`、`getStores`、`canRedeemAt`（属于该卖家且 ACTIVE）、`saveStore`（新建 / 按 version 修改；字段与时区校验，文案 key COMMON_INVALID_ARGUMENT.merchant.store*）；`StoreView.displayAddress`
-- 表 store（V202612222602，预置自营默认门店 id 1，占位地址）；`StoreRow` / `StoreMapper`
+- 表 store（V202612223262，预置自营默认门店 id 1，占位地址）；`StoreRow` / `StoreMapper`
 - 一期不建员工门店绑定（staff_store）与 StoreChanged 事件（#9）
 - 测试 `application/MerchantServiceTest`（门店校验、canRedeemAt）

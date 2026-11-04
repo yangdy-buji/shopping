@@ -38,7 +38,7 @@ import org.springframework.stereotype.Component;
 @Component
 class VirtualAftersale {
 
-    /** 买家可选的虚拟商品原因（迁移 V202612222604 预置）；实物申请不展示这些原因。 */
+    /** 买家可选的虚拟商品原因（迁移 V202612223264 预置）；实物申请不展示这些原因。 */
     static final String UNUSED_VOUCHER = "UNUSED_VOUCHER";
 
     static final String CODE_NOT_NEEDED = "CODE_NOT_NEEDED";

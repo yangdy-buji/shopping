@@ -1929,7 +1929,7 @@ export interface paths {
             cookie?: never;
         };
         /** 门店列表（含停用） */
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         /** 新建门店 */
         post: operations["create_3"];
@@ -2273,7 +2273,7 @@ export interface paths {
             cookie?: never;
         };
         /** 运费模板列表（含已停用） */
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         /** 新建运费模板 */
         post: operations["create_4"];
@@ -2615,7 +2615,7 @@ export interface paths {
             cookie?: never;
         };
         /** 楼层列表（全部状态，按排序） */
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         /** 新建楼层（草稿，排在最后） */
         post: operations["create_5"];
@@ -3079,7 +3079,7 @@ export interface paths {
             cookie?: never;
         };
         /** 补算记录（status：PENDING 等 Stripe Tax 可用 / QUOTED 已重算待提交 / COMMITTED 已提交；orderNo 可为子单或父单号） */
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3487,7 +3487,7 @@ export interface paths {
             cookie?: never;
         };
         /** 隐私请求列表（status、type、dueWithinDays 只看 N 天内到期的进行中请求、requestNo） */
-        get: operations["list_6"];
+        get: operations["list_7"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3878,7 +3878,7 @@ export interface paths {
             cookie?: never;
         };
         /** 发品提交记录列表 */
-        get: operations["list_7"];
+        get: operations["list_8"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4235,7 +4235,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后队列与列表（queue：POLICY_REVIEW / NOT_RECEIVED_REVIEW / WAIT_INSPECT / RESHIP / INTERCEPT_FAILED / REFUND_FAILED / ALL） */
-        get: operations["list_8"];
+        get: operations["list_9"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11346,7 +11346,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -11902,7 +11902,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -12423,7 +12423,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: {
                 page?: string;
@@ -13176,7 +13176,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: {
                 status?: string;
@@ -13745,7 +13745,7 @@ export interface operations {
             };
         };
     };
-    list_6: {
+    list_7: {
         parameters: {
             query?: {
                 status?: string;
@@ -14298,7 +14298,7 @@ export interface operations {
             };
         };
     };
-    list_7: {
+    list_8: {
         parameters: {
             query?: {
                 submissionNo?: string;
@@ -14799,7 +14799,7 @@ export interface operations {
             };
         };
     };
-    list_8: {
+    list_9: {
         parameters: {
             query?: {
                 queue?: string;

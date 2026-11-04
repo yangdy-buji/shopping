@@ -73,7 +73,7 @@ class VirtualStore {
         this.cipher = cipher;
     }
 
-    // ---------------- 参数（sys_config，迁移 V202612222605 预置） ----------------
+    // ---------------- 参数（sys_config，迁移 V202612223265 预置） ----------------
 
     Duration tokenTtl() {
         return s.config.getDuration("fulfillment.voucher.token-ttl", Duration.ofSeconds(90));
