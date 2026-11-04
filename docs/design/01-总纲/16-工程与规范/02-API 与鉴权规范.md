@@ -135,3 +135,15 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 - **敏感操作要求近期登录（#314、#316）**：改邮箱与注销要求 15 分钟内登录过，否则 401 AUTH_REAUTH_REQUIRED；改邮箱撤销 `POST /api/buyer/v1/auth/email-change/undo` 免登录、令牌一次性、7 天有效。
 - **公开接口限频（#303、#304）**：web-buyer `PublicRateLimiter`（Redis 固定窗口，维度值哈希入键，超限 COMMON_RATE_LIMITED 429 + Retry-After，阈值 sys_config `web.rate.*`，Redis 不可用放行）：`POST /privacy/consents` 每 IP 每分钟 60、每访客 / 账号每分钟 20；`POST /privacy/requests` 每 IP 每小时 20、每访客 / 账号每小时 5；`POST /cs/contact` 每 IP 每小时 10、每邮箱每小时 3。
 - **人机验证错误（#301）**：要求挑战时返回 RISK_CHALLENGE_REQUIRED（带 `challengeProvider` 与 `riskRequestId`），客户端带 `challengeToken` / `captchaToken` 重试；人机验证未启用时维持“稍后再试”（429 + Retry-After）。
+
+## 迭代 5 实现细化（2026-11，以代码与迁移脚本为准）
+
+明细见代码库 `docs/design-changes/iteration-5.md`。
+
+- **§3 错误码（#32、#80、#115）**：`REVIEW_*`（`CustomerReviewError`）；`CS_RESTORE_NOT_DUE`、`CS_RESTORE_BLOCKED`、`CS_TAKEDOWN_FAILED`，删除 `CS_FEATURE_UNAVAILABLE`；`PAY_WALLET_ORDER_INVALID`、`PAY_AMOUNT_MISMATCH`；`FUL_CONFIG_INVALID.<变体>`、`FUL_CREDENTIAL_POOL_EMPTY`。
+- **分页（#51，偏差）**：评价列表沿用 page / size，规范写游标；“最有帮助”排序不适合游标。
+- **§10 webhook（#105）**：PayPal 默认 API 验签；webhook id 或签名头缺失 400，验签接口不可用 5xx。原文须恰好是一个 JSON 对象（#104）。
+- **限频（#86）**：`PublicRateLimiter.REPORT`，`web.rate.report.*`。
+- **开放接口（#60、#62）**：`/mcp` 共用开放接口限流区，一期 api-key 鉴权，401 带 `WWW-Authenticate: Bearer`。
+- **命名（#86）**：OpenAPI schema `CaseReportRequest`、`CaseReportResponse`（与评价的 ReportRequest 区分）。
+- **缓存（#24、#72）**：核销令牌、凭证查看 no-store；公开召回接口 no-cache（GET 会下发 XSRF Cookie）。
