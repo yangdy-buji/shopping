@@ -34,7 +34,6 @@ public enum ProductError implements ErrorCode {
     PRODUCT_OFFER_SKU_TAKEN(ErrorCategory.CONFLICT, "This seller SKU is already used."),
     PRODUCT_OFFER_DUPLICATED(ErrorCategory.CONFLICT, "You already have an offer for this product in this condition."),
     PRODUCT_OFFER_BANNED(ErrorCategory.FORBIDDEN, "This offer has been suspended and can't be listed."),
-    PRODUCT_OFFER_NOT_READY(ErrorCategory.BUSINESS_RULE, "This offer isn't ready to go on sale yet."),
     PRODUCT_NOT_SUPPORTED_YET(ErrorCategory.BUSINESS_RULE, "This option isn't available yet."),
     PRODUCT_WARRANTY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Warranty terms not found."),
     PRODUCT_BRAND_AUTH_NOT_FOUND(ErrorCategory.NOT_FOUND, "Brand authorization not found."),

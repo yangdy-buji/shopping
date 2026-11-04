@@ -14,6 +14,11 @@ public interface OfferInternalApi {
     /** 交易、营销、售后、履约用：offer 与产品的下单快照（最多 200 个；未绑定产品与不存在的 offer 不在结果中）。 */
     List<OfferSnapshotView> batchGetOfferSnapshot(List<Long> offerIds);
 
+    /** offer 最近 days 天的净销量（offer_daily_sales，搜索排序用，变更 iteration-5 #339）；没有销量的 offer 不在结果里。 */
+    default java.util.Map<Long, Long> recentUnitsSold(java.util.Collection<Long> offerIds, int days) {
+        return java.util.Map.of();
+    }
+
     /** 产品下的在售 offer（含 gift_only，调用方按 giftOnly 过滤）。 */
     List<OfferSnapshotView> listOnShelfOffersByProduct(long productId);
 

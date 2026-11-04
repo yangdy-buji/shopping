@@ -63,6 +63,8 @@ public class OfferInternalService implements OfferInternalApi {
     private final ProductSupport support;
     private final OfferServiceMapper offerServices;
 
+    private final com.yuanyuan.product.infrastructure.price.OfferDailySalesMapper dailySales;
+
     OfferInternalService(
             OfferMapper offers,
             ProductMapper products,
@@ -72,7 +74,9 @@ public class OfferInternalService implements OfferInternalApi {
             CategoryService catalog,
             FrontendCategoryService frontendCategories,
             ProductSupport support,
-            OfferServiceMapper offerServices) {
+            OfferServiceMapper offerServices,
+            com.yuanyuan.product.infrastructure.price.OfferDailySalesMapper dailySales) {
+        this.dailySales = dailySales;
         this.offerServices = offerServices;
         this.offers = offers;
         this.products = products;
@@ -82,6 +86,20 @@ public class OfferInternalService implements OfferInternalApi {
         this.catalog = catalog;
         this.frontendCategories = frontendCategories;
         this.support = support;
+    }
+
+    @Override
+    public Map<Long, Long> recentUnitsSold(java.util.Collection<Long> offerIds, int days) {
+        if (offerIds == null || offerIds.isEmpty()) {
+            return Map.of();
+        }
+        java.time.LocalDate since = java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles"))
+                .minusDays(days);
+        Map<Long, Long> out = new java.util.HashMap<>();
+        for (var r : dailySales.recent(offerIds, since)) {
+            out.put(r.offerId, r.units == null ? 0L : r.units.longValue());
+        }
+        return out;
     }
 
     @Override

@@ -128,7 +128,7 @@ export const tradeApi = {
     ),
   /** 限购展示：每人限购与还可买数量。 */
   purchaseLimits: (offerIds: string[]) =>
-    request<PurchaseLimit[]>(`${BUYER}/cart/purchase-limits?${offerIds.map((id) => `offerIds=${encodeURIComponent(id)}`).join("&")}`),
+    request<PurchaseLimit[]>(`${BUYER}/purchase-limits?${offerIds.map((id) => `offerIds=${encodeURIComponent(id)}`).join("&")}`),
 };
 
 /** 按层级取子组件（父组件 id → 子组件 id 列表，有序）。 */

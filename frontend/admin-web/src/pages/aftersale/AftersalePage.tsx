@@ -127,7 +127,11 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
   const { message } = App.useApp();
   const qc = useQueryClient();
   const detail = useQuery({ queryKey: ["aftersale", aftersaleNo], queryFn: () => aftersaleAdminApi.detail(aftersaleNo) });
-  const [panel, setPanel] = useState<"approve" | "reject" | "negotiate" | "inspect">();
+  const [panel, setPanel] = useState<"approve" | "reject" | "negotiate" | "inspect" | "redo">();
+  const staff = useStaffSession();
+  const staffPerms = new Set(staff.data?.permissions ?? []);
+  // 接口要 aftersale:handle 或 risk:manage（仓库只有 aftersale:inspect，变更 iteration-5 #322）
+  const canSeeRisk = staffPerms.has("*") || staffPerms.has("aftersale:handle") || staffPerms.has("risk:manage");
   const d = detail.data;
   const actions = new Set(d?.actions ?? []);
 
@@ -205,17 +209,19 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
               <Descriptions.Item label="验收">{d.returnShipment.inspectResult ?? "—"}</Descriptions.Item>
             </Descriptions>
           )}
-          <BuyerRisk detail={d} />
+          {canSeeRisk && <BuyerRisk detail={d} />}
           <Space wrap>
             {actions.has("APPROVE") && <Button type="primary" onClick={() => setPanel("approve")}>同意</Button>}
             {actions.has("REJECT") && <Button danger onClick={() => setPanel("reject")}>拒绝</Button>}
             {actions.has("INSPECT") && <Button type="primary" onClick={() => setPanel("inspect")}>验收</Button>}
             {actions.has("NEGOTIATE") && <Button onClick={() => setPanel("negotiate")}>留言 / 协商</Button>}
+            {actions.has("REDO_SERVICE") && <Button onClick={() => setPanel("redo")}>安排返工</Button>}
             {actions.has("RETRY_REFUND") && (
               <Button onClick={() => done(aftersaleAdminApi.retryRefund(aftersaleNo), "已重新发起退款")}>重试退款</Button>
             )}
           </Space>
           {panel === "approve" && <ApprovePanel detail={d} onSubmit={(p) => done(p, "已同意")} />}
+          {panel === "redo" && <ReasonPanel label="返工说明" onSubmit={(v) => done(aftersaleAdminApi.redoService(aftersaleNo, v), "已安排返工")} />}
           {panel === "reject" && <ReasonPanel label="拒绝理由" onSubmit={(v) => done(aftersaleAdminApi.reject(aftersaleNo, v), "已拒绝")} />}
           {panel === "negotiate" && <NegotiatePanel onSubmit={(m, internal, amount) => done(aftersaleAdminApi.negotiate(aftersaleNo, m, internal, amount), "已发送")} />}
           {panel === "inspect" && <InspectPanel detail={d} onSubmit={(p) => done(p, "已验收")} />}

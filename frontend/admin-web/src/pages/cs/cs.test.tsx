@@ -220,6 +220,7 @@ function renderDetail() {
 describe("赔付单", () => {
   it("审批、驳回与登记打款", async () => {
     serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"] } },
       { method: "POST", path: "/api/admin/v1/cs/compensations/", status: 204 },
       { path: "/api/admin/v1/cs/compensation-rules", body: [{ type: "GOODWILL", level: 1, maxAmount: m("20.00"), approverRole: "CS_AGENT" }] },
       {
@@ -250,8 +251,21 @@ describe("赔付单", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("sourceType=AFTERSALE_ARBITRATION"))).toBe(true));
   });
 
+  it("没有审批与打款权限：不显示按钮（变更 iteration-5 #322）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "4", permissions: ["cs:compensation"] } },
+      { path: "/api/admin/v1/cs/compensation-rules", body: [] },
+      { path: "/api/admin/v1/cs/compensations", body: { items: [comp], total: 1, page: 1, size: 20 } },
+    );
+    renderPage(<CompensationsPage />);
+    expect(await screen.findByText("CP1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^通\s*过$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^驳\s*回$/ })).toBeNull();
+  });
+
   it("审批失败提示", async () => {
     serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"] } },
       { method: "POST", path: "/api/admin/v1/cs/compensations/CP1/approve", status: 403, body: { code: "CS_COMPENSATION_APPROVER_INVALID", message: "You can't approve this compensation." } },
       { path: "/api/admin/v1/cs/compensation-rules", body: [] },
       { path: "/api/admin/v1/cs/compensations", body: { items: [comp], total: 1, page: 1, size: 20 } },

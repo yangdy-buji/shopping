@@ -103,7 +103,7 @@ class CsAdminController {
     // ---------------------------------------------------------------- 工单
 
     @Operation(summary = "统一队列（按处理时限剩余时间排序；sla = BREACHING 即将超时 / BREACHED 已超时；默认不含已关闭）")
-    @RequirePermission(Permissions.CS_CASE)
+    @RequirePermission({Permissions.CS_CASE, Permissions.CS_COMPLAINT, Permissions.CS_IP_NOTICE})
     @GetMapping("/cases")
     CsCasePage queue(
             @RequestParam(required = false) String queue,

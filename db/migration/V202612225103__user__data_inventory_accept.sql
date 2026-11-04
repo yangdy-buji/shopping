@@ -2,6 +2,9 @@
 -- ① 登记的字段不是实际列的改正；② 真正含个人信息未登记的照实登记（处理或保留口径）；③ 带 user_id 的商业记录登记为豁免，理由写清，请律师确认（docs/legal/review-checklist.md）。
 -- retained_reason 是对买家的回执文案（英文），同一模块取第一条。id 段 5100–5159。
 
+UPDATE admin_role SET permissions = JSON_ARRAY_APPEND(permissions, '$', 'product:offer:capability'), updated_at = UTC_TIMESTAMP(3)
+ WHERE id = 2 AND preset = 1 AND NOT JSON_CONTAINS(permissions, '"product:offer:capability"') AND NOT JSON_CONTAINS(permissions, '"*"');
+
 -- ① 字段改正
 UPDATE data_inventory SET field_name = 'user_id,receiver_snapshot' WHERE module = 'trade' AND table_name = 'trade_order';
 UPDATE data_inventory SET field_name = 'user_id,payment_brief,risk_identity' WHERE module = 'trade' AND table_name = 'parent_order';

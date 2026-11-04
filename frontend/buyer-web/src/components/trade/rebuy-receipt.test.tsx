@@ -173,12 +173,12 @@ describe("详情页预估到手价、预计送达与限购（iteration-4 #332、
   });
 
   it("限购：显示每人限购，数量上限随还可买变化；买满时不能加购", async () => {
-    serve({ path: "/api/buyer/v1/cart/purchase-limits", body: [{ offerId: "7001", perOrderMax: "5", perBuyerMax: "3", remaining: "2" }] });
+    serve({ path: "/api/buyer/v1/purchase-limits", body: [{ offerId: "7001", perOrderMax: "5", perBuyerMax: "3", remaining: "2" }] });
     render(<AddToCart offerId="7001" returnTo="/p/x-1" />);
     expect(await screen.findByText("Limit 3 per customer (2 left for you)")).toBeTruthy();
     expect(screen.getAllByRole("option")).toHaveLength(2);
     cleanup();
-    serve({ path: "/api/buyer/v1/cart/purchase-limits", body: [{ offerId: "7001", perBuyerMax: "3", remaining: "0" }] });
+    serve({ path: "/api/buyer/v1/purchase-limits", body: [{ offerId: "7001", perBuyerMax: "3", remaining: "0" }] });
     render(<AddToCart offerId="7001" returnTo="/p/x-1" />);
     expect(await screen.findByText("You've reached the purchase limit for this item.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Add to cart" }) as HTMLButtonElement).disabled).toBe(true);

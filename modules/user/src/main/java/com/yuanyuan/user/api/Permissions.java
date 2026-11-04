@@ -10,6 +10,7 @@ public final class Permissions {
 
     public static final String PRODUCT_CATEGORY = "product:category";
     public static final String PRODUCT_OFFER = "product:offer";
+    public static final String PRODUCT_OFFER_CAPABILITY = "product:offer:capability";
     public static final String PRODUCT_PRICE = "product:price";
     public static final String PRODUCT_REVIEW = "product:review";
     public static final String INVENTORY_ADJUST = "inventory:adjust";
@@ -110,6 +111,7 @@ public final class Permissions {
     public static final List<Definition> ALL = List.of(
             new Definition(PRODUCT_CATEGORY, "类目与属性", false),
             new Definition(PRODUCT_OFFER, "商品管理", false),
+            new Definition(PRODUCT_OFFER_CAPABILITY, "商品能力设置（不可搜索、隐藏价格）", true),
             new Definition(PRODUCT_PRICE, "价格管理", false),
             new Definition(PRODUCT_REVIEW, "商品审核", false),
             new Definition(INVENTORY_ADJUST, "库存调整", false),

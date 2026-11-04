@@ -25,6 +25,22 @@ public interface AuthApi {
 
     BuyerLoginResult confirmSocialBind(long challengeId, String code, String bindToken);
 
+    /** 已绑定的社交登录（买家端 #19；变更 iteration-5 #333）：提供方与绑定时间，不返回提供方的用户标识。 */
+    default java.util.List<SocialIdentityView> listSocialIdentities(long userId) {
+        return java.util.List.of();
+    }
+
+    /**
+     * 解绑：邮箱验证码恒可登录，所以解绑后不会失去登录方式；只删这一条，发安全提醒邮件。没有绑定时幂等返回。
+     *
+     * @param provider GOOGLE / APPLE
+     */
+    default void unbindSocial(long userId, String provider) {
+        throw new UnsupportedOperationException("unbindSocial");
+    }
+
+    record SocialIdentityView(String provider, java.time.Instant boundAt) {}
+
     // ---------- 设备登录记录与会话 ----------
 
     /** 登录成功、会话 id 轮换后调用；买家新设备登录会发提醒邮件（带“不是我”一键登出链接）。 */

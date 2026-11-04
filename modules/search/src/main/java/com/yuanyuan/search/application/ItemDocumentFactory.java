@@ -69,6 +69,17 @@ public final class ItemDocumentFactory {
             Map<Long, OfferStockView> stock,
             CategoryTree tree,
             SearchCatalogSource.Rating rating) {
+        return build(p, price, stock, tree, rating, Map.of());
+    }
+
+    /** @param sales offer 近 30 天净销量；文档取该产品可索引 offer 之和（变更 iteration-5 #339） */
+    public static Optional<ItemDocument> build(
+            ProductForIndex p,
+            ProductPriceSummaryView price,
+            Map<Long, OfferStockView> stock,
+            CategoryTree tree,
+            SearchCatalogSource.Rating rating,
+            Map<Long, Long> sales) {
         List<OfferForIndex> offers = eligibleOffers(p);
         if (offers.isEmpty() || price == null || price.minPrice() == null) {
             return Optional.empty();
@@ -122,7 +133,9 @@ public final class ItemDocumentFactory {
                                 ? java.util.stream.Stream.<DeliveryBy>empty()
                                 : o.deliveryModes().stream())
                         .toList()),
-                0L,
+                offers.stream()
+                        .mapToLong(o -> sales.getOrDefault(o.offerId(), 0L))
+                        .sum(),
                 ratingAvg,
                 reviewCount,
                 ratingSort(ratingAvg, reviewCount),

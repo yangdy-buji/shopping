@@ -96,6 +96,38 @@ describe("商品管理", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("status=ON_SHELF"))).toBe(true));
   });
 
+  it("能力设置：有权限才显示；勾选带 version 提交（变更 iteration-5 #338）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["product:offer:capability"] } },
+      { method: "PUT", path: "/api/admin/v1/offers/501/capabilities", body: { version: 3 } },
+      { path: "/api/admin/v1/offers/warranty-terms", body: warranties },
+      { path: "/api/admin/v1/offers/501", body: { ...detail, notSearchable: false, priceHidden: true } },
+      { path: "/api/admin/v1/offers?", body: offers },
+    );
+    renderPage(<OffersPage />);
+    expect(await screen.findByText("BRZ-BLK")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /编\s*辑/ })[0]);
+    fireEvent.click(await screen.findByLabelText("不可搜索"));
+    await waitFor(() => {
+      const c = calls.find((x) => x.path.endsWith("/501/capabilities"));
+      expect(c?.body).toEqual({ notSearchable: true, priceHidden: true, expectedVersion: 2 });
+    });
+  });
+
+  it("能力设置：没有权限不显示", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["product:offer"] } },
+      { path: "/api/admin/v1/offers/warranty-terms", body: warranties },
+      { path: "/api/admin/v1/offers/501", body: detail },
+      { path: "/api/admin/v1/offers?", body: offers },
+    );
+    renderPage(<OffersPage />);
+    expect(await screen.findByText("BRZ-BLK")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /编\s*辑/ })[0]);
+    expect(await screen.findByText("暂不能上架")).toBeTruthy();
+    expect(screen.queryByLabelText("不可搜索")).toBeNull();
+  });
+
   it("新建：匹配产品库命中后只填经营信息", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/product-library/match", body: [{ productId: "301", familyId: "201", title: "Coolio Breeze 8000 Black", matchedBy: "GTIN", score: 1, alreadyHasMyOffer: false, status: "ACTIVE" }] },

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { accountApi, type SessionItem } from "@/lib/account";
+import { SocialIdentities } from "./social-identities";
 
 /** 账号概览：地址、券、客服、消息、改邮箱 / 隐私选择 / 注销入口、登录设备列表与远程登出、登出全部设备。 */
 export function AccountOverview() {
@@ -105,6 +106,7 @@ export function AccountOverview() {
         <h2 id="sec-h" className="text-lg font-semibold">
           Sign-in and privacy
         </h2>
+        <SocialIdentities />
         <Link href="/account/email" className="underline">
           Change your email
         </Link>{" "}

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
+import { useStaffSession } from "../../session";
 import {
   Alert,
   App,
@@ -250,6 +251,38 @@ function Blockers({ offer }: { offer: OfferDetail }) {
   );
 }
 
+/**
+ * 能力设置（变更 iteration-5 #338）：不可搜索、隐藏价格。按 version 条件更新、记审计；只有 product:offer:capability 能改。
+ * 标签与扩展属性（#22）推后，这里是最小入口。
+ */
+function Capabilities({ offer, onSaved }: { offer: OfferDetail; onSaved: () => void }) {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const session = useStaffSession();
+  const perms = new Set(session.data?.permissions ?? []);
+  if (!perms.has("*") && !perms.has("product:offer:capability")) return null;
+  const save = async (notSearchable: boolean, priceHidden: boolean) => {
+    try {
+      await offerApi.updateCapabilities(offer.offerId!, { notSearchable, priceHidden, expectedVersion: offer.version! });
+      message.success("已保存");
+      void qc.invalidateQueries({ queryKey: ["offer", offer.offerId] });
+      onSaved();
+    } catch (e) {
+      message.error(errorMessage(e, "保存失败"));
+    }
+  };
+  return (
+    <Space wrap>
+      <Checkbox checked={!!offer.notSearchable} onChange={(e) => void save(e.target.checked, !!offer.priceHidden)}>
+        不可搜索
+      </Checkbox>
+      <Checkbox checked={!!offer.priceHidden} onChange={(e) => void save(!!offer.notSearchable, e.target.checked)}>
+        隐藏价格
+      </Checkbox>
+    </Space>
+  );
+}
+
 function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; onClose: () => void; onSaved: () => void }) {
   const { message } = App.useApp();
   const fail = useFail();
@@ -268,6 +301,7 @@ function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; onClose: 
             </Typography.Text>
             {o.banReason && <Alert type="error" message={`封禁原因：${o.banReason}`} />}
             <Blockers offer={o} />
+            <Capabilities offer={o} onSaved={onSaved} />
           </Space>
           <Form<OfferFormValues>
           name="offers-1"

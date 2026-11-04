@@ -20,8 +20,6 @@ public enum TradeError implements ErrorCode {
     TRADE_ORDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "Order not found."),
     /** 改地址（迭代 3）。 */
     TRADE_ADDRESS_LOCKED(ErrorCategory.BUSINESS_RULE, "The shipping address for this order can no longer be changed."),
-    /** 自动完成未到期（迭代 3）。 */
-    TRADE_NOT_DUE(ErrorCategory.CONFLICT, "This order is not yet due for completion."),
     /** gift_only、预售、能力位不可加购的 offer。 */
     TRADE_CART_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This item can't be added to the cart."),
     /** 购物车行数超过上限（游客 50 行）。 */

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, renderPage, serve } from "../../test-utils";
-import { OrdersPage } from "./OrdersPage";
+import { OrdersPage, RemarksCard } from "./OrdersPage";
 import { PurchaseLimitPanel } from "./PurchaseLimitPanel";
 
 const page = {
@@ -82,8 +82,20 @@ describe("交易后台", () => {
     expect(await screen.findByText(/PAY WAIT_PAY → WAIT_SHIP/)).toBeTruthy();
   });
 
+  it("财务只读：能看备注，没有添加入口（变更 iteration-5 #322）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "5", permissions: ["trade:order:read"] } },
+      { path: "/api/admin/v1/orders/S1/remarks", body: [{ id: "1", operatorId: "7", content: "Called buyer", createdAt: "2026-11-01T00:00:00Z" }] },
+    );
+    renderPage(<RemarksCard orderNo="S1" />);
+    expect(await screen.findByText(/Called buyer/)).toBeTruthy();
+    await waitFor(() => expect(calls.some((c) => c.path === "/api/admin/v1/session")).toBe(true));
+    expect(screen.queryByLabelText("新备注")).toBeNull();
+  });
+
   it("内部备注与导出 CSV（iteration-4 #336）：导出链接带当前筛选；添加备注后刷新列表", async () => {
     serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"] } },
       { method: "POST", path: "/api/admin/v1/orders/S1/remarks", body: { id: "2", operatorId: "7", content: "Gift wrap", createdAt: "2026-11-02T10:00:00Z" } },
       { path: "/api/admin/v1/orders/S1/remarks", body: [{ id: "1", operatorId: "7", content: "Called buyer", createdAt: "2026-11-01T10:00:00Z" }] },
       { path: "/api/admin/v1/orders/S1/logs", body: logs },

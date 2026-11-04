@@ -708,6 +708,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/auth/social/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 已绑定的 Google、Apple 登录 */
+        get: operations["listSocialIdentities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/social/identities/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 解绑 Google 或 Apple 登录（邮箱验证码仍可登录；发安全提醒邮件） */
+        delete: operations["unbindSocialIdentity"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/auth/step-up/start": {
         parameters: {
             query?: never;
@@ -4191,6 +4225,11 @@ export interface components {
             legalEntityName?: string;
             legalPages?: boolean;
         };
+        SocialIdentityItem: {
+            /** Format: date-time */
+            boundAt?: string;
+            provider?: string;
+        };
         SpecOptionResponse: {
             effectivePrice?: {
                 [key: string]: unknown;
@@ -5521,6 +5560,46 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["BuyerSessionResponse"];
                 };
+            };
+        };
+    };
+    listSocialIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SocialIdentityItem"][];
+                };
+            };
+        };
+    };
+    unbindSocialIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

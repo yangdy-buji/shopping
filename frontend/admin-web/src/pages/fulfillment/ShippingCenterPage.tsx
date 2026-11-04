@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Table, Tabs, Tag } from "antd";
 import { useRef, useState } from "react";
+import { useStaffSession } from "../../session";
 import {
   FAIL_REASON_LABELS,
   STATUS_LABELS,
@@ -23,6 +24,11 @@ function errorText(e: unknown): string {
 export function ShippingCenterPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
+  const session = useStaffSession();
+  const perms = new Set(session.data?.permissions ?? []);
+  const canRiskReview = perms.has("*") || perms.has("fulfillment:risk_review");
+  const canShip = perms.has("*") || perms.has("fulfillment:ship");
+  const [shipBy, setShipBy] = useState<ShipDeliveryRow>();
   const [tab, setTab] = useState("PENDING_LABEL");
   const [keyword, setKeyword] = useState<string>();
   const [page, setPage] = useState(1);
@@ -265,9 +271,14 @@ export function ShippingCenterPage() {
                       发货
                     </Button>
                   )}
-                  {tab === "RISK_HOLD" && (
+                  {tab === "RISK_HOLD" && canRiskReview && (
                     <Button size="small" onClick={() => releaseRisk(r.deliveryNo!)}>
                       复核通过
+                    </Button>
+                  )}
+                  {canShip && SHIP_BY_STATUSES.has(r.status ?? "") && (
+                    <Button size="small" onClick={() => setShipBy(r)}>
+                      登记预计发货日
                     </Button>
                   )}
                 </Space>
@@ -293,6 +304,16 @@ export function ShippingCenterPage() {
         />
       </Card>
 
+      {shipBy && (
+        <ShipByModal
+          row={shipBy}
+          onClose={() => setShipBy(undefined)}
+          onDone={() => {
+            setShipBy(undefined);
+            void qc.invalidateQueries({ queryKey: ["ship-deliveries"] });
+          }}
+        />
+      )}
       {shipping && <SellerShipModal row={shipping} onClose={() => setShipping(undefined)} onDone={refresh} />}
 
       <Modal title="导入运单号（CSV）" open={importOpen} onCancel={() => setImportOpen(false)} onOk={submitImport} okText="导入">
@@ -306,6 +327,45 @@ export function ShippingCenterPage() {
 type ShipForm = { carrierCode: string; trackingNo: string; carrierNameOther?: string; trackingUrl?: string };
 
 /** 商家配送发货弹窗：选承运商（OTHER 须填名称与查询链接）、录入运单号；提交时带当前地址版本，买家已改地址则拒绝。 */
+/** 还没发出的发货单才需要登记（FTC 延迟通知用这个日期，变更 iteration-5 #324）。 */
+const SHIP_BY_STATUSES = new Set(["PENDING_LABEL", "PENDING_SELLER_SHIP", "PENDING_PROVIDER_PICKUP", "LABELED", "PARTIALLY_SHIPPED"]);
+
+/**
+ * 登记预计发货日（FTC Mail Order Rule 要求延迟通知给出修订后的发货日期；不登记时按默认顺延）。
+ */
+function ShipByModal({ row, onClose, onDone }: { row: ShipDeliveryRow; onClose: () => void; onDone: () => void }) {
+  const { message } = App.useApp();
+  const [date, setDate] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal
+      open
+      title={`登记预计发货日：${row.deliveryNo}`}
+      okText="登记"
+      okButtonProps={{ disabled: !date, loading: busy }}
+      onCancel={onClose}
+      onOk={async () => {
+        setBusy(true);
+        try {
+          await shippingApi.registerShipBy(row.deliveryNo!, date, reason || undefined);
+          message.success("已登记，下一次延迟通知按这个日期");
+          onDone();
+        } catch (e) {
+          message.error(errorText(e));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <Space direction="vertical" style={{ width: "100%" }}>
+        <Input aria-label="预计发货日" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <Input aria-label="原因" placeholder="原因（选填）" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Space>
+    </Modal>
+  );
+}
+
 function SellerShipModal({ row, onClose, onDone }: { row: ShipDeliveryRow; onClose: () => void; onDone: () => void }) {
   const { message } = App.useApp();
   const [form] = Form.useForm<ShipForm>();

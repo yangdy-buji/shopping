@@ -13,8 +13,6 @@ public enum LogisticsError implements ErrorCode {
     CHANNEL_LOGISTICS_PROVIDER_UNKNOWN(ErrorCategory.INVALID_ARGUMENT, "This shipping provider is not supported."),
     /** 购买面单被拒（地址无效、余额不足、承运商拒收）；details 带渠道原因，履约映射为 LabelFailReason。 */
     CHANNEL_LOGISTICS_LABEL_REJECTED(ErrorCategory.BUSINESS_RULE, "The shipping label could not be purchased."),
-    /** 作废被拒（已扫描或超过可退期限）。 */
-    CHANNEL_LOGISTICS_VOID_REJECTED(ErrorCategory.CONFLICT, "The shipping label can no longer be voided."),
     /** webhook 验签失败或时间戳超出容忍窗口。 */
     CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID(ErrorCategory.INVALID_ARGUMENT, "Invalid webhook signature.");
 

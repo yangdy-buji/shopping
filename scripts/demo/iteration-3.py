@@ -229,7 +229,60 @@ class Demo:
 
     # ------------------------------------------------ 管理员
 
+    def _session_file(self) -> Path:
+        return Path(self.args.totp_file).with_name("admin-session.json")
+
+    def _reuse_admin_session(self) -> bool:
+        """复用上一次演示的管理员会话：登录限频窗口 15 分钟，连续跑多个演示不反复登录（变更 iteration-5 #342）。Cookie 只存本机 0600 文件（.e2e-auth 不入库）。"""
+        f = self._session_file()
+        if not f.exists():
+            return False
+        try:
+            saved = json.loads(f.read_text())
+            for c in saved:
+                self.admin.jar.set_cookie(
+                    http.cookiejar.Cookie(
+                        0, c["name"], c["value"], None, False, c["domain"], True, False, c["path"], True, c["secure"],
+                        None, True, None, None, {},
+                    )
+                )
+        except (ValueError, KeyError, TypeError):
+            return False
+        status, _ = self.admin.request("GET", "/api/admin/v1/session", check=False)
+        if status == 200:
+            print("  复用上次的管理员会话")
+            return True
+        self.admin.jar.clear()
+        return False
+
+    def _save_admin_session(self):
+        f = self._session_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps([
+            {"name": c.name, "value": c.value, "domain": c.domain, "path": c.path, "secure": c.secure}
+            for c in self.admin.jar
+        ]))
+        f.chmod(0o600)
+
+    def _login_with_wait(self, body):
+        """429（登录限频）时等窗口过去再试，最长 16 分钟。"""
+        deadline = time.time() + 16 * 60
+        while True:
+            status, r = self.admin.request("POST", "/api/admin/v1/auth/login", body, check=False)
+            if status != 429 or time.time() > deadline:
+                return status, r
+            print("  登录限频（15 分钟窗口），60 秒后重试", flush=True)
+            time.sleep(60)
+            secret = os.environ.get("DEMO_ADMIN_TOTP_SECRET") or os.environ.get("E2E_ADMIN_TOTP_SECRET")
+            totp_file = Path(self.args.totp_file)
+            if not secret and totp_file.exists():
+                secret = totp_file.read_text().strip()
+            if secret:
+                body["totp"] = totp(secret)
+
     def admin_login(self):
+        if self._reuse_admin_session():
+            return
         password = os.environ.get("DEMO_ADMIN_PASSWORD") or self.secrets.get("BOOTSTRAP_ADMIN_PASSWORD")
         if not password:
             raise DemoError("缺少管理员密码：设 DEMO_ADMIN_PASSWORD 或检查 secrets 文件")
@@ -240,11 +293,11 @@ class Demo:
         body = {"email": self.args.admin_email, "password": password}
         if secret:
             body["totp"] = totp(secret)
-        status, r = self.admin.request("POST", "/api/admin/v1/auth/login", body, check=False)
+        status, r = self._login_with_wait(body)
         if status == 401 and secret:
             time.sleep(31 - time.time() % 30)
             body["totp"] = totp(secret)
-            status, r = self.admin.request("POST", "/api/admin/v1/auth/login", body, check=False)
+            status, r = self._login_with_wait(body)
         if not 200 <= status < 300:
             raise DemoError(f"管理员登录失败：{status} {(r or {}).get('code')}")
         if r and r.get("status") == "MFA_ENROLL_REQUIRED":
@@ -254,6 +307,7 @@ class Demo:
             totp_file.chmod(0o600)
             print(f"  管理员首次绑定 TOTP，密钥已保存到 {totp_file}（不入库）")
         self.admin.get("/api/admin/v1/session")
+        self._save_admin_session()
 
     def preflight(self):
         self.step("环境检查")

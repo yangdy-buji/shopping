@@ -129,15 +129,23 @@ class PreferenceDemo(it3.Demo):
             raise DemoError("/reviews/invitations 应显示已退出")
         print("  偏好中心关闭后，评价页同样显示已退出")
 
+    def pick_offer(self) -> str:
+        """没给 --offer 时取 dev 上第一个在售的实物 offer；没有就明确报错（依赖已有在售商品）。"""
+        items = self.admin.get("/api/admin/v1/offers?status=ON_SHELF&page=1&size=20")["items"]
+        for o in items:
+            if o.get("fulfillmentType") in (None, "PHYSICAL"):
+                return o["offerId"]
+        raise DemoError("dev 上没有在售的实物 offer：先跑其他演示建商品，或用 --offer 指定")
+
     def run_abandoned(self):
-        self.step("3 弃购邮件（等 worker 任务 notification.abandoned-cart，最长约 1 小时）")
+        self.step("3 弃购邮件（手动触发 worker 任务 notification.abandoned-cart）")
         self.set_config("notification.abandoned-cart.enabled", "true")
         self.set_config("notification.abandoned-cart.min-age", "PT1S")
-        offer = self.args.offer
-        if not offer:
-            raise DemoError("--with-job 需要 --offer（dev 上在售 offer id，用于加购）")
+        offer = self.args.offer or self.pick_offer()
         self.buyer_in.post("/api/buyer/v1/cart/items", {"offerId": offer, "quantity": "1"})
-        mail_id = self.wait(lambda: self.mail_with_subject(self.email_in, "left items in your cart"), 3900, "弃购邮件")
+        time.sleep(2)  # min-age PT1S
+        self.admin.post("/api/admin/v1/system/jobs/notification.abandoned-cart/run", {"reason": f"demo {self.tag}"})
+        mail_id = self.wait(lambda: self.mail_with_subject(self.email_in, "left items in your cart"), 300, "弃购邮件")
         detail, headers = self.mail_detail(mail_id)
         text = detail.get("Text", "")
         for needle in ("utm_campaign=abandoned_cart", "/unsubscribe?token=", "/account/notifications", "Sheridan"):
@@ -183,8 +191,8 @@ def main():
     p = argparse.ArgumentParser(description="迭代 6 切片 6B 通知偏好与退订演示（只用于 dev，不打印任何密钥）")
     p.add_argument("--admin-email", default=it3.os.environ.get("DEMO_ADMIN_EMAIL", "admin@example.test"))
     p.add_argument("--totp-file", default=str(REPO / "frontend" / "buyer-web" / ".e2e-auth" / "admin-totp"))
-    p.add_argument("--with-job", action="store_true", help="临时打开弃购开关，等 worker 任务发邮件（最长约 1 小时，结束恢复）")
-    p.add_argument("--offer", help="--with-job 用：dev 上在售的 offer id")
+    p.add_argument("--with-job", action="store_true", help="临时打开弃购开关，手动触发 worker 任务发邮件（结束恢复）")
+    p.add_argument("--offer", help="--with-job 用：dev 上在售的 offer id（缺省取第一个在售实物）")
     p.add_argument("--fast-label", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--keep-risk-counters", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args()
@@ -202,7 +210,7 @@ def main():
         if args.with_job:
             demo.run_abandoned()
         else:
-            print("\n跳过 3、4（等定时任务）：加 --with-job --offer <id>；集成测试 NotificationPreferenceIntegrationTest 已覆盖")
+            print("\n跳过 3、4（等定时任务）：加 --with-job；集成测试 NotificationPreferenceIntegrationTest 已覆盖")
         demo.run_reviews()
     except DemoError as e:
         print(f"\n演示失败：{e}", file=sys.stderr)

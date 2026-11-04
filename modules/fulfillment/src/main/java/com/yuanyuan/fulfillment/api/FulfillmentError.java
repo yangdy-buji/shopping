@@ -10,15 +10,12 @@ public enum FulfillmentError implements ErrorCode {
     FUL_STATE_INVALID(ErrorCategory.CONFLICT, "This shipment is not in a valid state for this operation."),
     FUL_SELLER_SHIP_FORBIDDEN(ErrorCategory.FORBIDDEN, "This shipment must be shipped by the platform warehouse."),
     FUL_ALREADY_HANDED_OVER(ErrorCategory.CONFLICT, "This package has already been handed over to the carrier."),
-    FUL_VOUCHER_INSUFFICIENT(ErrorCategory.BUSINESS_RULE, "Not enough remaining uses on this voucher."),
     FUL_FREIGHT_TEMPLATE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Shipping template not found."),
     /** 规则缺少 ALL 兜底区域、首重 / 续重非法或服务级别重复。 */
     FUL_FREIGHT_TEMPLATE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The shipping template is invalid."),
     /** expectedVersion 不一致。 */
     FUL_FREIGHT_TEMPLATE_CONFLICT(
             ErrorCategory.CONFLICT, "The shipping template was modified. Please refresh and try again."),
-    /** 卖家没有可用的运费模板（offer 未指定且无默认模板）；计价记 UNDELIVERABLE 警告。 */
-    FUL_NO_FREIGHT_TEMPLATE(ErrorCategory.BUSINESS_RULE, "Shipping is not configured for this seller."),
     // ---- 迭代 3 追加（变更 iteration-3 #32） ----
     FUL_DELIVERY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Shipment not found."),
     FUL_PACKAGE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Package not found."),
@@ -55,8 +52,6 @@ public enum FulfillmentError implements ErrorCode {
     FUL_SHIPPING_RULE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The shipping rules are invalid."),
     /** 发货规则或发货设置的 expectedVersion 不一致。 */
     FUL_SETTING_CONFLICT(ErrorCategory.CONFLICT, "The settings were modified. Please refresh and try again."),
-    /** 物流渠道不可用（熔断）：自动打单转人工队列。 */
-    FUL_CHANNEL_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "The shipping service is temporarily unavailable."),
     /** 发货数量不合法：包裹行数量须为正且不超过该行未发数量（2026-11-02 review 跟进 D，原误用 FUL_AFTERSALE_HOLD）。 */
     FUL_SHIP_QUANTITY_INVALID(ErrorCategory.BUSINESS_RULE, "The quantity exceeds what is left to ship for this item."),
     // ---- 迭代 5 切片 5A：服务券与数字凭证（变更 iteration-5 #1–#29） ----
@@ -85,7 +80,6 @@ public enum FulfillmentError implements ErrorCode {
     FUL_REFUND_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This item can't be refunded."),
     // ---- 上门服务（迭代 6 切片 6A）----
     FUL_SLOT_FULL(ErrorCategory.CONFLICT, "That time slot just filled up. Please pick another."),
-    FUL_SLOT_HOLD_EXPIRED(ErrorCategory.CONFLICT, "Your time slot hold expired. Please pick a slot again."),
     FUL_SERVICE_NOT_COVERED(ErrorCategory.BUSINESS_RULE, "This service isn't available at your address."),
     FUL_RESCHEDULE_TOO_LATE(
             ErrorCategory.BUSINESS_RULE, "Appointments can't be changed within 24 hours. Please contact us."),

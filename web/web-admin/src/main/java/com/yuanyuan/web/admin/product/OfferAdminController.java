@@ -133,7 +133,9 @@ class OfferAdminController {
             Instant onShelfAt,
             int version,
             ProductItem product,
-            List<ShelfBlocker> blockers) {}
+            List<ShelfBlocker> blockers,
+            boolean notSearchable,
+            boolean priceHidden) {}
 
     record SaveOfferRequest(
             String requestId,
@@ -259,7 +261,9 @@ class OfferAdminController {
                 o.onShelfAt(),
                 o.version(),
                 o.product() == null ? null : ProductItem.of(o.product()),
-                o.blockers());
+                o.blockers(),
+                o.notSearchable(),
+                o.priceHidden());
     }
 
     @Operation(summary = "新建 offer（productId 为匹配到的产品，或 submissionId 关联待审核产品）；requestId 幂等")
@@ -314,6 +318,28 @@ class OfferAdminController {
                 r -> String.join(",", req.offerIds()),
                 req.reason() == null ? Map.of() : Map.of("reason", req.reason()),
                 () -> offers.offShelf(SELLER, ids(req.offerIds()), req.reason())));
+    }
+
+    record UpdateCapabilitiesRequest(boolean notSearchable, boolean priceHidden, int expectedVersion) {}
+
+    record UpdateCapabilitiesResponse(int version) {}
+
+    @Operation(operationId = "updateOfferCapabilities", summary = "设置不可搜索 / 隐藏价格（按 version 条件更新，记审计）")
+    @RequirePermission(Permissions.PRODUCT_OFFER_CAPABILITY)
+    @PutMapping("/{offerId}/capabilities")
+    UpdateCapabilitiesResponse updateCapabilities(
+            @PathVariable String offerId, @RequestBody UpdateCapabilitiesRequest req, HttpServletRequest http) {
+        int version = support.audited(
+                http,
+                "product:offer:capabilities",
+                "OFFER",
+                r -> offerId,
+                Map.of("notSearchable", req.notSearchable(), "priceHidden", req.priceHidden()),
+                () -> offers.updateCapabilities(
+                        SELLER,
+                        new OfferSellerApi.UpdateCapabilitiesCommand(
+                                id(offerId), req.notSearchable(), req.priceHidden(), req.expectedVersion())));
+        return new UpdateCapabilitiesResponse(version);
     }
 
     // ---------- 保修条款 ----------

@@ -163,6 +163,29 @@ class AuthService implements AuthApi {
     }
 
     @Override
+    public java.util.List<SocialIdentityView> listSocialIdentities(long userId) {
+        return accounts.identities(userId).stream()
+                .map(r -> new SocialIdentityView(r.provider, r.createdAt.toInstant(java.time.ZoneOffset.UTC)))
+                .toList();
+    }
+
+    @Override
+    public void unbindSocial(long userId, String provider) {
+        if (accounts.unbindIdentity(userId, provider) == 0) {
+            return;
+        }
+        UserRow u = accounts.get(userId);
+        notifications.sendNow(new NotificationSendApi.SendNowCommand(
+                "social-unbound-" + userId + "-" + provider + "-" + java.util.UUID.randomUUID(),
+                "AUTH_SOCIAL_UNBOUND",
+                "EMAIL",
+                "BUYER",
+                userId,
+                u.email,
+                Map.of("provider", "APPLE".equals(provider) ? "Apple" : "Google")));
+    }
+
+    @Override
     public BuyerLoginResult confirmSocialBind(long challengeId, String code, String bindToken) {
         String v = bindToken == null ? null : limiter.redis().opsForValue().get(bindKey(bindToken));
         if (v == null) {

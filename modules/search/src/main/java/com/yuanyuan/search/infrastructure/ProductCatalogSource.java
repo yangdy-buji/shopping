@@ -58,6 +58,13 @@ public class ProductCatalogSource implements SearchCatalogSource {
         this.reviews = reviews;
     }
 
+    private static final int RECENT_SALES_DAYS = 30;
+
+    @Override
+    public Map<Long, Long> recentSales(Collection<Long> offerIds) {
+        return offers.recentUnitsSold(offerIds, RECENT_SALES_DAYS);
+    }
+
     @Override
     public Map<Long, Rating> ratings(Collection<Long> familyIds) {
         if (reviews == null || familyIds.isEmpty()) {
