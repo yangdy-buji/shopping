@@ -94,6 +94,38 @@ class ListingValidatorTest {
     }
 
     @Test
+    void voucherOfferNeedsAValidFulfillmentConfig() {
+        String voucher = doc().replace("  fulfillmentType: PHYSICAL\n", "  fulfillmentType: VOUCHER\n");
+        ListingValidator.Validated missing = validate(voucher);
+        Issue i = issue(missing, "FIELD_REQUIRED");
+        assertThat(i.location().path()).isEqualTo("offer.fulfillmentConfig");
+        ListingValidator.Validated ok = validate(voucher.replace(
+                "  deliveryModes: [PLATFORM]\n",
+                "  deliveryModes: [PLATFORM]\n  fulfillmentConfig: { totalUses: 4, validDays: 30, allStores: true,"
+                        + " refundPolicy: EXPIRE_AUTO_REFUND }\n"));
+        assertThat(ok.issues())
+                .noneMatch(
+                        x -> x.location().path() != null && x.location().path().startsWith("offer.fulfillmentConfig"));
+        assertThat(ok.doc().offer().fulfillmentConfig())
+                .containsEntry("totalUses", 4L)
+                .containsEntry("allStores", true);
+        ListingValidator.Validated bad = validate(voucher.replace(
+                "  deliveryModes: [PLATFORM]\n",
+                "  deliveryModes: [PLATFORM]\n  fulfillmentConfig: { totalUses: 0 }\n"));
+        assertThat(bad.issues())
+                .extracting(x -> x.location().path())
+                .contains("offer.fulfillmentConfig.totalUses", "offer.fulfillmentConfig.validDays");
+        // 实物忽略履约配置
+        assertThat(validate(doc().replace(
+                                        "  deliveryModes: [PLATFORM]\n",
+                                        "  deliveryModes: [PLATFORM]\n  fulfillmentConfig: { a: 1 }\n"))
+                        .doc()
+                        .offer()
+                        .fulfillmentConfig())
+                .isNull();
+    }
+
+    @Test
     void staleEtagIsOnlyAWarning() {
         ListingValidator.Validated v = validate(GOLDEN);
         assertThat(v.passed()).isTrue();

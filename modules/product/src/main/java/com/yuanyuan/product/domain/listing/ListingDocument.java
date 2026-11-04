@@ -161,6 +161,7 @@ public record ListingDocument(
      * offer 段。
      *
      * @param returnPolicy 为空用类目默认
+     * @param fulfillmentConfig 服务券 / 数字凭证的履约配置（与管理后台同一字段，履约 VirtualConfig 校验；迭代 5 切片 5A），实物为空
      */
     public record Offer(
             String itemCondition,
@@ -169,10 +170,31 @@ public record ListingDocument(
             Long freightTemplateId,
             Long warrantyTermsId,
             ReturnPolicy returnPolicy,
-            String titleSuffix) {
+            String titleSuffix,
+            java.util.Map<String, Object> fulfillmentConfig) {
 
         public Offer {
             deliveryModes = deliveryModes == null ? List.of() : List.copyOf(deliveryModes);
+        }
+
+        /** 追加 fulfillmentConfig 前的构造器（实物不需要履约配置）。 */
+        public Offer(
+                String itemCondition,
+                String fulfillmentType,
+                List<String> deliveryModes,
+                Long freightTemplateId,
+                Long warrantyTermsId,
+                ReturnPolicy returnPolicy,
+                String titleSuffix) {
+            this(
+                    itemCondition,
+                    fulfillmentType,
+                    deliveryModes,
+                    freightTemplateId,
+                    warrantyTermsId,
+                    returnPolicy,
+                    titleSuffix,
+                    null);
         }
     }
 

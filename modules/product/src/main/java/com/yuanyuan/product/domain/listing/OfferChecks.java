@@ -5,11 +5,14 @@ import static com.yuanyuan.product.domain.listing.ListingValidator.DELIVERY_MODE
 import static com.yuanyuan.product.domain.listing.ListingValidator.FULFILLMENT_TYPES;
 import static com.yuanyuan.product.domain.listing.ListingValidator.SERVICE_MODES;
 
+import com.yuanyuan.common.i18n.DefaultMessages;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.fulfillment.api.VirtualConfig;
 import com.yuanyuan.product.domain.listing.ListingDocument.Offer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** listing-md/v1 offer 与服务选项校验（自 ListingValidator 拆分）。 */
 final class OfferChecks extends ListingCheck {
@@ -84,6 +87,22 @@ final class OfferChecks extends ListingCheck {
                             "titleSuffix contains \"" + h.matched() + "\".",
                             "no price or promotion"));
         }
+        Map<String, Object> config = o.fulfillmentConfig();
+        FulfillmentType ft = FulfillmentType.parse(fulfillmentType).orElse(null);
+        if (ft != null && ft != FulfillmentType.PHYSICAL) {
+            // 服务券 / 数字凭证：履约配置与管理后台同一套校验（迭代 5 切片 5A）
+            for (VirtualConfig.Issue i : VirtualConfig.validate(ft, config)) {
+                issues.field(
+                        "missing".equals(i.variant()) ? IssueCode.FIELD_REQUIRED : IssueCode.FIELD_TYPE,
+                        "offer." + i.field(),
+                        DefaultMessages.find(i.text()).orElse(null),
+                        ft == FulfillmentType.VOUCHER
+                                ? "{totalUses, validDays | validTo, allStores | storeIds, maxUsesPerRedemption, refundPolicy}"
+                                : "{source: POOL, lowStockThreshold, autoCompleteDays}");
+            }
+        } else {
+            config = null;
+        }
         return new Offer(
                 condition,
                 fulfillmentType,
@@ -91,7 +110,8 @@ final class OfferChecks extends ListingCheck {
                 o.freightTemplateId(),
                 o.warrantyTermsId(),
                 o.returnPolicy(),
-                o.titleSuffix());
+                o.titleSuffix(),
+                config);
     }
 
     void serviceOptions() {

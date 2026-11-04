@@ -324,7 +324,49 @@ final class ListingYamlBinder {
                 longValue(e, "freightTemplateId", "offer.freightTemplateId"),
                 longValue(e, "warrantyTermsId", "offer.warrantyTermsId"),
                 rp,
-                str(e, "titleSuffix", "offer.titleSuffix"));
+                str(e, "titleSuffix", "offer.titleSuffix"),
+                plainMap(e.get("fulfillmentConfig"), "offer.fulfillmentConfig"));
+    }
+
+    /** 任意 YAML 映射转为普通 Map（标量按 BOOL / INT / FLOAT 转成布尔、整数、小数，其余为字符串）；类型不对报错返回 null。 */
+    private Map<String, Object> plainMap(Y y, String path) {
+        YMap m = map(y, path);
+        if (m == null) {
+            return null;
+        }
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        m.entries().forEach((k, v) -> out.put(k, plain(v)));
+        return out;
+    }
+
+    private static Object plain(Y y) {
+        if (y instanceof YScalar s) {
+            if (s.isNull()) {
+                return null;
+            }
+            String v = s.value().trim();
+            try {
+                return switch (s.kind()) {
+                    case "BOOL" -> Boolean.parseBoolean(v.toLowerCase(java.util.Locale.ROOT));
+                    case "INT" -> Long.parseLong(v.replace("_", ""));
+                    case "FLOAT" -> new java.math.BigDecimal(v.replace("_", ""));
+                    default -> v;
+                };
+            } catch (NumberFormatException e) {
+                return v;
+            }
+        }
+        if (y instanceof YSeq seq) {
+            List<Object> out = new ArrayList<>();
+            seq.items().forEach(i -> out.add(plain(i)));
+            return out;
+        }
+        if (y instanceof YMap m) {
+            Map<String, Object> out = new java.util.LinkedHashMap<>();
+            m.entries().forEach((k, v) -> out.put(k, plain(v)));
+            return out;
+        }
+        return null;
     }
 
     private List<ServiceOption> serviceOptions(Y y) {

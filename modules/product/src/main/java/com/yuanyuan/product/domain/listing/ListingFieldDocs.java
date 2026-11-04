@@ -296,6 +296,15 @@ final class ListingFieldDocs {
                     List.of(),
                     "Short merchant note shown after the title, up to 128 characters."),
             row(
+                    "offer.fulfillmentConfig",
+                    "object",
+                    false,
+                    null,
+                    List.of(),
+                    "Required for VOUCHER {totalUses, validDays | validTo, allStores | storeIds, maxUsesPerRedemption,"
+                            + " refundPolicy} and CREDENTIAL {source: POOL, lowStockThreshold, autoCompleteDays};"
+                            + " omit for PHYSICAL."),
+            row(
                     "serviceOptions[]",
                     "list",
                     false,

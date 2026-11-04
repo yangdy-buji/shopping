@@ -407,7 +407,7 @@ public final class ListingSpecGenerator {
                 "offer":{"type":"object","required":["fulfillmentType"],"properties":{"itemCondition":{"enum":["NEW"]},"fulfillmentType":{"enum":$FULFILLMENT_TYPES$},\
                 "deliveryModes":{"type":"array","items":{"enum":$DELIVERY_MODES$}},"freightTemplateId":$ID$,"warrantyTermsId":$ID$,\
                 "returnPolicy":{"type":"object","properties":{"returnable":{"type":"boolean"},"returnDays":{"type":"integer","minimum":1,"maximum":365},"buyerPaysReturnShipping":{"type":"boolean"}}},\
-                "titleSuffix":{"type":"string","maxLength":128}}},\
+                "titleSuffix":{"type":"string","maxLength":128},"fulfillmentConfig":{"type":"object"}}},\
                 "serviceOptions":{"type":"array","items":{"type":"object","required":["serviceOfferId","mode"],"properties":{"serviceOfferId":$ID$,"mode":{"enum":["INCLUDED","OPTIONAL"]}}}},\
                 "publish":{"type":"boolean"}}}""".replace("$ID$", ID_SCHEMA)
                 .replace("$FULFILLMENT_TYPES$", jsonArray(FulfillmentType.names()))

@@ -1,5 +1,8 @@
 # Changelog — listing-publisher
 
+## 1.4.0 — 2026-11-04
+- Vouchers and digital codes: `offer.fulfillmentConfig` (object) is accepted for `fulfillmentType: VOUCHER` — `{totalUses, validDays | validTo, allStores | storeIds, maxUsesPerRedemption, refundPolicy}` — and `CREDENTIAL` — `{source: POOL, lowStockThreshold, autoCompleteDays}`. It is checked with the same rules as the admin form (FIELD_REQUIRED / FIELD_TYPE on `offer.fulfillmentConfig.*`) and ignored for PHYSICAL. Codes for CREDENTIAL items are imported by the merchant in the admin "code pool", not through the listing.
+
 ## 1.3.0 — 2026-11-03
 - MCP server at `/mcp` (Streamable HTTP, API key in `Authorization: Bearer`): tools search_categories, get_listing_spec, validate_listing, submit_listing, get_listing_status, list_listing_submissions, withdraw_listing and upload_listing_image. Same validator, scopes and rate limits as the REST endpoints.
 - agent-skills.json lists the MCP server as available; llms.txt links it.
