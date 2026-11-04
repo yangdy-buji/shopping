@@ -64,7 +64,7 @@
 - 测试：app `PrivacyRightsIntegrationTest`（游客表单、注销匿名化、留存任务）
 
 ## 迭代 5 切片 5D 投诉与举报（变更 iteration-5 #80–#99）
-- 表 complaint、report_notice（V202612223401，另补 REPORT / IP_NOTICE 队列与时限）；依赖的模块不变（实际追加调用 product `CatalogAdminApi.banOffers / unbanOffers`）
+- 表 complaint、report_notice（V202612223701，另补 REPORT / IP_NOTICE 队列与时限）；依赖的模块不变（实际追加调用 product `CatalogAdminApi.banOffers / unbanOffers`）
 - api：`BuyerCaseApi.createComplaint` 实现；`OpsCaseApi.ruleComplaint` / `reviewNotice` / `takedown` / `recordCounterNotice` / `restoreOrUphold` 实现，追加 `markRightsHolderAction`、`revealCounterContact`（`CounterContactView`）、`releaseLegalHold`；新增 `ReportNoticeApi.submit`（公开举报与侵权通知）；`CounterNoticeInput` 追加 §512(g)(3) 要素；`NoticeView` / `ComplaintView` 扩展；`GuestContactApi.ContactView` 追加 phone / address；`CsError` 删除 CS_FEATURE_UNAVAILABLE，追加 CS_RESTORE_NOT_DUE / CS_RESTORE_BLOCKED / CS_TAKEDOWN_FAILED
 - `domain/ComplaintRules`（原因、优先级、RULE 动作、处置组合、结案码）、`domain/NoticeRules`（阶段迁移、通知动作与恢复阻断、§512 要素、工作日等待期）——详情 actions 与写操作共用；`ResolutionCode` 追加 TAKEN_DOWN、RESTORED
 - `application/ComplaintService`（建单查重、证据键前缀 cs/complaint/{买家}/、判定：赔付 → 下架 → 裁决 → ComplaintRuled → 结案）、`NoticeService`（实现 ReportNoticeApi；判定、下架只记本通知封禁成功的 offer、反通知联系方式密文、恢复只解封这些、站外请求方邮件 sendNow）、`NoticeRestoreDueJob`（worker，`cs.notice-restore-due`，每日提醒一次，不自动恢复）
