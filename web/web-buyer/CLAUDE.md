@@ -28,7 +28,7 @@
 - 售后（迭代 3 切片 3，`aftersale/AftersaleController`，响应 record 以 Afs 前缀命名）：`/aftersales/eligibility?orderNo=&itemId=`、`POST /aftersales`（申请）、`/aftersales/not-received`、`GET /aftersales`、`/aftersales/{no}`、`/{no}/cancel`、`/{no}/modify`、`/{no}/return-shipment`、`/{no}/return-label`、`/{no}/escalate`、`/aftersales/evidence-uploads`（预签名 PUT）；幂等键 Idempotency-Key 或请求体 requestId；付款后取消仍走 `/orders/{orderNo}/cancel`
 - 营销（迭代 3 切片 2，`promotion/CouponController`）：`/coupons/claimable?offerId=`（游客可看）、`/coupons/claim`、`/coupons/redeem`（requestId 或 Idempotency-Key）、`/coupons?tab=`、`/promotions/tags?offerIds=`；结算页组件树增加 `coupon` 组件（`CheckoutPageAssembler.Coupon`：候选、选券模式、APPLY_COUPON / REMOVE_COUPON / SET_COUPON_MODE）
 
-- 客服（迭代 3 切片 5，`cs/CaseController`，均需登录）：`/cs/cases`（POST 站内咨询 / GET 我的服务单）、`/cs/cases/{caseNo}`（只含对买家可见的记录，不暴露处理人）、`/cs/cases/{caseNo}/replies`、`/withdraw`、`/rating`、`/cs/compensations`、`/cs/compensations/{no}/switch-to-manual`、`/cs/contact-token`（买家令牌，#127）；写接口 requestId 或 Idempotency-Key。发起投诉随迭代 5
+- 客服（迭代 3 切片 5，`cs/CaseController`，均需登录）：`/cs/cases`（POST 站内咨询 / GET 我的服务单）、`/cs/cases/{caseNo}`（只含对买家可见的记录，不暴露处理人）、`/cs/cases/{caseNo}/replies`、`/withdraw`、`/rating`、`/cs/compensations`、`/cs/compensations/{no}/switch-to-manual`、`/cs/contact-token`（买家令牌，#127）；写接口 requestId 或 Idempotency-Key。发起投诉见下文迭代 5 切片 5D
 - 迭代 4 切片 4（`site/`，变更 iteration-4 #80–#84）：`GET /site/settings`（`SiteSettingsController`，公开，public 60 秒，不下发 XSRF Cookie）返回法律页面开关 `site.legal-pages`（迁移 V202612217201 起默认打开，变更 #140）、GA4 衡量 ID（sys_config `web.ga4.measurement-id`，格式不合法为 null）与法律页面主体信息 `legalEntityName` / `legalContactEmail` / `legalAddress`（sys_config `site.legal.entity-name` / `contact-email` / `address`，空、超过 200 字符或邮箱格式不合法为 null，变更 #141）；`/privacy/consents`（POST，游客可用；Sec-GPC: 1 时广告与出售共享强制 DENIED、来源 GPC；登录买家同时写账号并合并访客状态）、`/privacy/requests`（POST 游客只能 OPT_OUT_SALE、requestId 幂等；GET 我的请求，@BuyerOnly）
 
 ## 依赖的模块
@@ -110,3 +110,6 @@
 - `POST /api/buyer/v1/checkout/sessions/{sid}/paypal-order`（{submitToken}）、`POST /api/buyer/v1/orders/parents/{parent}/paypal-order`：建 PayPal 订单，返回 `PayPalOrderResponse`（orderId、approveUrl、amount）；之后照常 submit / pay，paymentMethod = {methodType: PAYPAL, confirmationRef: 订单号}
 - `GET /api/buyer/v1/payment-methods/options?amount=`：收银台可用支付方式（渠道路由），PayPal 带 clientId 与 environment
 - 售后详情 `AfsDetail.refundTo`（原路退回的支付方式，取订单 paymentMethodBrief）
+## 迭代 5 切片 5D 投诉与举报（变更 iteration-5 #81、#86）
+- `cs/CaseController`：`POST /cs/complaints`（@BuyerOnly，requestId 或 Idempotency-Key）、`POST /cs/complaints/evidence-uploads`（预签名 PUT，键 cs/complaint/{买家}/{uuid}.ext，照片或视频 ≤ 20MB）；服务单详情追加 complaint（裁决与理由，不含处置细节）
+- `cs/ReportController`：`POST /cs/reports`（免登录；登录买家的举报记本人；`PublicRateLimiter.REPORT` 限频 + 人机验证）

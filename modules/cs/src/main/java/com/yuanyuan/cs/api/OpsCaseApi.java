@@ -45,17 +45,56 @@ public interface OpsCaseApi {
         throw new UnsupportedOperationException("iteration 3 contract, not implemented yet");
     }
 
-    /** 投诉判定：下架同步调用商品 banOffers，赔付建单后走审批，建议罚款随 ComplaintRuled 发出（二期）。 */
+    /**
+     * 投诉判定（迭代 5 切片 5D）：同一事务内先建赔付（来源 COMPLAINT_RULING，sourceNo / caseNo / userId 由服务端取工单，走既有审批阈值与双人复核），
+     * 再下架（商品 banOffers，原因 COMPLAINT:工单号），写裁决与处置、发 ComplaintRuled 并结案（理由双方可见）。REJECT 不得带处置。
+     * 已裁决时同一 requestId 重放直接返回，其他 requestId 抛 CS_CASE_STATE。
+     */
     void ruleComplaint(RuleComplaintCommand cmd);
 
-    /** 举报与侵权通知：完整性判定。 */
+    /**
+     * 举报与侵权通知：完整性 / 属实判定。complete = false 时置 INCOMPLETE、阶段 REJECTED 并结案（REJECTED），给站外请求方发补正说明；
+     * complete = true 记判定时间，之后可下架。
+     */
     void reviewNotice(String caseNo, boolean complete, String reason, long operatorId);
 
+    /**
+     * 下架：商品 banOffers（原因 IP_NOTICE / REPORT:工单号）；offerIds 为空时取通知里的 offer。只记录实际由本通知封禁的 offer；
+     * 全部失败抛 CS_TAKEDOWN_FAILED。
+     */
     void takedown(String caseNo, List<Long> offerIds, long operatorId);
 
+    /** 版权反通知（§512(g)(3) 要素齐全）：阶段 → WAITING_PERIOD，restore_due_at = 收到 + 等待期工作日；联系方式加密存证；通知权利人。 */
     void recordCounterNotice(String caseNo, CounterNoticeInput input, long operatorId);
 
+    /**
+     * 恢复或维持：恢复只在等待期届满（否则 CS_RESTORE_NOT_DUE）且权利人未告知起诉（否则 CS_RESTORE_BLOCKED）时允许，只解封本通知下架的 offer
+     * （解封后为 OFF_SHELF，需运营重新上架）；维持在下架后任一阶段可做。两者都结案。
+     */
     void restoreOrUphold(String caseNo, boolean restore, String reason, long operatorId);
+
+    /** 权利人告知已提起诉讼：置 rights_holder_action = 1，之后只能维持（迭代 5 切片 5D 追加）。 */
+    default void markRightsHolderAction(String caseNo, String note, long operatorId) {
+        throw new UnsupportedOperationException("iteration 5 contract");
+    }
+
+    /** 反通知方的联系方式（法务转交权利人用；调用方校验 cs:ip_notice 并记审计）。未收到反通知返回 null。 */
+    default CounterContactView revealCounterContact(String caseNo) {
+        throw new UnsupportedOperationException("iteration 5 contract");
+    }
+
+    /** 解除工单法律保留（侵权通知自动保留；法务确认无未决主张后解除，之后按正常期限清理）。 */
+    default void releaseLegalHold(String caseNo, String reason, long operatorId) {
+        throw new UnsupportedOperationException("iteration 5 contract");
+    }
+
+    /** 反通知方明文联系方式，toString 掩码。 */
+    record CounterContactView(String caseNo, String name, String email, String phone, String address) {
+        @Override
+        public String toString() {
+            return "CounterContactView[caseNo=" + caseNo + "]";
+        }
+    }
 
     /** 建赔付单（坐席安抚、投诉附带）；幂等键 sourceType + sourceNo；第 1 级创建即通过并发放。返回赔付单号。 */
     String createCompensation(CreateCompensationCommand cmd);

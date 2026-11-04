@@ -6,6 +6,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.cs.api.BuyerCaseApi;
@@ -14,12 +15,18 @@ import com.yuanyuan.cs.api.CaseEventView;
 import com.yuanyuan.cs.api.CaseStatus;
 import com.yuanyuan.cs.api.CaseSummaryView;
 import com.yuanyuan.cs.api.CompensationView;
+import com.yuanyuan.cs.api.ComplaintTarget;
+import com.yuanyuan.cs.api.ComplaintView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,17 +39,24 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 买家“联系客服 / 我的服务单”（买家端页面 20、24；客服 BuyerCaseApi）：站内咨询、我的工单与对买家可见的时间线、补充回复、撤回、结案后评价、
  * 我的赔付与赔付券改人工打款，以及打开外部客服工具时带上的签名买家令牌。写接口的幂等键为 requestId，缺省取请求头 Idempotency-Key。
- * 投诉（发起投诉）随迭代 5，这里不提供入口。
+ * 投诉（迭代 5 切片 5D）：订单内发起投诉（原因、对象、描述、证据），证据经预签名 PUT 上传到 cs/complaint/{买家}/ 前缀；服务单详情带裁决结果。
  */
 @Tag(name = "buyer-cs")
 @RestController
 @RequestMapping("/api/buyer/v1/cs")
 class CaseController {
 
-    private final BuyerCaseApi cases;
+    /** 投诉证据：照片或视频，≤ 20MB（与售后凭证同口径）。 */
+    static final Set<String> EVIDENCE_TYPES = Set.of("image/jpeg", "image/png", "image/webp", "video/mp4");
 
-    CaseController(BuyerCaseApi cases) {
+    static final long MAX_EVIDENCE_BYTES = 20L * 1024 * 1024;
+
+    private final BuyerCaseApi cases;
+    private final ObjectProvider<ObjectStorage> storage;
+
+    CaseController(BuyerCaseApi cases, ObjectProvider<ObjectStorage> storage) {
         this.cases = cases;
+        this.storage = storage;
     }
 
     record CaseMoney(String amount, String currency) {
@@ -101,12 +115,38 @@ class CaseController {
         }
     }
 
+    /** 投诉明细（买家视图）：ruling = SUPPORT_COMPLAINANT / REJECT，未裁决为空；处置细节不对买家展示。 */
+    record CaseComplaint(
+            String target,
+            String offerId,
+            String reasonCode,
+            String description,
+            List<String> evidenceUrls,
+            String ruling,
+            String rulingReason,
+            Instant ruledAt) {
+        static CaseComplaint of(ComplaintView v) {
+            return v == null
+                    ? null
+                    : new CaseComplaint(
+                            v.target().name(),
+                            v.offerId() == null ? null : String.valueOf(v.offerId()),
+                            v.reasonCode(),
+                            v.description(),
+                            v.evidenceUrls(),
+                            v.ruling() == null ? null : v.ruling().name(),
+                            v.rulingReason(),
+                            v.ruledAt());
+        }
+    }
+
     record CaseDetail(
             CaseItem summary,
             String resolutionCode,
             String resolutionSummary,
             List<CaseMessage> messages,
             List<CaseCompensation> compensations,
+            CaseComplaint complaint,
             List<String> actions) {
         static CaseDetail of(CaseDetailView d) {
             return new CaseDetail(
@@ -115,9 +155,29 @@ class CaseController {
                     d.resolutionSummary(),
                     d.timeline().stream().map(CaseMessage::of).toList(),
                     d.compensations().stream().map(CaseCompensation::of).toList(),
+                    CaseComplaint.of(d.complaint()),
                     d.actions());
         }
     }
+
+    /**
+     * @param target SELLER / OFFER / DELIVERY
+     * @param reasonCode QUALITY / COUNTERFEIT / NOT_AS_DESCRIBED / DELIVERY / SERVICE_ATTITUDE / SAFETY / OTHER
+     * @param offerId 投诉某件商品时必填（须在订单内）
+     * @param evidenceFileKeys evidence-uploads 返回的 fileKey，最多 9 个
+     */
+    record ComplaintCreateRequest(
+            String requestId,
+            String orderNo,
+            String target,
+            String offerId,
+            String reasonCode,
+            String description,
+            List<String> evidenceFileKeys) {}
+
+    record ComplaintUploadRequest(String contentType, Long contentLength) {}
+
+    record ComplaintUpload(String fileKey, String uploadUrl, Instant expiresAt) {}
 
     /** @param subType PRE_SALE / ORDER_STATUS / AFTERSALE / ACCOUNT / OTHER */
     record CaseCreateRequest(String requestId, String subType, String orderNo, String subject, String content) {}
@@ -140,6 +200,61 @@ class CaseController {
         long buyer = Auth.buyer(http).accountId();
         return CaseItem.of(cases.createInquiry(new BuyerCaseApi.CreateInquiryCommand(
                 requestId(req.requestId(), key), buyer, req.subType(), req.orderNo(), req.subject(), req.content())));
+    }
+
+    @Operation(summary = "发起投诉（订单须属于本人；同一订单同一原因已有未结投诉时返回已有工单；幂等键 requestId 或 Idempotency-Key）")
+    @BuyerOnly
+    @PostMapping("/complaints")
+    CaseItem complain(
+            @RequestBody ComplaintCreateRequest req,
+            @RequestHeader(name = "Idempotency-Key", required = false) String key,
+            HttpServletRequest http) {
+        long buyer = Auth.buyer(http).accountId();
+        ComplaintTarget target = req.target() == null || req.target().isBlank() ? null : target(req.target());
+        Long offerId = req.offerId() == null || req.offerId().isBlank() ? null : offerId(req.offerId());
+        return CaseItem.of(cases.createComplaint(new BuyerCaseApi.CreateComplaintCommand(
+                requestId(req.requestId(), key),
+                buyer,
+                req.orderNo(),
+                target,
+                offerId,
+                req.reasonCode(),
+                req.description(),
+                req.evidenceFileKeys() == null ? List.of() : req.evidenceFileKeys())));
+    }
+
+    @Operation(summary = "投诉证据上传：签发对象存储预签名 PUT（照片或视频，≤ 20MB），发起投诉时提交返回的 fileKey")
+    @BuyerOnly
+    @PostMapping("/complaints/evidence-uploads")
+    ComplaintUpload upload(@RequestBody ComplaintUploadRequest req, HttpServletRequest http) {
+        long buyer = Auth.buyer(http).accountId();
+        if (req == null
+                || req.contentType() == null
+                || !EVIDENCE_TYPES.contains(req.contentType())
+                || req.contentLength() == null
+                || req.contentLength() <= 0
+                || req.contentLength() > MAX_EVIDENCE_BYTES) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.unsupportedFile"));
+        }
+        ObjectStorage st = storage.getIfAvailable();
+        if (st == null) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.uploadsAreNotAvailable"));
+        }
+        String ext = switch (req.contentType()) {
+            case "image/png" -> ".png";
+            case "image/webp" -> ".webp";
+            case "video/mp4" -> ".mp4";
+            default -> ".jpg";
+        };
+        // 前缀与 cs 模块校验一致：cs/complaint/{买家}/（cs 只接受、只签名本人前缀下的键）
+        String key = "cs/complaint/" + buyer + "/" + UUID.randomUUID() + ext;
+        ObjectStorage.PresignedPut put =
+                st.presignPut(key, req.contentType(), req.contentLength(), Duration.ofMinutes(10));
+        return new ComplaintUpload(key, put.url(), put.expiresAt());
     }
 
     @Operation(summary = "我的服务单")
@@ -244,6 +359,28 @@ class CaseController {
                     Map.of("field", "requestId"));
         }
         return v.trim();
+    }
+
+    private static ComplaintTarget target(String s) {
+        try {
+            return ComplaintTarget.valueOf(s.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.complaintTargetInvalid"),
+                    Map.of("field", "target"));
+        }
+    }
+
+    private static Long offerId(String s) {
+        try {
+            return Long.valueOf(s.trim());
+        } catch (NumberFormatException e) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.offerIdInvalid"),
+                    Map.of("field", "offerId"));
+        }
     }
 
     private static CaseStatus status(String s) {

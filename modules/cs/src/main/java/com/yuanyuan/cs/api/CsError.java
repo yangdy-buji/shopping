@@ -24,8 +24,13 @@ public enum CsError implements ErrorCode {
     CS_WINDOW_CLOSED(ErrorCategory.BUSINESS_RULE, "This action is no longer available for this case."),
     /** 外部客服工具侧栏请求验签失败。 */
     CS_SIDEBAR_SIGNATURE_INVALID(ErrorCategory.UNAUTHENTICATED, "Invalid signature."),
-    /** 迭代 3 未开放的能力（投诉判定、举报与侵权通知随迭代 5，变更 #121）。 */
-    CS_FEATURE_UNAVAILABLE(ErrorCategory.BUSINESS_RULE, "This feature is not available yet.");
+    /** 反通知等待期未届满，不能恢复（迭代 5 切片 5D）。 */
+    CS_RESTORE_NOT_DUE(ErrorCategory.BUSINESS_RULE, "The waiting period has not ended yet."),
+    /** 权利人已告知起诉，只能维持下架。 */
+    CS_RESTORE_BLOCKED(
+            ErrorCategory.BUSINESS_RULE, "The rights holder has filed a court action. The listing must stay down."),
+    /** 下架的商品全部失败（不存在或已封禁）。 */
+    CS_TAKEDOWN_FAILED(ErrorCategory.BUSINESS_RULE, "None of the listings could be taken down.");
 
     private final ErrorCategory category;
     private final String message;

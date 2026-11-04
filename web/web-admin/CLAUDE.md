@@ -117,3 +117,7 @@
 
 ## 迭代 5 切片 5E（变更 iteration-5 #112）
 - `GET /api/admin/v1/reports/finance/payment-methods`（settlement:read，`ReportPaymentMethods`：每日 × 渠道 × 支付方式 + 期间合计）与 `finance/payment-methods.csv`（同审计口径）
+## 迭代 5 切片 5D 投诉与举报（变更 iteration-5 #91–#93）
+- `cs/CsComplaintAdminController`：`/cs/cases/{no}/ruling`（cs:complaint）、`/notice/review|takedown|decision`（举报 cs:complaint 或 cs:ip_notice，侵权通知须 cs:ip_notice）、`/notice/counter`、`/notice/rights-holder-action`、`/notice/counter-contact/reveal`（理由必填，审计 cs:notice:counter-contact:view）、`/legal-hold/release`（cs:ip_notice）；审计 cs:complaint:rule、cs:notice:*、cs:case:legal-hold:release
+- 工单详情 `CsCaseDetail` 追加 offerId、complaint（`CsComplaint`）、notice（`CsNotice`）；游客 / 权利人联系方式追加 phone、address
+- `TodoCatalog` 追加 COMPLAINT_PENDING_RULING、NOTICE_PENDING_REVIEW、NOTICE_RESTORE_DUE（链接 /cs/complaints）

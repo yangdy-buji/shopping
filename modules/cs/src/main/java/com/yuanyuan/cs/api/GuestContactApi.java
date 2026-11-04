@@ -22,8 +22,13 @@ public interface GuestContactApi {
      */
     ContactView revealContact(String caseNo);
 
-    /** 明文联系方式，toString 掩码。 */
-    record ContactView(String caseNo, String email, String name) {
+    /** 明文联系方式，toString 掩码。phone / address 只有侵权通知的权利人填写（迭代 5 切片 5D），其他为空。 */
+    record ContactView(String caseNo, String email, String name, String phone, String address) {
+
+        public ContactView(String caseNo, String email, String name) {
+            this(caseNo, email, name, null, null);
+        }
+
         @Override
         public String toString() {
             return "ContactView[caseNo=" + caseNo + "]";

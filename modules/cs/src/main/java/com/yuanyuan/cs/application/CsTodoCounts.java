@@ -15,12 +15,19 @@ import org.springframework.stereotype.Component;
 /**
  * 客服待办计数（通知与统计 §8 客服行；管理后台 #1 客服角色；变更 iteration-4 #386）。只读本模块的表：
  * CASE_UNASSIGNED 待分配工单、CASE_SLA_BREACHING 2 小时内到首次响应或解决时限（含已超时）的未结工单、
- * COMPENSATION_PENDING_APPROVAL 待审批赔付单。
+ * COMPENSATION_PENDING_APPROVAL 待审批赔付单；迭代 5 切片 5D：COMPLAINT_PENDING_RULING 未裁决的未结投诉、NOTICE_PENDING_REVIEW 待判定的举报与侵权通知、
+ * NOTICE_RESTORE_DUE 反通知等待期已届满待法务恢复或维持（读时判定）。
  */
 @Component
 class CsTodoCounts implements TodoCountApi {
 
-    static final Set<String> TYPES = Set.of("CASE_UNASSIGNED", "CASE_SLA_BREACHING", "COMPENSATION_PENDING_APPROVAL");
+    static final Set<String> TYPES = Set.of(
+            "CASE_UNASSIGNED",
+            "CASE_SLA_BREACHING",
+            "COMPENSATION_PENDING_APPROVAL",
+            "COMPLAINT_PENDING_RULING",
+            "NOTICE_PENDING_REVIEW",
+            "NOTICE_RESTORE_DUE");
 
     private static final String OPEN = "status IN ('NEW', 'ASSIGNED', 'WAIT_SELLER', 'WAIT_INTERNAL', 'REOPENED')";
 
@@ -64,6 +71,28 @@ class CsTodoCounts implements TodoCountApi {
                     out.put(
                             t,
                             jdbc.sql("SELECT COUNT(*) FROM compensation_order WHERE status = 'PENDING_APPROVAL'")
+                                    .query(Long.class)
+                                    .single());
+                case "COMPLAINT_PENDING_RULING" ->
+                    out.put(
+                            t,
+                            jdbc.sql("SELECT COUNT(*) FROM cs_case c JOIN complaint p ON p.case_no = c.case_no WHERE c."
+                                            + OPEN + " AND p.ruling IS NULL")
+                                    .query(Long.class)
+                                    .single());
+                case "NOTICE_PENDING_REVIEW" ->
+                    out.put(
+                            t,
+                            jdbc.sql("SELECT COUNT(*) FROM report_notice n JOIN cs_case c ON c.case_no = n.case_no"
+                                            + " WHERE n.stage = 'RECEIVED' AND n.reviewed_at IS NULL AND c." + OPEN)
+                                    .query(Long.class)
+                                    .single());
+                case "NOTICE_RESTORE_DUE" ->
+                    out.put(
+                            t,
+                            jdbc.sql(
+                                            "SELECT COUNT(*) FROM report_notice WHERE stage = 'WAITING_PERIOD' AND restore_due_at <= :now")
+                                    .param("now", LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC))
                                     .query(Long.class)
                                     .single());
                 default -> {}

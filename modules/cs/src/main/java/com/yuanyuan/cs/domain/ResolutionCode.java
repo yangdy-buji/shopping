@@ -13,6 +13,10 @@ public enum ResolutionCode {
     ORDER_CHANGED,
     VIA_AFTERSALE,
     COMPENSATED,
+    /** 投诉或举报处置为下架、侵权通知维持下架（迭代 5 切片 5D）。 */
+    TAKEN_DOWN,
+    /** 侵权通知反通知后恢复、举报经判定后恢复（迭代 5 切片 5D）。 */
+    RESTORED,
     REJECTED,
     DUPLICATE,
     NO_RESPONSE,
