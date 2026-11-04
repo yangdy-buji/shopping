@@ -46,6 +46,7 @@ jobs:
               - 'frontend/**'
             mocks:
               - 'deploy/docker/easypost-mock/**'
+              - 'deploy/docker/paypal-mock/**'
               - '.github/workflows/ci.yml'
 
   commitlint:
@@ -208,7 +209,7 @@ jobs:
           revision: frontend/api-client/openapi/open.json
           fail-on: ERR
 
-  # 本地模拟服务（deploy/docker/easypost-mock，Node 标准库、无依赖）的接口与签名测试；镜像基础为 node:22
+  # 本地模拟服务（deploy/docker/easypost-mock、paypal-mock，Node 标准库、无依赖）的接口与签名测试；镜像基础为 node:22
   mocks:
     needs: changes
     if: needs.changes.outputs.mocks == 'true'
@@ -221,6 +222,8 @@ jobs:
       # Node 22 的 --test 不接受目录参数，直接给测试文件
       - name: easypost-mock 测试
         run: node --test deploy/docker/easypost-mock/test.mjs
+      - name: paypal-mock 测试
+        run: node --test deploy/docker/paypal-mock/test.mjs
 
   frontend:
     needs: changes

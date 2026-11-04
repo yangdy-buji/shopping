@@ -69,3 +69,6 @@
 - `ConsistencyRules` 组合 13（虚拟子单关闭却已交付价值或仍有可用权益；全额退款且无进行中售后仍有可用权益）、14（VIRTUAL_SETTLED 完成而权益未到终态；已交付却无发放记录）；组合 5 跳过虚拟完成方式；`Facts.virtual`（`VirtualFact`，22 参构造器保留）
 - 只读例外追加 voucher、credential_delivery；巡检候选追加券与凭证有更新的子单
 - 测试 `domain/VirtualConsistencyRulesTest`
+
+## 迭代 5 切片 5E（变更 iteration-5 #112，iteration-4 #21 推后项）
+- `FinanceReportApi.paymentMethods` / `ReportType.PAYMENT_METHOD`：只读查询 `CrossModuleQueries.payFlowTotals`（pay_flow + pay_order.paid_txn_no 的 pay_transaction.method，派生表后按业务日分桶），纯计算 `FinanceReports.paymentMethods`（收款、退款、手续费净额、拒付净扣回、净额，提现不计）；测试 `domain/FinanceReportsTest#paymentMethodsSplitByDayProviderAndMethod`，SQL 由 app `PayPalFlowIntegrationTest#financeReportSplitsByPaymentMethod` 覆盖

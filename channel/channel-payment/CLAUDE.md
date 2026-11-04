@@ -53,3 +53,13 @@
 - `ChannelPaymentApi` 追加 default `fetchSettlement`（`SettlementBatchView` / `SettlementLineView`）、`ensureCustomer`、`detachPaymentMethod`；`ChannelPaymentQueryResult` 追加 `fee`、`channelCustomerId`（旧构造器保留）；`ChannelConfirmCommand.confirmationToken` 为空表示用已保存的卡直接确认（幂等键 txnNo:saved）
 - `StripePaymentProvider`：Balance Transactions 按 UTC 日 created 翻页（expand data.source，超过 100 页报错）、Customer 创建（只带 metadata payer_ref，不传个人信息）、PaymentMethod detach（已解除视为成功）；queryPayment 展开 latest_charge.balance_transaction
 - `StripeJson.settlementLine`（reporting_category → CHARGE / REFUND / DISPUTE / PAYOUT / ADJUSTMENT）；录制样例 `src/test/resources/stripe/balance_transactions_2026-11-20.json`，测试 `StripeJsonTest#settlementLinesFromRecordedBalanceTransactions`、`#queryResultReadsFeeAndCustomer`
+
+## 迭代 5 切片 5E：PayPal 直连（变更 iteration-5 #100–#117）
+- `infrastructure.PayPalPaymentProvider`（code = paypal）：唯一调用 PayPal REST 的类，不用 SDK（RestClient + 原始 JSON `PayPalJson`）；OAuth2 client_credentials token 缓存到过期前 5 分钟、401 刷新重试一次；幂等头 PayPal-Request-Id（建单 requestId、capture txnNo、退款 attemptNo）；next 链接只取路径按配置的 base URL 请求
+- 钱包订单：`ChannelPaymentApi.createWalletOrder` / `queryWalletOrder`（`WalletOrderCommand` / `WalletOrderView`：已批准、金额、custom_id 绑定、approveUrl、付款人身份 fingerprint = "paypal:" + payer id，不读姓名与邮箱）；`inspect` 取已批准订单的付款人；`confirm` = capture（INSTRUMENT_DECLINED 等返回 FAILED，ORDER_ALREADY_CAPTURED 按查询结果）；`cancelPayment` 未扣款视为已作废、已扣款抛 STATE
+- 退款按 capture（`ChannelRefundCommand.channelChargeId`，旧构造器保留）；渠道明确拒绝的 422 返回 FAILED + issue（REFUND_TIME_LIMIT_EXCEEDED 等），CAPTURE_FULLY_REFUNDED → ALREADY_REFUNDED；错误翻译 401 / 403 → AUTH_FAILED、429 → RATE_LIMITED、404 → TOKEN_INVALID、其余 4xx → STATE、5xx / IO → UNAVAILABLE，指标同 Stripe（provider = paypal）
+- webhook：`shop.channel.paypal.webhook-verification` = api（缺省，verify-webhook-signature，原始请求体逐字节拼入）| cert（`PayPalWebhookVerifier`：https + 主机白名单 + JDK 信任链 + 主题 paypal.com + SHA256withRSA，证书按 URL 缓存）；webhook id 为空一律拒绝
+- 事件与争议映射见 `PayPalJson`（争议状态归一为 Stripe 同口径词汇：INQUIRY → warning_*，正式阶段 needs_response / under_review，结案 won / lost）；`fetchSettlement` = Transaction Search（事件码映射、fee 符号翻转、只取状态 S、争议明细 ADJUSTMENT）；queryDispute / acceptDispute（accept-claim）/ submitDisputeEvidence（provide-evidence multipart）
+- `ChannelPaymentApi` 追加 default `isReady(provider)`（密钥齐全，路由据此过滤）与 `clientConfig(provider)`（PayPal 为 clientId、environment）；`PaymentProvider` 追加 default `ready`、`clientConfig`、`createWalletOrder`、`queryWalletOrder`；Stripe 的 ready = api key 非空
+- 配置 `shop.channel.paypal.*`（`PayPalProperties`）；依赖追加 spring-boot-starter-restclient
+- 测试：`PayPalJsonTest`（映射）、`PayPalPaymentProviderTest`（JDK HttpServer 桩：请求形态、token 刷新、拒绝与错误翻译、原文拼入验签、补拉翻页、Transaction Search 翻页；cert 模式用 keytool 运行时生成的自签证书）；paypal-mock 端到端在 app `PayPalFlowIntegrationTest`

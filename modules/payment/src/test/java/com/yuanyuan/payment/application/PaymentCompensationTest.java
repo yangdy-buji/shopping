@@ -16,6 +16,7 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelPaymentQueryRes
 import com.yuanyuan.payment.infrastructure.ChannelEventMapper;
 import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
 import com.yuanyuan.payment.infrastructure.PayTransactionRow;
+import com.yuanyuan.payment.infrastructure.ProviderRouteMapper;
 import com.yuanyuan.payment.infrastructure.RefundMapper;
 import com.yuanyuan.payment.infrastructure.RefundRows.ChannelEventRow;
 import com.yuanyuan.payment.infrastructure.RefundRows.RefundAttemptRow;
@@ -57,7 +58,10 @@ class PaymentCompensationTest {
                 tm);
         ChannelEventProcessor processor = new ChannelEventProcessor(
                 s, events, txns, refunds, results, refundEngine, mock(DisputeProcessor.class));
-        comp = new PaymentCompensation(s, txns, refunds, channels, results, refundEngine, processor);
+        ProviderRouteMapper routes = mock(ProviderRouteMapper.class);
+        when(routes.enabled()).thenReturn(List.of());
+        comp = new PaymentCompensation(
+                s, txns, refunds, channels, results, refundEngine, processor, new ChannelRouter(routes, channels, s));
     }
 
     static PayTransactionRow txn(long id, String txnNo) {
@@ -109,6 +113,24 @@ class PaymentCompensationTest {
         assertThat(comp.queryStaleRefunds(BEFORE, BEFORE)).isEqualTo(2);
 
         verify(refundEngine).query("RA2");
+    }
+
+    /** 补拉遍历每个就绪的渠道（迭代 5 切片 5E）：未配置的跳过，一个渠道不可用不影响另一个。 */
+    @Test
+    void backfillVisitsEveryReadyProviderAndToleratesOneFailing() {
+        when(channels.isReady("stripe")).thenReturn(true);
+        when(channels.isReady("paypal")).thenReturn(true);
+        when(channels.listEvents(eq("stripe"), any()))
+                .thenThrow(new com.yuanyuan.common.BizException(
+                        com.yuanyuan.channel.payment.api.ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE));
+        when(channels.listEvents(eq("paypal"), any())).thenReturn(List.of());
+
+        assertThat(comp.backfill(java.time.Duration.ofHours(2))).isZero();
+
+        verify(channels).listEvents(eq("paypal"), any());
+        when(channels.isReady("paypal")).thenReturn(false);
+        comp.backfill(java.time.Duration.ofHours(2));
+        verify(channels).listEvents(eq("paypal"), any());
     }
 
     @Test

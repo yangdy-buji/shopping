@@ -32,3 +32,6 @@ Webhook /webhooks/…。详见设计分页：API 与鉴权规范 §10；专题 0
 
 ## 共用
 - `WebhookRequests`：请求头名小写、空请求体转空字节（三个入口共用，测试 `WebhookRequestsTest`）
+
+## 迭代 5 切片 5E
+- `payment/PayPalWebhookController`：`POST /webhooks/paypal` 原样转交 PaymentWebhookApi（provider = paypal；验签在 channel-payment，失败 400，验签接口不可用 5xx）

@@ -41,6 +41,18 @@ class ReconcileJobTest {
         verify(heartbeat).success(ReconcileJob.NAME);
     }
 
+    /** 渠道各自的开关（迭代 5 切片 5E）：只打开 PayPal 时只对 PayPal。 */
+    @Test
+    void perProviderFlags() {
+        when(flags.isOn("payment.reconcile.paypal")).thenReturn(true);
+        job.run();
+        verify(service).runReconcile("paypal", LocalDate.parse("2026-11-20"));
+        verify(service, never()).runReconcile(org.mockito.ArgumentMatchers.eq("stripe"), any());
+        verify(heartbeat).success(ReconcileJob.NAME);
+        org.assertj.core.api.Assertions.assertThat(ReconcileJob.flagOf("stripe"))
+                .isEqualTo("payment.reconcile");
+    }
+
     @Test
     void flagOnReconcilesYesterdayAndSkipsHeartbeatOnFailure() {
         when(flags.isOn(ReconcileJob.FLAG)).thenReturn(true);

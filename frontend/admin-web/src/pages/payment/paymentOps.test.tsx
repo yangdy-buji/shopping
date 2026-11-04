@@ -182,6 +182,15 @@ describe("渠道对账", () => {
         day: utcYesterday(),
       }),
     );
+    // 迭代 5 切片 5E：可选 PayPal 渠道手动对账
+    fireEvent.click(screen.getByText("PayPal"));
+    fireEvent.click(await screen.findByRole("button", { name: /手动对账/ }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === "POST" && c.path.endsWith("/reconcile/runs")).at(-1)?.body).toEqual({
+        provider: "paypal",
+        day: utcYesterday(),
+      }),
+    );
     fireEvent.click(await screen.findByRole("button", { name: /处\s*置/ }));
     const modal = await lastDialog();
     fireEvent.click(within(modal).getByLabelText("忽略（如渠道侧调整、测试数据）"));

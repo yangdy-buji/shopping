@@ -187,6 +187,17 @@ class BuyerOrderService implements BuyerOrderApi {
     }
 
     @Override
+    public com.yuanyuan.trade.api.CheckoutApi.WalletOrderView createPayPalOrder(long userId, String parentOrderNo) {
+        PayableView v = checkPayable(userId, parentOrderNo);
+        if (!v.payable()) {
+            throw "DEADLINE_PASSED".equals(v.notPayableReason())
+                    ? new BizException(TradeError.TRADE_PAY_DEADLINE_PASSED)
+                    : new BizException(TradeError.TRADE_STATUS_INVALID);
+        }
+        return checkout.walletOrder(parentOrderNo + ":repay:" + java.util.UUID.randomUUID(), userId, v.amount());
+    }
+
+    @Override
     public AddressChangePreview previewAddressChange(long userId, String parentOrderNo, long addressId) {
         return addresses.previewForBuyer(userId, parentOrderNo, addressId);
     }

@@ -101,10 +101,16 @@ class PaymentOpsAdminService implements PaymentOpsAdminApi {
         }
         PayTransactionRow t = txns.findByTxnNo(keyword);
         if (t == null) {
-            t = txns.findByChannelPayment(CheckoutPaymentService.PROVIDER, keyword);
+            t = txns.findByChannelPayment(CheckoutPaymentService.STRIPE, keyword);
+            if (t == null) {
+                t = txns.findByChannelPayment(CheckoutPaymentService.PAYPAL, keyword);
+            }
         }
         if (t == null) {
-            t = txns.findByCharge(CheckoutPaymentService.PROVIDER, keyword);
+            t = txns.findByCharge(CheckoutPaymentService.STRIPE, keyword);
+            if (t == null) {
+                t = txns.findByCharge(CheckoutPaymentService.PAYPAL, keyword);
+            }
         }
         if (t != null) {
             out.add(t.payNo);

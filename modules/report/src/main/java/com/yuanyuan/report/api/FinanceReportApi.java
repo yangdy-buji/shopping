@@ -22,13 +22,21 @@ public interface FinanceReportApi {
     /** 账本科目余额：期初（from 之前）、本期借贷、期末（to 结束时）；借贷合计须相等。 */
     LedgerBalanceReport ledgerBalances(LocalDate from, LocalDate to);
 
+    /**
+     * 按支付方式拆分（迭代 5 切片 5E；iteration-4 #21 推后项）：每个业务日 × 渠道 × 支付方式一行，取支付资金流水 pay_flow
+     * （收款、退款、手续费、拒付扣回与返还），支付方式取支付单认定为货款的那笔尝试（pay_order.paid_txn_no）。线下退款渠道为 offline。
+     */
+    PaymentMethodReport paymentMethods(LocalDate from, LocalDate to);
+
     /** 导出 CSV（同一口径）；账本科目余额借贷不平时抛 REPORT_LEDGER_UNBALANCED（导出失败并告警）。 */
     CsvFile exportCsv(ReportType type, LocalDate from, LocalDate to, Granularity granularity);
 
     enum ReportType {
         SALES_TAX_BY_STATE,
         DAILY_REVENUE_REFUND,
-        LEDGER_BALANCE
+        LEDGER_BALANCE,
+        /** 按支付方式拆分（迭代 5 切片 5E）。 */
+        PAYMENT_METHOD
     }
 
     enum Granularity {
@@ -112,4 +120,31 @@ public interface FinanceReportApi {
 
     /** @param sha256 文件内容的 SHA-256（十六进制） */
     record CsvFile(String filename, String content, int rowCount, String sha256) {}
+
+    /**
+     * 按支付方式拆分的一行。
+     *
+     * @param provider stripe / paypal / offline（线下退款）
+     * @param method CARD / APPLE_PAY / GOOGLE_PAY / PAYPAL；找不到货款尝试时为 UNKNOWN
+     * @param payments 收款笔数
+     * @param collected 收款（COLLECT）
+     * @param refunded 退款（REFUND）
+     * @param fees 渠道手续费净额（付出为正、退回为负）
+     * @param disputes 拒付净扣回（DISPUTE − DISPUTE_REVERSAL）
+     * @param net 净额 = 收款 − 退款 − 手续费 − 拒付净扣回
+     */
+    record PaymentMethodRow(
+            LocalDate businessDay,
+            String provider,
+            String method,
+            int payments,
+            Money collected,
+            Money refunded,
+            Money fees,
+            Money disputes,
+            Money net) {}
+
+    /** @param totals 期间合计（每个渠道 × 支付方式一行，businessDay 为空） */
+    record PaymentMethodReport(
+            LocalDate from, LocalDate to, List<PaymentMethodRow> rows, List<PaymentMethodRow> totals) {}
 }

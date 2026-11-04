@@ -261,4 +261,38 @@ class FinanceReportsTest {
         assertThat(csv.content()).isEqualTo("a,b\r\n\"x,y\",'=cmd\r\n-1.50,\"say \"\"hi\"\"\"\r\n,'-x\r\n");
         assertThat(Csv.sha256("abc")).isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
+
+    /** 按支付方式拆分（迭代 5 切片 5E）：按业务日 × 渠道 × 方式汇总，手续费退回为负、拒付返还抵扣，提现不计入，期间合计。 */
+    @Test
+    void paymentMethodsSplitByDayProviderAndMethod() {
+        List<FinanceRows.PayFlowTotal> flows = List.of(
+                new FinanceRows.PayFlowTotal(T1, "stripe", "CARD", "COLLECT", 1, 2, new BigDecimal("200.00")),
+                new FinanceRows.PayFlowTotal(T1, "stripe", "CARD", "FEE", -1, 2, new BigDecimal("6.40")),
+                new FinanceRows.PayFlowTotal(T1, "paypal", "PAYPAL", "COLLECT", 1, 1, new BigDecimal("100.00")),
+                new FinanceRows.PayFlowTotal(T1, "paypal", "PAYPAL", "FEE", -1, 1, new BigDecimal("3.98")),
+                new FinanceRows.PayFlowTotal(T2, "paypal", "PAYPAL", "REFUND", -1, 1, new BigDecimal("30.00")),
+                new FinanceRows.PayFlowTotal(T2, "paypal", "PAYPAL", "FEE", 1, 1, new BigDecimal("0.50")),
+                new FinanceRows.PayFlowTotal(T2, "paypal", "PAYPAL", "DISPUTE", -1, 1, new BigDecimal("70.00")),
+                new FinanceRows.PayFlowTotal(T2, "paypal", "PAYPAL", "DISPUTE_REVERSAL", 1, 1, new BigDecimal("70.00")),
+                new FinanceRows.PayFlowTotal(T2, "paypal", "UNKNOWN", "PAYOUT", -1, 1, new BigDecimal("50.00")));
+        var r = FinanceReports.paymentMethods(D1, D2, flows);
+        assertThat(r.rows()).hasSize(3);
+        assertThat(r.rows().getFirst().businessDay()).isEqualTo(D1);
+        assertThat(r.totals()).hasSize(2);
+        var pp = r.totals().stream()
+                .filter(x -> "paypal".equals(x.provider()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(pp.payments()).isEqualTo(1);
+        assertThat(pp.collected()).isEqualTo(Money.usd("100.00"));
+        assertThat(pp.refunded()).isEqualTo(Money.usd("30.00"));
+        assertThat(pp.fees()).isEqualTo(Money.usd("3.48"));
+        assertThat(pp.disputes()).isEqualTo(Money.usd("0.00"));
+        assertThat(pp.net()).isEqualTo(Money.usd("66.52"));
+        var card = r.totals().stream()
+                .filter(x -> "CARD".equals(x.method()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(card.net()).isEqualTo(Money.usd("193.60"));
+    }
 }

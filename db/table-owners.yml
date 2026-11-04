@@ -181,6 +181,7 @@ payment:
   - reconcile_diff
   - pay_customer
   - saved_payment_method
+  - provider_route
 channel-payment:
   - payment_webhook_inbox
 settlement:

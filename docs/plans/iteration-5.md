@@ -19,7 +19,7 @@
 | 5C 发品 MCP 与召回 | 发品 MCP 服务（与发品协议同一套校验与鉴权，含 upload_listing_image）；召回最小版（ProductRecallOpened：查已购买家、通知、召回类售后 REFUND / REPLACE / REPAIR、免退货） | Agent 发品与发品协议；商品（召回）；售后 | V2026122228xx | #60–#79 |
 | 5D 投诉与举报 | 客服投诉受理与裁决（complaint）、侵权与违规举报（report_notice、DMCA 下架与反通知、恢复或维持）、来源 COMPLAINT_RULING 的赔付 | 客服（咨询、投诉与纠纷） | V2026122229xx | #80–#99 |
 
-**外部条件**：PayPal 直连（沙箱账号与 REST 凭证）。账号到位前不开发，到位后作为支付渠道第二个适配器单独成片。
+**外部条件**：PayPal 直连（沙箱账号与 REST 凭证）。~~账号到位前不开发~~ → 用户决定（2026-11-03）：先像 EasyPost 一样用本地模拟服务 paypal-mock 开发（切片 5E，Flyway 段 V2026122235xx，变更 #100–#119），拿到沙箱凭证后按 `docs/runbook/paypal-test-mode.md` 切换。
 
 ## 波次 2：迭代 6（波次 1 合并后开工）
 

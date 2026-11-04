@@ -29,6 +29,8 @@ export type CreatedApiKey = S["CreatedKeyResponse"];
 export type ReportSalesTax = S["ReportSalesTax"];
 export type ReportDailyRevenue = S["ReportDailyRevenue"];
 export type ReportLedgerBalance = S["ReportLedgerBalance"];
+export type ReportPaymentMethods = S["ReportPaymentMethods"];
+export type ReportPaymentMethodRow = S["ReportPaymentMethodRow"];
 export type ReportReconciliation = S["ReportReconciliation"];
 export type ReportCrossCheck = S["ReportCrossCheck"];
 export type ReportDaySummary = S["ReportDaySummary"];
@@ -188,8 +190,16 @@ export const adminApi = {
     request<ReportDailyRevenue>(`/api/admin/v1/reports/finance/daily-revenue?${qs({ from, to })}`),
   ledgerBalanceReport: (from: string, to: string) =>
     request<ReportLedgerBalance>(`/api/admin/v1/reports/finance/ledger-balances?${qs({ from, to })}`),
+  /** 按支付方式拆分（迭代 5 切片 5E）。 */
+  paymentMethodReport: (from: string, to: string) =>
+    request<ReportPaymentMethods>(`/api/admin/v1/reports/finance/payment-methods?${qs({ from, to })}`),
   /** CSV 下载地址（浏览器带会话 Cookie 直接 GET；后端记审计）。 */
-  financeCsvUrl: (type: "sales-tax" | "daily-revenue" | "ledger-balances", from: string, to: string, granularity?: string) =>
+  financeCsvUrl: (
+    type: "sales-tax" | "daily-revenue" | "ledger-balances" | "payment-methods",
+    from: string,
+    to: string,
+    granularity?: string,
+  ) =>
     `/api/admin/v1/reports/finance/${type}.csv?${qs({ from, to, granularity })}`,
   reconciliation: (businessDay?: string) =>
     request<ReportReconciliation>(`/api/admin/v1/reports/reconciliation?${qs({ businessDay })}`),

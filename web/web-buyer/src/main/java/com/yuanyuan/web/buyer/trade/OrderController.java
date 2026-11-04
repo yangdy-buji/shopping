@@ -299,6 +299,16 @@ class OrderController {
         return OrderResponses.SubmitResponse.of(v);
     }
 
+    @Operation(
+            operationId = "orderRepayPayPalOrder",
+            summary = "重新支付选 PayPal：按父单应付金额建 PayPal 订单，买家批准后带订单号调 /pay（methodType = PAYPAL）")
+    @PostMapping("/parents/{parentOrderNo}/paypal-order")
+    CheckoutController.PayPalOrderResponse repayPayPalOrder(
+            @PathVariable String parentOrderNo, HttpServletRequest http) {
+        long userId = Auth.buyer(http).accountId();
+        return CheckoutController.PayPalOrderResponse.of(orders.createPayPalOrder(userId, parentOrderNo));
+    }
+
     @Operation(summary = "支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情")
     @GetMapping("/parents/{parentOrderNo}/payment-result")
     OrderResponses.PaymentResultResponse paymentResult(@PathVariable String parentOrderNo, HttpServletRequest http) {

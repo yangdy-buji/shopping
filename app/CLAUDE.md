@@ -74,6 +74,9 @@
 
 - 迭代 5 切片 5B（变更 iteration-5 #30–#57）：`ReviewFlowIntegrationTest`（MySQL + Redis + MinIO，真实实现）：OrderCompleted → 资格（赠品行不生成、重放不重复）→ 发布 / 同款更新与历史版本 / 追评 → 个人信息进人工队列（1 星与 5 星同结果）、待办计数、不通过与原因 → 激励判定 → 删除；带图（私有 403 → 通过后公开、EXIF 去除、原件删除）、公开接口筛选与排序、投票、举报不自动隐藏、商家回复、隐私删除；邀评每单一封、更新评价模板、退出令牌（真实 HTTP + CSRF）、资格到期。`PrivacyRightsIntegrationTest` 的处理模块追加 product
 
+- 迭代 5 切片 5E：`PayPalFlowIntegrationTest`（MySQL + Redis + 从 deploy/docker/paypal-mock 构建的模拟服务容器，不连真实 PayPal）：收银台选项（金额超出路由上限不展示）→ 落单前建 PayPal 订单（custom_id 为 HMAC、幂等）→ 模拟批准 → startPayment(PAYPAL) → prepare 绑定 → capture → PAID、PaySucceeded 一次、COLLECT 与 FEE（3.98）→ 模拟服务投递记录原样转发 /webhooks/paypal 经 verify-webhook-signature 验签（PUBLISHED / 重放 DUPLICATE / 篡改 400）→ 部分退款按 capture（REFUND 流水、webhook 幂等、超额拒绝）→ 别人的 / 未批准 / 不存在 / 金额不一致（不扣款、尝试作废）/ 已用过的订单拒绝 → 资金来源被拒 FAILED 后重新批准成功（同一付款人身份相同）→ 日对账（Transaction Search 明细与流水 3 行全部对平）→ 正式拒付（暂停退款、DISPUTE 流水）→ 卖家胜诉（解除、DISPUTE_REVERSAL）→ 补拉去重 → 财务报表按支付方式（合计与 CSV）；`ChannelPaymentOverrides` 追加 isReady / clientConfig / 钱包订单委托与 `realFetch`
+- 迭代 5 切片 5E：`TradeChainIntegrationTest` Order 6（追加 paypal-mock 容器）：买家真实 HTTP 结算选 PayPal → 收银台选项 → `checkout/sessions/{sid}/paypal-order`（旧 token 409）→ 模拟批准 → submit(PAYPAL) 同步 SUCCEEDED → PAID / WAIT_SHIP、详情“PayPal”→ 付款风控身份写入父单、合并身份按 PAYPAL 规范化登记在 CARD 类；`FulfillmentReturnChainIntegrationTest` 追加按支付方式报表接口与 CSV
+
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。

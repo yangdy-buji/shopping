@@ -57,9 +57,51 @@ public interface PaymentApi {
         throw new UnsupportedOperationException("not implemented");
     }
 
+    // ---------------------------------------------------------------- 迭代 5 切片 5E（PayPal，变更 iteration-5 #100–#119）
+
+    /**
+     * 钱包类支付（PayPal）落单前建渠道订单（支付“PayPal 渠道”支付时序第 1 步）：交易按结算会话应付金额（或重新支付时 checkPayable 的金额）调用，
+     * 渠道订单绑定付款方（custom_id = 付款方 HMAC），返回给前端让买家在 PayPal 批准；批准后前端带渠道订单号提交，落单后 preparePaymentMethod
+     * 核对状态、金额与绑定再扣款。幂等键 requestId（交易用 结算会话 + submitToken，或 父单号 + 随机串）。
+     * 只支持 PAYPAL；渠道未就绪或金额不在路由范围抛 PAY_CAPABILITY_UNSUPPORTED。
+     */
+    default WalletOrderStartView createWalletOrder(CreateWalletOrderCommand cmd) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /**
+     * 收银台可用的支付方式（来自渠道路由，只含密钥已配置的渠道）与前端组件的公开参数（PayPal clientId 与环境）。
+     *
+     * @param amount 当前应付金额（可空：只按支付方式判断）
+     */
+    default List<PaymentOptionView> paymentOptions(long userId, Money amount) {
+        return List.of();
+    }
+
+    /**
+     * @param method 一期只有 PAYPAL
+     * @param returnUrl / cancelUrl 跳转式批准的回跳地址（弹窗与 JS SDK 不需要，可空）
+     */
+    record CreateWalletOrderCommand(
+            String requestId,
+            PaymentMethodType method,
+            long userId,
+            Money amount,
+            String returnUrl,
+            String cancelUrl) {}
+
+    /**
+     * @param channelOrderId PayPal 订单号（前端 JS SDK createOrder 的返回值，买家批准后作为 confirmationRef 提交）
+     * @param approveUrl 批准页（mock 环境的模拟批准页；真实环境前端用 JS SDK，不用它）
+     */
+    record WalletOrderStartView(String provider, String channelOrderId, String approveUrl, Money amount) {}
+
+    /** @param clientConfig 前端加载渠道组件的公开参数（不含密钥），PayPal 为 clientId、environment（live / sandbox / mock） */
+    record PaymentOptionView(PaymentMethodType method, String provider, java.util.Map<String, String> clientConfig) {}
+
     /**
      * @param requestId 幂等键（交易用父单号 + 提交令牌）
-     * @param method 一期 CARD / APPLE_PAY / GOOGLE_PAY（Payment Element 收集）
+     * @param method CARD / APPLE_PAY / GOOGLE_PAY（Payment Element 收集）；PAYPAL（迭代 5，confirmationRef 为已批准的 PayPal 订单号）
      * @param savedMethodId 使用已保存的卡时填，一期为空
      */
     record StartPaymentCommand(

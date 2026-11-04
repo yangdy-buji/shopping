@@ -39,6 +39,19 @@ public interface PayTransactionMapper extends BaseMapper<PayTransactionRow> {
             @Param("secret") String clientSecretEnc,
             @Param("now") LocalDateTime now);
 
+    /**
+     * PayPal（迭代 5 切片 5E）：把已批准的渠道订单绑定到尚未绑定（或已绑定同一订单）的 CREATED 尝试；同一渠道订单只能绑定一笔尝试
+     * （uk_channel_payment）。
+     */
+    @Update(
+            "UPDATE pay_transaction SET channel_payment_id = #{channelPaymentId}, updated_at = #{now}, version = version + 1"
+                    + " WHERE txn_no = #{txnNo} AND status = 'CREATED'"
+                    + " AND (channel_payment_id IS NULL OR channel_payment_id = #{channelPaymentId})")
+    int bindWalletOrder(
+            @Param("txnNo") String txnNo,
+            @Param("channelPaymentId") String channelPaymentId,
+            @Param("now") LocalDateTime now);
+
     @Update("UPDATE pay_transaction SET method = #{method}, card_fingerprint = #{identity}, card_brand = #{brand},"
             + " card_last4 = #{last4}, updated_at = #{now}, version = version + 1"
             + " WHERE txn_no = #{txnNo} AND status IN ('CREATED', 'FAILED')")

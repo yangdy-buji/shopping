@@ -77,6 +77,18 @@ x-backend: &backend
     EASYPOST_ACCEPT_TEST_EVENTS: ${EASYPOST_ACCEPT_TEST_EVENTS:-true}
     # 模拟服务的面单地址指向浏览器可达的 localhost，后端合并打印时改走容器内地址
     EASYPOST_LABEL_FETCH_BASE_URL: ${EASYPOST_LABEL_FETCH_BASE_URL-http://easypost-mock:12112}
+    # PayPal 直连（迭代 5 切片 5E）：沙箱凭证到位前指向本地模拟服务 paypal-mock（用户决定 2026-11-03）；到位后设
+    # PAYPAL_BASE_URL=https://api-m.sandbox.paypal.com 与 PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET / PAYPAL_WEBHOOK_ID（存在仓库外的 secrets 文件），
+    # 见 docs/runbook/paypal-test-mode.md。模拟阶段的 client id / secret 与 webhook id 是固定占位值（deploy/env/*.env），不是密钥；
+    # 凭证为空时收银台不展示 PayPal（fail closed）
+    PAYPAL_BASE_URL: ${PAYPAL_BASE_URL:-http://paypal-mock:12113}
+    PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+    PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+    PAYPAL_WEBHOOK_ID: ${PAYPAL_WEBHOOK_ID:-}
+    # webhook 验签方式：api（PayPal verify-webhook-signature，默认，模拟服务支持）| cert（下载证书本地验签，模拟服务不支持）
+    PAYPAL_WEBHOOK_VERIFICATION: ${PAYPAL_WEBHOOK_VERIFICATION:-api}
+    # 前端环境标记（live / sandbox / mock）；为空时按 PAYPAL_BASE_URL 推断
+    PAYPAL_ENVIRONMENT: ${PAYPAL_ENVIRONMENT:-}
     # 支付渠道：Stripe 测试 key 到位前指向 stripe-mock（设计变更 iteration-2 决定 #1）；到位后设 STRIPE_BASE_URL=https://api.stripe.com
     # 与 STRIPE_API_KEY / STRIPE_WEBHOOK_SECRET（存在仓库外的 secrets 文件）
     STRIPE_BASE_URL: ${STRIPE_BASE_URL:-http://stripe-mock:12111}
@@ -110,6 +122,8 @@ x-backend: &backend
     stripe-mock:
       condition: service_started
     easypost-mock:
+      condition: service_started
+    paypal-mock:
       condition: service_started
   restart: unless-stopped
   profiles: [app]
@@ -227,6 +241,24 @@ services:
     ports: ["127.0.0.1:${EASYPOST_MOCK_HOST_PORT:-12112}:12112"]
     mem_limit: ${EASYPOST_MOCK_MEM_LIMIT:-96m}
 
+  # PayPal REST 本地模拟服务（deploy/docker/paypal-mock，Node 标准库，状态在内存；迭代 5 切片 5E，用户决定 2026-11-03）：开发期 PayPal
+  # 渠道（OAuth、Orders v2、退款、争议、Transaction Search）对接它，webhook 按 PayPal 规则签名（SHA256withRSA，内存测试密钥）投递到网关
+  # /webhooks/paypal，后端调模拟服务的 verify-webhook-signature 验签。与 easypost-mock 一样不挂 profile；买家在模拟批准页
+  # （PAYPAL_MOCK_PUBLIC_BASE_URL/checkoutnow，浏览器可达）批准。切换 PayPal 沙箱见 docs/runbook/paypal-test-mode.md
+  paypal-mock:
+    restart: unless-stopped
+    image: shop-paypal-mock:local
+    build:
+      context: deploy/docker/paypal-mock
+    environment:
+      PAYPAL_MOCK_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_MOCK_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+      PAYPAL_MOCK_WEBHOOK_ID: ${PAYPAL_WEBHOOK_ID:-WH-MOCK-0000000000000000}
+      PAYPAL_MOCK_WEBHOOK_URL: http://gateway:8000/webhooks/paypal
+      PAYPAL_MOCK_PUBLIC_BASE_URL: http://localhost:${PAYPAL_MOCK_HOST_PORT:-12113}
+    ports: ["127.0.0.1:${PAYPAL_MOCK_HOST_PORT:-12113}:12113"]
+    mem_limit: ${PAYPAL_MOCK_MEM_LIMIT:-96m}
+
   # 部署前的一次性迁移任务（工程与交付规范 §5）
   migrate:
     <<: *backend
@@ -287,6 +319,9 @@ services:
       SITE_URL: ${PUBLIC_BUYER_URL:-http://localhost:${BUYER_PORT:-8000}}
       # 结算与支付页严格 CSP 额外放行的图片源（商品图：本机 MinIO 端口 / 域名方式 static.{base}）
       CSP_IMG_SRC: ${CSP_IMG_SRC:-http://localhost:${MINIO_HOST_PORT:-9100}}
+      # PayPal JS SDK 的 CSP 来源（迭代 5 切片 5E）：live / sandbox 时放行 PayPal；mock（缺省，paypal-mock 弹窗批准页）不放行任何来源。
+      # 须与后端 PAYPAL_BASE_URL 对应（沙箱 → sandbox，生产 → live），见 docs/runbook/paypal-test-mode.md
+      PAYPAL_ENVIRONMENT: ${PAYPAL_ENVIRONMENT:-mock}
     depends_on:
       web:
         condition: service_healthy

@@ -95,6 +95,12 @@ class StripePaymentProvider implements PaymentProvider {
         return StripeJson.PROVIDER;
     }
 
+    /** API Key 已配置（迭代 5 切片 5E：ChannelRouter 只展示就绪的渠道）。 */
+    @Override
+    public boolean ready() {
+        return props.apiKey() != null && !props.apiKey().isBlank();
+    }
+
     private StripeClient client() {
         StripeClient c = client;
         if (c == null) {

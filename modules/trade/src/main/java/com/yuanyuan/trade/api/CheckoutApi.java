@@ -54,6 +54,24 @@ public interface CheckoutApi {
     SubmitResultView getSubmitResult(long userId, String submitToken);
 
     /**
+     * 买家点 PayPal 按钮（迭代 5 切片 5E；支付“PayPal 渠道”支付时序第 1 步）：按本 submitToken 的 CONFIRM 快照应付金额经支付建 PayPal 订单
+     * （intent = CAPTURE，绑定买家），返回订单号给 PayPal JS SDK / 模拟批准页。买家批准后前端用同一 submitToken 提交，
+     * paymentMethod = (PAYPAL, PayPal 订单号)；提交时价格变化照常 TRADE_PRICE_CHANGED（不会先扣款）。幂等：同一会话同一 token 返回同一订单。
+     * token 不是会话当前 token 或快照已过期 CHECKOUT_SUBMIT_TOKEN_INVALID；PayPal 未配置 PAY_CAPABILITY_UNSUPPORTED。
+     */
+    default WalletOrderView createPayPalOrder(long userId, String sid, String submitToken) {
+        throw new UnsupportedOperationException("createPayPalOrder");
+    }
+
+    /**
+     * PayPal 订单（落单前建好、待买家批准）。
+     *
+     * @param orderId PayPal 订单号（JS SDK createOrder 的返回值）
+     * @param approveUrl 批准页地址（mock 环境用；真实环境前端用 JS SDK）
+     */
+    record WalletOrderView(String provider, String orderId, String approveUrl, Money amount) {}
+
+    /**
      * @param cartItemIds FROM_CART 时勾选的购物车行
      * @param buyNowLines BUY_NOW 时的行
      * @param reorderNo REORDER 时的原订单号
@@ -287,6 +305,7 @@ public interface CheckoutApi {
     /**
      * @param paymentIdentity 支付方式身份哈希（来自支付 preparePaymentMethod）
      * @param txnNo 支付尝试流水号（riskTicket 绑定）
+     * @param paymentIdentityType 支付方式身份类型 CARD / PAYPAL（迭代 5 切片 5E；风控黑名单与计频按“类型:哈希”区分，见 RiskApi.ATTR_PAYMENT_TYPE）
      */
     record CheckPaymentRiskCommand(
             long userId,
@@ -295,7 +314,21 @@ public interface CheckoutApi {
             String paymentIdentity,
             String clientIp,
             String sessionId,
-            String deviceId) {}
+            String deviceId,
+            String paymentIdentityType) {
+
+        /** 迭代 2 的构造器（支付方式身份类型按 CARD），保持源码兼容。 */
+        public CheckPaymentRiskCommand(
+                long userId,
+                String parentOrderNo,
+                String txnNo,
+                String paymentIdentity,
+                String clientIp,
+                String sessionId,
+                String deviceId) {
+            this(userId, parentOrderNo, txnNo, paymentIdentity, clientIp, sessionId, deviceId, "CARD");
+        }
+    }
 
     /**
      * @param decision ALLOW / CHALLENGE / BLOCK

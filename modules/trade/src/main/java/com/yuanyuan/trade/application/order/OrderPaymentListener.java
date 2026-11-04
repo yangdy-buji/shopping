@@ -190,6 +190,9 @@ class OrderPaymentListener {
 
     /** 支付方式摘要（品牌与尾号，不是完整卡信息）。 */
     static String brief(PaySucceeded e) {
+        if ("PAYPAL".equals(e.method())) {
+            return "PayPal"; // 迭代 5 切片 5E：PayPal 不展示账户信息（邮箱属于个人信息）
+        }
         if (e.cardLast4() == null || e.cardLast4().isBlank()) {
             return e.method();
         }

@@ -15,6 +15,9 @@ import { MoneyText } from "./parts";
 import { GENERIC_ERROR } from "@/lib/copy";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
 import { NEW_CARD, paymentMethodBody, SavedPaymentPicker, type PaymentChoice } from "./saved-payment-methods";
+import { paypalApi, paypalConfig, paypalMethodBody, type PayPalConfig } from "@/lib/paypal";
+import { PayPalButton } from "./paypal-button";
+import { MethodTabs, type PayWith } from "./method-tabs";
 
 /** 订单列表页签（交易 BuyerOrderTab）。 */
 const TABS = [
@@ -333,6 +336,20 @@ export function RepayView({ parent }: { parent: string }) {
   const [choice, setChoice] = useState<PaymentChoice>(NEW_CARD);
   const payment = useRef<PaymentHandle>(null);
   const router = useRouter();
+  const [payWith, setPayWith] = useState<PayWith>("CARD");
+  const [paypal, setPaypal] = useState<PayPalConfig | null>(null);
+
+  useEffect(() => {
+    if (!amount) return;
+    let live = true;
+    paypalApi.options(amount).then(
+      (o) => live && setPaypal(paypalConfig(o)),
+      () => live && setPaypal(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [amount]);
 
   useEffect(() => {
     tradeApi.paymentResult(parent).then((r) => {
@@ -376,13 +393,37 @@ export function RepayView({ parent }: { parent: string }) {
         Order {parent} · <MoneyText value={{ amount, currency: "USD" }} />
       </p>
       {notice && <p role="alert" className="text-sm text-danger-600">{notice}</p>}
-      <SavedPaymentPicker value={choice} onChange={setChoice} />
-      <div hidden={!!choice.savedMethodId}>
-        <PaymentForm ref={payment} amount={amount} saveCard={choice.saveCard} />
-      </div>
-      <Button loading={busy} onClick={pay}>
-        Pay
-      </Button>
+      {paypal && <MethodTabs value={payWith} onChange={setPayWith} />}
+      {payWith === "PAYPAL" && paypal ? (
+        <PayPalButton
+          config={paypal}
+          disabled={busy}
+          createOrder={() => paypalApi.repayOrder(parent)}
+          onApproved={async (orderId) => {
+            setBusy(true);
+            setNotice(null);
+            try {
+              await tradeApi.pay(parent, paypalMethodBody(orderId));
+              router.push(`/checkout/result?parent=${encodeURIComponent(parent)}`);
+            } catch (e) {
+              setNotice(errorMessage(e, "Payment failed. Please try again."));
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onError={setNotice}
+        />
+      ) : (
+        <>
+          <SavedPaymentPicker value={choice} onChange={setChoice} />
+          <div hidden={!!choice.savedMethodId}>
+            <PaymentForm ref={payment} amount={amount} saveCard={choice.saveCard} />
+          </div>
+          <Button loading={busy} onClick={pay}>
+            Pay
+          </Button>
+        </>
+      )}
     </div>
   );
 }

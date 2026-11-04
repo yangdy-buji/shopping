@@ -186,8 +186,14 @@ final class AftersaleResponses {
             String caseNo,
             AfsShipment returnShipment,
             List<AfsLog> timeline,
-            List<String> actions) {
+            List<String> actions,
+            String refundTo) {
         static AfsDetail of(AftersaleDetailView d) {
+            return of(d, null);
+        }
+
+        /** @param refundTo 退款原路退回的支付方式摘要（如 “PayPal”“Visa •••• 4242”，迭代 5 切片 5E），取自订单的付款方式 */
+        static AfsDetail of(AftersaleDetailView d, String refundTo) {
             return new AfsDetail(
                     AfsSummary.of(d.summary()),
                     d.systemTrigger() == null ? null : d.systemTrigger().name(),
@@ -201,7 +207,8 @@ final class AftersaleResponses {
                     d.caseNo(),
                     AfsShipment.of(d.returnShipment()),
                     d.timeline().stream().map(AfsLog::of).toList(),
-                    d.actions());
+                    d.actions(),
+                    refundTo);
         }
     }
 

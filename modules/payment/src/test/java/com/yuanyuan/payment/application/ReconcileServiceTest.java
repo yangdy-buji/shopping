@@ -230,7 +230,7 @@ class ReconcileServiceTest {
         verify(rec).updateBatch(eq(9L), eq("FAILED"), eq(0), eq(0), eq(0), anyString(), any(), any(), any());
         assertThatThrownBy(() -> service.runReconcile("stripe", LocalDate.parse("2026-11-21")))
                 .hasFieldOrPropertyWithValue("code", "PAY_RECONCILE_INVALID");
-        assertThatThrownBy(() -> service.runReconcile("paypal", DAY))
+        assertThatThrownBy(() -> service.runReconcile("adyen", DAY))
                 .hasFieldOrPropertyWithValue("code", "PAY_RECONCILE_INVALID");
     }
 

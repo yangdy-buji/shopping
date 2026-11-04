@@ -629,6 +629,37 @@
         }
       }
     },
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/paypal-order": {
+      "post": {
+        "tags": [
+          "buyer-order"
+        ],
+        "summary": "重新支付选 PayPal：按父单应付金额建 PayPal 订单，买家批准后带订单号调 /pay（methodType = PAYPAL）",
+        "operationId": "orderRepayPayPalOrder",
+        "parameters": [
+          {
+            "name": "parentOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayPalOrderResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/orders/parents/{parentOrderNo}/pay": {
       "post": {
         "tags": [
@@ -1323,6 +1354,47 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/SubmitResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/checkout/sessions/{sid}/paypal-order": {
+      "post": {
+        "tags": [
+          "buyer-checkout"
+        ],
+        "summary": "PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单前；同一 token 幂等）",
+        "operationId": "checkoutPayPalOrder",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayPalOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayPalOrderResponse"
                 }
               }
             }
@@ -2902,6 +2974,40 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/SavedPaymentMethod"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/payment-methods/options": {
+      "get": {
+        "tags": [
+          "buyer-payment-method"
+        ],
+        "summary": "收银台可用的支付方式（按应付金额与渠道路由；PayPal 带 JS SDK 的 clientId 与环境）",
+        "operationId": "paymentOptionList",
+        "parameters": [
+          {
+            "name": "amount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentOption"
                   }
                 }
               }
@@ -4568,6 +4674,34 @@
           }
         }
       },
+      "PayPalOrderResponse": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "approveUrl": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          }
+        }
+      },
+      "TradeMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
       "PayRequest": {
         "type": "object",
         "properties": {
@@ -4625,17 +4759,6 @@
             "type": "string"
           },
           "failReason": {
-            "type": "string"
-          }
-        }
-      },
-      "TradeMoney": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "string"
-          },
-          "currency": {
             "type": "string"
           }
         }
@@ -5158,6 +5281,14 @@
           },
           "paymentMethod": {
             "$ref": "#/components/schemas/PaymentMethodRequest"
+          }
+        }
+      },
+      "PayPalOrderRequest": {
+        "type": "object",
+        "properties": {
+          "submitToken": {
+            "type": "string"
           }
         }
       },
@@ -7237,6 +7368,23 @@
           }
         }
       },
+      "PaymentOption": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "clientConfig": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ActionResponse": {
         "type": "object",
         "properties": {
@@ -8532,6 +8680,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "refundTo": {
+            "type": "string"
           }
         }
       },

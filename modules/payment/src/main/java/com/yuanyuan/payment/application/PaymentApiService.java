@@ -1,6 +1,8 @@
 package com.yuanyuan.payment.application;
 
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.payment.api.CloseOutcome;
 import com.yuanyuan.payment.api.PayOrderStatus;
 import com.yuanyuan.payment.api.PaymentApi;
@@ -18,6 +20,8 @@ import com.yuanyuan.payment.infrastructure.PayTransactionRow;
 import com.yuanyuan.payment.infrastructure.RefundMapper;
 import com.yuanyuan.payment.infrastructure.RefundRows.RefundOrderRow;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /** PaymentApi 实现（支付“服务接口”）：收银台委托 CheckoutPaymentService，关单委托 PayCloseService，退款委托 RefundEngine。 */
@@ -31,6 +35,9 @@ class PaymentApiService implements PaymentApi {
     private final PayOrderMapper orders;
     private final PayTransactionMapper txns;
     private final RefundMapper refundMapper;
+    private final ChannelRouter router;
+    private final ChannelPaymentApi channels;
+    private static final Logger log = LoggerFactory.getLogger(PaymentApiService.class);
 
     PaymentApiService(
             CheckoutPaymentService checkout,
@@ -39,7 +46,11 @@ class PaymentApiService implements PaymentApi {
             PaySupport s,
             PayOrderMapper orders,
             PayTransactionMapper txns,
-            RefundMapper refundMapper) {
+            RefundMapper refundMapper,
+            ChannelRouter router,
+            ChannelPaymentApi channels) {
+        this.router = router;
+        this.channels = channels;
         this.checkout = checkout;
         this.close = close;
         this.refunds = refunds;
@@ -52,6 +63,27 @@ class PaymentApiService implements PaymentApi {
     @Override
     public PaymentStartView startPayment(StartPaymentCommand cmd) {
         return checkout.start(cmd);
+    }
+
+    @Override
+    public WalletOrderStartView createWalletOrder(CreateWalletOrderCommand cmd) {
+        return checkout.createWalletOrder(cmd);
+    }
+
+    @Override
+    public List<PaymentOptionView> paymentOptions(long userId, Money amount) {
+        return router.options(amount, userId).stream()
+                .map(o -> new PaymentOptionView(o.method(), o.provider(), clientConfig(o.provider())))
+                .toList();
+    }
+
+    private java.util.Map<String, String> clientConfig(String provider) {
+        try {
+            return channels.clientConfig(provider);
+        } catch (RuntimeException e) {
+            log.warn("client config for {} unavailable: {}", provider, e.toString());
+            return java.util.Map.of();
+        }
     }
 
     @Override

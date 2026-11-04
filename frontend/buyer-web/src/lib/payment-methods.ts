@@ -21,8 +21,9 @@ const BRANDS: Record<string, string> = {
   unionpay: "UnionPay",
 };
 
-/** “Visa ending in 4242”；钱包形态标出 Apple Pay / Google Pay。 */
+/** “Visa ending in 4242”；钱包形态标出 Apple Pay / Google Pay；PayPal 只写 PayPal（迭代 5 切片 5E，不展示账户邮箱）。 */
 export function cardLabel(m: Pick<SavedPaymentMethod, "brand" | "last4" | "method">): string {
+  if ((m.method as string | undefined) === "PAYPAL" || (m.brand ?? "").toLowerCase() === "paypal") return "PayPal";
   const brand = BRANDS[(m.brand ?? "").toLowerCase()] ?? (m.brand ? m.brand : "Card");
   const wallet = m.method === "APPLE_PAY" ? " (Apple Pay)" : m.method === "GOOGLE_PAY" ? " (Google Pay)" : "";
   return `${brand} ending in ${m.last4 ?? "••••"}${wallet}`;

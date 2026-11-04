@@ -105,3 +105,8 @@
 ## 迭代 5 切片 5B 评价（变更 iteration-5 #51、#52）
 - `review/ReviewController`：公开 `GET /product-families/{familyId}/reviews`（star、withMedia、productId、sort、page / size ≤ 50）、`/rating-summary`、`POST /reviews/invitations/opt-out-by-token`；登录 `/reviews/pending`、`/reviews/mine`、`POST /reviews`（昵称经 BuyerApi 取后交评价模块脱敏）、`/reviews/follow-ups`、`DELETE /reviews/{id}`、`/{id}/helpful`、`/{id}/report`、`/reviews/media-uploads`、`/reviews/invitations`、`/reviews/invitations/opt-out`
 - 隐私导出 `site/PrivacyExportAssembler` 追加 `reviews`
+
+## 迭代 5 切片 5E：PayPal（变更 iteration-5 #101、#102、#110、#111）
+- `POST /api/buyer/v1/checkout/sessions/{sid}/paypal-order`（{submitToken}）、`POST /api/buyer/v1/orders/parents/{parent}/paypal-order`：建 PayPal 订单，返回 `PayPalOrderResponse`（orderId、approveUrl、amount）；之后照常 submit / pay，paymentMethod = {methodType: PAYPAL, confirmationRef: 订单号}
+- `GET /api/buyer/v1/payment-methods/options?amount=`：收银台可用支付方式（渠道路由），PayPal 带 clientId 与 environment
+- 售后详情 `AfsDetail.refundTo`（原路退回的支付方式，取订单 paymentMethodBrief）

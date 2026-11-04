@@ -56,6 +56,42 @@ public class CrossModuleQueries {
                 .list();
     }
 
+    // ---------------------------------------------------------------- 支付资金流水（payment，迭代 5 切片 5E）
+
+    /**
+     * [from, to) 内的支付资金流水按业务日 + 渠道 + 支付方式 + 类型 + 方向聚合。支付方式取支付单的货款尝试（paid_txn_no）；
+     * 没有货款尝试（如关单后到账的自动退款）时取该支付单最早一笔成功尝试，再没有记 UNKNOWN。
+     */
+    public List<com.yuanyuan.report.domain.FinanceRows.PayFlowTotal> payFlowTotals(Instant from, Instant to) {
+        DayBuckets d = dayBuckets(from, to);
+        return jdbc.sql(payFlowTotalsSql(d))
+                .params(d.paramsWith(utc(from), utc(to)))
+                .query((rs, n) -> new com.yuanyuan.report.domain.FinanceRows.PayFlowTotal(
+                        instant(rs, "day_start"),
+                        rs.getString("provider"),
+                        rs.getString("method"),
+                        rs.getString("type"),
+                        rs.getInt("direction"),
+                        rs.getInt("cnt"),
+                        nz(rs.getBigDecimal("amount"))))
+                .list();
+    }
+
+    static String payFlowTotalsSql(DayBuckets d) {
+        return """
+                SELECT d.s AS day_start, x.provider, x.method, x.type, x.direction, COUNT(*) AS cnt, SUM(x.amount) AS amount
+                FROM %s
+                JOIN (SELECT f.occurred_at, f.provider, f.type, f.direction, f.amount,
+                      COALESCE(tp.method, (SELECT t2.method FROM pay_transaction t2 WHERE t2.pay_no = f.pay_no
+                          AND t2.status = 'SUCCEEDED' ORDER BY t2.id LIMIT 1), 'UNKNOWN') AS method
+                      FROM pay_flow f
+                      LEFT JOIN pay_order o ON o.pay_no = f.pay_no
+                      LEFT JOIN pay_transaction tp ON tp.txn_no = o.paid_txn_no
+                      WHERE f.occurred_at >= ? AND f.occurred_at < ?) x
+                ON x.occurred_at >= d.s AND x.occurred_at < d.e
+                GROUP BY d.s, x.provider, x.method, x.type, x.direction""".formatted(d.table());
+    }
+
     /** at 之前（不含）各科目的累计借贷。 */
     public List<AccountTotal> totalsBefore(Instant at) {
         return jdbc.sql("""

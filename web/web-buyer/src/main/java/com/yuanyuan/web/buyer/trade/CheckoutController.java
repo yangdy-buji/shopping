@@ -144,6 +144,30 @@ class CheckoutController {
         }
     }
 
+    /** @param submitToken 当前结算页的提交令牌（PayPal 订单金额取它的 CONFIRM 快照应付） */
+    record PayPalOrderRequest(String submitToken) {}
+
+    /**
+     * @param orderId PayPal 订单号：PayPal JS SDK 的 createOrder 返回它；买家批准后作为 paymentMethod.confirmationRef（methodType = PAYPAL）提交
+     * @param approveUrl 模拟环境（paypal-mock）的批准页，前端在弹窗打开；真实环境由 JS SDK 处理，忽略
+     */
+    record PayPalOrderResponse(String provider, String orderId, String approveUrl, OrderResponses.TradeMoney amount) {
+        static PayPalOrderResponse of(CheckoutApi.WalletOrderView v) {
+            return new PayPalOrderResponse(
+                    v.provider(), v.orderId(), v.approveUrl(), OrderResponses.TradeMoney.of(v.amount()));
+        }
+    }
+
+    @Operation(
+            operationId = "checkoutPayPalOrder",
+            summary = "PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单前；同一 token 幂等）")
+    @PostMapping("/sessions/{sid}/paypal-order")
+    PayPalOrderResponse paypalOrder(
+            @PathVariable String sid, @RequestBody PayPalOrderRequest req, HttpServletRequest http) {
+        long userId = Auth.buyer(http).accountId();
+        return PayPalOrderResponse.of(checkout.createPayPalOrder(userId, sid, req.submitToken()));
+    }
+
     @Operation(summary = "提交超时后轮询：PROCESSING / CREATED / ABORTED")
     @GetMapping("/submit-results/{submitToken}")
     OrderResponses.SubmitResultResponse submitResult(@PathVariable String submitToken, HttpServletRequest http) {

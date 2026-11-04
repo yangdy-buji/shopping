@@ -587,7 +587,8 @@ public class CheckoutApplicationService {
                     preview.paymentIdentity(),
                     req.clientIp(),
                     req.sessionId(),
-                    req.deviceId()));
+                    req.deviceId(),
+                    identityType(method)));
             PaymentApi.PaymentConfirmView confirm = payment.confirmPayment(new PaymentApi.ConfirmPaymentCommand(
                     req.userId(),
                     start.payNo(),
@@ -625,9 +626,40 @@ public class CheckoutApplicationService {
         }
     }
 
-    /** 迭代 2 只有卡：Apple Pay / Google Pay 是卡的钱包形态，一律按 CARD 发起（变更 iteration-2 #61）。 */
+    /**
+     * 迭代 2 只有卡：Apple Pay / Google Pay 是卡的钱包形态，一律按 CARD 发起（变更 iteration-2 #61）；迭代 5 切片 5E 追加 PAYPAL
+     * （confirmationRef 为已批准的 PayPal 订单号）。
+     */
     static PaymentMethodType methodOf(String type) {
-        return PaymentMethodType.CARD;
+        return "PAYPAL".equalsIgnoreCase(type) ? PaymentMethodType.PAYPAL : PaymentMethodType.CARD;
+    }
+
+    /** 风控的支付方式身份类型（RiskApi.ATTR_PAYMENT_TYPE）：PayPal 为 PAYPAL（payer id），其余为 CARD（卡指纹，含钱包）。 */
+    static String identityType(PaymentMethodType method) {
+        return method == PaymentMethodType.PAYPAL ? "PAYPAL" : "CARD";
+    }
+
+    // ---------------------------------------------------------------- PayPal 落单前建单（迭代 5 切片 5E）
+
+    /** 结算页 PayPal 按钮：按本 token 的 CONFIRM 快照应付金额建 PayPal 订单（幂等：会话 + token）。 */
+    public CheckoutApi.WalletOrderView createPayPalOrder(CheckoutSession s, String submitToken) {
+        if (submitToken == null || !submitToken.equals(s.currentToken())) {
+            throw new BizException(TradeError.CHECKOUT_SUBMIT_TOKEN_INVALID);
+        }
+        CheckoutSnapshot snapshot = store.snapshot(submitToken);
+        if (snapshot == null
+                || snapshot.payAmount() == null
+                || !snapshot.payAmount().isPositive()) {
+            throw new BizException(TradeError.CHECKOUT_SUBMIT_TOKEN_INVALID);
+        }
+        return walletOrder("chk:" + s.sid() + ":" + submitToken, s.userId(), snapshot.payAmount());
+    }
+
+    /** 经支付建 PayPal 订单（结算页与重新支付共用）。 */
+    public CheckoutApi.WalletOrderView walletOrder(String requestId, long userId, Money amount) {
+        PaymentApi.WalletOrderStartView w = payment.createWalletOrder(new PaymentApi.CreateWalletOrderCommand(
+                requestId, PaymentMethodType.PAYPAL, userId, amount, null, null));
+        return new CheckoutApi.WalletOrderView(w.provider(), w.channelOrderId(), w.approveUrl(), w.amount());
     }
 
     static String status(TxnStatus s, PaymentApi.FrontAction next) {
@@ -733,7 +765,7 @@ public class CheckoutApplicationService {
                                 ? Map.of()
                                 : Map.of(
                                         RiskApi.ATTR_PAYMENT_TYPE,
-                                        "CARD",
+                                        cmd.paymentIdentityType() == null ? "CARD" : cmd.paymentIdentityType(),
                                         RiskApi.ATTR_PAYMENT_HASH,
                                         cmd.paymentIdentity())));
                 if (a != null && a.verdict() != RiskApi.RiskVerdict.ALLOW) {

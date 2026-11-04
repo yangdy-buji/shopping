@@ -66,7 +66,15 @@ public enum PaymentError implements ErrorCode {
             ErrorCategory.INVALID_ARGUMENT, "Reconciliation can only run for a past day of a supported channel."),
     /** 已保存的支付方式不存在、已删除或不属于当前买家。 */
     PAY_METHOD_NOT_FOUND(
-            ErrorCategory.NOT_FOUND, "This saved card is no longer available. Please choose another payment method.");
+            ErrorCategory.NOT_FOUND, "This saved card is no longer available. Please choose another payment method."),
+    // ---- 迭代 5 切片 5E：PayPal ----
+    /** PayPal 订单不存在、未批准、已被使用或不属于该买家：须重新在 PayPal 批准。 */
+    PAY_WALLET_ORDER_INVALID(
+            ErrorCategory.INVALID_ARGUMENT,
+            "Your PayPal approval is no longer valid. Please choose PayPal and approve again."),
+    /** PayPal 订单金额与应付金额不一致（价格在批准后变化）：不扣款，须按新金额重新批准。 */
+    PAY_AMOUNT_MISMATCH(
+            ErrorCategory.BUSINESS_RULE, "Your order total changed. Please review it and approve the payment again.");
 
     private final ErrorCategory category;
     private final String message;

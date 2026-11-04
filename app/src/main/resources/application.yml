@@ -176,6 +176,22 @@ shop:
       accept-test-events: ${EASYPOST_ACCEPT_TEST_EVENTS:false}
       # 服务端下载面单（合并打印）时替换面单地址的 scheme + host（模拟服务的面单地址是浏览器地址）；为空不替换
       label-fetch-base-url: ${EASYPOST_LABEL_FETCH_BASE_URL:}
+    paypal:
+      # PayPal 直连（channel-payment，迭代 5 切片 5E）。dev / staging 指向 paypal-mock（PAYPAL_BASE_URL），沙箱 https://api-m.sandbox.paypal.com，
+      # 生产 https://api-m.paypal.com；client id / secret 为空时收银台不展示 PayPal、调用即报渠道不可用、webhook 一律拒绝
+      base-url: ${PAYPAL_BASE_URL:https://api-m.paypal.com}
+      client-id: ${PAYPAL_CLIENT_ID:}
+      client-secret: ${PAYPAL_CLIENT_SECRET:}
+      # 开发者后台创建 webhook 得到的 ID（验签需要）
+      webhook-id: ${PAYPAL_WEBHOOK_ID:}
+      # api（POST /v1/notifications/verify-webhook-signature，默认）| cert（下载 PAYPAL-CERT-URL 证书本地验签，主机白名单 cert-hosts）
+      webhook-verification: ${PAYPAL_WEBHOOK_VERIFICATION:api}
+      cert-hosts: ${PAYPAL_CERT_HOSTS:}
+      # 前端环境标记（live / sandbox / mock），为空按 base-url 推断；compose 中与买家站 CSP 共用 PAYPAL_ENVIRONMENT
+      environment: ${PAYPAL_ENVIRONMENT:}
+      brand-name: ${PAYPAL_BRAND_NAME:}
+      connect-timeout-ms: 3000
+      read-timeout-ms: 15000
     stripe:
       # 支付渠道（channel-payment）。dev / 测试指向 stripe-mock（STRIPE_BASE_URL），生产为 api.stripe.com；
       # 密钥只来自环境变量 / Secrets Manager：为空时不影响启动，调用即报渠道不可用，webhook 一律拒绝

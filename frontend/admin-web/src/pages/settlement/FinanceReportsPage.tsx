@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, Card, Input, Radio, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
-import { adminApi, type ReportCrossCheck } from "../../api";
+import { adminApi, type ReportCrossCheck, type ReportPaymentMethodRow } from "../../api";
 
 type Money = { amount?: string; currency?: string } | undefined;
 const fmt = (m: Money) => (m?.amount ? m.amount : "");
@@ -167,6 +167,58 @@ function LedgerTab({ from, to }: { from: string; to: string }) {
   );
 }
 
+const PROVIDER_LABEL: Record<string, string> = { stripe: "Stripe", paypal: "PayPal", offline: "线下退款" };
+const METHOD_LABEL: Record<string, string> = {
+  CARD: "银行卡",
+  APPLE_PAY: "Apple Pay",
+  GOOGLE_PAY: "Google Pay",
+  PAYPAL: "PayPal",
+  UNKNOWN: "未知",
+};
+
+/** 按支付方式拆分（迭代 5 切片 5E）：每个业务日 × 渠道 × 支付方式，另给期间合计。 */
+function PaymentMethodTab({ from, to }: { from: string; to: string }) {
+  const q = useQuery({ queryKey: ["report-payment-methods", from, to], queryFn: () => adminApi.paymentMethodReport(from, to) });
+  const columns = [
+    { title: "业务日", render: (_: unknown, r: ReportPaymentMethodRow) => r.businessDay ?? "期间合计" },
+    { title: "渠道", render: (_: unknown, r: ReportPaymentMethodRow) => PROVIDER_LABEL[r.provider ?? ""] ?? r.provider },
+    { title: "支付方式", render: (_: unknown, r: ReportPaymentMethodRow) => METHOD_LABEL[r.method ?? ""] ?? r.method },
+    { title: "收款笔数", dataIndex: "payments" },
+    { title: "收款", render: (_: unknown, r: ReportPaymentMethodRow) => fmt(r.collected) },
+    { title: "退款", render: (_: unknown, r: ReportPaymentMethodRow) => fmt(r.refunded) },
+    { title: "手续费", render: (_: unknown, r: ReportPaymentMethodRow) => fmt(r.fees) },
+    { title: "拒付净扣回", render: (_: unknown, r: ReportPaymentMethodRow) => fmt(r.disputes) },
+    { title: "净额", render: (_: unknown, r: ReportPaymentMethodRow) => fmt(r.net) },
+  ];
+  return (
+    <Space direction="vertical" style={{ width: "100%" }}>
+      <Space>
+        <Button href={adminApi.financeCsvUrl("payment-methods", from, to)}>下载 CSV</Button>
+      </Space>
+      <Typography.Paragraph type="secondary">
+        取支付资金流水（收款、退款、手续费、拒付扣回与返还），支付方式按订单认定为货款的那笔支付；提现到银行不计入。净额 = 收款 − 退款 − 手续费 − 拒付净扣回。
+      </Typography.Paragraph>
+      <Table<ReportPaymentMethodRow>
+        rowKey={(r) => `${r.businessDay}-${r.provider}-${r.method}`}
+        size="small"
+        loading={q.isPending}
+        dataSource={q.data?.rows}
+        pagination={false}
+        scroll={{ x: true }}
+        columns={columns}
+      />
+      <Table<ReportPaymentMethodRow>
+        rowKey={(r) => `total-${r.provider}-${r.method}`}
+        size="small"
+        dataSource={q.data?.totals}
+        pagination={false}
+        title={() => "期间合计"}
+        columns={columns.slice(1)}
+      />
+    </Space>
+  );
+}
+
 /**
  * 资金与结算 · 财务报表（settlement:read；通知与统计 §7.1）：按州销售税、按日收入与退款、账本科目余额，期间为业务日（America/Los_Angeles），
  * 口径以账本为准并与订单金额交叉核对；CSV 下载由后端记审计。
@@ -188,6 +240,7 @@ export function FinanceReportsPage() {
           { key: "tax", label: "按州销售税", children: <SalesTaxTab from={from} to={to} /> },
           { key: "revenue", label: "按日收入与退款", children: <DailyRevenueTab from={from} to={to} /> },
           { key: "ledger", label: "账本科目余额", children: <LedgerTab from={from} to={to} /> },
+          { key: "methods", label: "按支付方式", children: <PaymentMethodTab from={from} to={to} /> },
         ]}
       />
     </Card>

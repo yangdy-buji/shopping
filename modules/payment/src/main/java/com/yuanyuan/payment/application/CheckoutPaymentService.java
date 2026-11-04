@@ -14,12 +14,14 @@ import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.paytoken.PayableToken;
 import com.yuanyuan.payment.api.FailReason;
 import com.yuanyuan.payment.api.PaymentApi.ConfirmPaymentCommand;
+import com.yuanyuan.payment.api.PaymentApi.CreateWalletOrderCommand;
 import com.yuanyuan.payment.api.PaymentApi.FrontAction;
 import com.yuanyuan.payment.api.PaymentApi.PaymentConfirmView;
 import com.yuanyuan.payment.api.PaymentApi.PaymentMethodPreviewView;
 import com.yuanyuan.payment.api.PaymentApi.PaymentStartView;
 import com.yuanyuan.payment.api.PaymentApi.PreparePaymentMethodCommand;
 import com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand;
+import com.yuanyuan.payment.api.PaymentApi.WalletOrderStartView;
 import com.yuanyuan.payment.api.PaymentError;
 import com.yuanyuan.payment.api.PaymentMethodType;
 import com.yuanyuan.payment.api.TxnStatus;
@@ -43,13 +45,19 @@ import org.springframework.stereotype.Component;
 
 /**
  * 收银台（支付“发起支付”“二次支付”“服务端确认流程”）：startPayment → preparePaymentMethod → （交易 checkPaymentRisk）→ confirmPayment。
- * 渠道调用一律在数据库事务之外；同一 pay_no 的建尝试用 Redis 锁防多端并发。一期渠道固定 stripe（ChannelRouter / provider_route 随第二渠道加入）。
+ * 渠道调用一律在数据库事务之外；同一 pay_no 的建尝试用 Redis 锁防多端并发。渠道由 {@link ChannelRouter} 按支付方式选出（迭代 5 切片 5E）：
+ * 卡与钱包 → stripe；PAYPAL → paypal。
+ *
+ * <p>PayPal（支付“PayPal 渠道”支付时序，变更 iteration-5 #102）：渠道订单在落单前由 {@link #createWalletOrder} 建好、买家已在 PayPal 批准；
+ * start 只建本地尝试（不调渠道）；prepare 以确认令牌 = PayPal 订单号核对“已批准、金额等于应付、custom_id 属于该买家、未被其他尝试使用”后绑定，
+ * 支付方式身份取 payer id；confirm 即 capture（PayPal-Request-Id = txnNo）。金额不一致不扣款（PAY_AMOUNT_MISMATCH），须按新金额重新批准。
  */
 @Component
 class CheckoutPaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(CheckoutPaymentService.class);
-    static final String PROVIDER = "stripe";
+    static final String STRIPE = "stripe";
+    static final String PAYPAL = "paypal";
     private static final Duration LOCK_TTL = Duration.ofSeconds(30);
     private static final Duration CONFIRM_GRACE = Duration.ofMinutes(1);
     /** 3DS 停在 requires_action 超过多久（自确认提交起）视为买家放弃，再次发起支付时可取消并换卡重付。 */
@@ -65,6 +73,7 @@ class CheckoutPaymentService {
     private final PayTokens tokens;
     private final PayRedis redis;
     private final SavedMethodService savedMethods;
+    private final ChannelRouter router;
 
     CheckoutPaymentService(
             PaySupport s,
@@ -74,7 +83,9 @@ class CheckoutPaymentService {
             PaymentResultProcessor results,
             PayTokens tokens,
             PayRedis redis,
-            SavedMethodService savedMethods) {
+            SavedMethodService savedMethods,
+            ChannelRouter router) {
+        this.router = router;
         this.s = s;
         this.orders = orders;
         this.txns = txns;
@@ -91,21 +102,31 @@ class CheckoutPaymentService {
         PayableToken token = cmd.payableToken();
         tokens.verifyPayable(token, s.now());
         PaymentMethodType method = cmd.method() == null ? PaymentMethodType.CARD : cmd.method();
-        if (!EnumSet.of(PaymentMethodType.CARD, PaymentMethodType.APPLE_PAY, PaymentMethodType.GOOGLE_PAY)
+        if (!EnumSet.of(
+                        PaymentMethodType.CARD,
+                        PaymentMethodType.APPLE_PAY,
+                        PaymentMethodType.GOOGLE_PAY,
+                        PaymentMethodType.PAYPAL)
                 .contains(method)) {
             throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
         }
+        boolean wallet = method == PaymentMethodType.PAYPAL;
+        if (wallet && (cmd.savedMethodId() != null || cmd.savePaymentMethod())) {
+            // PayPal Vault 一期不做（二期按 SavedPaymentCapability 接入）
+            throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
+        }
+        String provider = router.route(method, token.amount(), token.payerId());
         PayOrderRow order = ensureOrder(token);
-        // 已保存的支付方式（切片 P A28）：校验归属、确保渠道 Customer（事务外）；只对买家付款开放
-        SavedMethodService.Setup setup = "BUYER".equals(order.payerType)
-                ? savedMethods.setupFor(PROVIDER, order.userId, cmd.savedMethodId(), cmd.savePaymentMethod())
+        // 已保存的支付方式（切片 P A28）：校验归属、确保渠道 Customer（事务外）；只对买家付款、Stripe 开放
+        SavedMethodService.Setup setup = "BUYER".equals(order.payerType) && STRIPE.equals(provider)
+                ? savedMethods.setupFor(provider, order.userId, cmd.savedMethodId(), cmd.savePaymentMethod())
                 : SavedMethodService.Setup.NONE;
         String lock = redis.tryLock(order.payNo, LOCK_TTL);
         if (lock == null) {
             throw new BizException(PaymentError.PAY_IN_PROGRESS);
         }
         try {
-            return startLocked(order.payNo, method, cmd, setup);
+            return startLocked(order.payNo, method, provider, cmd, setup);
         } finally {
             redis.unlock(order.payNo, lock);
         }
@@ -150,7 +171,11 @@ class CheckoutPaymentService {
     }
 
     private PaymentStartView startLocked(
-            String payNo, PaymentMethodType method, StartPaymentCommand cmd, SavedMethodService.Setup setup) {
+            String payNo,
+            PaymentMethodType method,
+            String provider,
+            StartPaymentCommand cmd,
+            SavedMethodService.Setup setup) {
         PayOrderRow order = orders.findByPayNo(payNo);
         List<PayTransactionRow> all = txns.listByPayNo(payNo);
         // 处理中不重入：先按渠道状态刷新；已没有进行中买家动作的陈旧尝试取消（见 settleInProgress），其余仍处理中提示“上一笔支付处理中”
@@ -163,8 +188,19 @@ class CheckoutPaymentService {
         assertNoneInFlight(all);
         // 复用优先：同一 provider、金额一致、可继续确认（CREATED 或非风控失败）且保存 / 使用的卡一致的尝试返回原前端动作
         for (PayTransactionRow t : all) {
-            if (reusable(t, order.amount) && sameSetup(t, setup) && t.clientSecretEnc != null) {
+            if (STRIPE.equals(provider)
+                    && reusable(t, order.amount)
+                    && sameSetup(t, setup)
+                    && t.clientSecretEnc != null) {
                 return startView(order, t, tokens.decrypt(t.clientSecretEnc));
+            }
+            // PayPal：尚未绑定渠道订单的同额尝试直接复用（同一次提交重放）；已绑定的订单不复用（每次批准是新的 PayPal 订单）
+            if (PAYPAL.equals(provider)
+                    && PAYPAL.equals(t.provider)
+                    && "CREATED".equals(t.status)
+                    && t.channelPaymentId == null
+                    && t.amount.compareTo(order.amount) == 0) {
+                return startView(order, t, null);
             }
         }
         // 切换才新建：先取消旧的未终结尝试（含可复用但金额不一致的）
@@ -178,12 +214,16 @@ class CheckoutPaymentService {
         // 取消被拒（刚成功）时 cancelQuietly 已按渠道状态推进：再核对一次，避免在已成功 / 处理中的尝试旁再建一笔
         all = txns.listByPayNo(payNo);
         assertNoneInFlight(all);
-        PayTransactionRow t = newTxn(order, method, all.size() + 1, cmd, setup);
+        PayTransactionRow t = newTxn(order, method, provider, all.size() + 1, cmd, setup);
+        if (PAYPAL.equals(provider)) {
+            // 渠道订单已在落单前建好，prepare 时绑定
+            return startView(order, t, null);
+        }
         Money amount = PaymentMappings.money(order.amount, order.currency);
         ChannelPaymentResult res;
         try {
             res = channels.createPayment(new ChannelCreatePaymentCommand(
-                    PROVIDER,
+                    provider,
                     t.txnNo,
                     payNo,
                     amount,
@@ -213,7 +253,7 @@ class CheckoutPaymentService {
     static boolean reusable(PayTransactionRow t, BigDecimal amount) {
         boolean statusOk =
                 "CREATED".equals(t.status) || "FAILED".equals(t.status) && !"RISK_BLOCKED".equals(t.failCode);
-        return statusOk && PROVIDER.equals(t.provider) && t.channelPaymentId != null && t.amount.compareTo(amount) == 0;
+        return statusOk && STRIPE.equals(t.provider) && t.channelPaymentId != null && t.amount.compareTo(amount) == 0;
     }
 
     /** 复用的尝试须与本次保存 / 使用的卡一致（PaymentIntent 的 customer、payment_method、setup_future_usage 创建后不再改）。 */
@@ -225,6 +265,7 @@ class CheckoutPaymentService {
     private PayTransactionRow newTxn(
             PayOrderRow order,
             PaymentMethodType method,
+            String provider,
             int seq,
             StartPaymentCommand cmd,
             SavedMethodService.Setup setup) {
@@ -232,7 +273,7 @@ class CheckoutPaymentService {
         t.id = s.ids.nextId();
         t.txnNo = s.no("TXN");
         t.payNo = order.payNo;
-        t.provider = PROVIDER;
+        t.provider = provider;
         t.method = method.name();
         t.attemptNo = 1;
         t.amount = order.amount;
@@ -263,7 +304,7 @@ class CheckoutPaymentService {
                 PaymentMappings.money(order.amount, order.currency),
                 PaymentMappings.instant(order.expireAt),
                 true,
-                new FrontAction("CLIENT_SECRET", clientSecret),
+                clientSecret == null ? new FrontAction("NONE", null) : new FrontAction("CLIENT_SECRET", clientSecret),
                 "BUYER".equals(order.payerType) ? savedMethods.listSavedMethods(order.userId) : List.of());
     }
 
@@ -275,8 +316,9 @@ class CheckoutPaymentService {
         if ("PROCESSING".equals(t.status)) {
             throw new BizException(PaymentError.PAY_IN_PROGRESS);
         }
-        if (!reusable(t, t.amount)) {
-            throw new BizException(PaymentError.PAY_TOKEN_INVALID);
+        boolean paypal = PAYPAL.equals(t.provider);
+        if (paypal ? !"CREATED".equals(t.status) : !reusable(t, t.amount)) {
+            throw new BizException(paypal ? PaymentError.PAY_WALLET_ORDER_INVALID : PaymentError.PAY_TOKEN_INVALID);
         }
         List<PayRedis.Dim> dims = List.of(
                 new PayRedis.Dim("SESSION", cmd.sessionId()),
@@ -293,6 +335,9 @@ class CheckoutPaymentService {
         }
         if (t.savedMethodId != null) {
             return prepareSaved(order, t);
+        }
+        if (paypal) {
+            return preparePayPal(order, t, cmd.confirmationToken());
         }
         PaymentMethodPreview p;
         try {
@@ -319,7 +364,7 @@ class CheckoutPaymentService {
 
     /** 已保存的卡：不 inspect 确认令牌，支付方式身份与品牌尾号取自保存记录（保存时已按同一 HMAC 计算）。 */
     private PaymentMethodPreviewView prepareSaved(PayOrderRow order, PayTransactionRow t) {
-        SavedMethodService.Setup saved = savedMethods.setupFor(PROVIDER, order.userId, t.savedMethodId, false);
+        SavedMethodService.Setup saved = savedMethods.setupFor(t.provider, order.userId, t.savedMethodId, false);
         if (saved.identity() == null) {
             throw new BizException(PaymentError.PAY_METHOD_NOT_FOUND);
         }
@@ -329,6 +374,98 @@ class CheckoutPaymentService {
         s.tx(st -> txns.updatePaymentMethod(
                 t.txnNo, saved.method(), saved.identity(), saved.brand(), saved.last4(), s.nowUtc()));
         return new PaymentMethodPreviewView(t.txnNo, saved.identity(), saved.brand(), saved.last4(), false);
+    }
+
+    /**
+     * PayPal：确认令牌 = PayPal 订单号。核对渠道订单已批准、属于该付款方（custom_id）、金额与币种等于本尝试，并且未被其他尝试使用，
+     * 然后绑定到尝试、写入支付方式身份（HMAC("pmid:paypal:" + payer id)）。不扣款。
+     */
+    private PaymentMethodPreviewView preparePayPal(PayOrderRow order, PayTransactionRow t, String channelOrderId) {
+        if (channelOrderId == null || channelOrderId.isBlank()) {
+            throw new BizException(PaymentError.PAY_WALLET_ORDER_INVALID);
+        }
+        if (t.channelPaymentId != null && !t.channelPaymentId.equals(channelOrderId)) {
+            throw new BizException(PaymentError.PAY_WALLET_ORDER_INVALID);
+        }
+        PayTransactionRow other = txns.findByChannelPayment(t.provider, channelOrderId);
+        if (other != null && !other.txnNo.equals(t.txnNo)) {
+            throw new BizException(PaymentError.PAY_WALLET_ORDER_INVALID);
+        }
+        ChannelPaymentApi.WalletOrderView w;
+        try {
+            w = channels.queryWalletOrder(t.provider, channelOrderId);
+        } catch (BizException e) {
+            if (ChannelPaymentError.CHANNEL_PAYMENT_TOKEN_INVALID.code().equals(e.code())) {
+                throw new BizException(PaymentError.PAY_WALLET_ORDER_INVALID);
+            }
+            throw channelError(e);
+        }
+        if (!w.approved()
+                || w.payer() == null
+                || w.payer().fingerprint() == null
+                || !tokens.walletBinding(order.payerType, order.userId).equals(w.payerBinding())) {
+            log.warn(
+                    "paypal order rejected for txn {}: approved={} bound={}",
+                    t.txnNo,
+                    w.approved(),
+                    w.payerBinding() != null);
+            throw new BizException(PaymentError.PAY_WALLET_ORDER_INVALID);
+        }
+        Money expected = PaymentMappings.money(t.amount, t.currency);
+        if (w.amount() == null || w.amount().compareTo(expected) != 0) {
+            // 价格在批准后变化：不扣款，本尝试作废，买家按新金额重新批准（设计“金额不一致时不 capture”）
+            log.warn(
+                    "paypal order amount mismatch for txn {}: expected={} approved={}",
+                    t.txnNo,
+                    expected.toPlainString(),
+                    w.amount() == null ? null : w.amount().toPlainString());
+            results.cancel(t.txnNo);
+            throw new BizException(PaymentError.PAY_AMOUNT_MISMATCH);
+        }
+        int n;
+        try {
+            n = s.tx(st -> txns.bindWalletOrder(t.txnNo, channelOrderId, s.nowUtc()));
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            n = 0;
+        }
+        if (n == 0) {
+            throw new BizException(PaymentError.PAY_WALLET_ORDER_INVALID);
+        }
+        String identity = tokens.identity(w.payer().fingerprint());
+        if (redis.level(List.of(new PayRedis.Dim("FINGERPRINT", identity))) == PayRedis.Level.BLOCK) {
+            throw new BizException(PaymentError.PAY_CAPTCHA_REQUIRED);
+        }
+        s.tx(st -> txns.updatePaymentMethod(
+                t.txnNo, PaymentMethodType.PAYPAL.name(), identity, "paypal", null, s.nowUtc()));
+        return new PaymentMethodPreviewView(t.txnNo, identity, "paypal", null, false);
+    }
+
+    // ---------- 钱包订单（落单前） ----------
+
+    /** PayPal 落单前建渠道订单（PaymentApi.createWalletOrder）。幂等键 = requestId 的哈希（PayPal-Request-Id 长度有限）。 */
+    WalletOrderStartView createWalletOrder(CreateWalletOrderCommand cmd) {
+        if (cmd.method() != PaymentMethodType.PAYPAL
+                || cmd.amount() == null
+                || !cmd.amount().isPositive()
+                || cmd.requestId() == null
+                || cmd.requestId().isBlank()) {
+            throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
+        }
+        String provider = router.route(cmd.method(), cmd.amount(), cmd.userId());
+        ChannelPaymentApi.WalletOrderView w;
+        try {
+            w = channels.createWalletOrder(new ChannelPaymentApi.WalletOrderCommand(
+                    provider,
+                    "wo-" + Hashes.sha256Hex(cmd.requestId()).substring(0, 40),
+                    cmd.amount(),
+                    tokens.walletBinding("BUYER", cmd.userId()),
+                    null,
+                    cmd.returnUrl(),
+                    cmd.cancelUrl()));
+        } catch (BizException e) {
+            throw channelError(e);
+        }
+        return new WalletOrderStartView(provider, w.channelOrderId(), w.approveUrl(), w.amount());
     }
 
     // ---------- confirmPayment ----------
@@ -341,6 +478,10 @@ class CheckoutPaymentService {
             throw new BizException(PaymentError.PAY_DEADLINE_EXCEEDED);
         }
         tokens.verifyRisk(cmd.riskTicket(), order.parentOrderNo, t.txnNo, t.cardFingerprint, now);
+        if (PAYPAL.equals(t.provider)
+                && (t.channelPaymentId == null || !t.channelPaymentId.equals(cmd.confirmationToken()))) {
+            throw new BizException(PaymentError.PAY_WALLET_ORDER_INVALID);
+        }
         // 已保存的卡没有确认令牌：幂等键用保存记录 ID（同一尝试只能用创建时绑定的那张卡）
         boolean saved = t.savedMethodId != null
                 && (cmd.confirmationToken() == null || cmd.confirmationToken().isBlank());

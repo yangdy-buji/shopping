@@ -2,21 +2,26 @@ package com.yuanyuan.web.buyer.account;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
+import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.payment.api.PaymentApi.SavedMethodView;
 import com.yuanyuan.payment.api.SavedMethodApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,9 +36,39 @@ import org.springframework.web.bind.annotation.RestController;
 class PaymentMethodController {
 
     private final SavedMethodApi savedMethods;
+    private final PaymentApi payment;
 
-    PaymentMethodController(SavedMethodApi savedMethods) {
+    PaymentMethodController(SavedMethodApi savedMethods, PaymentApi payment) {
         this.savedMethods = savedMethods;
+        this.payment = payment;
+    }
+
+    /**
+     * 收银台可用的支付方式（迭代 5 切片 5E：来自渠道路由，只含已配置凭证的渠道）。
+     *
+     * @param method CARD / APPLE_PAY / GOOGLE_PAY / PAYPAL
+     * @param provider stripe / paypal
+     * @param clientConfig 前端组件的公开参数（不含密钥）：PayPal 为 clientId、environment（live / sandbox / mock）
+     */
+    record PaymentOption(String method, String provider, Map<String, String> clientConfig) {}
+
+    @Operation(operationId = "paymentOptionList", summary = "收银台可用的支付方式（按应付金额与渠道路由；PayPal 带 JS SDK 的 clientId 与环境）")
+    @GetMapping("/options")
+    List<PaymentOption> options(@RequestParam(required = false) String amount, HttpServletRequest http) {
+        long userId = Auth.buyer(http).accountId();
+        Money m = null;
+        if (amount != null && !amount.isBlank()) {
+            try {
+                m = Money.usd(new BigDecimal(amount.trim()));
+            } catch (RuntimeException e) {
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webBuyer.amountIsInvalid"));
+            }
+        }
+        return payment.paymentOptions(userId, m).stream()
+                .map(o -> new PaymentOption(o.method().name(), o.provider(), o.clientConfig()))
+                .toList();
     }
 
     /**
