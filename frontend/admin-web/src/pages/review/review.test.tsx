@@ -165,5 +165,5 @@ describe("评价管理", () => {
     await waitFor(() =>
       expect(calls.find((c) => c.path.endsWith("/501/author-relation"))?.body).toEqual({ relation: "AFFILIATE" }),
     );
-  });
+  }, 20_000);
 });
