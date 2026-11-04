@@ -30,3 +30,14 @@
 明细见代码库 `docs/design-changes/iteration-4.md` #300–#393（PR #91–#94 与设计变更 #393）。
 
 - **图片预签名上传（#384）**：`POST /open/listing/v1/uploads`（listing:write，与校验共用限频）签发预签名 PUT（JPEG / PNG / WebP ≤ 10 MB，15 分钟）；uploadId = `upl_` + 32 位随机十六进制，对象 key `listing-upload/{sellerId}/{uploadId}`（私有，按卖家解析）。`ListingImageInspector.inspectUpload` 服务端读回对象按文件头确认格式，与 URL 图片同一套解码检查；提交通过后转存到公开 `product/listing/{sha256}.{ext}`，有效期内被覆盖导致不一致时 422 IMAGE_FETCH_FAILED。技能包升 1.2.0；MCP 的 upload_listing_image 随迭代 5。
+
+## 迭代 5 实现细化（2026-11，以代码与迁移脚本为准）
+
+明细见代码库 `docs/design-changes/iteration-5.md`。
+
+- **MCP 传输（#60）**：`POST /mcp`，手写 Streamable HTTP 无状态子集（一条 JSON-RPC 对应一个 JSON 响应，GET / DELETE 405，无会话，无批量）；校验 Origin 防 DNS rebinding。**偏差**：不用 MCP Java SDK（Servlet 在 Spring MVC 之外，无法复用鉴权与错误体，且 2.2 仍是里程碑版本）；设计的 OAuth 一期为 api-key，OAuth 2.1 放二期。
+- **同一实现（#61）**：`ListingOpenService` 收拢限频、幂等与调用方身份；`listing_submission.client_type` 区分 API 与 MCP；REST 行为与 `open.json` 不变。
+- **工具（#62）**：search_categories、get_listing_spec、validate_listing、submit_listing、get_listing_status、list_listing_submissions、upload_listing_image，以及新增 withdraw_listing；逐工具判 scope。业务错误用 `isError: true` 的工具结果，参数错误用 JSON-RPC -32602。
+- **发现文件（#63）**：`/.well-known/agent-skills.json` 的 mcp 标为可用，`auth` 为 api-key；llms.txt 链接 `/mcp`。
+- **虚拟商品配置（#27）**：offer 段追加 `fulfillmentConfig`，VOUCHER / CREDENTIAL 用 `VirtualConfig` 同一套校验；凭证内容不经发品协议导入。
+- **技能包**：1.3.0 增加 MCP（#63），1.4.0 增加 `fulfillmentConfig`（#27）。
