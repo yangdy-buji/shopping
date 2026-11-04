@@ -98,3 +98,7 @@
 - `ComplaintReportIntegrationTest#adminEndpointsEnforcePermissionsOverRealHttp`、留存任务断言证据对象删除（ObjectStorage 用替身）；`VirtualGoodsChainIntegrationTest` 追加超时只告警、过期退款转客服、查券限频（Order 99，放最后）；`AftersaleFlowIntegrationTest` 追加单纯封禁、REPLACE 同意后到 RESHIPPED；`InventoryFlowIntegrationTest` 追加期初权限
 ## 迭代 6 切片 6A（变更 iteration-5 #120–#139）
 - `ServiceAppointmentChainIntegrationTest`（MySQL + Redis + stripe-mock + Mailpit，真实 HTTP）：服务方资质与启用、商品页覆盖 → 送装一体（未选时段阻断、HOLD_SLOT 原地续期、提交续期、付款转预订与自动派单、提货、代录完工、签收与解除 SERVICE_PENDING）→ 未付款关单释放时段 → 签收后预约、改约、24 小时限制、两次爽约 FAILED 自动退服务费 → 买家取消服务 → 主商品退款联动（工单取消、联动单、子单关闭、运费全退）→ 质量问题 redoService 与再次退款 → 60 天未预约取消退费；主商品签收由测试发布 OrderDelivered（本类不起 easypost-mock）
+
+## 切片 U3（变更 iteration-5 #240–#241）
+- `app/ops/JobCatalog`（worker 启动时登记任务清单，手动执行白名单 MANUAL_ALLOWED）、`JobRunAdvisorConfiguration`（拦截 @SchedulerLock 方法回写运行结果；排在 ShedLock 之内）、`ManualJobRunner`（认领并按同名锁执行手动请求；system.job-run-purge）。**新定时任务要手动执行须加入白名单**
+- 测试：`app/ops/ManualJobRunnerTest`（真实 ShedLock 代理：没拿到锁不记录、同锁、SKIPPED、失败类名）；`AdminContentOpsIntegrationTest`（真实 HTTP：任务大盘、帮助中心版本、通知模板与映射、流程查看、MSRP 队列、税务配置、发品指标）

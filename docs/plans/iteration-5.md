@@ -55,3 +55,4 @@
 | 2026-11-04 | 切片 6C 完成编码（分支 feat/i6-ftc-delay）：FTC 二次延迟免登录链接与登录态回复、二次延迟截止按旧期限、同意后可取消、后台状态；演示脚本 `scripts/demo/iteration-6/ftc-delay.py`；评估文档 `docs/evaluations/bnpl.md`、`docs/evaluations/phase2-readiness.md`（变更 #170–#179） |
 | 2026-11-04 | 切片 6B 通知偏好、退订与弃购邮件完成编码（分支 feat/i6-preferences）：notification_preference、偏好中心、RFC 8058 一键退订、营销发送关口与页脚、抑制名单联动、邀评退出并入统一偏好、弃购邮件（默认关闭）；SES / Twilio 回调待外部（变更 #150–#169） |
 | 2026-11-04 | 切片 6A 送装与安装完成编码（分支 feat/i6-install）：服务方与时段、可选服务行、PHYSICAL_WITH_INSTALL、服务工单、售后联动与返工、通知、巡检组合 15–17、管理后台与买家端；演示脚本 `scripts/demo/iteration-6/install.py`（变更 #120–#139） |
+| 2026-11-04 | 切片 U3 内容与后台配置完成编码（分支 feat/u3-admin-pages）：定时任务大盘与手动执行、帮助中心版本化发布、通知模板与映射、MSRP 队列与改价通知、交易流程查看、税务配置与经济关联监控、发品指标；演示脚本 `scripts/demo/iteration-6/admin-pages.py`；#22 标签扩展、#5 规则库、政策页进 CMS 未做（变更 #240–#259） |

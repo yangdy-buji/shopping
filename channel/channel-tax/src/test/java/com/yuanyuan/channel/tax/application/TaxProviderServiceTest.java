@@ -389,6 +389,27 @@ class TaxProviderServiceTest {
                 .isEmpty();
     }
 
+    /** 已登记州（变更 iteration-5 #253）：维护后未登记或未生效的州备用税率按 0；未维护不改变行为。 */
+    @org.junit.jupiter.api.Test
+    void registeredStatesLimitFallbackRatesOnceMaintained() {
+        config.put(TaxSettings.RATES, "{\"NJ\":\"6.625\",\"CA\":\"7.25\",\"NY\":\"4\"}");
+        TaxSettings settings = new TaxSettings(sysConfig, json);
+        java.time.LocalDate today = java.time.LocalDate.of(2027, 1, 10);
+        assertThat(settings.fallbackRates(today).rate("CA")).contains(new java.math.BigDecimal("0.0725"));
+
+        config.put(
+                TaxSettings.REGISTERED_STATES,
+                "[{\"state\":\"NJ\",\"effectiveDate\":\"2027-01-10\"},{\"state\":\"NY\",\"effectiveDate\":\"2027-01-11\"}]");
+        assertThat(settings.fallbackRates(today).rate("NJ")).contains(new java.math.BigDecimal("0.06625"));
+        assertThat(settings.fallbackRates(today).rate("NY").orElseThrow().signum())
+                .isZero();
+        assertThat(settings.fallbackRates(today).rate("CA").orElseThrow().signum())
+                .isZero();
+        assertThat(settings.fallbackRates(today.plusDays(1)).rate("NY")).contains(new java.math.BigDecimal("0.04"));
+        // 不在税率表中的州仍是“无法估算”
+        assertThat(settings.fallbackRates(today).rate("TX")).isEmpty();
+    }
+
     // ---------------------------------------------------------------- 改地址 adjust（迭代 3 变更 #104）
 
     com.yuanyuan.channel.tax.api.TaxProvider.TaxRequest adjustRequest() {

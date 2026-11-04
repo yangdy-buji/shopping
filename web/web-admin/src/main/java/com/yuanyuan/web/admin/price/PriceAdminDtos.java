@@ -39,6 +39,15 @@ final class PriceAdminDtos {
 
     record PriceDecisionRequest(Boolean approve, String reason) {}
 
+    record PriceMsrpPendingItem(
+            String priceId,
+            String offerId,
+            String productId,
+            PriceMoney amount,
+            String evidenceRef,
+            String createdBy,
+            Instant createdAt) {}
+
     record PriceGuardrailRequest(
             GuardrailScope scope,
             String scopeId,

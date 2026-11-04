@@ -87,3 +87,6 @@
 - 测试：`application/SendPolicyTest`、`PreferenceServiceTest`、`AbandonedCartServiceTest`；app `NotificationPreferenceIntegrationTest`
 ## 迭代 6 切片 6A（变更 iteration-5 #133）
 - `application/ServiceMailListener` + V202612224406：上门服务买家邮件与运营邮件，只带订单号、时段与链接
+
+## 切片 U3（变更 iteration-5 #246–#250）
+- `api/NotificationTemplateApi`（模板版本、预览、映射；`application/NotificationTemplateService`，`domain/TemplateVariables`）；`EventTemplateMappingMapper.templates` 只返回渠道含 EMAIL 的映射；`application/PriceApprovalMailListener`（PriceApprovalRequested → PRICE_APPROVAL_REQUESTED，运营邮件，模板与映射 4705）

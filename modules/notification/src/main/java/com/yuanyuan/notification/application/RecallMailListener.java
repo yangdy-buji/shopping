@@ -49,16 +49,22 @@ class RecallMailListener {
         if (e.recallNo() == null || e.userId() <= 0) {
             return;
         }
-        if (!mappings.templates(EVENT, "BUYER").contains(TEMPLATE)) {
+        // 邮件与站内信各判各的（渠道可在后台分别调整，变更 iteration-5 #260）
+        boolean email = mappings.templates(EVENT, "BUYER").contains(TEMPLATE);
+        boolean inbox = mappings.inboxEnabled(EVENT, "BUYER", TEMPLATE) > 0;
+        if (!email && !inbox) {
             return;
         }
         Map<String, String> v = variables(e, buyerBaseUrl);
         String requestId = TEMPLATE + ":" + e.recallNo() + ":" + e.bizNo();
-        if (mappings.inboxEnabled(EVENT, "BUYER", TEMPLATE) > 0) {
-            Map<String, String> inbox = new LinkedHashMap<>(v);
-            inbox.put("link", "/recalls/" + e.recallNo());
+        if (inbox) {
+            Map<String, String> inboxVars = new LinkedHashMap<>(v);
+            inboxVars.put("link", "/recalls/" + e.recallNo());
             sender.sendNow(new NotificationSendApi.SendNowCommand(
-                    "INBOX:" + requestId, TEMPLATE, "INBOX", "BUYER", e.userId(), null, inbox));
+                    "INBOX:" + requestId, TEMPLATE, "INBOX", "BUYER", e.userId(), null, inboxVars));
+        }
+        if (!email) {
+            return;
         }
         Optional<RecipientResolver.Recipient> to = recipients.resolve(e.userId());
         if (to.isEmpty() || to.get().email() == null) {

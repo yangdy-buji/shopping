@@ -3938,6 +3938,61 @@
         }
       }
     },
+    "/api/buyer/v1/help/articles": {
+      "get": {
+        "tags": [
+          "buyer-help"
+        ],
+        "summary": "帮助中心目录",
+        "operationId": "helpListArticles",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HelpArticleSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/help/articles/{slug}": {
+      "get": {
+        "tags": [
+          "buyer-help"
+        ],
+        "summary": "帮助文章（当前生效版本）",
+        "operationId": "helpGetArticle",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelpArticle"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/cs/compensations": {
       "get": {
         "tags": [
@@ -9010,6 +9065,49 @@
           "unread": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "HelpArticleSummary": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "HelpArticle": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "versionNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

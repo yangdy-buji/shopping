@@ -24,6 +24,12 @@ export function SiteFooter({ legalPages }: { legalPages: boolean }) {
       <div className="mx-auto max-w-6xl space-y-3 px-4 py-6 text-sm">
         <nav aria-label="Footer">
           <ul className="flex flex-wrap gap-x-5 gap-y-2">
+            <li>
+              {/* 帮助中心始终可见（买家端页脚；变更 iteration-5 #243） */}
+              <Link href="/help" className="text-ink underline hover:text-brand-700">
+                Help Center
+              </Link>
+            </li>
             {legalPages &&
               LEGAL_LINKS.map((l) => (
                 <li key={l.href}>

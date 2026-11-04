@@ -136,4 +136,36 @@ public final class BuiltinFlow {
             case CLOSED -> "已关闭";
         };
     }
+
+    /** 交易流程查看（管理后台 #23，变更 iteration-5 #252）：阶段迁移（与各服务的条件更新一致）。 */
+    public static java.util.List<OrderStatus> nextStages(OrderStatus status) {
+        return switch (status) {
+            case WAIT_PAY -> java.util.List.of(OrderStatus.WAIT_SHIP, OrderStatus.CLOSED);
+            case WAIT_SHIP -> java.util.List.of(OrderStatus.SHIPPED, OrderStatus.CLOSED);
+            case SHIPPED -> java.util.List.of(OrderStatus.COMPLETED, OrderStatus.CLOSED);
+            case COMPLETED, CLOSED -> java.util.List.of();
+        };
+    }
+
+    /** 阶段超时：做什么 + sys_config 键。 */
+    public record StageTimeout(String action, String configKey, String defaultValue) {}
+
+    public static java.util.List<StageTimeout> timeouts(OrderStatus status, FulfillmentType fulfillmentType) {
+        return switch (status) {
+            case WAIT_PAY ->
+                java.util.List.of(
+                        new StageTimeout("超时关单（付款时限）", "trade.pay-timeout", "PT15M"),
+                        new StageTimeout("超时关单（库存紧张时的付款时限）", "trade.pay-timeout-low-stock", "PT5M"),
+                        new StageTimeout("关单宽限", "trade.pay-timeout-grace", "PT1M"));
+            case SHIPPED ->
+                fulfillmentType == FulfillmentType.PHYSICAL
+                        ? java.util.List.of(
+                                new StageTimeout("全部签收后自动完成", "trade.auto-complete.after-delivered", "P7D"),
+                                new StageTimeout("无签收：承诺送达上限 + 缓冲后自动完成", "trade.auto-complete.promise-buffer", "P7D"),
+                                new StageTimeout("无承诺：发货后自动完成", "trade.auto-complete.no-promise", "P10D"),
+                                new StageTimeout("暂停解除后至少再等待", "trade.auto-complete.after-resume", "P3D"))
+                        : java.util.List.of();
+            default -> java.util.List.of();
+        };
+    }
 }

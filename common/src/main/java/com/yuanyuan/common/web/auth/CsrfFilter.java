@@ -49,6 +49,9 @@ public class CsrfFilter extends OncePerRequestFilter {
     /** 公开、可缓存的买家站运行时设置（法律页面开关、GA4 衡量 ID）。 */
     public static final String PUBLIC_SITE_PREFIX = "/api/buyer/v1/site/";
 
+    /** 公开、可缓存的帮助中心（变更 iteration-5 #243）。 */
+    public static final String PUBLIC_HELP_PREFIX = "/api/buyer/v1/help/";
+
     /** 拒绝时的文案 key（提示文案 I18N 第二阶段 Y 组，变更 iteration-4 #274）。 */
     static final String REJECTED_KEY = "COMMON_FORBIDDEN.common.sessionExpired";
 
@@ -103,7 +106,10 @@ public class CsrfFilter extends OncePerRequestFilter {
             }
         }
         String uri = RequestPaths.of(request);
-        if (cookieToken == null && !uri.startsWith(PUBLIC_CACHEABLE_PREFIX) && !uri.startsWith(PUBLIC_SITE_PREFIX)) {
+        if (cookieToken == null
+                && !uri.startsWith(PUBLIC_CACHEABLE_PREFIX)
+                && !uri.startsWith(PUBLIC_SITE_PREFIX)
+                && !uri.startsWith(PUBLIC_HELP_PREFIX)) {
             issue(response);
         }
         chain.doFilter(request, response);

@@ -35,7 +35,7 @@ describe("商品审核", () => {
 
   it("菜单：商品审核与召回单需要 product:review", () => {
     const menu = filterMenu(MENU, new Set(["product:review"]));
-    expect(menu[1].children?.map((c) => c.key)).toEqual(["product-reviews", "recalls"]);
+    expect(menu[1].children?.map((c) => c.key)).toEqual(["product-reviews", "recalls", "listing-inspection"]);
   });
 
   it("产品提交：通过与驳回（须填原因）", async () => {

@@ -132,6 +132,36 @@ class PriceAdminService implements PriceAdminApi {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public PageResult<PendingMsrpView> listPendingMsrp(PageQuery page) {
+        long total = prices.selectCount(pendingMsrp());
+        List<OfferPriceRow> rows = prices.selectList(pendingMsrp()
+                .orderByAsc("created_at")
+                .orderByAsc("id")
+                .last("LIMIT " + page.size() + " OFFSET " + page.offset()));
+        return PageResult.of(
+                rows.stream()
+                        .map(r -> new PendingMsrpView(
+                                r.id,
+                                r.offerId,
+                                r.productId,
+                                Money.of(r.amount, java.util.Currency.getInstance(r.currency)),
+                                r.evidenceRef,
+                                r.createdBy,
+                                r.createdAt.toInstant(java.time.ZoneOffset.UTC)))
+                        .toList(),
+                total,
+                page);
+    }
+
+    private static QueryWrapper<OfferPriceRow> pendingMsrp() {
+        return new QueryWrapper<OfferPriceRow>()
+                .eq("price_type", "MSRP")
+                .eq("msrp_verify_status", MsrpVerifyStatus.PENDING.name())
+                .notIn("status", PriceStatus.CANCELED.name(), PriceStatus.EXPIRED.name());
+    }
+
+    @Override
     @Transactional
     public void saveGuardrail(SaveGuardrailCommand cmd) {
         if (cmd.scope() == null) {

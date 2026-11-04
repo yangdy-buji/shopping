@@ -62,3 +62,6 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 
 ## 迭代 6 切片 6A（变更 iteration-5 #121）
 - 服务 offer（SERVICE_APPOINTMENT）与赠品专用 offer 一样不进搜索（`ProductCatalogSource.toOffer`）；ServiceType 改引 common.model
+
+## 切片 U3 帮助中心（变更 iteration-5 #243–#245）
+- `api/CmsPageApi`、`application/CmsPageService`、表 cms_page、cms_page_version（V202612224703，含 7 篇预置文章）；已发布版本不可改；生效版本读时判定（已生效的版本号最大的一版）；发 `events.search.CmsPagePublished`（一期无消费方）。错误码 CMS_PAGE_*。政策页不在 CMS（#244）
