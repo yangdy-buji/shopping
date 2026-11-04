@@ -142,7 +142,7 @@
 
 | # | 主题 | 内容 | 理由 | 设计出处 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| 170 | 二次延迟的回复截止与通知时点 | seq > 1 的通知：回复截止 = 上一次发货期限（原实现为发出 + 3 天，落在旧期限之后约 2.5 天，与设计和规则都不符）；通知提前 `fulfillment.ftc.renewed-notice-lead`（sys_config，代码默认 P3D），且不超过“上次通知到当前期限”的一半（否则新日期很近时买家刚同意就收到下一次）。通知迟发（距旧期限不足 24 小时，如任务停摆、上一次视为同意结算太晚）按回复窗口兜底并记 ALERT。首次延迟逻辑不变 | 设计“截至上一次同意的发货期限仍未同意则自动取消”；16 CFR 435.2(b)(2) 要求在旧的修订发货日到期前取得同意。代价：二次通知比实际可能发出早 3 天，到时仍发出则通知失效、不取消 | 履约“发货时效承诺与延迟”；迭代 3 #50 | 待回写，请用户确认（律师确认；迟发兜底超过旧期限是有意的取舍） |
+| 170 | 二次延迟的回复截止与通知时点 | seq > 1 的通知：回复截止 = 上一次发货期限（原实现为发出 + 3 天，落在旧期限之后约 2.5 天，与设计和规则都不符）；通知提前 `fulfillment.ftc.renewed-notice-lead`（sys_config，代码默认 P3D），且不超过“上次通知到当前期限”的一半（否则新日期很近时买家刚同意就收到下一次）。通知迟发（距旧期限不足 24 小时，#191 调为 6 小时并消除“上一次视为同意结算太晚”这条路径，只剩任务停摆）按回复窗口兜底并记 ALERT。首次延迟逻辑不变 | 设计“截至上一次同意的发货期限仍未同意则自动取消”；16 CFR 435.2(b)(2) 要求在旧的修订发货日到期前取得同意。代价：二次通知比实际可能发出早 3 天，到时仍发出则通知失效、不取消 | 履约“发货时效承诺与延迟”；迭代 3 #50 | 待回写，请用户确认（律师确认；迟发兜底超过旧期限是有意的取舍） |
 | 171 | 同意后的取消权与判定收拢 | 新增 `domain/DelayResponsePolicy`，同意 / 取消 / 结果的唯一判定，展示与执行共用。**行为变化**：明确同意或视为同意之后，只要最新一次且未发货，买家仍可取消退款（原来 409）；视为同意型过截止但任务未结算也可取消；须明确同意型过截止后都不能回复。已进入取消（如商家配送超期）的通知不再被截止任务改成视为同意（原来会覆盖 CANCELLED） | 邮件模板一直承诺 “You can cancel any time before the order ships”；规则对视为同意与无限期延迟保留发货前取消权 | 履约同上；CLAUDE.md“展示与执行共用同一套判定” | 待回写，请用户确认 |
 | 172 | 免登录签名链接 | `DelayNoticeSent.respondToken`（`SignedTokens`，用途 ftc-delay-response，主题 发货单号.seq，有效到新发货日后 30 天，只能操作这一次通知；旧 seq 令牌只读）；`GET /api/buyer/v1/delay-responses?token=`（只读，no-store，无个人信息）、`POST /api/buyer/v1/delay-responses`；限频 `PublicRateLimiter.DELAY_LINK`；页面 `/delay-response?token=`（noindex，打开只读，点按钮才提交，防邮件扫描器预取；取消须二次确认）。令牌放事件沿用 ReviewInvitationDue.optOutToken 的先例，事件 toString 掩码。**顺带修复**：`/delay-response` 与已有的 `/reviews/opt-out` 不加载 GA4（`PRIVATE_TOKEN_ROUTES`），否则令牌随 page_location 发给第三方。风险接受：拿到邮件链接的人能取消，但退款只回原支付方式 | 用户要求免登录 + 登录态；买家不登录也要能回复（规则要求提供无成本的回复方式） | 履约“发货时效承诺与延迟”；买家端订单详情 | 待回写，请用户确认 |
 | 173 | 回复来源留痕 | delivery_delay_notice 追加 response_source（BUYER_LOGIN / EMAIL_LINK / SYSTEM，V202612224101）；同意后取消时覆盖前一次回复，前一次记录在 DelayNoticeResponded 事件 | 合规证据：谁在什么渠道同意 | 履约“数据” | 待回写 |
@@ -150,8 +150,8 @@
 | 175 | 每次通知的状态与后台展示 | `DelayNoticeOutcome`（PENDING / CONSENTED / DEEMED / DECLINED / AUTO_CANCELED / CLOSED）；consent 改按这一次通知的回复算，发新通知时 delivery_order.delay_consent 重置 NONE（原来二次通知待回复时显示上一次的 EXPRESS，且自动取消后买家看不到结果）。管理后台订单详情新增“FTC 延迟通知”表（次数、日期、须明确同意、截止、状态、回复时间、来源）；接口权限放宽为 fulfillment:ship 或 trade:order:read | 管理后台 #10 要求展示延迟通知记录与回复；此前接口有、页面没有 | 管理后台 #10 | 待回写 |
 | 176 | 买家端界面 | 共用 `DelayNoticeCard`（订单详情、邮件落地页）：须回复时标题 “Action needed”；只按后端 respondable / canCancel 显示按钮；日期按日历日显示、截止按 PT 显示（原来按浏览器时区，会差一天）；配送政策页同步文案 | 买家端 #11 | 买家端订单详情 | 待回写 |
 | 177 | 演示脚本 | `scripts/demo/iteration-6/ftc-delay.py`。发货期限是天级，脚本有一处受限写库的时间快进（只改本次演示两单的 current_ship_by、通知 sent_at / consent_deadline_at，正则限制语句），其余经业务接口；全程最长约 90 分钟（等 10 分钟 / 每小时任务）。切片内未在 dev 运行 | 计划退出标准 | 迭代 5 计划 | 待回写 |
-| 178 | 评估文档 | `docs/evaluations/bnpl.md`（推荐上线时不开，满足条件后先开 Klarna）、`docs/evaluations/phase2-readiness.md`（web-seller + 先去 SELF_SELLER 常量；业务事件层等第一个外部消费方；拆分顺序 search → notification，report 排在数仓之后，与总纲“优先拆报表”不同）。文档发现总纲 §3 表格与 allowedDependencies 的差异（payment → user、product → user 未找到记录） | 一期实施计划迭代 6 | 总纲 §3、“应用拆分”行 | 待回写，请用户确认 |
-| 179 | 未做与已知限制（记录） | ① 客服代买家录入同意（电话回复）未做，后台只读；② 无“待回复”全局列表与待办卡片，只在订单详情看；③ “无法给出日期”实际走不到：`DelayPolicy.newShipBy` 总给默认顺延日期，登记接口传空等于未登记，所以不会发“无日期”通知，规则对无限期延迟的文案未覆盖真实场景；④ 模板 3 天窗口（首次延迟）仍待律师确认（迭代 3 #50）；⑤ 同意后取消覆盖 response，通知行只保留最后一次回复 | — | 履约 | 待回写，请用户确认 |
+| 178 | 评估文档 | `docs/evaluations/bnpl.md`（推荐上线时不开，满足条件后先开 Klarna）、`docs/evaluations/phase2-readiness.md`（web-seller + 先去 SELF_SELLER 常量；业务事件层等第一个外部消费方；拆分顺序 search → notification，report 排在数仓之后，与总纲“优先拆报表”不同）。文档列出总纲 §3 表格与 allowedDependencies 的差异（首版误写 payment → user、product → user 未找到记录，已更正：分别是 iteration-4 #398、iteration-5 #47） | 一期实施计划迭代 6 | 总纲 §3、“应用拆分”行 | 待回写，请用户确认 |
+| 179 | 未做与已知限制（记录） | ① 客服代买家录入同意（电话回复）未做，后台只读；② 无“待回复”全局列表与待办卡片，只在订单详情看；③ “无法给出日期”实际走不到：`DelayPolicy.newShipBy` 总给默认顺延日期，登记接口传空等于未登记，所以不会发“无日期”通知，规则对无限期延迟的文案未覆盖真实场景；④ 模板 3 天窗口（首次延迟）仍待律师确认（迭代 3 #50）；⑤ 同意后取消覆盖 response，通知行只保留最后一次回复；⑥ 首版遗留：视为同意型首次通知待回复时挡住二次通知，新发货日很近时二次通知会迟发并超过旧期限，已由 #191 修复 | — | 履约 | 待回写，请用户确认 |
 
 ## 切片 W1F 波次 1 遗留修复（#180–#199，分支 fix/wave1-followups）
 
@@ -168,3 +168,10 @@
 | 188 | OpenAPI schema 同名防护 | `AppIntegrationTest#openApiSchemaNamesAreUniqueWithinEachGroup`：按分组遍历接口的请求体与返回类型（递归泛型、record 组件、字段），同一分组内不同类同 schema 名（@Schema(name) 或简单类名）即失败；`schemaNameCollectorDetectsDuplicates` 证明收集器拦得住。枚举不算：springdoc 内联到引用处，不进 components。测试首次运行查出一处既有重名：web-admin `MoneyJson`（Ledger 与 TaxRecalc 两个控制器，结构相同），合并为 Ledger 的一个，OpenAPI 不变 | 防止再出现 ReportRequest 互相覆盖（#86） | API 与鉴权规范 §6 | 待回写 |
 | 189 | Playwright E2E：券包、核销台、评价 | `frontend/buyer-web/e2e/virtual-review.spec.ts`：券包（列表、详情、二维码、备用码）→ 核销台（动态核销码查券并核销，不含扫码）→ 待评价、提交 → 商品页展示。放在 buyer-web 的 e2e（admin-web 没有 Playwright），后台经 E2E_ADMIN_URL（缺省 E2E_BACKEND_URL）。需要全栈，切片规则不允许起 compose，**新用例未执行**，随 e2e-nightly 账单恢复后运行 | — | 一期实施计划“测试：全量 E2E 回归” | 待回写 |
 | 190 | 记录：单独封禁 offer 不联动在途订单 | 设计只写 ProductChanged(BLOCKED)。投诉、侵权下架（banOffers → OfferChanged(BANNED)）与按 offer 召回之外的 offer 封禁不关待支付单、不退款：场景走查“普通下架不影响在途订单”。如要联动需消费 OfferChanged(BANNED) | 设计未要求；下架不等于商品有害 | 交易“消费的事件” | 记录，请用户确认（推荐：维持现状；安全类下架走召回单） |
+
+## 切片 6C 跟进（#191–#195，分支 fix/i6-ftc-followups）
+
+| # | 主题 | 内容 | 理由 | 设计出处 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 191 | 视为同意型首次截止不晚于中点 | 视为同意型通知的回复截止 = min(发出 + 回复窗口, 发出到新发货日当天结束的中点)；`MIN_RENEWED_REPLY` 由 24 小时降为 6 小时。须明确同意型不变（仍不晚于新发货日当天结束）。**可见变化**：新发货日近时首次回复窗口短于 3 天，如商家配送默认顺延 5 天约 2.75 天；过截止后只是视为同意，买家发货前仍可取消（#171），所以对买家权利无影响 | 待回复（SENT）期间通知任务跳过该发货单。只把截止限制在新发货日当天不够：那一刻旧期限已到，二次通知必然迟发。中点正是 `renewedLead` 的上限，结算不晚于下一次通知的到期点；最晚情形（新发货日为次日、深夜发出）二次通知仍有约 11 小时回复时间，所以阈值同时下调，否则这条路径还会走迟发兜底 | 履约“发货时效承诺与延迟”；16 CFR 435.2(b)(2) | 待回写，请用户确认（约 11 小时的最短回复时间请律师一并看） |
+| 192 | 演示脚本 preflight | 改判错误码 `FUL_DELAY_LINK_INVALID`：路由未部署与伪造令牌都返回 404，原判断两种都放行 | 约 20 分钟后才报错 | — | 待回写 |

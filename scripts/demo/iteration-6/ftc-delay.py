@@ -56,8 +56,9 @@ class FtcDemo(demo3.Demo):
 
     def preflight(self):
         super().preflight()
-        status, _ = self.buyer_probe().request("GET", f"{LINK}?token=demo.preflight", check=False)
-        if status != 404:
+        # 路由不存在也是 404，只有错误码能证明接口已部署（伪造令牌 → FUL_DELAY_LINK_INVALID）
+        status, body = self.buyer_probe().request("GET", f"{LINK}?token=demo.preflight", check=False)
+        if (body or {}).get("code") != "FUL_DELAY_LINK_INVALID":
             raise DemoError(f"dev 尚未部署 FTC 邮件链接（{LINK} 返回 {status}）：先部署包含切片 6C 的 main")
 
     def fast_forward(self, statement: str, order_no: str):

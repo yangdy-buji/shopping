@@ -120,7 +120,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 测试：`domain/VirtualDomainTest`、`api/VirtualConfigTest`；app `VirtualGoodsChainIntegrationTest`
 
 ## 迭代 6 切片 6C（FTC 二次延迟界面，变更 iteration-5 #170–#175）
-- `domain/DelayResponsePolicy`：可否同意 / 取消与通知结果的唯一判定（展示与执行共用）；`DelayPolicy` 追加二次延迟截止（= 旧期限，迟发不足 24 小时按回复窗口兜底并记 ALERT）与提前量 `renewedLead`
+- `domain/DelayResponsePolicy`：可否同意 / 取消与通知结果的唯一判定（展示与执行共用）；`DelayPolicy` 追加二次延迟截止（= 旧期限，迟发不足 6 小时按回复窗口兜底并记 ALERT；视为同意型首次截止不晚于中点，#191）与提前量 `renewedLead`
 - sys_config `fulfillment.ftc.renewed-notice-lead`（默认 P3D，代码默认值；不超过上次通知到期限的一半）
 - `BuyerFulfillmentApi` 追加 `delayNoticeByToken`、`respondDelayNoticeByToken`；`DelayNoticeView` 追加 canCancel、outcome（`DelayNoticeOutcome`）、responseSource（`DelayResponseSource`）；错误码 FUL_DELAY_LINK_INVALID
 - `DelayNoticeSent.respondToken`：`SignedTokens`（用途 ftc-delay-response，主题 发货单号.seq，有效到新发货日后 30 天；旧 seq 的令牌只读）
