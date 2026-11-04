@@ -66,6 +66,7 @@ class AftersaleEventListener {
     private final AftersaleApplications apps;
     private final OrderFactsService facts;
     private final ReasonCatalog reasons;
+    private final RecallClaims recalls;
 
     AftersaleEventListener(
             ConsumedEventGuard guard,
@@ -74,7 +75,8 @@ class AftersaleEventListener {
             AftersaleFlow flow,
             AftersaleApplications apps,
             OrderFactsService facts,
-            ReasonCatalog reasons) {
+            ReasonCatalog reasons,
+            RecallClaims recalls) {
         this.guard = guard;
         this.s = s;
         this.store = store;
@@ -82,6 +84,7 @@ class AftersaleEventListener {
         this.apps = apps;
         this.facts = facts;
         this.reasons = reasons;
+        this.recalls = recalls;
     }
 
     // ---------------------------------------------------------------- 支付
@@ -147,7 +150,12 @@ class AftersaleEventListener {
 
     @ApplicationModuleListener
     void on(OrderRecallRefundRequired e) {
-        if (guard.firstTime(e.eventId(), "aftersale.recallRefund")) {
+        if (e.recallNo() != null && guard.firstTime(e.eventId(), "aftersale.recallRefund")) {
+            // 召回：逐行登记召回售后资格，未出库的行建系统退款（变更 iteration-5 #69）
+            systemSafe("RECALL:" + e.bizNo() + ":" + e.eventId(), () -> recalls.register(e));
+            return;
+        }
+        if (e.recallNo() == null && guard.firstTime(e.eventId(), "aftersale.recallRefund")) {
             systemSafe(
                     "RECALL:" + e.bizNo() + ":" + e.eventId(),
                     () -> apps.systemUnshipped(

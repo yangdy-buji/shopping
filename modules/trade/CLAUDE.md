@@ -150,3 +150,10 @@
 - `TradeInternalApi.OrderForAftersaleView.shipToZip3`（当前收货邮编前 3 位，售后 INR 比对）
 - Redis 频道：shop:cache-evict:trade.display-price
 - 测试：`application/checkout/WarehouseSwitchDeliveryTest`、`application/pricing/DisplayPriceCacheTest`、`application/pricing/DeliveryPreviewServiceTest`、`domain/TradeDomainTest`（已关闭可再次购买、收据需付款）；app `TradeFlowIntegrationTest` Order 28–31
+
+## 迭代 5 切片 5C（2026-11-03，变更 iteration-5 #66、#68）
+- 召回触达：`application/order/RecallNoticeListener`（ProductRecallOpened → 登记任务并立即推进一轮）、`RecallNoticeService`（实现 `api/TradeRecallApi`：progress / advance；扫描按 item_id 游标匹配 order_item.product_id 或 offer_id，已付款子单登记 recall_notice + recall_notice_item，待支付父单在事务外 `OrderCloseService.close(PRODUCT_BLOCKED)`；发送逐子单发 `OrderRecallRefundRequired`（带 recallNo、remedy、recallTitle）并标记 SENT；两轮扫描，第 2 轮在 rescan_at 后）、`RecallNoticeJob`（worker，trade.recall-notice，每分钟第 30 秒）；纯规则 `domain/RecallScan`（测试 `RecallScanTest`）
+- `infrastructure/RecallNoticeMapper` 的读方法一律 `flushCache`：监听器为 NOT_SUPPORTED，事务同步仍开启，整个方法共用一个 SqlSession，不刷新会读到一级缓存里的旧任务行
+- sys_config：trade.recall.rescan-delay（PT30M）、trade.recall.scan-batch（500）、trade.recall.scan-max-batches（20）、trade.recall.send-batch（200）
+- 表 recall_notice_task、recall_notice、recall_notice_item（V202612222802）；`OrderRecallRefundRequired` 首次由本模块发布
+- 测试：app `AftersaleFlowIntegrationTest#productRecallReachesBuyersAndOpensReturnlessRecallRemedies`（触达、两轮扫描到 DONE、重投不重复）

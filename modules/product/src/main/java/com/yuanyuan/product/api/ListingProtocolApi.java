@@ -9,7 +9,7 @@ import java.util.Set;
 
 /**
  * 发品协议 listing-md/v1（product 模块的 listing-protocol 子域；设计“Agent 发品与发品协议”）。
- * web-open 以 REST 对外暴露（MCP 迭代 5），站内发品助手与管理后台在进程内调用同一实现——只有一个校验器。
+ * web-open 以 REST 与 MCP（/mcp，迭代 5）对外暴露，站内发品助手与管理后台在进程内调用同一实现——只有一个校验器。
  *
  * <p>DTO 按“对外 DTO 直接放 api 包”的约定嵌套在本接口内（设计中的 Issue、SubmissionView 等与商品提交的同名类型区分）。
  */

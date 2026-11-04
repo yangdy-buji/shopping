@@ -25,6 +25,7 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         String p = RequestPaths.of(request);
         return !(p.startsWith("/api/")
                 || p.startsWith("/open/")
+                || p.equals("/mcp")
                 || p.startsWith("/webhooks/")
                 || p.startsWith("/skills/")
                 || p.startsWith("/v3/api-docs"));

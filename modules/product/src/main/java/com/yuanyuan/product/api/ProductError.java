@@ -38,7 +38,8 @@ public enum ProductError implements ErrorCode {
     PRODUCT_NOT_SUPPORTED_YET(ErrorCategory.BUSINESS_RULE, "This option isn't available yet."),
     PRODUCT_WARRANTY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Warranty terms not found."),
     PRODUCT_BRAND_AUTH_NOT_FOUND(ErrorCategory.NOT_FOUND, "Brand authorization not found."),
-    PRODUCT_MEDIA_INVALID(ErrorCategory.INVALID_ARGUMENT, "Only JPEG, PNG or WebP images up to 10 MB are supported.");
+    PRODUCT_MEDIA_INVALID(ErrorCategory.INVALID_ARGUMENT, "Only JPEG, PNG or WebP images up to 10 MB are supported."),
+    PRODUCT_RECALL_NOT_FOUND(ErrorCategory.NOT_FOUND, "Recall not found.");
 
     private final ErrorCategory category;
     private final String message;

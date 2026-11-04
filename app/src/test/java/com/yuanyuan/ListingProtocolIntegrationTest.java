@@ -515,7 +515,7 @@ class ListingProtocolIntegrationTest {
                 .contains("http://localhost:" + port + "/open/listing/v1/spec");
         assertThat(skill.body()).doesNotContain("<platform-domain>");
         HttpResponse<byte[]> zip = anon.send(
-                HttpRequest.newBuilder(uri("/skills/listing/1.2.0/listing-skill.zip"))
+                HttpRequest.newBuilder(uri("/skills/listing/1.3.0/listing-skill.zip"))
                         .build(),
                 HttpResponse.BodyHandlers.ofByteArray());
         assertThat(zip.statusCode()).isEqualTo(200);
@@ -552,6 +552,238 @@ class ListingProtocolIntegrationTest {
         assertThat(open("GET", "/skills/listing/9.9.9/SKILL.md", null, null, null, Map.of())
                         .statusCode())
                 .isEqualTo(404);
+    }
+
+    // ---------------------------------------------------------------- MCP（变更 iteration-5 #60–#62）
+
+    @Autowired
+    com.yuanyuan.user.api.OpenApiKeyApi apiKeys;
+
+    @Autowired
+    org.springframework.data.redis.core.StringRedisTemplate redis;
+
+    HttpResponse<String> mcp(String key, String body, Map<String, String> headers) throws Exception {
+        Map<String, String> h = new java.util.HashMap<>(headers);
+        h.putIfAbsent("Accept", "application/json, text/event-stream");
+        return open("POST", "/mcp", key, "application/json", body, h);
+    }
+
+    JsonNode mcpCall(String key, int id, String tool, Map<String, Object> args) throws Exception {
+        HttpResponse<String> r = mcp(
+                key,
+                json.writeValueAsString(Map.of(
+                        "jsonrpc",
+                        "2.0",
+                        "id",
+                        id,
+                        "method",
+                        "tools/call",
+                        "params",
+                        Map.of("name", tool, "arguments", args))),
+                Map.of("MCP-Protocol-Version", "2025-06-18"));
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        JsonNode b = body(r);
+        assertThat(b.get("jsonrpc").asString()).isEqualTo("2.0");
+        assertThat(b.get("id").asInt()).isEqualTo(id);
+        return b;
+    }
+
+    /**
+     * MCP 协议级：无 Key 401 + 质询头、initialize 版本协商、通知 202、GET 405、tools/list 带 inputSchema、类目与规范、
+     * 只读 Key 写工具返回 isError（OPEN_SCOPE_MISSING）、validate → submit（clientType = MCP 落库）→ status → list → withdraw、
+     * 上传参数、限频以工具错误返回、未知方法 / 工具 / 参数缺失为 JSON-RPC 错误、跨站 Origin 403、不支持的协议版本 400。
+     */
+    @Test
+    void mcpServerExposesTheSameProtocolWithPerToolScopes() throws Exception {
+        String key = apiKeys.create(1, 1, "MCP agent", Set.of("listing:read", "listing:write"), null)
+                .plaintextKey();
+        String readOnly =
+                apiKeys.create(1, 1, "MCP reader", Set.of("listing:read"), null).plaintextKey();
+        String init =
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\","
+                        + "\"capabilities\":{},\"clientInfo\":{\"name\":\"test\",\"version\":\"1\"}}}";
+
+        // 鉴权与传输
+        HttpResponse<String> anonymous = mcp(null, init, Map.of());
+        assertThat(anonymous.statusCode()).isEqualTo(401);
+        assertThat(anonymous.headers().firstValue("WWW-Authenticate").orElse(""))
+                .startsWith("Bearer");
+        assertThat(body(anonymous).get("code").asString()).isEqualTo("OPEN_UNAUTHENTICATED");
+        HttpResponse<String> initialized = mcp(key, init, Map.of());
+        assertThat(initialized.statusCode()).as(initialized.body()).isEqualTo(200);
+        assertThat(initialized.headers().firstValue("Mcp-Session-Id")).isEmpty();
+        JsonNode initResult = body(initialized).get("result");
+        assertThat(initResult.get("protocolVersion").asString()).isEqualTo("2025-06-18");
+        assertThat(initResult.at("/capabilities/tools").isObject()).isTrue();
+        assertThat(initResult.at("/serverInfo/version").asString()).isEqualTo("1.3.0");
+        assertThat(body(mcp(key, init.replace("2025-06-18", "1999-01-01"), Map.of()))
+                        .at("/result/protocolVersion")
+                        .asString())
+                .isEqualTo("2025-11-25");
+        assertThat(mcp(key, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", Map.of())
+                        .statusCode())
+                .isEqualTo(202);
+        assertThat(open("GET", "/mcp", key, null, null, Map.of("Accept", "text/event-stream"))
+                        .statusCode())
+                .isEqualTo(405);
+        assertThat(mcp(key, init, Map.of("MCP-Protocol-Version", "1999-01-01")).statusCode())
+                .isEqualTo(400);
+        assertThat(mcp(key, init, Map.of("Origin", "https://evil.example")).statusCode())
+                .isEqualTo(403);
+        assertThat(body(mcp(key, "{not json", Map.of())).at("/error/code").asInt())
+                .isEqualTo(-32700);
+        assertThat(body(mcp(key, "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"resources/list\"}", Map.of()))
+                        .at("/error/code")
+                        .asInt())
+                .isEqualTo(-32601);
+        assertThat(body(mcp(key, "{\"jsonrpc\":\"2.0\",\"id\":\"p\",\"method\":\"ping\"}", Map.of()))
+                        .get("result")
+                        .isObject())
+                .isTrue();
+
+        // tools/list：设计列出的 7 个工具 + withdraw_listing，每个带 inputSchema
+        JsonNode list = body(mcp(key, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}", Map.of()))
+                .at("/result/tools");
+        java.util.List<String> names = new java.util.ArrayList<>();
+        list.forEach(t -> {
+            names.add(t.get("name").asString());
+            assertThat(t.at("/inputSchema/type").asString()).isEqualTo("object");
+        });
+        assertThat(names)
+                .containsExactlyInAnyOrder(
+                        "search_categories",
+                        "get_listing_spec",
+                        "validate_listing",
+                        "submit_listing",
+                        "get_listing_status",
+                        "list_listing_submissions",
+                        "withdraw_listing",
+                        "upload_listing_image");
+
+        // 类目与规范（只读 Key 也可用）
+        JsonNode cats = mcpCall(readOnly, 3, "search_categories", Map.of("query", "keyboard"));
+        assertThat(cats.at("/result/isError").asBoolean()).isFalse();
+        assertThat(cats.at("/result/structuredContent/categories/0/categoryId").asString())
+                .isEqualTo("1203");
+        assertThat(cats.at("/result/content/0/type").asString()).isEqualTo("text");
+        JsonNode spec = mcpCall(readOnly, 4, "get_listing_spec", Map.of("categoryId", "1203"));
+        String etag = spec.at("/result/structuredContent/etag").asString();
+        assertThat(spec.at("/result/structuredContent/templateMarkdown").asString())
+                .contains("switch_type:");
+        assertThat(mcpCall(readOnly, 5, "get_listing_spec", Map.of("categoryId", "1203", "ifNoneMatch", etag))
+                        .at("/result/structuredContent/notModified")
+                        .asBoolean())
+                .isTrue();
+        assertThat(mcpCall(key, 6, "get_listing_spec", Map.of())
+                        .at("/error/code")
+                        .asInt())
+                .isEqualTo(-32602);
+        assertThat(mcpCall(key, 7, "no_such_tool", Map.of()).at("/error/code").asInt())
+                .isEqualTo(-32602);
+
+        String doc = golden().replace("c1203-0000", etag)
+                .replace("externalRef: ACME-K1", "externalRef: MCP-K1")
+                .replace("ACME-K1-", "MCP-K1-");
+        try {
+            // 只读 Key 调写工具：工具结果 isError，带 requiredScopes
+            JsonNode denied = mcpCall(readOnly, 8, "submit_listing", Map.of("markdown", doc));
+            assertThat(denied.at("/result/isError").asBoolean()).isTrue();
+            assertThat(denied.at("/result/structuredContent/code").asString()).isEqualTo("OPEN_SCOPE_MISSING");
+            assertThat(denied.at("/result/structuredContent/details/requiredScopes/0")
+                            .asString())
+                    .isEqualTo("listing:write");
+
+            // validate → submit → status → list（与开放接口同一校验器；client_type = MCP）
+            JsonNode badDry = mcpCall(
+                    key, 10, "validate_listing", Map.of("markdown", doc.replace("00812345678918", "00812345678919")));
+            assertThat(badDry.at("/result/structuredContent/passed").asBoolean())
+                    .isFalse();
+            assertThat(find(badDry.at("/result/structuredContent/issues"), "GTIN_CHECKSUM_INVALID")
+                            .at("/location/path")
+                            .asString())
+                    .isEqualTo("variants[1].gtin");
+            JsonNode goodDry = mcpCall(key, 11, "validate_listing", Map.of("markdown", doc));
+            assertThat(goodDry.at("/result/structuredContent/passed").asBoolean())
+                    .as(goodDry.toString())
+                    .isTrue();
+            JsonNode submitted =
+                    mcpCall(key, 12, "submit_listing", Map.of("markdown", doc, "idempotencyKey", "mcp-test-key-0001"));
+            assertThat(submitted.at("/result/isError").asBoolean())
+                    .as(submitted.toString())
+                    .isFalse();
+            String no = submitted.at("/result/structuredContent/submissionNo").asString();
+            assertThat(submitted.at("/result/structuredContent/status").asString())
+                    .isEqualTo("IN_REVIEW");
+            assertThat(jdbc.sql("SELECT client_type FROM listing_submission WHERE submission_no = ?")
+                            .param(no)
+                            .query(String.class)
+                            .single())
+                    .isEqualTo("MCP");
+            assertThat(mcpCall(
+                                    key,
+                                    13,
+                                    "submit_listing",
+                                    Map.of("markdown", doc, "idempotencyKey", "mcp-test-key-0001"))
+                            .at("/result/structuredContent/submissionNo")
+                            .asString())
+                    .isEqualTo(no);
+            assertThat(mcpCall(readOnly, 14, "get_listing_status", Map.of("submissionNo", no))
+                            .at("/result/structuredContent/status")
+                            .asString())
+                    .isEqualTo("IN_REVIEW");
+            JsonNode page = mcpCall(readOnly, 15, "list_listing_submissions", Map.of("externalRef", "MCP-K1"));
+            assertThat(page.at("/result/structuredContent/total").asLong()).isEqualTo(1);
+            JsonNode conflict =
+                    mcpCall(key, 16, "submit_listing", Map.of("markdown", doc.replace("revision: 1", "revision: 3")));
+            assertThat(conflict.at("/result/isError").asBoolean()).isTrue();
+            assertThat(conflict.at("/result/structuredContent/code").asString()).isEqualTo("LISTING_REVISION_CONFLICT");
+            assertThat(conflict.at("/result/structuredContent/details/expectedRevision")
+                            .asInt())
+                    .isEqualTo(2);
+            assertThat(mcpCall(key, 17, "get_listing_status", Map.of("submissionNo", "LS0000"))
+                            .at("/result/isError")
+                            .asBoolean())
+                    .isTrue();
+            assertThat(mcpCall(key, 18, "withdraw_listing", Map.of("submissionNo", no))
+                            .at("/result/structuredContent/status")
+                            .asString())
+                    .isEqualTo("WITHDRAWN");
+        } finally {
+            converter.requests.clear();
+        }
+
+        // 图片上传：不支持的格式为业务错误（工具结果），参数类型非法为 -32602
+        assertThat(mcpCall(key, 20, "upload_listing_image", Map.of("contentType", "image/gif", "contentLength", 1000))
+                        .at("/result/isError")
+                        .asBoolean())
+                .isTrue();
+        assertThat(mcpCall(key, 21, "upload_listing_image", Map.of("contentType", "image/png", "contentLength", "abc"))
+                        .at("/error/code")
+                        .asInt())
+                .isEqualTo(-32602);
+
+        // 限频：validate 档位超限以工具错误返回（retryAfterSeconds）
+        long minute = Instant.now().getEpochSecond() / 60;
+        for (long m = minute; m <= minute + 1; m++) {
+            redis.opsForValue().set("open:rl:validate:1:m" + m, "100000", Duration.ofMinutes(3));
+        }
+        try {
+            JsonNode limited = mcpCall(key, 23, "validate_listing", Map.of("markdown", doc));
+            assertThat(limited.at("/result/isError").asBoolean()).isTrue();
+            assertThat(limited.at("/result/structuredContent/code").asString()).isEqualTo("OPEN_RATE_LIMITED");
+            assertThat(limited.at("/result/structuredContent/details/retryAfterSeconds")
+                            .asInt())
+                    .isPositive();
+        } finally {
+            for (long m = minute; m <= minute + 1; m++) {
+                redis.delete("open:rl:validate:1:m" + m);
+            }
+        }
+
+        // 发现文件：MCP 可用
+        JsonNode discovery = body(open("GET", "/.well-known/agent-skills.json", null, null, null, Map.of()));
+        assertThat(discovery.at("/mcp/available").asBoolean()).isTrue();
+        assertThat(discovery.at("/mcp/url").asString()).endsWith("/mcp");
     }
 
     String status(String key, String no) throws Exception {

@@ -36,7 +36,7 @@ import org.springframework.stereotype.Service;
 @Service
 class ListingSkillPackService implements ListingSkillPackApi {
 
-    static final String VERSION = "1.2.0";
+    static final String VERSION = "1.3.0";
     static final String MAJOR_ALIAS = "v1";
     static final String ZIP = "listing-skill.zip";
     private static final String ROOT = "listing/skill/";
@@ -104,7 +104,7 @@ class ListingSkillPackService implements ListingSkillPackApi {
                       "sha256": "%s"
                     }
                   ],
-                  "mcp": { "url": "%s/mcp", "auth": "api-key", "available": false },
+                  "mcp": { "url": "%s/mcp", "transport": "streamable-http", "auth": "api-key", "available": true },
                   "openapi": "%s/v3/api-docs/open"
                 }
                 """.formatted(VERSION, baseUrl, baseUrl, VERSION, pack.zipSha(), baseUrl, baseUrl);
@@ -125,6 +125,7 @@ class ListingSkillPackService implements ListingSkillPackApi {
                 - [OpenAPI](%1$s/v3/api-docs/open)
                 - Category spec: %1$s/open/listing/v1/spec?categoryId=...
                 - Category search: %1$s/open/listing/v1/categories?query=...
+                - MCP server (Streamable HTTP, Authorization: Bearer <API key>): %1$s/mcp
                 - Discovery: %1$s/.well-known/agent-skills.json
                 """.formatted(baseUrl);
     }

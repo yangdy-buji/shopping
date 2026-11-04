@@ -1,5 +1,9 @@
 # Changelog — listing-publisher
 
+## 1.3.0 — 2026-11-03
+- MCP server at `/mcp` (Streamable HTTP, API key in `Authorization: Bearer`): tools search_categories, get_listing_spec, validate_listing, submit_listing, get_listing_status, list_listing_submissions, withdraw_listing and upload_listing_image. Same validator, scopes and rate limits as the REST endpoints.
+- agent-skills.json lists the MCP server as available; llms.txt links it.
+
 ## 1.2.0 — 2026-11-03
 - Image uploads: `POST /open/listing/v1/uploads` returns a presigned PUT URL and an uploadId (JPEG, PNG or WebP, max 10 MB, 15 minutes); reference it as `images[].uploadId`. Uploaded images are checked like URL images and stored on the platform when the submission passes.
 

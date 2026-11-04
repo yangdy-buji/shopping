@@ -68,6 +68,9 @@ export function AccountOverview() {
         </h2>
         <Link href="/account/messages" className="underline">
           Your messages
+        </Link> ·{" "}
+        <Link href="/account/recalls" className="underline">
+          Recalled items
         </Link>
       </section>
       <section aria-labelledby="sec-h" className="space-y-2">

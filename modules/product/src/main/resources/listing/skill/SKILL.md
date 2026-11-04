@@ -15,7 +15,23 @@ Produce one Listing Markdown document per product family (with all its variants)
   - Category search: https://<platform-domain>/open/listing/v1/categories?query=...&limit=...
   - OpenAPI of the REST endpoints: https://<platform-domain>/v3/api-docs/open
   - This skill package: https://<platform-domain>/skills/listing/v1/SKILL.md
-- Use the REST endpoints below. The MCP server (https://<platform-domain>/mcp, tools search_categories, get_listing_spec, validate_listing, submit_listing, get_listing_status, list_listing_submissions, upload_listing_image) is not available yet.
+- If the MCP server is connected, use its tools; otherwise use the REST endpoints below. Both are the same implementation with the same validator, scopes and rate limits.
+
+## MCP server
+URL: https://<platform-domain>/mcp (Streamable HTTP, JSON responses, no session). Configure the client with the header `Authorization: Bearer <key>`; a key with listing:read or listing:write can connect, and each tool checks its own scope.
+
+| Tool | Does | Scope |
+| --- | --- | --- |
+| search_categories | `{query, limit}` → `{categories: [...]}` | any listing scope |
+| get_listing_spec | `{categoryId, ifNoneMatch?}` → spec (template, example, fields, frontmatterSchema, etag), or `{notModified: true}` | any listing scope |
+| validate_listing | `{markdown}` → `{passed, issues}` (dry run) | listing:write |
+| submit_listing | `{markdown, idempotencyKey?}` → submission | listing:write |
+| get_listing_status | `{submissionNo}` → submission | listing:read or listing:write |
+| list_listing_submissions | `{externalRef?, status?, page?, size?}` → page of submissions | listing:read or listing:write |
+| withdraw_listing | `{submissionNo}` (only while IN_REVIEW) | listing:write |
+| upload_listing_image | `{contentType, contentLength}` → `{uploadId, uploadUrl, method, headers}`; then PUT the file yourself (see Images) | listing:write |
+
+Tool errors come back as a tool result with `isError: true` and `{code, message, details}` (for example OPEN_SCOPE_MISSING, OPEN_RATE_LIMITED with details.retryAfterSeconds, LISTING_REVISION_CONFLICT with details.expectedRevision). An HTTP 401 means the key is missing or invalid; 429 means slow down.
 
 ## REST endpoints
 Base URL: https://<platform-domain>
@@ -64,7 +80,7 @@ The spec response contains `templateMarkdown`, `exampleMarkdown` (fictional valu
 - Every issue points to a location: `FRONTMATTER` + `path` (for example `variants[1].gtin`) or `SECTION` + `section`, plus the line number.
 
 ## Images
-- Each image has either `url` (a public http(s) URL) or `uploadId`, never both. To upload a local file: `POST /open/listing/v1/uploads` with its content type (image/jpeg, image/png or image/webp) and exact size in bytes (max 10 MB); then `PUT` the file bytes to `uploadUrl` within 15 minutes, sending exactly the `Content-Type` and `Content-Length` headers returned in `headers`. Put the returned `uploadId` in the document. An uploadId only works with the API key's merchant; if validation reports IMAGE_FETCH_FAILED for it, upload again and use the new uploadId.
+- Each image has either `url` (a public http(s) URL) or `uploadId`, never both. To upload a local file: call upload_listing_image (MCP) or `POST /open/listing/v1/uploads` with its content type (image/jpeg, image/png or image/webp) and exact size in bytes (max 10 MB); then `PUT` the file bytes to `uploadUrl` within 15 minutes, sending exactly the `Content-Type` and `Content-Length` headers returned in `headers`. Put the returned `uploadId` in the document. An uploadId only works with the API key's merchant; if validation reports IMAGE_FETCH_FAILED for it, upload again and use the new uploadId.
 - `source` says who holds the rights to the image, not who hosts the file: MANUFACTURER (the manufacturer's own packshots, also when a retailer's CDN serves them), BRAND_PROVIDED (supplied to the merchant by the brand owner), SUPPLIER_LICENSED (licensed from a supplier), OWN_PHOTO (taken by the merchant).
 - A retailer's own photos (lifestyle shots, their studio photos) are not allowed: there is no source value for them. List the page you took each image from in Sources.
 - The MAIN image needs a pure white background (ERROR otherwise). If the product touches the edge of the frame you get a WARNING: add a white margin of at least 3% on every side.

@@ -102,3 +102,6 @@
 
 ## 用户决定落地 · 切片 D（2026-11-03，变更 iteration-4 #400）
 - `TodoCatalog` 追加 STOCK_COST_MISSING“库存缺成本”（OPS 组，权限 inventory:adjust，跳转 /inventory；计数来自库存 `InventoryTodoCounts`）
+
+## 迭代 5 切片 5C（2026-11-03，变更 iteration-5 #70、#72）
+- `/api/admin/v1/recalls`（`product/RecallAdminController`，product:review）：`POST`（发起，requestId 或 Idempotency-Key，审计 product:recall:open）、`GET`（列表，status）、`GET {recallNo}`（召回单 + 进度看板：交易 TradeRecallApi.progress 的触达，售后 AftersaleRecallApi.stats 的申请与完成）、`POST {recallNo}/advance`（立即推进触达，审计 product:recall:advance）、`POST {recallNo}/close`（version，审计 product:recall:close）；DTO 以 Recall 前缀命名

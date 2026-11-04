@@ -75,3 +75,9 @@
 ## 规则
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。
+
+## 迭代 5 切片 5C（2026-11-03，变更 iteration-5 #60–#73）
+- `ListingProtocolIntegrationTest#mcpServerExposesTheSameProtocolWithPerToolScopes`：MCP 协议级（401 + 质询头、版本协商、202 / 405 / 400 / 403、-32700 / -32601 / -32602、tools/list、逐工具 scope、validate → submit（client_type = MCP）→ status → list → withdraw、入口幂等、版本冲突、限频工具错误、发现文件）
+- `AftersaleFlowIntegrationTest#productRecallReachesBuyersAndOpensReturnlessRecallRemedies`：ProductRecallOpened → 交易触达（两轮扫描）→ 售后召回行（未出库自动退款、已出库可领取）→ 站内信 PRODUCT_RECALL → 领取 REFUND / REPLACE / REPAIR → 看板统计
+- `CatalogFlowIntegrationTest` 召回段：管理后台发起与结束召回、买家公开公告
+- 新定时任务 trade.recall-notice（worker）已由 JobScheduleMetrics 自动登记心跳；演示脚本 `scripts/demo/iteration-5/recall.py`

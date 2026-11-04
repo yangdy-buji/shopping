@@ -71,6 +71,7 @@ inventory:
   - stock_velocity
   - zip3_region
 product:
+  - recall_case
   - offer_daily_sales
   - offer_price
   - price_guardrail
@@ -101,6 +102,9 @@ product:
 search:
   - home_config
 trade:
+  - recall_notice_task
+  - recall_notice
+  - recall_notice_item
   - cart_item
   - trade_order_dispute
   - cart_meta
@@ -192,6 +196,7 @@ channel-open:
   - open_webhook_inbox
   - support_tool_call_log
 aftersale:
+  - aftersale_recall_line
   - aftersale_order
   - aftersale_item
   - aftersale_item_lock

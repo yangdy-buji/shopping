@@ -17,7 +17,6 @@
 - 限流（`OpenRateLimiter`，Redis 固定窗口，sys_config 可调）：每 Key 每分钟 120、validate 每商家每分钟 60、submit 每商家每日 500 / 同一 externalRef 每日 20（业务日 LA），超限 429 + Retry-After
 - 错误码 `OpenError`（OPEN_UNAUTHENTICATED 401、OPEN_SCOPE_MISSING 403、OPEN_RATE_LIMITED 429）；OpenAPI 分组 open 提交在 `frontend/api-client/openapi/open.json` 并做破坏性变更比对；公网经网关只转发 `/v3/api-docs/open`（#114）；spec 响应的 `frontmatterSchema` 为对象，`frontmatterJsonSchema` 字符串已弃用（#103）
 - 提交通过同步校验后，文档中的外部图片由商品模块转存到对象存储（失败 422 + IMAGE_FETCH_FAILED，不占用 revision），之后在同一事务内转换为 offer 草稿与产品提交（商品模块 `CatalogListingConverter`）；本模块只做鉴权、限流与协议适配
-- 未做：MCP（迭代 5）、uploadImage 预签名上传（预签名上传接口随 MCP 一起交付）
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。
@@ -37,3 +36,12 @@
 
 ## 一期收尾切片 O（2026-11-03，变更 iteration-4 #384）
 - `POST /open/listing/v1/uploads`（`listing/ListingUploadController`，listing:write，与校验共用限频）：图片预签名 PUT，返回 uploadId、uploadUrl、method、须带的 headers；文档用 images[].uploadId 引用（上文“未做：uploadImage”已交付，MCP 仍为迭代 5）
+
+## 迭代 5 切片 5C（2026-11-03，变更 iteration-5 #60–#63）
+- 发品 MCP：`POST /mcp`（`listing/ListingMcpController`，@Hidden，不进 OpenAPI）。手写 MCP Streamable HTTP 的无状态子集（选择理由见 #60）：一条 JSON-RPC 消息 → 一个 application/json 响应；通知 / 客户端响应 202；GET / DELETE 405；不发 Mcp-Session-Id；方法 initialize（协议版本 2025-11-25 / 2025-06-18 / 2025-03-26 协商）、ping、tools/list、tools/call，其余 -32601；MCP-Protocol-Version 不受支持 400；带 Origin 头须在 `shop.open.mcp.allowed-origins` 或公网根地址内（否则 403）
+- 鉴权：`ApiKeyInterceptor` 同时拦 `/mcp`（控制器级 `@OpenAccess(scopes = {listing:read, listing:write})`，401 带 `WWW-Authenticate: Bearer`）；工具逐个判 scope（`ListingMcpTools`）：search_categories / get_listing_spec 任一 listing scope；validate_listing / submit_listing / withdraw_listing / upload_listing_image 需 listing:write；get_listing_status / list_listing_submissions 需 read 或 write
+- 工具结果：structuredContent（JSON 对象）+ content[0].text（同一 JSON）；业务错误（BizException：scope、限频、版本冲突、单号不存在等）为 `isError: true` 的工具结果 {code, message, details}；工具不存在 / 参数缺失或类型错误为 JSON-RPC -32602
+- 同一实现：`listing/ListingOpenService`（限频档位、入口幂等 OpenIdempotency、调用方 ClientType）由 REST 控制器（API）与 MCP 工具（MCP，写入 listing_submission.client_type）共用；REST 行为与 open.json 不变
+- 网关：域名方式 open.{base} 与旧端口 8000 均转发 `location = /mcp`（共用开放接口每 IP 限流区）；`SecurityHeadersFilter` 覆盖 /mcp
+- 技能包 1.3.0（SKILL.md MCP 工具表、CHANGELOG）；agent-skills.json `mcp.available = true`、`transport = streamable-http`；llms.txt 链接 /mcp
+- 测试：app `ListingProtocolIntegrationTest#mcpServerExposesTheSameProtocolWithPerToolScopes`（协议级：401 + 质询头、版本协商、202 / 405 / 400 / 403、-32700 / -32601 / -32602、tools/list、只读 Key 写工具 isError、validate → submit（client_type = MCP）→ status → list → withdraw、入口幂等、版本冲突、限频工具错误、发现文件）

@@ -62,6 +62,8 @@ public class ApiKeyInterceptor implements HandlerInterceptor {
                 : null;
         Optional<ApiKeyPrincipal> principal = presented == null ? Optional.empty() : keys.authenticate(presented);
         if (principal.isEmpty()) {
+            // RFC 6750：401 带质询头（MCP 客户端据此提示配置 API Key）
+            response.setHeader("WWW-Authenticate", "Bearer realm=\"open\"");
             throw new BizException(OpenError.OPEN_UNAUTHENTICATED);
         }
         ApiKeyPrincipal p = principal.get();

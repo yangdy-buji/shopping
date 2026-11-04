@@ -81,3 +81,11 @@
 
 ## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #339）
 - INR 签收证明：签收邮编与交易 `OrderForAftersaleView.shipToZip3` 前 3 位都有值且不同的包裹不算证明（`BuyerAftersaleService.zipMismatch`）；测试 `application/InrZipMatchTest`
+
+## 迭代 5 切片 5C（2026-11-03，变更 iteration-5 #67、#69、#70）
+- 召回类售后：`api/AftersaleRecallApi`（listForBuyer、claim、stats；`RecallLineView.claimable` 供买家端显示按钮）；`application/RecallClaims`：`register`（OrderRecallRefundRequired 带 recallNo：逐行登记 aftersale_recall_line，未出库行 `systemUnshipped(PRODUCT_RECALL)` 拦截退款并回填售后单号）、`claim`（REFUND → 仅退款（已发货）自动同意免退货；REPLACE → 补发进待审核；REPAIR → `CsCaseInternalApi.openSystemCase(RECALL_REPAIR)`，不建售后单）；不经 ReturnPolicyEngine（无窗口 / 质量期 / 不可退 / 滥用名单限制）
+- 纯规则 `domain/RecallClaimRules`（初始状态、补救方式路由、可领取判定；测试 `RecallClaimRulesTest`）
+- `AftersaleFlow.NO_GIFT_REASONS` 追加 PRODUCT_RECALL（召回不要求退回赠品、不扣赠品价值）
+- `AftersaleEventListener.on(OrderRecallRefundRequired)`：recallNo 为空时维持原逻辑（单纯封禁：未出库行系统退款）
+- 表 aftersale_recall_line（V202612222803）
+- 测试：app `AftersaleFlowIntegrationTest#productRecallReachesBuyersAndOpensReturnlessRecallRemedies`（未出库自动退款、过质量期仍可领取、补救方式不符与越权被拒、幂等、无退货面单、REPLACE 待审核、REPAIR 转客服、看板统计）
