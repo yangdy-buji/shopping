@@ -89,6 +89,10 @@ class PrivacyExportAssembler {
 
     record ExportMessage(String title, String body, Instant createdAt, boolean read) {}
 
+    /** 保存过的通知偏好（迭代 6 切片 6B，变更 iteration-5 #162）。 */
+    record ExportNotificationPreference(
+            String category, String channel, boolean optedIn, String source, Instant updatedAt) {}
+
     record ExportPaymentMethod(String method, String brand, String last4, Integer expMonth, Integer expYear) {}
 
     /** 本人的评价与追评（迭代 5 切片 5B，变更 iteration-5 #46）。 */
@@ -112,7 +116,8 @@ class PrivacyExportAssembler {
             List<ExportOrder> orders,
             List<ExportReturn> returns,
             List<ExportPaymentMethod> savedPaymentMethods,
-            List<ExportReview> reviews) {
+            List<ExportReview> reviews,
+            List<ExportNotificationPreference> notificationPreferences) {
 
         @Override
         public String toString() {
@@ -223,7 +228,11 @@ class PrivacyExportAssembler {
                 orderItems,
                 returnItems,
                 methods,
-                reviewItems);
+                reviewItems,
+                notifications.exportPreferences("BUYER", userId).stream()
+                        .map(p -> new ExportNotificationPreference(
+                                p.category(), p.channel(), p.optedIn(), p.source(), p.updatedAt()))
+                        .toList());
     }
 
     private static String money(Money m) {

@@ -4,10 +4,8 @@ import java.util.Map;
 
 /**
  * 同意管理（隐私与合规（美国）“同意与偏好管理”；用户、商家与权限“同意管理”）。consent_state 是同意的唯一来源，
- * consent_record 只追加、作为同意与撤回的证据。调用方：web-buyer（Cookie 同意层、GPC、隐私选择页）。
- *
- * <p>迭代 4 切片 4 实现 record / current / mergeVisitor；canSendMarketing 与 ConsentChanged 事件随营销同意（通知模块副本）
- * 一起做（设计变更 iteration-4 #85）。
+ * consent_record 只追加、作为同意与撤回的证据。调用方：web-buyer（Cookie 同意层、GPC、隐私选择页）；通知模块经
+ * MarketingConsentGateway（本模块实现）。每次实际变化发布 ConsentChanged（迭代 6 切片 6B，变更 iteration-5 #151）。
  */
 public interface ConsentApi {
 
@@ -19,6 +17,13 @@ public interface ConsentApi {
 
     /** 当前状态；没有记录的用途不出现在结果中。 */
     Map<ConsentPurpose, ConsentStatus> current(String subjectType, String subjectId);
+
+    /**
+     * 能否发营销消息（用户、商家与权限“同意管理”）：当前状态为 GRANTED。
+     *
+     * @param channel MARKETING_EMAIL / MARKETING_SMS
+     */
+    boolean canSendMarketing(long userId, ConsentPurpose channel);
 
     /** 访客登录后把匿名状态（含 GPC）合并到账号：逐用途取更严格的一方（DENIED / WITHDRAWN 优先于 GRANTED）。 */
     void mergeVisitor(String visitorId, long userId);

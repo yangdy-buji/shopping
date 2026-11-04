@@ -24,6 +24,7 @@ import org.springframework.web.servlet.LocaleResolver;
  * /open（API Key）与 /webhooks（渠道签名）不走会话，也不校验 CSRF。
  * OIDC 回调（/api/buyer/v1/auth/{provider}/callback）不校验：Apple 以跨站 form_post 回调，OAuth 的 state 校验即其 CSRF 防护。
  * 外部客服工具侧栏（/api/admin/v1/cs/tool-sidebar/{provider}）不校验：服务端到服务端的签名请求（共享密钥 HMAC + 时间窗），不带 Cookie 会话，CSRF 不适用。
+ * 邮件一键退订（/api/buyer/v1/notifications/unsubscribe）不校验：RFC 8058 由邮箱服务商发 POST，不带 Cookie；凭签名令牌，只能退订，不依赖会话。
  * 校验失败时同样下发令牌 Cookie，前端重试一次即可（api-client 自动处理）。
  * 可被 CDN 缓存的公开导购接口（/api/buyer/v1/catalog/ 下的安全方法）与买家站运行时设置（/api/buyer/v1/site/，迭代 4 切片 4）
  * 不下发令牌：缓存的响应不能带 Set-Cookie（买家端前端架构 §2“CDN 缓存键不含 Cookie”）。
@@ -38,6 +39,9 @@ public class CsrfFilter extends OncePerRequestFilter {
 
     private static final Pattern SUPPORT_TOOL_SIDEBAR =
             Pattern.compile("^/api/admin/v1/cs/tool-sidebar/[A-Za-z0-9_-]+$");
+
+    /** 邮件一键退订（RFC 8058）。 */
+    static final String ONE_CLICK_UNSUBSCRIBE = "/api/buyer/v1/notifications/unsubscribe";
 
     /** 公开、可缓存的导购接口前缀（首页楼层、类目树、搜索）。 */
     public static final String PUBLIC_CACHEABLE_PREFIX = "/api/buyer/v1/catalog/";
@@ -76,6 +80,7 @@ public class CsrfFilter extends OncePerRequestFilter {
         // 规范化路径：原始 URI 可用分号参数或百分号编码绕过前缀比较（见 RequestPaths）
         String p = RequestPaths.of(request);
         return !(p.startsWith("/api/buyer/") || p.startsWith("/api/admin/"))
+                || ONE_CLICK_UNSUBSCRIBE.equals(p)
                 || OIDC_CALLBACK.matcher(p).matches()
                 || SUPPORT_TOOL_SIDEBAR.matcher(p).matches();
     }

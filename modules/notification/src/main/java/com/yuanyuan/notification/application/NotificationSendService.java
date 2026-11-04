@@ -33,7 +33,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 发送：查模板（最新 ACTIVE 版本）→ 抑制名单 → 发送日志占位（幂等）→ 调渠道发送 → 回写状态。
+ * 发送：查模板（最新 ACTIVE 版本）→ 抑制名单 → 发送日志占位（幂等）→ 合规关口（{@link SendPolicy}）→ 调渠道发送 → 回写状态。
  * 日志只记地址哈希与消息号，不记收件地址与正文（验证码等）。
  *
  * <p>事务边界（review 跟进 C，变更 iteration-4 #190）：调渠道一律不在数据库事务内。
@@ -69,6 +69,7 @@ class NotificationSendService implements NotificationSendApi {
     private final NotificationTemplateMapper templates;
     private final SendLogMapper sendLogs;
     private final SuppressionMapper suppression;
+    private final SendPolicy policy;
     private final Map<MessageChannel, ChannelDeliverer> deliverers = new EnumMap<>(MessageChannel.class);
     private final Clock clock;
     private final TransactionTemplate txNew;
@@ -77,12 +78,14 @@ class NotificationSendService implements NotificationSendApi {
             NotificationTemplateMapper templates,
             SendLogMapper sendLogs,
             SuppressionMapper suppression,
+            SendPolicy policy,
             List<ChannelDeliverer> deliverers,
             Clock clock,
             PlatformTransactionManager tm) {
         this.templates = templates;
         this.sendLogs = sendLogs;
         this.suppression = suppression;
+        this.policy = policy;
         for (ChannelDeliverer d : deliverers) {
             for (MessageChannel c : d.channels()) {
                 if (this.deliverers.putIfAbsent(c, d) != null) {
@@ -169,9 +172,18 @@ class NotificationSendService implements NotificationSendApi {
             }
         }
         NotificationTemplateRow tpl = template(cmd.templateCode(), cmd.channel(), row.templateVersion);
+        MessageChannel channel = channelOf(cmd.channel());
+        // 合规关口（变更 iteration-5 #153）：占位之后判定，重投时也重新判定——买家在两次尝试之间退订，不再发
+        SendPolicy.Verdict verdict = policy.evaluate(cmd, channel, tpl.category, row.addressHash);
+        if (verdict.blocked()) {
+            finish(row, verdict.blockedStatus(), "", "", verdict.blockedCode());
+            return new SendResult(row.messageNo, row.status);
+        }
         String subject = TemplateRenderer.render(tpl.subject, cmd.variables());
         String body = TemplateRenderer.render(tpl.body, cmd.variables());
-        MessageChannel channel = channelOf(cmd.channel());
+        if (verdict.footer() != null) {
+            body = body + "\n\n" + verdict.footer();
+        }
         try {
             ChannelDeliverer deliverer = deliverers.get(channel);
             if (deliverer == null) {
@@ -186,7 +198,8 @@ class NotificationSendService implements NotificationSendApi {
                     subject,
                     body,
                     tpl.category,
-                    cmd.variables() == null ? null : cmd.variables().get("link")));
+                    cmd.variables() == null ? null : cmd.variables().get("link"),
+                    verdict.headers()));
             finish(row, SENT, r.provider(), r.providerMessageId(), "");
         } catch (BizException e) {
             // 渠道明确拒绝（地址无效、未配置等）：终态 FAILED，不再重试

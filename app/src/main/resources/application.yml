@@ -157,6 +157,8 @@ shop:
   messaging:
     email:
       from: ${MAIL_FROM:Yuanyuan <no-reply@yuanyuan.local>}
+      # 营销邮件发件人（通知与统计 §3：与事务类分子域）；为空时同 from
+      marketing-from: ${MAIL_MARKETING_FROM:}
     # 消息渠道 SPI 路由（变更 iteration-4 #220）：渠道 → 供应商标识（ChannelProvider.code）。指向未注册的供应商启动失败；
     # 未配置且该渠道只有一个供应商时用它；没有供应商的渠道（一期短信）发送即 CHANNEL_MESSAGING_NO_PROVIDER，发送日志记 FAILED
     routes:

@@ -10,6 +10,7 @@
             "fulfillment :: api",
             "payment :: api",
             "user :: api",
+            "notification :: api",
             "channel-tax :: api"
         })
 package com.yuanyuan.trade;

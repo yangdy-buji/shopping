@@ -176,3 +176,5 @@
 ## 波次 1 遗留修复 W1F（变更 iteration-5 #181）
 - `RecallNoticeListener` 追加 ProductChanged(BLOCKED)（blockSource = RECALL 的跳过）→ `RecallNoticeService.openBlock` + `runOnce`：复用召回扫描与两轮推进，`recall_notice_task.kind = BLOCK`（V202612224201），任务键 `blockKey` = BLK{产品}-{版本}；只登记 WAIT_SHIP 子单（`RecallScan.plan(hits, Kind)`），待支付按 PRODUCT_BLOCKED 关单，发 OrderRecallRefundRequired（reason = PRODUCT_BLOCKED，无 recallNo）
 - 测试 `domain/RecallScanTest`；app `AftersaleFlowIntegrationTest#plainProductBlockClosesUnpaidOrdersAndRefundsUnshippedLines`
+## 迭代 6 切片 6B（变更 iteration-5 #158–#160）
+- `application/cart/AbandonedCartProvider` 实现 notification 的 `AbandonedCartSource`（依赖追加 notification :: api）：候选按 cart_meta.updated_at（V202612224304 索引），复核购物车未再更新、更新前 1 小时起无新父单、有可购买行（CartApi.list 的有效行）

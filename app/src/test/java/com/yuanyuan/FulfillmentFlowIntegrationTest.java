@@ -407,7 +407,9 @@ class FulfillmentFlowIntegrationTest {
                             .filter(e -> e.orderNo().equals(main.orderNo())))
                     .hasSize(1);
         });
-        assertThat(status(main.deliveryNo())).isEqualTo("DELIVERED");
+        // 测试监听器在事件发布时（业务事务提交前）就记录，事件可见不代表状态已提交，须等待
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(status(main.deliveryNo())).isEqualTo("DELIVERED"));
         var views = fulfillment.listPackages(main.orderNo());
         assertThat(views).singleElement().satisfies(p -> {
             assertThat(p.trackStatus()).isEqualTo(TrackStatus.DELIVERED);

@@ -3,6 +3,7 @@ package com.yuanyuan.user.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.events.user.ConsentChanged;
 import com.yuanyuan.events.user.UserRegistered;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.domain.BuyerStatus;
@@ -143,6 +144,17 @@ class UserAccounts {
         r.createdAt = now;
         consentRecords.insert(r);
         consentStates.upsert("USER", subjectId, purpose, status, r.textVersion, now);
+        // 注册不经 ConsentService，这里同样发布（通知模块的营销同意副本；变更 iteration-5 #151）
+        events.publishEvent(new ConsentChanged(
+                DomainEvent.newEventId(),
+                "USER:" + subjectId,
+                clock.instant(),
+                "USER",
+                subjectId,
+                purpose,
+                status,
+                r.source,
+                r.textVersion));
     }
 
     static String displayName(UserRow u) {

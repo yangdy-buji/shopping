@@ -30,6 +30,20 @@ class CsrfFilterTest {
                 .doesNotContain("HttpOnly");
     }
 
+    /** RFC 8058：邮箱服务商发 POST，不带 Cookie 与令牌头；只豁免这一个精确路径。 */
+    @Test
+    void oneClickUnsubscribeIsExemptOnlyOnItsExactPath() throws Exception {
+        assertThat(run("POST", "/api/buyer/v1/notifications/unsubscribe", null, null)
+                        .getStatus())
+                .isEqualTo(200);
+        assertThat(run("POST", "/api/buyer/v1/notifications/unsubscribe/x", null, null)
+                        .getStatus())
+                .isEqualTo(403);
+        assertThat(run("PUT", "/api/buyer/v1/account/notification-preferences/MARKETING_EMAIL", null, null)
+                        .getStatus())
+                .isEqualTo(403);
+    }
+
     @Test
     void publicCatalogReadsDoNotSetCookies() throws Exception {
         MockHttpServletResponse res = run("GET", "/api/buyer/v1/catalog/home", null, null);

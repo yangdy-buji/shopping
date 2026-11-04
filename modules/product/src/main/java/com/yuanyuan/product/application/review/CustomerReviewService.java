@@ -568,23 +568,8 @@ class CustomerReviewService implements CustomerReviewApi {
     }
 
     @Override
-    @Transactional
-    public void optOutInvitations(long userId) {
-        core.store.optOut(userId, core.now());
-    }
-
-    @Override
-    @Transactional
-    public boolean optOutInvitationsByToken(String token) {
-        Optional<Long> userId = tokens.verify(token);
-        userId.ifPresent(this::optOutInvitations);
-        return userId.isPresent();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public boolean invitationsOptedOut(long userId) {
-        return core.store.optedOut(userId);
+    public Optional<Long> invitationOptOutUser(String token) {
+        return tokens.verify(token);
     }
 
     // ---------------------------------------------------------------- 工具

@@ -101,6 +101,10 @@ export function AccountOverview() {
           Change your email
         </Link>{" "}
         ·{" "}
+        <Link href="/account/notifications" className="underline">
+          Email preferences
+        </Link>{" "}
+        ·{" "}
         <Link href="/privacy-choices" className="underline">
           Your privacy choices
         </Link>{" "}

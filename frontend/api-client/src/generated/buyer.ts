@@ -40,6 +40,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/account/notification-preferences/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改一项通知偏好（短信项暂时只能关闭） */
+        put: operations["updateNotificationPreference"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/vouchers/{voucherNo}/redeem-token": {
         parameters: {
             query?: never;
@@ -324,6 +341,24 @@ export interface paths {
         put?: never;
         /** 付款后改收货地址（Idempotency-Key 幂等；版本冲突 TRADE_ADDRESS_VERSION_CONFLICT；差额退款结果异步） */
         post: operations["changeAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/notifications/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 退订落地页：令牌对应的退订项（不改变状态） */
+        get: operations["describeUnsubscribe"];
+        put?: never;
+        /** 一键退订（RFC 8058，签名令牌，免登录，幂等） */
+        post: operations["unsubscribeOneClick"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2002,6 +2037,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/account/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 通知偏好中心：全部偏好项 */
+        get: operations["listNotificationPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/account/closure-check": {
         parameters: {
             query?: never;
@@ -2100,6 +2152,20 @@ export interface components {
             military?: boolean;
             /** Format: int32 */
             version?: number;
+        };
+        UpdateNotificationPreferenceRequest: {
+            optedIn?: boolean;
+        };
+        NotificationPreferenceItem: {
+            key?: string;
+            channel?: string;
+            optedIn?: boolean;
+            available?: boolean;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        NotificationPreferenceList: {
+            items?: components["schemas"]["NotificationPreferenceItem"][];
         };
         RedeemTokenResponse: {
             voucherNo?: string;
@@ -2251,6 +2317,9 @@ export interface components {
             addressVersion?: number;
             refundAmount?: components["schemas"]["TradeMoney"];
             refundNo?: string;
+        };
+        UnsubscribeStatus: {
+            topic?: string;
         };
         MarkReadRequest: {
             ids?: string[];
@@ -3113,6 +3182,14 @@ export interface components {
             createdAt?: string;
             read?: boolean;
         };
+        ExportNotificationPreference: {
+            category?: string;
+            channel?: string;
+            optedIn?: boolean;
+            source?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
         ExportOrder: {
             orderNo?: string;
             parentOrderNo?: string;
@@ -3187,6 +3264,7 @@ export interface components {
             returns?: components["schemas"]["ExportReturn"][];
             savedPaymentMethods?: components["schemas"]["ExportPaymentMethod"][];
             reviews?: components["schemas"]["ExportReview"][];
+            notificationPreferences?: components["schemas"]["ExportNotificationPreference"][];
         };
         PrivacyRequestView: {
             requestNo?: string;
@@ -3891,6 +3969,32 @@ export interface operations {
             };
         };
     };
+    updateNotificationPreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNotificationPreferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotificationPreferenceList"];
+                };
+            };
+        };
+    };
     redeemToken: {
         parameters: {
             query?: never;
@@ -4311,6 +4415,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AddressChangeResponse"];
+                };
+            };
+        };
+    };
+    describeUnsubscribe: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UnsubscribeStatus"];
+                };
+            };
+        };
+    };
+    unsubscribeOneClick: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UnsubscribeStatus"];
                 };
             };
         };
@@ -6701,6 +6849,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RecallMyLine"][];
+                };
+            };
+        };
+    };
+    listNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotificationPreferenceList"];
                 };
             };
         };

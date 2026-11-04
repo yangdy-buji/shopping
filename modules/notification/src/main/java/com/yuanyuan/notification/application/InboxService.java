@@ -6,21 +6,25 @@ import com.yuanyuan.notification.api.InboxApi;
 import com.yuanyuan.notification.api.NotificationPrivacyApi;
 import com.yuanyuan.notification.infrastructure.InboxMapper;
 import com.yuanyuan.notification.infrastructure.InboxMessageRow;
+import com.yuanyuan.notification.infrastructure.PreferenceMapper;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 站内信查询与已读（变更 iteration-4 #313）。 */
 @Service
 class InboxService implements InboxApi, NotificationPrivacyApi {
 
     private final InboxMapper inbox;
+    private final PreferenceMapper preferences;
     private final Clock clock;
 
-    InboxService(InboxMapper inbox, Clock clock) {
+    InboxService(InboxMapper inbox, PreferenceMapper preferences, Clock clock) {
         this.inbox = inbox;
+        this.preferences = preferences;
         this.clock = clock;
     }
 
@@ -66,8 +70,21 @@ class InboxService implements InboxApi, NotificationPrivacyApi {
     }
 
     @Override
+    public List<PreferenceExport> exportPreferences(String recipientType, long recipientId) {
+        return preferences.findByRecipient(recipientType, recipientId).stream()
+                .map(r -> new PreferenceExport(
+                        r.category,
+                        r.channel,
+                        Boolean.TRUE.equals(r.optedIn),
+                        r.consentSource,
+                        r.updatedAt == null ? null : r.updatedAt.toInstant(ZoneOffset.UTC)))
+                .toList();
+    }
+
+    @Override
+    @Transactional
     public int erase(String recipientType, long recipientId) {
-        return inbox.deleteAll(recipientType, recipientId);
+        return inbox.deleteAll(recipientType, recipientId) + preferences.deleteAll(recipientType, recipientId);
     }
 
     static InboxMessageView view(InboxMessageRow r) {

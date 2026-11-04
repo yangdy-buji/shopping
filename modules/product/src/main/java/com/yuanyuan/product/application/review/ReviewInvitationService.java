@@ -16,7 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <ul>
  *   <li>扫 review_eligibility：OPEN、未邀请、eligible_from ≤ now − review.invite-delay、未过期，按子单分组；</li>
  *   <li>每单一个 ReviewInvitationDue（带可评价行与标题）；同款都已有本人主评时 alreadyReviewed = true（邮件改为“更新评价”）；</li>
- *   <li>买家点过“不再邀请评价”的只写 invited_at、不发事件；整单 invited_at 用条件更新，并发实例只有一方发；</li>
+ *   <li>整单 invited_at 用条件更新，并发实例只有一方发；买家点过“不再邀请评价”的由通知模块发送前拦截（统一偏好，变更 iteration-5 #157）；</li>
  *   <li>邀请对所有买家一致，不看任何评价倾向（FTC 16 CFR 465 不得选择性邀请）；</li>
  *   <li>到期：OPEN / REVIEWED 且 expires_at ≤ now → EXPIRED（读时也按 expires_at 判定）；过期满 30 天的资格行与处理完满 2 年的举报删除
  *       （data_inventory 留存口径）。</li>
@@ -70,9 +70,6 @@ class ReviewInvitationService {
             return false;
         }
         long userId = rows.get(0).userId();
-        if (core.store.optedOut(userId)) {
-            return false;
-        }
         boolean allReviewed = rows.stream()
                 .allMatch(e -> core.store
                         .reviewOf(userId, e.familyId(), 0, false)

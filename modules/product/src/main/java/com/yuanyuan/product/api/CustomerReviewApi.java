@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 买家评价（设计“评价（一期迭代 1）”BuyerReviewApi；迭代 5 切片 5B，变更 iteration-5 #30–#59）。调用方：web-buyer。
@@ -55,13 +56,11 @@ public interface CustomerReviewApi {
     /** 评价图片预签名上传（私有前缀，审核通过后才转存公开）。 */
     MediaUpload createMediaUpload(long userId, String contentType, long contentLength);
 
-    /** 不再邀请评价（登录后操作）。 */
-    void optOutInvitations(long userId);
-
-    /** 邮件中的一键退出链接（签名令牌，免登录）；令牌无效返回 false。 */
-    boolean optOutInvitationsByToken(String token);
-
-    boolean invitationsOptedOut(long userId);
+    /**
+     * 邀评邮件“不再邀请评价”链接的令牌对应的买家（签名校验，免登录）；令牌无效返回空。
+     * 退出状态本身已并入通知模块的统一偏好（REVIEW_INVITATION_EMAIL，变更 iteration-5 #157），由 web-buyer 写入。
+     */
+    Optional<Long> invitationOptOutUser(String token);
 
     /** 隐私导出：本人的全部评价（含已删除以外的状态）。 */
     List<MyReviewView> exportForPrivacy(long userId);
