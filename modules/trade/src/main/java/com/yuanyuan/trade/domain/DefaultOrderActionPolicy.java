@@ -200,6 +200,18 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
         for (String code : new TreeSet<>(stage.getOrDefault(viewer, Set.of()))) {
             out.add(evaluate(code, ctx, viewer, now));
         }
+        // 挂在服务行上的动作：可否预约、改约由履约判定（WorkOrderRules），这里只转述，不重复 24 小时规则
+        if (viewer == Viewer.BUYER && ctx.services() != null) {
+            for (ServiceActionHint h : ctx.services()) {
+                out.add(new ActionView(OrderActionCodes.VIEW_SERVICE + ":" + h.itemId(), true, null, null));
+                if (h.bookable()) {
+                    out.add(new ActionView(OrderActionCodes.BOOK_SERVICE + ":" + h.itemId(), true, null, null));
+                }
+                if (h.reschedulable()) {
+                    out.add(new ActionView(OrderActionCodes.RESCHEDULE_SERVICE + ":" + h.itemId(), true, null, null));
+                }
+            }
+        }
         return out;
     }
 
@@ -282,6 +294,11 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
     }
 
     public static OrderActionContext context(OrderFacts f) {
+        return context(f, List.of());
+    }
+
+    /** @param services 服务行的工单提示（迭代 6 切片 6A） */
+    public static OrderActionContext context(OrderFacts f, List<ServiceActionHint> services) {
         return new OrderActionContext(
                 f.status(),
                 BuiltinFlow.FLOW_CODE,
@@ -298,6 +315,6 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
                 null,
                 f.hasOpenAftersale(),
                 f.hasReceipt(),
-                List.of());
+                services);
     }
 }

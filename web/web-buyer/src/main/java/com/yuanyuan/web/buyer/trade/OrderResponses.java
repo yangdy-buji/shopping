@@ -33,6 +33,9 @@ final class OrderResponses {
         }
     }
 
+    /** 服务行的工单状态（迭代 6 切片 6A）。 */
+    record ServiceLineStatus(String workOrderNo, String status, String appointmentText) {}
+
     record LineResponse(
             String itemId,
             String itemType,
@@ -46,7 +49,8 @@ final class OrderResponses {
             String quantity,
             TradeMoney discount,
             TradeMoney payAmount,
-            String aftersaleStatus) {
+            String aftersaleStatus,
+            ServiceLineStatus service) {
         static LineResponse of(LineView l) {
             return new LineResponse(
                     String.valueOf(l.itemId()),
@@ -61,7 +65,13 @@ final class OrderResponses {
                     l.quantity().toString(),
                     TradeMoney.of(l.discount()),
                     TradeMoney.of(l.payAmount()),
-                    l.aftersaleStatus() == null ? null : l.aftersaleStatus().name());
+                    l.aftersaleStatus() == null ? null : l.aftersaleStatus().name(),
+                    l.service() == null
+                            ? null
+                            : new ServiceLineStatus(
+                                    l.service().workOrderNo(),
+                                    l.service().status(),
+                                    l.service().appointmentText()));
         }
     }
 

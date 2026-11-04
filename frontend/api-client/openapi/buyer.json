@@ -234,6 +234,55 @@
         }
       }
     },
+    "/api/buyer/v1/service-orders/{workOrderNo}/schedule": {
+      "post": {
+        "tags": [
+          "buyer-service-orders"
+        ],
+        "summary": "预约或改约（Idempotency-Key 幂等）",
+        "operationId": "buyerServiceOrderSchedule",
+        "parameters": [
+          {
+            "name": "workOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceOrderResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/reviews": {
       "post": {
         "tags": [
@@ -2775,6 +2824,90 @@
         }
       }
     },
+    "/api/buyer/v1/service-orders/{workOrderNo}": {
+      "get": {
+        "tags": [
+          "buyer-service-orders"
+        ],
+        "summary": "服务工单详情",
+        "operationId": "buyerServiceOrderDetail",
+        "parameters": [
+          {
+            "name": "workOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceOrderDetailResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/service-orders/{workOrderNo}/slots": {
+      "get": {
+        "tags": [
+          "buyer-service-orders"
+        ],
+        "summary": "可约时段",
+        "operationId": "buyerServiceOrderSlots",
+        "parameters": [
+          {
+            "name": "workOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 21
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceSlotResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/reviews/pending": {
       "get": {
         "tags": [
@@ -3603,6 +3736,49 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/AddressChangePreviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/offers/{offerId}/services": {
+      "get": {
+        "tags": [
+          "buyer-offer-services"
+        ],
+        "summary": "商品可选服务（带 zip 校验覆盖）",
+        "operationId": "buyerOfferServices",
+        "parameters": [
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "zip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferServiceOption"
+                  }
                 }
               }
             }
@@ -4755,6 +4931,80 @@
           }
         }
       },
+      "ServiceScheduleRequest": {
+        "type": "object",
+        "properties": {
+          "slotId": {
+            "type": "string"
+          }
+        }
+      },
+      "ServiceOrderResponse": {
+        "type": "object",
+        "properties": {
+          "workOrderNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "serviceType": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "scheduledDate": {
+            "type": "string"
+          },
+          "windowCode": {
+            "type": "string"
+          },
+          "windowStart": {
+            "type": "string"
+          },
+          "windowEnd": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "providerName": {
+            "type": "string"
+          },
+          "technicianName": {
+            "type": "string"
+          },
+          "failReason": {
+            "type": "string"
+          },
+          "cancelReason": {
+            "type": "string"
+          },
+          "onHold": {
+            "type": "boolean"
+          },
+          "bookable": {
+            "type": "boolean"
+          },
+          "reschedulable": {
+            "type": "boolean"
+          },
+          "redoOf": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "SubmitReviewRequest": {
         "type": "object",
         "properties": {
@@ -5617,6 +5867,12 @@
           },
           "quantity": {
             "type": "string"
+          },
+          "serviceOfferIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -5942,6 +6198,12 @@
           "extAttrs": {
             "type": "object",
             "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "serviceOfferIds": {
+            "type": "array",
+            "items": {
               "type": "string"
             }
           }
@@ -6727,6 +6989,89 @@
           }
         }
       },
+      "ServiceOrderDetailResponse": {
+        "type": "object",
+        "properties": {
+          "workOrder": {
+            "$ref": "#/components/schemas/ServiceOrderResponse"
+          },
+          "addressLine": {
+            "type": "string"
+          },
+          "technicianMaskedPhone": {
+            "type": "string"
+          },
+          "noShowCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "proofs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceProofEntry"
+            }
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceTimelineEntry"
+            }
+          }
+        }
+      },
+      "ServiceProofEntry": {
+        "type": "object",
+        "properties": {
+          "proofType": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ServiceTimelineEntry": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ServiceSlotResponse": {
+        "type": "object",
+        "properties": {
+          "slotId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "windowCode": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          }
+        }
+      },
       "PendingItem": {
         "type": "object",
         "properties": {
@@ -7038,7 +7383,8 @@
             "enum": [
               "PHYSICAL",
               "VOUCHER",
-              "CREDENTIAL"
+              "CREDENTIAL",
+              "SERVICE_APPOINTMENT"
             ]
           },
           "handlingDays": {
@@ -8043,6 +8389,9 @@
           },
           "aftersaleStatus": {
             "type": "string"
+          },
+          "service": {
+            "$ref": "#/components/schemas/ServiceLineStatus"
           }
         }
       },
@@ -8102,6 +8451,20 @@
           "size": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ServiceLineStatus": {
+        "type": "object",
+        "properties": {
+          "workOrderNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "appointmentText": {
+            "type": "string"
           }
         }
       },
@@ -8475,6 +8838,53 @@
           },
           "taxDiff": {
             "$ref": "#/components/schemas/TradeMoney"
+          }
+        }
+      },
+      "OfferServiceOption": {
+        "type": "object",
+        "properties": {
+          "serviceOfferId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "exclusiveGroup": {
+            "type": "string"
+          },
+          "requiresOnSite": {
+            "type": "boolean"
+          },
+          "requiresSlot": {
+            "type": "boolean"
+          },
+          "covered": {
+            "type": "boolean"
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "completedServiceRefund": {
+            "type": "string"
           }
         }
       },

@@ -26,6 +26,8 @@ import { SourcingRulesPage } from "./pages/warehouse/SourcingRulesPage";
 import { WarehousesPage } from "./pages/warehouse/WarehousesPage";
 import { FreightTemplatesPage } from "./pages/fulfillment/FreightTemplatesPage";
 import { CredentialPoolPage } from "./pages/fulfillment/CredentialPoolPage";
+import { ServiceProvidersPage, TechnicianPage, WorkOrdersPage } from "./pages/fulfillment/ServicePages";
+import { ServiceCatalogPage } from "./pages/fulfillment/ServiceCatalogPage";
 import { StoresPage } from "./pages/fulfillment/StoresPage";
 import { VoucherDeskPage } from "./pages/fulfillment/VoucherDeskPage";
 import { ShippingCenterPage } from "./pages/fulfillment/ShippingCenterPage";
@@ -57,6 +59,10 @@ export const router = createBrowserRouter([
       { path: "sourcing-rules", element: <SourcingRulesPage /> },
       { path: "fulfillment/freight-templates", element: <FreightTemplatesPage /> },
       { path: "fulfillment/vouchers", element: <VoucherDeskPage /> },
+      { path: "fulfillment/service-providers", element: <ServiceProvidersPage /> },
+      { path: "fulfillment/service-catalog", element: <ServiceCatalogPage /> },
+      { path: "fulfillment/work-orders", element: <WorkOrdersPage /> },
+      { path: "fulfillment/technician", element: <TechnicianPage /> },
       { path: "fulfillment/credentials", element: <CredentialPoolPage /> },
       { path: "merchant/stores", element: <StoresPage /> },
       { path: "fulfillment/shipping", element: <ShippingCenterPage /> },

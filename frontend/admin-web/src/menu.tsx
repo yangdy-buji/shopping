@@ -71,6 +71,10 @@ export const MENU: MenuNode[] = [
       { key: "voucher-desk", label: "核销台", path: "/fulfillment/vouchers", permission: "fulfillment:voucher:redeem" },
       { key: "credential-pool", label: "凭证池", path: "/fulfillment/credentials", permission: "fulfillment:credential" },
       { key: "stores", label: "门店管理", path: "/merchant/stores", permission: "merchant:store" },
+      { key: "service-providers", label: "服务商管理", path: "/fulfillment/service-providers", permission: "fulfillment:service:provider" },
+      { key: "service-catalog", label: "服务商品配置", path: "/fulfillment/service-catalog", permission: "product:offer" },
+      { key: "work-orders", label: "服务工单", path: "/fulfillment/work-orders", permission: "fulfillment:service:dispatch" },
+      { key: "technician", label: "技师工单", path: "/fulfillment/technician", permission: "fulfillment:service:technician" },
     ],
   },
   {

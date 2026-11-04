@@ -6,6 +6,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.model.ServiceType;
 import com.yuanyuan.fulfillment.api.DelayConsent;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillCommand;
@@ -42,7 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 建履约单（FulfillmentApi.fulfill，变更 iteration-3 #10）：在交易支付成功推进的同一事务内调用，只写库、不发外部请求。
- * 按库存分配（getAllocations）每仓一张发货单（实物行与赠品行；服务子行随服务类商品迭代）。平台配送：auto_label_at = 支付时间 + 冷静期
+ * 按库存分配（getAllocations）每仓一张发货单（实物行与赠品行；服务子行另建 SERVICE_APPOINTMENT 履约单与工单，见 WorkOrders.createFor）。平台配送：auto_label_at = 支付时间 + 冷静期
  * （BATCH_AT_CUTOFF 为冷静期后的下一个仓库截单时间；自动打单关闭时为空，进人工队列）；商家配送：PENDING_SELLER_SHIP，不自动打单。
  * 幂等键 (orderNo, periodNo, fulfillmentType)：重复调用返回已建结果。
  */
@@ -57,13 +58,19 @@ class FulfillCreator {
     private final FulfillmentItemMapper fulfillmentItems;
     private final StockApi stock;
     private final VirtualFulfiller virtual;
+    private final WorkOrders workOrders;
 
     FulfillCreator(
-            FulfillmentStore s, FulfillmentItemMapper fulfillmentItems, StockApi stock, VirtualFulfiller virtual) {
+            FulfillmentStore s,
+            FulfillmentItemMapper fulfillmentItems,
+            StockApi stock,
+            VirtualFulfiller virtual,
+            WorkOrders workOrders) {
         this.s = s;
         this.fulfillmentItems = fulfillmentItems;
         this.stock = stock;
         this.virtual = virtual;
+        this.workOrders = workOrders;
     }
 
     @Transactional
@@ -90,6 +97,10 @@ class FulfillCreator {
         Instant paidAt = cmd.paidAt() == null ? now : cmd.paidAt();
         DeliveryBy deliveryBy = DeliveryBy.orPlatform(cmd.deliveryBy());
         FulfillmentSettingRow setting = s.setting(cmd.sellerId());
+        // 送装一体 / 送货升级：主商品由服务方到仓提货（迭代 6 切片 6A）；拆单已按 SHIP_MODE 分开，整张发货单都是 PROVIDER_DELIVERY
+        boolean providerDelivery = cmd.lines().stream()
+                .anyMatch(l -> l.service() != null
+                        && ServiceType.valueOf(l.service().serviceType()).deliveredByProvider());
 
         FulfillmentOrderRow fo = insertOrder(cmd, type, deliveryBy, now);
         Map<Long, FulfillmentLineDto> lineById = new LinkedHashMap<>();
@@ -112,6 +123,11 @@ class FulfillCreator {
                     remark,
                     first,
                     now);
+            if (providerDelivery) {
+                d.shipMode = WorkOrders.PROVIDER_DELIVERY;
+                d.status = DeliveryStatus.PENDING_PROVIDER_PICKUP.name();
+                d.autoLabelAt = null;
+            }
             s.deliveries.insert(d);
             Map<Long, BigDecimal> qty = new LinkedHashMap<>();
             for (AllocationView a : e.getValue()) {
@@ -126,6 +142,7 @@ class FulfillCreator {
             }
             deliveryNos.add(d.deliveryNo);
         }
+        workOrders.createFor(cmd, providerDelivery ? deliveryNos : List.of(), receiver);
         return new FulfillmentView(fo.fulfillmentNo, fo.orderNo, fo.periodNo, type, fo.status, deliveryNos);
     }
 
@@ -165,6 +182,9 @@ class FulfillCreator {
         fo.updatedAt = fo.createdAt;
         s.orders.insert(fo);
         for (FulfillmentLineDto l : cmd.lines()) {
+            if ("SERVICE".equals(l.itemType())) {
+                continue; // 服务行进 SERVICE_APPOINTMENT 履约单（WorkOrders.createFor）
+            }
             FulfillmentItemRow i = new FulfillmentItemRow();
             i.id = s.ids.nextId();
             i.fulfillmentNo = fo.fulfillmentNo;

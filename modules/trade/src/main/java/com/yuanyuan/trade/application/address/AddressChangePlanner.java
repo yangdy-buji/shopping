@@ -7,6 +7,8 @@ import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
+import com.yuanyuan.fulfillment.api.WorkOrderStatus;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.pricing.core.Allocator;
 import com.yuanyuan.pricing.core.ItemType;
@@ -76,6 +78,7 @@ class AddressChangePlanner {
     private final OrderLines orders;
     private final AddressChangeMapper changes;
     private final FulfillmentApi fulfillment;
+    private final ServiceAppointmentApi appointments;
     private final OfferInternalApi offers;
     private final StockApi stock;
     private final TaxProvider tax;
@@ -84,6 +87,7 @@ class AddressChangePlanner {
     private final Clock clock;
 
     AddressChangePlanner(
+            ServiceAppointmentApi appointments,
             OrderLines orders,
             AddressChangeMapper changes,
             FulfillmentApi fulfillment,
@@ -95,6 +99,7 @@ class AddressChangePlanner {
             Clock clock) {
         this.orders = orders;
         this.changes = changes;
+        this.appointments = appointments;
         this.fulfillment = fulfillment;
         this.offers = offers;
         this.stock = stock;
@@ -188,7 +193,29 @@ class AddressChangePlanner {
         if (check != null && (!check.deliverable() || check.poBox() || check.military())) {
             return "UNDELIVERABLE";
         }
-        return null;
+        return serviceCovered(subs, neu) ? null : "SERVICE_NOT_COVERED";
+    }
+
+    /** 含上门服务的子单：新地址须有服务方覆盖（专题“交易状态机与钱货一致性”§8.3）；覆盖时履约释放旧时段并引导重新预约。 */
+    private boolean serviceCovered(List<TradeOrderRow> subs, ReceiverSnapshot neu) {
+        for (TradeOrderRow o : subs) {
+            if (!"PHYSICAL_WITH_INSTALL".equals(o.orderFlowType)) {
+                continue;
+            }
+            List<ServiceAppointmentApi.ServiceNeed> needs = appointments.listByOrder(o.orderNo).stream()
+                    .filter(w -> !WorkOrderStatus.valueOf(w.status()).terminal())
+                    .map(w -> new ServiceAppointmentApi.ServiceNeed(w.serviceType(), java.util.Set.of()))
+                    .toList();
+            if (needs.isEmpty()) {
+                continue;
+            }
+            ServiceAppointmentApi.CoverageView v =
+                    appointments.checkCoverage(new ServiceAppointmentApi.CoverageQuery(neu.zip(), neu.state(), needs));
+            if (needs.stream().anyMatch(n -> !v.covers(n.serviceType()))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 新地址下按父单重算税：运费计税基数 = 新运费 − min(原运费优惠, 新运费)（运费优惠不超过新运费）。 */

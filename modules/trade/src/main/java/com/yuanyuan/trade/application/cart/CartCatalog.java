@@ -141,4 +141,21 @@ public class CartCatalog {
                 userId == null ? null : new PurchaseLimitService.BuyerIdentity(userId, null, null);
         return limits.check(who, in, facts.at());
     }
+
+    /** 购物车行可选服务的当前价（展示用；已下单金额以计价流水线为准）。 */
+    Map<Long, com.yuanyuan.common.Money> servicePrices(Facts facts) {
+        List<PriceQueryApi.OfferQty> q = facts.offers().values().stream()
+                .filter(o -> o.services() != null)
+                .flatMap(o -> o.services().stream())
+                .map(com.yuanyuan.product.api.OfferServiceView::serviceOfferId)
+                .distinct()
+                .map(id -> new PriceQueryApi.OfferQty(id, com.yuanyuan.common.Quantity.ONE))
+                .toList();
+        Map<Long, com.yuanyuan.common.Money> out = new java.util.HashMap<>();
+        if (!q.isEmpty()) {
+            prices.getEffectivePrices(new PriceQueryApi.EffectivePriceQuery(q, clock.instant(), null, "WEB", false))
+                    .forEach(v -> out.put(v.offerId(), v.unitPrice()));
+        }
+        return out;
+    }
 }

@@ -73,7 +73,7 @@ class CheckoutController {
                         .map(b -> new CheckoutApi.BuyNowLine(
                                 TradeRequests.id(b.offerId(), "offerId"),
                                 null,
-                                List.of(),
+                                TradeRequests.ids(b.serviceOfferIds(), "serviceOfferIds"),
                                 TradeRequests.quantity(b.quantity() == null ? "1" : b.quantity()),
                                 Map.of()))
                         .toList();

@@ -165,6 +165,9 @@ public final class OfferShelfPolicy {
                 out.add(new ShelfBlocker(
                         "CONFIG_INCOMPLETE", "freightTemplateId", "Set up a shipping template first."));
             }
+        } else if (f.fulfillmentType() == FulfillmentType.SERVICE_APPOINTMENT) {
+            // 服务 offer 没有履约配置：服务类型与所需资质在服务产品的 service_spec（迭代 6 切片 6A）
+            return;
         } else if (PHASE1_FULFILLMENT.contains(f.fulfillmentType())
                 && (f.fulfillmentConfig() == null || f.fulfillmentConfig().isEmpty())) {
             out.add(missing("fulfillmentConfig"));

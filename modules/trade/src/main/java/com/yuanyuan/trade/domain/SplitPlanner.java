@@ -48,7 +48,32 @@ public final class SplitPlanner {
             DeliveryBy deliveryBy,
             Long warehouseId,
             String shipFromZip,
-            String shipFromState) {
+            String shipFromState,
+            boolean providerDelivery) {
+
+        /** 不含服务方配送的构造。 */
+        public SplitLine(
+                String lineKey,
+                ItemType itemType,
+                String parentLineKey,
+                long sellerId,
+                FulfillmentType fulfillmentType,
+                DeliveryBy deliveryBy,
+                Long warehouseId,
+                String shipFromZip,
+                String shipFromState) {
+            this(
+                    lineKey,
+                    itemType,
+                    parentLineKey,
+                    sellerId,
+                    fulfillmentType,
+                    deliveryBy,
+                    warehouseId,
+                    shipFromZip,
+                    shipFromState,
+                    false);
+        }
 
         boolean physical() {
             return fulfillmentType == FulfillmentType.PHYSICAL;
@@ -132,13 +157,15 @@ public final class SplitPlanner {
     }
 
     /**
-     * 分组键：SELLER + FULFILLMENT_TYPE，实物再加 DELIVERY_BY + WAREHOUSE，取 SHA-256 前 12 位。
+     * 分组键：SELLER + FULFILLMENT_TYPE，实物再加 DELIVERY_BY + WAREHOUSE（送装一体再加 SHIP_MODE），取 SHA-256 前 12 位。
      * 不含配送方式——换配送方式不会改变 groupKey，买家的选择才能按 groupKey 跨次计价保留；
      * 不可配送的实物行 warehouseId 为空（"WH=null"）会落在同一组，SplitStep 已对这类 GOODS 行发出阻断警告 UNDELIVERABLE，SUBMIT 时被拦截。
      */
     static String groupKey(SplitLine l) {
         String dims = "SELLER=" + l.sellerId() + "|FT=" + l.fulfillmentType()
-                + (l.physical() ? "|DB=" + l.deliveryBy() + "|WH=" + l.warehouseId() : "");
+                + (l.physical() ? "|DB=" + l.deliveryBy() + "|WH=" + l.warehouseId() : "")
+                // 拆单维度 SHIP_MODE（iteration-5 #123）：只有服务方配送才追加，普通订单的 groupKey 不变
+                + (l.providerDelivery() ? "|SM=PROVIDER_DELIVERY" : "");
         return "G" + Hashes.sha256Hex(dims).substring(0, 12);
     }
 

@@ -207,11 +207,17 @@ final class OrderRows {
         o.warehouseId = g.warehouseId();
         o.deliveryBy = g.deliveryBy();
         // 一期实物一律快递（送装一体 PROVIDER_DELIVERY 未上线，SHIP_MODE 拆单维度恒不区分，变更 #81）
-        o.shipMode = o.fulfillmentType == FulfillmentType.PHYSICAL ? "CARRIER" : null;
+        boolean provider = g.lineKeys().stream().anyMatch(ctx.facts().providerDelivery::containsKey);
+        o.shipMode =
+                o.fulfillmentType == FulfillmentType.PHYSICAL ? (provider ? "PROVIDER_DELIVERY" : "CARRIER") : null;
+        boolean hasInstall = g.lineKeys().stream()
+                .map(k -> ctx.line(k).orElse(null))
+                .filter(Objects::nonNull)
+                .anyMatch(pl -> pl.itemType() == ItemType.SERVICE);
         o.shippingMethod = g.shippingMethod();
         o.status = OrderStatus.WAIT_PAY.name();
         o.flowCode = BuiltinFlow.FLOW_CODE;
-        o.orderFlowType = BuiltinFlow.orderFlowType(o.fulfillmentType, o.deliveryBy);
+        o.orderFlowType = BuiltinFlow.orderFlowType(o.fulfillmentType, o.deliveryBy, hasInstall);
         o.flowVersion = BuiltinFlow.FLOW_VERSION;
         o.stage = BuiltinFlow.stageOf(OrderStatus.WAIT_PAY);
         o.stageEnteredAt = nowDb;

@@ -342,8 +342,10 @@ public class CrossModuleQueries {
                         WHERE v.updated_at >= ? AND v.updated_at < ? AND v.order_no > ?
                         UNION SELECT c.order_no FROM credential_delivery c
                         WHERE c.updated_at >= ? AND c.updated_at < ? AND c.order_no > ?
+                        UNION SELECT w.order_no FROM service_work_order w
+                        WHERE w.updated_at >= ? AND w.updated_at < ? AND w.order_no > ?
                         ORDER BY 1 LIMIT ?""")
-                .params(f, t, a, f, t, a, f, t, a, f, t, a, f, t, a, f, t, a, limit)
+                .params(f, t, a, f, t, a, f, t, a, f, t, a, f, t, a, f, t, a, f, t, a, limit)
                 .query(String.class)
                 .list();
     }
@@ -352,7 +354,7 @@ public class CrossModuleQueries {
     public Optional<ConsistencyRules.Facts> consistencyFacts(String orderNo) {
         Optional<OrderRow> row =
                 jdbc.sql("""
-                        SELECT o.status, o.fulfillment_type, o.delivery_by, o.pay_amount, o.refunded_amount, o.refund_status,
+                        SELECT o.status, o.fulfillment_type, o.order_flow_type, o.delivery_by, o.pay_amount, o.refunded_amount, o.refund_status,
                         o.outbound_at, o.shipped_at, o.delivered_at, o.completed_at, o.complete_type, o.promised_ship_by,
                         o.promised_delivery_to, o.address_version, o.cancel_request_no, p.pay_status,
                         (SELECT COALESCE(SUM(r.amount), 0) FROM order_refund_detail r WHERE r.order_no = o.order_no)
@@ -407,7 +409,33 @@ public class CrossModuleQueries {
                 r.disputeLost,
                 "VOUCHER".equals(r.fulfillmentType) || "CREDENTIAL".equals(r.fulfillmentType)
                         ? virtual(orderNo, r.fulfillmentType)
-                        : null));
+                        : null,
+                "PHYSICAL_WITH_INSTALL".equals(r.orderFlowType) ? service(orderNo) : null));
+    }
+
+    /** 上门服务工单事实（组合 15–17，迭代 6 切片 6A）：FAILED / 超期取消留 1 小时给事件投递。 */
+    private ConsistencyRules.ServiceFact service(String orderNo) {
+        int open = jdbc.sql("""
+                        SELECT COUNT(*) FROM service_work_order WHERE order_no = ? AND redo_of IS NULL
+                        AND status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')""").param(orderNo).query(Integer.class).single();
+        int failed = jdbc.sql("""
+                        SELECT COUNT(*) FROM service_work_order w
+                        JOIN order_item i ON i.item_id = w.item_id AND i.order_no = w.order_no
+                        WHERE w.order_no = ? AND i.pay_amount > 0 AND w.updated_at < ?
+                        AND (w.status = 'FAILED' OR (w.status = 'CANCELLED' AND w.cancel_reason IN ('SCHEDULE_EXPIRED', 'COMBINED_CANCELLED')))
+                        AND NOT EXISTS (SELECT 1 FROM aftersale_item ai JOIN aftersale_order a ON a.aftersale_no = ai.aftersale_no
+                          WHERE a.order_no = w.order_no AND ai.item_id = w.item_id AND a.status <> 'CLOSED')""")
+                .params(orderNo, LocalDateTime.now(java.time.ZoneOffset.UTC).minusHours(1))
+                .query(Integer.class)
+                .single();
+        int refunded = jdbc.sql("""
+                        SELECT COUNT(*) FROM service_work_order w
+                        JOIN order_item i ON i.item_id = w.item_id AND i.order_no = w.order_no
+                        WHERE w.order_no = ? AND w.status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')
+                        AND i.quantity <= (SELECT COALESCE(SUM(ai.quantity), 0) FROM aftersale_item ai
+                          JOIN aftersale_order a ON a.aftersale_no = ai.aftersale_no
+                          WHERE a.order_no = w.order_no AND ai.item_id = w.item_id AND a.status = 'REFUNDED')""").param(orderNo).query(Integer.class).single();
+        return new ConsistencyRules.ServiceFact(open, failed, refunded);
     }
 
     /**
@@ -626,6 +654,7 @@ public class CrossModuleQueries {
     private record OrderRow(
             String status,
             String fulfillmentType,
+            String orderFlowType,
             DeliveryBy deliveryBy,
             BigDecimal payAmount,
             BigDecimal refundedAmount,
@@ -650,6 +679,7 @@ public class CrossModuleQueries {
         return new OrderRow(
                 rs.getString("status"),
                 rs.getString("fulfillment_type"),
+                rs.getString("order_flow_type"),
                 DeliveryBy.parse(rs.getString("delivery_by")).orElse(null),
                 rs.getBigDecimal("pay_amount"),
                 rs.getBigDecimal("refunded_amount"),

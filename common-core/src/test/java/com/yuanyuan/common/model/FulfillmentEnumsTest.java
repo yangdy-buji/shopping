@@ -33,7 +33,7 @@ class FulfillmentEnumsTest {
 
     @Test
     void namesKeepDeclarationOrder() {
-        assertThat(FulfillmentType.names()).containsExactly("PHYSICAL", "VOUCHER", "CREDENTIAL");
+        assertThat(FulfillmentType.names()).containsExactly("PHYSICAL", "VOUCHER", "CREDENTIAL", "SERVICE_APPOINTMENT");
         assertThat(DeliveryBy.names()).containsExactly("PLATFORM", "SELLER");
     }
 }

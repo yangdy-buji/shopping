@@ -147,7 +147,9 @@ public class CheckoutPageAssembler {
                 r.riskChallenge(),
                 r.requestSeq(),
                 changes,
-                r.allowedActions());
+                r.allowedActions(),
+                r.serviceOptions(),
+                r.slotPickers());
     }
 
     /** 文案 key 按 Locale 解析（TRADE_SUBMIT_BLOCKED 的 details.reasonKey 等），缺 key 用 fallback。 */
@@ -384,6 +386,71 @@ public class CheckoutPageAssembler {
             return List.of(
                     component("promoCode", "promoCode", Map.of("codes", codes), acts),
                     component("giftOptions", "fieldInput", Map.of("label", "This is a gift"), gift));
+        }
+    }
+
+    /** 服务选项与上门时段（专题 09 service / slotPicker 组件，迭代 6 切片 6A）：操作 TOGGLE_SERVICE、HOLD_SLOT。 */
+    @Component
+    static class Services implements ComponentProvider<CheckoutApi.CheckoutResult> {
+        public String pageCode() {
+            return "CHECKOUT";
+        }
+
+        public int order() {
+            return 45;
+        }
+
+        public boolean applies(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            return r.serviceOptions() != null && !r.serviceOptions().isEmpty();
+        }
+
+        public List<PageView.Component> provide(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            List<Map<String, Object>> options = new ArrayList<>();
+            for (CheckoutApi.CheckoutServiceOption o : r.serviceOptions()) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("lineKey", o.lineKey());
+                m.put("serviceOfferId", String.valueOf(o.serviceOfferId()));
+                m.put("kind", o.kind());
+                m.put("title", o.title());
+                m.put("mode", o.mode());
+                m.put("unitPrice", money(o.unitPrice()));
+                m.put("selected", o.selected());
+                m.put("covered", o.covered());
+                m.put("requiresSlot", o.requiresSlot());
+                m.put("exclusiveGroup", o.exclusiveGroup());
+                m.put("includes", o.includes());
+                m.put("excludes", o.excludes());
+                m.put("completedServiceRefund", o.completedServiceRefund());
+                options.add(m);
+            }
+            List<Map<String, Object>> pickers = new ArrayList<>();
+            for (CheckoutApi.SlotPickerView p :
+                    r.slotPickers() == null ? List.<CheckoutApi.SlotPickerView>of() : r.slotPickers()) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("serviceLineKey", p.serviceLineKey());
+                m.put("serviceName", p.serviceName());
+                m.put("selectedSlotId", p.selectedSlotId() == null ? null : String.valueOf(p.selectedSlotId()));
+                m.put(
+                        "slots",
+                        p.slots().stream()
+                                .map(x -> {
+                                    Map<String, Object> y = new LinkedHashMap<>();
+                                    y.put("slotId", String.valueOf(x.slotId()));
+                                    y.put("date", x.date().toString());
+                                    y.put("windowCode", x.windowCode());
+                                    y.put("start", x.start().toString());
+                                    y.put("end", x.end().toString());
+                                    y.put("timeZone", x.timeZone());
+                                    y.put("available", x.available());
+                                    return y;
+                                })
+                                .toList());
+                pickers.add(m);
+            }
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("options", options);
+            data.put("slotPickers", pickers);
+            return List.of(component("services", "serviceOptions", data, List.of()));
         }
     }
 

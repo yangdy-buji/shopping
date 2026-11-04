@@ -270,10 +270,14 @@ public interface FulfillmentApi {
         }
     }
 
+    /** 服务行的下单快照（履约不回查商品）。 */
+    record ServiceLineDto(String serviceType, java.util.Set<String> requiredLicenses, String slotHoldNo) {}
+
     /**
      * @param itemType GOODS / GIFT / SERVICE
      * @param weightLb 产品重量（磅），缺失时进人工打单队列（MISSING_WEIGHT）
      * @param hazmatClass 危险品等级（LIMITED_QUANTITY / LITHIUM_ION_CONTAINED …），无为空
+     * @param service 仅 SERVICE 行：服务类型、所需资质与下单时占用的时段（迭代 6 切片 6A）
      */
     record FulfillmentLineDto(
             long itemId,
@@ -287,7 +291,38 @@ public interface FulfillmentApi {
             BigDecimal weightLb,
             String hazmatClass,
             Map<String, String> extAttrs,
-            Map<String, Object> fulfillmentConfig) {
+            Map<String, Object> fulfillmentConfig,
+            ServiceLineDto service) {
+
+        /** 追加 service 前的构造器。 */
+        public FulfillmentLineDto(
+                long itemId,
+                long offerId,
+                long productId,
+                String itemType,
+                Long parentItemId,
+                String title,
+                Quantity quantity,
+                Money payAmount,
+                BigDecimal weightLb,
+                String hazmatClass,
+                Map<String, String> extAttrs,
+                Map<String, Object> fulfillmentConfig) {
+            this(
+                    itemId,
+                    offerId,
+                    productId,
+                    itemType,
+                    parentItemId,
+                    title,
+                    quantity,
+                    payAmount,
+                    weightLb,
+                    hazmatClass,
+                    extAttrs,
+                    fulfillmentConfig,
+                    null);
+        }
 
         /** 追加 fulfillmentConfig 前的构造器（实物行不需要履约配置）。 */
         public FulfillmentLineDto(

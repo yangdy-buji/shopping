@@ -138,6 +138,23 @@ class SellerAftersaleService implements AftersaleSellerApi {
 
     @Override
     @Transactional
+    public AftersaleView redoService(RedoServiceCommand cmd) {
+        Agg a = owned(cmd.sellerId(), cmd.aftersaleNo(), true);
+        if (!first("REDO_SERVICE", cmd.operatorId(), cmd.requestId(), a)) {
+            return views.sellerView(a);
+        }
+        AftersaleActionPolicy.require(AftersaleViews.sellerActions(a), AftersaleActionPolicy.REDO_SERVICE);
+        Actor actor = Actor.seller(cmd.operatorId());
+        for (var it : a.items) {
+            String redo = flow.services.redo(a.no(), it.workOrderNo, cmd.remark());
+            store.log(a.no(), actor, AftersaleAction.SERVICE_REDO, null, null, "Redo work order " + redo, null, true);
+        }
+        flow.closer.close(a, "SERVICE_REDONE", actor, AftersaleAction.SERVICE_REDO, cmd.remark());
+        return views.sellerView(a);
+    }
+
+    @Override
+    @Transactional
     public AftersaleView reject(RejectAftersaleCommand cmd) {
         Agg a = owned(cmd.sellerId(), cmd.aftersaleNo(), true);
         if (!first("REJECT", cmd.operatorId(), cmd.requestId(), a)) {

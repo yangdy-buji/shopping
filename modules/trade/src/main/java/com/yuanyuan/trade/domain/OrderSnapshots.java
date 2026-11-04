@@ -36,7 +36,42 @@ public final class OrderSnapshots {
             long offerVersion,
             java.math.BigDecimal weightLb,
             String hazmatClass,
-            java.util.Map<String, Object> fulfillmentConfig) {
+            java.util.Map<String, Object> fulfillmentConfig,
+            String serviceType,
+            java.util.Set<String> requiredLicenses) {
+
+        /** 迭代 6 之前的形态（只有服务行有服务类型与所需资质）。 */
+        public OfferSnapshot(
+                long offerId,
+                String sellerSku,
+                String condition,
+                String saleMode,
+                FulfillmentType fulfillmentType,
+                Integer handlingDays,
+                String warrantyTerms,
+                String returnPolicyVersion,
+                boolean giftOnly,
+                long offerVersion,
+                java.math.BigDecimal weightLb,
+                String hazmatClass,
+                java.util.Map<String, Object> fulfillmentConfig) {
+            this(
+                    offerId,
+                    sellerSku,
+                    condition,
+                    saleMode,
+                    fulfillmentType,
+                    handlingDays,
+                    warrantyTerms,
+                    returnPolicyVersion,
+                    giftOnly,
+                    offerVersion,
+                    weightLb,
+                    hazmatClass,
+                    fulfillmentConfig,
+                    null,
+                    null);
+        }
 
         /** 迭代 5 之前的形态（实物没有履约配置；旧快照反序列化时 fulfillmentConfig 为空）。 */
         public OfferSnapshot(
@@ -69,5 +104,26 @@ public final class OrderSnapshots {
         }
     }
 
-    public record AfterSalePolicy(int returnDays, boolean refundOnly, boolean freeReturn, String policyVersion) {}
+    public record AfterSalePolicy(
+            int returnDays,
+            boolean refundOnly,
+            boolean freeReturn,
+            String policyVersion,
+            String completedServiceRefund) {
+
+        public AfterSalePolicy(int returnDays, boolean refundOnly, boolean freeReturn, String policyVersion) {
+            this(returnDays, refundOnly, freeReturn, policyVersion, null);
+        }
+    }
+
+    /** 送装一体在下单时占用的上门时段（order_item.service_appointment）。 */
+    public record ServiceAppointment(
+            String holdNo,
+            long slotId,
+            long providerId,
+            java.time.LocalDate date,
+            String windowCode,
+            java.time.LocalTime windowStart,
+            java.time.LocalTime windowEnd,
+            String timeZone) {}
 }

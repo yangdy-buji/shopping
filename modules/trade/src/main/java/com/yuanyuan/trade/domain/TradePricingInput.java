@@ -3,7 +3,9 @@ package com.yuanyuan.trade.domain;
 import com.yuanyuan.pricing.core.TaxResult;
 import com.yuanyuan.trade.api.CouponMode;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 交易计价输入（计价上下文之外、交易步骤需要的买家选择）。
@@ -15,6 +17,8 @@ import java.util.Map;
  * @param couponMode 选券模式（AUTO 自动选优 / MANUAL 用两个槽位 / NONE 不用券），空按 AUTO
  * @param itemCouponId 商品券槽位（MANUAL）
  * @param shippingCouponId 运费券槽位（MANUAL）
+ * @param servicesByLine 主行键 → 已勾选的可选服务 offer（迭代 6 切片 6A）；为空没有可选服务，INCLUDED 服务照常展开
+ * @param slotLineKeys 已选时段的服务行键（送装一体校验 SLOT_REQUIRED）
  */
 public record TradePricingInput(
         ReceiverSnapshot receiver,
@@ -25,7 +29,40 @@ public record TradePricingInput(
         TaxReuse reusableTax,
         CouponMode couponMode,
         Long itemCouponId,
-        Long shippingCouponId) {
+        Long shippingCouponId,
+        Map<String, List<Long>> servicesByLine,
+        Set<String> slotLineKeys) {
+
+    /** 迭代 6 之前的构造。 */
+    public TradePricingInput(
+            ReceiverSnapshot receiver,
+            Map<String, String> shippingByGroup,
+            String promoCode,
+            String deviceId,
+            String clientIp,
+            TaxReuse reusableTax,
+            CouponMode couponMode,
+            Long itemCouponId,
+            Long shippingCouponId) {
+        this(
+                receiver,
+                shippingByGroup,
+                promoCode,
+                deviceId,
+                clientIp,
+                reusableTax,
+                couponMode,
+                itemCouponId,
+                shippingCouponId,
+                Map.of(),
+                Set.of());
+    }
+
+    /** 购物车合计：只带可选服务（不校验时段）。 */
+    public static TradePricingInput cart(Map<String, List<Long>> servicesByLine) {
+        return new TradePricingInput(
+                null, Map.of(), null, null, null, null, CouponMode.AUTO, null, null, servicesByLine, Set.of());
+    }
 
     public TradePricingInput(
             ReceiverSnapshot receiver,

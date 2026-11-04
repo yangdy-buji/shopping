@@ -165,7 +165,7 @@ final class ProductLibraryDtos {
             DataSource dataSource,
             int version) {}
 
-    /** 产品表单；服务类产品的 serviceSpec 随迭代 6 送装开放，一期表单不提交。 */
+    /** 产品表单；serviceSpec 只用于 type = SERVICE（服务类型、含与不含、所需资质，迭代 6 切片 6A）。 */
     record SaveProductRequest(
             String requestId,
             Integer version,
@@ -186,7 +186,8 @@ final class ProductLibraryDtos {
             ShipRestriction shipRestriction,
             List<String> bulletPoints,
             List<String> inTheBox,
-            NetContent netContent) {
+            NetContent netContent,
+            com.yuanyuan.product.api.ServiceSpec serviceSpec) {
 
         CatalogAdminApi.SaveProductCommand toApi(Long productId, long operatorId, DataSource source) {
             return new CatalogAdminApi.SaveProductCommand(
@@ -210,7 +211,7 @@ final class ProductLibraryDtos {
                     detailHtml,
                     taxCode,
                     weightLb,
-                    null,
+                    serviceSpec,
                     compliance,
                     shipRestriction,
                     source,

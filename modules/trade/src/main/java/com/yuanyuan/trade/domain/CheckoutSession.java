@@ -67,7 +67,51 @@ public record CheckoutSession(
             Map<String, String> orderAttrs,
             Map<String, Map<String, String>> groupAttrs,
             Long itemCouponId,
-            Long shippingCouponId) {
+            Long shippingCouponId,
+            Map<String, SlotHold> slotHolds) {
+
+        /** 迭代 6 之前的构造（无时段占用）；Redis 中的旧会话反序列化后 slotHolds 为空。 */
+        public Input(
+                List<LineInput> lines,
+                Long addressId,
+                Map<String, String> shippingByGroup,
+                CouponMode couponMode,
+                List<String> promoCodes,
+                Map<String, String> orderAttrs,
+                Map<String, Map<String, String>> groupAttrs,
+                Long itemCouponId,
+                Long shippingCouponId) {
+            this(
+                    lines,
+                    addressId,
+                    shippingByGroup,
+                    couponMode,
+                    promoCodes,
+                    orderAttrs,
+                    groupAttrs,
+                    itemCouponId,
+                    shippingCouponId,
+                    null);
+        }
+
+        /** 服务行键 → 时段占用（空安全）。 */
+        public Map<String, SlotHold> holds() {
+            return slotHolds == null ? Map.of() : slotHolds;
+        }
+
+        public Input withSlotHolds(Map<String, SlotHold> next) {
+            return new Input(
+                    lines,
+                    addressId,
+                    shippingByGroup,
+                    couponMode,
+                    promoCodes,
+                    orderAttrs,
+                    groupAttrs,
+                    itemCouponId,
+                    shippingCouponId,
+                    Map.copyOf(next));
+        }
 
         /** 迭代 2 的构造（无券槽位）；Redis 中的旧会话反序列化后槽位为空。 */
         public Input(
@@ -93,7 +137,8 @@ public record CheckoutSession(
                     orderAttrs,
                     groupAttrs,
                     manual ? itemCoupon : null,
-                    manual ? shippingCoupon : null);
+                    manual ? shippingCoupon : null,
+                    slotHolds);
         }
 
         public Optional<LineInput> line(String lineKey) {
@@ -110,7 +155,8 @@ public record CheckoutSession(
                     orderAttrs,
                     groupAttrs,
                     itemCouponId,
-                    shippingCouponId);
+                    shippingCouponId,
+                    slotHolds);
         }
 
         public Input withAddress(Long next) {
@@ -123,7 +169,8 @@ public record CheckoutSession(
                     orderAttrs,
                     groupAttrs,
                     itemCouponId,
-                    shippingCouponId);
+                    shippingCouponId,
+                    slotHolds);
         }
 
         public Input withShipping(String groupKey, String method) {
@@ -138,7 +185,8 @@ public record CheckoutSession(
                     orderAttrs,
                     groupAttrs,
                     itemCouponId,
-                    shippingCouponId);
+                    shippingCouponId,
+                    slotHolds);
         }
 
         public Input withShippingMap(Map<String, String> m) {
@@ -151,7 +199,8 @@ public record CheckoutSession(
                     orderAttrs,
                     groupAttrs,
                     itemCouponId,
-                    shippingCouponId);
+                    shippingCouponId,
+                    slotHolds);
         }
 
         public Input withPromoCodes(List<String> codes) {
@@ -164,7 +213,8 @@ public record CheckoutSession(
                     orderAttrs,
                     groupAttrs,
                     itemCouponId,
-                    shippingCouponId);
+                    shippingCouponId,
+                    slotHolds);
         }
 
         public Input withAttrs(Map<String, String> order, Map<String, Map<String, String>> group) {
@@ -177,13 +227,21 @@ public record CheckoutSession(
                     order,
                     group,
                     itemCouponId,
-                    shippingCouponId);
+                    shippingCouponId,
+                    slotHolds);
         }
 
         public List<LineInput> mutableLines() {
             return new ArrayList<>(lines);
         }
     }
+
+    /**
+     * 送装一体服务行选中的上门时段（专题 09 §3 slotHolds）。holdNo 是履约占用号，提交时用 sid + 服务行键续期到 pay_deadline。
+     *
+     * @param expireAt 占用到期时间（默认 15 分钟）
+     */
+    public record SlotHold(String serviceLineKey, long slotId, String holdNo, Instant expireAt) {}
 
     /**
      * 一条结算行（买家输入，不含价格）。
@@ -206,6 +264,15 @@ public record CheckoutSession(
 
         public LineInput withOffer(long offer) {
             return new LineInput(lineKey, offer, planId, quantity, optionalServiceOfferIds, extAttrs, cartItemId);
+        }
+
+        public LineInput withServices(List<Long> ids) {
+            return new LineInput(lineKey, offerId, planId, quantity, List.copyOf(ids), extAttrs, cartItemId);
+        }
+
+        /** 已勾选的可选服务（空安全）。 */
+        public List<Long> services() {
+            return optionalServiceOfferIds == null ? List.of() : optionalServiceOfferIds;
         }
     }
 }

@@ -85,3 +85,5 @@
 - 弃购：`AbandonedCartService` + `AbandonedCartJob`（worker，notification.abandoned-cart，每小时）；模板 ABANDONED_CART（4010）；开关与参数 sys_config notification.abandoned-cart.*（默认关闭）
 - 依赖：trade、user 依赖本模块的 api（实现 SPI），本模块仍不依赖它们
 - 测试：`application/SendPolicyTest`、`PreferenceServiceTest`、`AbandonedCartServiceTest`；app `NotificationPreferenceIntegrationTest`
+## 迭代 6 切片 6A（变更 iteration-5 #133）
+- `application/ServiceMailListener` + V202612224406：上门服务买家邮件与运营邮件，只带订单号、时段与链接

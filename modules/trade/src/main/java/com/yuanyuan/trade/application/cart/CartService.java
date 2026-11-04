@@ -8,6 +8,7 @@ import com.yuanyuan.events.trade.CartItemAdded;
 import com.yuanyuan.events.trade.CartItemRemoved;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
+import com.yuanyuan.product.api.OfferServiceView;
 import com.yuanyuan.product.api.PriceQueryApi;
 import com.yuanyuan.product.api.ProductBuyerApi;
 import com.yuanyuan.product.api.VariantOption;
@@ -18,6 +19,8 @@ import com.yuanyuan.trade.application.FieldWhitelist;
 import com.yuanyuan.trade.application.limit.PurchaseLimitService;
 import com.yuanyuan.trade.domain.OfferDisplay;
 import com.yuanyuan.trade.domain.PriceWarnings;
+import com.yuanyuan.trade.domain.ServiceSelection;
+import com.yuanyuan.trade.domain.TradeKeys;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -125,18 +128,17 @@ class CartService implements CartApi {
     public CartResult add(CartOwner owner, AddCartItemCommand cmd) {
         validate(owner);
         requireQuantity(cmd.quantity());
-        if (cmd.optionalServiceOfferIds() != null
-                && !cmd.optionalServiceOfferIds().isEmpty()) {
-            throw new BizException(
-                    TradeError.TRADE_CART_ACTION_UNSUPPORTED,
-                    MessageText.variant(TradeError.TRADE_CART_ACTION_UNSUPPORTED, "addOnServices"));
-        }
         CartCatalog.Facts facts = catalog.load(List.of(cmd.offerId()));
         OfferSnapshotView o = facts.offers().get(cmd.offerId());
         MessageText notAllowed = addVerdict(o, facts, cmd.offerId());
         if (notAllowed != null) {
             throw new BizException(TradeError.TRADE_CART_NOT_ALLOWED, notAllowed);
         }
+        // 同一商品可按不同服务组合分行（买家端“一台加安装、一台不加”）；合并键含服务组合
+        List<Long> services = ServiceSelection.normalize(
+                o.services() == null ? List.of() : o.services(),
+                cmd.optionalServiceOfferIds() == null ? List.of() : cmd.optionalServiceOfferIds());
+        String serviceKey = TradeKeys.serviceKey(services);
         List<CartAdjustment> adjustments = new ArrayList<>();
         Mutation result = mutate(owner, (m, adj) -> {
             long plan = cmd.planId() == null ? 0 : cmd.planId();
@@ -144,7 +146,7 @@ class CartService implements CartApi {
             if (cmd.extAttrs() != null && !cmd.extAttrs().isEmpty()) {
                 adj.add(CartAdjustment.keyed(null, "ATTR_DROPPED", MessageText.of("cart.adjustment.ATTR_DROPPED")));
             }
-            Optional<CartModel.Line> existing = m.find(cmd.offerId(), plan, "", attrKey);
+            Optional<CartModel.Line> existing = m.find(cmd.offerId(), plan, serviceKey, attrKey);
             CartModel.Line line;
             if (existing.isPresent()) {
                 line = existing.get();
@@ -161,6 +163,8 @@ class CartService implements CartApi {
                 line.planId = plan;
                 line.quantity = cmd.quantity();
                 line.selected = true;
+                line.serviceOfferIds = services;
+                line.serviceKey = serviceKey;
                 line.addPrice = facts.prices().get(o.offerId()).unitPrice();
                 line.createdAt = clock.instant();
                 line.lineKey = owner.userId() == null ? CartModel.guestKey(line) : "new:" + UUID.randomUUID();
@@ -290,14 +294,7 @@ class CartService implements CartApi {
                 cap(owner, m, l, facts, adj);
             }
             case CartAction.ChangeSku c -> changeSku(owner, m, c, facts, adj);
-            case CartAction.ChangeServices c -> {
-                line(m, c.lineKey());
-                if (c.serviceOfferIds() != null && !c.serviceOfferIds().isEmpty()) {
-                    throw new BizException(
-                            TradeError.TRADE_CART_ACTION_UNSUPPORTED,
-                            MessageText.variant(TradeError.TRADE_CART_ACTION_UNSUPPORTED, "addOnServices"));
-                }
-            }
+            case CartAction.ChangeServices c -> changeServices(owner, m, c, facts, adj);
             case CartAction.ChangeLineAttrs c -> {
                 line(m, c.lineKey());
                 if (c.extAttrs() != null && !c.extAttrs().isEmpty()) {
@@ -652,5 +649,40 @@ class CartService implements CartApi {
             out.add(line(m, k));
         }
         return out;
+    }
+
+    /** CHANGE_SERVICES：整体替换可选服务（规范化后有被去掉的记 SERVICE_DROPPED）；改完撞上同服务组合的行则合并数量（MERGED）。 */
+    private void changeServices(
+            CartOwner owner,
+            CartModel m,
+            CartAction.ChangeServices c,
+            CartCatalog.Facts facts,
+            List<CartAdjustment> adj) {
+        CartModel.Line l = line(m, c.lineKey());
+        OfferSnapshotView o = facts.offers().get(l.offerId);
+        List<OfferServiceView> bound = o == null || o.services() == null ? List.of() : o.services();
+        List<Long> wanted = c.serviceOfferIds() == null ? List.of() : c.serviceOfferIds();
+        List<Long> next = ServiceSelection.normalize(bound, wanted);
+        if (next.size() != wanted.size()) {
+            adj.add(CartAdjustment.keyed(
+                    c.lineKey(), "SERVICE_DROPPED", MessageText.of("cart.adjustment.SERVICE_DROPPED")));
+        }
+        String key = TradeKeys.serviceKey(next);
+        Optional<CartModel.Line> same = m.lines.stream()
+                .filter(x -> x != l
+                        && x.offerId == l.offerId
+                        && x.planId == l.planId
+                        && key.equals(x.serviceKey)
+                        && java.util.Objects.equals(x.attrKey, l.attrKey))
+                .findFirst();
+        if (same.isPresent()) {
+            same.get().quantity = same.get().quantity.plus(l.quantity);
+            m.lines.remove(l);
+            adj.add(CartAdjustment.keyed(same.get().lineKey, "MERGED", MessageText.of("cart.adjustment.MERGED")));
+            cap(owner, m, same.get(), facts, adj);
+            return;
+        }
+        l.serviceOfferIds = next;
+        l.serviceKey = key;
     }
 }

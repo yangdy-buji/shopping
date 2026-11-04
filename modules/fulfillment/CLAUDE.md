@@ -126,3 +126,10 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - `DelayNoticeSent.respondToken`：`SignedTokens`（用途 ftc-delay-response，主题 发货单号.seq，有效到新发货日后 30 天；旧 seq 的令牌只读）
 - 表：delivery_delay_notice 追加 response_source（V202612224101）；发新通知时 delay_consent 重置为 NONE
 - 测试：`domain/DelayResponsePolicyTest`；app `FulfillmentReturnChainIntegrationTest#renewedDelayNeedsExpressConsentThroughSignedLinkOtherwiseAutoCancelsAndRefunds`
+## 迭代 6 切片 6A（上门服务，变更 iteration-5 #120–#139）
+- api：`ServiceAppointmentApi`（交易、售后：listSlots、holdSlot、releaseSlot、releaseByOrder、checkCoverage、listByOrder、hold / release / cancel / redo 工单、confirmProviderPickup、updateServiceAddress）、`ServiceWorkOrderOpsApi`（BuyerServiceApi、TechnicianApi、ServiceProviderAdminApi）、`WorkOrderStatus`；`FulfillmentLineDto.service`；`DeliveryStatus.PENDING_PROVIDER_PICKUP`；错误码 FUL_SLOT_FULL、FUL_SERVICE_NOT_COVERED、FUL_RESCHEDULE_TOO_LATE、FUL_WORK_ORDER_*、FUL_PROOF_REQUIRED、FUL_LICENSE_INVALID、FUL_PROVIDER_*
+- `domain/WorkOrderRules`（展示与执行共用）；`application/ServiceSlots`（区域、资质、产能、占用；不开事务、不被代理）、`WorkOrders`（工单状态推进，version 条件更新；建单、派单、改派、完工、爽约、失败、取消、暂停、返工、提货、改地址）、`ServiceAppointmentService`（全部接口实现与事务边界）、`ServiceDeliveredListener`、`ServiceJobs`（worker：fulfillment.slot-hold-expire、service-dispatch、service-schedule、service-visit-remind、provider-license）
+- `FulfillCreator.fulfill`：同一次调用建 PHYSICAL 与 SERVICE_APPOINTMENT 履约单；`DeliveryControl.updateReceiver` 同步更新工单地址
+- 表（V202612224401）：service_provider、provider_license、service_technician、service_area、service_capacity_slot、slot_hold、service_work_order、work_order_log、work_order_proof；delivery_order 追加 service_provider_id、work_order_no
+- 事件：WorkOrderCreated / Scheduled / Dispatched / Started / Completed / Failed / Cancelled / Reassigned / NoShow / ScheduleOverdue / VisitUpcoming、ProviderLicenseExpiring、ProviderSuspended
+- 测试：`domain/WorkOrderRulesTest`；app `ServiceAppointmentChainIntegrationTest`

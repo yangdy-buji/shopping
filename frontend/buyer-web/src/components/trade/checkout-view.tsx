@@ -11,6 +11,7 @@ import { accountApi, US_STATES, type AddressResponse } from "@/lib/account";
 import { children, data, findAction, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
 import { NoteField } from "./cart-view";
+import { CheckoutServices } from "@/components/services/services";
 import { CouponSection } from "./coupon-section";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
 import { publishableKey } from "@/lib/stripe";
@@ -177,6 +178,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         {groups.map((g, i) => (
           <GroupSection key={g.id} page={page} group={g} index={i + 1} total={groups.length} apply={apply} />
         ))}
+        <CheckoutServices component={page.components?.["services"]} apply={apply} />
         <CouponSection component={page.components?.["coupon"]} apply={apply} />
         <PromoSection component={page.components?.["promoCode"]} apply={apply} />
         <GiftSection component={page.components?.["giftOptions"]} apply={apply} />

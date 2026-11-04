@@ -123,3 +123,5 @@
 ## 迭代 6 切片 6B（变更 iteration-5 #152、#156、#157、#162）
 - `account/NotificationPreferenceController`：`GET /account/notification-preferences`、`PUT /account/notification-preferences/{key}`（@BuyerOnly）；公开 `GET` / `POST /notifications/unsubscribe?token=`（POST 是 List-Unsubscribe-Post 目标，CsrfFilter 精确豁免）
 - `review/ReviewController` 的邀评退出写统一偏好；隐私导出追加 notificationPreferences
+## 迭代 6 切片 6A（变更 iteration-5 #137）
+- `trade/OfferServicesController`（公开 `/offers/{id}/services?zip=`）、`trade/ServiceOrderController`（`/service-orders/{no}`、`/slots`、`/schedule`）；结算组件 services（`CheckoutPageAssembler.Services`）、购物车行 services、订单行 service；加购与立即购买请求追加 serviceOfferIds

@@ -7,19 +7,42 @@ import { Button } from "@/components/ui/button";
 import { itemParams, track } from "@/lib/analytics";
 import { tradeApi } from "@/lib/trade";
 import { GENERIC_ERROR } from "@/lib/copy";
+import { ServiceOptionsCard } from "@/components/services/services";
 import { limitText, maxQuantity, usePurchaseLimit } from "./buy-box-estimates";
 
 /**
  * 加入购物车与立即购买（买家端 #4）：未登录也可加购（游客购物车）；立即购买需要登录，未登录跳登录页并带回当前商品页。
  * 加购被调整（如超可售量按上限加入）时提示原因。
  */
-export function AddToCart({
+/** 商品页购买区：服务选项卡片 + 加购 / 立即购买（服务勾选随请求带上）。 */
+export function PurchaseWithServices({
   offerId,
   returnTo,
   price,
 }: {
   offerId: string;
   returnTo: string;
+  price?: { amount?: string; currency?: string };
+}) {
+  const [services, setServices] = useState<string[]>([]);
+  return (
+    <>
+      <ServiceOptionsCard offerId={offerId} selected={services} onChange={setServices} />
+      <AddToCart offerId={offerId} returnTo={returnTo} price={price} serviceOfferIds={services} />
+    </>
+  );
+}
+
+export function AddToCart({
+  offerId,
+  returnTo,
+  price,
+  serviceOfferIds = [],
+}: {
+  offerId: string;
+  returnTo: string;
+  /** 已勾选的可选服务（迭代 6 切片 6A）。 */
+  serviceOfferIds?: string[];
   /** 埋点 add_to_cart 的单价（只用 id、金额、数量）。 */
   price?: { amount?: string; currency?: string };
 }) {
@@ -37,7 +60,10 @@ export function AddToCart({
     setBusy("cart");
     setMessage(null);
     try {
-      const page = await tradeApi.addToCart(offerId, String(qty));
+      const page =
+        serviceOfferIds.length > 0
+          ? await tradeApi.addToCart(offerId, String(qty), undefined, serviceOfferIds)
+          : await tradeApi.addToCart(offerId, String(qty));
       track("add_to_cart", itemParams(offerId, price, qty));
       const adjusted = (page.messages ?? []).find((m) => m.code !== "MERGED");
       setMessage(adjusted?.text ?? "Added to your cart.");
@@ -52,7 +78,10 @@ export function AddToCart({
     setBusy("buy");
     setMessage(null);
     try {
-      const page = await tradeApi.buyNow(offerId, String(qty));
+      const page =
+        serviceOfferIds.length > 0
+          ? await tradeApi.buyNow(offerId, String(qty), serviceOfferIds)
+          : await tradeApi.buyNow(offerId, String(qty));
       router.push(`/checkout?sid=${encodeURIComponent(page.sid ?? "")}`);
     } catch (e) {
       if (e instanceof ApiError && e.isUnauthenticated) {

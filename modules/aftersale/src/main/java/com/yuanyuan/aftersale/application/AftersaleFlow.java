@@ -57,8 +57,15 @@ class AftersaleFlow {
 
     /** 不涉及赠品退回的原因：未收到货、丢件、退回发件人（赠品视为同样未收到，不扣）。 */
     /** 不要求退回赠品、不扣赠品价值的原因（召回：赠品留给买家，变更 iteration-5 #70）。 */
-    static final Set<String> NO_GIFT_REASONS =
-            Set.of("NOT_RECEIVED", "PACKAGE_LOST", "RETURN_TO_SENDER", "PRODUCT_RECALL");
+    static final Set<String> NO_GIFT_REASONS = Set.of(
+            "NOT_RECEIVED",
+            "PACKAGE_LOST",
+            "RETURN_TO_SENDER",
+            "PRODUCT_RECALL",
+            "SERVICE_NOT_NEEDED",
+            "SITE_NOT_READY",
+            "INSTALL_QUALITY",
+            ServiceAftersale.UNFULFILLED);
 
     final AftersaleSupport s;
     final AftersaleStore store;
@@ -72,6 +79,7 @@ class AftersaleFlow {
     private final PromotionCalcApi promotion;
     private final TradeInternalApi trade;
     final VirtualAftersale virtual;
+    final ServiceWorkOrders services;
 
     AftersaleFlow(
             AftersaleSupport s,
@@ -85,7 +93,9 @@ class AftersaleFlow {
             AftersaleCloser closer,
             PromotionCalcApi promotion,
             TradeInternalApi trade,
-            VirtualAftersale virtual) {
+            VirtualAftersale virtual,
+            ServiceWorkOrders services) {
+        this.services = services;
         this.virtual = virtual;
         this.s = s;
         this.store = store;
@@ -174,6 +184,9 @@ class AftersaleFlow {
             }
         }
         for (ItemRow it : items.values()) {
+            if (ItemType.SERVICE.name().equals(it.itemType)) {
+                continue; // 服务行不占库存，不回补
+            }
             if (unshipped || spec.restockAtWarehouse() != null) {
                 it.restock = true;
                 it.restockCondition = RestockCondition.RESELLABLE.name();
@@ -308,6 +321,7 @@ class AftersaleFlow {
                 a.itemIds(),
                 null));
         s.publisher.publishEvent(store.statusChanged(a, null, null));
+        services.holdChildren(a);
         return a;
     }
 
@@ -339,6 +353,10 @@ class AftersaleFlow {
         r.id = s.id();
         r.aftersaleNo = no;
         r.itemId = it.itemId();
+        if (it.itemType() == ItemType.SERVICE) {
+            var wo = services.latest(ctx.order().orderNo(), it.itemId());
+            r.workOrderNo = wo == null ? null : wo.workOrderNo();
+        }
         r.offerId = it.offerId();
         r.productId = it.productId();
         r.title = it.title() == null ? "Item " + it.itemId() : AftersaleStore.truncate(it.title(), 255);

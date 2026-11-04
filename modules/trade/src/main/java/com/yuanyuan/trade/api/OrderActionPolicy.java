@@ -24,7 +24,7 @@ public interface OrderActionPolicy {
      * @param stageActions 当前阶段配置的可执行动作（按查看方），计算以它为白名单再叠加订单事实
      * @param packageOutbound 任一发货单已出库（迭代 3 起有值）
      * @param autoCompleteAt 自动完成时间（迭代 3 起有值）
-     * @param services 服务行（服务类商品随迭代 6），一期为空
+     * @param services 服务行的工单状态与可执行判定（迭代 6 切片 6A，来自履约）
      */
     record OrderActionContext(
             OrderStatus status,
@@ -46,6 +46,8 @@ public interface OrderActionPolicy {
 
     /**
      * @param workOrderStatus 履约 WorkOrderStatus：PENDING_SCHEDULE / SCHEDULED / DISPATCHED / IN_PROGRESS / COMPLETED / FAILED / CANCELLED
+     * @param bookable 履约判定：买家现在可预约
+     * @param reschedulable 履约判定：买家现在可自助改约（上门前 24 小时以上）
      */
-    record ServiceActionHint(long itemId, String workOrderStatus, boolean deliveryInstall, boolean goodsDelivered) {}
+    record ServiceActionHint(long itemId, String workOrderStatus, boolean bookable, boolean reschedulable) {}
 }

@@ -74,6 +74,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/service-orders/{workOrderNo}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 预约或改约（Idempotency-Key 幂等） */
+        post: operations["buyerServiceOrderSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/reviews": {
         parameters: {
             query?: never;
@@ -1218,6 +1235,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/service-orders/{workOrderNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 服务工单详情 */
+        get: operations["buyerServiceOrderDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/service-orders/{workOrderNo}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可约时段 */
+        get: operations["buyerServiceOrderSlots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/reviews/pending": {
         parameters: {
             query?: never;
@@ -1601,6 +1652,23 @@ export interface paths {
         };
         /** 付款后改收货地址试算（父单维度：是否可改、按子单运费与税差额、应退差额、新的预计送达） */
         get: operations["previewAddressChange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/offers/{offerId}/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商品可选服务（带 zip 校验覆盖） */
+        get: operations["buyerOfferServices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2176,6 +2244,32 @@ export interface components {
             /** Format: int32 */
             refreshAfterSeconds?: number;
         };
+        ServiceScheduleRequest: {
+            slotId?: string;
+        };
+        ServiceOrderResponse: {
+            workOrderNo?: string;
+            orderNo?: string;
+            itemId?: string;
+            serviceType?: string;
+            title?: string;
+            status?: string;
+            scheduledDate?: string;
+            windowCode?: string;
+            windowStart?: string;
+            windowEnd?: string;
+            timeZone?: string;
+            providerName?: string;
+            technicianName?: string;
+            failReason?: string;
+            cancelReason?: string;
+            onHold?: boolean;
+            bookable?: boolean;
+            reschedulable?: boolean;
+            redoOf?: string;
+            /** Format: date-time */
+            completedAt?: string;
+        };
         SubmitReviewRequest: {
             itemId?: string;
             /** Format: int32 */
@@ -2491,6 +2585,7 @@ export interface components {
         BuyNowLineRequest: {
             offerId?: string;
             quantity?: string;
+            serviceOfferIds?: string[];
         };
         CreateSessionRequest: {
             source?: string;
@@ -2607,6 +2702,7 @@ export interface components {
             extAttrs?: {
                 [key: string]: string;
             };
+            serviceOfferIds?: string[];
         };
         StepUpVerifyRequest: {
             challengeId?: string;
@@ -2874,6 +2970,35 @@ export interface components {
             challengeProvider?: string;
             challengeSiteKey?: string;
         };
+        ServiceOrderDetailResponse: {
+            workOrder?: components["schemas"]["ServiceOrderResponse"];
+            addressLine?: string;
+            technicianMaskedPhone?: string;
+            /** Format: int32 */
+            noShowCount?: number;
+            proofs?: components["schemas"]["ServiceProofEntry"][];
+            timeline?: components["schemas"]["ServiceTimelineEntry"][];
+        };
+        ServiceProofEntry: {
+            proofType?: string;
+            /** Format: date-time */
+            at?: string;
+        };
+        ServiceTimelineEntry: {
+            action?: string;
+            status?: string;
+            /** Format: date-time */
+            at?: string;
+        };
+        ServiceSlotResponse: {
+            slotId?: string;
+            date?: string;
+            windowCode?: string;
+            start?: string;
+            end?: string;
+            timeZone?: string;
+            available?: boolean;
+        };
         PendingItem: {
             itemId?: string;
             orderNo?: string;
@@ -2982,7 +3107,7 @@ export interface components {
             shopName?: string;
             condition?: string;
             /** @enum {string} */
-            fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL";
+            fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL" | "SERVICE_APPOINTMENT";
             /** Format: int32 */
             handlingDays?: number;
             returnPolicy?: components["schemas"]["Returns"];
@@ -3330,6 +3455,7 @@ export interface components {
             discount?: components["schemas"]["TradeMoney"];
             payAmount?: components["schemas"]["TradeMoney"];
             aftersaleStatus?: string;
+            service?: components["schemas"]["ServiceLineStatus"];
         };
         OrderCardResponse: {
             orderNo?: string;
@@ -3350,6 +3476,11 @@ export interface components {
             page?: number;
             /** Format: int32 */
             size?: number;
+        };
+        ServiceLineStatus: {
+            workOrderNo?: string;
+            status?: string;
+            appointmentText?: string;
         };
         OrderDetailResponse: {
             orderNo?: string;
@@ -3480,6 +3611,20 @@ export interface components {
             orderNo?: string;
             freightDiff?: components["schemas"]["TradeMoney"];
             taxDiff?: components["schemas"]["TradeMoney"];
+        };
+        OfferServiceOption: {
+            serviceOfferId?: string;
+            kind?: string;
+            title?: string;
+            mode?: string;
+            unitPrice?: components["schemas"]["TradeMoney"];
+            exclusiveGroup?: string;
+            requiresOnSite?: boolean;
+            requiresSlot?: boolean;
+            covered?: boolean;
+            includes?: string[];
+            excludes?: string[];
+            completedServiceRefund?: string;
         };
         PriceEstimateResponse: {
             offerId?: string;
@@ -4013,6 +4158,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RedeemTokenResponse"];
+                };
+            };
+        };
+    };
+    buyerServiceOrderSchedule: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                workOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ServiceOrderResponse"];
                 };
             };
         };
@@ -5775,6 +5948,53 @@ export interface operations {
             };
         };
     };
+    buyerServiceOrderDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ServiceOrderDetailResponse"];
+                };
+            };
+        };
+    };
+    buyerServiceOrderSlots: {
+        parameters: {
+            query?: {
+                from?: string;
+                days?: number;
+            };
+            header?: never;
+            path: {
+                workOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ServiceSlotResponse"][];
+                };
+            };
+        };
+    };
     pending: {
         parameters: {
             query?: never;
@@ -6292,6 +6512,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AddressChangePreviewResponse"];
+                };
+            };
+        };
+    };
+    buyerOfferServices: {
+        parameters: {
+            query?: {
+                zip?: string;
+            };
+            header?: never;
+            path: {
+                offerId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OfferServiceOption"][];
                 };
             };
         };

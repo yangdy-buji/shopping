@@ -9,7 +9,7 @@ import java.util.Map;
  * 与 {@link CartAction} 的同名操作以外层类型区分（变更 #23）。新增一种操作 = 新增一个子类型 + 一个处理器 + 前端组件，CheckoutApi 签名不变。
  *
  * <p>JSON 判别字段 type 与 {@link #type()} 一致；Jackson 多态映射由 web-buyer 完成。重算范围（NONE / PRICE / FULL）见各子类型注释。
- * 迭代 2 不支持的操作（券、优惠码以外的营销、赠品、服务、时段）返回 CHECKOUT_ACTION_UNSUPPORTED。
+ * 未开放的操作（买赠 N 选 M）返回 CHECKOUT_ACTION_UNSUPPORTED。
  */
 public sealed interface CheckoutAction {
 
@@ -116,14 +116,14 @@ public sealed interface CheckoutAction {
         }
     }
 
-    /** TOGGLE_SERVICE（FULL，服务类商品随迭代 6）。 */
+    /** TOGGLE_SERVICE（FULL）：校验服务属于该 offer；互斥组内只留一个，取消送装一体时释放其时段。 */
     record ToggleService(String lineKey, long serviceOfferId, boolean selected) implements CheckoutAction {
         public String type() {
             return "TOGGLE_SERVICE";
         }
     }
 
-    /** HOLD_SLOT（NONE，服务类商品随迭代 6）：调履约 holdSlot（键 = sid + 服务行键，15 分钟）。 */
+    /** HOLD_SLOT（PRICE，变更 iteration-5 #122）：调履约 holdSlot（键 = sid + 服务行键，15 分钟），换时段同键替换。 */
     record HoldSlot(String serviceLineKey, long slotId) implements CheckoutAction {
         public String type() {
             return "HOLD_SLOT";

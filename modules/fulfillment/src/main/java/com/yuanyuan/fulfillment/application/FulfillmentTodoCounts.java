@@ -38,6 +38,7 @@ class FulfillmentTodoCounts implements TodoCountApi {
             "LOGISTICS_EXCEPTION",
             "RETURNED_TO_SENDER",
             "CLAIM_DEADLINE_SOON",
+            "WORK_ORDER_UNASSIGNED",
             "VIRTUAL_FULFILLMENT_FAILED");
 
     private final JdbcClient jdbc;
@@ -98,6 +99,12 @@ class FulfillmentTodoCounts implements TodoCountApi {
                             "SELECT COUNT(*) FROM package WHERE direction = 'OUTBOUND'"
                                     + " AND status = 'OUTBOUND' AND track_status = 'RETURN_TO_SENDER'");
                 case "CLAIM_DEADLINE_SOON" -> claims.countDueSoon();
+                // 上门服务：待派（自动派单失败或资质失效，留在 SCHEDULED；迭代 6 切片 6A）
+                case "WORK_ORDER_UNASSIGNED" ->
+                    count(
+                            sellerId,
+                            "SELECT COUNT(*) FROM service_work_order WHERE status = 'SCHEDULED'"
+                                    + " AND combined_with IS NULL" + seller);
                 // 发券 / 发凭证失败（凭证池不足等，含自动重试中与已转人工；迭代 5 切片 5A）
                 case "VIRTUAL_FULFILLMENT_FAILED" ->
                     count(

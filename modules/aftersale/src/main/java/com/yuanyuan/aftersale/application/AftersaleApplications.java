@@ -8,6 +8,7 @@ import com.yuanyuan.aftersale.api.AftersaleType;
 import com.yuanyuan.aftersale.api.GiftChoice;
 import com.yuanyuan.aftersale.api.Initiator;
 import com.yuanyuan.aftersale.api.ItemApply;
+import com.yuanyuan.aftersale.api.Responsibility;
 import com.yuanyuan.aftersale.api.ReturnMethod;
 import com.yuanyuan.aftersale.api.SystemTrigger;
 import com.yuanyuan.aftersale.application.AftersaleFlow.CreateSpec;
@@ -21,6 +22,7 @@ import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.BuyerRisk;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.Decision;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.ReasonDef;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.Request;
+import com.yuanyuan.aftersale.domain.ServiceRefundRules;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
@@ -53,6 +55,7 @@ class AftersaleApplications {
     private final ReasonCatalog reasons;
     private final RiskApi risk;
     private final VirtualAftersale virtual;
+    private final ServiceAftersale services;
 
     AftersaleApplications(
             AftersaleSupport s,
@@ -61,7 +64,9 @@ class AftersaleApplications {
             OrderFactsService facts,
             ReasonCatalog reasons,
             RiskApi risk,
-            VirtualAftersale virtual) {
+            VirtualAftersale virtual,
+            ServiceAftersale services) {
+        this.services = services;
         this.virtual = virtual;
         this.s = s;
         this.store = store;
@@ -129,6 +134,20 @@ class AftersaleApplications {
         }
         boolean byBuyer = in.initiator() == Initiator.BUYER;
         ReasonDef reason = reasons.require(in.reasonCode());
+        if (ServiceAftersale.isService(ctx, in.items())) {
+            Agg sa = services.apply(
+                    ctx,
+                    in.type(),
+                    reason,
+                    in.items(),
+                    in.description(),
+                    in.evidenceKeys(),
+                    in.initiator(),
+                    in.actor(),
+                    in.caseNo());
+            route(sa, null, in.type() == AftersaleType.REFUND_ONLY_UNSHIPPED || in.force(), in.actor());
+            return sa;
+        }
         if (VirtualAftersale.isVirtual(ctx) && in.type() != AftersaleType.REFUND_ONLY_UNSHIPPED) {
             return applyVirtual(ctx, in, reason, null);
         }
@@ -217,6 +236,77 @@ class AftersaleApplications {
                 reasons.require(VirtualAftersale.VOUCHER_EXPIRED),
                 SystemTrigger.VOUCHER_EXPIRED);
         return a.no();
+    }
+
+    /**
+     * 服务行系统单（工单 FAILED、60 天未预约、合并上门被取消）：退该行全部剩余。已被其他售后单占用或没有可退余额的跳过；
+     * 单价 0（INCLUDED）没有钱可退，不建单（工单已终结）。
+     *
+     * @return 售后单号；未建为空
+     */
+    String systemService(String orderNo, long itemId, SystemTrigger trigger) {
+        OrderContext ctx = facts.load(orderNo, "", false);
+        if (store.lines.itemLockOwner(itemId) != null) {
+            log.info("order {} item {} already in aftersale, service refund skipped", orderNo, itemId);
+            return null;
+        }
+        var line = ctx.line(itemId);
+        if (!line.remainingQty().isPositive()
+                || !RefundMath.quantityCap(line, line.remainingQty()).isPositive()) {
+            return null;
+        }
+        Agg a = services.system(
+                ctx, itemId, line.remainingQty(), false, trigger, reasons.require(ServiceAftersale.UNFULFILLED), null);
+        route(a, null, true, Actor.SYSTEM);
+        return a.no();
+    }
+
+    /**
+     * 主商品退款成功后的服务子行联动（售后“增值服务”第 2 条）：未开工取消工单并按退货件数退服务费；已完工按 completedServiceRefund；
+     * 已开工不动（师傅在现场，转人工）。单价 0 的直接取消工单。
+     */
+    void linkedAfterMainRefund(String mainNo, String orderNo, java.util.Map<Long, Quantity> refundedGoods) {
+        Agg main = store.lock(mainNo);
+        OrderContext ctx = facts.load(orderNo, "", false);
+        Responsibility resp = main.o.responsibility == null ? null : Responsibility.valueOf(main.o.responsibility);
+        for (var w : flow.services.ofOrder(orderNo)) {
+            Quantity q = refundedGoods.get(w.parentItemId());
+            if (q == null || w.redoOf() != null) {
+                continue;
+            }
+            var item = ctx.item(w.itemId());
+            ServiceRefundRules.Linked action = ServiceRefundRules.linked(
+                    com.yuanyuan.fulfillment.api.WorkOrderStatus.valueOf(w.status()),
+                    ServiceAftersale.completedRule(item.afterSalePolicyJson()),
+                    resp);
+            if (action == ServiceRefundRules.Linked.NONE || store.lines.itemLockOwner(w.itemId()) != null) {
+                continue;
+            }
+            var line = ctx.line(w.itemId());
+            Quantity qty = new Quantity(ServiceRefundRules.linkedQuantity(
+                    q.value(), line.remainingQty().value()));
+            if (!qty.isPositive()) {
+                if (action == ServiceRefundRules.Linked.CANCEL_AND_REFUND) {
+                    flow.services.cancelDirect(mainNo, w, "MAIN_ITEM_REFUNDED");
+                }
+                continue;
+            }
+            if (!RefundMath.quantityCap(line, qty).isPositive()) {
+                if (action == ServiceRefundRules.Linked.CANCEL_AND_REFUND && qty.compareTo(line.remainingQty()) >= 0) {
+                    flow.services.cancelDirect(mainNo, w, "MAIN_ITEM_REFUNDED");
+                }
+                continue;
+            }
+            Agg a = services.system(
+                    ctx,
+                    w.itemId(),
+                    qty,
+                    action == ServiceRefundRules.Linked.REFUND_COMPLETED,
+                    SystemTrigger.LINKED_SERVICE,
+                    reasons.require(ServiceAftersale.UNFULFILLED),
+                    mainNo);
+            route(a, null, true, Actor.SYSTEM);
+        }
     }
 
     /** 路由：未发货仅退款先拦截；政策内自动同意；政策外待审核（一期客服）。 */

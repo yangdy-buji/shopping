@@ -97,6 +97,7 @@ product:
   - product_submission
   - warranty_terms
   - offer
+  - offer_service
   - brand_authorization
   - product_request_log
   - listing_submission
@@ -166,6 +167,15 @@ fulfillment:
   - credential_delivery
   - virtual_refund_freeze
   - credential_pool_alert
+  - service_provider
+  - provider_license
+  - service_technician
+  - service_area
+  - service_capacity_slot
+  - slot_hold
+  - service_work_order
+  - work_order_log
+  - work_order_proof
 payment:
   - pay_order
   - pay_transaction

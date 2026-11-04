@@ -95,6 +95,12 @@ final class TodoCatalog {
                     List.of(Permissions.FULFILLMENT_SHIP, Permissions.CS_CASE),
                     "/fulfillment/shipping"),
             new Entry(
+                    "WORK_ORDER_UNASSIGNED",
+                    "WAREHOUSE",
+                    "待派服务工单",
+                    List.of(Permissions.FULFILLMENT_SERVICE_DISPATCH),
+                    "/fulfillment/work-orders"),
+            new Entry(
                     "VIRTUAL_FULFILLMENT_FAILED",
                     "WAREHOUSE",
                     "数字凭证 / 服务券发放失败",

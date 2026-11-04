@@ -77,6 +77,12 @@ public final class Permissions {
     public static final String FULFILLMENT_VOUCHER_REDEEM = "fulfillment:voucher:redeem";
     /** 数字凭证池：导入、作废、发放异常处理（敏感：凭证即商品价值）。 */
     public static final String FULFILLMENT_CREDENTIAL = "fulfillment:credential";
+    /** 服务方、资质、服务区域与产能（迭代 6 切片 6A）。 */
+    public static final String FULFILLMENT_SERVICE_PROVIDER = "fulfillment:service:provider";
+    /** 服务工单：派单、代约、代录、提货（派单员）。 */
+    public static final String FULFILLMENT_SERVICE_DISPATCH = "fulfillment:service:dispatch";
+    /** 技师端：只看派给自己的工单。 */
+    public static final String FULFILLMENT_SERVICE_TECHNICIAN = "fulfillment:service:technician";
     /** 门店管理（服务券适用门店）。 */
     public static final String MERCHANT_STORE = "merchant:store";
     // ---- 迭代 5 切片 5B 追加（变更 iteration-5 #48） ----
@@ -133,6 +139,9 @@ public final class Permissions {
             new Definition(PAYMENT_RECONCILE, "渠道对账与差异处置", true),
             new Definition(FULFILLMENT_VOUCHER_REDEEM, "服务券核销", false),
             new Definition(FULFILLMENT_CREDENTIAL, "数字凭证池", true),
+            new Definition(FULFILLMENT_SERVICE_PROVIDER, "服务商管理", false),
+            new Definition(FULFILLMENT_SERVICE_DISPATCH, "服务工单派单", false),
+            new Definition(FULFILLMENT_SERVICE_TECHNICIAN, "技师端", false),
             new Definition(MERCHANT_STORE, "门店管理", false),
             new Definition(REVIEW_MODERATE, "评价审核", false),
             new Definition(REVIEW_REPLY, "评价回复", false));

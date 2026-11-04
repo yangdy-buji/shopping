@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.model.ServiceType;
 import com.yuanyuan.product.api.DataSource;
 import com.yuanyuan.product.api.ProductStatus;
 import com.yuanyuan.product.api.ServiceSpec;
-import com.yuanyuan.product.api.ServiceType;
 import com.yuanyuan.product.api.VariantAttr;
 import java.math.BigDecimal;
 import java.util.List;

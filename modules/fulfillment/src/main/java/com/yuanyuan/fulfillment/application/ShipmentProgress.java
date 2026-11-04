@@ -188,6 +188,7 @@ class ShipmentProgress {
                                 FulfillmentStore.names(
                                         DeliveryStatus.PENDING_LABEL,
                                         DeliveryStatus.PENDING_SELLER_SHIP,
+                                        DeliveryStatus.PENDING_PROVIDER_PICKUP,
                                         DeliveryStatus.LABELED,
                                         DeliveryStatus.PARTIALLY_SHIPPED)));
         FulfillmentOrderRow fo =

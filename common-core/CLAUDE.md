@@ -40,3 +40,6 @@
 
 ## 迭代 5 切片 5B（变更 iteration-5 #32、#36）
 - `ObjectStorage.delete(key)`（default 抛 Unsupported，S3 实现在 shop-common）：评价图片驳回、删除与隐私删除；`ErrorCodePrefix.REVIEW`（product）
+
+## 迭代 6 切片 6A（变更 iteration-5 #120）
+- `model/ServiceType` 从商品 api 下沉（deliveredByProvider、combinedVisit、onSite）；`FulfillmentType` 追加 SERVICE_APPOINTMENT（只用于服务 offer 与服务履约单，不作拆单维度）；资源文件追加切片 6A 段

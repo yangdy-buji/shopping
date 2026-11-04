@@ -5,6 +5,7 @@ import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.pii.PiiMasker;
+import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.AftersaleSummary;
@@ -46,13 +47,16 @@ public class OrderViews {
     private final Clock clock;
     private final SysConfig config;
     private final com.yuanyuan.trade.infrastructure.OrderDisputeMapper disputes;
+    private final ServiceAppointmentApi appointments;
 
     OrderViews(
             OrderLines orders,
             OrderActionCalculator actions,
             Clock clock,
             SysConfig config,
-            com.yuanyuan.trade.infrastructure.OrderDisputeMapper disputes) {
+            com.yuanyuan.trade.infrastructure.OrderDisputeMapper disputes,
+            ServiceAppointmentApi appointments) {
+        this.appointments = appointments;
         this.disputes = disputes;
         this.orders = orders;
         this.actions = actions;
@@ -104,18 +108,33 @@ public class OrderViews {
             openAftersale = orders.ordersOf(o.parentOrderNo).stream()
                     .anyMatch(s -> s.cancelRequestNo != null || "IN_PROGRESS".equals(s.aftersaleStatus));
         }
-        return DefaultOrderActionPolicy.context(new DefaultOrderActionPolicy.OrderFacts(
-                o.fulfillmentType,
-                OrderStatus.valueOf(o.status),
-                instant(p.payDeadline),
-                p.addressChangeCount == null ? 0 : p.addressChangeCount,
-                o.addressVersion == null ? 1 : o.addressVersion,
-                outbound,
-                instant(o.autoCompleteAt),
-                Boolean.TRUE.equals(o.autoCompleteHeld),
-                openAftersale,
-                disputeHold(o.orderNo),
-                o.paidAt != null));
+        return DefaultOrderActionPolicy.context(
+                new DefaultOrderActionPolicy.OrderFacts(
+                        o.fulfillmentType,
+                        OrderStatus.valueOf(o.status),
+                        instant(p.payDeadline),
+                        p.addressChangeCount == null ? 0 : p.addressChangeCount,
+                        o.addressVersion == null ? 1 : o.addressVersion,
+                        outbound,
+                        instant(o.autoCompleteAt),
+                        Boolean.TRUE.equals(o.autoCompleteHeld),
+                        openAftersale,
+                        disputeHold(o.orderNo),
+                        o.paidAt != null),
+                serviceHints(o));
+    }
+
+    /** 服务行的工单状态与可否预约 / 改约（履约判定，这里只转述）。返工单优先：同一服务行取最新一张。 */
+    private List<OrderActionPolicy.ServiceActionHint> serviceHints(TradeOrderRow o) {
+        if (!"PHYSICAL_WITH_INSTALL".equals(o.orderFlowType) || o.paidAt == null) {
+            return List.of();
+        }
+        Map<Long, ServiceAppointmentApi.WorkOrderView> byItem = new java.util.LinkedHashMap<>();
+        appointments.listByOrder(o.orderNo).forEach(w -> byItem.put(w.itemId(), w));
+        return byItem.values().stream()
+                .map(w -> new OrderActionPolicy.ServiceActionHint(
+                        w.itemId(), w.status(), w.bookable(), w.reschedulable()))
+                .toList();
     }
 
     /** 子单拒付中（拒付台账有 OPEN 记录；迭代 4，变更 iteration-4 #46）。 */
@@ -203,6 +222,12 @@ public class OrderViews {
 
     public List<LineView> lines(List<OrderItemRow> items) {
         List<LineView> out = new ArrayList<>();
+        Map<Long, ServiceAppointmentApi.WorkOrderView> workOrders = new java.util.HashMap<>();
+        items.stream()
+                .filter(i -> ItemType.SERVICE.name().equals(i.itemType))
+                .map(i -> i.orderNo)
+                .distinct()
+                .forEach(no -> appointments.listByOrder(no).forEach(w -> workOrders.put(w.itemId(), w)));
         for (OrderItemRow i : items) {
             List<SaleAttr> attrs = TradeJson.read(i.saleAttrs, new TypeReference<List<SaleAttr>>() {});
             out.add(new LineView(
@@ -220,9 +245,19 @@ public class OrderViews {
                     Money.usd(i.payAmount),
                     AftersaleSummary.valueOf(i.aftersaleStatus),
                     TradeJson.readStringMap(i.extAttrs),
-                    null));
+                    serviceStatus(workOrders.get(i.itemId))));
         }
         return out;
+    }
+
+    private static LineView.ServiceStatusView serviceStatus(ServiceAppointmentApi.WorkOrderView w) {
+        if (w == null) {
+            return null;
+        }
+        String text = w.scheduledDate() == null
+                ? null
+                : w.scheduledDate() + (w.windowStart() == null ? "" : " " + w.windowStart() + "–" + w.windowEnd());
+        return new LineView.ServiceStatusView(w.workOrderNo(), w.status(), text);
     }
 
     public PriceBreakdownView breakdown(TradeOrderRow o) {

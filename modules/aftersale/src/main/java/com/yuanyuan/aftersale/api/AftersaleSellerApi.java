@@ -11,7 +11,7 @@ import java.util.Map;
  * 写操作带 requestId 幂等，与 AuditApi 同一事务由 web-admin 记审计。
  *
  * <p>退款金额四层上限：按件（RefundCalculator.maxRefundable）、行可退余额与子单运费余额（交易 getRefundable）在售后校验，支付单可退由支付最终校验；
- * {@link #previewRefund} 给出审核前的试算（变更 iteration-3 #25）。redoService（服务质量返工）随服务类商品加入。
+ * {@link #previewRefund} 给出审核前的试算（变更 iteration-3 #25）。redoService 为服务质量返工。
  */
 public interface AftersaleSellerApi {
 
@@ -122,6 +122,13 @@ public interface AftersaleSellerApi {
             List<Long> restockItemIds,
             Map<Long, Boolean> giftReturned,
             Map<Long, Money> inspectedAmounts) {}
+
+    /** 已完成服务的质量问题（INSTALL_QUALITY）：安排免费重新上门，售后单以 SERVICE_REDONE 关闭（迭代 6 切片 6A）。 */
+    default AftersaleView redoService(RedoServiceCommand cmd) {
+        throw new UnsupportedOperationException("redoService");
+    }
+
+    record RedoServiceCommand(String requestId, long sellerId, long operatorId, String aftersaleNo, String remark) {}
 
     record SellerInitiateRefundCommand(
             String requestId,

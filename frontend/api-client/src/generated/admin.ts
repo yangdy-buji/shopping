@@ -72,6 +72,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/service/providers/{id}/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 产能时段 */
+        get: operations["adminServiceCapacityList"];
+        /** 批量设置产能 */
+        put: operations["adminServiceCapacitySave"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/providers/{id}/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 保存服务区域（整体替换） */
+        put: operations["adminServiceAreasSave"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/risk/configs/{key}": {
         parameters: {
             query?: never;
@@ -225,6 +260,24 @@ export interface paths {
         get: operations["get"];
         /** 编辑 offer（version 乐观锁；交易配置即时生效，只影响之后的订单） */
         put: operations["update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/offers/{offerId}/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 搭配服务列表 */
+        get: operations["adminOfferServicesList"];
+        /** 保存搭配服务（整体替换） */
+        put: operations["adminOfferServicesSave"];
         post?: never;
         delete?: never;
         options?: never;
@@ -729,6 +782,262 @@ export interface paths {
         put?: never;
         /** 停用员工（立即清除其会话） */
         post: operations["disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/work-orders/{no}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 代约或改约（不受 24 小时限制） */
+        post: operations["adminServiceWorkOrderSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/work-orders/{no}/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 代录开工、完工、爽约或失败（requestId 幂等） */
+        post: operations["adminServiceWorkOrderRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/work-orders/{no}/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 手工派单或改派 */
+        post: operations["adminServiceWorkOrderDispatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/technician/work-orders/{no}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 开工 */
+        post: operations["adminTechnicianStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/technician/work-orders/{no}/proofs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记凭证（照片先直传对象存储） */
+        post: operations["adminTechnicianProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/technician/work-orders/{no}/exception": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 上报爽约或现场不具备条件 */
+        post: operations["adminTechnicianException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/technician/work-orders/{no}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 完工（完工照片 + 签名） */
+        post: operations["adminTechnicianComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/slots/{slotId}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 开关时段 */
+        post: operations["adminServiceSlotOpen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 服务方列表 */
+        get: operations["adminServiceProviders"];
+        put?: never;
+        /** 新建服务方（PENDING_REVIEW，基础资质审核后恢复才接单） */
+        post: operations["adminServiceProviderCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/providers/{id}/technicians": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 添加技师 */
+        post: operations["adminServiceTechnicianAdd"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/providers/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 暂停（已派未开工转人工改派） */
+        post: operations["adminServiceProviderSuspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/providers/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 启用或恢复（基础资质须有效） */
+        post: operations["adminServiceProviderResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/providers/{id}/licenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记资质 */
+        post: operations["adminServiceLicenseSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/licenses/{licenseId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 审核资质 */
+        post: operations["adminServiceLicenseReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/deliveries/{deliveryNo}/pickup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 代录服务方到仓提货（发货单出库） */
+        post: operations["adminServiceDeliveryPickup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3089,6 +3398,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/aftersales/{aftersaleNo}/redo-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 已完成服务的质量问题：安排免费重新上门，售后单关闭（SERVICE_REDONE） */
+        post: operations["adminAftersaleRedoService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/aftersales/{aftersaleNo}/negotiate": {
         parameters: {
             query?: never;
@@ -3387,6 +3713,108 @@ export interface paths {
         };
         /** 当前员工会话（员工信息、权限点）；未登录返回 401 */
         get: operations["session"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/work-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工单看板（queue：PENDING_DISPATCH / OVERDUE_SCHEDULE / EXCEPTION / TODAY） */
+        get: operations["adminServiceWorkOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/work-orders/{no}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工单详情（地址只在派单后展示） */
+        get: operations["adminServiceWorkOrderDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/work-orders/{no}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工单可约时段 */
+        get: operations["adminServiceWorkOrderSlots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/technician/work-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的工单 */
+        get: operations["adminTechnicianWorkOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/technician/work-orders/{no}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工单详情（导航用地址） */
+        get: operations["adminTechnicianWorkOrderDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/service/providers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 服务方详情（资质、技师、区域） */
+        get: operations["adminServiceProviderDetail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4616,6 +5044,34 @@ export interface components {
         AssignRolesRequest: {
             roleIds?: string[];
         };
+        SvcCapacityRequest: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            weekdays?: ("MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY")[];
+            windows?: components["schemas"]["WindowCapacity"][];
+        };
+        WindowCapacity: {
+            windowCode?: string;
+            /** Format: time-local */
+            start?: string;
+            /** Format: time-local */
+            end?: string;
+            /** Format: int32 */
+            capacity?: number;
+        };
+        SvcCountResponse: {
+            /** Format: int32 */
+            count?: number;
+        };
+        ServiceAreaCommand: {
+            zipPrefix?: string;
+            serviceType?: string;
+            timeZone?: string;
+            /** Format: int32 */
+            leadDays?: number;
+        };
         RiskUpdateConfigRequest: {
             value: {
                 [key: string]: unknown;
@@ -4691,6 +5147,12 @@ export interface components {
             /** Format: int32 */
             minAge?: number;
         };
+        AttrRange: {
+            /** Format: int64 */
+            attrId?: number;
+            min?: number;
+            max?: number;
+        };
         AttrValueDto: {
             attrId: string;
             valueIds?: string[];
@@ -4760,6 +5222,19 @@ export interface components {
             bulletPoints?: string[];
             inTheBox?: string[];
             netContent?: components["schemas"]["NetContent"];
+            serviceSpec?: components["schemas"]["ServiceSpec"];
+        };
+        ServiceSpec: {
+            /** @enum {string} */
+            kind?: "DELIVERY_INSTALL" | "INSTALL" | "HAUL_AWAY" | "ASSEMBLY" | "DELIVERY_UPGRADE" | "WARRANTY_EXTENSION";
+            applicableCategoryIds?: number[];
+            attrRanges?: components["schemas"]["AttrRange"][];
+            requiresAppointment?: boolean;
+            sameVisitAsDelivery?: boolean;
+            requiredLicenses?: string[];
+            completedServiceRefund?: string;
+            includes?: string[];
+            excludes?: string[];
         };
         ShipRestriction: {
             blockedStates?: string[];
@@ -4905,6 +5380,14 @@ export interface components {
             version?: number;
             issues?: components["schemas"]["ValidationIssue"][];
             onShelf?: boolean;
+        };
+        OfferServiceBindingItem: {
+            serviceOfferId?: string;
+            mode?: string;
+            exclusiveGroup?: string;
+            requiresOnSite?: boolean;
+            /** Format: int32 */
+            sortOrder?: number;
         };
         SaveWarrantyRequest: {
             name: string;
@@ -5196,6 +5679,109 @@ export interface components {
         CreatedAccountResponse: {
             accountId?: string;
             initialPassword?: string;
+        };
+        SvcScheduleRequest: {
+            slotId?: string;
+            requestId?: string;
+        };
+        SvcWorkOrderRow: {
+            workOrderNo?: string;
+            orderNo?: string;
+            itemId?: string;
+            serviceType?: string;
+            title?: string;
+            status?: string;
+            /** Format: date */
+            scheduledDate?: string;
+            windowCode?: string;
+            /** Format: time-local */
+            windowStart?: string;
+            /** Format: time-local */
+            windowEnd?: string;
+            timeZone?: string;
+            providerName?: string;
+            technicianName?: string;
+            failReason?: string;
+            cancelReason?: string;
+            onHold?: boolean;
+            redoOf?: string;
+            combinedWith?: string;
+            deliveryNo?: string;
+            /** Format: date-time */
+            completedAt?: string;
+            providerId?: string;
+            technicianId?: string;
+            serviceZip?: string;
+        };
+        SvcRecordRequest: {
+            requestId?: string;
+            status?: string;
+            technicianId?: string;
+            fileKeys?: string[];
+            serialNo?: string;
+            remark?: string;
+        };
+        SvcDispatchRequest: {
+            providerId?: string;
+            technicianId?: string;
+        };
+        SvcProofRequest: {
+            proofType?: string;
+            fileKey?: string;
+            content?: string;
+        };
+        SvcExceptionRequest: {
+            type?: string;
+            fileKeys?: string[];
+            remark?: string;
+            requestId?: string;
+        };
+        SvcCompleteRequest: {
+            serialNo?: string;
+            requestId?: string;
+        };
+        SvcOpenRequest: {
+            open?: boolean;
+        };
+        SvcCreateProviderRequest: {
+            providerCode?: string;
+            providerType?: string;
+            name?: string;
+            contactPhone?: string;
+            contactEmail?: string;
+            integrationMode?: string;
+            /** Format: int32 */
+            priority?: number;
+        };
+        SvcIdResponse: {
+            id?: string;
+        };
+        SvcTechnicianRequest: {
+            name?: string;
+            phone?: string;
+            userId?: string;
+            skills?: string[];
+            homeZip?: string;
+            /** Format: int32 */
+            dailyCapacity?: number;
+        };
+        SvcReasonRequest: {
+            reason?: string;
+        };
+        SvcLicenseRequest: {
+            technicianId?: string;
+            licenseType?: string;
+            licenseNo?: string;
+            issuingState?: string;
+            scope?: string;
+            fileKey?: string;
+            /** Format: date */
+            validFrom?: string;
+            /** Format: date */
+            validTo?: string;
+        };
+        SvcApproveRequest: {
+            approved?: boolean;
         };
         RebuildResponse: {
             index?: string;
@@ -6722,6 +7308,114 @@ export interface components {
             credit?: components["schemas"]["MoneyJson"];
             balance?: components["schemas"]["MoneyJson"];
         };
+        PageResultSvcWorkOrderRow: {
+            items?: components["schemas"]["SvcWorkOrderRow"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        SvcLogEntry: {
+            action?: string;
+            toStatus?: string;
+            operatorType?: string;
+            /** Format: date-time */
+            at?: string;
+            remark?: string;
+        };
+        SvcProofEntry: {
+            proofType?: string;
+            fileKey?: string;
+            content?: string;
+            /** Format: date-time */
+            at?: string;
+        };
+        SvcWorkOrderDetail: {
+            workOrder?: components["schemas"]["SvcWorkOrderRow"];
+            addressLine?: string;
+            technicianMaskedPhone?: string;
+            /** Format: int32 */
+            noShowCount?: number;
+            /** Format: int32 */
+            rescheduleCount?: number;
+            /** Format: int32 */
+            reassignCount?: number;
+            proofs?: components["schemas"]["SvcProofEntry"][];
+            timeline?: components["schemas"]["SvcLogEntry"][];
+        };
+        SvcSlotRow: {
+            slotId?: string;
+            providerId?: string;
+            /** Format: date */
+            date?: string;
+            windowCode?: string;
+            /** Format: time-local */
+            start?: string;
+            /** Format: time-local */
+            end?: string;
+            timeZone?: string;
+            available?: boolean;
+        };
+        SvcProviderRow: {
+            id?: string;
+            providerCode?: string;
+            providerType?: string;
+            name?: string;
+            integrationMode?: string;
+            rating?: number;
+            /** Format: int32 */
+            priority?: number;
+            status?: string;
+            suspendReason?: string;
+        };
+        SvcLicenseRow: {
+            id?: string;
+            technicianId?: string;
+            licenseType?: string;
+            licenseNo?: string;
+            issuingState?: string;
+            scope?: string;
+            /** Format: date */
+            validFrom?: string;
+            /** Format: date */
+            validTo?: string;
+            status?: string;
+        };
+        SvcProviderDetail: {
+            provider?: components["schemas"]["SvcProviderRow"];
+            contactMasked?: string;
+            licenses?: components["schemas"]["SvcLicenseRow"][];
+            technicians?: components["schemas"]["SvcTechnicianRow"][];
+            areas?: components["schemas"]["ServiceAreaCommand"][];
+        };
+        SvcTechnicianRow: {
+            id?: string;
+            name?: string;
+            phoneMasked?: string;
+            userId?: string;
+            skills?: string[];
+            homeZip?: string;
+            status?: string;
+        };
+        SvcCapacityRow: {
+            id?: string;
+            /** Format: date */
+            date?: string;
+            windowCode?: string;
+            /** Format: time-local */
+            start?: string;
+            /** Format: time-local */
+            end?: string;
+            /** Format: int32 */
+            capacity?: number;
+            /** Format: int32 */
+            held?: number;
+            /** Format: int32 */
+            booked?: number;
+            status?: string;
+        };
         IndexStatus: {
             available?: boolean;
             aliasIndex?: string;
@@ -7148,7 +7842,7 @@ export interface components {
             publishIntent?: boolean;
             giftOnly?: boolean;
             /** @enum {string} */
-            fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL";
+            fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL" | "SERVICE_APPOINTMENT";
             banReason?: string;
             /** Format: date-time */
             onShelfAt?: string;
@@ -7701,7 +8395,7 @@ export interface components {
             /** @enum {string} */
             saleMode?: "IN_STOCK" | "SUBSCRIPTION" | "PRE_ORDER" | "DEPOSIT_PRESALE";
             /** @enum {string} */
-            fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL";
+            fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL" | "SERVICE_APPOINTMENT";
             fulfillmentConfig?: {
                 [key: string]: unknown;
             };
@@ -8601,6 +9295,81 @@ export interface operations {
             };
         };
     };
+    adminServiceCapacityList: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcCapacityRow"][];
+                };
+            };
+        };
+    };
+    adminServiceCapacitySave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcCapacityRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcCountResponse"];
+                };
+            };
+        };
+    };
+    adminServiceAreasSave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceAreaCommand"][];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     updateConfig: {
         parameters: {
             query?: never;
@@ -8980,6 +9749,52 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["SaveOfferResponse"];
                 };
+            };
+        };
+    };
+    adminOfferServicesList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OfferServiceBindingItem"][];
+                };
+            };
+        };
+    };
+    adminOfferServicesSave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferServiceBindingItem"][];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -9864,6 +10679,386 @@ export interface operations {
         responses: {
             /** @description No Content */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminServiceWorkOrderSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcWorkOrderRow"];
+                };
+            };
+        };
+    };
+    adminServiceWorkOrderRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcWorkOrderRow"];
+                };
+            };
+        };
+    };
+    adminServiceWorkOrderDispatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcDispatchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcWorkOrderRow"];
+                };
+            };
+        };
+    };
+    adminTechnicianStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminTechnicianProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcProofRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminTechnicianException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcExceptionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminTechnicianComplete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcCompleteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminServiceSlotOpen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slotId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcOpenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminServiceProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcProviderRow"][];
+                };
+            };
+        };
+    };
+    adminServiceProviderCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcCreateProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcIdResponse"];
+                };
+            };
+        };
+    };
+    adminServiceTechnicianAdd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcTechnicianRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcIdResponse"];
+                };
+            };
+        };
+    };
+    adminServiceProviderSuspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcCountResponse"];
+                };
+            };
+        };
+    };
+    adminServiceProviderResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminServiceLicenseSubmit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcLicenseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcIdResponse"];
+                };
+            };
+        };
+    };
+    adminServiceLicenseReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                licenseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SvcApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminServiceDeliveryPickup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13741,6 +14936,34 @@ export interface operations {
             };
         };
     };
+    adminAftersaleRedoService: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
     negotiate: {
         parameters: {
             query?: never;
@@ -14179,6 +15402,147 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["StaffSession"];
+                };
+            };
+        };
+    };
+    adminServiceWorkOrders: {
+        parameters: {
+            query?: {
+                queue?: string;
+                status?: string;
+                orderNo?: string;
+                providerId?: number;
+                date?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSvcWorkOrderRow"];
+                };
+            };
+        };
+    };
+    adminServiceWorkOrderDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcWorkOrderDetail"];
+                };
+            };
+        };
+    };
+    adminServiceWorkOrderSlots: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcSlotRow"][];
+                };
+            };
+        };
+    };
+    adminTechnicianWorkOrders: {
+        parameters: {
+            query?: {
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcWorkOrderRow"][];
+                };
+            };
+        };
+    };
+    adminTechnicianWorkOrderDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcWorkOrderDetail"];
+                };
+            };
+        };
+    };
+    adminServiceProviderDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SvcProviderDetail"];
                 };
             };
         };

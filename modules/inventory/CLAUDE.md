@@ -86,3 +86,6 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 
 ## 波次 1 遗留修复 W1F（变更 iteration-5 #183）
 - 期初库存接口权限由 inventory:adjust 改为独立敏感权限 inventory:opening-balance（授给财务，web-admin 判定），模块内逻辑不变
+
+## 迭代 6 切片 6A（变更 iteration-5 #123）
+- `StockApi.PreviewLine.requiredServiceType`（3 参构造器保留）：选仓预演与 sourceAndLock 带同一服务方到仓提货条件，`PreviewCache` 的键含服务类型

@@ -78,3 +78,6 @@
 - 容差 `InventoryReconRules.valuationTolerance` = max(0.01, 0.005 × 计价流水条数 + 0.00005 × Σ 重算次数 × 在手)，向上取 2 位；连续两个业务日才确认（结算异步记账的在途）
 - `LedgerAccounts` 补 PURCHASE_PAYABLE / INVENTORY_GAIN_LOSS / OPENING_BALANCE_EQUITY 中文名
 - 测试 `domain/InventoryReconRulesTest`（valuation 两例）
+
+## 迭代 6 切片 6A（变更 iteration-5 #134）
+- `ConsistencyRules` 组合 15、16、17（`ServiceFact`，23 参构造器保留）；只读例外 service_work_order；测试 `domain/ServiceConsistencyRulesTest`

@@ -22,6 +22,10 @@ public class DeliveryOrderRow {
     public Long warehouseId;
     public Long shipFromAddressId;
     public String shipMode;
+    /** 迭代 6 切片 6A：PROVIDER_DELIVERY 时实际提货的服务方与关联工单。 */
+    public Long serviceProviderId;
+
+    public String workOrderNo;
     public DeliveryBy deliveryBy;
     public String deliveryType;
     public Integer seq;
