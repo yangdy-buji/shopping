@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 /** 短时签名令牌：签名、用途隔离、过期、篡改（迭代 5 切片 5A）。 */
 class SignedTokensTest {
 
-    static final byte[] KEY = "0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.UTF_8);
+    static final byte[] KEY = "k".repeat(32).getBytes(StandardCharsets.UTF_8);
     static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
 
     @Test
@@ -21,8 +21,7 @@ class SignedTokensTest {
         assertThat(SignedTokens.verify(KEY, "voucher-redeem", t, NOW.plusSeconds(91)))
                 .isEmpty();
         assertThat(SignedTokens.verify(KEY, "step-up:VIEW_CREDENTIAL", t, NOW)).isEmpty();
-        assertThat(SignedTokens.verify(
-                        "another-key-another-key-another-k".getBytes(StandardCharsets.UTF_8), "voucher-redeem", t, NOW))
+        assertThat(SignedTokens.verify("x".repeat(32).getBytes(StandardCharsets.UTF_8), "voucher-redeem", t, NOW))
                 .isEmpty();
     }
 
