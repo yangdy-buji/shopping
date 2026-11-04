@@ -65,4 +65,4 @@
 - `application/VirtualMailListener`：FulfillmentSucceeded(VOUCHER / CREDENTIAL) → VOUCHER_ISSUED / CREDENTIAL_ISSUED，VoucherRedeemed → VOUCHER_REDEEMED，VoucherExpiring → VOUCHER_EXPIRY，CredentialPoolLow → 运营 CREDENTIAL_POOL_LOW；只带查看链接，不含券码与凭证；映射与模板 2600–2604（V202612223266）
 
 ## 迭代 5 切片 5B 邀评（变更 iteration-5 #43–#45）
-- `application/ReviewMailListener`：ReviewInvitationDue → REVIEW_INVITATION / REVIEW_INVITATION_UPDATE（alreadyReviewed，TRANSACTIONAL，模板与映射 2700–2701，V202612222703）；requestId = REVIEW_INVITATION:{orderNo}（每单一封）；变量 items、reviewUrl（/account/reviews?order=）、optOutUrl（/reviews/opt-out?token=）、companyAddress（sys_config site.legal.address）
+- `application/ReviewMailListener`：ReviewInvitationDue → REVIEW_INVITATION / REVIEW_INVITATION_UPDATE（alreadyReviewed，TRANSACTIONAL，模板与映射 2700–2701，V202612223303）；requestId = REVIEW_INVITATION:{orderNo}（每单一封）；变量 items、reviewUrl（/account/reviews?order=）、optOutUrl（/reviews/opt-out?token=）、companyAddress（sys_config site.legal.address）

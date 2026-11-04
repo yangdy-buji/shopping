@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * 评价子域持久化（review_* 表，迁移 V202612222701；迭代 5 切片 5B）。只被评价应用服务使用；状态迁移用条件更新（WHERE 当前状态 + version），
+ * 评价子域持久化（review_* 表，迁移 V202612223301；迭代 5 切片 5B）。只被评价应用服务使用；状态迁移用条件更新（WHERE 当前状态 + version），
  * 影响 0 行由调用方按冲突处理。JSON 列读为文本（CAST AS CHAR）。
  */
 @Repository
