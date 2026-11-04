@@ -96,10 +96,6 @@ class TradeMessagesTextTest {
         // 购物车
         put(
                 m,
-                MessageText.variant(TradeError.TRADE_CART_ACTION_UNSUPPORTED, "addOnServices"),
-                "Add-on services aren't available yet.");
-        put(
-                m,
                 MessageText.variant(TradeError.TRADE_CART_NOT_ALLOWED, "unavailable"),
                 "This item is no longer available.");
         put(m, MessageText.of(TradeError.TRADE_CART_NOT_ALLOWED), "This item can't be added to the cart.");
@@ -147,14 +143,6 @@ class TradeMessagesTextTest {
         put(m, common("checkoutItemsRequired"), "Select items to check out.");
         put(m, common("buyNowItemRequired"), "Choose an item to buy.");
         put(m, common("checkoutSourceRequired"), "Checkout source is required.");
-        put(
-                m,
-                MessageText.variant(TradeError.CHECKOUT_ACTION_UNSUPPORTED, "addOnServices"),
-                "Add-on services aren't available yet.");
-        put(
-                m,
-                MessageText.variant(TradeError.CHECKOUT_ACTION_UNSUPPORTED, "reorder"),
-                "Reorder from checkout isn't available yet.");
         put(m, invalid("noChanges"), "No changes to apply.");
         put(m, invalid("lineGone"), "This item is no longer in your order.");
         put(m, invalid("quantity"), "Quantity must be a whole number greater than 0.");

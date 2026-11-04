@@ -147,7 +147,7 @@ class LogisticsMailListener {
                         ? "The budget is used up, so it stopped automatically. Raise the budget to resume it."
                         : "It will stop automatically when the budget is used up.");
         v.put("adminUrl", adminBaseUrl + "/promotion");
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 PROMOTION_ALERT + ":" + e.eventId(), PROMOTION_ALERT, "EMAIL", "ADMIN", 0L, opsEmail, v));
     }
 
@@ -166,7 +166,7 @@ class LogisticsMailListener {
             log.info("mail skipped, no recipient: template={}", template);
             return;
         }
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 requestId, template, "EMAIL", "BUYER", userId, to.get().email(), v));
     }
 }

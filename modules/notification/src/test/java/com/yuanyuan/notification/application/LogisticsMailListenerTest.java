@@ -49,7 +49,7 @@ class LogisticsMailListenerTest {
     private NotificationSendApi.SendNowCommand sent() {
         ArgumentCaptor<NotificationSendApi.SendNowCommand> c =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender).sendNow(c.capture());
+        verify(sender).sendForEvent(c.capture());
         return c.getValue();
     }
 
@@ -108,7 +108,7 @@ class LogisticsMailListenerTest {
         mapped("AftersaleStatusChanged", "BUYER", AftersaleMailListener.RETURN_APPROVED);
         aftersale.on(status("REFUNDING", null, null));
         aftersale.on(status("WAIT_BUYER_RETURN", "RETURNLESS", null));
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
         aftersale.on(status("WAIT_BUYER_RETURN", "PREPAID_LABEL", null));
         NotificationSendApi.SendNowCommand c = sent();
         assertThat(c.requestId()).isEqualTo("RETURN_APPROVED:AS1");
@@ -145,7 +145,7 @@ class LogisticsMailListenerTest {
     void lostPackageMailCarriesChoiceLinkAndDeadlineButRtsDoesNot() {
         mapped("AftersaleChoiceRequired", "BUYER", AftersaleMailListener.PACKAGE_LOST_CHOICE);
         aftersale.on(new AftersaleChoiceRequired("e", "AS1", NOW, "AS1", "S1", 42, "RTS_CHOICE", NOW));
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
         aftersale.on(new AftersaleChoiceRequired("e", "AS1", NOW, "AS1", "S1", 42, "LOST_CHOICE", NOW));
         NotificationSendApi.SendNowCommand c = sent();
         assertThat(c.variables())
@@ -176,7 +176,7 @@ class LogisticsMailListenerTest {
     void trackingNotActivatedOnlyWhenSuspectedFake() {
         mapped("TrackingNotActivated", "BUYER", LogisticsMailListener.TRACKING_NOT_ACTIVATED);
         listener.on(new TrackingNotActivated("e", "D1", NOW, "S1", 42, 1, "D1", "REMIND", NOW));
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
         listener.on(new TrackingNotActivated("e", "D1", NOW, "S1", 42, 1, "D1", "SUSPECTED_FAKE", NOW));
         assertThat(sent().variables()).containsEntry("refundUrl", "https://shop.test/orders/S1/not-received");
     }
@@ -200,7 +200,7 @@ class LogisticsMailListenerTest {
         listener.on(new PayFailed("e", "P1", NOW, "PAY1", "P1", "NORMAL", "T1", "AUTH_REQUIRED", true, 1, 42));
         // 旧事件没有 userId：不发
         listener.on(new PayFailed("e", "P1", NOW, "PAY1", "P1", "NORMAL", "T1", "AUTH_REQUIRED", false, 1, 0));
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
         listener.on(new PayFailed("e", "P1", NOW, "PAY1", "P1", "NORMAL", "T1", "AUTH_REQUIRED", false, 1, 42));
         NotificationSendApi.SendNowCommand c = sent();
         assertThat(c.requestId()).isEqualTo("PAYMENT_ACTION_REQUIRED:P1");
@@ -222,7 +222,7 @@ class LogisticsMailListenerTest {
                 new BudgetAlert("e100", "PROMOTION:7", NOW, "PROMOTION", 7, Money.usd("100"), Money.usd("100"), 100));
         ArgumentCaptor<NotificationSendApi.SendNowCommand> c =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender, times(2)).sendNow(c.capture());
+        verify(sender, times(2)).sendForEvent(c.capture());
         assertThat(c.getAllValues().get(0).address()).isEqualTo("ops@example.test");
         assertThat(c.getAllValues().get(0).variables().get("consequence")).contains("will stop");
         assertThat(c.getAllValues().get(1).variables().get("consequence")).contains("stopped automatically");
@@ -235,7 +235,7 @@ class LogisticsMailListenerTest {
         listener.on(new LogisticsException("e", "PK1", NOW, "S1", 42, "D1", "PK1", "failure", "x"));
         listener.on(new BudgetAlert("e", "P:7", NOW, "PROMOTION", 7, Money.usd("1"), Money.usd("1"), 100));
         aftersale.on(status("WAIT_BUYER_RETURN", "PREPAID_LABEL", null));
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
     }
 
     @Test

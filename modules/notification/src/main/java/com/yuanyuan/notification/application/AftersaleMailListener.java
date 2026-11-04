@@ -140,7 +140,7 @@ class AftersaleMailListener {
             log.info("aftersale mail skipped, no recipient: template={}", template);
             return;
         }
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 requestId, template, "EMAIL", "BUYER", userId, to.get().email(), v));
     }
 
