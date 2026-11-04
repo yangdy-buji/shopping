@@ -390,7 +390,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 举报违禁 / 仿冒商品或提交版权、商标侵权通知（免登录；按 IP 与邮箱限频，启用人机验证时须带令牌；幂等键 requestId 或 Idempotency-Key） */
-        post: operations["report_1"];
+        post: operations["submitCaseReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -458,7 +458,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 投诉证据上传：签发对象存储预签名 PUT（照片或视频，≤ 20MB），发起投诉时提交返回的 fileKey */
-        post: operations["upload"];
+        post: operations["createComplaintEvidenceUpload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2239,7 +2239,7 @@ export interface components {
             /** Format: int32 */
             marked?: number;
         };
-        ReportRequest: {
+        CaseReportRequest: {
             requestId?: string;
             kind?: string;
             offerIds?: string[];
@@ -2255,7 +2255,7 @@ export interface components {
             signature?: string;
             challengeToken?: string;
         };
-        ReportResponse: {
+        CaseReportResponse: {
             caseNo?: string;
             caseType?: string;
             created?: boolean;
@@ -4328,7 +4328,7 @@ export interface operations {
             };
         };
     };
-    report_1: {
+    submitCaseReport: {
         parameters: {
             query?: never;
             header?: {
@@ -4339,7 +4339,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReportRequest"];
+                "application/json": components["schemas"]["CaseReportRequest"];
             };
         };
         responses: {
@@ -4349,7 +4349,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ReportResponse"];
+                    "*/*": components["schemas"]["CaseReportResponse"];
                 };
             };
         };
@@ -4428,7 +4428,7 @@ export interface operations {
             };
         };
     };
-    upload: {
+    createComplaintEvidenceUpload: {
         parameters: {
             query?: never;
             header?: never;

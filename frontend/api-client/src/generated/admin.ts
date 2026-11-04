@@ -2668,7 +2668,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 恢复或维持（版权须等待期届满且权利人未起诉才能恢复：CS_RESTORE_NOT_DUE / CS_RESTORE_BLOCKED；恢复后商品为下架状态，需运营重新上架） */
-        post: operations["decide"];
+        post: operations["decideCaseNotice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13000,7 +13000,7 @@ export interface operations {
             };
         };
     };
-    decide: {
+    decideCaseNotice: {
         parameters: {
             query?: never;
             header?: never;

@@ -6642,7 +6642,7 @@
           "admin-cs"
         ],
         "summary": "恢复或维持（版权须等待期届满且权利人未起诉才能恢复：CS_RESTORE_NOT_DUE / CS_RESTORE_BLOCKED；恢复后商品为下架状态，需运营重新上架）",
-        "operationId": "decide",
+        "operationId": "decideCaseNotice",
         "parameters": [
           {
             "name": "caseNo",

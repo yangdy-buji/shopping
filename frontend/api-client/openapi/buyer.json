@@ -848,7 +848,7 @@
           "buyer-cs"
         ],
         "summary": "举报违禁 / 仿冒商品或提交版权、商标侵权通知（免登录；按 IP 与邮箱限频，启用人机验证时须带令牌；幂等键 requestId 或 Idempotency-Key）",
-        "operationId": "report_1",
+        "operationId": "submitCaseReport",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -863,7 +863,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReportRequest"
+                "$ref": "#/components/schemas/CaseReportRequest"
               }
             }
           },
@@ -875,7 +875,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReportResponse"
+                  "$ref": "#/components/schemas/CaseReportResponse"
                 }
               }
             }
@@ -1002,7 +1002,7 @@
           "buyer-cs"
         ],
         "summary": "投诉证据上传：签发对象存储预签名 PUT（照片或视频，≤ 20MB），发起投诉时提交返回的 fileKey",
-        "operationId": "upload",
+        "operationId": "createComplaintEvidenceUpload",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4929,7 +4929,7 @@
           }
         }
       },
-      "ReportRequest": {
+      "CaseReportRequest": {
         "type": "object",
         "properties": {
           "requestId": {
@@ -4982,7 +4982,7 @@
           }
         }
       },
-      "ReportResponse": {
+      "CaseReportResponse": {
         "type": "object",
         "properties": {
           "caseNo": {

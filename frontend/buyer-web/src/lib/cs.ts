@@ -8,8 +8,8 @@ export type CaseMessage = S["CaseMessage"];
 export type CaseCompensation = S["CaseCompensation"];
 export type CaseComplaint = S["CaseComplaint"];
 export type ComplaintUpload = S["ComplaintUpload"];
-export type ReportResponse = S["ReportResponse"];
-export type ReportRequest = S["ReportRequest"];
+export type CaseReportResponse = S["CaseReportResponse"];
+export type CaseReportRequest = S["CaseReportRequest"];
 
 const BUYER = "/api/buyer/v1/cs";
 
@@ -37,7 +37,7 @@ export const csApi = {
   evidenceUpload: (contentType: string, contentLength: number) =>
     request<ComplaintUpload>(`${BUYER}/complaints/evidence-uploads`, { method: "POST", body: { contentType, contentLength } }),
   /** 公开举报 / 侵权通知（游客可用；限频，启用人机验证时带 challengeToken）。 */
-  report: (body: ReportRequest) => request<ReportResponse>(`${BUYER}/reports`, { method: "POST", body }),
+  report: (body: CaseReportRequest) => request<CaseReportResponse>(`${BUYER}/reports`, { method: "POST", body }),
 };
 
 /** 投诉原因（与后端 ComplaintRules.REASONS 一致）。 */

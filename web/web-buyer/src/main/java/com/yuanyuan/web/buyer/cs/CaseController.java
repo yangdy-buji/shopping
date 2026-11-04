@@ -223,7 +223,9 @@ class CaseController {
                 req.evidenceFileKeys() == null ? List.of() : req.evidenceFileKeys())));
     }
 
-    @Operation(summary = "投诉证据上传：签发对象存储预签名 PUT（照片或视频，≤ 20MB），发起投诉时提交返回的 fileKey")
+    @Operation(
+            operationId = "createComplaintEvidenceUpload",
+            summary = "投诉证据上传：签发对象存储预签名 PUT（照片或视频，≤ 20MB），发起投诉时提交返回的 fileKey")
     @BuyerOnly
     @PostMapping("/complaints/evidence-uploads")
     ComplaintUpload upload(@RequestBody ComplaintUploadRequest req, HttpServletRequest http) {

@@ -49,7 +49,7 @@ class ReportController {
      * @param accuracyStatement 侵权通知：准确且有权代表权利人的声明（under penalty of perjury）
      * @param signature 电子签名（全名）
      */
-    record ReportRequest(
+    record CaseReportRequest(
             String requestId,
             String kind,
             List<String> offerIds,
@@ -67,17 +67,19 @@ class ReportController {
 
         @Override
         public String toString() {
-            return "ReportRequest[requestId=" + requestId + ", kind=" + kind + "]";
+            return "CaseReportRequest[requestId=" + requestId + ", kind=" + kind + "]";
         }
     }
 
     /** @param caseType REPORT / IP_NOTICE；created = false 表示同一 requestId 的重复提交 */
-    record ReportResponse(String caseNo, String caseType, boolean created) {}
+    record CaseReportResponse(String caseNo, String caseType, boolean created) {}
 
-    @Operation(summary = "举报违禁 / 仿冒商品或提交版权、商标侵权通知（免登录；按 IP 与邮箱限频，启用人机验证时须带令牌；幂等键 requestId 或 Idempotency-Key）")
+    @Operation(
+            operationId = "submitCaseReport",
+            summary = "举报违禁 / 仿冒商品或提交版权、商标侵权通知（免登录；按 IP 与邮箱限频，启用人机验证时须带令牌；幂等键 requestId 或 Idempotency-Key）")
     @PostMapping("/reports")
-    ReportResponse report(
-            @RequestBody ReportRequest req,
+    CaseReportResponse report(
+            @RequestBody CaseReportRequest req,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest http) {
         long buyerId = Auth.current(http)
@@ -114,7 +116,7 @@ class ReportController {
                 Boolean.TRUE.equals(req.goodFaithStatement()),
                 Boolean.TRUE.equals(req.accuracyStatement()),
                 req.signature()));
-        return new ReportResponse(r.caseNo(), r.caseType(), r.created());
+        return new CaseReportResponse(r.caseNo(), r.caseType(), r.created());
     }
 
     private static List<Long> offerIds(List<String> raw) {

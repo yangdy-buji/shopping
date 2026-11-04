@@ -126,8 +126,8 @@ class ComplaintEndpointsTest {
         when(risk.challengeConfig()).thenReturn(new RiskApi.ChallengeConfig(null, null));
         when(reports.submit(any())).thenReturn(new ReportNoticeApi.ReportResult("CS9", "REPORT", true));
         ReportController rc = new ReportController(reports, risk, limiter);
-        ReportController.ReportResponse r = rc.report(
-                new ReportController.ReportRequest(
+        ReportController.CaseReportResponse r = rc.report(
+                new ReportController.CaseReportRequest(
                         "r1",
                         "PROHIBITED_ITEM",
                         List.of("7001", ""),
@@ -152,7 +152,7 @@ class ComplaintEndpointsTest {
         assertThat(c.getValue().offerIds()).containsExactly(7001L);
         assertThat(c.getValue().goodFaithStatement()).isFalse();
         verify(limiter).check(eq(PublicRateLimiter.REPORT), any(), eq("B42"));
-        assertThat(new ReportController.ReportRequest(
+        assertThat(new ReportController.CaseReportRequest(
                                 "r",
                                 "COPYRIGHT",
                                 null,
@@ -170,7 +170,7 @@ class ComplaintEndpointsTest {
                         .toString())
                 .doesNotContain("a@x.test");
         assertThatThrownBy(() -> rc.report(
-                        new ReportController.ReportRequest(
+                        new ReportController.CaseReportRequest(
                                 "r2",
                                 "OTHER",
                                 List.of("x1"),

@@ -213,7 +213,9 @@ class CsComplaintAdminController {
                 () -> cases.markRightsHolderAction(caseNo, req == null ? null : req.reason(), operator));
     }
 
-    @Operation(summary = "恢复或维持（版权须等待期届满且权利人未起诉才能恢复：CS_RESTORE_NOT_DUE / CS_RESTORE_BLOCKED；恢复后商品为下架状态，需运营重新上架）")
+    @Operation(
+            operationId = "decideCaseNotice",
+            summary = "恢复或维持（版权须等待期届满且权利人未起诉才能恢复：CS_RESTORE_NOT_DUE / CS_RESTORE_BLOCKED；恢复后商品为下架状态，需运营重新上架）")
     @RequirePermission({Permissions.CS_COMPLAINT, Permissions.CS_IP_NOTICE})
     @PostMapping("/cases/{caseNo}/notice/decision")
     void decide(@PathVariable String caseNo, @RequestBody CsNoticeDecisionRequest req, HttpServletRequest http) {
