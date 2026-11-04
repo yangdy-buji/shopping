@@ -235,6 +235,50 @@ class SearchChainIntegrationTest {
                         .asString())
                 .isEqualTo("179.00");
 
+        // ---------- 变更 iteration-5 #338：不可搜索 → OfferChanged → 文档删除；旧 version 409；记审计；恢复 ----------
+        int offerVersion = ok("GET", "/api/admin/v1/offers/" + acOffer, null)
+                .get("version")
+                .asInt();
+        assertThat(send(
+                                "PUT",
+                                "/api/admin/v1/offers/" + acOffer + "/capabilities",
+                                Map.of(
+                                        "notSearchable",
+                                        true,
+                                        "priceHidden",
+                                        false,
+                                        "expectedVersion",
+                                        offerVersion - 1))
+                        .statusCode())
+                .isEqualTo(409);
+        JsonNode cap = ok(
+                "PUT",
+                "/api/admin/v1/offers/" + acOffer + "/capabilities",
+                Map.of("notSearchable", true, "priceHidden", false, "expectedVersion", offerVersion));
+        await().atMost(WAIT)
+                .untilAsserted(() -> assertThat(productIds(search("q=polarix"))).containsExactly(fanProduct));
+        JsonNode edited = ok("GET", "/api/admin/v1/offers/" + acOffer, null);
+        assertThat(edited.get("notSearchable").asBoolean()).isTrue();
+        assertThat(edited.get("priceHidden").asBoolean()).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM operation_log WHERE action = 'product:offer:capabilities' AND target_id = ?",
+                        Integer.class,
+                        acOffer))
+                .isEqualTo(1);
+        ok(
+                "PUT",
+                "/api/admin/v1/offers/" + acOffer + "/capabilities",
+                Map.of(
+                        "notSearchable",
+                        false,
+                        "priceHidden",
+                        false,
+                        "expectedVersion",
+                        cap.get("version").asInt()));
+        await().atMost(WAIT)
+                .untilAsserted(() ->
+                        assertThat(productIds(search("q=polarix"))).containsExactlyInAnyOrder(acProduct, fanProduct));
+
         // ---------- 切片 U2：真实商品模块的 sitemap 增量、降级候选 SQL、后台接口（权限与审计） ----------
         searchOps(acProduct, fanProduct, brand, cooling);
 

@@ -176,7 +176,7 @@ class AuthService implements AuthApi {
         }
         UserRow u = accounts.get(userId);
         notifications.sendNow(new NotificationSendApi.SendNowCommand(
-                "social-unbound-" + userId + "-" + provider + "-" + java.util.UUID.randomUUID(),
+                "social-unbound-" + userId + "-" + provider + "-" + clock.millis(),
                 "AUTH_SOCIAL_UNBOUND",
                 "EMAIL",
                 "BUYER",

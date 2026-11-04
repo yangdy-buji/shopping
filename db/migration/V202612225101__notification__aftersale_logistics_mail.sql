@@ -65,27 +65,35 @@ INSERT INTO notification_template (id, template_code, channel, locale, category,
    'A redemption on your voucher from order {{orderNo}} was reversed, so please disregard our earlier message. You now have {{remainingUses}} use(s) left.\n\nView your voucher: {{voucherUrl}}',
    'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3));
 
--- 模板 3906、3907 曾被 V202612224903 原地改正文（变更 #288）：已发布版本不可改（发送日志按版本重发），这里恢复 v1 原文并置 RETIRED，新文案进 v2。
--- v2 同时把“退服务费”做成变量（INCLUDED 服务没有钱可退，变更 #336）；3909 同样升版本。
+-- 模板 3906、3907 曾被 V202612224903 原地改正文（变更 #288）：已发布版本不可改（发送日志按版本重发），这里恢复 v1 原文，新文案进新版本行。
+-- 新版本同时把“退服务费”做成变量（INCLUDED 服务没有钱可退，变更 #336）；3909 同样升版本。
+-- 版本号按现有最大版本 + 1（后台可能已存过草稿或发布过版本）；之后把同模板其他 ACTIVE 置 RETIRED。
 UPDATE notification_template
    SET body = 'Your item from order {{orderNo}} has been delivered. Please pick a time for your service. If it is not booked within 60 days of delivery, we will cancel it and refund the service fee.\n\nBook now: {{serviceUrl}}',
-       status = 'RETIRED', updated_at = UTC_TIMESTAMP(3)
- WHERE id = 3906 AND status = 'ACTIVE' AND version = 1;
+       updated_at = UTC_TIMESTAMP(3)
+ WHERE id = 3906 AND version = 1;
 UPDATE notification_template
    SET body = 'The service on order {{orderNo}} was not booked within 60 days of delivery, so we canceled it. The service fee will be refunded to your original payment method.\n\nDetails: {{serviceUrl}}',
-       status = 'RETIRED', updated_at = UTC_TIMESTAMP(3)
- WHERE id = 3907 AND status = 'ACTIVE' AND version = 1;
+       updated_at = UTC_TIMESTAMP(3)
+ WHERE id = 3907 AND version = 1;
+
+INSERT INTO notification_template (id, template_code, channel, locale, category, subject, body, version, status, created_at, updated_at)
+SELECT 5120, 'SERVICE_BOOK_REMINDER', 'EMAIL', 'en-US', 'TRANSACTIONAL', 'Book your service appointment',
+       'Please pick a time for the service on order {{orderNo}}. If it is not booked within 60 days, we will cancel it{{refundClause}}.\n\nBook now: {{serviceUrl}}',
+       COALESCE(MAX(version), 0) + 1, 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)
+  FROM notification_template WHERE template_code = 'SERVICE_BOOK_REMINDER' AND channel = 'EMAIL' AND locale = 'en-US';
+INSERT INTO notification_template (id, template_code, channel, locale, category, subject, body, version, status, created_at, updated_at)
+SELECT 5121, 'SERVICE_SCHEDULE_EXPIRED', 'EMAIL', 'en-US', 'TRANSACTIONAL', 'Your service was canceled',
+       'The service on order {{orderNo}} was not booked within 60 days, so we canceled it.{{refundSentence}}\n\nDetails: {{serviceUrl}}',
+       COALESCE(MAX(version), 0) + 1, 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)
+  FROM notification_template WHERE template_code = 'SERVICE_SCHEDULE_EXPIRED' AND channel = 'EMAIL' AND locale = 'en-US';
+INSERT INTO notification_template (id, template_code, channel, locale, category, subject, body, version, status, created_at, updated_at)
+SELECT 5122, 'SERVICE_FAILED', 'EMAIL', 'en-US', 'TRANSACTIONAL', 'We could not complete your service',
+       'The service on order {{orderNo}} could not be completed.{{refundSentence}} Your item is not affected.\n\nDetails: {{serviceUrl}}',
+       COALESCE(MAX(version), 0) + 1, 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)
+  FROM notification_template WHERE template_code = 'SERVICE_FAILED' AND channel = 'EMAIL' AND locale = 'en-US';
+
 UPDATE notification_template
    SET status = 'RETIRED', updated_at = UTC_TIMESTAMP(3)
- WHERE id = 3909 AND status = 'ACTIVE' AND version = 1;
-
-INSERT INTO notification_template (id, template_code, channel, locale, category, subject, body, version, status, created_at, updated_at) VALUES
-  (5120, 'SERVICE_BOOK_REMINDER', 'EMAIL', 'en-US', 'TRANSACTIONAL', 'Book your service appointment',
-   'Please pick a time for the service on order {{orderNo}}. If it is not booked within 60 days, we will cancel it{{refundClause}}.\n\nBook now: {{serviceUrl}}',
-   2, 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
-  (5121, 'SERVICE_SCHEDULE_EXPIRED', 'EMAIL', 'en-US', 'TRANSACTIONAL', 'Your service was canceled',
-   'The service on order {{orderNo}} was not booked within 60 days, so we canceled it.{{refundSentence}}\n\nDetails: {{serviceUrl}}',
-   2, 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)),
-  (5122, 'SERVICE_FAILED', 'EMAIL', 'en-US', 'TRANSACTIONAL', 'We could not complete your service',
-   'The service on order {{orderNo}} could not be completed.{{refundSentence}} Your item is not affected.\n\nDetails: {{serviceUrl}}',
-   2, 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3));
+ WHERE template_code IN ('SERVICE_BOOK_REMINDER', 'SERVICE_SCHEDULE_EXPIRED', 'SERVICE_FAILED')
+   AND channel = 'EMAIL' AND locale = 'en-US' AND status = 'ACTIVE' AND id NOT IN (5120, 5121, 5122);

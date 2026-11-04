@@ -38,6 +38,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProductCatalogSource implements SearchCatalogSource {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ProductCatalogSource.class);
+
     static final long CAP_NOT_SEARCHABLE = 1L;
     static final long CAP_HIDE_PRICE = 1L << 3;
     private static final int MAX_BATCH = 200;
@@ -62,7 +64,15 @@ public class ProductCatalogSource implements SearchCatalogSource {
 
     @Override
     public Map<Long, Long> recentSales(Collection<Long> offerIds) {
-        return offers.recentUnitsSold(offerIds, RECENT_SALES_DAYS);
+        try {
+            return offers.recentUnitsSold(offerIds, RECENT_SALES_DAYS);
+        } catch (RuntimeException e) {
+            // 销量只是排序加权，取不到不能让建索引失败
+            log.warn(
+                    "recent sales unavailable, indexing with zero: cause={}",
+                    e.getClass().getSimpleName());
+            return Map.of();
+        }
     }
 
     @Override

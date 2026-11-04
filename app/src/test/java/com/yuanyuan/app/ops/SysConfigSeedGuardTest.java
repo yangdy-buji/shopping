@@ -37,7 +37,7 @@ class SysConfigSeedGuardTest {
             "aftersale.refund-retry-stuck");
 
     private static final Pattern SEED_ROW =
-            Pattern.compile("\\('([a-z][a-z0-9.-]+)',\\s*'([^']*)',\\s*'(STRING|INT|LONG|BOOL|DURATION|JSON)'");
+            Pattern.compile("\\('([a-z][a-z0-9.-]+)',\\s*'([^']*)',\\s*'(STRING|DECIMAL|INT|LONG|BOOL|DURATION|JSON)'");
     /** 代码读取：config.getInt("key", 5)、threshold("key", 5)、decimal("key", "0.5")、getDuration("key", Duration.ofDays(3))。 */
     private static final Pattern READ = Pattern.compile(
             "\\b(?:getInt|getLong|getString|getBoolean|getDuration|threshold|decimal|configMoney|configDuration)\\(\\s*\"([a-z][a-z0-9-]*\\.[a-z0-9.-]+)\"\\s*,\\s*([^;]*?)\\)\\s*[;,)\\.]");

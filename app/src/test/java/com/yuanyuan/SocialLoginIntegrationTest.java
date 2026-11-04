@@ -221,6 +221,18 @@ class SocialLoginIntegrationTest {
             return http.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofString());
         }
 
+        HttpResponse<String> delete(String path) throws Exception {
+            if (xsrf() == null) {
+                get("/api/buyer/v1/auth/providers");
+            }
+            return http.send(
+                    HttpRequest.newBuilder(uri(path))
+                            .header("X-XSRF-TOKEN", xsrf())
+                            .DELETE()
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+        }
+
         HttpResponse<String> postJson(String path, String body) throws Exception {
             if (xsrf() == null) {
                 get("/api/buyer/v1/auth/providers");
@@ -365,7 +377,30 @@ class SocialLoginIntegrationTest {
         assertThat(later.get("/api/buyer/v1/auth/session").statusCode()).isEqualTo(200);
     }
 
-    /** 变更 iteration-5 #333：列出与解绑；解绑后发提醒邮件，再解绑幂等，未知提供方 404，未登录 401。 */
+    /** 变更 iteration-5 #333：真实 HTTP 列出与解绑（Google 首次登录的账号）；未登录 401、未知提供方 404。 */
+    @Test
+    void identitiesOverHttp() throws Exception {
+        assertThat(new Browser().get("/api/buyer/v1/auth/social/identities").statusCode())
+                .isEqualTo(401);
+        Browser b = new Browser();
+        Map<String, String> q = authorize(b, "google", "/cart");
+        String email = "http.unbind." + java.util.UUID.randomUUID().toString().substring(0, 8) + "@example.test";
+        idpWillReturn("google-client", "g-sub-" + email, email, q.get("nonce"));
+        assertThat(b.get("/api/buyer/v1/auth/google/callback?code=c9&state=" + q.get("state"))
+                        .statusCode())
+                .isEqualTo(302);
+        HttpResponse<String> list = b.get("/api/buyer/v1/auth/social/identities");
+        assertThat(list.statusCode()).as(list.body()).isEqualTo(200);
+        assertThat(json.readTree(list.body()).get(0).get("provider").asString()).isEqualTo("GOOGLE");
+        assertThat(b.delete("/api/buyer/v1/auth/social/identities/github").statusCode())
+                .isEqualTo(404);
+        assertThat(b.delete("/api/buyer/v1/auth/social/identities/google").statusCode())
+                .isIn(200, 204);
+        assertThat(json.readTree(b.get("/api/buyer/v1/auth/social/identities").body()))
+                .isEmpty();
+    }
+
+    /** 变更 iteration-5 #333：列出与解绑；解绑后发提醒邮件，再解绑幂等。 */
     @Test
     void boundIdentityCanBeListedAndRemoved() throws Exception {
         String email = "unbind." + java.util.UUID.randomUUID().toString().substring(0, 8) + "@example.test";
