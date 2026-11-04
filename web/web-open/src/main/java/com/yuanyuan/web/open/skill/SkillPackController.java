@@ -16,7 +16,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import org.springframework.web.util.UrlPathHelper;
 
 /**
- * 技能包与发现文件的公开托管（设计“公网访问与发布”）：/skills/listing/{v1|latest|当前版本号}/…、/.well-known/agent-skills.json、/llms.txt。
+ * 技能包与发现文件的公开托管（设计“公网访问与发布”）：/skills/listing/{v1|latest|已发布版本号}/…、/.well-known/agent-skills.json、/llms.txt。
  * 一期 dev 由应用直接提供同一路径；上线后由对象存储 + CDN 托管。公网根地址取 shop.open.public-base-url，未配置时取请求的根地址。
  */
 @Hidden
@@ -39,8 +39,8 @@ class SkillPackController {
         String prefix = "/skills/listing/" + version + "/";
         String path = full.startsWith(prefix) ? full.substring(prefix.length()) : "";
         SkillFile f = skills.file(version, path, baseUrl());
-        // 固定版本目录不可变：长缓存；别名（v1、latest）短缓存
-        CacheControl cache = version.matches("\\d+\\.\\d+\\.\\d+")
+        // 已发布的固定版本目录不可变：长缓存；别名（v1、latest）与首个版本发布前运行时生成的内容短缓存
+        CacheControl cache = f.immutable()
                 ? CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable()
                 : CacheControl.maxAge(Duration.ofMinutes(10)).cachePublic();
         ResponseEntity.BodyBuilder b = ResponseEntity.ok()

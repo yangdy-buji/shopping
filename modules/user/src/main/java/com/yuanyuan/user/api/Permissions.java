@@ -37,6 +37,8 @@ public final class Permissions {
     public static final String TAX_CONFIG = "tax:config";
     /** 发品协议 API Key 的签发、轮换与吊销（设计“用户、商家与权限 / open-auth”：open:manage）。 */
     public static final String OPEN_MANAGE = "open:manage";
+
+    public static final String LISTING_SKILL_RELEASE = "listing:skill:release";
     /** 仓库管理与选仓规则（管理后台 #6、#7；迭代 2 切片 1 新增，变更 #48）。 */
     public static final String INVENTORY_WAREHOUSE = "inventory:warehouse";
     /** 物流与发货设置（管理后台 #8：运费模板等；迭代 2 切片 1 新增，变更 #48）。 */
@@ -131,6 +133,7 @@ public final class Permissions {
             new Definition(NOTIFICATION_TEMPLATE, "通知模板与映射", true),
             new Definition(TAX_CONFIG, "税务配置", true),
             new Definition(OPEN_MANAGE, "发品协议 API Key", true),
+            new Definition(LISTING_SKILL_RELEASE, "发品技能包发布", true),
             new Definition(INVENTORY_WAREHOUSE, "仓库与选仓规则", false),
             new Definition(FULFILLMENT_SETTING, "物流与发货设置", false),
             new Definition(RISK_MANAGE, "风控名单与阈值", true),

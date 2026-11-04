@@ -41,7 +41,7 @@ public record ListingDocument(
                 ? Map.of()
                 : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(attributes));
         images = images == null ? List.of() : List.copyOf(images);
-        serviceOptions = serviceOptions == null ? List.of() : List.copyOf(serviceOptions);
+        serviceOptions = serviceOptions == null ? null : List.copyOf(serviceOptions);
         keyFeatures = keyFeatures == null ? List.of() : List.copyOf(keyFeatures);
         specifications = specifications == null ? List.of() : List.copyOf(specifications);
         inTheBox = inTheBox == null ? List.of() : List.copyOf(inTheBox);
@@ -201,6 +201,16 @@ public record ListingDocument(
     public record ReturnPolicy(Boolean returnable, Integer returnDays, Boolean buyerPaysReturnShipping) {}
 
     /** @param mode INCLUDED / OPTIONAL */
+    /** 搭配服务：没写时为空列表，用 {@link #serviceOptionsDeclared()} 区分“没写”（不动已有绑定）与“写了空列表”（清空）。 */
+    @Override
+    public List<ServiceOption> serviceOptions() {
+        return serviceOptions == null ? List.of() : serviceOptions;
+    }
+
+    public boolean serviceOptionsDeclared() {
+        return serviceOptions != null;
+    }
+
     public record ServiceOption(Long serviceOfferId, String mode) {}
 
     /** Specifications 表格的一行；line 为原文行号。 */

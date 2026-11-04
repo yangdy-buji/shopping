@@ -30,3 +30,6 @@
 
 ## 事件追加（切片 U3，变更 iteration-5 #245）
 - `events.search.CmsPagePublished`：帮助文章发布（slug、versionNo、materialChange 恒 false、effectiveAt），一期无消费方
+
+## 波次 3 切片 U4（变更 iteration-5 #274）
+- `events.product.ListingReviewOverdue`：一批新超时的发品提交（count、最多 20 个单号、最早截止），消费方 notification

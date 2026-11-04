@@ -118,6 +118,7 @@ export const MENU: MenuNode[] = [
       { key: "audit", label: "审计日志", path: "/system/audit", permission: "system:audit" },
       { key: "config", label: "参数与功能开关", path: "/system/config", permission: "system:config" },
       { key: "open-api-keys", label: "发品协议 API Key", path: "/system/open-api-keys", permission: "open:manage" },
+      { key: "skill-releases", label: "发品技能包", path: "/system/skill-releases", permission: "listing:skill:release" },
       { key: "privacy", label: "隐私与同意", path: "/privacy", permission: "privacy:handle" },
       { key: "jobs", label: "定时任务", path: "/system/jobs", permission: "system:job" },
       { key: "flows", label: "交易流程查看", path: "/system/flows", permission: "system:config" },

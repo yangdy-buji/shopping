@@ -58,3 +58,4 @@
 | 2026-11-04 | 切片 6A 送装与安装完成编码（分支 feat/i6-install）：服务方与时段、可选服务行、PHYSICAL_WITH_INSTALL、服务工单、售后联动与返工、通知、巡检组合 15–17、管理后台与买家端；演示脚本 `scripts/demo/iteration-6/install.py`（变更 #120–#139） |
 | 2026-11-04 | 切片 U1 买家资产完成编码（分支 feat/u1-buyer-assets）：收藏、最近浏览（游客本地 + 登录合并）、到货通知（分批、一次一封、单独退订）、隐私导出删除与留存、账号页 / 详情页 / 首页楼层 / 库存页；演示脚本 `scripts/demo/iteration-6/buyer-assets.py`（变更 #200–#213，迁移 V2026122245xx） |
 | 2026-11-04 | 切片 U3 内容与后台配置完成编码（分支 feat/u3-admin-pages）：定时任务大盘与手动执行、帮助中心版本化发布、通知模板与映射、MSRP 队列与改价通知、交易流程查看、税务配置与经济关联监控、发品指标；演示脚本 `scripts/demo/iteration-6/admin-pages.py`；#22 标签扩展、#5 规则库、政策页进 CMS 未做（变更 #240–#259） |
+| 2026-11-04 | 切片 U4 发品运营完成编码（分支 feat/u4-listing-ops）：技能包发布表与双人复核、快照下发、发品审核超时告警、API Key 未使用提醒、serviceOptions 落库、技能包 1.5.0；演示脚本 `scripts/demo/iteration-6/listing-ops.py`（变更 #270–#279） |

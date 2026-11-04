@@ -8,6 +8,17 @@ import org.junit.jupiter.api.Test;
 class ApiKeysTest {
 
     @Test
+    void idleCountsFromLastUseOrCreation() {
+        java.time.Instant now = java.time.Instant.parse("2026-11-04T00:00:00Z");
+        java.time.Instant d90 = now.minus(java.time.Duration.ofDays(90));
+        java.time.Instant d89 = now.minus(java.time.Duration.ofDays(89));
+        assertThat(ApiKeys.idle(d90, d89, now, 90)).isTrue();
+        assertThat(ApiKeys.idle(d89, d90, now, 90)).isFalse();
+        assertThat(ApiKeys.idle(null, d90, now, 90)).isTrue();
+        assertThat(ApiKeys.idle(null, d89, now, 90)).isFalse();
+    }
+
+    @Test
     void generatedKeyHasDisplayablePrefixAndParses() {
         ApiKeys.Generated g = ApiKeys.generate();
         assertThat(g.prefix()).startsWith("yy_live_").hasSize(16);

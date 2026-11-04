@@ -93,3 +93,6 @@
 
 ## 切片 U3（变更 iteration-5 #246–#250）
 - `api/NotificationTemplateApi`（模板版本、预览、映射；`application/NotificationTemplateService`，`domain/TemplateVariables`）；`EventTemplateMappingMapper.templates` 只返回渠道含 EMAIL 的映射；`application/PriceApprovalMailListener`（PriceApprovalRequested → PRICE_APPROVAL_REQUESTED，运营邮件，模板与映射 4705）
+
+## 波次 3 切片 U4（变更 iteration-5 #274、#276）
+- `application/ListingMailListener`：ListingReviewOverdue → 运营邮件 LISTING_REVIEW_OVERDUE（映射与模板 4800，V202612224804；requestId 含事件号）；模板 OPEN_API_KEY_UNUSED（4801）由用户模块 sendNow

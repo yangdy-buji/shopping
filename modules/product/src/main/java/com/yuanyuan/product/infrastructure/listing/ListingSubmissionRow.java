@@ -33,6 +33,7 @@ public class ListingSubmissionRow {
     public Long operatorId;
     public Long listingTaskId;
     public LocalDateTime reviewDeadlineAt;
+    public LocalDateTime reviewEscalatedAt;
     public LocalDateTime reviewedAt;
     public Long reviewerId;
     public Integer version;

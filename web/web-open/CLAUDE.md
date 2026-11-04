@@ -12,7 +12,7 @@
 
 ## 对外 api
 - `/open/listing/v1`（`ListingOpenController`）：`GET spec?categoryId=`（公开，ETag + If-None-Match → 304，Cache-Control 10 分钟）、`GET categories?query=&limit=`（公开，limit 默认 10 最大 50，按相关度排序）、`POST validate`（listing:write）、`POST submissions`（listing:write，请求体 text/markdown 或 {"markdown"}，可带 Idempotency-Key）、`GET submissions/{no}`、`GET submissions`（listing:read 或 write）、`POST submissions/{no}/withdraw`
-- 技能包与发现（`SkillPackController`，公开）：`/skills/listing/{v1|latest|1.1.0}/…`（只托管当前版本）（含 listing-skill.zip 与 .sha256）、`/.well-known/agent-skills.json`、`/llms.txt`；公网根地址 `shop.open.public-base-url`（环境变量 `OPEN_PUBLIC_BASE_URL`，域名方式下由部署公共函数推导为 `https://open.{base}`，docs/runbook/domains.md），未配置取请求根地址
+- 技能包与发现（`SkillPackController`，公开）：`/skills/listing/{v1|latest|已发布版本号}/…`（有发布记录后由不可变快照下发，变更 iteration-5 #271；只有已发布的固定版本目录长缓存）（含 listing-skill.zip 与 .sha256）、`/.well-known/agent-skills.json`、`/llms.txt`；公网根地址 `shop.open.public-base-url`（环境变量 `OPEN_PUBLIC_BASE_URL`，域名方式下由部署公共函数推导为 `https://open.{base}`，docs/runbook/domains.md），未配置取请求根地址
 - 鉴权（`auth` 包）：`ApiKeyInterceptor` 拦 /open/**，默认拒绝；每个接口用 `@OpenAccess(public_ = true)` 或 `@OpenAccess(scopes = …)` 声明；`Authorization: Bearer <key>` 经 `OpenApiKeyApi.authenticate`；调用日志只记 Key 前缀
 - 限流（`OpenRateLimiter`，Redis 固定窗口，sys_config 可调）：每 Key 每分钟 120、validate 每商家每分钟 60、submit 每商家每日 500 / 同一 externalRef 每日 20（业务日 LA），超限 429 + Retry-After
 - 错误码 `OpenError`（OPEN_UNAUTHENTICATED 401、OPEN_SCOPE_MISSING 403、OPEN_RATE_LIMITED 429）；OpenAPI 分组 open 提交在 `frontend/api-client/openapi/open.json` 并做破坏性变更比对；公网经网关只转发 `/v3/api-docs/open`（#114）；spec 响应的 `frontmatterSchema` 为对象，`frontmatterJsonSchema` 字符串已弃用（#103）

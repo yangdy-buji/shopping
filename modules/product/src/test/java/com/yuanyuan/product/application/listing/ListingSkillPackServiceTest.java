@@ -74,7 +74,11 @@ class ListingSkillPackServiceTest {
         }
     };
 
-    final ListingSkillPackService service = new ListingSkillPackService(catalog, "1203, 999");
+    final ListingSkillPackService service = new ListingSkillPackService(catalog, "1203, 999", noReleases());
+
+    static SkillReleaseCatalog noReleases() {
+        return org.mockito.Mockito.mock(SkillReleaseCatalog.class);
+    }
 
     @Test
     void filesReplaceDomainAndZipIsDeterministic() throws Exception {
@@ -85,7 +89,7 @@ class ListingSkillPackServiceTest {
                 .doesNotContain("<platform-domain>");
         assertThat(skill.contentType()).startsWith("text/markdown");
 
-        SkillFile zip = service.file("1.4.0", "listing-skill.zip", "https://open.example.com");
+        SkillFile zip = service.file("1.5.0", "listing-skill.zip", "https://open.example.com");
         List<String> names = new ArrayList<>();
         try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip.content()))) {
             for (ZipEntry e; (e = in.getNextEntry()) != null; ) {
@@ -127,7 +131,7 @@ class ListingSkillPackServiceTest {
                 .isEqualTo("application/json");
         assertThat(service.file("v1", "scripts/check_listing.py", "https://x").contentType())
                 .startsWith("text/x-python");
-        assertThat(service.currentVersion()).isEqualTo("1.4.0");
+        assertThat(service.currentVersion()).isEqualTo("1.5.0");
     }
 
     @Test
@@ -184,9 +188,68 @@ class ListingSkillPackServiceTest {
                 .contains("# prop65:");
     }
 
+    /** 有发布记录后：别名与固定版本都由快照下发，内容取快照而非当前代码；未发布的版本不可见（变更 iteration-5 #271）。 */
+    @Test
+    void publishedSnapshotIsServedInsteadOfLiveBuild() {
+        ListingSkillPackService.Pack built = service.build("https://frozen.example.com");
+        com.yuanyuan.common.storage.ObjectStorage storage =
+                org.mockito.Mockito.mock(com.yuanyuan.common.storage.ObjectStorage.class);
+        org.mockito.Mockito.when(
+                        storage.get(org.mockito.ArgumentMatchers.eq("k"), org.mockito.ArgumentMatchers.anyLong()))
+                .thenReturn(Optional.of(built.zip()));
+        var mapper =
+                org.mockito.Mockito.mock(com.yuanyuan.product.infrastructure.listing.ListingSkillReleaseMapper.class);
+        var row = new com.yuanyuan.product.infrastructure.listing.ListingSkillReleaseRow();
+        row.id = 7L;
+        row.version = "1.4.9";
+        row.status = "PUBLISHED";
+        row.archiveKey = "k";
+        row.archiveSha256 = built.zipSha();
+        org.mockito.Mockito.when(mapper.selectList(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(row));
+        SkillReleaseCatalog releases = new SkillReleaseCatalog(mapper, storage, java.time.Clock.systemUTC());
+        ListingSkillPackService withRelease = new ListingSkillPackService(catalog, "1203", releases);
+
+        assertThat(withRelease.currentVersion()).isEqualTo("1.4.9");
+        SkillFile skill = withRelease.file("v1", "SKILL.md", "https://request.example.com");
+        assertThat(new String(skill.content(), StandardCharsets.UTF_8)).contains("https://frozen.example.com");
+        assertThat(skill.immutable()).isFalse();
+        SkillFile pinned = withRelease.file("1.4.9", "listing-skill.zip", "https://request.example.com");
+        assertThat(pinned.immutable()).isTrue();
+        assertThat(pinned.sha256()).isEqualTo(built.zipSha());
+        assertThat(withRelease.discoveryJson("https://open.example.com"))
+                .contains("\"version\": \"1.4.9\"")
+                .contains("https://open.example.com/skills/listing/1.4.9/listing-skill.zip")
+                .contains(built.zipSha());
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.times(2)).incrementDownloads(7L);
+        // 代码当前版本还没发布：固定版本目录不存在
+        assertThatThrownBy(() -> withRelease.file("1.5.0", "SKILL.md", "https://x"))
+                .isInstanceOf(BizException.class);
+
+        // 快照被改动：不下发
+        row.archiveSha256 = "0".repeat(64);
+        assertThatThrownBy(() -> new SkillReleaseCatalog(mapper, storage, java.time.Clock.systemUTC()).snapshot(row))
+                .isInstanceOf(BizException.class);
+    }
+
+    @Test
+    void examplesAreCheckedBeforeStagingAndChangelogHasThisVersion() {
+        ListingSkillPackService.Pack pack = service.build("https://x");
+        assertThat(service.verifyExamples(pack)).isEmpty();
+        java.util.Map<String, byte[]> broken = new java.util.LinkedHashMap<>(pack.files());
+        broken.put("examples/1203.md", "not a listing".getBytes(StandardCharsets.UTF_8));
+        assertThat(service.verifyExamples(
+                        new ListingSkillPackService.Pack(broken, pack.zip(), pack.zipSha(), pack.builtAt())))
+                .isNotEmpty();
+        assertThat(com.yuanyuan.product.domain.listing.SkillReleaseRules.changelogSection(
+                        new String(pack.files().get("CHANGELOG.md"), StandardCharsets.UTF_8),
+                        ListingSkillPackService.VERSION))
+                .contains("serviceOptions");
+    }
+
     @Test
     void emptyTemplateListStillHasReadme() {
-        ListingSkillPackService none = new ListingSkillPackService(catalog, "");
+        ListingSkillPackService none = new ListingSkillPackService(catalog, "", noReleases());
         String readme =
                 new String(none.file("v1", "templates/README.md", "https://x").content(), StandardCharsets.UTF_8);
         assertThat(readme).contains("no category templates").contains("https://x/open/listing/v1/spec");

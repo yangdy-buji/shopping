@@ -129,6 +129,7 @@ class ListingSubmissionAdminController {
             @RequestParam(required = false) String categoryId,
             @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to,
+            @RequestParam(defaultValue = "false") boolean overdue,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return admin.list(
@@ -140,7 +141,8 @@ class ListingSubmissionAdminController {
                                 clientType,
                                 categoryId == null || categoryId.isBlank() ? null : parse(categoryId),
                                 from,
-                                to),
+                                to,
+                                overdue),
                         new PageQuery(page, size))
                 .map(ListingSubmissionAdminController::item);
     }

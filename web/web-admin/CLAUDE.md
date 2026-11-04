@@ -138,3 +138,7 @@
 
 ## 切片 U3（变更 iteration-5 #240–#256）
 - `system/JobOpsAdminController`（/system/jobs，system:job；审计 system:job:run）、`system/FlowAdminController`（/system/flows，system:config，只读）、`system/NotificationTemplateAdminController`（/notification，notification:template；审计 notification:template:* / notification:mapping:update，DTO 前缀 Notify）、`cms/CmsPageAdminController`（/cms/pages，cms:page；审计 cms:page:*，不记正文）、`settlement/TaxConfigAdminController` + `TaxSettingsValidator`（/tax，tax:config；审计 tax:config:update）；`GET /prices/msrp/pending`；`GET /listing/metrics`
+
+## 波次 3 切片 U4（变更 iteration-5 #270–#277）
+- `listing/ListingSkillReleaseAdminController`（`/listing/skill-releases`，listing:skill:release，DTO 前缀 SkillRelease）：`overview`、列表、`{version}/files`、`{version}/archive`、`POST`（暂存）、`{version}/approve|reject|deprecate`；审计 listing:skill:*
+- 提交列表参数 overdue；`TodoCatalog` 追加 LISTING_REVIEW_OVERDUE；`ApiKeyItem.idle`
