@@ -1,5 +1,9 @@
 # Changelog — listing-publisher
 
+## 1.5.0 — 2026-11-04
+- `serviceOptions` now takes effect: when the list is present it replaces the services attached to every offer in the document (`[]` removes them); when it is omitted, existing services stay as they are. Validation reports a `serviceOfferId` that is not one of your service offers (ENUM_NOT_ALLOWED), a repeated id (FIELD_TYPE), and services on anything other than a physical item delivered by the platform (ENUM_NOT_ALLOWED on `serviceOptions`). Changes apply immediately, like other offer settings.
+- Each published version is now an immutable directory: `/skills/listing/<version>/` never changes, `v1` and `latest` move only when a new version is released.
+
 ## 1.4.0 — 2026-11-04
 - Vouchers and digital codes: `offer.fulfillmentConfig` (object) is accepted for `fulfillmentType: VOUCHER` — `{totalUses, validDays | validTo, allStores | storeIds, maxUsesPerRedemption, refundPolicy}` — and `CREDENTIAL` — `{source: POOL, lowStockThreshold, autoCompleteDays}`. It is checked with the same rules as the admin form (FIELD_REQUIRED / FIELD_TYPE on `offer.fulfillmentConfig.*`) and ignored for PHYSICAL. Codes for CREDENTIAL items are imported by the merchant in the admin "code pool", not through the listing.
 

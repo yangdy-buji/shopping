@@ -4,7 +4,7 @@ import { calls, renderPage, serve } from "../../test-utils";
 import { ApiKeysPage } from "./ApiKeysPage";
 
 const keys = [
-  { keyId: "11", name: "Claude agent", prefix: "yy_live_abcd1234", scopes: ["listing:read", "listing:write"], status: "ACTIVE", lastUsedAt: "2026-11-13T01:00:00Z" },
+  { keyId: "11", name: "Claude agent", prefix: "yy_live_abcd1234", scopes: ["listing:read", "listing:write"], status: "ACTIVE", lastUsedAt: "2026-11-13T01:00:00Z", idle: true },
   { keyId: "12", name: "Old", prefix: "yy_live_zzzz0000", scopes: ["listing:read"], status: "REVOKED", expiresAt: "2026-12-01T00:00:00Z" },
 ];
 
@@ -25,6 +25,7 @@ describe("发品协议 API Key", () => {
     renderPage(<ApiKeysPage />);
     expect(await screen.findByText("yy_live_abcd1234")).toBeTruthy();
     expect(screen.getByText("已吊销")).toBeTruthy();
+    expect(screen.getAllByText("长期未使用")).toHaveLength(1);
     expect(screen.getByText("不过期")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "签发 API Key" }));
     const dialog = await screen.findByRole("dialog");

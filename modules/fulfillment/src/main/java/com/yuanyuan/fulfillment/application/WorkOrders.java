@@ -106,6 +106,7 @@ class WorkOrders {
     private final FulfillmentItemMapper items;
     private final ShipmentProgress progress;
     private final SysConfig config;
+    private final ServiceProofFiles files;
 
     WorkOrders(
             ServiceWorkOrderMapper orders,
@@ -116,7 +117,8 @@ class WorkOrders {
             FulfillmentStore s,
             FulfillmentItemMapper items,
             ShipmentProgress progress,
-            SysConfig config) {
+            SysConfig config,
+            ServiceProofFiles files) {
         this.orders = orders;
         this.logs = logs;
         this.proofs = proofs;
@@ -126,6 +128,7 @@ class WorkOrders {
         this.items = items;
         this.progress = progress;
         this.config = config;
+        this.files = files;
     }
 
     // ---------------------------------------------------------------- 读
@@ -423,7 +426,6 @@ class WorkOrders {
             String requestId) {
         String from = r.status;
         String tz = slots.timeZone(slot.providerId, r.serviceType);
-        ZoneId zone = ZoneId.of(tz);
         Long previousProvider = r.providerId;
         r.providerId = slot.providerId;
         if (!slot.providerId.equals(previousProvider)) {
@@ -431,13 +433,7 @@ class WorkOrders {
         }
         r.slotId = slot.id;
         r.holdNo = holdNo;
-        r.scheduledDate = slot.serviceDate;
-        r.windowCode = slot.windowCode;
-        r.windowStart = FulfillmentStore.ldt(
-                slot.serviceDate.atTime(slot.windowStart).atZone(zone).toInstant());
-        r.windowEnd = FulfillmentStore.ldt(
-                slot.serviceDate.atTime(slot.windowEnd).atZone(zone).toInstant());
-        r.timeZone = tz;
+        applyWindow(r, slot);
         r.status = WorkOrderStatus.SCHEDULED.name();
         r.visitRemindedAt = null;
         r.scheduleDueAt = null;
@@ -484,6 +480,19 @@ class WorkOrders {
                 reschedule,
                 r.serviceType));
         tryDispatch(r, Actor.SYSTEM);
+    }
+
+    /** 工单的日期与时间窗口跟随时段：各服务方同一窗口代码的起止时间、时区可以不同（换服务方时不能还显示原来的时间，变更 iteration-5 #287）。 */
+    private void applyWindow(ServiceWorkOrderRow r, ServiceCapacitySlotRow slot) {
+        String tz = slots.timeZone(slot.providerId, r.serviceType);
+        ZoneId zone = ZoneId.of(tz);
+        r.scheduledDate = slot.serviceDate;
+        r.windowCode = slot.windowCode;
+        r.windowStart = FulfillmentStore.ldt(
+                slot.serviceDate.atTime(slot.windowStart).atZone(zone).toInstant());
+        r.windowEnd = FulfillmentStore.ldt(
+                slot.serviceDate.atTime(slot.windowEnd).atZone(zone).toInstant());
+        r.timeZone = tz;
     }
 
     /** 买家或运营预约 / 改约；byOps 不受 24 小时限制。 */
@@ -572,6 +581,9 @@ class WorkOrders {
                 String cf = c.status;
                 c.providerId = providerId;
                 c.technicianId = technicianId;
+                c.windowStart = r.windowStart;
+                c.windowEnd = r.windowEnd;
+                c.timeZone = r.timeZone;
                 c.status = WorkOrderStatus.DISPATCHED.name();
                 save(c);
                 log(c, cf, "DISPATCH", actor, null, "Combined with " + r.workOrderNo);
@@ -608,6 +620,7 @@ class WorkOrders {
             r.technicianId = technicianId;
             save(r);
             log(r, from, "REASSIGN", actor, null, "Manual");
+            syncCompanions(r, actor);
             publish(new WorkOrderDispatched(
                     DomainEvent.newEventId(), r.workOrderNo, s.now(), r.orderNo, r.buyerId, providerId, technicianId));
         } else {
@@ -627,6 +640,7 @@ class WorkOrders {
         releaseBooked(r);
         if (target != null && slots.slots.book(target.id) == 1) {
             r.slotId = target.id;
+            applyWindow(r, target);
         } else {
             r.slotId = null;
         }
@@ -687,6 +701,7 @@ class WorkOrders {
         if (target != null) {
             r.providerId = target.providerId;
             r.slotId = target.id;
+            applyWindow(r, target);
         } else {
             r.providerId = null;
             r.slotId = null;
@@ -755,6 +770,9 @@ class WorkOrders {
     }
 
     void addProof(ServiceWorkOrderRow r, ProofCommand cmd, Actor actor) {
+        if (cmd.fileKey() != null) {
+            files.requireIssued(r.workOrderNo, cmd.fileKey());
+        }
         WorkOrderProofRow p = new WorkOrderProofRow();
         p.id = s.ids.nextId();
         p.workOrderNo = r.workOrderNo;
@@ -914,6 +932,19 @@ class WorkOrders {
         afterVisitEnded(r, now);
         closeServiceFulfillment(r);
         return true;
+    }
+
+    /**
+     * 主商品只退部分件数：工单不取消，上门件数减到还要服务的数量（售后“增值服务”第 2 条；变更 iteration-5 #287）。
+     * 按目标值写，只减不增，重放不变。
+     */
+    void reduceQuantity(ServiceWorkOrderRow r, BigDecimal quantity, String bizNo, Actor actor) {
+        if (status(r).terminal() || quantity.signum() <= 0 || quantity.compareTo(r.quantity) >= 0) {
+            return;
+        }
+        r.quantity = quantity;
+        save(r);
+        log(r, r.status, "REDUCE_QUANTITY", actor, null, bizNo);
     }
 
     /** 全部工单终结后服务履约单 FULFILLED。 */

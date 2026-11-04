@@ -127,6 +127,24 @@ class ProductPageAssemblerTest {
         }
 
         @Override
+        public List<SuggestItem> suggest(String prefix, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public List<String> hotTerms(int limit) {
+            return List.of();
+        }
+
+        @Override
+        public void recordClick(String query) {}
+
+        @Override
+        public java.util.Optional<byte[]> sitemapFile(String name) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
         public List<ItemCardView> similarItems(long categoryId, long excludeFamilyId, int limit) {
             similarQueries.add(categoryId + "/" + excludeFamilyId + "/" + limit);
             return List.of(

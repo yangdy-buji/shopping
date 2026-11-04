@@ -362,11 +362,13 @@ class AftersaleChainIntegrationTest {
                 + paid.movePointRight(2).longValueExact() + ",\"currency\":\"usd\",\"payment_intent\":\""
                 + paymentIntentOf(parent) + "\"}}}");
         assertThat(hook.statusCode()).as(hook.body()).isEqualTo(200);
-        await().atMost(Duration.ofSeconds(20))
+        // 行由异步监听写入，可能排在搜索索引重试之后：没有行时也要继续等，放宽等待
+        await().atMost(Duration.ofSeconds(60))
                 .untilAsserted(() -> assertThat(jdbc.sql("SELECT process_status FROM channel_event WHERE event_id = ?")
                                 .param(evt)
                                 .query(String.class)
-                                .single())
+                                .optional()
+                                .orElse(null))
                         .isEqualTo("DONE"));
         assertThat(events.of(RefundSucceeded.class).stream()
                         .filter(e -> e.bizNo().equals(as.get("aftersale_no"))))

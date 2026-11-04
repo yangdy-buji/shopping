@@ -1,20 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
 import { Button, Card, Form, Input, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { adminApi, type ListingSubmission, type SubmissionFilter } from "../../api";
 import { CLIENT, STATUS, StatusTag } from "./listing";
 
 /** 发品 / 提交记录：全部发品协议提交（开放接口、MCP、站内助手、导入），按单号、款编号、状态、来源筛选。 */
 export function SubmissionsPage() {
   const [page, setPage] = useState(1);
+  const [params, setParams] = useSearchParams();
+  const overdue = params.get("overdue") === "1";
   const [filter, setFilter] = useState<SubmissionFilter>({});
   const list = useQuery({
-    queryKey: ["listing-submissions", page, filter],
-    queryFn: () => adminApi.listingSubmissions(page, 20, filter),
+    queryKey: ["listing-submissions", page, filter, overdue],
+    queryFn: () => adminApi.listingSubmissions(page, 20, overdue ? { ...filter, overdue } : filter),
   });
   return (
-    <Card title="发品提交记录">
+    <Card
+      title="发品提交记录"
+      extra={
+        overdue ? (
+          <Tag color="red" closable onClose={() => setParams({})}>
+            只看审核已超时
+          </Tag>
+        ) : (
+          <Button size="small" onClick={() => setParams({ overdue: "1" })}>只看审核已超时</Button>
+        )
+      }
+    >
       <Form
         layout="inline"
         style={{ marginBottom: 16 }}

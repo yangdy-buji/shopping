@@ -350,6 +350,54 @@ public class OfferInternalService implements OfferInternalApi {
     }
 
     @Override
+    public List<Long> searchFallbackProductIds(String keyword, java.util.Collection<Long> categoryIds, int limit) {
+        int n = Math.max(1, Math.min(limit, MAX_BATCH));
+        QueryWrapper<ProductRow> q = new QueryWrapper<ProductRow>()
+                .select("id")
+                .eq("status", ProductStatus.ACTIVE.name())
+                .ne("product_type", ProductType.SERVICE.name())
+                .apply(
+                        "EXISTS (SELECT 1 FROM offer o WHERE o.product_id = product.id AND o.status = {0})",
+                        OfferStatus.ON_SHELF.name());
+        if (categoryIds != null && !categoryIds.isEmpty()) {
+            List<Long> expanded = expandCategories(categoryIds);
+            if (expanded.isEmpty()) {
+                return List.of();
+            }
+            q.in("category_id", expanded);
+        }
+        if (keyword != null) {
+            java.util.Arrays.stream(keyword.strip().split("\\s+"))
+                    .filter(w -> !w.isEmpty())
+                    .limit(5)
+                    .map(OfferInternalService::escapeLike)
+                    .forEach(w -> q.and(
+                            t -> t.apply("title LIKE {0}", w + "%").or().apply("title LIKE {0}", "% " + w + "%")));
+        }
+        return products.selectList(q.orderByDesc("id").last("LIMIT " + n)).stream()
+                .map(p -> p.id)
+                .toList();
+    }
+
+    private List<Long> expandCategories(java.util.Collection<Long> categoryIds) {
+        List<CategoryRow> roots = categories.selectByIds(categoryIds);
+        if (roots.isEmpty()) {
+            return List.of();
+        }
+        QueryWrapper<CategoryRow> q = new QueryWrapper<CategoryRow>().select("id");
+        q.and(t -> {
+            for (CategoryRow root : roots) {
+                t.or().likeRight("path", root.path);
+            }
+        });
+        return categories.selectList(q).stream().map(c -> c.id).toList();
+    }
+
+    private static String escapeLike(String word) {
+        return word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    @Override
     public CursorPage<Long> listIndexableProductIds(Long afterId, int size) {
         int n = Math.max(1, Math.min(size, 1000));
         List<Long> ids = products

@@ -27,6 +27,19 @@ public interface PriceAdminApi {
     /** 核验 MSRP：通过后 90 天内可作划线价（替代该 offer 之前的 MSRP）；驳回须填原因。 */
     void verifyMsrp(long priceId, long operatorId, boolean verified, String reason);
 
+    /** 待核验的 MSRP（最早提交的在前；管理后台 #21 的核验队列，变更 iteration-5 #249）。 */
+    PageResult<PendingMsrpView> listPendingMsrp(PageQuery page);
+
+    /** @param evidenceRef MSRP 依据 */
+    record PendingMsrpView(
+            long priceId,
+            long offerId,
+            long productId,
+            Money amount,
+            String evidenceRef,
+            long createdBy,
+            Instant createdAt) {}
+
     /** 应对问询：区间内每日价（price_daily）、参考价与 MSRP 依据；区间最长 366 天。 */
     StrikeEvidenceView getStrikeEvidence(long offerId, LocalDate from, LocalDate to);
 

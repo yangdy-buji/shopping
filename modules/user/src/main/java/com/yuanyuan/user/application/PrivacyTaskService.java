@@ -25,6 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class PrivacyTaskService implements PrivacyTaskApi, LegalHoldApi {
 
+    /** privacy_request.completion_note 的列长（V202612224901；变更 iteration-5 #280）。 */
+    static final int NOTE_MAX = 4000;
+
+    private static final String RETAINED_PREFIX = "Some information was kept as required or permitted by law: ";
+
     private final PrivacyStore store;
     private final PrivacyRequestMapper requests;
     private final UserMapper users;
@@ -82,7 +87,7 @@ class PrivacyTaskService implements PrivacyTaskApi, LegalHoldApi {
                 new UpdateWrapper<PrivacyRequestRow>()
                         .set("status", PrivacyRequestStatus.COMPLETED.name())
                         .set("completed_at", now)
-                        .set("completion_note", PrivacyStore.truncate(summary, 500))
+                        .set("completion_note", PrivacyStore.truncate(summary, NOTE_MAX))
                         .set(handlerId != null, "handler_id", handlerId)
                         .set("updated_at", now)
                         .setSql("version = version + 1")
@@ -93,7 +98,7 @@ class PrivacyTaskService implements PrivacyTaskApi, LegalHoldApi {
         }
         row.status = PrivacyRequestStatus.COMPLETED.name();
         row.completedAt = now;
-        row.completionNote = PrivacyStore.truncate(summary, 500);
+        row.completionNote = PrivacyStore.truncate(summary, NOTE_MAX);
         if (!PrivacyRequestType.DELETE.name().equals(row.type) && row.subjectUserId != null) {
             UserRow u = users.selectById(row.subjectUserId);
             if (u != null && u.email != null) {
@@ -111,9 +116,25 @@ class PrivacyTaskService implements PrivacyTaskApi, LegalHoldApi {
                 reasons.add(t.retainedReason().trim());
             }
         }
-        return reasons.isEmpty()
-                ? null
-                : "Some information was kept as required or permitted by law: " + String.join("; ", reasons);
+        return summaryOf(reasons);
+    }
+
+    /** 回执不能出现半句：超过列长时按整条原因取舍（内容太多只会少列后面的原因，不会截断句子）。 */
+    static String summaryOf(Set<String> reasons) {
+        if (reasons.isEmpty()) {
+            return null;
+        }
+        StringBuilder out = new StringBuilder(RETAINED_PREFIX);
+        boolean first = true;
+        for (String reason : reasons) {
+            int extra = reason.length() + (first ? 0 : 2);
+            if (out.length() + extra > NOTE_MAX) {
+                break;
+            }
+            out.append(first ? "" : "; ").append(reason);
+            first = false;
+        }
+        return out.toString();
     }
 
     @Override

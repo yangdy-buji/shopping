@@ -1,5 +1,6 @@
 "use client";
 
+import { clearLocalViews } from "@/lib/recent-views";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { discardQueued, setAnalyticsAllowed } from "@/lib/analytics";
@@ -76,6 +77,7 @@ export function ConsentProvider({ children, legalPages }: { children: ReactNode;
       const next = decide(state, choice, gpc, Math.floor(Date.now() / 1000), pendingVisitorId());
       if (!next.analytics) {
         discardQueued();
+        clearLocalViews();
         if (state?.analytics) clearAnalyticsCookies();
       }
       writeBrowserConsent(next);

@@ -20,6 +20,11 @@ public interface ValidationLookups {
 
     boolean warrantyTermsUsable(long warrantyTermsId);
 
+    /** 本商家的服务 offer（履约类型 SERVICE_APPOINTMENT）。 */
+    default boolean serviceOfferUsable(long serviceOfferId) {
+        return false;
+    }
+
     ImageCheck inspectImage(ListingDocument.Image image);
 
     /**

@@ -2,11 +2,14 @@ package com.yuanyuan.search.application;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.search.api.SearchApi;
 import com.yuanyuan.search.api.SearchError;
 import com.yuanyuan.search.api.SortType;
 import com.yuanyuan.search.application.SearchCatalogSource.FrontendCategory;
+import com.yuanyuan.search.domain.SearchTerms;
+import com.yuanyuan.search.domain.TermRuleSet;
 import com.yuanyuan.search.infrastructure.ItemSearcher;
 import com.yuanyuan.search.infrastructure.ItemSearcher.Criteria;
 import com.yuanyuan.search.infrastructure.ItemSearcher.Result;
@@ -23,24 +26,103 @@ import org.springframework.stereotype.Service;
 
 /**
  * 买家搜索与类目列表：前台类目展开为后台类目作为过滤条件；零结果时减少匹配词重试一次，仍无结果给出“Did you mean”。
- * OpenSearch 不可用时返回 SEARCH_UNAVAILABLE（503）；设计中的 MySQL 降级查询需要商品模块提供查询接口，一期未做。
+ *
+ * <ul>
+ *   <li>搜索词干预（{@link TermRuleCache}）：REDIRECT 与整词 BLOCK 不查索引；隐藏商品按款排除；PIN、BOOST、BURY 只在综合排序生效
+ *   <li>OpenSearch 不可用或熔断打开：走 {@link DegradedSearch}，结果带 degraded 标志；降级也失败才返回 SEARCH_UNAVAILABLE（503）
+ *   <li>查询统计（{@link QueryStatRecorder}）：只计无筛选的关键词首屏，零结果指减词重试之后；不把查询词写进日志
+ * </ul>
  */
 @Service
 class SearchService implements SearchApi {
 
     private static final Logger log = LoggerFactory.getLogger(SearchService.class);
     static final int KEYWORD_MAX = 128;
+    static final String FORCE_DEGRADED_FLAG = "search.force-degraded";
 
     private final ItemSearcher searcher;
     private final CategoryCache categories;
+    private final TermRuleCache rules;
+    private final QueryStatRecorder stats;
+    private final DegradedSearch degraded;
+    private final SuggestService suggest;
+    private final SitemapService sitemap;
+    private final FeatureFlags flags;
+    private final SearchMetrics metrics;
 
-    SearchService(ItemSearcher searcher, CategoryCache categories) {
+    SearchService(
+            ItemSearcher searcher,
+            CategoryCache categories,
+            TermRuleCache rules,
+            QueryStatRecorder stats,
+            DegradedSearch degraded,
+            SuggestService suggest,
+            SitemapService sitemap,
+            FeatureFlags flags,
+            SearchMetrics metrics) {
         this.searcher = searcher;
         this.categories = categories;
+        this.rules = rules;
+        this.stats = stats;
+        this.degraded = degraded;
+        this.suggest = suggest;
+        this.sitemap = sitemap;
+        this.flags = flags;
+        this.metrics = metrics;
     }
 
     @Override
     public SearchResultView search(SearchQuery q) {
+        validate(q);
+        String keyword = keyword(q);
+        String normalized = SearchTerms.normalize(keyword);
+        TermRuleSet.Applied applied = rules.match(normalized);
+        boolean counted = countsAsQuery(q, normalized);
+        if (applied.redirectUrl() != null) {
+            if (counted) {
+                stats.recordSearch(normalized, false);
+            }
+            return new SearchResultView(
+                    0, q.page(), q.size(), List.of(), List.of(), false, null, applied.redirectUrl(), false);
+        }
+        if (applied.blocked()) {
+            // 运营主动屏蔽：不算“零结果”缺口，不进零结果报表
+            if (counted) {
+                stats.recordSearch(normalized, false);
+            }
+            return empty(q);
+        }
+        CategoryTree tree = categories.tree();
+        Collection<Long> backend = null;
+        if (q.frontendCategoryId() != null) {
+            if (tree.find(q.frontendCategoryId()).isEmpty()) {
+                return empty(q);
+            }
+            backend = tree.backendCategoryIds(q.frontendCategoryId());
+        }
+        Map<Long, String> categoryFacet = new LinkedHashMap<>();
+        for (FrontendCategory child : tree.childrenOf(q.frontendCategoryId())) {
+            categoryFacet.put(child.id(), child.name());
+        }
+        if (flags.isOn(FORCE_DEGRADED_FLAG)) {
+            metrics.degraded(SearchMetrics.FORCED);
+            return degraded.search(q, keyword, backend, applied.hiddenFamilyIds());
+        }
+        try {
+            SearchResultView view = indexed(q, keyword, backend, categoryFacet, applied);
+            if (counted) {
+                stats.recordSearch(normalized, view.total() == 0);
+            }
+            return view;
+        } catch (OpenSearchUnavailableException e) {
+            // 只记录原因，不写查询词；降级结果不计入统计（零结果不可信）
+            log.warn("search degraded: {}", e.getMessage());
+            metrics.degraded(SearchMetrics.UNAVAILABLE);
+            return degraded.search(q, keyword, backend, applied.hiddenFamilyIds());
+        }
+    }
+
+    private static void validate(SearchQuery q) {
         if (q.page() < 1 || q.size() < 1 || q.size() > MAX_SIZE) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
@@ -49,23 +131,42 @@ class SearchService implements SearchApi {
         if ((long) q.page() * q.size() > MAX_WINDOW) {
             throw new BizException(SearchError.SEARCH_PAGE_TOO_DEEP);
         }
+    }
+
+    private static String keyword(SearchQuery q) {
         String keyword = q.keyword() == null ? null : q.keyword().strip();
-        if (keyword != null && keyword.length() > KEYWORD_MAX) {
-            keyword = keyword.substring(0, KEYWORD_MAX);
-        }
-        CategoryTree tree = categories.tree();
-        Collection<Long> backend = null;
-        Map<Long, String> categoryFacet = new LinkedHashMap<>();
-        if (q.frontendCategoryId() != null) {
-            if (tree.find(q.frontendCategoryId()).isEmpty()) {
-                return empty(q);
-            }
-            backend = tree.backendCategoryIds(q.frontendCategoryId());
-        }
-        for (FrontendCategory child : tree.childrenOf(q.frontendCategoryId())) {
-            categoryFacet.put(child.id(), child.name());
-        }
-        int from = (q.page() - 1) * q.size();
+        return keyword != null && keyword.length() > KEYWORD_MAX ? keyword.substring(0, KEYWORD_MAX) : keyword;
+    }
+
+    /** 只计无筛选、默认排序的关键词首屏：翻页与细化不是新的查询，筛选导致的零结果也不是选品缺口。 */
+    private static boolean countsAsQuery(SearchQuery q, String normalized) {
+        return !normalized.isEmpty()
+                && q.page() == 1
+                && q.frontendCategoryId() == null
+                && (q.brandIds() == null || q.brandIds().isEmpty())
+                && q.minPrice() == null
+                && q.maxPrice() == null
+                && (q.attrFilters() == null || q.attrFilters().isEmpty())
+                && !q.inStockOnly()
+                && q.fulfillmentType() == null
+                && q.deliveryBy() == null
+                && (q.sort() == null || q.sort() == SortType.RELEVANCE);
+    }
+
+    private SearchResultView indexed(
+            SearchQuery q,
+            String keyword,
+            Collection<Long> backend,
+            Map<Long, String> categoryFacet,
+            TermRuleSet.Applied applied) {
+        SortType sort = q.sort() == null ? SortType.RELEVANCE : q.sort();
+        boolean relevance = sort == SortType.RELEVANCE;
+        List<ItemCardView> pinned = relevance ? pinnedCards(q, backend, applied) : List.of();
+        List<Long> excluded = new ArrayList<>(applied.hiddenFamilyIds());
+        pinned.forEach(c -> excluded.add(c.familyId()));
+        // 置顶占据最前面的位置：第 1 页少取、后面的页前移，翻页不重复也不漏
+        int from = Math.max(0, (q.page() - 1) * q.size() - pinned.size());
+        int size = q.page() == 1 ? Math.max(0, q.size() - pinned.size()) : q.size();
         Criteria strict = new Criteria(
                 keyword,
                 false,
@@ -78,29 +179,67 @@ class SearchService implements SearchApi {
                 q.fulfillmentType(),
                 q.deliveryBy(),
                 null,
-                q.sort() == null ? SortType.RELEVANCE : q.sort(),
+                sort,
                 from,
-                q.size(),
+                size,
                 categoryFacet,
-                false);
-        try {
-            Result r = searcher.search(strict);
-            boolean relaxed = false;
-            String didYouMean = null;
-            if (r.total() == 0 && keyword != null && !keyword.isEmpty() && q.page() == 1) {
-                Result retry = searcher.search(withRelaxed(strict));
-                didYouMean = retry.didYouMean();
-                if (retry.total() > 0) {
-                    r = retry;
-                    relaxed = true;
-                }
+                false,
+                excluded,
+                relevance ? applied.boosts() : List.of());
+        Result r = searcher.search(strict);
+        boolean relaxed = false;
+        String didYouMean = null;
+        if (r.total() == 0 && pinned.isEmpty() && keyword != null && !keyword.isEmpty() && q.page() == 1) {
+            Result retry = searcher.search(withRelaxed(strict));
+            didYouMean = retry.didYouMean();
+            if (retry.total() > 0) {
+                r = retry;
+                relaxed = true;
             }
-            return new SearchResultView(
-                    r.total(), q.page(), q.size(), r.items(), r.facets(), relaxed, didYouMean, null);
-        } catch (OpenSearchUnavailableException e) {
-            log.warn("search unavailable: {}", e.getMessage());
-            throw new BizException(SearchError.SEARCH_UNAVAILABLE);
         }
+        List<ItemCardView> items = r.items();
+        if (q.page() == 1 && !pinned.isEmpty()) {
+            items = new ArrayList<>(pinned);
+            items.addAll(r.items());
+        }
+        return new SearchResultView(
+                r.total() + pinned.size(), q.page(), q.size(), items, r.facets(), relaxed, didYouMean, null, false);
+    }
+
+    /** 置顶商品：同样要满足当前筛选，不可索引的自然跳过；按配置顺序，同款只留第一个。翻页也要算（决定排除与偏移）。 */
+    private List<ItemCardView> pinnedCards(SearchQuery q, Collection<Long> backend, TermRuleSet.Applied applied) {
+        if (applied.pinnedProductIds().isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = applied.pinnedProductIds();
+        Result r = searcher.search(new Criteria(
+                null,
+                false,
+                backend,
+                q.brandIds(),
+                q.minPrice(),
+                q.maxPrice(),
+                q.attrFilters(),
+                q.inStockOnly(),
+                q.fulfillmentType(),
+                q.deliveryBy(),
+                ids,
+                SortType.RELEVANCE,
+                0,
+                ids.size(),
+                null,
+                false,
+                applied.hiddenFamilyIds(),
+                List.of()));
+        List<ItemCardView> out = new ArrayList<>();
+        for (Long id : ids) {
+            r.items().stream()
+                    .filter(i -> i.productId() == id)
+                    .findFirst()
+                    .filter(c -> out.stream().noneMatch(o -> o.familyId() == c.familyId()))
+                    .ifPresent(out::add);
+        }
+        return out;
     }
 
     private static Criteria withRelaxed(Criteria c) {
@@ -120,16 +259,38 @@ class SearchService implements SearchApi {
                 c.from(),
                 c.size(),
                 c.categoryFacet(),
-                true);
+                true,
+                c.excludedFamilyIds(),
+                c.boosts());
     }
 
     private static SearchResultView empty(SearchQuery q) {
-        return new SearchResultView(0, q.page(), q.size(), List.of(), List.of(), false, null, null);
+        return new SearchResultView(0, q.page(), q.size(), List.of(), List.of(), false, null, null, false);
     }
 
     @Override
     public List<CategoryNodeView> categoryTree() {
         return categories.tree().toViews();
+    }
+
+    @Override
+    public List<SuggestItem> suggest(String prefix, int limit) {
+        return suggest.suggest(prefix, limit);
+    }
+
+    @Override
+    public List<String> hotTerms(int limit) {
+        return suggest.hotTerms(limit);
+    }
+
+    @Override
+    public void recordClick(String query) {
+        stats.recordClick(query);
+    }
+
+    @Override
+    public Optional<byte[]> sitemapFile(String name) {
+        return sitemap.file(name);
     }
 
     /** 按 id 取卡片（首页商品楼层），保持给定顺序，不在索引中的跳过。 */
@@ -200,13 +361,26 @@ class SearchService implements SearchApi {
         }
     }
 
-    /** 按条件取卡片（首页商品楼层的 query 配置）；失败时返回空，楼层不展示。 */
+    /**
+     * 按条件取卡片（首页商品楼层的 query 配置）；失败时返回空，楼层不展示。不走干预规则、不计查询统计、不降级
+     * （楼层是运营配置的固定内容，不是买家的查询）。
+     */
     List<ItemCardView> cardsByQuery(String keyword, Long frontendCategoryId, SortType sort, int limit) {
+        SearchQuery q =
+                new SearchQuery(keyword, frontendCategoryId, null, null, null, null, false, null, null, sort, 1, limit);
         try {
-            return search(new SearchQuery(
-                            keyword, frontendCategoryId, null, null, null, null, false, null, null, sort, 1, limit))
+            validate(q);
+            CategoryTree tree = categories.tree();
+            Collection<Long> backend = null;
+            if (frontendCategoryId != null) {
+                if (tree.find(frontendCategoryId).isEmpty()) {
+                    return List.of();
+                }
+                backend = tree.backendCategoryIds(frontendCategoryId);
+            }
+            return indexed(q, keyword(q), backend, new LinkedHashMap<>(), TermRuleSet.Applied.NONE)
                     .items();
-        } catch (BizException e) {
+        } catch (BizException | OpenSearchUnavailableException e) {
             return List.of();
         }
     }

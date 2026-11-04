@@ -12,10 +12,12 @@ import { RecallDetailPage } from "./pages/product/RecallDetailPage";
 import { RecallsPage } from "./pages/product/RecallsPage";
 import { ReviewPage } from "./pages/product/ReviewPage";
 import { HomeConfigPage } from "./pages/cms/HomeConfigPage";
+import { SearchOpsPage } from "./pages/cms/SearchOpsPage";
 import { AccountsPage } from "./pages/system/AccountsPage";
 import { AuditPage } from "./pages/system/AuditPage";
 import { RolesPage } from "./pages/system/RolesPage";
 import { ApiKeysPage } from "./pages/system/ApiKeysPage";
+import { SkillReleasesPage } from "./pages/system/SkillReleasesPage";
 import { ConfigPage } from "./pages/system/ConfigPage";
 import { RiskPage } from "./pages/risk/RiskPage";
 import { OrdersPage } from "./pages/trade/OrdersPage";
@@ -46,6 +48,13 @@ import { CustomerReviewsPage } from "./pages/review/CustomerReviewsPage";
 import { ShippingSettingsPage } from "./pages/fulfillment/ShippingSettingsPage";
 import { PrivacyPage, PrivacyRequestPage } from "./pages/privacy/PrivacyPage";
 
+import { HelpPagesPage } from "./pages/cms/HelpPagesPage";
+import { InspectionPage } from "./pages/listing/InspectionPage";
+import { TaxConfigPage } from "./pages/settlement/TaxConfigPage";
+import { FlowsPage } from "./pages/system/FlowsPage";
+import { JobsPage } from "./pages/system/JobsPage";
+import { NotificationTemplatesPage } from "./pages/system/NotificationTemplatesPage";
+
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   {
@@ -73,12 +82,20 @@ export const router = createBrowserRouter([
       { path: "recalls", element: <RecallsPage /> },
       { path: "recalls/:recallNo", element: <RecallDetailPage /> },
       { path: "cms/home", element: <HomeConfigPage /> },
+      { path: "search-ops", element: <SearchOpsPage /> },
       { path: "promotion", element: <PromotionsPage /> },
       { path: "system/accounts", element: <AccountsPage /> },
       { path: "system/roles", element: <RolesPage /> },
       { path: "system/audit", element: <AuditPage /> },
       { path: "system/config", element: <ConfigPage /> },
+      { path: "system/jobs", element: <JobsPage /> },
+      { path: "system/flows", element: <FlowsPage /> },
+      { path: "cms/help", element: <HelpPagesPage /> },
+      { path: "notification/templates", element: <NotificationTemplatesPage /> },
+      { path: "settlement/tax", element: <TaxConfigPage /> },
+      { path: "listing/inspection", element: <InspectionPage /> },
       { path: "system/open-api-keys", element: <ApiKeysPage /> },
+      { path: "system/skill-releases", element: <SkillReleasesPage /> },
       { path: "risk", element: <RiskPage /> },
       { path: "privacy", element: <PrivacyPage /> },
       { path: "privacy/requests/:requestNo", element: <PrivacyRequestPage /> },

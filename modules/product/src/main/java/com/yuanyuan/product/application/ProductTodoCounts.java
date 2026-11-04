@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
  * 商品待办计数（通知与统计 §8 商品与发品协议行；管理后台 #1 自营运营；变更 iteration-4 #386）。只读本模块的表：
  * SUBMISSION_PENDING_REVIEW 待审产品提交、OFFER_CONTENT_PENDING 待内容审核的商品、PRICE_APPROVAL_PENDING 待审批改价、
  * LISTING_IN_REVIEW 审核中的发品提交（含超过审核时限的）；CUSTOMER_REVIEW_PENDING 评价待处理（待审核评价、待审核图片、有未处理举报的评价；
- * 迭代 5 切片 5B，变更 iteration-5 #50，口径同评价审核队列 ReviewStore.countQueue）。
+ * 迭代 5 切片 5B，变更 iteration-5 #50，口径同评价审核队列 ReviewStore.countQueue）；LISTING_REVIEW_OVERDUE 已过审核时限的发品提交（读时判定）、SKILL_RELEASE_PENDING_REVIEW 待复核的技能包（全平台，不按商家；切片 U4，变更 #275）。
  */
 @Component
 class ProductTodoCounts implements TodoCountApi {
@@ -24,6 +24,8 @@ class ProductTodoCounts implements TodoCountApi {
             "OFFER_CONTENT_PENDING",
             "PRICE_APPROVAL_PENDING",
             "LISTING_IN_REVIEW",
+            "LISTING_REVIEW_OVERDUE",
+            "SKILL_RELEASE_PENDING_REVIEW",
             "CUSTOMER_REVIEW_PENDING");
 
     private static final String SELLER = " AND (:seller IS NULL OR seller_id = :seller)";
@@ -52,11 +54,20 @@ class ProductTodoCounts implements TodoCountApi {
                 case "PRICE_APPROVAL_PENDING" ->
                     "SELECT COUNT(*) FROM price_change_request WHERE status = 'PENDING_APPROVAL'";
                 case "LISTING_IN_REVIEW" -> "SELECT COUNT(*) FROM listing_submission WHERE status = 'IN_REVIEW'";
+                case "LISTING_REVIEW_OVERDUE" ->
+                    "SELECT COUNT(*) FROM listing_submission WHERE status = 'IN_REVIEW'"
+                            + " AND review_deadline_at <= UTC_TIMESTAMP(3)";
                 case "CUSTOMER_REVIEW_PENDING" -> null;
                 default -> null;
             };
             if ("CUSTOMER_REVIEW_PENDING".equals(t)) {
                 out.put(t, reviews.countQueue(sellerId));
+            } else if ("SKILL_RELEASE_PENDING_REVIEW".equals(t)) {
+                out.put(
+                        t,
+                        jdbc.sql("SELECT COUNT(*) FROM listing_skill_release WHERE status = 'STAGED'")
+                                .query(Long.class)
+                                .single());
             } else if (sql != null) {
                 out.put(
                         t,

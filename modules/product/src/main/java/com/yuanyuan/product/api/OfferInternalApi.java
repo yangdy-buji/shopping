@@ -33,6 +33,13 @@ public interface OfferInternalApi {
     CursorPage<Long> listIndexableProductIds(Long afterId, int size);
 
     /**
+     * 搜索降级（非功能与安全基线 §4，切片 U2）：OpenSearch 不可用时的候选产品 id。ACTIVE、非服务类、有在售 offer；
+     * keyword 按词做标题前缀匹配（全部词都要命中，最多取前 5 个词）；categoryIds 含其全部子类目。按 id 倒序，不超过 limit（上限 200）。
+     * 只给候选：可售判定、价格与隐藏价格由搜索按建索引的同一套规则判定。
+     */
+    List<Long> searchFallbackProductIds(String keyword, java.util.Collection<Long> categoryIds, int limit);
+
+    /**
      * 下单快照：交易写入订单行，售后、履约、营销复用。
      *
      * @param shipRestriction 已合并类目默认（产品为空时取类目）

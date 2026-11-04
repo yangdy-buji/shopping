@@ -62,3 +62,17 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 
 ## 迭代 6 切片 6A（变更 iteration-5 #121）
 - 服务 offer（SERVICE_APPOINTMENT）与赠品专用 offer 一样不进搜索（`ProductCatalogSource.toOffer`）；ServiceType 改引 common.model
+
+## 波次 3 切片 U2 搜索运营（变更 iteration-5 #220–#239）
+- 归属的表追加：`search_synonym`、`search_term_rule`、`hot_search_term`、`search_suggest_term`、`search_query_stat`、`sitemap_entry`（迁移 V2026122246NN）
+- `SearchService`：干预规则（`TermRuleCache`，快照 60 秒）→ 索引查询 → OpenSearchUnavailable 时走 `DegradedSearch`（`SearchCatalogSource.searchCandidates` + `ProductIndexer.build`，结果带 degraded）；`QueryStatRecorder` 只计无筛选的关键词首屏，每个 web 实例自带后台线程刷盘（调度只在 worker），查询词不写日志
+- `OpenSearchBreaker`（resilience4j 核心包）只包买家查询（`ItemIndexStore.search`、`SuggestStore.suggest`）；写入、重建、健康检查不经过。指标 `SearchMetrics`，告警 shop-search-degraded，开关 `search.force-degraded`
+- 同义词只在建索引时写入分析器（`ItemIndexStore.applySynonyms`），保存后经全量重建生效（后台“立即生效”或每日重建）；保存时用 `SynonymTerms` 严格校验
+- 联想：`SuggestService` + `SuggestStore`（suggest_term 固定索引 + 商品索引 suggest），`SuggestTermSync` 由 worker 每 5 分钟同步；热搜 `HotTermSynthesizer`
+- sitemap：`SitemapListener`（消费者 search.sitemap）→ `SitemapService`（sitemap_entry 增量、每日校正、写对象存储 sitemap/*.xml、白名单读取；pages 文件含帮助中心，变更 #293）
+- 任务（`SearchOpsJobs`，worker）：search.suggest-sync、search.hot-terms、search.sitemap-generate、search.sitemap-reconcile
+- 对外 api 追加：`SearchApi.suggest` / `hotTerms` / `recordClick` / `sitemapFile`，`SearchOpsAdminApi`（search:ops）；依赖追加 `OfferInternalApi.searchFallbackProductIds`
+- 测试：`app/.../SearchOpsIntegrationTest`（替身数据源）、`SearchChainIntegrationTest.searchOps`（真实商品模块的 sitemap 事件、降级 SQL、后台接口与审计）；OpenSearch 容器跨测试类共用，本类前后清索引
+
+## 切片 U3 帮助中心（变更 iteration-5 #243–#245）
+- `api/CmsPageApi`、`application/CmsPageService`、表 cms_page、cms_page_version（V202612224703，含 7 篇预置文章）；已发布版本不可改；生效版本读时判定（已生效的版本号最大的一版）；发 `events.search.CmsPagePublished`（一期无消费方）。错误码 CMS_PAGE_*。政策页不在 CMS（#244）

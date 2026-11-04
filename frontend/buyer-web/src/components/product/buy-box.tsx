@@ -1,3 +1,4 @@
+import { StockAlertButton } from "@/components/assets/product-asset-buttons";
 import { Button } from "@/components/ui/button";
 import { PurchaseWithServices } from "./add-to-cart";
 import { DeliveryEstimateBox } from "./buy-box-estimates";
@@ -33,6 +34,10 @@ export function BuyBox({ page, offer }: { page: ProductPage; offer: ProductOffer
             This item can&apos;t be added to your cart right now.
           </p>
         </div>
+      )}
+      {/* 与后端 requireWatchable 同一口径：看库存，不看 availability（有库存但没有有效价格时也是“不可购买”，却不会有到货事件） */}
+      {!discontinued && offer?.inStock === false && page.productId && offer.offerId && offer.fulfillmentType === "PHYSICAL" && (
+        <StockAlertButton productId={page.productId} offerId={offer.offerId} returnTo={page.url ?? "/"} />
       )}
       {inStock && offer?.offerId && offer.fulfillmentType === "PHYSICAL" && (
         <DeliveryEstimateBox offerId={offer.offerId} />

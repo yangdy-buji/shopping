@@ -46,3 +46,6 @@
 
 ## review-money（2026-11-02）
 - `TaxProviderService.reverse` 拆为 plan / isFullReversal / committedLines（adjust 共用 committedLines），行为不变
+
+## 切片 U3（变更 iteration-5 #253）
+- `TaxSettings.fallbackRates`：sys_config tax.registered-states 维护后，未登记或未到生效日期的州备用税率按 0；空数组不改变行为。Stripe Tax 不受此参数影响

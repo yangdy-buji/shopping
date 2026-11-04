@@ -659,8 +659,34 @@ groups:
         labels:
           severity: P2
         annotations:
-          summary: '搜索接口不可用（503 SEARCH_UNAVAILABLE，首页商品楼层不展示）；下单不受影响'
-          runbook_url: docs/runbook/incidents.md#数据库故障
+          summary: 'OpenSearch 不可用：搜索走 MySQL 降级，联想为空，首页商品楼层不展示；下单不受影响'
+          runbook_url: docs/runbook/incidents.md#搜索降级
+      - uid: shop-search-degraded
+        title: 搜索处于降级
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: '(max(shop_search_breaker_state) >= 2) or (sum(increase(shop_search_degraded_total[5m])) > 0)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: 'OpenSearch 查询熔断打开或买家搜索走 MySQL 降级（结果可能不完整、没有分面、联想为空）；下单不受影响'
+          runbook_url: docs/runbook/incidents.md#搜索降级
       - uid: shop-jvm-heap
         title: JVM 堆使用率超过 90%
         condition: B

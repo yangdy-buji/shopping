@@ -23,5 +23,15 @@
 
 ## 事件追加（切片 6B，变更 iteration-5 #151）
 - `events.user.ConsentChanged`：同意状态实际变化（含注册），消费方 notification（营销同意副本）
+
 ## 迭代 6 切片 6A（变更 iteration-5 #120、#133）
 - `events.fulfillment` 追加 WorkOrderCreated / Scheduled / Dispatched / Started / Completed / Failed / Cancelled / Reassigned / NoShow / ScheduleOverdue / VisitUpcoming、ProviderLicenseExpiring、ProviderSuspended（bizNo = 工单号或服务方、资质 id；不含地址与电话）
+
+## 波次 3 切片 U1（变更 iteration-5 #204）
+- `events.user.StockAlertTriggered`：alertId、cycle、buyerId、offerId、productId、channel、productTitle、productUrl；消费方 notification
+
+## 事件追加（切片 U3，变更 iteration-5 #245）
+- `events.search.CmsPagePublished`：帮助文章发布（slug、versionNo、materialChange 恒 false、effectiveAt），一期无消费方
+
+## 波次 3 切片 U4（变更 iteration-5 #274）
+- `events.product.ListingReviewOverdue`：一批新超时的发品提交（count、最多 20 个单号、最早截止），消费方 notification

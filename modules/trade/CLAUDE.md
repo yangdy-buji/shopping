@@ -184,3 +184,6 @@
 - 购物车：`domain/ServiceSelection`（互斥、依赖）、`CartService.changeServices`；再次购买带回可选服务
 - 流程：`BuiltinFlow.orderFlowType(…, hasInstall)`；`OrderFulfillmentListener` 工单事件维护 SERVICE_PENDING；`OrderViews.serviceHints`、`LineView.service`；改地址校验覆盖 SERVICE_NOT_COVERED
 - 依赖：fulfillment `ServiceAppointmentApi`；测试 `domain/ServiceSelectionTest`
+
+## 切片 U3（变更 iteration-5 #252）
+- `api/FlowQueryApi`（交易流程查看，只读）：`application/order/FlowQueryService` 读 `BuiltinFlow`（新增 nextStages、timeouts）与 `infrastructure/FlowStatsMapper`（未到终态子单数）

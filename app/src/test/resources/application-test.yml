@@ -19,6 +19,8 @@ shop:
     # 默认指向不可达地址，绝不连到本机共享的 dev OpenSearch；需要搜索的测试用 OpenSearchTestContainer 覆盖
     opensearch:
       url: http://127.0.0.1:1
+      # 容器在高负载的共享机器上偶尔超过生产的 1 秒：超时会走 MySQL 降级，让索引相关断言读到不同来源的数据
+      query-timeout: PT5S
     index:
       replicas: 0
   channel:

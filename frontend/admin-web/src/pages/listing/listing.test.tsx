@@ -63,6 +63,23 @@ function renderDetail(no = "LS1ABC") {
   );
 }
 
+describe("审核超时筛选", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("待办跳转带 overdue，切换后请求不再带", async () => {
+    serve({ path: "/api/admin/v1/listing/submissions", body: { items: [], total: 0, page: 1, size: 20 } });
+    renderPage(<SubmissionsPage />, "/listing/submissions?overdue=1");
+    expect(await screen.findByText("只看审核已超时")).toBeTruthy();
+    await waitFor(() => expect(calls.some((c) => c.path.includes("overdue=true"))).toBe(true));
+  });
+});
+
 describe("发品提交记录", () => {
   beforeEach(() => {
     calls.length = 0;

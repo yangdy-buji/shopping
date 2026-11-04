@@ -32,7 +32,7 @@ export function ApiKeysPage() {
   return (
     <Card title="发品协议 API Key" extra={<Button type="primary" onClick={() => setCreating(true)}>签发 API Key</Button>}>
       <Typography.Paragraph type="secondary">
-        外部 Agent 用 Authorization: Bearer &lt;key&gt; 调用 /open/listing/v1。listing:publish 默认不勾选；吊销立即生效。
+        外部 Agent 用 Authorization: Bearer &lt;key&gt; 调用 /open/listing/v1。listing:publish 默认不勾选；吊销立即生效。连续 90 天未使用的 Key 会提醒创建人，确认没人用请吊销。
       </Typography.Paragraph>
       <Table<ApiKeyItem>
         rowKey="keyId"
@@ -43,7 +43,15 @@ export function ApiKeysPage() {
           { title: "名称", dataIndex: "name" },
           { title: "前缀", dataIndex: "prefix", render: (p: string) => <code>{p}</code> },
           { title: "scope", dataIndex: "scopes", render: (s: string[]) => s?.map((x) => <Tag key={x}>{x}</Tag>) },
-          { title: "状态", dataIndex: "status", render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag> },
+          {
+            title: "状态",
+            render: (_, k) => (
+              <Space size={4}>
+                <Tag color={STATUS[k.status!]?.color}>{STATUS[k.status!]?.label ?? k.status}</Tag>
+                {k.idle ? <Tag color="gold">长期未使用</Tag> : null}
+              </Space>
+            ),
+          },
           { title: "最近使用", dataIndex: "lastUsedAt", render: time },
           { title: "过期时间", dataIndex: "expiresAt", render: (v?: string) => (v ? time(v) : "不过期") },
           {

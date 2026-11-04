@@ -310,7 +310,9 @@ final class ListingFieldDocs {
                     false,
                     null,
                     ListingValidator.SERVICE_MODES,
-                    "{serviceOfferId, mode: INCLUDED | OPTIONAL}; serviceOfferId is an id (quoted string)."),
+                    "{serviceOfferId, mode: INCLUDED | OPTIONAL}; serviceOfferId is an id (quoted string) of one of your service"
+                            + " offers. Physical items delivered by the platform only. Present = replaces the services"
+                            + " of every offer in this document, [] removes them; omitted = no change."),
             row(
                     "publish",
                     "boolean",

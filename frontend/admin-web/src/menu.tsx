@@ -39,6 +39,7 @@ export const MENU: MenuNode[] = [
       { key: "customer-reviews", label: "评价管理", path: "/customer-reviews", permission: "review:moderate|review:reply" },
       { key: "listing-submissions", label: "发品提交记录", path: "/listing/submissions", permission: "listing:submission" },
       { key: "inventory", label: "库存调整", path: "/inventory", permission: "inventory:adjust" },
+      { key: "listing-inspection", label: "商品巡检", path: "/listing/inspection", permission: "listing:submission|product:review" },
     ],
   },
   {
@@ -56,7 +57,10 @@ export const MENU: MenuNode[] = [
     icon: <LayoutOutlined />,
     children: [
       { key: "cms-home", label: "首页配置", path: "/cms/home", permission: "cms:home" },
+      { key: "search-ops", label: "搜索运营", path: "/search-ops", permission: "search:ops" },
       { key: "promotions", label: "营销活动与券", path: "/promotion", permission: "promotion:manage" },
+      { key: "help-pages", label: "帮助中心", path: "/cms/help", permission: "cms:page" },
+      { key: "notify-templates", label: "通知模板", path: "/notification/templates", permission: "notification:template" },
     ],
   },
   {
@@ -101,6 +105,7 @@ export const MENU: MenuNode[] = [
       { key: "disputes", label: "拒付", path: "/payment/disputes", permission: "payment:dispute" },
       { key: "refund-exceptions", label: "退款异常", path: "/payment/refund-exceptions", permission: "payment:refund:exception" },
       { key: "risk-control", label: "用户与风控", path: "/risk", permission: "risk:manage" },
+      { key: "tax-config", label: "税务配置", path: "/settlement/tax", permission: "tax:config" },
     ],
   },
   {
@@ -113,7 +118,10 @@ export const MENU: MenuNode[] = [
       { key: "audit", label: "审计日志", path: "/system/audit", permission: "system:audit" },
       { key: "config", label: "参数与功能开关", path: "/system/config", permission: "system:config" },
       { key: "open-api-keys", label: "发品协议 API Key", path: "/system/open-api-keys", permission: "open:manage" },
+      { key: "skill-releases", label: "发品技能包", path: "/system/skill-releases", permission: "listing:skill:release" },
       { key: "privacy", label: "隐私与同意", path: "/privacy", permission: "privacy:handle" },
+      { key: "jobs", label: "定时任务", path: "/system/jobs", permission: "system:job" },
+      { key: "flows", label: "交易流程查看", path: "/system/flows", permission: "system:config" },
     ],
   },
 ];

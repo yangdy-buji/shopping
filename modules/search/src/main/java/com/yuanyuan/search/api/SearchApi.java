@@ -24,6 +24,24 @@ public interface SearchApi {
      */
     List<ItemCardView> similarItems(long categoryId, long excludeFamilyId, int limit);
 
+    /** 联想词（目标 50 毫秒）：OpenSearch 不可用或降级时返回空列表，不抛异常。limit 上限 10。 */
+    List<SuggestItem> suggest(String prefix, int limit);
+
+    /** 热搜词：运营配置 + 按天统计合成；上限 20。 */
+    List<String> hotTerms(int limit);
+
+    /** 结果点击计数（只进按天汇总的查询统计，不关联买家；疑似个人信息的词丢弃）。 */
+    void recordClick(String query);
+
+    /** sitemap 文件内容；name 为 index、categories、pages 或 products-N，不存在时为空。 */
+    java.util.Optional<byte[]> sitemapFile(String name);
+
+    /**
+     * @param text 联想词
+     * @param targetCategoryId 可直达的前台类目，没有为空
+     */
+    record SuggestItem(String text, Long targetCategoryId, String targetCategoryName) {}
+
     /**
      * @param keyword 为空时按类目浏览
      * @param attrFilters attrId → valueIds：同一属性内为“或”，不同属性之间为“且”
@@ -50,7 +68,8 @@ public interface SearchApi {
      * @param total 款数（family_id 去重计数）
      * @param relaxedQuery 原查询零结果，已减少匹配词重试
      * @param didYouMean 零结果时的拼写建议，没有为空
-     * @param redirectUrl 搜索词干预的跳转（搜索运营上线后启用），一期为空
+     * @param redirectUrl 搜索词干预的跳转（站内路径），此时没有结果
+     * @param degraded OpenSearch 不可用，结果来自 MySQL 降级查询：可能不完整，没有分面
      */
     record SearchResultView(
             long total,
@@ -60,7 +79,8 @@ public interface SearchApi {
             List<Facet> facets,
             boolean relaxedQuery,
             String didYouMean,
-            String redirectUrl) {}
+            String redirectUrl,
+            boolean degraded) {}
 
     /**
      * 列表卡片（代表变体）：一期只展示索引价格，不展示到手价；priceHidden 时不返回价格与划线价。

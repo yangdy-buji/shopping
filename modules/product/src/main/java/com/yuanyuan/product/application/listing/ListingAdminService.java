@@ -32,11 +32,52 @@ class ListingAdminService implements ListingProtocolAdminApi {
     private final ListingSubmissions store;
     private final ListingConverter converter;
     private final ApplicationEventPublisher events;
+    private final com.yuanyuan.product.infrastructure.listing.ListingSubmissionMapper submissions;
+    private final java.time.Clock clock;
 
-    ListingAdminService(ListingSubmissions store, ListingConverter converter, ApplicationEventPublisher events) {
+    ListingAdminService(
+            ListingSubmissions store,
+            ListingConverter converter,
+            ApplicationEventPublisher events,
+            com.yuanyuan.product.infrastructure.listing.ListingSubmissionMapper submissions,
+            java.time.Clock clock) {
         this.store = store;
         this.converter = converter;
         this.events = events;
+        this.submissions = submissions;
+        this.clock = clock;
+    }
+
+    @Override
+    public ListingMetricsView metrics(int days) {
+        int window = Math.clamp(days, 1, 366);
+        java.time.LocalDateTime since = java.time.LocalDateTime.ofInstant(
+                clock.instant().minus(java.time.Duration.ofDays(window)), java.time.ZoneOffset.UTC);
+        return new ListingMetricsView(
+                window,
+                submissions.statsByClient(since).stream()
+                        .map(c -> {
+                            long decided = c.approved + c.rejected;
+                            return new ListingChannelMetrics(
+                                    com.yuanyuan.product.api.ListingProtocolApi.ClientType.valueOf(c.clientType),
+                                    c.total,
+                                    c.validationFailed,
+                                    c.inReview,
+                                    c.approved,
+                                    c.rejected,
+                                    decided == 0
+                                            ? null
+                                            : java.math.BigDecimal.valueOf(c.approved)
+                                                    .divide(
+                                                            java.math.BigDecimal.valueOf(decided),
+                                                            3,
+                                                            java.math.RoundingMode.HALF_UP),
+                                    c.avgReviewMinutes);
+                        })
+                        .toList(),
+                submissions.topIssues(since, 20).stream()
+                        .map(i -> new ListingIssueHit(i.code, i.severity, i.hits))
+                        .toList());
     }
 
     @Override
@@ -61,7 +102,9 @@ class ListingAdminService implements ListingProtocolAdminApi {
                                             : q.clientType().name())
                             .eq(q.categoryId() != null, "category_id", q.categoryId())
                             .ge(q.from() != null, "created_at", ListingSubmissions.utc(q.from()))
-                            .lt(q.to() != null, "created_at", ListingSubmissions.utc(q.to()));
+                            .lt(q.to() != null, "created_at", ListingSubmissions.utc(q.to()))
+                            .eq(q.overdue(), "status", SubmissionStatus.IN_REVIEW.name())
+                            .le(q.overdue(), "review_deadline_at", store.now());
                 },
                 page);
     }

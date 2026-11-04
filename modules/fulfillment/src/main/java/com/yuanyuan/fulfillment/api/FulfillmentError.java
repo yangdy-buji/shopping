@@ -92,6 +92,7 @@ public enum FulfillmentError implements ErrorCode {
     FUL_WORK_ORDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "Service appointment not found."),
     FUL_WORK_ORDER_STATE(ErrorCategory.CONFLICT, "This service appointment can't be changed right now."),
     FUL_PROOF_REQUIRED(ErrorCategory.BUSINESS_RULE, "Proof is required to record this."),
+    FUL_PROOF_FILE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The photo is invalid. Please upload it again."),
     FUL_LICENSE_INVALID(ErrorCategory.BUSINESS_RULE, "The provider or technician has no valid license for this job."),
     FUL_PROVIDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "Service provider not found."),
     FUL_PROVIDER_INVALID(ErrorCategory.INVALID_ARGUMENT, "The service provider settings are invalid.");

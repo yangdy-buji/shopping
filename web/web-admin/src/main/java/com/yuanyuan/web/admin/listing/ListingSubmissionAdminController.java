@@ -46,6 +46,43 @@ class ListingSubmissionAdminController {
         this.protocol = protocol;
     }
 
+    record ListingChannelItem(
+            ClientType clientType,
+            String total,
+            String validationFailed,
+            String inReview,
+            String approved,
+            String rejected,
+            Double passRate,
+            Long avgReviewMinutes) {}
+
+    record ListingIssueItem(String code, String severity, String hits) {}
+
+    record ListingMetricsResponse(int days, List<ListingChannelItem> channels, List<ListingIssueItem> topIssues) {}
+
+    @Operation(operationId = "listingMetrics", summary = "发品指标与规则命中（商品巡检）")
+    @RequirePermission({Permissions.LISTING_SUBMISSION, Permissions.PRODUCT_REVIEW})
+    @GetMapping("/metrics")
+    ListingMetricsResponse metrics(@RequestParam(defaultValue = "30") int days) {
+        ListingProtocolAdminApi.ListingMetricsView v = admin.metrics(days);
+        return new ListingMetricsResponse(
+                v.days(),
+                v.channels().stream()
+                        .map(c -> new ListingChannelItem(
+                                c.clientType(),
+                                String.valueOf(c.total()),
+                                String.valueOf(c.validationFailed()),
+                                String.valueOf(c.inReview()),
+                                String.valueOf(c.approved()),
+                                String.valueOf(c.rejected()),
+                                c.passRate() == null ? null : c.passRate().doubleValue(),
+                                c.avgReviewMinutes()))
+                        .toList(),
+                v.topIssues().stream()
+                        .map(i -> new ListingIssueItem(i.code(), i.severity(), String.valueOf(i.hits())))
+                        .toList());
+    }
+
     record ListingOfferItem(
             String sellerSku, String offerId, String productId, String matchResult, String offerStatus) {}
 
@@ -92,6 +129,7 @@ class ListingSubmissionAdminController {
             @RequestParam(required = false) String categoryId,
             @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to,
+            @RequestParam(defaultValue = "false") boolean overdue,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return admin.list(
@@ -103,7 +141,8 @@ class ListingSubmissionAdminController {
                                 clientType,
                                 categoryId == null || categoryId.isBlank() ? null : parse(categoryId),
                                 from,
-                                to),
+                                to,
+                                overdue),
                         new PageQuery(page, size))
                 .map(ListingSubmissionAdminController::item);
     }

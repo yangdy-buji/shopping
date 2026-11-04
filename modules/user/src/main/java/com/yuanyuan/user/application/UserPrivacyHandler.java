@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
  *   <li>EXPORT：统计本模块与通知模块的个人数据条数（导出内容由 web-buyer 在下载时按各模块只读接口实时汇总，不另存副本）；</li>
  *   <li>DELETE（删除请求与账户注销共用的删除执行器）：账号处于法律保留时跳过并记录；否则先发注销确认 ACCOUNT_CLOSED，
  *       再去标识化账号（邮箱、电话、昵称、头像、密码置空，status = CLOSED）、删除第三方登录绑定、地址簿、当前同意状态、生命周期、
- *       改邮箱记录与验证码，吊销全部会话并删除设备登录记录；通知模块删除站内信。同意证据、风控与审计记录按保留例外保留；</li>
+ *       改邮箱记录、验证码与买家资产（收藏、最近浏览、到货通知），吊销全部会话并删除设备登录记录；通知模块删除站内信。同意证据、风控与审计记录按保留例外保留；</li>
  * </ul>
  * 处理幂等：重复执行只会重复置空 / 删除，不报错。
  */
@@ -33,7 +33,7 @@ class UserPrivacyHandler {
 
     static final String USER_RETAINED =
             "Consent and opt-out records, fraud-prevention and security logs are kept as" + " permitted by law";
-    /** 进入 privacy_request.completion_note（VARCHAR(500)，超长截断）：保持简短，别把后面模块的保留原因挤掉。 */
+    /** 进入回执邮件（privacy_request.completion_note，按整条原因汇总，变更 iteration-5 #280）：对买家讲清楚即可，保持简短。 */
     static final String NOTIFICATION_RETAINED = "Email logs (2 years) and opt-out lists keep only hashed addresses";
 
     static final String LEGAL_HOLD = "Kept under a legal hold";
@@ -130,6 +130,9 @@ class UserPrivacyHandler {
         n += count(
                 "SELECT COUNT(*) FROM consent_record WHERE subject_type = 'USER' AND subject_id = CAST(:id AS CHAR)",
                 uid);
+        n += count("SELECT COUNT(*) FROM favorite WHERE buyer_id = :id", uid);
+        n += count("SELECT COUNT(*) FROM browse_history WHERE buyer_id = :id", uid);
+        n += count("SELECT COUNT(*) FROM stock_alert WHERE buyer_id = :id", uid);
         return n;
     }
 
@@ -167,6 +170,16 @@ class UserPrivacyHandler {
                 .param("id", uid)
                 .update();
         rows += jdbc.sql("DELETE FROM email_change_request WHERE user_id = :id")
+                .param("id", uid)
+                .update();
+        // 买家资产（切片 U1，变更 iteration-5 #210）
+        rows += jdbc.sql("DELETE FROM favorite WHERE buyer_id = :id")
+                .param("id", uid)
+                .update();
+        rows += jdbc.sql("DELETE FROM browse_history WHERE buyer_id = :id")
+                .param("id", uid)
+                .update();
+        rows += jdbc.sql("DELETE FROM stock_alert WHERE buyer_id = :id")
                 .param("id", uid)
                 .update();
         if (u.email != null) {

@@ -36,6 +36,11 @@ public interface ListingCatalogSource {
     /** 保修条款属于该商家且可用。 */
     boolean warrantyTermsUsable(long sellerId, long warrantyTermsId);
 
+    /** 属于该商家的服务 offer（履约类型 SERVICE_APPOINTMENT；是否在售不限，下架的服务买家端不展示）。 */
+    default boolean serviceOfferUsable(long sellerId, long serviceOfferId) {
+        return false;
+    }
+
     /** offer 当前状态（DRAFT / ON_SHELF / OFF_SHELF / BANNED），用于提交详情展示；查不到的 id 不在结果中。 */
     Map<Long, String> offerStatuses(Collection<Long> offerIds);
 }

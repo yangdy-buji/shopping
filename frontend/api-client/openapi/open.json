@@ -5,97 +5,107 @@
     "version": "v0"
   },
   "paths": {
-    "/open/listing/v1/validate": {
-      "post": {
-        "tags": [
-          "open-listing"
-        ],
-        "summary": "校验（dryRun）：JSON 请求体 {markdown}",
-        "operationId": "validate",
-        "requestBody": {
-          "content": {
-            "text/markdown": {
-              "schema": {
-                "type": "string"
-              }
-            },
-            "text/plain": {
-              "schema": {
-                "type": "string"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MarkdownRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/open/listing/v1/uploads": {
-      "post": {
-        "tags": [
-          "open-listing"
-        ],
-        "summary": "签发图片上传（预签名 PUT，15 分钟内有效；JPEG / PNG / WebP ≤ 10 MB）",
-        "operationId": "upload",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UploadRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/UploadTicketView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/open/listing/v1/submissions": {
+    "/open/listing/v1/categories": {
       "get": {
-        "tags": [
-          "open-listing"
-        ],
-        "summary": "提交列表（按 externalRef、状态、时间筛选）",
-        "operationId": "list",
+        "operationId": "categories",
         "parameters": [
           {
-            "name": "externalRef",
+            "description": "类目名称关键词，如 keyboard、fan",
             "in": "query",
+            "name": "query",
             "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
-            "name": "status",
+            "description": "返回条数，默认 10，最大 50（超过按 50）",
             "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryHitView"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "搜索可发品的叶子类目（公开；按相关度排序：叶子名相同（忽略单复数）> 叶子名含该词 > 叶子名包含 > 路径包含）",
+        "tags": [
+          "open-listing"
+        ]
+      }
+    },
+    "/open/listing/v1/spec": {
+      "get": {
+        "operationId": "spec",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "categoryId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "获取类目发品规范（公开；支持 If-None-Match，CDN 缓存 10 分钟）",
+        "tags": [
+          "open-listing"
+        ]
+      }
+    },
+    "/open/listing/v1/submissions": {
+      "get": {
+        "operationId": "list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "externalRef",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
             "required": false,
             "schema": {
               "type": "string",
@@ -112,8 +122,8 @@
             }
           },
           {
+            "in": "query",
             "name": "from",
-            "in": "query",
             "required": false,
             "schema": {
               "type": "string",
@@ -121,8 +131,8 @@
             }
           },
           {
+            "in": "query",
             "name": "to",
-            "in": "query",
             "required": false,
             "schema": {
               "type": "string",
@@ -130,8 +140,8 @@
             }
           },
           {
-            "name": "page",
             "in": "query",
+            "name": "page",
             "required": false,
             "schema": {
               "type": "integer",
@@ -140,9 +150,9 @@
             }
           },
           {
-            "name": "size",
-            "in": "query",
             "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
             "required": false,
             "schema": {
               "type": "integer",
@@ -153,28 +163,28 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/PageResultSubmissionView"
                 }
               }
-            }
+            },
+            "description": "OK"
           }
-        }
-      },
-      "post": {
+        },
+        "summary": "提交列表（按 externalRef、状态、时间筛选）",
         "tags": [
           "open-listing"
-        ],
-        "summary": "提交：JSON 请求体 {markdown}",
+        ]
+      },
+      "post": {
         "operationId": "submit",
         "parameters": [
           {
-            "name": "Idempotency-Key",
-            "in": "header",
             "description": "客户端生成的 UUID，24 小时内重试返回首次结果",
+            "in": "header",
+            "name": "Idempotency-Key",
             "required": false,
             "schema": {
               "type": "string"
@@ -183,6 +193,11 @@
         ],
         "requestBody": {
           "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkdownRequest"
+              }
+            },
             "text/markdown": {
               "schema": {
                 "type": "string"
@@ -192,10 +207,106 @@
               "schema": {
                 "type": "string"
               }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionView"
+                }
+              }
             },
+            "description": "OK"
+          }
+        },
+        "summary": "提交：JSON 请求体 {markdown}",
+        "tags": [
+          "open-listing"
+        ]
+      }
+    },
+    "/open/listing/v1/submissions/{submissionNo}": {
+      "get": {
+        "operationId": "get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submissionNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "查询提交（状态、按字段定位的问题、生成的 offer）",
+        "tags": [
+          "open-listing"
+        ]
+      }
+    },
+    "/open/listing/v1/submissions/{submissionNo}/withdraw": {
+      "post": {
+        "operationId": "withdraw",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submissionNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "撤回（仅 IN_REVIEW）",
+        "tags": [
+          "open-listing"
+        ]
+      }
+    },
+    "/open/listing/v1/uploads": {
+      "post": {
+        "operationId": "upload",
+        "requestBody": {
+          "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MarkdownRequest"
+                "$ref": "#/components/schemas/UploadRequest"
               }
             }
           },
@@ -203,181 +314,119 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/SubmissionView"
+                  "$ref": "#/components/schemas/UploadTicketView"
                 }
               }
-            }
+            },
+            "description": "OK"
           }
-        }
+        },
+        "summary": "签发图片上传（预签名 PUT，15 分钟内有效；JPEG / PNG / WebP ≤ 10 MB）",
+        "tags": [
+          "open-listing"
+        ]
       }
     },
-    "/open/listing/v1/submissions/{submissionNo}/withdraw": {
+    "/open/listing/v1/validate": {
       "post": {
-        "tags": [
-          "open-listing"
-        ],
-        "summary": "撤回（仅 IN_REVIEW）",
-        "operationId": "withdraw",
-        "parameters": [
-          {
-            "name": "submissionNo",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
+        "operationId": "validate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkdownRequest"
+              }
+            },
+            "text/markdown": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
             }
           },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+          "required": true
+        },
         "responses": {
           "200": {
-            "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/SubmissionView"
+                  "$ref": "#/components/schemas/ValidationView"
                 }
               }
-            }
+            },
+            "description": "OK"
           }
-        }
-      }
-    },
-    "/open/listing/v1/submissions/{submissionNo}": {
-      "get": {
+        },
+        "summary": "校验（dryRun）：JSON 请求体 {markdown}",
         "tags": [
           "open-listing"
-        ],
-        "summary": "查询提交（状态、按字段定位的问题、生成的 offer）",
-        "operationId": "get",
-        "parameters": [
-          {
-            "name": "submissionNo",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubmissionView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/open/listing/v1/spec": {
-      "get": {
-        "tags": [
-          "open-listing"
-        ],
-        "summary": "获取类目发品规范（公开；支持 If-None-Match，CDN 缓存 10 分钟）",
-        "operationId": "spec",
-        "parameters": [
-          {
-            "name": "categoryId",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "If-None-Match",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpecView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/open/listing/v1/categories": {
-      "get": {
-        "tags": [
-          "open-listing"
-        ],
-        "summary": "搜索可发品的叶子类目（公开；按相关度排序：叶子名相同（忽略单复数）> 叶子名含该词 > 叶子名包含 > 路径包含）",
-        "operationId": "categories",
-        "parameters": [
-          {
-            "name": "query",
-            "in": "query",
-            "description": "类目名称关键词，如 keyboard、fan",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "返回条数，默认 10，最大 50（超过按 50）",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 10
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CategoryHitView"
-                  }
-                }
-              }
-            }
-          }
-        }
+        ]
       }
     }
   },
   "components": {
     "schemas": {
+      "CategoryHitView": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number"
+          }
+        }
+      },
+      "FieldDoc": {
+        "type": "object",
+        "properties": {
+          "allowedValues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        }
+      },
       "Issue": {
         "type": "object",
         "properties": {
           "code": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "location": {
+            "$ref": "#/components/schemas/IssueLocation"
+          },
+          "message": {
             "type": "string"
           },
           "severity": {
@@ -386,15 +435,6 @@
               "ERROR",
               "WARNING"
             ]
-          },
-          "location": {
-            "$ref": "#/components/schemas/IssueLocation"
-          },
-          "message": {
-            "type": "string"
-          },
-          "expected": {
-            "type": "string"
           },
           "suggestion": {
             "type": "string"
@@ -411,32 +451,15 @@
               "SECTION"
             ]
           },
+          "line": {
+            "type": "integer",
+            "format": "int32"
+          },
           "path": {
             "type": "string"
           },
           "section": {
             "type": "string"
-          },
-          "line": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
-      "ValidationView": {
-        "type": "object",
-        "properties": {
-          "passed": {
-            "type": "boolean"
-          },
-          "specVersion": {
-            "type": "string"
-          },
-          "issues": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Issue"
-            }
           }
         }
       },
@@ -448,58 +471,87 @@
           }
         }
       },
-      "UploadRequest": {
+      "PageResultSubmissionView": {
         "type": "object",
         "properties": {
-          "contentType": {
-            "type": "string"
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionView"
+            }
           },
-          "contentLength": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
             "type": "integer",
             "format": "int64"
           }
         }
       },
-      "UploadTicketView": {
+      "SpecView": {
         "type": "object",
         "properties": {
-          "uploadId": {
+          "categoryId": {
             "type": "string"
           },
-          "uploadUrl": {
+          "categoryPath": {
             "type": "string"
           },
-          "method": {
+          "etag": {
             "type": "string"
           },
-          "headers": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
+          "exampleMarkdown": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldDoc"
             }
           },
-          "expiresAt": {
+          "frontmatterJsonSchema": {
             "type": "string",
-            "format": "date-time"
+            "deprecated": true,
+            "description": "已弃用：与 frontmatterSchema 相同的 JSON Schema，序列化为字符串"
+          },
+          "frontmatterSchema": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "头部 JSON Schema（draft 2020-12）对象"
+          },
+          "specMarkdown": {
+            "type": "string"
+          },
+          "specVersion": {
+            "type": "string"
+          },
+          "templateMarkdown": {
+            "type": "string"
           }
         }
       },
       "SubmissionOfferItem": {
         "type": "object",
         "properties": {
-          "sellerSku": {
+          "matchResult": {
             "type": "string"
           },
           "offerId": {
             "type": "string"
           },
+          "offerStatus": {
+            "type": "string"
+          },
           "productId": {
             "type": "string"
           },
-          "matchResult": {
-            "type": "string"
-          },
-          "offerStatus": {
+          "sellerSku": {
             "type": "string"
           }
         }
@@ -507,18 +559,42 @@
       "SubmissionView": {
         "type": "object",
         "properties": {
-          "submissionNo": {
+          "categoryId": {
             "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errorCount": {
+            "type": "integer",
+            "format": "int32"
           },
           "externalRef": {
             "type": "string"
           },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            }
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionOfferItem"
+            }
+          },
+          "publishIntent": {
+            "type": "boolean"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "revision": {
             "type": "integer",
             "format": "int32"
-          },
-          "categoryId": {
-            "type": "string"
           },
           "status": {
             "type": "string",
@@ -533,141 +609,65 @@
               "SUPERSEDED"
             ]
           },
-          "publishIntent": {
-            "type": "boolean"
+          "submissionNo": {
+            "type": "string"
           },
+          "warningCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UploadRequest": {
+        "type": "object",
+        "properties": {
+          "contentLength": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "contentType": {
+            "type": "string"
+          }
+        }
+      },
+      "UploadTicketView": {
+        "type": "object",
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "method": {
+            "type": "string"
+          },
+          "uploadId": {
+            "type": "string"
+          },
+          "uploadUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "ValidationView": {
+        "type": "object",
+        "properties": {
           "issues": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Issue"
             }
           },
-          "errorCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "warningCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "offers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SubmissionOfferItem"
-            }
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "reviewedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "PageResultSubmissionView": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SubmissionView"
-            }
-          },
-          "total": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "page": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "size": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
-      "FieldDoc": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          },
-          "required": {
+          "passed": {
             "type": "boolean"
           },
-          "unit": {
-            "type": "string"
-          },
-          "allowedValues": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "description": {
-            "type": "string"
-          }
-        }
-      },
-      "SpecView": {
-        "type": "object",
-        "properties": {
           "specVersion": {
             "type": "string"
-          },
-          "etag": {
-            "type": "string"
-          },
-          "categoryId": {
-            "type": "string"
-          },
-          "categoryPath": {
-            "type": "string"
-          },
-          "templateMarkdown": {
-            "type": "string"
-          },
-          "frontmatterJsonSchema": {
-            "type": "string",
-            "deprecated": true,
-            "description": "已弃用：与 frontmatterSchema 相同的 JSON Schema，序列化为字符串"
-          },
-          "frontmatterSchema": {
-            "type": "object",
-            "additionalProperties": {},
-            "description": "头部 JSON Schema（draft 2020-12）对象"
-          },
-          "fields": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FieldDoc"
-            }
-          },
-          "exampleMarkdown": {
-            "type": "string"
-          },
-          "specMarkdown": {
-            "type": "string"
-          }
-        }
-      },
-      "CategoryHitView": {
-        "type": "object",
-        "properties": {
-          "categoryId": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "score": {
-            "type": "number"
           }
         }
       }

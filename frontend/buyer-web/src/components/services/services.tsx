@@ -350,6 +350,22 @@ export function ServiceOrderView({ workOrderNo }: { workOrderNo: string }) {
           </Button>
         )}
       </div>
+      {(detail.proofs ?? []).some((p) => p.proofType === "AFTER_PHOTO" && p.url) && (
+        <section aria-label="Completion photos" className="text-sm">
+          <h2 className="font-semibold">Completion photos</h2>
+          <ul className="flex flex-wrap gap-2">
+            {(detail.proofs ?? [])
+              .filter((p) => p.proofType === "AFTER_PHOTO" && p.url)
+              .map((p, i) => (
+                <li key={i}>
+                  {/* 私有对象的短时签名地址，不经 next/image 转存 */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.url} alt={`Completion photo ${i + 1}`} className="h-32 w-32 rounded object-cover" />
+                </li>
+              ))}
+          </ul>
+        </section>
+      )}
       {(detail.timeline ?? []).length > 0 && (
         <section aria-label="History" className="text-sm">
           <h2 className="font-semibold">History</h2>

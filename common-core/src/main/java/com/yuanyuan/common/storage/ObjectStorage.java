@@ -55,6 +55,11 @@ public interface ObjectStorage {
         throw new UnsupportedOperationException("delete not supported");
     }
 
+    /** 对象是否存在（登记直传文件前确认已上传，变更 iteration-5 #283）。 */
+    default boolean exists(String key) {
+        throw new UnsupportedOperationException("exists not supported");
+    }
+
     record PresignedPut(String url, Instant expiresAt) {}
 
     record PresignedGet(String url, Instant expiresAt) {}

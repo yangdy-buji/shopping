@@ -220,6 +220,7 @@ class CatalogListingConverter implements ListingConverter {
         long offerId = offerApi.saveOffer(
                         req.sellerId(), offerCommand(req, d, v, i, owner, p, productSubmissionId, category))
                 .offerId();
+        applyServiceOptions(req.sellerId(), offerId, d);
         Long editId = p == null ? null : suggestEdit(req, d, v, i, p, detailHtml);
         return new OfferLink(
                 v.sellerSku(),
@@ -227,6 +228,39 @@ class CatalogListingConverter implements ListingConverter {
                 p == null ? null : p.id,
                 p == null ? MatchResult.NEW_PRODUCT : MatchResult.MATCHED,
                 editId);
+    }
+
+    /**
+     * 文档写了 serviceOptions 才整体替换 offer_service（没写不动，写空列表清空；设计“offer 交易配置即时生效”，变更 iteration-5 #278）。
+     * 文档只有 serviceOfferId 与 mode：同一服务保留后台配置的互斥组、依赖上门与排序；内容没变不写库，不发 OfferChanged。
+     */
+    private void applyServiceOptions(long sellerId, long offerId, ListingDocument d) {
+        if (!d.serviceOptionsDeclared()) {
+            return;
+        }
+        List<OfferSellerApi.OfferServiceBinding> current = offerApi.listOfferServices(sellerId, offerId);
+        List<OfferSellerApi.OfferServiceBinding> next = mergeServiceOptions(current, d.serviceOptions());
+        if (!new java.util.HashSet<>(next).equals(new java.util.HashSet<>(current))) {
+            offerApi.saveOfferServices(sellerId, offerId, next);
+        }
+    }
+
+    static List<OfferSellerApi.OfferServiceBinding> mergeServiceOptions(
+            List<OfferSellerApi.OfferServiceBinding> current, List<ListingDocument.ServiceOption> options) {
+        Map<Long, OfferSellerApi.OfferServiceBinding> byService = new LinkedHashMap<>();
+        current.forEach(b -> byService.put(b.serviceOfferId(), b));
+        List<OfferSellerApi.OfferServiceBinding> out = new ArrayList<>();
+        for (int i = 0; i < options.size(); i++) {
+            ListingDocument.ServiceOption o = options.get(i);
+            OfferSellerApi.OfferServiceBinding old = byService.get(o.serviceOfferId());
+            out.add(new OfferSellerApi.OfferServiceBinding(
+                    o.serviceOfferId(),
+                    o.mode(),
+                    old == null ? null : old.exclusiveGroup(),
+                    old != null && old.requiresOnSite(),
+                    old == null ? i : old.sortOrder()));
+        }
+        return out;
     }
 
     private OfferRow existingOffer(long sellerId, Variant v) {

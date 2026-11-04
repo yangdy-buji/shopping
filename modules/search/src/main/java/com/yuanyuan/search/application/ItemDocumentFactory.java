@@ -29,6 +29,24 @@ public final class ItemDocumentFactory {
 
     private ItemDocumentFactory() {}
 
+    /**
+     * 联想词源“商品标题分词”：completion 只能从输入开头匹配，所以追加从标题第 2 个词起的片段（最多 4 个词、最多 6 段），
+     * 输入 "mug" 也能联想到 "Steel Mug 20oz" 的 "Mug 20oz"。太短的词（小于 3 个字符）不作片段开头。
+     */
+    static List<String> titleTails(String title) {
+        if (title == null || title.isBlank()) {
+            return List.of();
+        }
+        String[] words = title.strip().split("\\s+");
+        List<String> out = new ArrayList<>();
+        for (int i = 1; i < words.length && out.size() < 6; i++) {
+            if (words[i].length() >= 3) {
+                out.add(String.join(" ", java.util.Arrays.copyOfRange(words, i, Math.min(i + 4, words.length))));
+            }
+        }
+        return out;
+    }
+
     public static List<OfferForIndex> eligibleOffers(ProductForIndex p) {
         if (p == null || !ACTIVE.equals(p.status()) || SERVICE.equals(p.productType()) || p.offers() == null) {
             return List.of();
@@ -73,6 +91,7 @@ public final class ItemDocumentFactory {
         List<String> suggest = new ArrayList<>();
         addIfText(suggest, p.title());
         addIfText(suggest, p.brandName());
+        suggest.addAll(titleTails(p.title()));
         int reviewCount = rating == null ? 0 : rating.count();
         BigDecimal ratingAvg = rating == null || rating.count() == 0 ? null : rating.average();
         return Optional.of(new ItemDocument(

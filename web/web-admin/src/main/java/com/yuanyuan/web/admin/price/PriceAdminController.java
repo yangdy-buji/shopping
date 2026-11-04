@@ -30,6 +30,7 @@ import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceGuardrailRequest;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceIdResponse;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceLogItem;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceMsrpEvidenceItem;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceMsrpPendingItem;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceMsrpRequest;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceOfferOverview;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PricePreviewResponse;
@@ -265,6 +266,22 @@ class PriceAdminController {
             audit(op, "product:price:msrp:verify", "OFFER_PRICE", priceId, detail("verified", ok), req.reason(), http);
             return null;
         });
+    }
+
+    @Operation(operationId = "priceListPendingMsrp", summary = "待核验的 MSRP（最早提交的在前）")
+    @RequirePermission(Permissions.PRODUCT_PRICE)
+    @GetMapping("/msrp/pending")
+    PageResult<PriceMsrpPendingItem> pendingMsrp(
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size) {
+        return admin.listPendingMsrp(new PageQuery(page, size))
+                .map(r -> new PriceMsrpPendingItem(
+                        String.valueOf(r.priceId()),
+                        String.valueOf(r.offerId()),
+                        String.valueOf(r.productId()),
+                        PriceMoney.of(r.amount()),
+                        r.evidenceRef(),
+                        String.valueOf(r.createdBy()),
+                        r.createdAt()));
     }
 
     @Operation(summary = "待审批改价")

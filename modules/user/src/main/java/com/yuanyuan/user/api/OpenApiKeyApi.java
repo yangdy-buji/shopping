@@ -17,7 +17,7 @@ public interface OpenApiKeyApi {
 
     /**
      * @param scopes 至少一个，取值见 {@link #SCOPES}
-     * @param expiresAt 为空表示不过期（90 天未使用提醒，由通知上线后补齐）
+     * @param expiresAt 为空表示不过期（未使用提醒见 OpenApiKeyHousekeeping：默认 90 天，sys_config open.api-key.idle-reminder-days）
      */
     CreatedApiKey create(long sellerId, long staffId, String name, Set<String> scopes, Instant expiresAt);
 
@@ -39,7 +39,10 @@ public interface OpenApiKeyApi {
 
     record CreatedApiKey(long keyId, String plaintextKey, String prefix) {}
 
-    /** @param status ACTIVE / REVOKED / EXPIRED（已过期但未被访问过的 Key 读时判定为 EXPIRED） */
+    /**
+     * @param status ACTIVE / REVOKED / EXPIRED（已过期但未被访问过的 Key 读时判定为 EXPIRED）
+     * @param idle 有效且连续未使用达到提醒天数（与提醒任务同一判定）
+     */
     record ApiKeyView(
             long keyId,
             String name,
@@ -49,7 +52,8 @@ public interface OpenApiKeyApi {
             Instant lastUsedAt,
             Instant expiresAt,
             Instant createdAt,
-            long createdBy) {}
+            long createdBy,
+            boolean idle) {}
 
     record ApiKeyPrincipal(long sellerId, long keyId, String prefix, Set<String> scopes) {}
 }

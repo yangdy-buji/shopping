@@ -5,6 +5,7 @@ import com.yuanyuan.search.api.SearchApi.Facet;
 import com.yuanyuan.search.api.SearchApi.FacetBucket;
 import com.yuanyuan.search.api.SearchApi.ItemCardView;
 import com.yuanyuan.search.api.SortType;
+import com.yuanyuan.search.domain.TermRuleSet;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -43,6 +44,8 @@ public class ItemSearcher {
      * @param categoryFacet 类目分面只统计这些前台类目（id → 名称），为空不出类目分面
      * @param relaxed 减少匹配词重试（至少匹配一半的词）
      * @param withSuggest 附带拼写建议
+     * @param excludedFamilyIds 排除的款（搜索词干预隐藏的商品、已置顶的商品）
+     * @param boosts 搜索词干预的提权与降权（只在综合排序生效）
      */
     public record Criteria(
             String keyword,
@@ -60,7 +63,48 @@ public class ItemSearcher {
             int from,
             int size,
             Map<Long, String> categoryFacet,
-            boolean withSuggest) {}
+            boolean withSuggest,
+            List<Long> excludedFamilyIds,
+            List<TermRuleSet.Boost> boosts) {
+
+        public Criteria(
+                String keyword,
+                boolean relaxed,
+                Collection<Long> backendCategoryIds,
+                List<Long> brandIds,
+                BigDecimal minPrice,
+                BigDecimal maxPrice,
+                Map<Long, List<Long>> attrFilters,
+                boolean inStockOnly,
+                String fulfillmentType,
+                String deliveryBy,
+                List<Long> productIds,
+                SortType sort,
+                int from,
+                int size,
+                Map<Long, String> categoryFacet,
+                boolean withSuggest) {
+            this(
+                    keyword,
+                    relaxed,
+                    backendCategoryIds,
+                    brandIds,
+                    minPrice,
+                    maxPrice,
+                    attrFilters,
+                    inStockOnly,
+                    fulfillmentType,
+                    deliveryBy,
+                    productIds,
+                    sort,
+                    from,
+                    size,
+                    categoryFacet,
+                    withSuggest,
+                    List.of(),
+                    List.of());
+        }
+    }
 
     public record Result(long total, List<ItemCardView> items, List<Facet> facets, String didYouMean) {}
 
@@ -90,8 +134,12 @@ public class ItemSearcher {
             keywordQuery(b, keyword, c.relaxed());
         }
         filters(filter, c);
+        if (c.excludedFamilyIds() != null && !c.excludedFamilyIds().isEmpty()) {
+            terms(b.putArray("must_not"), "family_id", c.excludedFamilyIds());
+        }
 
         sorts(req, bool, c.sort(), byIds);
+        applyBoosts(req, c);
 
         if (byIds) {
             return req;
@@ -215,6 +263,29 @@ public class ItemSearcher {
             sorts.addObject().put("_score", "desc");
         }
         sorts.addObject().put("product_id", "asc");
+    }
+
+    /**
+     * 搜索词干预的提权、降权：在综合排序的分数外再包一层 function_score，命中筛选的文档分数乘以系数，未命中不变。
+     * 没有干预时查询结构不变（快照测试保证）。
+     */
+    private void applyBoosts(ObjectNode req, Criteria c) {
+        boolean relevance = c.sort() == null || c.sort() == SortType.RELEVANCE;
+        if (!relevance || c.boosts() == null || c.boosts().isEmpty()) {
+            return;
+        }
+        ObjectNode outer = json.createObjectNode();
+        ObjectNode fs = outer.putObject("function_score");
+        fs.set("query", req.get("query"));
+        ArrayNode functions = fs.putArray("functions");
+        for (TermRuleSet.Boost boost : c.boosts()) {
+            ObjectNode fn = functions.addObject();
+            fn.putObject("filter").putObject("term").put(boost.field(), boost.value());
+            fn.put("weight", boost.factor().doubleValue());
+        }
+        fs.put("score_mode", "multiply");
+        fs.put("boost_mode", "multiply");
+        req.set("query", outer);
     }
 
     /** 同款折叠：代表变体取有货 → 有效价最低 → product_id。 */

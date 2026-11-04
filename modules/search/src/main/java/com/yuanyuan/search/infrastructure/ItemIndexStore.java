@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
@@ -40,12 +41,22 @@ public class ItemIndexStore {
     private final OpenSearchClient client;
     private final int replicas;
     private final Clock clock;
+    private final OpenSearchBreaker breaker;
+    private final Supplier<List<String>> synonyms;
     private volatile boolean aliasEnsured;
 
-    public ItemIndexStore(OpenSearchClient client, int replicas, Clock clock) {
+    /** @param synonyms 建索引时写入分析器的同义词（search_synonym 已启用的行）；空列表保留映射里的默认值 */
+    public ItemIndexStore(
+            OpenSearchClient client,
+            int replicas,
+            Clock clock,
+            OpenSearchBreaker breaker,
+            Supplier<List<String>> synonyms) {
         this.client = client;
         this.replicas = replicas;
         this.clock = clock;
+        this.breaker = breaker;
+        this.synonyms = synonyms;
     }
 
     /** 新的物理索引名：item_v{UTC 时间戳}。 */
@@ -57,10 +68,25 @@ public class ItemIndexStore {
     public void createIndex(String name) {
         ObjectNode body = (ObjectNode) client.json().readTree(mappingJson());
         ((ObjectNode) body.get("settings")).put("number_of_replicas", replicas);
+        applySynonyms(body, synonyms.get());
         Response r = client.write(HttpMethod.PUT, "/" + name, body);
         if (!r.ok() && !isAlreadyExists(r)) {
             throw new IllegalStateException("create index " + name + " failed: " + r.status() + " " + r.body());
         }
+    }
+
+    /**
+     * 打开状态的索引不能改内联同义词（分析器是静态设置），所以同义词只在建索引时写入：保存后经全量重建（或每日重建）生效。
+     * 表里没有启用的同义词时保留映射的默认值，避免空的 synonyms 配置。
+     */
+    static void applySynonyms(ObjectNode body, List<String> terms) {
+        if (terms == null || terms.isEmpty()) {
+            return;
+        }
+        ObjectNode filter = (ObjectNode)
+                body.path("settings").path("analysis").path("filter").path("en_synonyms");
+        ArrayNode arr = filter.putArray("synonyms");
+        terms.forEach(arr::add);
     }
 
     static String mappingJson() {
@@ -259,12 +285,20 @@ public class ItemIndexStore {
 
     /** 查询别名（1 秒超时）。别名还不存在时返回 null（视为空结果）。 */
     public JsonNode search(JsonNode body) {
-        Response r = client.query(HttpMethod.POST, "/" + ALIAS + "/_search", body);
-        if (r.status() == 404) {
-            return null;
-        }
-        requireOk(r, "search");
-        return r.body();
+        return breaker.call(() -> {
+            Response r = client.query(HttpMethod.POST, "/" + ALIAS + "/_search", body);
+            if (r.status() == 404) {
+                return null;
+            }
+            // 5xx 与限流算不可用（计入熔断、走降级）；错误信息不带响应体，响应体可能回显查询词
+            if (r.status() >= 500 || r.status() == 429) {
+                throw new OpenSearchUnavailableException("search failed: " + r.status());
+            }
+            if (!r.ok()) {
+                throw new IllegalStateException("search failed: " + r.status());
+            }
+            return r.body();
+        });
     }
 
     /** 集群健康：green / yellow 视为可用。 */

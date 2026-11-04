@@ -55,7 +55,8 @@ class OpenApiKeyAdminController {
             Instant lastUsedAt,
             Instant expiresAt,
             Instant createdAt,
-            String createdBy) {}
+            String createdBy,
+            boolean idle) {}
 
     @Operation(summary = "API Key 列表")
     @RequirePermission(Permissions.OPEN_MANAGE)
@@ -71,7 +72,8 @@ class OpenApiKeyAdminController {
                         k.lastUsedAt(),
                         k.expiresAt(),
                         k.createdAt(),
-                        String.valueOf(k.createdBy())))
+                        String.valueOf(k.createdBy()),
+                        k.idle()))
                 .toList();
     }
 

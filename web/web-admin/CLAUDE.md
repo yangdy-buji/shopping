@@ -28,6 +28,7 @@
 - `/api/admin/v1/system/open-api-keys`：发品协议 API Key 列表、签发、吊销、轮换（open:manage）
 - `/api/admin/v1/risk`（`risk/RiskAdminController`，risk:manage）：`blocks`（列表 / 加入，幂等键 requestId 或 Idempotency-Key）、`blocks/{id}/remove`、`configs`（GET 含默认值）、`configs/{key}`（PUT）、`decisions`；审计在用户模块 RiskAdminApi 内与写操作同事务。响应 record 以 Risk 前缀命名
 - `/api/admin/v1/orders`（`trade/OrderAdminController`，trade:order:read）：运营视角订单查询（订单号、父单号、买家 id、状态、时间）、`orders/{orderNo}`（收货人默认脱敏，持有 user:read 显示明文）、`orders/{orderNo}/logs`；`/api/admin/v1/purchase-limits`（product:offer，商品编辑页限购设置，审计在交易 PurchaseLimitApi 内同事务）。响应 record 以 Order / Limit 前缀命名。迭代 3 切片 4（trade:order:operate）：`orders/{orderNo}/force-close`、`/cancel`、`/complete`、`/postpone-completion`（原因必填，审计在交易内同事务）、`orders/parents/{parent}/address-change/preview` 与 `/address-change`（Idempotency-Key）；详情追加 subText、timeline
+- `/api/admin/v1/search/ops`（search:ops，`cms/SearchOpsAdminController`，切片 U2）：同义词（含 `synonyms/apply` 重建）、`term-rules`、`hot-terms`、`suggest-terms`（含 `sync`）、`query-report`、`status`、`sitemap/regenerate`；写操作记审计
 - `/api/admin/v1/cms/home`（cms:home）：楼层列表、新建、编辑（version）、`publish`、`offline`、`order`、`preview?at=`
 - `/api/admin/v1/search/index`（system:config，记审计）：状态、`rebuild`（异步，202；已有重建在进行时 409）、`products/{id}/reindex`。部署后的首次全量重建由 worker 自动触发（search 的 `IndexBootstrapJob`），无需在这里手动执行
 - `/api/admin/v1/settlement/ledger`（settlement:read，只读）：`journals?bizNo=&bizType=`、`balances?accountPrefix=&asOf=`、`daily-summary?businessDay=`、`revenue-recognition?orderNo=`（迭代 3：子单收入确认核对，无凭证 404）；金额 `MoneyJson`（amount 字符串）
@@ -72,6 +73,7 @@
 
 ## review 跟进 B 资金正确性（变更 iteration-4 #185）
 - `/api/admin/v1/payment/refund-exceptions`（`payment/RefundExceptionAdminController`，payment:refund:exception）：`GET`（status = OPEN / RESOLVED）、`POST {id}/resolve`（{action, remark}，备注必填）；审计 payment:refund-exception:resolve（支付侧执行后单独事务记录，失败也记）；DTO 以 RefundException 前缀命名。集成测试见 app `PaymentFlowIntegrationTest` Order 12
+
 ## review 跟进 D（2026-11-02，变更 iteration-4 #205）
 - 分页 size 上限由 `PageQuery`（100，超限截断）统一处理，接口层不再写 `Math.min(size, 100)`；库存关键字查 offer 按 100 翻页取最多 200 个
 
@@ -93,6 +95,7 @@
 
 ## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #336）
 - `trade/OrderRemarkExportController`：`GET/POST /orders/{orderNo}/remarks`（读 trade:order:read、写 trade:order:operate，审计在交易内）、`GET /orders.csv`（trade:order:read，筛选同订单列表，同步上限 10000 行，掩码、防公式注入，审计 trade:order:export，X-Content-SHA256）
+
 ## 一期收尾切片 U（变更 iteration-4 #304、#309）
 - `/api/admin/v1/privacy`（`system/PrivacyAdminController`，privacy:handle）：requests（列表 / 详情 / extend / complete / reject / retry / tasks/mark）、holds（列表 / 建立 / release）、consents（记审计 privacy:consent:view）、inventory；写操作审计在用户模块内
 - `POST /api/admin/v1/cs/cases/{caseNo}/contact/reveal`（`cs/GuestContactAdminController`，cs:case；理由必填，审计 cs:contact:view）
@@ -117,11 +120,11 @@
 
 ## 迭代 5 切片 5E（变更 iteration-5 #112）
 - `GET /api/admin/v1/reports/finance/payment-methods`（settlement:read，`ReportPaymentMethods`：每日 × 渠道 × 支付方式 + 期间合计）与 `finance/payment-methods.csv`（同审计口径）
+
 ## 迭代 5 切片 5D 投诉与举报（变更 iteration-5 #91–#93）
 - `cs/CsComplaintAdminController`：`/cs/cases/{no}/ruling`（cs:complaint）、`/notice/review|takedown|decision`（举报 cs:complaint 或 cs:ip_notice，侵权通知须 cs:ip_notice）、`/notice/counter`、`/notice/rights-holder-action`、`/notice/counter-contact/reveal`（理由必填，审计 cs:notice:counter-contact:view）、`/legal-hold/release`（cs:ip_notice）；审计 cs:complaint:rule、cs:notice:*、cs:case:legal-hold:release
 - 工单详情 `CsCaseDetail` 追加 offerId、complaint（`CsComplaint`）、notice（`CsNotice`）；游客 / 权利人联系方式追加 phone、address
 - `TodoCatalog` 追加 COMPLAINT_PENDING_RULING、NOTICE_PENDING_REVIEW、NOTICE_RESTORE_DUE（链接 /cs/complaints）
-
 
 ## 用户决定落地 · 切片 D2（2026-11-03，期初库存，变更 iteration-4 #405）
 - `POST /api/admin/v1/inventory/opening-balance`（inventory:adjust）：{warehouseId, lines[{offerId, quantity, unitCost}], remark} → 调用 `StockManageApi.recordOpeningBalance`（每仓一次、当场确认），与审计 `inventory:opening-balance`（detail：仓、行数、合计金额）同一事务；`GET /api/admin/v1/inventory/opening-balance`（已录入列表，AdjustmentRecord）。供 `scripts/ops/init-data.py --opening-inventory` 调用
@@ -130,5 +133,16 @@
 - `fulfillment/VoucherLookupRateLimiter`：`/fulfillment/vouchers/lookup` 每名员工每分钟 30 次（sys_config web.rate.voucher-lookup.per-operator），超限 429；Redis 故障放行
 - `/inventory/opening-balance`（GET / POST）权限改为 inventory:opening-balance
 - `TaxRecalcAdminController` 复用 `LedgerAdminController.MoneyJson`（两个同名 record 由 app 的 schema 同名测试查出）
+
 ## 迭代 6 切片 6A（变更 iteration-5 #135、#137）
 - `fulfillment/ServiceAdminController`（`/service/**`，DTO 前缀 Svc；权限 fulfillment:service:provider / dispatch / technician）；`product/OfferServiceAdminController`（`/offers/{id}/services`）；`POST /aftersales/{no}/redo-service`；待办 WORK_ORDER_UNASSIGNED
+
+## 波次 3 切片 U1（变更 iteration-5 #211）
+- 库存列表 `stockAlertSubscribers` 经 `BuyerAssetApi.countWaitingAlerts`
+
+## 切片 U3（变更 iteration-5 #240–#256）
+- `system/JobOpsAdminController`（/system/jobs，system:job；审计 system:job:run）、`system/FlowAdminController`（/system/flows，system:config，只读）、`system/NotificationTemplateAdminController`（/notification，notification:template；审计 notification:template:* / notification:mapping:update，DTO 前缀 Notify）、`cms/CmsPageAdminController`（/cms/pages，cms:page；审计 cms:page:*，不记正文）、`settlement/TaxConfigAdminController` + `TaxSettingsValidator`（/tax，tax:config；审计 tax:config:update）；`GET /prices/msrp/pending`；`GET /listing/metrics`
+
+## 波次 3 切片 U4（变更 iteration-5 #270–#277）
+- `listing/ListingSkillReleaseAdminController`（`/listing/skill-releases`，listing:skill:release，DTO 前缀 SkillRelease）：`overview`、列表、`{version}/files`、`{version}/archive`、`POST`（暂存）、`{version}/approve|reject|deprecate`；审计 listing:skill:*
+- 提交列表参数 overdue；`TodoCatalog` 追加 LISTING_REVIEW_OVERDUE；`ApiKeyItem.idle`

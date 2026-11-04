@@ -1,0 +1,16 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "refresh_interval": "1s"
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "term": { "type": "completion", "analyzer": "simple" },
+      "text": { "type": "keyword", "index": false },
+      "target_category_id": { "type": "keyword", "index": false },
+      "category_name": { "type": "keyword", "index": false },
+      "source": { "type": "keyword" }
+    }
+  }
+}

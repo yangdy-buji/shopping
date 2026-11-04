@@ -14,6 +14,8 @@ infra:
 config:
   - sys_config
   - feature_flag
+  - job_status
+  - job_run
 user:
   - user
   - user_identity
@@ -28,6 +30,10 @@ user:
   - legal_hold
   - email_change_request
   - risk_identity_link
+  - favorite
+  - browse_history
+  - stock_alert
+  - stock_alert_wave
   - admin_account
   - permission
   - admin_role
@@ -102,6 +108,7 @@ product:
   - product_request_log
   - listing_submission
   - listing_submission_offer
+  - listing_skill_release
   # 评价子域（迭代 5 切片 5B）
   - review_eligibility
   - review
@@ -115,6 +122,14 @@ product:
   - review_invite_optout
 search:
   - home_config
+  - search_synonym
+  - search_term_rule
+  - hot_search_term
+  - search_suggest_term
+  - search_query_stat
+  - sitemap_entry
+  - cms_page
+  - cms_page_version
 trade:
   - recall_notice_task
   - recall_notice

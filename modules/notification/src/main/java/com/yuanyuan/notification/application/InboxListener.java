@@ -12,6 +12,7 @@ import com.yuanyuan.events.promotion.CouponExpiring;
 import com.yuanyuan.events.promotion.CouponIssued;
 import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.events.trade.OrderPaid;
+import com.yuanyuan.events.user.StockAlertTriggered;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
 import java.time.ZoneId;
@@ -155,6 +156,20 @@ class InboxListener {
         v.put("caseNo", e.caseNo());
         v.put("link", "/account/cases/" + e.caseNo());
         send("CaseReplied", "CS_CASE_REPLIED", "INBOX:CS_CASE_REPLIED:" + e.caseEventId(), e.requesterId(), v);
+    }
+
+    /** 到货提醒（买家端 #23，切片 U1）：受站内营销提醒偏好约束。 */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(StockAlertTriggered e) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("productTitle", e.productTitle());
+        v.put("link", e.productUrl());
+        send(
+                "StockAlertTriggered",
+                "BACK_IN_STOCK",
+                "INBOX:BACK_IN_STOCK:" + e.alertId() + ":" + e.cycle(),
+                e.buyerId(),
+                v);
     }
 
     private void send(String eventType, String template, String requestId, long buyerId, Map<String, String> v) {

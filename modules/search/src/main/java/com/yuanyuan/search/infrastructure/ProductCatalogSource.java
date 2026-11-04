@@ -74,6 +74,11 @@ public class ProductCatalogSource implements SearchCatalogSource {
     }
 
     @Override
+    public List<Long> searchCandidates(String keyword, Collection<Long> backendCategoryIds, int limit) {
+        return offers.searchFallbackProductIds(keyword, backendCategoryIds, limit);
+    }
+
+    @Override
     public List<ProductForIndex> getProductsForIndex(Collection<Long> productIds) {
         if (productIds == null || productIds.isEmpty()) {
             return List.of();

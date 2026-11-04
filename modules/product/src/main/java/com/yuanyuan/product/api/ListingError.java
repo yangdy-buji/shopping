@@ -17,7 +17,19 @@ public enum ListingError implements ErrorCode {
     LISTING_DOCUMENT_TOO_LARGE(ErrorCategory.INVALID_ARGUMENT, "The listing document is too large (max 256 KB)."),
     LISTING_REJECT_ISSUES_REQUIRED(
             ErrorCategory.INVALID_ARGUMENT, "A rejection needs at least one issue that points to a field or section."),
-    LISTING_SKILL_FILE_NOT_FOUND(ErrorCategory.NOT_FOUND, "File not found.");
+    LISTING_SKILL_FILE_NOT_FOUND(ErrorCategory.NOT_FOUND, "File not found."),
+    LISTING_SKILL_RELEASE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Skill release not found."),
+    LISTING_SKILL_RELEASE_STATE(ErrorCategory.CONFLICT, "The skill release can't be changed in its current status."),
+    LISTING_SKILL_REVIEW_REQUIRED(
+            ErrorCategory.BUSINESS_RULE, "A skill release must be reviewed by someone other than its publisher."),
+    LISTING_SKILL_VERSION_PUBLISHED(
+            ErrorCategory.CONFLICT, "This version was already published. Published versions can't change."),
+    LISTING_SKILL_SHA_MISMATCH(
+            ErrorCategory.CONFLICT, "The staged package changed after you opened it. Reload and review it again."),
+    LISTING_SKILL_BASE_URL_REQUIRED(
+            ErrorCategory.INVALID_ARGUMENT, "Enter the public open-platform URL (http or https)."),
+    LISTING_SKILL_PACK_INVALID(ErrorCategory.BUSINESS_RULE, "The skill package can't be staged."),
+    LISTING_SKILL_LAST_PUBLISHED(ErrorCategory.CONFLICT, "Publish a newer version before deprecating the last one.");
 
     private final ErrorCategory category;
     private final String message;

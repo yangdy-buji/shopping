@@ -84,6 +84,12 @@ export default async function PrivacyPolicyPage() {
             view.
           </li>
           <li>
+            <strong>Favorites, recently viewed items and back-in-stock alerts:</strong> the items you save, view or ask us
+            to watch, so we can show them to you and send the alerts you ask for. If you aren&apos;t signed in, recently
+            viewed items stay in your browser until you sign in. We stop keeping recently viewed items, and delete the
+            ones we have, if you turn off analytics in Cookie settings. You can clear them at any time in your account.
+          </li>
+          <li>
             <strong>Approximate location:</strong> derived from your shipping address (to calculate shipping and sales
             tax) and from your IP address (to protect your account). We do not collect precise geolocation.
           </li>
@@ -207,6 +213,9 @@ export default async function PrivacyPolicyPage() {
           <li>Support conversations: 2 years after the case is closed.</li>
           <li>Records of your consents and opt-outs: at least 4 years after you withdraw consent.</li>
           <li>Security and access logs: 1 year.</li>
+          <li>Recently viewed items: 90 days, and only the latest 200.</li>
+          <li>Back-in-stock alerts: 1 year after you sign up. An alert stops after 90 days or one email.</li>
+          <li>Favorites: until you remove them or delete your account.</li>
           <li>Your account profile and address book: while your account is open, or until you ask us to delete them.</li>
         </ul>
         <p>

@@ -207,7 +207,7 @@ class ProductBuyerService implements ProductBuyerApi {
                         .collect(Collectors.toMap(f -> f.id, Function.identity()));
         Map<Long, String> brands =
                 catalog.brandNames(ps.values().stream().map(p -> p.brandId).toList());
-        Map<Long, Long> defaultOffer = defaultOffers(List.copyOf(ps.keySet()));
+        Map<Long, OfferRow> defaultOffer = defaultOfferRows(List.copyOf(ps.keySet()));
         return productIds.stream()
                 .distinct()
                 .map(ps::get)
@@ -221,27 +221,30 @@ class ProductBuyerService implements ProductBuyerApi {
                         fs.containsKey(p.familyId) ? OfferInternalService.productUrl(fs.get(p.familyId), p.id) : null,
                         ProductStatus.valueOf(p.status),
                         defaultOffer.containsKey(p.id),
-                        defaultOffer.get(p.id)))
+                        defaultOffer.containsKey(p.id) ? defaultOffer.get(p.id).id : null,
+                        defaultOffer.containsKey(p.id)
+                                && defaultOffer.get(p.id).capFlags != null
+                                && CapFlags.priceHidden(defaultOffer.get(p.id).capFlags)))
                 .toList();
     }
 
     private Set<Long> productsOnSale(List<Long> productIds) {
-        return defaultOffers(productIds).keySet();
+        return defaultOfferRows(productIds).keySet();
     }
 
     /** 产品 → 第一个在售且非 gift_only 的 offer（一期只有一个商家）。 */
-    private Map<Long, Long> defaultOffers(List<Long> productIds) {
+    private Map<Long, OfferRow> defaultOfferRows(List<Long> productIds) {
         if (productIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, Long> out = new HashMap<>();
+        Map<Long, OfferRow> out = new HashMap<>();
         for (OfferRow o : offers.selectList(new QueryWrapper<OfferRow>()
-                .select("id", "product_id")
+                .select("id", "product_id", "cap_flags")
                 .in("product_id", productIds)
                 .eq("status", OfferStatus.ON_SHELF.name())
                 .eq("gift_only", false)
                 .orderByAsc("id"))) {
-            out.putIfAbsent(o.productId, o.id);
+            out.putIfAbsent(o.productId, o);
         }
         return out;
     }

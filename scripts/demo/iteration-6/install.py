@@ -298,7 +298,8 @@ class InstallDemo(I3.Demo):
             },
         )
         self.check("时段占用", "1", self.scalar(f"SELECT held FROM service_capacity_slot WHERE id = {int(slot)}"))
-        self.check("服务方配送不收运费", Decimal("0"), Decimal(page["components"]["summary"]["data"]["freight"]["amount"]))
+        freight = Decimal(page["components"]["summary"]["data"]["freight"]["amount"])
+        self.check("服务方配送不收运费", Decimal("0"), freight, ok=freight == Decimal("0"))
         order = self.submit_pay(page)
         wo = self.wait_work_order(order, "DISPATCHED")
         self.check("付款后转预订", "1", self.scalar(f"SELECT booked FROM service_capacity_slot WHERE id = {int(slot)}"))

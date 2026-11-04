@@ -15,6 +15,7 @@ public final class Permissions {
     public static final String INVENTORY_ADJUST = "inventory:adjust";
     public static final String LISTING_SUBMISSION = "listing:submission";
     public static final String CMS_HOME = "cms:home";
+    public static final String SEARCH_OPS = "search:ops";
     public static final String TRADE_ORDER_READ = "trade:order:read";
     public static final String AFTERSALE_HANDLE = "aftersale:handle";
     public static final String CS_CASE = "cs:case";
@@ -26,8 +27,18 @@ public final class Permissions {
     public static final String SYSTEM_ROLE = "system:role";
     public static final String SYSTEM_AUDIT = "system:audit";
     public static final String SYSTEM_CONFIG = "system:config";
+    /** 定时任务大盘与手动执行（管理后台 #16，变更 iteration-5 #240）。 */
+    public static final String SYSTEM_JOB = "system:job";
+    /** 帮助中心（管理后台 #15，变更 iteration-5 #243）。 */
+    public static final String CMS_PAGE = "cms:page";
+    /** 通知模板与事件映射（管理后台 #15，变更 iteration-5 #246）。 */
+    public static final String NOTIFICATION_TEMPLATE = "notification:template";
+    /** 税务配置（管理后台 #9，变更 iteration-5 #253）。 */
+    public static final String TAX_CONFIG = "tax:config";
     /** 发品协议 API Key 的签发、轮换与吊销（设计“用户、商家与权限 / open-auth”：open:manage）。 */
     public static final String OPEN_MANAGE = "open:manage";
+
+    public static final String LISTING_SKILL_RELEASE = "listing:skill:release";
     /** 仓库管理与选仓规则（管理后台 #6、#7；迭代 2 切片 1 新增，变更 #48）。 */
     public static final String INVENTORY_WAREHOUSE = "inventory:warehouse";
     /** 物流与发货设置（管理后台 #8：运费模板等；迭代 2 切片 1 新增，变更 #48）。 */
@@ -105,6 +116,7 @@ public final class Permissions {
             new Definition(INVENTORY_OPENING_BALANCE, "期初库存录入", true),
             new Definition(LISTING_SUBMISSION, "发品提交记录", false),
             new Definition(CMS_HOME, "首页配置", false),
+            new Definition(SEARCH_OPS, "搜索运营", false),
             new Definition(TRADE_ORDER_READ, "订单查看", false),
             new Definition(AFTERSALE_HANDLE, "售后处理", false),
             new Definition(CS_CASE, "客服工单", false),
@@ -116,7 +128,12 @@ public final class Permissions {
             new Definition(SYSTEM_ROLE, "角色与权限", true),
             new Definition(SYSTEM_AUDIT, "审计日志", true),
             new Definition(SYSTEM_CONFIG, "参数与功能开关", true),
+            new Definition(SYSTEM_JOB, "定时任务大盘与手动执行", true),
+            new Definition(CMS_PAGE, "帮助中心", false),
+            new Definition(NOTIFICATION_TEMPLATE, "通知模板与映射", true),
+            new Definition(TAX_CONFIG, "税务配置", true),
             new Definition(OPEN_MANAGE, "发品协议 API Key", true),
+            new Definition(LISTING_SKILL_RELEASE, "发品技能包发布", true),
             new Definition(INVENTORY_WAREHOUSE, "仓库与选仓规则", false),
             new Definition(FULFILLMENT_SETTING, "物流与发货设置", false),
             new Definition(RISK_MANAGE, "风控名单与阈值", true),

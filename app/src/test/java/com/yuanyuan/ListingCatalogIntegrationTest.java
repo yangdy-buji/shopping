@@ -1,6 +1,7 @@
 package com.yuanyuan;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.sun.net.httpserver.HttpServer;
@@ -70,7 +71,8 @@ import tools.jackson.databind.json.JsonMapper;
             "spring.flyway.enabled=true",
             "management.server.port=0",
             // 图片来自本机 HTTP 服务（127.0.0.1）；生产保持关闭
-            "shop.listing.images.allow-private-hosts=true"
+            "shop.listing.images.allow-private-hosts=true",
+            "shop.notification.ops-email=ops@example.test"
         })
 @ActiveProfiles({"web", "test"})
 class ListingCatalogIntegrationTest {
@@ -156,6 +158,12 @@ class ListingCatalogIntegrationTest {
 
     @Autowired
     ObjectStorage storage;
+
+    @Autowired
+    org.springframework.context.ApplicationContext appContext;
+
+    @Autowired
+    com.yuanyuan.product.api.ListingSkillReleaseAdminApi skillReleases;
 
     /**
      * 售后凭证私有化（迭代 4 #121，自查 U-04）：匿名只能读商品图片前缀；aftersale/ 只能经短时签名 GET。
@@ -445,6 +453,305 @@ class ListingCatalogIntegrationTest {
 
         uploadedImagesAreCheckedAndRehosted(c, key, etag);
         couponIssueListUploadIsPrivateAndReadBack();
+        serviceOptionsAreStoredAndOnlyChangedWhenDeclared(c, key, etag);
+        overdueReviewsAreEscalatedOnceAndStayOnTheWorkbench(c, key, etag);
+        idleApiKeysAreRemindedOncePerIdlePeriod();
+        skillReleaseNeedsASecondPersonAndIsServedFromTheSnapshot();
+    }
+
+    // ---------------------------------------------------------------- 切片 U4
+
+    /** 发品协议 serviceOptions 落库（变更 iteration-5 #278）：没写不动、写了整体替换、空列表清空，保留后台配置；不合法的作为 Issue 打回。 */
+    void serviceOptionsAreStoredAndOnlyChangedWhenDeclared(Catalog c, String key, String etag) throws Exception {
+        JsonNode svcDoc = body(submit(
+                key,
+                single(
+                        c.leaf,
+                        etag,
+                        "ACME-SVC",
+                        1,
+                        "Acme",
+                        "SVC1",
+                        "ACME-SVC-BLU",
+                        gtin("0081234567800"),
+                        "/z1/blue.png",
+                        false)));
+        String serviceOffer = svcDoc.get("offers").get(0).get("offerId").asString();
+        jdbc.sql("UPDATE offer SET fulfillment_type = 'SERVICE_APPOINTMENT' WHERE id = ?")
+                .param(Long.parseLong(serviceOffer))
+                .update();
+        String mainGtin = gtin("0081234567801");
+        java.util.function.BiFunction<Integer, String, String> doc = (revision, options) -> single(
+                        c.leaf,
+                        etag,
+                        "ACME-MAIN",
+                        revision,
+                        "Acme",
+                        "MAIN1",
+                        "ACME-MAIN-BLU",
+                        mainGtin,
+                        "/z1/blue.png",
+                        false)
+                .replace("publish: false", options + "publish: false");
+        String optional = "serviceOptions:\n  - { serviceOfferId: \"" + serviceOffer + "\", mode: OPTIONAL }\n";
+
+        JsonNode unknown = body(
+                submit(key, doc.apply(1, "serviceOptions:\n  - { serviceOfferId: \"123456\", mode: OPTIONAL }\n")));
+        assertThat(unknown.get("status").asString()).isEqualTo("VALIDATION_FAILED");
+        assertThat(unknown.get("issues").toString()).contains("serviceOptions[0].serviceOfferId", "ENUM_NOT_ALLOWED");
+
+        JsonNode first = body(submit(key, doc.apply(2, optional)));
+        assertThat(first.get("status").asString()).as(first.toString()).isEqualTo("IN_REVIEW");
+        long offer = Long.parseLong(first.get("offers").get(0).get("offerId").asString());
+        assertThat(binding(offer)).isEqualTo(serviceOffer + "/OPTIONAL/null");
+
+        // 后台配的互斥组不被文档冲掉；换 mode 生效
+        jdbc.sql("UPDATE offer_service SET exclusive_group = 'INSTALL' WHERE offer_id = ?")
+                .param(offer)
+                .update();
+        submit(key, doc.apply(3, optional.replace("OPTIONAL", "INCLUDED")));
+        assertThat(binding(offer)).isEqualTo(serviceOffer + "/INCLUDED/INSTALL");
+        // 没写：不动
+        submit(key, doc.apply(4, ""));
+        assertThat(binding(offer)).isEqualTo(serviceOffer + "/INCLUDED/INSTALL");
+        // 空列表：清空
+        submit(key, doc.apply(5, "serviceOptions: []\n"));
+        assertThat(count("SELECT COUNT(*) FROM offer_service WHERE offer_id = " + offer))
+                .isZero();
+    }
+
+    String binding(long offer) {
+        return jdbc.sql("SELECT service_offer_id, binding, exclusive_group FROM offer_service WHERE offer_id = ?")
+                .param(offer)
+                .query((rs, i) -> rs.getLong(1) + "/" + rs.getString(2) + "/" + rs.getString(3))
+                .single();
+    }
+
+    /** ReviewDeadlineJob（变更 iteration-5 #274、#275）：只告警一次，一批一封运营邮件，待办读时判定，后台可筛。 */
+    void overdueReviewsAreEscalatedOnceAndStayOnTheWorkbench(Catalog c, String key, String etag) throws Exception {
+        String no = body(submit(
+                        key,
+                        single(
+                                c.leaf,
+                                etag,
+                                "ACME-LATE",
+                                1,
+                                "Acme",
+                                "LATE1",
+                                "ACME-LATE-BLU",
+                                gtin("0081234567802"),
+                                "/z1/blue.png",
+                                false)))
+                .get("submissionNo")
+                .asString();
+        String escalation = "com.yuanyuan.product.application.listing.ListingReviewEscalation";
+        // 还没到截止：不告警
+        int before = (int) invoke(escalation, "escalateDue");
+        assertThat(jdbc.sql("SELECT review_escalated_at FROM listing_submission WHERE submission_no = ?")
+                        .param(no)
+                        .query(java.time.LocalDateTime.class)
+                        .optional())
+                .isEmpty();
+        jdbc.sql("UPDATE listing_submission SET review_deadline_at = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR"
+                        + " WHERE submission_no = ?")
+                .param(no)
+                .update();
+        assertThat(before).isZero();
+        assertThat((int) invoke(escalation, "escalateDue")).isEqualTo(1);
+        assertThat((int) invoke(escalation, "escalateDue")).as("每个提交只告警一次").isZero();
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(
+                                count(
+                                        "SELECT COUNT(*) FROM notification_send_log WHERE template_code = 'LISTING_REVIEW_OVERDUE'"))
+                        .isEqualTo(1));
+        JsonNode overdue = ok("GET", "/api/admin/v1/listing/submissions?overdue=true", null);
+        assertThat(overdue.get("items")).hasSize(1);
+        assertThat(overdue.get("items").get(0).get("submissionNo").asString()).isEqualTo(no);
+        assertThat(ok("GET", "/api/admin/v1/dashboard", null).toString()).contains("LISTING_REVIEW_OVERDUE");
+        assertThat(todo("LISTING_REVIEW_OVERDUE")).isEqualTo(1);
+        // 审核结束后不再算超时
+        HttpResponse<String> withdrawn = open("POST", "/open/listing/v1/submissions/" + no + "/withdraw", key, null);
+        assertThat(withdrawn.statusCode()).as(withdrawn.body()).isBetween(200, 299);
+        assertThat(ok("GET", "/api/admin/v1/listing/submissions?overdue=true", null)
+                        .get("items"))
+                .isEmpty();
+        assertThat(todo("LISTING_REVIEW_OVERDUE")).isZero();
+    }
+
+    /** API Key 未使用提醒与到期清扫（变更 iteration-5 #276）。 */
+    void idleApiKeysAreRemindedOncePerIdlePeriod() throws Exception {
+        String keyId = ok(
+                        "POST",
+                        "/api/admin/v1/system/open-api-keys",
+                        Map.of("name", "Idle agent", "scopes", List.of("listing:read")))
+                .get("keyId")
+                .asString();
+        String housekeeping = "com.yuanyuan.user.application.OpenApiKeyHousekeeping";
+        jdbc.sql("UPDATE open_api_key SET unused_reminded_at = UTC_TIMESTAMP(3), last_used_at = UTC_TIMESTAMP(3)")
+                .update();
+        jdbc.sql("UPDATE open_api_key SET unused_reminded_at = NULL, last_used_at = UTC_TIMESTAMP(3) - INTERVAL 91 DAY"
+                        + " WHERE id = ?")
+                .param(Long.parseLong(keyId))
+                .update();
+        assertThat(apiKeyItem(keyId).get("idle").asBoolean()).isTrue();
+        assertThat((int) invoke(housekeeping, "remindIdle")).isEqualTo(1);
+        assertThat((int) invoke(housekeeping, "remindIdle")).as("同一闲置期只提醒一次").isZero();
+        assertThat(count("SELECT COUNT(*) FROM notification_send_log WHERE template_code = 'OPEN_API_KEY_UNUSED'"))
+                .isEqualTo(1);
+        // 提醒后又被用过、再次闲置：下一个闲置期再提醒
+        jdbc.sql("UPDATE open_api_key SET unused_reminded_at = UTC_TIMESTAMP(3) - INTERVAL 100 DAY,"
+                        + " last_used_at = UTC_TIMESTAMP(3) - INTERVAL 95 DAY WHERE id = ?")
+                .param(Long.parseLong(keyId))
+                .update();
+        assertThat((int) invoke(housekeeping, "remindIdle")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM notification_send_log WHERE template_code = 'OPEN_API_KEY_UNUSED'"))
+                .isEqualTo(2);
+        // 到期：扫描置 EXPIRED
+        jdbc.sql("UPDATE open_api_key SET expires_at = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE id = ?")
+                .param(Long.parseLong(keyId))
+                .update();
+        assertThat((int) invoke(housekeeping, "expireDue")).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT status FROM open_api_key WHERE id = ?")
+                        .param(Long.parseLong(keyId))
+                        .query(String.class)
+                        .single())
+                .isEqualTo("EXPIRED");
+        assertThat(apiKeyItem(keyId).get("idle").asBoolean()).isFalse();
+    }
+
+    JsonNode apiKeyItem(String keyId) throws Exception {
+        for (JsonNode k : ok("GET", "/api/admin/v1/system/open-api-keys", null)) {
+            if (k.get("keyId").asString().equals(keyId)) {
+                return k;
+            }
+        }
+        throw new AssertionError("key not listed: " + keyId);
+    }
+
+    /** 技能包发布（变更 iteration-5 #270–#273）：发布前运行时生成；发布后由不可变快照下发；发布人不能复核自己。 */
+    void skillReleaseNeedsASecondPersonAndIsServedFromTheSnapshot() throws Exception {
+        String base = "/api/admin/v1/listing/skill-releases";
+        JsonNode overview = ok("GET", base + "/overview", null);
+        assertThat(overview.get("buildVersion").asString())
+                .isEqualTo(overview.get("servedVersion").asString());
+        assertThat(overview.get("passRates").toString()).contains("API");
+        String version = overview.get("buildVersion").asString();
+        assertThat(open("GET", "/skills/listing/" + version + "/SKILL.md", null, null)
+                        .headers()
+                        .firstValue("Cache-Control")
+                        .orElse(""))
+                .as("发布前不是不可变内容")
+                .doesNotContain("immutable");
+
+        assertThat(send("POST", base, Map.of("baseUrl", "not a url")).statusCode())
+                .isEqualTo(400);
+        JsonNode staged = ok("POST", base, Map.of("baseUrl", "https://open.example.test/"));
+        assertThat(staged.get("status").asString()).isEqualTo("STAGED");
+        assertThat(staged.get("baseUrl").asString()).isEqualTo("https://open.example.test");
+        assertThat(todo("SKILL_RELEASE_PENDING_REVIEW")).isEqualTo(1);
+        String sha = staged.get("archiveSha256").asString();
+        assertThat(ok("POST", base, Map.of("baseUrl", "https://open.example.test"))
+                        .get("archiveSha256")
+                        .asString())
+                .as("内容未变，重复暂存原样返回")
+                .isEqualTo(sha);
+        // 未发布：公开目录看不到快照，但复核人能看文件
+        assertThat(ok("GET", base + "/" + version + "/files", null).toString()).contains("SKILL.md");
+        assertThat(send("GET", base + "/" + version + "/archive", null).statusCode())
+                .isEqualTo(200);
+
+        HttpResponse<String> self = send("POST", base + "/" + version + "/approve", Map.of("archiveSha256", sha));
+        assertThat(self.statusCode()).as(self.body()).isEqualTo(422);
+        assertThat(self.body()).contains("LISTING_SKILL_REVIEW_REQUIRED");
+
+        long otherStaff = 987654321L;
+        assertThatThrownBy(() -> skillReleases.approve(version, otherStaff, "0".repeat(64)))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.errorCode())
+                                .isEqualTo(com.yuanyuan.product.api.ListingError.LISTING_SKILL_SHA_MISMATCH));
+        // 驳回后可重新暂存（新发布人）
+        assertThat(skillReleases
+                        .reject(version, otherStaff, "Check the changelog")
+                        .status())
+                .isEqualTo("REJECTED");
+        assertThat(ok("POST", base, Map.of("baseUrl", "https://open.example.test"))
+                        .get("status")
+                        .asString())
+                .isEqualTo("STAGED");
+        assertThat(skillReleases.approve(version, otherStaff, sha).approvedBy()).isEqualTo(otherStaff);
+        assertThat(todo("SKILL_RELEASE_PENDING_REVIEW")).isZero();
+
+        // 公开下发：快照内容（公网地址固定为发布时的），固定版本目录长缓存，校验和一致
+        HttpResponse<String> skill = open("GET", "/skills/listing/v1/SKILL.md", null, null);
+        assertThat(skill.statusCode()).isEqualTo(200);
+        assertThat(skill.body()).contains("https://open.example.test/");
+        assertThat(skill.headers().firstValue("Cache-Control").orElse("")).doesNotContain("immutable");
+        HttpResponse<String> pinned =
+                open("GET", "/skills/listing/" + version + "/listing-skill.zip.sha256", null, null);
+        assertThat(pinned.body()).startsWith(sha);
+        assertThat(pinned.headers().firstValue("Cache-Control").orElse("")).contains("immutable");
+        assertThat(body(open("GET", "/.well-known/agent-skills.json", null, null))
+                        .get("skills")
+                        .get(0)
+                        .get("sha256")
+                        .asString())
+                .isEqualTo(sha);
+        assertThat(open("GET", "/skills/listing/9.9.9/SKILL.md", null, null).statusCode())
+                .isEqualTo(404);
+        assertThat(ok("GET", base, null).get(0).get("downloadCount").asLong()).isGreaterThanOrEqualTo(1);
+        // 快照对象私有，不能匿名读
+        String objectKey = jdbc.sql("SELECT archive_key FROM listing_skill_release WHERE version = ?")
+                .param(version)
+                .query(String.class)
+                .single();
+        assertThat(anonGet(
+                        "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000) + "/listing-test/" + objectKey))
+                .isEqualTo(403);
+
+        // 已发布的版本不可改；最后一个已发布版本不能废弃
+        assertThat(send("POST", base, Map.of("baseUrl", "https://open.example.test"))
+                        .statusCode())
+                .isEqualTo(409);
+        HttpResponse<String> last = send("POST", base + "/" + version + "/deprecate", null);
+        assertThat(last.statusCode()).as(last.body()).isEqualTo(409);
+        assertThat(last.body()).contains("LISTING_SKILL_LAST_PUBLISHED");
+
+        // 废弃旧版：别名不受影响，固定目录仍可下载，审计留痕
+        jdbc.sql("""
+                INSERT INTO listing_skill_release (id, version, major, spec_version, archive_key, archive_sha256, base_url,
+                  changelog, status, published_by, approved_by, published_at, created_at, updated_at)
+                SELECT 777001, '1.0.1', major, spec_version, archive_key, archive_sha256, base_url, changelog, 'PUBLISHED',
+                       published_by, approved_by, published_at, created_at, updated_at
+                  FROM listing_skill_release WHERE version = ?
+                """).param(version).update();
+        ok("POST", base + "/1.0.1/deprecate", null);
+        assertThat(open("GET", "/skills/listing/1.0.1/SKILL.md", null, null).statusCode())
+                .isEqualTo(200);
+        assertThat(body(open("GET", "/.well-known/agent-skills.json", null, null))
+                        .get("skills")
+                        .get(0)
+                        .get("version")
+                        .asString())
+                .isEqualTo(version);
+        assertThat(count("SELECT COUNT(*) FROM operation_log WHERE action LIKE 'listing:skill:%'"))
+                .isGreaterThanOrEqualTo(3);
+    }
+
+    long todo(String type) {
+        return appContext.getBeansOfType(com.yuanyuan.common.todo.TodoCountApi.class).values().stream()
+                .filter(s -> s.types().contains(type))
+                .findFirst()
+                .orElseThrow()
+                .countTodo(com.yuanyuan.common.todo.TodoScope.OPS, null, List.of(type))
+                .get(type);
+    }
+
+    Object invoke(String className, String method) throws Exception {
+        Class<?> type = Class.forName(className);
+        java.lang.reflect.Method m = type.getDeclaredMethod(method);
+        m.setAccessible(true);
+        return m.invoke(appContext.getBean(type));
     }
 
     /**

@@ -96,6 +96,12 @@ class ServiceWorkOrders {
                 ok = true;
             } else if (q.compareTo(remaining.apply(it.itemId)) < 0) {
                 ok = WorkOrderStatus.valueOf(w.status()).cancellable();
+                if (ok) {
+                    appointments.reduceWorkOrderQuantity(new ServiceAppointmentApi.ReduceWorkOrderQuantityCommand(
+                            a.no(),
+                            w.workOrderNo(),
+                            new Quantity(remaining.apply(it.itemId).value().subtract(q.value()))));
+                }
             } else {
                 CancelWorkOrderResult r =
                         appointments.cancelWorkOrder(new CancelWorkOrderCommand(a.no(), w.workOrderNo(), reason));
