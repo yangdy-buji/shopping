@@ -216,6 +216,25 @@ class PaymentResultProcessor {
         });
     }
 
+    /** 3DS 停在待验证：支付单仍待支付才发（变更 iteration-5 #323）；通知按父单去重，所以每轮重复发事件不会重复发信。 */
+    void actionRequired(String txnNo) {
+        s.tx(st -> {
+            PayTransactionRow t = txns.findByTxnNo(txnNo);
+            PayOrderRow o = t == null ? null : orders.findByPayNo(t.payNo);
+            if (o != null && "WAIT_PAY".equals(o.status)) {
+                s.publisher.publishEvent(new com.yuanyuan.events.payment.PaymentActionRequired(
+                        DomainEvent.newEventId(),
+                        o.parentOrderNo,
+                        s.now(),
+                        o.payNo,
+                        o.parentOrderNo,
+                        txnNo,
+                        o.userId == null ? 0L : o.userId));
+            }
+            return null;
+        });
+    }
+
     private void publishFailed(PayTransactionRow t, FailReason r) {
         PayOrderRow o = orders.findByPayNo(t.payNo);
         s.publisher.publishEvent(new PayFailed(

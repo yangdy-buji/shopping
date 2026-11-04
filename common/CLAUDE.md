@@ -53,3 +53,6 @@
 ## 验收修复 A（变更 iteration-5 #300、#303）
 - `common.redis.RedisListenerStartup`：所有 RedisMessageListenerContainer 不随容器自动启动，同步试一次，失败后台每 5 秒（`shop.redis.listener-retry-interval`）重试，Redis 连不上不让进程退出。测试 `RedisListenerStartupTest`；app `RedisDownAtStartupIntegrationTest`、`RedisSlowAtStartupIntegrationTest`、`RedisManagedModeIntegrationTest`
 - `StorageProperties` 追加 connect / socket / api-call-attempt / api-call 超时（默认 2、30、30、60 秒）
+
+## 验收修复 B（变更 iteration-5 #320–#349）
+- `common.job.JobRound` + `JobItemsFailedException`：扫表任务逐条计数（`item()` / `itemFailed()`），由 app 的运行结果拦截器开关；`JobHeartbeat.success` 汇总：有失败累加 `job_items_failed_total{job}`，全部失败抛异常（心跳不更新、job_status FAILED）；没开本轮（web、单测）空操作。测试 `job/JobRoundTest`

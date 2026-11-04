@@ -64,6 +64,27 @@ class ItemDocumentFactoryTest {
     }
 
     @Test
+    void salesSumsEligibleOffersRecentUnits() {
+        ProductForIndex p = product(
+                "ACTIVE",
+                "GOODS",
+                List.of(
+                        offer(1, false, true, false, null),
+                        offer(2, false, true, false, null),
+                        offer(3, true, true, false, null)));
+        var price = new com.yuanyuan.product.api.PriceQueryApi.ProductPriceSummaryView(
+                10, com.yuanyuan.common.Money.usd("9.00"), com.yuanyuan.common.Money.usd("9.00"), null, 1, 1);
+        var doc = ItemDocumentFactory.build(
+                p, price, java.util.Map.of(), TREE, null, java.util.Map.of(1L, 4L, 2L, 3L, 3L, 100L));
+        assertThat(doc).isPresent();
+        assertThat(doc.get().sales()).as("赠品专用 offer 不计").isEqualTo(7L);
+        assertThat(ItemDocumentFactory.build(p, price, java.util.Map.of(), TREE)
+                        .get()
+                        .sales())
+                .isZero();
+    }
+
+    @Test
     void buildsDocumentFromEligibleOffers() {
         Instant early = Instant.parse("2026-01-01T00:00:00Z");
         ProductForIndex p = product(

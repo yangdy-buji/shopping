@@ -1851,6 +1851,12 @@ class AftersaleFlowIntegrationTest {
         String lost = aftersaleOfOrder(o.orderNo());
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(row(lost).get("sub_node")).isEqualTo("LOST_CHOICE"));
+        // 变更 iteration-5 #321：截止时间写入后才发选择事件
+        assertThat(jdbc.sql("SELECT node_deadline_at FROM aftersale_order WHERE aftersale_no = ?")
+                        .param(lost)
+                        .query(java.time.LocalDateTime.class)
+                        .single())
+                .isNotNull();
         assertThat(buyer.detail(user, lost).actions()).containsExactly("CHOOSE_RESOLUTION");
         // 买家选补发；补发时无货 → 转按件退款
         stock.shortage = true;

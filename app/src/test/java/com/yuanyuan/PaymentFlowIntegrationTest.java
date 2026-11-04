@@ -167,6 +167,11 @@ class PaymentFlowIntegrationTest {
         }
 
         @RecordedAfterCommit
+        public void on(com.yuanyuan.events.payment.PaymentActionRequired e) {
+            received.add(e);
+        }
+
+        @RecordedAfterCommit
         public void on(PayFlowRecorded e) {
             received.add(e);
         }
@@ -183,6 +188,8 @@ class PaymentFlowIntegrationTest {
                     .filter(e -> switch (e) {
                         case PaySucceeded p -> p.parentOrderNo().equals(parentOrderNo);
                         case PayFailed p -> p.parentOrderNo().equals(parentOrderNo);
+                        case com.yuanyuan.events.payment.PaymentActionRequired p ->
+                            p.parentOrderNo().equals(parentOrderNo);
                         case PayFlowRecorded p -> parentOrderNo.equals(p.parentOrderNo());
                         case RefundSucceeded p -> parentOrderNo.equals(p.parentOrderNo());
                         default -> false;
@@ -833,6 +840,12 @@ class PaymentFlowIntegrationTest {
             String piA = channelPaymentId(sa.txnNo());
             submitted(sa.txnNo(), "PROCESSING", Duration.ofMinutes(1));
             channel.queries.put(piA, query(piA, ChannelStatus.REQUIRES_ACTION, null));
+            // 兜底查询发现停在 3DS：发 PaymentActionRequired 通知买家（变更 iteration-5 #323），不算失败
+            compensation.queryStaleTxns(utcAgo(Duration.ofSeconds(-1)));
+            assertThat(events.of(com.yuanyuan.events.payment.PaymentActionRequired.class, a))
+                    .isNotEmpty()
+                    .allSatisfy(e -> assertThat(e.txnNo()).isEqualTo(sa.txnNo()));
+            assertThat(events.of(PayFailed.class, a)).isEmpty();
             // 截止前（买家可能仍在完成 3DS）：不取消，PAYING
             assertThat(payments.tryClose(a, "PAY_TIMEOUT")).isEqualTo(CloseOutcome.PAYING);
             assertThat(channel.canceled).doesNotContain(piA);

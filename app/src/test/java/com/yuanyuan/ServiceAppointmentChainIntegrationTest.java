@@ -1956,9 +1956,9 @@ class ServiceAppointmentChainIntegrationTest {
         buyerMails.put("News about your service visit", "change the service provider or time");
         buyerMails.put("Your service is complete", "request a free fix or a refund");
         buyerMails.put("Book your service appointment", "within 60 days");
-        buyerMails.put("Your service was canceled and refunded", "not booked within 60 days");
+        buyerMails.put("Your service was canceled", "not booked within 60 days");
         buyerMails.put("We missed you", "A second missed visit");
-        buyerMails.put("We could not complete your service", "refunding the service fee");
+        buyerMails.put("We could not complete your service", "could not be completed");
         for (Map.Entry<String, String> m : buyerMails.entrySet()) {
             await().atMost(Duration.ofSeconds(30))
                     .alias(m.getKey())

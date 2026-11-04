@@ -44,7 +44,7 @@ export function usePurchaseLimit(offerId: string | undefined): PurchaseLimit | n
       (list) => alive && setLimit((Array.isArray(list) ? list : []).find((l) => l.offerId === offerId) ?? null),
       (e) => {
         if (alive) setLimit(null);
-        // 限购取不到时退回默认上限，下单仍由后端拦截；但 404 是路径或接口写错（变更 iteration-5 #320 的教训），要留下痕迹
+        // 限购取不到时退回默认上限，下单仍由后端拦截；但 404 是路径或接口写错（变更 iteration-5 #346 的教训），要留下痕迹
         if (e instanceof ApiError && e.status === 404) console.error("purchase-limits endpoint not found", e);
       },
     );

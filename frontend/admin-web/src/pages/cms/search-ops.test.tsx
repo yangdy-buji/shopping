@@ -105,4 +105,30 @@ describe("搜索运营", () => {
     expect(windowIso("2026-11-04T08:00")).toBe(new Date("2026-11-04T08:00").toISOString());
     expect(toRuleRequest({ query: "q", action: "BLOCK", startAt: "2026-11-04T08:00" }).startAt).toBe(new Date("2026-11-04T08:00").toISOString());
   });
+
+  it("索引重建：有 system:config 才显示（变更 iteration-5 #341）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["system:config"] } },
+      { method: "POST", path: "/api/admin/v1/search/index/products/301/reindex", status: 204 },
+      { path: "/api/admin/v1/search/ops/status", body: status },
+      { path: "/api/admin/v1/search/ops/report", body: { items: [], total: 0, page: 1, size: 20 } },
+    );
+    renderPage(<SearchOpsPage />);
+    const box = await screen.findByLabelText("按产品 ID 重建");
+    fireEvent.change(box, { target: { value: "301" } });
+    fireEvent.keyDown(box, { key: "Enter", code: "Enter", keyCode: 13 });
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/products/301/reindex"))).toBe(true));
+  });
+
+  it("索引重建：没有权限不显示", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["search:ops"] } },
+      { path: "/api/admin/v1/search/ops/status", body: status },
+      { path: "/api/admin/v1/search/ops/report", body: { items: [], total: 0, page: 1, size: 20 } },
+    );
+    renderPage(<SearchOpsPage />);
+    await screen.findByText("sitemap 文件");
+    await waitFor(() => expect(calls.some((c) => c.path === "/api/admin/v1/session")).toBe(true));
+    expect(screen.queryByLabelText("按产品 ID 重建")).toBeNull();
+  });
 });

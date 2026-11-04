@@ -42,3 +42,6 @@
 
 ## 验收修复 A（变更 iteration-5 #303）
 - 超时配置化 `shop.channel.easypost.{connect-timeout, read-timeout, address-connect-timeout, address-read-timeout}`（默认 3、10、2、3 秒）。无熔断（基线 §4 要求，待后续）
+
+## 验收修复 B（变更 iteration-5 #320–#349）
+- `application/LogisticsInboxRetentionJob`（worker，channel-logistics.webhook-inbox-retention）：logistics_webhook_inbox 满 90 天删除；依赖追加 shedlock-spring

@@ -4,6 +4,7 @@ import com.yuanyuan.common.event.NoLockRetry;
 import com.yuanyuan.events.fulfillment.LogisticsException;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
 import com.yuanyuan.events.payment.PayFailed;
+import com.yuanyuan.events.payment.PaymentActionRequired;
 import com.yuanyuan.events.promotion.BudgetAlert;
 import com.yuanyuan.events.trade.OrderAddressChanged;
 import com.yuanyuan.notification.api.NotificationSendApi;
@@ -20,7 +21,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 
 /**
- * 物流、订单变更与支付待验证邮件（通知与统计 §2；验收修复 B，变更 iteration-5 #321–#323、#335）：
+ * 物流、订单变更与支付待验证邮件（通知与统计 §2；验收修复 B，变更 iteration-5 #321、#323、#335、#343）：
  * <ul>
  *   <li>LogisticsException → LOGISTICS_ISSUE：同一包裹只发一次（轨迹异常可能反复）
  *   <li>TrackingNotActivated（只有 SUSPECTED_FAKE，买家才有免审退款）→ TRACKING_NOT_ACTIVATED，带“未收到”入口
@@ -111,6 +112,20 @@ class LogisticsMailListener {
         send("PayFailed", PAYMENT_ACTION_REQUIRED, PAYMENT_ACTION_REQUIRED + ":" + e.parentOrderNo(), e.userId(), v);
     }
 
+    /** 买家离开了 3DS 页面，支付单还等着（兜底查询发现）：与 PayFailed 同一封，按父单去重。 */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(PaymentActionRequired e) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("parentOrderNo", e.parentOrderNo());
+        v.put("payUrl", buyerBaseUrl + "/pay?parent=" + e.parentOrderNo());
+        send(
+                "PaymentActionRequired",
+                PAYMENT_ACTION_REQUIRED,
+                PAYMENT_ACTION_REQUIRED + ":" + e.parentOrderNo(),
+                e.userId(),
+                v);
+    }
+
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(BudgetAlert e) {
         if (!mappings.templates("BudgetAlert", "OPS").contains(PROMOTION_ALERT)) {
@@ -131,7 +146,7 @@ class LogisticsMailListener {
                 e.percent() >= 100
                         ? "The budget is used up, so it stopped automatically. Raise the budget to resume it."
                         : "It will stop automatically when the budget is used up.");
-        v.put("adminUrl", adminBaseUrl + "/promotions");
+        v.put("adminUrl", adminBaseUrl + "/promotion");
         sender.sendNow(new NotificationSendApi.SendNowCommand(
                 PROMOTION_ALERT + ":" + e.eventId(), PROMOTION_ALERT, "EMAIL", "ADMIN", 0L, opsEmail, v));
     }

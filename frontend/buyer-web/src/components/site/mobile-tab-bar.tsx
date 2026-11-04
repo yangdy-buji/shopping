@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { badgeText, inboxApi } from "@/lib/inbox";
+import { useSession } from "@/lib/session";
 
 /** 结算与支付页不显示标签栏：不把买家带离付款流程，也不挡住付款按钮。 */
 export function hiddenOn(pathname: string | null): boolean {
@@ -12,13 +13,16 @@ export function hiddenOn(pathname: string | null): boolean {
 
 /**
  * 手机底部标签栏（买家端“全局规范”：首页、类目、购物车、我的；未读角标在“我的”，#23；变更 iteration-5 #334）。
- * 桌面不显示（顶栏已有同样的入口）。未登录时取未读数失败，不显示角标。
+ * 桌面不显示（顶栏已有同样的入口）。登录后才取未读数。
  */
 export function MobileTabBar() {
   const pathname = usePathname();
+  const session = useSession();
+  const signedIn = session.status === "authenticated";
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
+    if (!signedIn) return;
     let alive = true;
     inboxApi
       .unreadCount()
@@ -27,13 +31,13 @@ export function MobileTabBar() {
     return () => {
       alive = false;
     };
-  }, [pathname]);
+  }, [pathname, signedIn]);
 
   if (hiddenOn(pathname)) return null;
-  const text = badgeText(unread);
+  const text = signedIn ? badgeText(unread) : undefined;
   const tabs = [
     { href: "/", label: "Home", active: pathname === "/" },
-    { href: "/c", label: "Categories", active: !!pathname?.startsWith("/c") },
+    { href: "/c", label: "Categories", active: pathname === "/c" || !!pathname?.startsWith("/c/") },
     { href: "/cart", label: "Cart", active: !!pathname?.startsWith("/cart") },
     { href: "/account", label: "Account", active: !!pathname?.startsWith("/account") },
   ];

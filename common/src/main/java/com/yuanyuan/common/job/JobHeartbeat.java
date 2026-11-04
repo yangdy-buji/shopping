@@ -74,6 +74,8 @@ public class JobHeartbeat {
             return;
         }
         periods.computeIfAbsent(job, j -> {
+                    // 先把失败项计数注册成 0：Prometheus 的 increase 要两个样本，否则第一轮失败看不出增加
+                    registry.counter(ITEMS_FAILED_METRIC, "job", j);
                     // Gauge 只弱引用被观测对象：必须由本类强引用，否则 GC 后指标变成 NaN
                     AtomicLong since = trackingSince.computeIfAbsent(
                             j, k -> new AtomicLong(clock.instant().getEpochSecond()));

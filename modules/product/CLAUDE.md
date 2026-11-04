@@ -174,3 +174,6 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - `ReviewDeadlineJob`（worker，product.listing-review-deadline，每 15 分钟）+ `ListingReviewEscalation`：发 `ListingReviewOverdue`；待办 LISTING_REVIEW_OVERDUE 读时判定、SKILL_RELEASE_PENDING_REVIEW；`AdminSubmissionQuery.overdue`
 - 发品协议 serviceOptions 落库：`CatalogListingConverter.applyServiceOptions`；`ListingDocument.serviceOptionsDeclared` 区分没写与空列表；校验 `OfferChecks.serviceOptions` + `ValidationLookups.serviceOfferUsable`
 - 测试：`SkillReleaseRulesTest`、`ListingSkillPackServiceTest#publishedSnapshotIsServedInsteadOfLiveBuild`、`ListingValidatorTest#serviceOptionsMustBeOwnServiceOffersOnPlatformDeliveredGoods`；app `ListingCatalogIntegrationTest`（U4 段：全链路含 MinIO）
+
+## 验收修复 B（变更 iteration-5 #320–#349）
+- `OfferSellerApi.updateCapabilities`（只改位 0、位 3）、`OfferEditView.notSearchable / priceHidden`；`OfferInternalApi.recentUnitsSold`（搜索排序）；`ReviewEligibilityListener.on(VoucherRedemptionReversed)` 收回未评价的资格

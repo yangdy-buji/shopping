@@ -1,4 +1,4 @@
--- 归属：notification（验收修复 B，变更 iteration-5 #320–#323、#335、#336）。
+-- 归属：notification（验收修复 B，变更 iteration-5 #320、#321、#323、#325、#333、#335–#337、#343）。
 -- 售后批准与退款邮件、丢件 / 物流异常 / 未揽收通知、改地址确认、3DS 待验证、预算告警、API Key 未使用映射；服务模板 3906 / 3907 / 3909 改走版本行。
 -- id 段：映射与模板 5100–5139。邮件只带单号、金额、州与邮编前 3 位、链接，不含姓名与完整地址。
 
@@ -15,6 +15,7 @@ INSERT INTO event_template_mapping (id, event_type, recipient_role, template_cod
   (5104, 'TrackingNotActivated', 'BUYER', 'TRACKING_NOT_ACTIVATED', JSON_ARRAY('EMAIL', 'INBOX'), 'stage == SUSPECTED_FAKE', 1, UTC_TIMESTAMP(3)),
   (5105, 'OrderAddressChanged', 'BUYER', 'ORDER_ADDRESS_CHANGED', JSON_ARRAY('EMAIL'), '', 1, UTC_TIMESTAMP(3)),
   (5106, 'PayFailed', 'BUYER', 'PAYMENT_ACTION_REQUIRED', JSON_ARRAY('EMAIL'), 'failReason == AUTH_REQUIRED', 1, UTC_TIMESTAMP(3)),
+  (5110, 'PaymentActionRequired', 'BUYER', 'PAYMENT_ACTION_REQUIRED', JSON_ARRAY('EMAIL'), '', 1, UTC_TIMESTAMP(3)),
   (5107, 'BudgetAlert', 'OPS', 'PROMOTION_ALERT', JSON_ARRAY('EMAIL'), '', 1, UTC_TIMESTAMP(3)),
   (5108, 'VoucherRedemptionReversed', 'BUYER', 'VOUCHER_REDEMPTION_REVERSED', JSON_ARRAY('EMAIL'), '', 1, UTC_TIMESTAMP(3)),
   -- 用户模块的任务发信前查这一行（不是领域事件，event_type 只作运营页展示，同 UserClosed）

@@ -205,6 +205,9 @@ class SocialLoginIntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    com.yuanyuan.user.api.AuthApi authApi;
+
     final JsonMapper json = JsonMapper.builder().build();
 
     class Browser {
@@ -360,6 +363,36 @@ class SocialLoginIntegrationTest {
                         .orElseThrow())
                 .endsWith("/");
         assertThat(later.get("/api/buyer/v1/auth/session").statusCode()).isEqualTo(200);
+    }
+
+    /** 变更 iteration-5 #333：列出与解绑；解绑后发提醒邮件，再解绑幂等，未知提供方 404，未登录 401。 */
+    @Test
+    void boundIdentityCanBeListedAndRemoved() throws Exception {
+        String email = "unbind." + java.util.UUID.randomUUID().toString().substring(0, 8) + "@example.test";
+        long userId = jdbc.sql("SELECT COALESCE(MAX(id), 0) + 1000 FROM `user`")
+                .query(Long.class)
+                .single();
+        jdbc.sql("INSERT INTO `user` (id, email, email_verified, register_source, created_at, updated_at)"
+                        + " VALUES (?, ?, 1, 'OTP', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .params(userId, email)
+                .update();
+        jdbc.sql("INSERT INTO user_identity (id, user_id, provider, provider_subject, created_at)"
+                        + " VALUES (?, ?, 'GOOGLE', ?, UTC_TIMESTAMP(3))")
+                .params(userId, userId, "sub-" + userId)
+                .update();
+        assertThat(authApi.listSocialIdentities(userId))
+                .extracting(com.yuanyuan.user.api.AuthApi.SocialIdentityView::provider)
+                .containsExactly("GOOGLE");
+        authApi.unbindSocial(userId, "GOOGLE");
+        assertThat(authApi.listSocialIdentities(userId)).isEmpty();
+        authApi.unbindSocial(userId, "GOOGLE");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM notification_send_log WHERE template_code = 'AUTH_SOCIAL_UNBOUND'"
+                                + " AND recipient_id = ?")
+                        .param(userId)
+                        .query(Integer.class)
+                        .single())
+                .as("再解绑不重复发信")
+                .isEqualTo(1);
     }
 
     @Test

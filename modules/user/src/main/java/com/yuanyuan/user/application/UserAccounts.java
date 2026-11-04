@@ -113,10 +113,9 @@ class UserAccounts {
     }
 
     java.util.List<UserIdentityRow> identities(long userId) {
-        return identities.selectList(
-                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<UserIdentityRow>()
-                        .eq("user_id", userId)
-                        .orderByAsc("created_at"));
+        return identities.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<UserIdentityRow>()
+                .eq("user_id", userId)
+                .orderByAsc("created_at"));
     }
 
     int unbindIdentity(long userId, String provider) {

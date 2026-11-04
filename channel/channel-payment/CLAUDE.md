@@ -63,3 +63,6 @@
 - `ChannelPaymentApi` 追加 default `isReady(provider)`（密钥齐全，路由据此过滤）与 `clientConfig(provider)`（PayPal 为 clientId、environment）；`PaymentProvider` 追加 default `ready`、`clientConfig`、`createWalletOrder`、`queryWalletOrder`；Stripe 的 ready = api key 非空
 - 配置 `shop.channel.paypal.*`（`PayPalProperties`）；依赖追加 spring-boot-starter-restclient
 - 测试：`PayPalJsonTest`（映射）、`PayPalPaymentProviderTest`（JDK HttpServer 桩：请求形态、token 刷新、拒绝与错误翻译、原文拼入验签、补拉翻页、Transaction Search 翻页；cert 模式用 keytool 运行时生成的自签证书）；paypal-mock 端到端在 app `PayPalFlowIntegrationTest`
+
+## 验收修复 B（变更 iteration-5 #320–#349）
+- `application/WebhookInboxRetentionJob`（worker，channel-payment.webhook-inbox-retention）：payment_webhook_inbox 满 90 天删除；依赖追加 shedlock-spring

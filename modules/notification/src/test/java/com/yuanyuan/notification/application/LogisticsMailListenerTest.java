@@ -208,6 +208,13 @@ class LogisticsMailListenerTest {
     }
 
     @Test
+    void abandoned3dsUsesTheSameOneMailPerOrder() {
+        mapped("PaymentActionRequired", "BUYER", LogisticsMailListener.PAYMENT_ACTION_REQUIRED);
+        listener.on(new com.yuanyuan.events.payment.PaymentActionRequired("e", "P1", NOW, "PAY1", "P1", "T1", 42));
+        assertThat(sent().requestId()).isEqualTo("PAYMENT_ACTION_REQUIRED:P1");
+    }
+
+    @Test
     void budgetAlertGoesToOpsAndSaysWhatHappensAt100() {
         mapped("BudgetAlert", "OPS", LogisticsMailListener.PROMOTION_ALERT);
         listener.on(new BudgetAlert("e80", "PROMOTION:7", NOW, "PROMOTION", 7, Money.usd("100"), Money.usd("80"), 80));

@@ -560,23 +560,26 @@ class PrivacyRightsIntegrationTest {
     @Test
     void dataInventoryFieldsAreRealColumns() {
         java.util.List<String> bad = new java.util.ArrayList<>();
-        jdbc.sql("SELECT table_name, field_name FROM data_inventory").query().listOfRows().forEach(r -> {
-            String table = String.valueOf(r.get("table_name"));
-            java.util.Set<String> columns = new java.util.HashSet<>(jdbc.sql(
-                            "SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE()"
-                                    + " AND table_name = ?")
-                    .param(table)
-                    .query(String.class)
-                    .list());
-            if (columns.isEmpty()) {
-                bad.add(table + " 表不存在");
-            }
-            for (String f : String.valueOf(r.get("field_name")).split(",")) {
-                if (!columns.contains(f.strip())) {
-                    bad.add(table + "." + f.strip());
-                }
-            }
-        });
+        jdbc.sql("SELECT table_name, field_name FROM data_inventory")
+                .query()
+                .listOfRows()
+                .forEach(r -> {
+                    String table = String.valueOf(r.get("table_name"));
+                    java.util.Set<String> columns = new java.util.HashSet<>(jdbc.sql(
+                                    "SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE()"
+                                            + " AND table_name = ?")
+                            .param(table)
+                            .query(String.class)
+                            .list());
+                    if (columns.isEmpty()) {
+                        bad.add(table + " 表不存在");
+                    }
+                    for (String f : String.valueOf(r.get("field_name")).split(",")) {
+                        if (!columns.contains(f.strip())) {
+                            bad.add(table + "." + f.strip());
+                        }
+                    }
+                });
         assertThat(bad).isEmpty();
     }
 

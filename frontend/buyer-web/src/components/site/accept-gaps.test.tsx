@@ -46,7 +46,7 @@ afterEach(() => {
   }
 });
 
-describe("限购路径（变更 iteration-5 #320 的 U1）", () => {
+describe("限购路径（变更 iteration-5 #346）", () => {
   it("请求的路径就是 OpenAPI 里的路径", () => {
     const spec = JSON.parse(readFileSync(resolve(__dirname, "../../../../api-client/openapi/buyer.json"), "utf-8"));
     expect(spec.paths["/api/buyer/v1/purchase-limits"]).toBeTruthy();
@@ -75,15 +75,26 @@ describe("限购路径（变更 iteration-5 #320 的 U1）", () => {
 
 describe("手机底部标签栏（变更 iteration-5 #334）", () => {
   it("四个入口，只在手机显示，未读角标在“我的”", async () => {
-    routes = [{ path: "/api/buyer/v1/inbox/unread-count", body: { unread: 3 } }];
+    routes = [
+      { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "Ann" } },
+      { path: "/api/buyer/v1/inbox/unread-count", body: { unread: 3 } },
+    ];
     pathname = "/cart";
     render(<MobileTabBar />);
+    expect(await screen.findByLabelText("3 unread messages")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(nav.className).toContain("md:hidden");
     for (const label of ["Home", "Categories", "Cart"]) {
       expect(screen.getByRole("link", { name: label })).toBeTruthy();
     }
     expect(screen.getByRole("link", { name: "Cart" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Categories" }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("未登录不请求未读数", async () => {
+    render(<MobileTabBar />);
+    await waitFor(() => expect(calls.some((c) => c.path.includes("/auth/session"))).toBe(true));
+    expect(calls.some((c) => c.path.includes("unread-count"))).toBe(false);
   });
 
   it("结算与支付页不显示", () => {

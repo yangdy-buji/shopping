@@ -240,6 +240,29 @@ describe("商品管理", () => {
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/retire"))).toBe(true));
   });
 
+  it("产品库：提修改建议只提交改过的标题（变更 iteration-5 #341）", async () => {
+    const family = { familyId: "201", categoryId: "11", brandId: "8", brandName: "Coolio", name: "Breeze 8000", variantAttrs: [], status: "ACTIVE", version: 1 };
+    serve(
+      { method: "POST", path: "/api/admin/v1/product-library/edit-suggestions", status: 201, body: { id: "9" } },
+      { path: "/api/admin/v1/product-library/families", body: { items: [family], total: 1, page: 1, size: 50 } },
+      { path: "/api/admin/v1/product-library/products", body: { items: [{ productId: "301", familyId: "201", title: "Breeze Black", status: "ACTIVE" }], total: 1, page: 1, size: 50 } },
+      { path: "/api/admin/v1/catalog/categories", body: categories },
+      { path: "/api/admin/v1/offers?", body: { items: [], total: 0, page: 1, size: 20 } },
+      { path: "/api/admin/v1/offers/warranty-terms", body: warranties },
+    );
+    renderPage(<OffersPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "产品库" }));
+    fireEvent.click(await screen.findByText("Breeze 8000"));
+    fireEvent.click(await screen.findByRole("button", { name: "提修改建议" }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("标题"), { target: { value: "Breeze Black 2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "提交审核" }));
+    await waitFor(() => {
+      const c = calls.find((x) => x.path.endsWith("/edit-suggestions"));
+      expect(c?.body).toMatchObject({ productId: "301", fields: { title: "Breeze Black 2" } });
+    });
+  });
+
   it("保修条款与品牌授权提交", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/offers/warranty-terms", status: 201, body: { id: "71" } },

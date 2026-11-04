@@ -133,3 +133,6 @@
 ## 波次 2 遗留修复 W2F（变更 iteration-5 #280、#284、#285）
 - completion_note 加长到 VARCHAR(4000)（V202612224901）；`PrivacyTaskService.summaryOf` 按整条原因汇总，不出现半句
 - `PrivacyStore.HANDLER_MODULES` 追加 fulfillment（完工照片）；data_inventory 3902 改由 fulfillment 处理（V202612224902）；履约的保留原因改由处理器回执
+
+## 验收修复 B（变更 iteration-5 #320–#349）
+- `AuthApi.listSocialIdentities` / `unbindSocial`（模板 AUTH_SOCIAL_UNBOUND）；权限点 product:offer:capability（敏感，授自营运营）；`PrivacyStore.HANDLER_MODULES` 追加 trade；data_inventory 改正与补登（V202612225103）；`OpenApiKeyHousekeeping` 发信前查映射（OpenApiKeyIdle）

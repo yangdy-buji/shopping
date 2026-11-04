@@ -75,8 +75,11 @@ public class PaymentCompensation {
                     results.cancel(t.txnNo);
                     continue;
                 }
-                PaymentResultProcessor.Outcome o =
-                        results.apply(t.txnNo, channels.queryPayment(t.provider, t.channelPaymentId));
+                var query = channels.queryPayment(t.provider, t.channelPaymentId);
+                PaymentResultProcessor.Outcome o = results.apply(t.txnNo, query);
+                if (query.status() == com.yuanyuan.channel.payment.api.ChannelStatus.REQUIRES_ACTION) {
+                    results.actionRequired(t.txnNo);
+                }
                 if (o == PaymentResultProcessor.Outcome.PROCESSING || o == PaymentResultProcessor.Outcome.IGNORED) {
                     s.tx(st -> txns.touchProcessing(t.id, s.nowUtc()));
                 }

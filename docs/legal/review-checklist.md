@@ -84,3 +84,11 @@
 - [ ] **客服时间与回复时限**：写的是“周一至周五 9:00–18:00（太平洋时间），邮件通常 1 个工作日内回复”。这是运营承诺，不是配置项，须确认。
 - [ ] **游客联系表单**：游客只能发邮件（#86），站内工单须登录；设计要求“联系表单提交即建工单”，游客表单待排期。
 - [ ] **“Your Privacy Choices” 图标**：用的是简化图标（#93）；加州 CPPA 官方图标须按其规范使用，请确认是否改用官方文件。
+
+## 数据清单与留存（验收修复 B，变更 iteration-5 #330–#332）
+
+- [ ] **★ 商业记录豁免**：17 张带内部用户 id 的表（coupon、promotion_usage、promotion_order_lock、recall_notice、aftersale_recall_line、credential_delivery、delivery_delay_notice、fulfillment_order、notification_order_digest、refund_risk、report_daily_buyer、slot_hold、submit_saga，以及单独处理的 cart_item、cart_meta、purchase_record、voucher）。其中购物车随删除请求清除；其余只有内部 id、没有姓名地址联系方式，按“完成交易 / 安全 / 法定留存”豁免，data_inventory 写了各自理由。请确认“内部 id + 订单关联”能否按商业记录例外保留（CCPA §1798.105(d)）。
+- [ ] **★ 真正含个人信息的保留**：pay_transaction（client_ip、card_fingerprint，7 年）、purchase_record（地址、设备、卡的哈希，7 年）、voucher（手机后 4 位哈希、备用码密文，到期后 2 年）。IP 留 7 年偏长，请确认；主流做法是拒付证据期（约 120–180 天）后清除，确认后可加任务。
+- [ ] **收件地址的留存差异**：发货单与工单地址 2 年后匿名化（`fulfillment.address-retention`），但 trade_order 的收件快照按 7 年税务留存。请确认税务是否需要完整地址，还是州与邮编就够（如果够，订单快照也可以 2 年后匿名化）。
+- [ ] **入站载荷**：支付、物流、客服工具的 webhook 原文（密文）保留 90 天后删除，不随删除请求单独处理（到期自动删）。请确认 90 天可接受。
+- [ ] **员工与服务方**：admin_account、service_provider 登记为 Workforce records。CCPA 自 2023 年覆盖员工数据，员工的权利请求目前走人工。

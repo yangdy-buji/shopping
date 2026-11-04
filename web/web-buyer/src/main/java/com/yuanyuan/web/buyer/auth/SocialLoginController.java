@@ -174,7 +174,10 @@ class SocialLoginController {
     @com.yuanyuan.common.web.auth.BuyerOnly
     @GetMapping("/social/identities")
     java.util.List<SocialIdentityItem> identities(HttpServletRequest http) {
-        return auth.listSocialIdentities(com.yuanyuan.common.web.auth.Auth.buyer(http).accountId()).stream()
+        return auth
+                .listSocialIdentities(
+                        com.yuanyuan.common.web.auth.Auth.buyer(http).accountId())
+                .stream()
                 .map(i -> new SocialIdentityItem(i.provider(), i.boundAt()))
                 .toList();
     }
@@ -187,7 +190,8 @@ class SocialLoginController {
         if (!"GOOGLE".equals(p) && !"APPLE".equals(p)) {
             throw new BizException(
                     CommonError.COMMON_NOT_FOUND,
-                    com.yuanyuan.common.i18n.MessageText.variant(CommonError.COMMON_NOT_FOUND, "auth.socialProviderUnknown"));
+                    com.yuanyuan.common.i18n.MessageText.variant(
+                            CommonError.COMMON_NOT_FOUND, "auth.socialProviderUnknown"));
         }
         auth.unbindSocial(com.yuanyuan.common.web.auth.Auth.buyer(http).accountId(), p);
     }

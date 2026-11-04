@@ -510,15 +510,15 @@ class VirtualGoodsChainIntegrationTest {
                 "POST",
                 "/api/admin/v1/fulfillment/vouchers/redeem",
                 Map.of("requestId", "rev2-" + tag, "voucherNo", voucherNo, "storeId", store, "uses", 1));
-        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(eligibilityCount(itemId))
-                .isEqualTo(1));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(eligibilityCount(itemId)).isEqualTo(1));
         adminOk(
                 "POST",
                 "/api/admin/v1/fulfillment/vouchers/redemptions/"
                         + r.get("redemptionNo").asString() + "/reverse",
                 null);
-        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(eligibilityCount(itemId))
-                .isZero());
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(eligibilityCount(itemId)).isZero());
     }
 
     private int eligibilityCount(long itemId) {

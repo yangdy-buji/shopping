@@ -57,6 +57,7 @@ class ManualJobRunnerTest {
         // 静态：测试拿到的是 CGLIB 代理，实例字段读不到目标对象的值
         static int runs;
         static RuntimeException fail;
+        static boolean allItemsFail;
 
         @Scheduled(cron = "0 0 * * * *")
         @SchedulerLock(name = "sample.job", lockAtMostFor = "PT5M")
@@ -64,6 +65,12 @@ class ManualJobRunnerTest {
             runs++;
             if (fail != null) {
                 throw fail;
+            }
+            if (allItemsFail) {
+                com.yuanyuan.common.job.JobRound.item();
+                com.yuanyuan.common.job.JobRound.itemFailed();
+                new com.yuanyuan.common.job.JobHeartbeat(new io.micrometer.core.instrument.simple.SimpleMeterRegistry())
+                        .success("sample.job");
             }
         }
     }
@@ -188,6 +195,24 @@ class ManualJobRunnerTest {
 
         assertThat(SampleJob.runs).isZero();
         verify(jobs, never()).recordFinished(any());
+    }
+
+    /** 变更 iteration-5 #327：逐条吞异常的任务，本轮全部失败时记 FAILED（真实 ShedLock 代理 + 拦截器开启本轮）。 */
+    @Test
+    void allItemsFailedIsRecordedAsFailedThroughTheAdvisor() {
+        SampleJob.allItemsFail = true;
+        try {
+            job.run();
+        } catch (com.yuanyuan.common.job.JobItemsFailedException expected) {
+            // 抛给调度器
+        } finally {
+            SampleJob.allItemsFail = false;
+        }
+        ArgumentCaptor<JobOpsApi.JobFinished> finished = ArgumentCaptor.forClass(JobOpsApi.JobFinished.class);
+        verify(jobs).recordFinished(finished.capture());
+        assertThat(finished.getValue().succeeded()).isFalse();
+        assertThat(finished.getValue().error())
+                .isEqualTo(com.yuanyuan.common.job.JobItemsFailedException.class.getName());
     }
 
     @Test
