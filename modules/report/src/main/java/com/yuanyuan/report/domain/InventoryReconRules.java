@@ -19,7 +19,9 @@ public final class InventoryReconRules {
     public enum CheckType {
         LEDGER,
         LOCKED,
-        COMMITTED
+        COMMITTED,
+        /** 账实核对（切片 D2，变更 iteration-4 #408）：INVENTORY_ASSET 余额 = Σ 自营在库数量 × 移动加权成本，键 (0, 0)。 */
+        VALUATION
     }
 
     /** offer × 仓 的键；LOCKED 的 warehouseId 为 0。 */
@@ -110,7 +112,50 @@ public final class InventoryReconRules {
         return out;
     }
 
-    /** LEDGER 差异当日确认；LOCKED / COMMITTED 前一业务日出现过同一键才确认（排除在途窗口）。 */
+    /** 账实核对的单位容差：每条计价流水的分位舍入（Money 取 2 位）上界 0.005。 */
+    static final BigDecimal PER_COST_LINE = new BigDecimal("0.005");
+    /** 每次重算移动加权均价（4 位小数四舍五入）每件的舍入上界 0.00005。 */
+    static final BigDecimal PER_RECOMPUTED_UNIT = new BigDecimal("0.00005");
+    /** 容差下限 0.01。 */
+    static final BigDecimal MIN_TOLERANCE = new BigDecimal("0.01");
+
+    /**
+     * 账实核对容差（变更 iteration-4 #408）：账面与“在库数量 × 均价”只因舍入不同——
+     * ① 每条计价流水（出库、入库、退货、盘点、报损等 stock_log.unit_cost 非空的行）的金额按 Money 取 2 位，至多差 0.005；
+     * ② 每次重算均价（入库、期初、可售退货）取 4 位，之后该批在库数量每件至多差 0.00005，按“重算次数 × 当时在手数量”累计（用 offer_cost.qty_basis
+     * 与当前在手的较大者近似）。容差 = max(0.01, 0.005 × 计价流水数 + 0.00005 × Σ 重算次数 × 在手数量)。
+     *
+     * @param costLines stock_log.unit_cost 非空的自营流水条数
+     * @param recomputedUnits Σ_offer 重算次数 × 在手数量
+     */
+    public static BigDecimal valuationTolerance(long costLines, BigDecimal recomputedUnits) {
+        BigDecimal t = PER_COST_LINE
+                .multiply(BigDecimal.valueOf(costLines))
+                .add(PER_RECOMPUTED_UNIT.multiply(z(recomputedUnits)));
+        return t.max(MIN_TOLERANCE).setScale(2, java.math.RoundingMode.UP);
+    }
+
+    /**
+     * 账实核对：账面（INVENTORY_ASSET 借 − 贷）与 Σ 在库数量 × 均价之差超过容差时返回差异（expected = 账面，actual = 估值，detail 带容差）。
+     */
+    public static java.util.Optional<Diff> valuation(BigDecimal book, BigDecimal stockValue, BigDecimal tolerance) {
+        BigDecimal b = z(book).setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal v = z(stockValue).setScale(2, java.math.RoundingMode.HALF_UP);
+        if (b.subtract(v).abs().compareTo(z(tolerance)) <= 0) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(new Diff(
+                CheckType.VALUATION,
+                new Key(0, 0),
+                b,
+                v,
+                "tolerance=" + z(tolerance).toPlainString()));
+    }
+
+    /**
+     * LEDGER 差异当日确认；LOCKED / COMMITTED / VALUATION 前一业务日出现过同一键才确认（排除在途窗口；VALUATION 的在途是结算异步记账，
+     * 出库或调整提交后凭证稍后才写）。
+     */
     public static boolean confirmed(Diff d, Set<String> previousDayKeys) {
         return d.type() == CheckType.LEDGER
                 || previousDayKeys.contains(keyOf(d.type().name(), d.key()));

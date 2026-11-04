@@ -62,6 +62,8 @@ class CouponIssuer {
      * @param validDays 覆盖有效期天数（赔付券），可空
      * @param lockedOrderNo 非空时券直接为 LOCKED（提交订单时兑换优惠码），不发 CouponIssued
      * @param countIdentity 计每人限领（赔付券与客服补发不计）
+     * @param reason CouponIssued.reason（如 REFUND_REISSUE），一般为空
+     * @param refNo reason 的关联单号（REFUND_REISSUE 为售后单号）
      */
     record Spec(
             CouponTemplateRow template,
@@ -75,7 +77,40 @@ class CouponIssuer {
             String lockedOrderNo,
             String deviceId,
             boolean countIdentity,
-            boolean sendNotice) {}
+            boolean sendNotice,
+            String reason,
+            String refNo) {
+
+        Spec(
+                CouponTemplateRow template,
+                long buyerId,
+                CouponSource source,
+                Long codeId,
+                String batchNo,
+                String requestId,
+                BigDecimal faceValue,
+                Integer validDays,
+                String lockedOrderNo,
+                String deviceId,
+                boolean countIdentity,
+                boolean sendNotice) {
+            this(
+                    template,
+                    buyerId,
+                    source,
+                    codeId,
+                    batchNo,
+                    requestId,
+                    faceValue,
+                    validDays,
+                    lockedOrderNo,
+                    deviceId,
+                    countIdentity,
+                    sendNotice,
+                    null,
+                    null);
+        }
+    }
 
     CouponRow issue(Spec s) {
         CouponTemplateRow t = s.template();
@@ -132,7 +167,9 @@ class CouponIssuer {
                     t.percentOff,
                     PromoSupport.money(t.threshold, t.currency),
                     PromoSupport.instant(c.validTo),
-                    s.sendNotice()));
+                    s.sendNotice(),
+                    s.reason(),
+                    s.refNo()));
         }
         return c;
     }

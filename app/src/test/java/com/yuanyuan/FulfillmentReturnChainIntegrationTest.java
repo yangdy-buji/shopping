@@ -875,6 +875,7 @@ class FulfillmentReturnChainIntegrationTest {
 
     /**
      * 库存对账发现人为造成的差异：库存行少一条流水（LEDGER 当日确认），committed 多出（COMMITTED 首日只记未确认，前一业务日也有才确认）；
+     * 多出的 1 件按均价计价而账面没有，账实核对 VALUATION 同样报出（切片 D2 #408，与 COMMITTED 一样连续两日才确认）；
      * 复原后重跑同一业务日清掉未处置差异。
      */
     void inventoryReconFlagsSeededDiffs(LocalDate today) {
@@ -888,7 +889,9 @@ class FulfillmentReturnChainIntegrationTest {
                 .update();
         try {
             var diffs = inventoryRecon.run(today.minusDays(1));
-            assertThat(diffs).extracting(d -> d.type().name()).containsExactlyInAnyOrder("LEDGER", "COMMITTED");
+            assertThat(diffs)
+                    .extracting(d -> d.type().name())
+                    .containsExactlyInAnyOrder("LEDGER", "COMMITTED", "VALUATION");
             assertThat(count(
                             "SELECT COUNT(*) FROM inventory_recon_diff WHERE business_day = ? AND confirmed = 1",
                             today.minusDays(1)))
@@ -897,8 +900,8 @@ class FulfillmentReturnChainIntegrationTest {
             assertThat(count(
                             "SELECT COUNT(*) FROM inventory_recon_diff WHERE business_day = ? AND confirmed = 1",
                             today))
-                    .isEqualTo(2);
-            assertThat(inventoryRecon.openConfirmed()).isEqualTo(3);
+                    .isEqualTo(3);
+            assertThat(inventoryRecon.openConfirmed()).isEqualTo(4);
         } finally {
             jdbc.sql("UPDATE stock SET committed = committed - 1 WHERE offer_id = ? AND warehouse_id = ?")
                     .params(offer, wh)

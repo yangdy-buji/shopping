@@ -74,6 +74,13 @@
 - `PostingRules.forShipmentCost(PackageShipped)`：自营包裹按行成本合计借 SELF_COGS、贷 INVENTORY_ASSET（凭证 COGS / 包裹号）；无成本的行不计，合计 0 不出凭证
 - `PostingRules.forReturnRestocked(ReturnRestocked)`：resellable 时按原出库成本借 INVENTORY_ASSET、贷 SELF_COGS（凭证 COGS / 售后单号）；残次、无成本、非自营不记
 - `application/CogsLedgerListener` 订阅两事件（eventId 幂等），无成本打告警日志（包裹号 / 售后单号 + offerId）
-- 已知限制：采购入库、盘点、残次处置不记账，INVENTORY_ASSET 为贷方余额（待财务录期初，#401）；成本按包裹出库确认，与收入确认时点可能不同
+- 已知限制：采购入库、盘点、残次处置不记账，INVENTORY_ASSET 为贷方余额（待财务录期初，#401；已由切片 D2 补齐，见下节）；成本按包裹出库确认，与收入确认时点可能不同
 - 赔付券补发（D5，#402）不在本模块记账：退款凭证已贷回 COMPENSATION_COUPON_LIABILITY（#360），不订阅 CouponIssued
 - 测试 `domain/CogsPostingRulesTest`；app `FulfillmentReturnChainIntegrationTest` 场景 A
+
+## 用户决定落地 · 切片 D2（2026-11-03，库存账务补齐，变更 iteration-4 #403–#406）
+- 新科目 PURCHASE_PAYABLE（应付采购款）、INVENTORY_GAIN_LOSS（存货盘盈盘亏）、OPENING_BALANCE_EQUITY（期初权益）
+- `PostingRules.forStockValue(StockValueChanged)`：各行带符号金额借 / 贷 INVENTORY_ASSET，对方按 reason（PURCHASE → 应付采购款；OPENING → 期初权益；COUNT / DAMAGE → 盘盈盘亏；COST_ADOPTION → 期初时期初权益、否则盘盈盘亏），同一对方科目增减分别汇总；只记自营，全 0 不出凭证；凭证 INVENTORY / 调整单号或售后单号
+- `CogsLedgerListener.on(StockValueChanged)`（eventId 幂等）。INVENTORY_ASSET 不再只有贷方；残次零账面（报损时转入损失，处置不记账）
+- 未做：向供应商付款（借 PURCHASE_PAYABLE 贷 PLATFORM_BANK）随财务付款登记；RTV / LIQUIDATE 回收金额不入账
+- 测试 `domain/InventoryPostingRulesTest`

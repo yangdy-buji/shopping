@@ -10,4 +10,8 @@ export const ADJUSTMENT_TYPES: { value: string; label: string; hint: string }[] 
   { value: "HAZMAT_DISPOSAL", label: "危险品处置", hint: "减少残次" },
 ];
 
-export const typeLabel = (v?: string) => ADJUSTMENT_TYPES.find((t) => t.value === v)?.label ?? v;
+/** 只读类型的名称（不在新建调整单的下拉框里）：期初库存经初始化脚本 / 期初接口每仓录入一次（变更 iteration-4 #405）。 */
+const READ_ONLY_TYPE_LABELS: Record<string, string> = { OPENING: "期初库存" };
+
+export const typeLabel = (v?: string) =>
+  ADJUSTMENT_TYPES.find((t) => t.value === v)?.label ?? (v ? READ_ONLY_TYPE_LABELS[v] : undefined) ?? v;

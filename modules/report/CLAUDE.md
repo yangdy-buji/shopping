@@ -72,3 +72,9 @@
 
 ## 迭代 5 切片 5E（变更 iteration-5 #112，iteration-4 #21 推后项）
 - `FinanceReportApi.paymentMethods` / `ReportType.PAYMENT_METHOD`：只读查询 `CrossModuleQueries.payFlowTotals`（pay_flow + pay_order.paid_txn_no 的 pay_transaction.method，派生表后按业务日分桶），纯计算 `FinanceReports.paymentMethods`（收款、退款、手续费净额、拒付净扣回、净额，提现不计）；测试 `domain/FinanceReportsTest#paymentMethodsSplitByDayProviderAndMethod`，SQL 由 app `PayPalFlowIntegrationTest#financeReportSplitsByPaymentMethod` 覆盖
+
+## 用户决定落地 · 切片 D2（2026-11-03，账实核对，变更 iteration-4 #408）
+- 库存每日对账追加 VALUATION（键 0 / 0）：INVENTORY_ASSET 余额（ledger_posting）= Σ 自营 (available + locked + committed) × offer_cost.avg_unit_cost，同一只读快照取数（`InventoryReconQueries.Valuation`；只读例外追加 offer_cost）
+- 容差 `InventoryReconRules.valuationTolerance` = max(0.01, 0.005 × 计价流水条数 + 0.00005 × Σ 重算次数 × 在手)，向上取 2 位；连续两个业务日才确认（结算异步记账的在途）
+- `LedgerAccounts` 补 PURCHASE_PAYABLE / INVENTORY_GAIN_LOSS / OPENING_BALANCE_EQUITY 中文名
+- 测试 `domain/InventoryReconRulesTest`（valuation 两例）

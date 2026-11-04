@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, renderPage, serve } from "../../test-utils";
 import { AdjustmentTab } from "./AdjustmentTab";
+import { ADJUSTMENT_TYPES, typeLabel } from "./adjustmentTypes";
 import { InventoryPage } from "./InventoryPage";
 import { LogTab } from "./LogTab";
 import { StockTab } from "./StockTab";
@@ -164,5 +165,14 @@ describe("库存调整", () => {
     fireEvent.change(screen.getByLabelText("按业务单号查询"), { target: { value: "P1" } });
     fireEvent.keyDown(screen.getByLabelText("按业务单号查询"), { key: "Enter", code: "Enter" });
     await waitFor(() => expect(calls.some((c) => c.path.includes("offerId=9001") && c.path.includes("bizNo=P1"))).toBe(true));
+  });
+});
+
+describe("调整单类型", () => {
+  it("期初库存只显示名称，不在新建下拉框里（变更 iteration-4 #405）", () => {
+    expect(typeLabel("OPENING")).toBe("期初库存");
+    expect(typeLabel("INBOUND")).toBe("采购入库");
+    expect(typeLabel("UNKNOWN")).toBe("UNKNOWN");
+    expect(ADJUSTMENT_TYPES.map((t) => t.value)).not.toContain("OPENING");
   });
 });

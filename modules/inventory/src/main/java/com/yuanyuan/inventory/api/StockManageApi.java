@@ -33,6 +33,27 @@ public interface StockManageApi {
     PageResult<StockLogView> listLogs(StockLogQuery query);
 
     /**
+     * 期初库存（切片 D2，变更 iteration-4 #405）：上线前一次性录入各仓的期初数量与单位成本。建 OPENING 调整单并当场确认（同一事务）：
+     * 数量（可为 0）加到可售，按单价更新移动加权成本；已在库但没有成本的数量一并按该单价计价。发 StockValueChanged，结算记
+     * 借 INVENTORY_ASSET、贷 OPENING_BALANCE_EQUITY。每个仓只允许一次（requestId = OPENING:{仓 id}），已录入抛
+     * INV_ADJUSTMENT_STATE（.openingAlreadyRecorded）；之后的差异用盘点（STOCKTAKE）处理。调用方负责审计。
+     *
+     * @return 调整单号
+     */
+    default String recordOpeningBalance(OpeningBalanceCommand cmd) {
+        throw new UnsupportedOperationException("recordOpeningBalance");
+    }
+
+    /** 已录入的期初库存（每仓至多一张 OPENING 调整单），按仓 id 升序。 */
+    default List<AdjustmentView> listOpeningBalances(long sellerId) {
+        return List.of();
+    }
+
+    /** 期初库存命令：lines 的 unitCost 必填（≥ 0），数量为非负整数。 */
+    record OpeningBalanceCommand(
+            long sellerId, long warehouseId, List<AdjustmentLine> lines, String remark, long operatorId) {}
+
+    /**
      * @param keyword 一期只按 offerId / productId 精确匹配（数字）；按标题、sellerSku 搜索由 web-admin 经商品模块解析为 offerIds
      * @param offerIds 可空；非空时只查这些 offer
      */

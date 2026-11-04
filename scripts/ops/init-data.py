@@ -6,6 +6,7 @@
     scripts/ops/init-data.py --admin https://admin.example.com --apply          # 写入（只建缺失项，已存在的不改）
     scripts/ops/init-data.py --admin ... --apply --update                       # 另把已存在但与初始化包不一致的类目税码、运费模板规则改成包内值
     scripts/ops/init-data.py --admin ... --apply --config-sql-container shop-staging-mysql-1   # 同时经 docker exec 执行 config.sql
+    scripts/ops/init-data.py --admin ... --opening-inventory deploy/init/opening-inventory.json [--apply]  # 期初库存（每仓一次）
 
 幂等键：属性 code；类目 = 同一父类目下的名称；前台类目同理；运费模板 = 名称；仓库 = code（draft = true 的条目跳过）。
 类目属性模板只在类目还没有模板时写入（已有模板视为运营维护过，只报告差异）。
@@ -32,6 +33,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -297,6 +299,57 @@ class Init:
             print("  [WARN]   迁移种子的占位仓 OAK1（Oakland）仍在：生产上线前改为真实默认仓或停用（docs/runbook/data-init.md）")
 
 
+    # ------------------------------------------------------------ 期初库存（变更 iteration-4 #405）
+
+    def opening(self, spec):
+        """期初库存：每仓一张 OPENING 调整单，服务端只允许一次（已录入的仓只比对、不重复提交）。
+        行可用 offerId 或 sellerSku（经库存列表按 sellerSku 精确匹配解析）；quantity 为加到可售的件数（可为 0：只给已在库数量定价），
+        unitCost 为单位成本（含入库运费分摊）。结算记 借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY。"""
+        print("==> 期初库存")
+        whs = {w["code"]: w for w in self.a.get("/api/admin/v1/inventory/warehouses")}
+        recorded = {r["warehouseId"]: r for r in self.a.get("/api/admin/v1/inventory/opening-balance")}
+        for entry in spec.get("warehouses", []):
+            code = entry["warehouseCode"]
+            if entry.get("draft"):
+                print(f"  [SKIP]   仓库 {code} 期初库存：draft（{entry.get('_todo', '待财务提供盘点数量与成本')}）")
+                continue
+            wh = whs.get(code)
+            if wh is None:
+                raise InitError(f"期初库存：仓库 {code} 不存在（先建仓）")
+            lines = [self._opening_line(code, ln) for ln in entry["lines"]]
+            have = recorded.get(wh["warehouseId"])
+            if have is not None:
+                got = sorted((i["offerId"], f"{float(i['quantity']):g}", f"{float(i['unitCost']):.4f}") for i in have["items"])
+                want = sorted((ln["offerId"], f"{float(ln['quantity']):g}", f"{float(ln['unitCost']):.4f}") for ln in lines)
+                if got == want:
+                    self.same(f"期初库存 {code}（{have['adjustmentNo']}）")
+                else:
+                    self.diff(f"期初库存 {code} 已录入（{have['adjustmentNo']}），与数据文件不同：只能录一次，差异请用盘点调整")
+                continue
+            value = sum(float(ln["quantity"]) * float(ln["unitCost"]) for ln in lines)
+            self.plan(f"期初库存 {code}：{len(lines)} 行，合计 ${value:,.2f}")
+            if self.apply:
+                r = self.a.post("/api/admin/v1/inventory/opening-balance",
+                                {"warehouseId": wh["warehouseId"], "lines": lines, "remark": entry.get("remark")})
+                print(f"           → {r['adjustmentNo']}")
+                self.created += 1
+
+    def _opening_line(self, code, ln):
+        offer = ln.get("offerId")
+        if not offer:
+            sku = ln.get("sellerSku")
+            if not sku:
+                raise InitError(f"期初库存 {code}：行缺 offerId 或 sellerSku")
+            rows = self.a.get(f"/api/admin/v1/inventory/stocks?keyword={urllib.parse.quote(sku)}&size=100")["items"]
+            hits = {r["offerId"] for r in rows if r.get("sellerSku") == sku}
+            if len(hits) != 1:
+                raise InitError(f"期初库存 {code}：sellerSku {sku} 匹配到 {len(hits)} 个 offer")
+            offer = hits.pop()
+        if ln.get("unitCost") in (None, ""):
+            raise InitError(f"期初库存 {code}：offer {offer} 缺 unitCost")
+        return {"offerId": str(offer), "quantity": str(ln.get("quantity", "0")), "unitCost": str(ln["unitCost"])}
+
+
 def run_config_sql(container: str, apply: bool):
     print("==> 运行参数与功能开关（deploy/init/config.sql）")
     sql = (REPO / "deploy/init/config.sql").read_text()
@@ -319,6 +372,8 @@ def main() -> int:
     p.add_argument("--update", action="store_true", help="与 --apply 同用：已存在但不一致的类目税码、运费模板、前台绑定改为包内值")
     p.add_argument("--data-dir", default=str(REPO / "deploy/init"))
     p.add_argument("--config-sql-container", help="compose 部署的 MySQL 容器名，经 docker exec 执行 config.sql")
+    p.add_argument("--opening-inventory", metavar="FILE",
+                   help="期初库存数据文件（如 deploy/init/opening-inventory.json）；每仓只能录入一次，先预演核对")
     args = p.parse_args()
 
     data = Path(args.data_dir)
@@ -342,6 +397,8 @@ def main() -> int:
         init.frontend(catalog.get("frontendCategories", []), paths)
         init.freight(fulfillment["freightTemplates"])
         init.warehouses(fulfillment["warehouses"])
+        if args.opening_inventory:
+            init.opening(json.loads(Path(args.opening_inventory).read_text()))
         if args.config_sql_container:
             run_config_sql(args.config_sql_container, args.apply)
         else:

@@ -5,6 +5,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.events.inventory.ReturnRestocked;
+import com.yuanyuan.events.inventory.StockValueChanged;
 import com.yuanyuan.inventory.api.InventoryError;
 import com.yuanyuan.inventory.api.StockApi.AllocationView;
 import com.yuanyuan.inventory.api.StockApi.ReshipDeductCommand;
@@ -52,6 +53,7 @@ class StockReturns {
     private final SourcingLogWriter logWriter;
     private final InventoryMiscMapper misc;
     private final ApplicationEventPublisher events;
+    private final StockValuation valuation;
 
     StockReturns(
             StockLedger ledger,
@@ -62,7 +64,8 @@ class StockReturns {
             Allocations allocs,
             SourcingLogWriter logWriter,
             InventoryMiscMapper misc,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            StockValuation valuation) {
         this.ledger = ledger;
         this.warehouses = warehouses;
         this.logs = logs;
@@ -72,6 +75,7 @@ class StockReturns {
         this.logWriter = logWriter;
         this.misc = misc;
         this.events = events;
+        this.valuation = valuation;
     }
 
     /**
@@ -163,6 +167,9 @@ class StockReturns {
                 : StockDelta.returnInbound(qty, cmd.resellable());
         // 退货入仓按该订单行原出库成本记流水 unit_cost（变更 iteration-4 #400）；未出库释放不涉及成本
         BigDecimal unitCost = unshipped != null ? null : logs.shippedUnitCost(cmd.itemId());
+        if (unshipped == null && cmd.resellable()) {
+            revalue(cmd, ref, qty, unitCost);
+        }
         ledger.apply(
                 row,
                 type,
@@ -260,6 +267,29 @@ class StockReturns {
     }
 
     /** 补发分配：直接为 DEDUCTED，source_biz_no = 售后单号（与原单分配区分，幂等键），父单号沿用原单分配。 */
+    /**
+     * 可售退货回到在库（切片 D2，变更 iteration-4 #406，取代 #401④）：按原出库成本把回补数量计入移动加权均价（数量变更之前调用），
+     * 使“在库数量 × 均价”与账面（ReturnRestocked 按原出库成本借 INVENTORY_ASSET）一致；第一次定价时已在库的无成本数量一并计价
+     * （COST_ADOPTION）。原出库没有成本（出库时 offer 尚无单价）时冲回凭证不出，回补数量按当前均价计价补记（COST_ADOPTION）。
+     * 残次退货不计价（残次零账面，成本留在 COGS 作为损失）。
+     */
+    private void revalue(RestoreCommand cmd, OrderAllocationRow ref, BigDecimal qty, BigDecimal shippedCost) {
+        List<StockValueChanged.Line> lines = new ArrayList<>();
+        if (shippedCost != null) {
+            BigDecimal adopted = valuation.receive(ref.offerId, ref.sellerId, qty, shippedCost);
+            lines.add(StockValuation.line(
+                    ref.offerId, cmd.warehouseId(), StockValueChanged.COST_ADOPTION, adopted, shippedCost));
+        } else {
+            lines.add(StockValuation.line(
+                    ref.offerId,
+                    cmd.warehouseId(),
+                    StockValueChanged.COST_ADOPTION,
+                    qty,
+                    valuation.average(ref.offerId)));
+        }
+        valuation.publish(cmd.aftersaleNo(), ref.sellerId, "RETURN", lines);
+    }
+
     private List<OrderAllocationRow> insertReshipAllocations(
             ReshipDeductCommand cmd, RuleChainSourcing.Plan plan, LocalDateTime now) {
         String parent = allocations

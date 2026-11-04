@@ -27,7 +27,8 @@ report:
   - package               # fulfillment：包裹出库 / 揽收（巡检组合 2、3）
   - package_item          # fulfillment：包裹内商品行（巡检组合 2）
   - stock                 # inventory：库存当前数量（库存每日对账，变更 iteration-4 #383）
-  - stock_log             # inventory：库存流水累加（库存每日对账）
+  - stock_log             # inventory：库存流水累加（库存每日对账）；计价流水条数（账实核对容差，变更 iteration-4 #408）
+  - offer_cost            # inventory：移动加权成本（账实核对 INVENTORY_ASSET = Σ 在库数量 × 均价，变更 iteration-4 #408）
   - delivery_item         # fulfillment：发货单未发数量（库存每日对账 committed 核对）
   - product               # product：产品后台类目（工作台经营汇总按类目归集，变更 iteration-4 #387）
   - category              # product：后台类目名称（工作台类目下钻展示，变更 iteration-4 #387）
