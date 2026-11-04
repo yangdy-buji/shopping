@@ -129,7 +129,10 @@ class OrderProgressRulesTest {
                 "BUYER",
                 false,
                 items,
-                List.of());
+                List.of(),
+                null,
+                null,
+                false);
     }
 
     @Test

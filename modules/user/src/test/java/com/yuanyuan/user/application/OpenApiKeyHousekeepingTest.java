@@ -29,6 +29,7 @@ class OpenApiKeyHousekeepingTest {
     final OpenApiKeyMapper keys = mock(OpenApiKeyMapper.class);
     final AdminAccountMapper accounts = mock(AdminAccountMapper.class);
     final NotificationSendApi notifications = mock(NotificationSendApi.class);
+    boolean mappingEnabled = true;
     final SysConfig config = mock(SysConfig.class);
     final Clock clock = Clock.fixed(Instant.parse("2026-11-04T00:00:00Z"), ZoneOffset.UTC);
 
@@ -48,6 +49,8 @@ class OpenApiKeyHousekeepingTest {
     }
 
     OpenApiKeyHousekeeping housekeeping(String ops) {
+        when(notifications.emailMappingEnabled("OpenApiKeyIdle", "OPS", "OPEN_API_KEY_UNUSED"))
+                .thenReturn(mappingEnabled);
         return new OpenApiKeyHousekeeping(keys, accounts, notifications, config, clock, ops, "https://admin.test");
     }
 
@@ -56,6 +59,14 @@ class OpenApiKeyHousekeepingTest {
         a.status = status;
         a.loginEmail = "staff@example.test";
         return a;
+    }
+
+    @Test
+    void disabledMappingStopsTheReminderWithoutMarkingTheKey() {
+        mappingEnabled = false;
+        assertThat(housekeeping("ops@example.test").remindIdle()).isZero();
+        verify(notifications, never()).sendNow(any());
+        verify(keys, never()).update(any(), any());
     }
 
     @Test

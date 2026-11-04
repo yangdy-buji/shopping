@@ -967,7 +967,7 @@ class ServiceAppointmentService
             int days = (int) ChronoUnit.DAYS.between(
                     FulfillmentStore.instant(r.goodsDeliveredAt != null ? r.goodsDeliveredAt : r.createdAt), now);
             s.publish(new WorkOrderScheduleOverdue(
-                    DomainEvent.newEventId(), r.workOrderNo, now, r.orderNo, r.buyerId, days, false));
+                    DomainEvent.newEventId(), r.workOrderNo, now, r.orderNo, r.buyerId, days, false, w.feePaid(r)));
         }
     }
 

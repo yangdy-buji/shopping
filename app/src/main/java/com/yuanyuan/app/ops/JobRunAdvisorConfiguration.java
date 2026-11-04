@@ -1,5 +1,6 @@
 package com.yuanyuan.app.ops;
 
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.config.api.JobOpsApi;
 import java.time.Clock;
 import java.time.Instant;
@@ -23,6 +24,8 @@ import org.springframework.core.annotation.AnnotationUtils;
  * 回写定时任务运行结果（管理后台 #16，变更 iteration-5 #241）：拦截 {@code @SchedulerLock} 方法。排在 ShedLock 的拦截器之内
  * （见 WorkerConfiguration 的 order）：没拿到锁的节点不执行，也不记录。记录失败只告警，不影响任务本身。
  *
+ * <p>同时开关本轮的逐条计数（{@link JobRound}，变更 iteration-5 #327）：全部失败时 JobHeartbeat 抛异常，这里记 FAILED。
+ *
  * <p>只记异常类名：业务异常消息可能带个人信息（工程约定：日志与链路不得有明文个人信息）。
  */
 @Configuration(proxyBeanMethods = false)
@@ -40,6 +43,7 @@ class JobRunAdvisorConfiguration {
                     String job = lock == null ? "" : lock.name();
                     Clock c = clock.getObject();
                     Instant started = c.instant();
+                    JobRound.open();
                     try {
                         Object result = invocation.proceed();
                         record(
@@ -58,6 +62,8 @@ class JobRunAdvisorConfiguration {
                                         t.getClass().getName(),
                                         ManualJobRunner.isManual()));
                         throw t;
+                    } finally {
+                        JobRound.close();
                     }
                 });
         advisor.setOrder(Ordered.LOWEST_PRECEDENCE);

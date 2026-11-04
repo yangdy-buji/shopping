@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.events.trade.OrderRecallRefundRequired;
 import com.yuanyuan.trade.api.CloseReason;
 import com.yuanyuan.trade.api.OperatorType;
@@ -106,10 +107,12 @@ public class RecallNoticeService implements TradeRecallApi {
     public int runAll() {
         int n = 0;
         for (String recallNo : mapper.activeTasks(50)) {
+            JobRound.item();
             try {
                 runOnce(recallNo);
                 n++;
             } catch (RuntimeException e) {
+                JobRound.itemFailed();
                 log.warn("recall notice round failed, will retry: recall={}", recallNo, e);
             }
         }

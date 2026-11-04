@@ -3,6 +3,7 @@ package com.yuanyuan.fulfillment.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.fulfillment.VoucherExpired;
 import com.yuanyuan.events.fulfillment.VoucherExpiring;
@@ -55,12 +56,14 @@ class VirtualLifecycle {
                 break;
             }
             for (VoucherRow row : due) {
+                JobRound.item();
                 after = row.id;
                 try {
                     if (Boolean.TRUE.equals(tx.execute(s -> expireOne(row.voucherNo, now)))) {
                         done++;
                     }
                 } catch (RuntimeException e) {
+                    JobRound.itemFailed();
                     log.warn("voucher expiry failed, will retry next run: voucher={}", row.voucherNo, e);
                 }
             }
@@ -111,6 +114,7 @@ class VirtualLifecycle {
                 break;
             }
             for (VoucherRow x : due) {
+                JobRound.item();
                 after = x.id;
                 VoucherState st = VirtualStore.state(x);
                 if (st.remaining() == 0) {
@@ -136,6 +140,7 @@ class VirtualLifecycle {
                         done++;
                     }
                 } catch (RuntimeException e) {
+                    JobRound.itemFailed();
                     log.warn("voucher expiry reminder failed: voucher={}", x.voucherNo, e);
                 }
             }
@@ -157,11 +162,13 @@ class VirtualLifecycle {
                 .last("LIMIT %d".formatted(limit)));
         int ok = 0;
         for (FulfillmentOrderRow fo : due) {
+            JobRound.item();
             try {
                 if (Boolean.TRUE.equals(tx.execute(s -> fulfiller.retry(reload(fo.id))))) {
                     ok++;
                 }
             } catch (RuntimeException e) {
+                JobRound.itemFailed();
                 log.warn("virtual fulfillment retry failed: order={}", fo.orderNo, e);
             }
         }

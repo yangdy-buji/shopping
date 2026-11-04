@@ -5,6 +5,7 @@ import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
 import com.yuanyuan.events.fulfillment.VoucherRedeemed;
+import com.yuanyuan.events.fulfillment.VoucherRedemptionReversed;
 import com.yuanyuan.events.trade.OrderCompleted;
 import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.product.infrastructure.review.ReviewStore.EligibilityRow;
@@ -100,6 +101,14 @@ class ReviewEligibilityListener {
                     incentiveSource(e.payAmount()),
                     e.occurredAt(),
                     "VOUCHER_FIRST_REDEEMED");
+        }
+    }
+
+    /** 撤销核销后这一行没有任何券核销过：资格收回（已写了评价的不动）；再次核销时 firstRedemption 为 true，重新生成。 */
+    @ApplicationModuleListener
+    void on(VoucherRedemptionReversed e) {
+        if (e.noRedemptionLeft() && e.itemId() > 0 && guard.firstTime(e.eventId(), CONSUMER)) {
+            core.store.deleteOpenEligibility(e.itemId(), "VOUCHER_FIRST_REDEEMED");
         }
     }
 

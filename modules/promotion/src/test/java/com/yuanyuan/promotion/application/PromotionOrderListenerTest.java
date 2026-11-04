@@ -78,7 +78,10 @@ class PromotionOrderListenerTest {
                 "BUYER",
                 true,
                 List.of(goods, noQty),
-                List.of());
+                List.of(),
+                null,
+                null,
+                false);
     }
 
     @Test

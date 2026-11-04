@@ -22,4 +22,11 @@ public interface WebhookInboxMapper {
             @Param("payload") String payloadEnc,
             @Param("status") String status,
             @Param("now") LocalDateTime now);
+
+    /** 到期清理（变更 iteration-5 #330）。 */
+    @org.apache.ibatis.annotations.Delete(
+            "DELETE FROM payment_webhook_inbox WHERE received_at < #{cutoff} LIMIT #{limit}")
+    int deleteOlderThan(
+            @org.apache.ibatis.annotations.Param("cutoff") java.time.LocalDateTime cutoff,
+            @org.apache.ibatis.annotations.Param("limit") int limit);
 }

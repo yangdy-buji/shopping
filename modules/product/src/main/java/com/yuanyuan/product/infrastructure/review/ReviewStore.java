@@ -105,6 +105,15 @@ public class ReviewStore {
 
     // ---------------------------------------------------------------- 资格
 
+    /** 撤销首次核销后收回资格：只删未评价的（变更 iteration-5 #325）。 */
+    public int deleteOpenEligibility(long itemId, String sourceEvent) {
+        return jdbc.sql(
+                        "DELETE FROM review_eligibility WHERE item_id = :id AND status = 'OPEN' AND source_event = :src")
+                .param("id", itemId)
+                .param("src", sourceEvent)
+                .update();
+    }
+
     /** 已存在（同一订单行）返回 false。 */
     public boolean insertEligibility(EligibilityRow e, LocalDateTime now) {
         try {

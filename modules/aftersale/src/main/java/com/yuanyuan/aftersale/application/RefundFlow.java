@@ -672,6 +672,9 @@ class RefundFlow {
                 o.responsibility,
                 !AftersaleType.REFUND_ONLY_UNSHIPPED.name().equals(o.type),
                 items,
-                gifts);
+                gifts,
+                o.type,
+                o.systemTrigger,
+                Boolean.TRUE.equals(o.refundOnScan));
     }
 }

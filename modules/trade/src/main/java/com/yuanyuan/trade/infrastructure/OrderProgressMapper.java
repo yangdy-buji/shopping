@@ -185,6 +185,18 @@ public interface OrderProgressMapper {
     int completeVirtual(
             @Param("no") String orderNo, @Param("type") String completeType, @Param("now") LocalDateTime now);
 
+    /**
+     * 撤销核销后券恢复可用：VIRTUAL_SETTLED 完成的服务券子单退回 SHIPPED（变更 iteration-5 #325）。
+     * 只认这一种完成方式；运营代完成、其他完成类型不回退。
+     */
+    @Update("""
+            UPDATE trade_order SET status = 'SHIPPED', stage = 'SHIPPED', stage_entered_at = #{now},
+            complete_type = NULL, completed_at = NULL, version = version + 1, updated_at = #{now}
+            WHERE order_no = #{no} AND status = 'COMPLETED' AND complete_type = 'VIRTUAL_SETTLED'
+            AND fulfillment_type = 'VOUCHER'
+            """)
+    int reopenVirtual(@Param("no") String orderNo, @Param("now") LocalDateTime now);
+
     /** 服务券子单不按时间自动完成：权益未到终态时清掉被暂停恢复写入的截止时间（迭代 5 切片 5A）。 */
     @Update("""
             UPDATE trade_order SET auto_complete_at = NULL, updated_at = #{now}

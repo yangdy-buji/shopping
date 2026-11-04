@@ -2,6 +2,7 @@ package com.yuanyuan.notification.application;
 
 import com.yuanyuan.channel.messaging.api.MessageChannel;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.notification.api.AbandonedCartSource;
 import com.yuanyuan.notification.api.NotificationPreferenceApi;
 import com.yuanyuan.notification.api.NotificationSendApi;
@@ -91,6 +92,7 @@ class AbandonedCartService {
         while (sent < cap) {
             List<AbandonedCartSource.Candidate> page = carts.candidates(from, to, after, PAGE);
             for (AbandonedCartSource.Candidate candidate : page) {
+                JobRound.item();
                 after = candidate.userId();
                 if (sent >= cap) {
                     break;
@@ -100,6 +102,7 @@ class AbandonedCartService {
                         sent++;
                     }
                 } catch (RuntimeException e) {
+                    JobRound.itemFailed();
                     log.warn(
                             "abandoned cart mail skipped: userId={}, cause={}",
                             candidate.userId(),

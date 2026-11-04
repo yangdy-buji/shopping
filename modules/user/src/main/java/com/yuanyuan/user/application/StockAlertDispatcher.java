@@ -2,6 +2,7 @@ package com.yuanyuan.user.application;
 
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.events.user.StockAlertTriggered;
 import com.yuanyuan.notification.api.NotificationPreferenceApi;
@@ -113,10 +114,12 @@ class StockAlertDispatcher {
                         SELECT offer_id FROM stock_alert_wave WHERE in_stock = 1 AND pending = 1 LIMIT :n""").param("n", MAX_OFFERS_PER_RUN).query(Long.class).list();
         int total = 0;
         for (long offerId : offers) {
+            JobRound.item();
             try {
                 Integer n = tx.execute(s -> advanceOffer(offerId));
                 total += n == null ? 0 : n;
             } catch (RuntimeException ex) {
+                JobRound.itemFailed();
                 log.warn("stock alert wave failed: offerId={}", offerId, ex);
             }
         }

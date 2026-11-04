@@ -24,6 +24,14 @@ public interface NotificationSendApi {
     SendResult sendForEvent(SendNowCommand cmd);
 
     /**
+     * 映射是否启用且渠道含 EMAIL：sendNow 不查映射，事件以外的周期性提醒（如 API Key 未使用）发信前用它，运营才停得了（变更 iteration-5 #337）。
+     * 验证码、账户安全、隐私类必发，不走这里。
+     */
+    default boolean emailMappingEnabled(String eventType, String recipientRole, String templateCode) {
+        return true;
+    }
+
+    /**
      * @param channel EMAIL / SMS / INBOX（channel-messaging 的 MessageChannel 名称）。一期只有邮件有供应商与模板；
      *     短信没有供应商、站内信尚未实现时记 FAILED（CHANNEL_MESSAGING_NO_PROVIDER / NOTIFY_CHANNEL_NOT_SUPPORTED）；
      *     其他取值抛 NOTIFY_CHANNEL_NOT_SUPPORTED

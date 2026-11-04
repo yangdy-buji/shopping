@@ -6,6 +6,7 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentApi.SettlementLineView;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.payment.api.PaymentError;
 import com.yuanyuan.payment.api.ReconcileAdminApi;
 import com.yuanyuan.payment.domain.DualControl;
@@ -130,9 +131,11 @@ class ReconcileService implements ReconcileAdminApi {
             }
         }
         for (LineRow l : lines) {
+            JobRound.item();
             try {
                 match(batch, l, paymentIntents.get(l.balanceTxnId), tally, matchedFlows);
             } catch (RuntimeException e) {
+                JobRound.itemFailed();
                 // 单条异常不中断整批：记差异，留人工
                 log.error("reconcile line {} failed: {}", l.balanceTxnId, e.toString());
                 diff(

@@ -13,6 +13,7 @@ import com.yuanyuan.aftersale.domain.TimeoutRules.Rule;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.cs.api.Priority;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -59,12 +60,14 @@ class AftersaleTimeoutService {
                 break;
             }
             for (OrderRow row : due) {
+                JobRound.item();
                 // 游标取扫描时的截止时间：处理后截止时间会被清空或顺延，不影响本轮翻页
                 afterDeadline = row.nodeDeadlineAt;
                 afterNo = row.aftersaleNo;
                 try {
                     handle(row.aftersaleNo, false);
                 } catch (RuntimeException e) {
+                    JobRound.itemFailed();
                     log.error("aftersale timeout {} failed: {}", row.aftersaleNo, e.toString());
                 }
                 handled++;
@@ -168,20 +171,24 @@ class AftersaleTimeoutService {
         LocalDateTime before = s.nowUtc().minusMinutes(2);
         int n = 0;
         for (String no : store.orders.undispatchedRefunds(before, 50)) {
+            JobRound.item();
             try {
                 flow.refund.dispatch(no);
                 n++;
             } catch (RuntimeException e) {
+                JobRound.itemFailed();
                 log.error("aftersale {} refund dispatch failed: {}", no, e.toString());
             }
         }
         // 人工重试退款卡在处理中（占位后、调支付前进程退出）：按支付侧退款单推进（变更 iteration-4 #241）
         n += flow.refund.reconcileStuckRetries(50);
         for (String no : store.orders.pendingReships(before, 50)) {
+            JobRound.item();
             try {
                 flow.reships.reship(no);
                 n++;
             } catch (RuntimeException e) {
+                JobRound.itemFailed();
                 log.error("aftersale {} reship failed: {}", no, e.toString());
             }
         }

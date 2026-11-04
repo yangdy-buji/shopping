@@ -15,6 +15,10 @@
 
   <dependencies>
     <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-spring</artifactId>
+    </dependency>
+    <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-common</artifactId>
     </dependency>

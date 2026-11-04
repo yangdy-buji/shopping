@@ -9,11 +9,7 @@
 INSERT IGNORE INTO feature_flag (flag_key, enabled, rules, description, version, updated_by, created_at, updated_at)
 VALUES ('tax.stripe', 0, NULL, 'Call Stripe Tax (off = fallback state base rates, orders flagged tax_estimated)', 0, 0,
         UTC_TIMESTAMP(3), UTC_TIMESTAMP(3));
--- 法律与政策页面：律师审阅并替换正文前保持关闭（用户决定 #3；键与迭代 4 切片 4 迁移一致）
-INSERT IGNORE INTO feature_flag (flag_key, enabled, rules, description, version, updated_by, created_at, updated_at)
-VALUES ('site.legal-pages', 0, NULL,
-        'Legal and policy pages (drafts pending legal review); off = pages 404, no footer links, no Your Privacy Choices link',
-        0, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3));
+-- 法律与政策页面（site.legal-pages）：迁移 V202612217201 已默认开启（变更 iteration-4 #140：先上线、正式上线前 review），这里不再写入，末尾只打印核对。
 
 -- 运行参数 ---------------------------------------------------------------------------------------------
 -- GA4 衡量 ID：空 = 关闭（用户决定 #5；同意前不加载）
@@ -21,10 +17,7 @@ INSERT IGNORE INTO sys_config (config_key, config_value, value_type, description
 VALUES ('web.ga4.measurement-id', '', 'STRING',
         'GA4 measurement ID (G-XXXXXXX); empty = analytics disabled. Loaded only after analytics consent, never on checkout/pay',
         0, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3));
--- 付款时限：设计默认 15 分钟（交易“待支付取消 / 超时关单”）；压测或演示临时调短过的环境上线前须核对
-INSERT IGNORE INTO sys_config (config_key, config_value, value_type, description, version, updated_by, created_at, updated_at)
-VALUES ('trade.pay-timeout', 'PT15M', 'DURATION', 'Pay deadline after order submit', 0, 0, UTC_TIMESTAMP(3),
-        UTC_TIMESTAMP(3));
+-- 付款时限 trade.pay-timeout：迁移 V202612225102 已带种子 PT15M（变更 iteration-5 #326），这里不再写入；压测或演示临时调短过的环境上线前按末尾打印的值核对。
 -- 税务降级：生产保持开启（Stripe Tax 不可用时按备用税率估算，不拒单；非功能与安全基线 §4）
 INSERT IGNORE INTO sys_config (config_key, config_value, value_type, description, version, updated_by, created_at, updated_at)
 VALUES ('tax.fallback.enabled', 'true', 'BOOL', 'Estimate tax by fallback state rates when Stripe Tax is unavailable', 0, 0,

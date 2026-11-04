@@ -21,6 +21,8 @@ public class JobHeartbeat {
     public static final String METRIC = "deadline_scan_last_success_seconds";
     public static final String PERIOD_METRIC = "deadline_scan_period_seconds";
     public static final String SINCE_METRIC = "deadline_scan_tracking_since_seconds";
+    /** Prometheus 名 job_items_failed_total。 */
+    public static final String ITEMS_FAILED_METRIC = "job.items.failed";
 
     private final MeterRegistry registry;
     private final Clock clock;
@@ -37,7 +39,19 @@ public class JobHeartbeat {
         this.clock = clock;
     }
 
+    /**
+     * 任务结束上报。本轮有逐条失败时累加失败项指标；有候选且全部失败时不算成功，抛 {@link JobItemsFailedException}（见 {@link JobRound}）。
+     *
+     * @throws JobItemsFailedException 本轮有候选且全部失败
+     */
     public void success(String job) {
+        JobRound.Counts round = JobRound.take();
+        if (round != null && round.failed() > 0) {
+            registry.counter(ITEMS_FAILED_METRIC, "job", job).increment(round.failed());
+            if (round.allFailed()) {
+                throw new JobItemsFailedException(job, round.failed());
+            }
+        }
         lastSuccess
                 .computeIfAbsent(job, j -> {
                     AtomicLong holder = new AtomicLong();

@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.job.JobHeartbeat;
+import com.yuanyuan.common.job.JobRound;
 import java.util.List;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -48,12 +49,14 @@ class AutoCompleteJob {
             }
             int progressed = 0;
             for (String orderNo : due) {
+                JobRound.item();
                 try {
                     if (Boolean.TRUE.equals(tx.execute(s -> completion.completeIfDue(orderNo)))) {
                         done++;
                         progressed++;
                     }
                 } catch (RuntimeException e) {
+                    JobRound.itemFailed();
                     log.warn("auto complete failed, will retry next round: order={}", orderNo, e);
                 }
             }

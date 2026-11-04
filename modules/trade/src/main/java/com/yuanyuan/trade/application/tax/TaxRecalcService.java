@@ -6,6 +6,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.TaxRecalcQueryApi;
@@ -105,12 +106,14 @@ public class TaxRecalcService implements TaxRecalcQueryApi {
                 break;
             }
             for (String parent : parents) {
+                JobRound.item();
                 try {
                     RunResult r = recalcParent(parent);
                     quoted += r.quoted();
                     pending += r.pending();
                     committed += r.committed();
                 } catch (RuntimeException e) {
+                    JobRound.itemFailed();
                     log.warn("tax recalc failed, will retry next round: parent={}", parent, e);
                 }
             }

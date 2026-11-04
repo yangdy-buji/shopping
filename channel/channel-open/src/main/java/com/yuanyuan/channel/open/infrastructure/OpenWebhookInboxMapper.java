@@ -20,4 +20,8 @@ public interface OpenWebhookInboxMapper {
             @Param("payload") String payloadEnc,
             @Param("status") String status,
             @Param("now") LocalDateTime now);
+
+    /** 到期清理（变更 iteration-5 #330）。 */
+    @org.apache.ibatis.annotations.Delete("DELETE FROM open_webhook_inbox WHERE received_at < #{cutoff} LIMIT #{limit}")
+    int deleteOlderThan(@Param("cutoff") LocalDateTime cutoff, @Param("limit") int limit);
 }

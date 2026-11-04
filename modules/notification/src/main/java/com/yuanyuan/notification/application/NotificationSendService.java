@@ -10,6 +10,7 @@ import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.notification.api.NotificationError;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.domain.TemplateRenderer;
+import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
 import com.yuanyuan.notification.infrastructure.NotificationTemplateMapper;
 import com.yuanyuan.notification.infrastructure.NotificationTemplateRow;
 import com.yuanyuan.notification.infrastructure.SendLogMapper;
@@ -79,6 +80,7 @@ class NotificationSendService implements NotificationSendApi {
     private final SendLogMapper sendLogs;
     private final SuppressionMapper suppression;
     private final SendPolicy policy;
+    private final EventTemplateMappingMapper eventMappings;
     private final Map<MessageChannel, ChannelDeliverer> deliverers = new EnumMap<>(MessageChannel.class);
     private final Clock clock;
     private final TransactionTemplate txNew;
@@ -91,6 +93,7 @@ class NotificationSendService implements NotificationSendApi {
             SendLogMapper sendLogs,
             SuppressionMapper suppression,
             SendPolicy policy,
+            EventTemplateMappingMapper eventMappings,
             List<ChannelDeliverer> deliverers,
             Clock clock,
             PlatformTransactionManager tm,
@@ -99,6 +102,7 @@ class NotificationSendService implements NotificationSendApi {
         this.sendLogs = sendLogs;
         this.suppression = suppression;
         this.policy = policy;
+        this.eventMappings = eventMappings;
         for (ChannelDeliverer d : deliverers) {
             for (MessageChannel c : d.channels()) {
                 if (this.deliverers.putIfAbsent(c, d) != null) {
@@ -110,6 +114,11 @@ class NotificationSendService implements NotificationSendApi {
         this.txNew = new TransactionTemplate(tm);
         this.txNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.metrics = metrics;
+    }
+
+    @Override
+    public boolean emailMappingEnabled(String eventType, String recipientRole, String templateCode) {
+        return eventMappings.templates(eventType, recipientRole).contains(templateCode);
     }
 
     @Override

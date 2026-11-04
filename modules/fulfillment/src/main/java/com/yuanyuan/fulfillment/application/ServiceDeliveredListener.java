@@ -31,7 +31,14 @@ class ServiceDeliveredListener {
         Instant at = e.deliveredAt() == null ? e.occurredAt() : e.deliveredAt();
         for (ServiceWorkOrderRow r : workOrders.onGoodsDelivered(e.orderNo(), at)) {
             s.publish(new WorkOrderScheduleOverdue(
-                    DomainEvent.newEventId(), r.workOrderNo, s.now(), r.orderNo, r.buyerId, 0, true));
+                    DomainEvent.newEventId(),
+                    r.workOrderNo,
+                    s.now(),
+                    r.orderNo,
+                    r.buyerId,
+                    0,
+                    true,
+                    workOrders.feePaid(r)));
         }
     }
 }

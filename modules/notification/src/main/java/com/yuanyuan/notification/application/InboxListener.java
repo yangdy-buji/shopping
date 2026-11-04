@@ -2,12 +2,15 @@ package com.yuanyuan.notification.application;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.NoLockRetry;
+import com.yuanyuan.events.aftersale.AftersaleChoiceRequired;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.AftersaleStatusChanged;
 import com.yuanyuan.events.cs.CaseReplied;
 import com.yuanyuan.events.cs.CompensationApproved;
+import com.yuanyuan.events.fulfillment.LogisticsException;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.PackageShipped;
+import com.yuanyuan.events.fulfillment.TrackingNotActivated;
 import com.yuanyuan.events.promotion.CouponExpiring;
 import com.yuanyuan.events.promotion.CouponIssued;
 import com.yuanyuan.events.trade.OrderClosed;
@@ -87,7 +90,7 @@ class InboxListener {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(AftersaleStatusChanged e) {
         String text = aftersaleStatus(e.to());
-        if (text == null) {
+        if (text == null || awaitsBuyerChoice(e)) {
             return;
         }
         Map<String, String> v = new LinkedHashMap<>();
@@ -100,6 +103,61 @@ class InboxListener {
                 "AFTERSALE_UPDATE",
                 "INBOX:AFTERSALE_UPDATE:" + e.aftersaleNo() + ":" + e.to(),
                 e.userId(),
+                v);
+    }
+
+    /** 丢件、退回发件人的系统单不是“审核中”，是等买家选择（变更 iteration-5 #321）：站内信由 AftersaleChoiceRequired 发。 */
+    static boolean awaitsBuyerChoice(AftersaleStatusChanged e) {
+        return "WAIT_SELLER_AUDIT".equals(e.to())
+                && ("PACKAGE_LOST".equals(e.systemTrigger()) || "RETURN_TO_SENDER".equals(e.systemTrigger()));
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(AftersaleChoiceRequired e) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("orderNo", e.orderNo());
+        v.put("aftersaleNo", e.aftersaleNo());
+        v.put("link", "/returns/" + e.aftersaleNo());
+        if ("LOST_CHOICE".equals(e.choiceNode())) {
+            v.put("choiceDeadline", e.deadlineAt() == null ? "the deadline" : DATE.format(e.deadlineAt()));
+            send(
+                    "AftersaleChoiceRequired",
+                    AftersaleMailListener.PACKAGE_LOST_CHOICE,
+                    "INBOX:" + AftersaleMailListener.PACKAGE_LOST_CHOICE + ":" + e.aftersaleNo(),
+                    e.userId(),
+                    v);
+        } else {
+            v.put("statusText", "waiting for your choice");
+            send(
+                    "AftersaleStatusChanged",
+                    "AFTERSALE_UPDATE",
+                    "INBOX:AFTERSALE_UPDATE:" + e.aftersaleNo() + ":CHOICE",
+                    e.userId(),
+                    v);
+        }
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(LogisticsException e) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("orderNo", e.orderNo());
+        v.put("link", "/orders/" + e.orderNo());
+        send("LogisticsException", "LOGISTICS_ISSUE", "INBOX:LOGISTICS_ISSUE:" + e.packageNo(), e.buyerId(), v);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(TrackingNotActivated e) {
+        if (!LogisticsMailListener.SUSPECTED_FAKE.equals(e.stage())) {
+            return;
+        }
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("orderNo", e.orderNo());
+        v.put("link", "/orders/" + e.orderNo() + "/not-received");
+        send(
+                "TrackingNotActivated",
+                LogisticsMailListener.TRACKING_NOT_ACTIVATED,
+                "INBOX:TRACKING_NOT_ACTIVATED:" + e.deliveryNo(),
+                e.buyerId(),
                 v);
     }
 

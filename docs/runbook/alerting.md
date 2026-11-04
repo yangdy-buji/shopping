@@ -84,7 +84,8 @@ staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scr
 | shop-latency-submit | P2 | 提交订单超过 1.5 秒 > 5% | 同上 |
 | shop-api-5xx | P2 | 全部接口 10 分钟 5xx > 2% | [5xx](incidents.md#下单与支付链路-5xx) |
 | shop-event-backlog | P2 | 最早未完成事件等待 > 15 分钟，持续 5 分钟 | [事件积压](incidents.md#事件积压) |
-| shop-job-heartbeat | P2 | 任务距上次成功（无则开始跟踪时间）> 3 个周期 | [心跳](incidents.md#定时任务心跳缺失) |
+| shop-job-heartbeat | P2 | 任务距上次成功（无则开始跟踪时间）> 3 个周期；本轮有候选且全部失败不算成功 | [心跳](incidents.md#定时任务心跳缺失) |
+| shop-job-items-failed | P2 | 任务最近 1 小时有逐条失败（`job_items_failed_total`），持续 15 分钟 | [逐条失败](incidents.md#定时任务逐条失败) |
 | shop-consistency-diff | P2 | 钱货巡检有未处理差异（`trade_consistency_open`，迁到报表模块后为 `report_consistency_open`） | [对账与巡检](incidents.md#对账与巡检差异) |
 | shop-reconcile-diff | P2 | 金额一致性巡检（`report_amount_check_open`）或每日对账汇总（`report_recon_total_diffs`）有未处理差异（报表模块，切片 1） | 同上 |
 | shop-refund-failed | P2 | 30 分钟内有退款失败 | [退款失败](incidents.md#退款失败) |
