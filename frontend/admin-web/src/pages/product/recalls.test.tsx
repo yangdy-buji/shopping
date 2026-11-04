@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, renderPage, serve } from "../../test-utils";
 import { RecallDetailPage } from "./RecallDetailPage";
 import { RecallsPage } from "./RecallsPage";
-import { splitIds } from "./recallApi";
+import { invalidIds, splitIds } from "./recallApi";
 
 const recall = {
   recallNo: "RC1",
@@ -49,6 +49,8 @@ describe("召回单", () => {
   it("id 列表按逗号、空格、换行分隔，忽略非数字", () => {
     expect(splitIds("1, 2\n3 x4，5")).toEqual(["1", "2", "3", "5"]);
     expect(splitIds(undefined)).toEqual([]);
+    expect(invalidIds("2001, 20O2")).toEqual(["20O2"]);
+    expect(invalidIds("2001\n2002")).toEqual([]);
   });
 
   it("列表与发起召回：提交产品 id 与公告字段", async () => {
@@ -93,6 +95,20 @@ describe("召回单", () => {
       noticeText: "Stop using it.",
     });
     expect(typeof body.requestId).toBe("string");
+  });
+
+  it("id 里有非法片段时不提交（召回不能撤销）", async () => {
+    serve({ path: "/api/admin/v1/recalls", body: { items: [], total: 0, page: 1, size: 20 } });
+    renderPage(<RecallsPage />, "/recalls");
+    fireEvent.click(await screen.findByRole("button", { name: /发起召回/ }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText(/产品 id/), { target: { value: "2001, 20O2" } });
+    fireEvent.change(within(dialog).getByLabelText(/公告标题/), { target: { value: "Heater recall" } });
+    fireEvent.change(within(dialog).getByLabelText(/危害说明/), { target: { value: "Fire" } });
+    fireEvent.change(within(dialog).getByLabelText(/公告正文/), { target: { value: "Stop using it." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /发起召回/ }));
+    expect(await screen.findByText(/不是有效的 id：20O2/)).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 
   it("详情看板：触达数、申请数、完成数；立即推进与结束召回", async () => {

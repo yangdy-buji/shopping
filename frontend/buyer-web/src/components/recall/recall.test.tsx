@@ -1,7 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AccountRecallsPage from "@/app/account/recalls/page";
+import RecallNoticePage from "@/app/recalls/[recallNo]/page";
+import RecallsPage from "@/app/recalls/page";
 import { lineStatusText } from "@/lib/recall";
-import { RecallList, RecallNoticeView } from "./recall-views";
+import { MyRecallItems, RecallList, RecallNoticeView } from "./recall-views";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }) }));
 
 /** 召回公告与领取补救（迭代 5 切片 5C，变更 iteration-5 #72）。 */
 type Route = { method?: string; path: string; status?: number; body?: unknown };
@@ -168,5 +173,73 @@ describe("召回公告", () => {
     ).toContain("CS9");
     expect(lineStatusText({ ...eligible, status: "SKIPPED", claimable: false })).toContain("already refunded");
     expect(lineStatusText(eligible as never)).toContain("request your remedy");
+  });
+
+  it("路由页面：列表、公告（读取路由参数）与我的召回商品", async () => {
+    routes = [
+      { path: "/api/buyer/v1/auth/session", body: { userId: "7", displayName: "Ann" } },
+      {
+        path: "/api/buyer/v1/account/recalls",
+        body: [{ ...eligible, status: "CLAIMED", claimable: false, caseNo: "CS9", remedy: "REPAIR" }],
+      },
+      {
+        path: "/api/buyer/v1/recalls/RC1",
+        body: { ...notice, status: "CLOSED", noticeUrl: undefined, cpscRef: undefined, products: [] },
+      },
+      { path: "/api/buyer/v1/recalls", body: [notice] },
+    ];
+    render(<RecallsPage />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Product safety recalls" })).toBeTruthy();
+    cleanup();
+    render(await RecallNoticePage({ params: Promise.resolve({ recallNo: "RC1" }) }));
+    expect(await screen.findByText("Recall closed")).toBeTruthy();
+    expect(screen.queryByText("Read the official recall notice")).toBeNull();
+    cleanup();
+    render(<AccountRecallsPage />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Recalled items" })).toBeTruthy();
+    // 全部召回：带召回标题链接；已领取的维修显示客服工单
+    expect(await screen.findByRole("link", { name: "Acme heater recall" })).toBeTruthy();
+    expect(screen.getByText(/Support request CS9/)).toBeTruthy();
+  });
+
+  it("没有受影响的商品、领取失败与加载失败", async () => {
+    routes = [
+      { path: "/api/buyer/v1/auth/session", body: { userId: "7", displayName: "Ann" } },
+      {
+        method: "POST",
+        path: "/api/buyer/v1/account/recalls/claims",
+        status: 422,
+        body: { code: "AFTERSALE_NOT_ELIGIBLE", message: "Not eligible" },
+      },
+      { path: "/api/buyer/v1/account/recalls", body: [] },
+    ];
+    render(<MyRecallItems recallNo="RC1" />);
+    expect(await screen.findByTestId("recall-mine-empty")).toBeTruthy();
+    cleanup();
+    routes = [
+      { path: "/api/buyer/v1/auth/session", body: { userId: "7", displayName: "Ann" } },
+      {
+        method: "POST",
+        path: "/api/buyer/v1/account/recalls/claims",
+        status: 422,
+        body: { code: "AFTERSALE_NOT_ELIGIBLE", message: "Not eligible" },
+      },
+      {
+        path: "/api/buyer/v1/account/recalls",
+        body: [
+          { ...eligible, remedy: "REPLACE" },
+          { ...auto, claimable: false },
+        ],
+      },
+    ];
+    render(<MyRecallItems />);
+    fireEvent.click(await screen.findByRole("button", { name: "Request a replacement" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Track your request" }).getAttribute("href")).toBe("/returns/AS1");
+    cleanup();
+    routes = [{ path: "/api/buyer/v1/recalls", status: 500, body: { code: "COMMON_INTERNAL", message: "Boom" } }];
+    render(<RecallList />);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(calls.filter((c) => c.path.startsWith("/api/buyer/v1/recalls")).length).toBe(2));
   });
 });

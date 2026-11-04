@@ -2174,6 +2174,55 @@ class AftersaleFlowIntegrationTest {
                 null));
     }
 
+    @Autowired
+    com.yuanyuan.notification.api.NotificationSendApi notifications;
+
+    /** 召回通知是事务类消息：营销退订（scope = MARKETING）照常发，硬退信 / 投诉（scope = ALL）抑制（变更 iteration-5 #71）。 */
+    @Test
+    @Order(46)
+    void recallMailIgnoresMarketingUnsubscribeButHonoursHardBounce() {
+        String unsubscribed = "recall.unsub." + nextItem() + "@example.test";
+        String bounced = "recall.bounce." + nextItem() + "@example.test";
+        jdbc.sql(
+                        "INSERT INTO suppression_list (channel, address_hash, reason, scope, created_at) VALUES"
+                                + " ('EMAIL', ?, 'MANUAL', 'MARKETING', UTC_TIMESTAMP(3)), ('EMAIL', ?, 'HARD_BOUNCE', 'ALL', UTC_TIMESTAMP(3))")
+                .params(
+                        com.yuanyuan.common.crypto.Hashes.emailHash(unsubscribed),
+                        com.yuanyuan.common.crypto.Hashes.emailHash(bounced))
+                .update();
+        Map<String, String> v = Map.of(
+                "orderNo",
+                "O1",
+                "recallNo",
+                "RC1",
+                "recallTitle",
+                "Heater",
+                "remedyText",
+                "a full refund",
+                "recallUrl",
+                "x");
+        for (String to : List.of(unsubscribed, bounced)) {
+            try {
+                notifications.sendNow(new com.yuanyuan.notification.api.NotificationSendApi.SendNowCommand(
+                        "PRODUCT_RECALL:RCT:" + to, "PRODUCT_RECALL", "EMAIL", "BUYER", nextUser(), to, v));
+            } catch (RuntimeException e) {
+                // 测试环境没有邮件渠道时可能失败；这里只核对是否被抑制
+            }
+        }
+        String sql =
+                "SELECT status FROM notification_send_log WHERE template_code = 'PRODUCT_RECALL' AND address_hash = ?";
+        assertThat(jdbc.sql(sql)
+                        .param(com.yuanyuan.common.crypto.Hashes.emailHash(unsubscribed))
+                        .query(String.class)
+                        .single())
+                .isNotEqualTo("SUPPRESSED");
+        assertThat(jdbc.sql(sql)
+                        .param(com.yuanyuan.common.crypto.Hashes.emailHash(bounced))
+                        .query(String.class)
+                        .single())
+                .isEqualTo("SUPPRESSED");
+    }
+
     /**
      * ProductRecallOpened（商品）→ 交易按 product_id 扫已付款订单行、按子单发 OrderRecallRefundRequired → 售后：未出库行系统退款（拦截），
      * 已出库行开放召回售后（过了质量期也可）→ 通知：站内信 PRODUCT_RECALL；买家领取 REFUND（免退货、自动同意退款）、补救方式不符与重复领取被拒；
@@ -2198,9 +2247,17 @@ class AftersaleFlowIntegrationTest {
                 new Line(b, "GOODS", 1, "40.00", "0"),
                 new Line(untouched, "GOODS", 1, "5.00", "0"));
         Seeded others = seed(other, "SHIPPED", daysAgo(3), daysAgo(1), "0", new Line(c, "GOODS", 2, "15.00", "0"));
+        // 待支付（召回开启时还没付款）：按 PRODUCT_BLOCKED 关单，不触达
+        long f = nextItem();
+        Seeded unpaid = seed(other, "WAIT_PAY", null, null, "0", new Line(f, "GOODS", 1, "15.00", "0"));
+        jdbc.sql(
+                        "UPDATE parent_order SET pay_status = 'UNPAID', paid_at = NULL, pay_deadline = ? WHERE parent_order_no = ?")
+                .params(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(10), unpaid.parentOrderNo())
+                .update();
+        long g = nextItem(); // 首轮之后才付款的订单（补扫补上）
         String recallNo = "RCTEST" + nextItem();
         // 产品：seed 的 product_id = itemId + 500
-        openRecall(recallNo, "REFUND", a + 500, b + 500, c + 500);
+        openRecall(recallNo, "REFUND", a + 500, b + 500, c + 500, f + 500, g + 500);
 
         // 交易：三张子单各发一次触达（立即推进第一轮）
         await().atMost(Duration.ofSeconds(20))
@@ -2212,6 +2269,12 @@ class AftersaleFlowIntegrationTest {
         assertThat(progress.notifiedBuyers()).isEqualTo(2);
         assertThat(progress.status()).isEqualTo("NOTIFYING"); // 等补扫
         assertThat(progress.scanRound()).isEqualTo(1);
+        assertThat(progress.closedUnpaidOrders()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT CONCAT(status, '/', close_reason) FROM trade_order WHERE order_no = ?")
+                        .param(unpaid.orderNo())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("CLOSED/PRODUCT_BLOCKED");
 
         // 售后：未出库行系统退款（拦截），已出库行可领取；不在范围内的行没有记录
         await().atMost(Duration.ofSeconds(20))
@@ -2307,7 +2370,8 @@ class AftersaleFlowIntegrationTest {
         // 事件重投：交易按（召回单, 子单）只登记一次，推进一轮不重复发送
         assertThat(recallProgress.advance(recallNo).notifiedOrders()).isEqualTo(3);
 
-        // 补扫到点后进入第 2 轮，第 2 轮发完即 DONE
+        // 首轮之后付款成功的订单（首轮扫描时它还是待支付或尚未落单）：补扫到点后进入第 2 轮补上，第 2 轮发完即 DONE
+        Seeded paidLater = seed(other, "WAIT_SHIP", null, null, "0", new Line(g, "GOODS", 1, "15.00", "0"));
         jdbc.sql("UPDATE recall_notice_task SET rescan_at = ? WHERE recall_no = ?")
                 .params(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1), recallNo)
                 .update();
@@ -2315,7 +2379,11 @@ class AftersaleFlowIntegrationTest {
         recallProgress.advance(recallNo); // 扫描 → 发送（无新单）
         var done = recallProgress.advance(recallNo);
         assertThat(done.status()).isEqualTo("DONE");
-        assertThat(done.notifiedOrders()).isEqualTo(3);
+        assertThat(done.notifiedOrders()).isEqualTo(4);
+        assertThat(done.scanRound()).isEqualTo(2);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(recallLineStatus(recallNo, g)).isEqualTo("AUTO_REFUND"));
+        awaitStatus(aftersaleOfOrder(paidLater.orderNo()), AftersaleStatus.REFUNDING);
 
         // REPLACE：建补发，进待审核（运营安排换新件）
         long d = nextItem();

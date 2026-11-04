@@ -78,10 +78,8 @@ export function RecallDetailPage() {
                 "—"
               )}
             </Descriptions.Item>
-            <Descriptions.Item label="买家公告页">
-              <a href={`/recalls/${r.recallNo}`} target="_blank" rel="noreferrer">
-                /recalls/{r.recallNo}
-              </a>
+            <Descriptions.Item label="买家公告页（买家站）">
+              <code>/recalls/{r.recallNo}</code>
             </Descriptions.Item>
             <Descriptions.Item label="公告正文" span={2}>
               <div style={{ whiteSpace: "pre-wrap" }}>{r.noticeText}</div>

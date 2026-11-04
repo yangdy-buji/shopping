@@ -3,7 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Form, Input, Modal, Select, Table, Tag } from "antd";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { RECALL_STATUS, REMEDY, recallApi, splitIds, type RecallItem } from "./recallApi";
+import { invalidIds, RECALL_STATUS, REMEDY, recallApi, splitIds, type RecallItem } from "./recallApi";
 
 interface OpenForm {
   productIds?: string;
@@ -14,6 +14,12 @@ interface OpenForm {
   cpscRef?: string;
   noticeUrl?: string;
   noticeText: string;
+}
+
+/** id 输入框校验：任何非数字片段都报错（召回不能撤销，不静默丢弃）。 */
+function idsValidator(_: unknown, value?: string) {
+  const bad = invalidIds(value);
+  return bad.length ? Promise.reject(new Error(`不是有效的 id：${bad.join("、")}`)) : Promise.resolve();
 }
 
 /** 召回单列表与发起（管理后台 #18“召回单”；产品召回会封禁产品与全部商家商品）。 */
@@ -130,10 +136,10 @@ export function RecallsPage() {
           按产品召回会封禁产品并下架全部商家商品；已付款未发货的订单行自动拦截退款，已发货的买家会收到召回通知并可申请补救（免退货）。
         </p>
         <Form<OpenForm> form={form} layout="vertical" onFinish={(v) => create.mutate(v)} initialValues={{ remedy: "REFUND" }}>
-          <Form.Item name="productIds" label="产品 id（按产品召回，多个用逗号或换行分隔）">
+          <Form.Item name="productIds" label="产品 id（按产品召回，多个用逗号或换行分隔）" rules={[{ validator: idsValidator }]}>
             <Input.TextArea rows={2} />
           </Form.Item>
-          <Form.Item name="offerIds" label="商品 offer id（只召回指定商品）">
+          <Form.Item name="offerIds" label="商品 offer id（只召回指定商品）" rules={[{ validator: idsValidator }]}>
             <Input.TextArea rows={2} />
           </Form.Item>
           <Form.Item name="title" label="公告标题（英文，买家可见）" rules={[{ required: true, max: 200 }]}>

@@ -15,7 +15,7 @@ scripts/demo/iteration-3.py 的客户端、登录、建品、下单、发货与�
 
 用法（数据带随机后缀，可重复执行；只用标准库）：
 
-    scripts/demo/iteration-5/recall.py --fast-label    # 下单前把自动打单冷静期临时调为 1 分钟，结束后恢复（推荐）
+    scripts/demo/iteration-5/recall.py --fast-label    # R2 下单后、R1 下单前把自动打单冷静期临时调为 1 分钟，结束后恢复（推荐）
     scripts/demo/iteration-5/recall.py                 # 真实等待自动打单冷静期（默认 30 分钟）
 
 凭据（不写入仓库、不打印）：同 iteration-3.py（DEMO_ADMIN_PASSWORD / secrets 文件、管理员 TOTP、STRIPE_WEBHOOK_SECRET、DB_PASSWORD）。
@@ -69,17 +69,21 @@ class RecallDemo(demo3.Demo):
 
     def scenario_recall(self):
         self.scenario = "召回"
+        # 先下 R2（默认冷静期，召回前不会被自动打单），再调短冷静期跑 R1（同 iteration-3 场景 B 的顺序）
+        self.step("R2：买水壶，付款后未发货（待发货，默认自动打单冷静期内）")
+        self.new_buyer("R2")
+        r2, r2_email = self.buyer, f"demo3.r2.{self.tag.lower()}@example.test"
+        unshipped = self.place_and_pay({self.kettle: 1}, "R2")
+        r2_paid = self.trade_row(unshipped)["pay"]
+
+        if self.args.fast_label:
+            self.step("自动打单冷静期临时调短（--fast-label）")
+            self.set_cooling(1)
         self.step("R1：买水壶 → 自动打单 → 出库 → 签收（已发货）")
         self.new_buyer("R1")
         r1, r1_email = self.buyer, f"demo3.r1.{self.tag.lower()}@example.test"
         shipped = self.place_and_pay({self.kettle: 1}, "R1")
         self.ship_and_deliver(shipped, {self.kettle: 1})
-
-        self.step("R2：买水壶，付款后未发货（待发货）")
-        self.new_buyer("R2")
-        r2, r2_email = self.buyer, f"demo3.r2.{self.tag.lower()}@example.test"
-        unshipped = self.place_and_pay({self.kettle: 1}, "R2")
-        r2_paid = self.trade_row(unshipped)["pay"]
 
         self.step("运营发起召回：按产品（水壶），补救方式 REFUND")
         product = self.scalar(f"SELECT product_id FROM offer WHERE id = {int(self.kettle)}")
@@ -173,9 +177,6 @@ def main():
         demo.admin_login()
         demo.preflight()
         demo.setup_catalog()
-        if args.fast_label:
-            demo.step("自动打单冷静期临时调短（--fast-label）")
-            demo.set_cooling(1)
         demo.scenario_recall()
         demo.consistency()
     except (DemoError, urllib.error.URLError, KeyError, TypeError, ValueError, IndexError) as e:

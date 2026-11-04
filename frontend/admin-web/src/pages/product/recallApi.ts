@@ -46,10 +46,19 @@ export const NOTICE_STATUS: Record<string, string> = {
   DONE: "已完成（含补扫）",
 };
 
-/** 逗号、空格或换行分隔的 id 列表。 */
+/** 逗号、空格或换行分隔的 id 列表（只收数字 id，非法片段由 invalidIds 报出，表单据此阻止提交）。 */
 export function splitIds(text?: string): string[] {
+  return tokens(text).filter((s) => /^\d+$/.test(s));
+}
+
+/** 不是数字 id 的片段（如把 0 打成字母 O）：召回不能撤销，有任何非法片段都不提交。 */
+export function invalidIds(text?: string): string[] {
+  return tokens(text).filter((s) => !/^\d+$/.test(s));
+}
+
+function tokens(text?: string): string[] {
   return (text ?? "")
     .split(/[\s,，]+/)
     .map((s) => s.trim())
-    .filter((s) => /^\d+$/.test(s));
+    .filter((s) => s.length > 0);
 }
