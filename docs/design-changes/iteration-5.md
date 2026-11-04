@@ -138,6 +138,31 @@
 | 98 | 重复侵权 | 一期只有自营（seller_id = 1），不做按商家累计有效通知的阈值与转人工评估；政策页写明会对重复侵权的商家暂停或终止 | 一期没有第三方商家 | 客服 §3.3 第 6 步 | 已回写（2026-11-04），请用户确认 |
 | 99 | 演示脚本 | `scripts/demo/iteration-5/complaints.py`（复用 iteration-3.py 的客户端、TOTP 登录、建品、下单与守卫）：A 投诉判定、B DMCA 下架与反通知、C 游客举报驳回；限频不在 dev 演示（集成测试覆盖） | 计划退出标准“新功能有演示脚本步骤” | 迭代 5 计划 | 已回写（2026-11-04） |
 
+## 切片 U2 搜索运营（#220–#239，分支 feat/u2-search-ops）
+
+| # | 主题 | 内容 | 理由 | 设计出处 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 220 | 表结构细化 | 按设计建 search_synonym、search_term_rule、hot_search_term、search_query_stat；三张配置表加 version（条件更新）、hot_search_term 加 updated_by；同义词与热搜词加唯一键。新增 search_suggest_term（设计“运营配置的干预词”没有表：term 唯一、action ADD / HIDE、target_category_id、weight）与 sitemap_entry（按款）。原映射内置的 "tumbler, travel mug" 迁入表 | CLAUDE.md 并发约定；管理后台 #4 “联想词干预”要落库 | 搜索与导购“表结构” | 待回写 |
+| 221 | 查询归一化与 PII | SearchTerms：strip、转小写、合并空白、截 128。写统计前丢弃疑似个人信息：PiiMasker 兜底（邮箱、卡号、电话）加 SSN、10–11 位纯数字、字母前缀 + 长数字的业务单号、门牌 + 街道。查询词不写日志；OpenSearch 错误响应体不进异常消息 | 买家会把邮箱、电话、地址贴进搜索框；“不关联 buyer_id”只解决了一半。亚马逊等主流做法是对搜索日志做 PII 过滤 | 搜索与导购“查询日志”；隐私与合规 | 待回写，请用户确认 |
+| 222 | 统计口径 | 只计无筛选、默认排序的关键词首屏；零结果指减词重试后仍为 0（买家实际看到的）；业务日按洛杉矶；REDIRECT 与整词 BLOCK 计搜索不计零结果（不是选品缺口）；降级结果不计 | 翻页和细化不是新查询；筛选造成的零结果不代表缺品 | 搜索与导购“查询日志” | 待回写 |
+| 223 | 统计写入 | 每个 web 实例内存聚合（上限 2 万个词，防灌爆），后台线程每 30 秒累加写库（INSERT … ON DUPLICATE KEY UPDATE），关机再刷一次，失败放回缓冲。不用 @Scheduled：调度只在 worker 启用，而搜索请求在 web 实例。崩溃最多丢一个周期 | 搜索路径不写库 | — | 待回写 |
+| 224 | 点击信标 | `GET /catalog/search/click?q=`（204，no-store），买家端 fetch keepalive、credentials omit，事件委托在结果区域，一次搜索页只记一次。不改 CsrfFilter | sendBeacon 只能 POST、带不了 XSRF 头；catalog 下的 GET 本来就豁免。只累加匿名计数，同 GA collect 的做法 | 搜索与导购“查询日志” | 待回写，请用户确认 |
+| 225 | 干预规则匹配 | 归一化词精确匹配，判定时间窗，本实例快照 60 秒（保存失效本实例），读库失败沿用旧快照。同一词同一动作只能有一条启用的规则（SEARCH_OPS_DUPLICATE）。首页楼层的 query 配置不走干预、不计统计 | 与首页楼层缓存一致；搜索路径不查库 | 搜索与导购“表结构” | 待回写 |
+| 226 | PIN | OpenSearch 没有 pinned query：先按 id 取置顶卡片（带当前筛选，不可索引的自动跳过，同款留第一个），自然结果 must_not 掉置顶的款；第 1 页少取、后面的页前移，total 加上置顶数，翻页不重复不漏。只在综合排序生效（Algolia、Shopify 同）。置顶卡片 variantCount 恒为 1 | 分页一致性；买家选了价格排序不应被打乱 | 搜索与导购“搜索运营” | 待回写 |
+| 227 | BLOCK 语义 | 设计未写 payload。带 productIds：保存时解析到款，对该词隐藏这些款（must_not family_id）；不带：屏蔽整个词（零结果、无拼写建议、不进联想与热搜）。REDIRECT、BLOCK 不查索引 | Shopify Search & Discovery、Algolia 的“隐藏商品”按商品；卡片按款折叠，隐藏单个变体没有意义 | 搜索与导购“表结构” | 待回写，请用户确认 |
+| 228 | REDIRECT 与 BOOST / BURY | REDIRECT 只允许站内路径（单个 / 开头、无反斜杠与控制字符），买家端再校验一次后 redirect()。BOOST / BURY 外包一层 function_score（命中 filter 乘系数），字段白名单 brand_id、category_ids、tags、family_id、product_id；BOOST 1–10，BURY 0–1；只在综合排序生效，没有干预时查询结构不变（快照测试保证） | 防开放重定向；任务只列了置顶、屏蔽、重定向，但设计枚举含 BOOST / BURY，一并做 | 搜索与导购“领域模型” | 待回写 |
+| 229 | 同义词生效方式 | 打开状态的索引不能改内联 synonyms，所以只在建索引时把已启用的行写入 en_synonyms（ItemIndexStore.createIndex），经全量重建生效：每日 04:20（洛杉矶）或后台“立即生效”（`POST /search/ops/synonyms/apply`，复用重建锁，进行中 409）。保存时严格校验语法（=>、#、换行拒绝），filter 保持 lenient | 不停服；reload API 只对文件同义词有效；Amazon OpenSearch 用文件要走 package | 搜索与导购“索引设计” | 待回写 |
+| 230 | 联想词 | `GET /catalog/search/suggest?q=&limit=`（public 60 秒）一次 _msearch 查 suggest_term 与商品索引 suggest，运营词在前，去重，剔除隐藏与屏蔽词；skip_duplicates。suggest_term 是固定索引，来源：ADD 干预词 > 类目名 > 热搜词，worker 每 5 分钟同步（按主键覆盖、删多余），后台可立即同步。疑似个人信息的前缀不发往索引。商品文档 suggest 追加标题片段（从第 2 个词起，≥ 3 字符开头，最多 4 词、6 段） | 设计“标题分词”：completion 只能从输入开头匹配。新的 suggest 输入随增量或每日重建生效 | 搜索与导购 G4 | 待回写 |
+| 231 | 热搜合成 | hot_search_term；任务 search.hot-terms 每日 03:40（洛杉矶）：近 7 天次数 ≥ search.hot-terms.min-count（默认 20）、零结果不超过一半、非疑似个人信息、未屏蔽未隐藏，取前 search.hot-terms.stat-limit（默认 20），sort = 1000 + 名次（手工词在前）；掉榜删除；运营下线的 STAT 词不恢复。不做人工审核 | 热搜展示给所有买家，要有门槛；主流站点靠阈值加黑名单 | 搜索与导购“热搜与搜索历史” | 待回写，请用户确认 |
+| 232 | 搜索框 | SSR 仍是 GET 表单（无脚本可用），增强为 WAI-ARIA combobox：150 毫秒防抖、丢弃过期响应、上下键 / 回车 / Esc；聚焦且未输入显示本地历史（localStorage，最多 8 条，不上传，可清除）与热搜；联想失败不显示下拉 | 设计“个人搜索历史只存在客户端” | 买家端 #3 | 待回写 |
+| 233 | 熔断 | 引入 resilience4j-circuitbreaker 核心包（父 pom 管理版本 2.3.0，不用 spring-boot starter）。只包买家查询（搜索、联想），1 分钟时间窗、失败率 50%、最少 10 次、打开 30 秒后半开 3 次。5xx、429 与连接失败、超时算失败，4xx 不算。写入、重建、健康检查不经过 | 基线 §4；仓库此前没有任何熔断实现（基线写的 channel 熔断同样未落地，不在本切片） | 非功能与安全基线 §4 | 待回写，请用户确认 |
+| 234 | 降级 | 落地 iteration-1 #71：`OfferInternalApi.searchFallbackProductIds`（ACTIVE、非服务、有在售 offer；每个词都要命中 title 的词前缀，最多 5 词；类目按 path 含子类目；id 倒序，上限 200），拿到候选走 ProductIndexer.build，gift_only、不可搜索、隐藏价格判定与正常搜索同一套，隐价不外泄。其余筛选内存过滤，按款折叠，没有分面、拼写建议与放宽；同时最多 8 个降级查询，超过或 MySQL 失败 503。设计写“标题前缀”，放宽到词前缀（搜 mug 能命中 Steel Mug）；1 万产品量级全表 LIKE 可接受 | 只按整个标题前缀几乎搜不到东西；从商品表直接拼卡片会泄露 MAP 隐藏价 | 非功能与安全基线 §4 | 待回写，请用户确认 |
+| 235 | 降级接口与告警 | SearchResultView、SearchResponse 加 degraded，页面提示；功能开关 search.force-degraded 既是维护开关也是演示手段；类目页走同一路径。指标 shop_search_breaker_state、shop_search_degraded_total；告警 shop-search-degraded（P2），shop-opensearch-down 的 runbook 改指“搜索降级”小节 | 基线 §4；不能为了演示去停 dev 的 OpenSearch | 非功能与安全基线 §4、§5 | 待回写 |
+| 236 | 权限与后台 | 新权限 search:ops，授预置“自营运营”（V202612224602）；路径 `/api/admin/v1/search/ops/**`，写操作记审计，DTO 前缀 SearchOps；页面“营销与导购 / 搜索运营”：零结果报表（默认）、同义词、搜索词干预、热搜词、联想词干预与运行状态。生效时限写在每个页签上 | 管理后台 #4 属营销与导购；重建入口原在 system:config，这里只开放“同义词立即生效”一个动作 | 管理后台 #4 | 待回写，请用户确认 |
+| 237 | sitemap | 款页：sitemap_entry 由 SitemapListener（独立消费者 search.sitemap）增量维护；任一产品可搜索在售 → ACTIVE；否则有停产 → RETIRED（保留 90 天，详情页仍 200）；封禁、不可搜索、全部下架立即删除；从未收录的停产款不加回。lastmod 只在 ProductChanged 或收录状态、slug 变化时更新（价格库存不动）。类目页只列启用且有在售商品的前台类目；内容页：首页 + 法律页（受 site.legal-pages 控制，帮助中心留给 U3）。worker 每 15 分钟生成（内容没变不重写）、每日校正补漏；先写分片后写索引，每片 ≤ 5 万 | 设计“SEO 与 sitemap”“按上下架增量”；扫 1 万行的代价可忽略，不做脏标记 | 搜索与导购“SEO 与 sitemap”；买家端前端架构 §7 | 待回写 |
+| 238 | sitemap 发布路径 | 写对象存储键 sitemap/*.xml（不进公开前缀）；Docker 阶段没有 CDN：买家站路由 /sitemap.xml、/sitemap-{name}.xml 回源后端 `GET /catalog/sitemaps/{name}`（名字白名单，s-maxage 1 小时）。子文件放根路径（协议：sitemap 只能收录所在路径之下的 URL）。robots.txt 由静态文件改为 app/robots.ts，输出 Sitemap 绝对地址（SITE_URL），Disallow 不变 | 设计“经 CDN 发布”，AWS 阶段可让 CDN 回源同一路径 | 搜索与导购“SEO 与 sitemap” | 待回写，请用户确认 |
+| 239 | 定时任务与未做 | 待登记到专题“超时与定时任务”：search.suggest-sync（每 5 分钟）、search.hot-terms（每日 03:40 LA，含统计清理，保留 search.query-stat.retention-days 默认 400 天）、search.sitemap-generate（每 15 分钟）、search.sitemap-reconcile（每日 03:10 LA）。未做：cms_page 帮助页 sitemap（U3）；搜索词干预的定时窗口后台表单入口（接口与生效逻辑已有，页面只保留已有值）；移动端 search_after（设计，页码分页已回写）；活动标签 BOOST 依赖营销写 tags（字段已有） | — | 超时与定时任务 | 待回写 |
+
 ## 切片 6C FTC 二次延迟界面与评估文档（#170–#179，分支 feat/i6-ftc-delay）
 
 | # | 主题 | 内容 | 理由 | 设计出处 | 状态 |

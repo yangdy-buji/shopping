@@ -12,6 +12,16 @@ export type FloorItem = S["FloorItem"];
 export type FloorType = NonNullable<FloorItem["type"]>;
 export type SaveFloorRequest = S["SaveFloorRequest"];
 export type HomePreview = S["PreviewResponse"];
+export type SearchOpsSynonym = S["SearchOpsSynonym"];
+export type SearchOpsSynonymRequest = S["SearchOpsSynonymRequest"];
+export type SearchOpsTermRule = S["SearchOpsTermRule"];
+export type SearchOpsTermRuleRequest = S["SearchOpsTermRuleRequest"];
+export type SearchOpsHotTerm = S["SearchOpsHotTerm"];
+export type SearchOpsHotTermRequest = S["SearchOpsHotTermRequest"];
+export type SearchOpsSuggestTerm = S["SearchOpsSuggestTerm"];
+export type SearchOpsSuggestTermRequest = S["SearchOpsSuggestTermRequest"];
+export type SearchOpsQueryReport = S["SearchOpsQueryReport"];
+export type SearchOpsStatus = S["SearchOpsStatus"];
 export type StockItem = S["StockItem"];
 export type WarehouseItem = S["WarehouseItem"];
 export type AdjustmentRecord = S["AdjustmentRecord"];
@@ -132,6 +142,34 @@ export const adminApi = {
   permissions: () => request<PermissionDefinition[]>("/api/admin/v1/system/permissions"),
   auditLogs: (page: number, size: number, action?: string) =>
     request<S["PageResultAuditItem"]>(`/api/admin/v1/system/audit-logs?page=${page}&size=${size}${action ? `&action=${encodeURIComponent(action)}` : ""}`),
+  searchOpsStatus: () => request<SearchOpsStatus>("/api/admin/v1/search/ops/status"),
+  searchOpsRegenerateSitemap: () => request<void>("/api/admin/v1/search/ops/sitemap/regenerate", { method: "POST" }),
+  searchOpsQueryReport: (q: { from: string; to: string; zeroOnly: boolean; page: number; size: number }) =>
+    request<SearchOpsQueryReport>(
+      `/api/admin/v1/search/ops/query-report?${new URLSearchParams({ from: q.from, to: q.to, zeroOnly: String(q.zeroOnly), page: String(q.page), size: String(q.size) })}`,
+    ),
+  searchOpsListSynonyms: () => request<SearchOpsSynonym[]>("/api/admin/v1/search/ops/synonyms"),
+  searchOpsCreateSynonym: (body: SearchOpsSynonymRequest) =>
+    request<SearchOpsSynonym>("/api/admin/v1/search/ops/synonyms", { method: "POST", body }),
+  searchOpsUpdateSynonym: (id: string, body: SearchOpsSynonymRequest) =>
+    request<SearchOpsSynonym>(`/api/admin/v1/search/ops/synonyms/${id}`, { method: "PUT", body }),
+  searchOpsApplySynonyms: () => request<{ index?: string }>("/api/admin/v1/search/ops/synonyms/apply", { method: "POST" }),
+  searchOpsListTermRules: () => request<SearchOpsTermRule[]>("/api/admin/v1/search/ops/term-rules"),
+  searchOpsCreateTermRule: (body: SearchOpsTermRuleRequest) =>
+    request<SearchOpsTermRule>("/api/admin/v1/search/ops/term-rules", { method: "POST", body }),
+  searchOpsUpdateTermRule: (id: string, body: SearchOpsTermRuleRequest) =>
+    request<SearchOpsTermRule>(`/api/admin/v1/search/ops/term-rules/${id}`, { method: "PUT", body }),
+  searchOpsListHotTerms: () => request<SearchOpsHotTerm[]>("/api/admin/v1/search/ops/hot-terms"),
+  searchOpsCreateHotTerm: (body: SearchOpsHotTermRequest) =>
+    request<SearchOpsHotTerm>("/api/admin/v1/search/ops/hot-terms", { method: "POST", body }),
+  searchOpsUpdateHotTerm: (id: string, body: SearchOpsHotTermRequest) =>
+    request<SearchOpsHotTerm>(`/api/admin/v1/search/ops/hot-terms/${id}`, { method: "PUT", body }),
+  searchOpsListSuggestTerms: () => request<SearchOpsSuggestTerm[]>("/api/admin/v1/search/ops/suggest-terms"),
+  searchOpsCreateSuggestTerm: (body: SearchOpsSuggestTermRequest) =>
+    request<SearchOpsSuggestTerm>("/api/admin/v1/search/ops/suggest-terms", { method: "POST", body }),
+  searchOpsUpdateSuggestTerm: (id: string, body: SearchOpsSuggestTermRequest) =>
+    request<SearchOpsSuggestTerm>(`/api/admin/v1/search/ops/suggest-terms/${id}`, { method: "PUT", body }),
+  searchOpsSyncSuggestTerms: () => request<void>("/api/admin/v1/search/ops/suggest-terms/sync", { method: "POST" }),
   floors: (page = "HOME") => request<FloorItem[]>(`/api/admin/v1/cms/home/floors?page=${page}`),
   createFloor: (body: SaveFloorRequest) => request<FloorItem>("/api/admin/v1/cms/home/floors", { method: "POST", body }),
   updateFloor: (id: string, body: SaveFloorRequest) => request<FloorItem>(`/api/admin/v1/cms/home/floors/${id}`, { method: "PUT", body }),

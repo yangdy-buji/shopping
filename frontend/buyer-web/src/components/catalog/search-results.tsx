@@ -41,6 +41,11 @@ export function SearchResults({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
+      {result.degraded && (
+        <p role="status" className="rounded-control border border-line bg-surface-muted px-3 py-2 text-sm lg:col-span-2">
+          Search is running in a limited mode. Results may be incomplete and some filters are unavailable.
+        </p>
+      )}
       <aside aria-label="Filters" className="space-y-4">
         {categoryFacet && (
           <nav aria-label="Categories">

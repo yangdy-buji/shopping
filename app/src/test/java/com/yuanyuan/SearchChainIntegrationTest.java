@@ -75,6 +75,9 @@ class SearchChainIntegrationTest {
     @Autowired
     CategoryCache categoryCache;
 
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     final JsonMapper json = JsonMapper.builder().build();
     final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
     final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
@@ -230,11 +233,94 @@ class SearchChainIntegrationTest {
                         .asString())
                 .isEqualTo("179.00");
 
+        // ---------- 切片 U2：真实商品模块的 sitemap 增量、降级候选 SQL、后台接口（权限与审计） ----------
+        searchOps(acProduct, fanProduct, brand, cooling);
+
         // ---------- 下架 → OfferChanged(OFF_SHELF) → 文档删除 ----------
         ok("POST", "/api/admin/v1/offers/off-shelf", Map.of("offerIds", List.of(acOffer), "reason", "test"));
         await().atMost(WAIT)
                 .untilAsserted(() -> assertThat(productIds(search("q=polarix"))).containsExactly(fanProduct));
         assertThat(search("q=polar+breeze").get("total").asLong()).isZero();
+    }
+
+    void searchOps(String acProduct, String fanProduct, String brand, String cooling) throws Exception {
+        // 事件进 sitemap_entry（独立消费者，不被索引监听器的幂等挡掉）
+        await().atMost(WAIT)
+                .untilAsserted(() -> assertThat(jdbc.queryForObject(
+                                "SELECT COUNT(*) FROM sitemap_entry WHERE state = 'ACTIVE' AND slug = 'polarix-polar-breeze'",
+                                Long.class))
+                        .isEqualTo(1));
+
+        // 后台接口
+        JsonNode synonym = ok(
+                "POST",
+                "/api/admin/v1/search/ops/synonyms",
+                Map.of("terms", "ac, air conditioner", "status", "ACTIVE"));
+        assertThat(synonym.get("terms").asString()).isEqualTo("ac, air conditioner");
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM operation_log WHERE action = 'search:ops:synonym'", Long.class))
+                .isEqualTo(1);
+        JsonNode rule = ok(
+                "POST",
+                "/api/admin/v1/search/ops/term-rules",
+                Map.of("query", "breeze", "action", "PIN", "productIds", List.of(fanProduct), "status", "ACTIVE"));
+        assertThat(rule.get("productIds").get(0).asString()).isEqualTo(fanProduct);
+        HttpResponse<String> bad = send(
+                "POST",
+                "/api/admin/v1/search/ops/term-rules",
+                Map.of("query", "x", "action", "REDIRECT", "url", "//evil.example", "status", "ACTIVE"));
+        assertThat(bad.statusCode()).isEqualTo(400);
+        ok(
+                "PUT",
+                "/api/admin/v1/search/ops/term-rules/" + rule.get("id").asString(),
+                Map.of(
+                        "query", "breeze",
+                        "action", "PIN",
+                        "productIds", List.of(fanProduct),
+                        "status", "OFFLINE",
+                        "version", rule.get("version").asInt()));
+        assertThat(ok("GET", "/api/admin/v1/search/ops/status", null)
+                        .get("breakerState")
+                        .asString())
+                .isEqualTo("CLOSED");
+        assertThat(ok("GET", "/api/admin/v1/search/ops/query-report?from=2026-01-01&to=2026-02-01", null)
+                        .get("total")
+                        .asLong())
+                .isZero();
+        // 未登录：401
+        assertThat(buyer.send(
+                                HttpRequest.newBuilder(uri("/api/admin/v1/search/ops/status"))
+                                        .GET()
+                                        .build(),
+                                HttpResponse.BodyHandlers.discarding())
+                        .statusCode())
+                .isEqualTo(401);
+
+        // 强制降级：真实 SQL（词前缀、类目含子类目、不要求词在开头）与建索引同一套卡片
+        JsonNode flags = ok("GET", "/api/admin/v1/system/feature-flags", null);
+        int version = 0;
+        for (JsonNode f : flags) {
+            if ("search.force-degraded".equals(f.get("key").asString())) {
+                version = f.get("version").asInt();
+            }
+        }
+        JsonNode on = ok(
+                "PUT", "/api/admin/v1/system/feature-flags/search.force-degraded", Map.of("enabled", true, "version", version));
+        try {
+            JsonNode degraded = search("q=breeze+polar");
+            assertThat(degraded.get("degraded").asBoolean()).isTrue();
+            assertThat(productIds(degraded)).containsExactly(acProduct);
+            assertThat(degraded.get("items").get(0).get("slug").asString()).isEqualTo("polarix-polar-breeze");
+            assertThat(productIds(search("q=whisper"))).containsExactly(fanProduct);
+            assertThat(productIds(search("q=whisp%25"))).isEmpty();
+            assertThat(productIds(search("categoryId=" + cooling))).containsExactly(acProduct);
+            assertThat(search("q=not-a-product").get("total").asLong()).isZero();
+        } finally {
+            ok(
+                    "PUT",
+                    "/api/admin/v1/system/feature-flags/search.force-degraded",
+                    Map.of("enabled", false, "version", on.get("version").asInt()));
+        }
     }
 
     // ---------------------------------------------------------------- 商品

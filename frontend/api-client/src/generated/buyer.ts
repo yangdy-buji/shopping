@@ -1864,6 +1864,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/catalog/sitemaps/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * sitemap 文件（买家站 /sitemap.xml 与 /sitemap-{name}.xml 回源）
+         * @description name 为 index、categories、pages 或 products-N；文件由 worker 定期生成写入对象存储。
+         */
+        get: operations["catalogSitemapFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/catalog/search": {
         parameters: {
             query?: never;
@@ -1876,6 +1896,63 @@ export interface paths {
          * @description attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。page × size ≤ 1000，size ≤ 48。
          */
         get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/catalog/search/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 搜索联想词
+         * @description 词源：运营干预词、热搜词、类目名、商品标题与品牌。OpenSearch 不可用时返回空列表，不报错。limit 上限 10。
+         */
+        get: operations["catalogSearchSuggest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/catalog/search/hot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 热搜词（运营配置 + 统计合成） */
+        get: operations["catalogSearchHotTerms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/catalog/search/click": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 搜索结果点击计数
+         * @description 只累加按天汇总的 click_count，不关联买家、不读会话；用 GET 是因为页面跳转时要用 keepalive 发出且不需要 CSRF 令牌。
+         */
+        get: operations["catalogSearchClick"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3808,6 +3885,15 @@ export interface components {
             relaxedQuery?: boolean;
             didYouMean?: string;
             redirectUrl?: string;
+            degraded?: boolean;
+        };
+        SuggestEntry: {
+            text?: string;
+            targetCategoryId?: string;
+            targetCategoryName?: string;
+        };
+        SuggestResponse: {
+            items?: components["schemas"]["SuggestEntry"][];
         };
         Banner: {
             image?: string;
@@ -6789,6 +6875,28 @@ export interface operations {
             };
         };
     };
+    catalogSitemapFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                };
+            };
+        };
+    };
     search: {
         parameters: {
             query?: {
@@ -6819,6 +6927,71 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["SearchResponse"];
                 };
+            };
+        };
+    };
+    catalogSearchSuggest: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SuggestResponse"];
+                };
+            };
+        };
+    };
+    catalogSearchHotTerms: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string[];
+                };
+            };
+        };
+    };
+    catalogSearchClick: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

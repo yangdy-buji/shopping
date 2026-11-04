@@ -115,6 +115,12 @@ product:
   - review_invite_optout
 search:
   - home_config
+  - search_synonym
+  - search_term_rule
+  - hot_search_term
+  - search_suggest_term
+  - search_query_stat
+  - sitemap_entry
 trade:
   - recall_notice_task
   - recall_notice

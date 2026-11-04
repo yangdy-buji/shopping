@@ -129,6 +129,11 @@ final class TradeTestCatalog {
         }
 
         @Override
+        public List<Long> searchFallbackProductIds(String keyword, java.util.Collection<Long> categoryIds, int limit) {
+            return List.of();
+        }
+
+        @Override
         public List<EffectivePriceView> getEffectivePrices(EffectivePriceQuery query) {
             List<EffectivePriceView> out = new ArrayList<>();
             for (OfferQty q : query.items()) {

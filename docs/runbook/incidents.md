@@ -37,14 +37,24 @@
 
 ## 数据库故障
 
-告警：`shop-db-redis-down`（P1，MySQL 或 Redis）、`shop-opensearch-down`（P2）、`shop-db-pool-pending`（P3）。
+告警：`shop-db-redis-down`（P1，MySQL 或 Redis）、`shop-db-pool-pending`（P3）；OpenSearch 见[搜索降级](#搜索降级)。
 
 | 依赖 | 影响 | 处置 |
 | --- | --- | --- |
 | MySQL | 全站写操作失败，readiness 失败、实例下线 | 看 RDS / 容器状态与磁盘；主从切换（RDS Multi-AZ 自动）后应用连接池自动重连。数据问题按 PITR 恢复到**临时实例**后人工修数，不覆盖生产库（RPO ≤ 5 分钟、RTO ≤ 2 小时） |
 | Redis | 会话与结算会话失效（买家需重新登录、重新进入结算），付款失败计数与风控计数降级放行 | 生产一主一从自动切换；恢复后无需修数（缓存类读取已回源数据库） |
-| OpenSearch | 搜索接口返回 503 SEARCH_UNAVAILABLE、首页商品楼层不展示（迭代 1 设计变更 #71：未实现“降级为 MySQL 简单查询”）；下单、购物车、详情不受影响 | 恢复后由 worker 的索引引导任务或管理后台“搜索索引 / 重建”全量重建（≤ 1 小时）；索引写入失败的事件会重试 |
 | 连接池排队 | 接口变慢，可能触发延迟告警 | 看“应用资源”看板的活跃连接与慢查询；临时可调 `DB_POOL_SIZE`（重启生效），根因多为慢查询或长事务（压测记录 docs/perf/iteration-4.md） |
+
+## 搜索降级
+
+告警：`shop-opensearch-down`（P2，健康检查失败 3 分钟）、`shop-search-degraded`（P2，熔断打开或有搜索走降级，持续 5 分钟）。
+
+影响：买家搜索与类目列表走 MySQL 简单查询（标题词前缀 + 类目，候选上限 200，没有分面、相关度和同义词，页面提示 “results may be incomplete”）；并发超过 8 个的降级查询和 MySQL 也失败时返回 503 SEARCH_UNAVAILABLE。联想词返回空，首页商品楼层不展示，下单、购物车、详情不受影响。
+
+1. 管理后台“搜索运营”看 OpenSearch 状态、本实例熔断状态与强制降级开关（`search.force-degraded`，维护时可手动打开，用完关闭）。
+2. 看 OpenSearch 容器 / 集群状态、磁盘与 JVM。熔断 1 分钟失败率 50% 打开，30 秒后半开试探，恢复后自动关闭，无需重启应用。
+3. 恢复后核对：索引写入失败的事件由 worker 补投；数据有缺口时用管理后台“搜索索引 / 重建”或等每日重建（≤ 1 小时）；`suggest_term` 由 `search.suggest-sync` 每 5 分钟补齐（索引被清空时自动重建）。
+4. 降级期间查询统计不计入（零结果不可信），零结果报表在这段时间会偏少。
 
 ## 下单与支付链路 5xx
 

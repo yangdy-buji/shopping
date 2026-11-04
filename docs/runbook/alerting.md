@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 指标 | 应用 `/actuator/prometheus`（管理端口 8081） | Micrometer：HTTP（按 SLO 阈值分桶）、JVM、Hikari、任务心跳、事件积压、依赖健康、业务计数。OTel 代理只导出链路（`OTEL_METRICS_EXPORTER=none`） |
 | 采集 | `deploy/docker/alloy/config.alloy` | alloy 发现本 compose 项目（`SHOP_COMPOSE_PROJECT`）的 web / worker 容器，每 15 秒抓取，remote write 到 lgtm 内的 Prometheus；`job` = web / worker |
-| 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，24 条，PromQL；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
+| 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，25 条，PromQL；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
 | 联系点与通知策略 | `deploy/docker/grafana/provisioning/alerting/shop-contact-points.yaml` | `shop-email`（邮件，默认）、`shop-email-webhook`（邮件 + webhook，配置了 webhook 时）、`shop-webhook`（只 webhook）；按 severity 分路由与重复间隔；旧联系点 `shop-mailpit` 由 provisioning 删除 |
 | 看板 | `deploy/docker/grafana/dashboards/*.json` | `shop / 交易健康`（业务漏斗、下单与支付、错误率、p95、事件与任务心跳）、`shop / 应用资源`（依赖健康、JVM、CPU、连接池、重启） |
 
@@ -96,7 +96,8 @@ staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scr
 | shop-webhook-signature | P2 | 某 webhook 10 分钟内 400 / 401 > 10%（且 ≥ 3 次） | [验签失败](incidents.md#webhook-验签失败) |
 | shop-label-failure-rate | P2 | 1 小时打单失败率 > 10%（且失败 ≥ 3） | [EasyPost](incidents.md#easypost-故障) |
 | shop-tax-fallback | P2 | Stripe Tax 开启时 10 分钟内出现备用税率估算 | [税务降级](incidents.md#税务降级) |
-| shop-opensearch-down | P2 | OpenSearch 健康检查失败，持续 3 分钟 | [数据库故障](incidents.md#数据库故障) |
+| shop-opensearch-down | P2 | OpenSearch 健康检查失败，持续 3 分钟 | [搜索降级](incidents.md#搜索降级) |
+| shop-search-degraded | P2 | 查询熔断打开，或 5 分钟内有买家搜索走了 MySQL 降级（含强制降级开关），持续 5 分钟 | [搜索降级](incidents.md#搜索降级) |
 | shop-jvm-heap | P2 | 堆使用率 > 90%，持续 10 分钟 | [OOM](incidents.md#内存与-oom) |
 | shop-restart-loop | P2 | 30 分钟内重启 ≥ 2 次（疑似 OOM） | 同上 |
 | shop-db-pool-pending | P3 | 有请求等待数据库连接，持续 5 分钟 | [数据库故障](incidents.md#数据库故障) |
@@ -112,6 +113,7 @@ staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scr
 | `deadline_scan_period_seconds{job}`、`deadline_scan_tracking_since_seconds{job}` | `JobScheduleMetrics`（worker 启动时按 `@Scheduled` + `@SchedulerLock` 登记） | 周期与开始跟踪时间 |
 | `event_publication_incomplete`、`event_publication_oldest_incomplete_age_seconds` | `EventPublicationMetrics`（worker） | 查询失败为 -1 |
 | `shop_dependency_up{component=db\|redis\|opensearch}` | `DependencyHealthMetrics` | 1 UP / 0 DOWN / -1 未注册 |
+| `shop_search_breaker_state`、`shop_search_degraded_total{reason=unavailable\|forced}` | `SearchMetrics`（web） | 熔断状态 0 关闭 / 1 半开 / 2 打开；买家搜索走 MySQL 降级的次数 |
 | `shop_orders_created_total`、`shop_orders_created_amount_total{currency}`、`shop_orders_closed_total` | `BusinessEventMetrics`（领域事件，提交后计数） | 金额仅用于看板 |
 | `shop_payments_total{outcome,reason,class}` | 同上 | class = ok / business（卡拒绝、风控）/ technical |
 | `shop_refunds_total{outcome,permanent}` | 同上 | |

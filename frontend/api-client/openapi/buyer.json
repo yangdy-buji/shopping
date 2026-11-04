@@ -4186,6 +4186,39 @@
         }
       }
     },
+    "/api/buyer/v1/catalog/sitemaps/{name}": {
+      "get": {
+        "tags": [
+          "buyer-catalog"
+        ],
+        "summary": "sitemap 文件（买家站 /sitemap.xml 与 /sitemap-{name}.xml 回源）",
+        "description": "name 为 index、categories、pages 或 products-N；文件由 worker 定期生成写入对象存储。",
+        "operationId": "catalogSitemapFile",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/catalog/search": {
       "get": {
         "tags": [
@@ -4312,6 +4345,109 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/catalog/search/suggest": {
+      "get": {
+        "tags": [
+          "buyer-catalog"
+        ],
+        "summary": "搜索联想词",
+        "description": "词源：运营干预词、热搜词、类目名、商品标题与品牌。OpenSearch 不可用时返回空列表，不报错。limit 上限 10。",
+        "operationId": "catalogSearchSuggest",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 8
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/catalog/search/hot": {
+      "get": {
+        "tags": [
+          "buyer-catalog"
+        ],
+        "summary": "热搜词（运营配置 + 统计合成）",
+        "operationId": "catalogSearchHotTerms",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/catalog/search/click": {
+      "get": {
+        "tags": [
+          "buyer-catalog"
+        ],
+        "summary": "搜索结果点击计数",
+        "description": "只累加按天汇总的 click_count，不关联买家、不读会话；用 GET 是因为页面跳转时要用 keepalive 发出且不需要 CSRF 令牌。",
+        "operationId": "catalogSearchClick",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -9388,6 +9524,34 @@
           },
           "redirectUrl": {
             "type": "string"
+          },
+          "degraded": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SuggestEntry": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "targetCategoryId": {
+            "type": "string"
+          },
+          "targetCategoryName": {
+            "type": "string"
+          }
+        }
+      },
+      "SuggestResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuggestEntry"
+            }
           }
         }
       },

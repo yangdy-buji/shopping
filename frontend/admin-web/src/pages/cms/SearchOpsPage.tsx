@@ -1,0 +1,612 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { errorMessage } from "@yuanyuan/api-client";
+import { App, Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { useState } from "react";
+import { adminApi, type SearchOpsHotTerm, type SearchOpsSuggestTerm, type SearchOpsSynonym, type SearchOpsTermRule } from "../../api";
+
+/**
+ * 搜索运营（管理后台 #4）：同义词、搜索词干预、热搜词、联想词干预、零结果报表与运行状态。
+ * 保存后的生效时间写在每个页签上：干预规则最迟 1 分钟，联想词最迟 5 分钟，同义词要重建索引（几分钟）。
+ */
+const ACTIONS = [
+  { value: "PIN", label: "置顶" },
+  { value: "BLOCK", label: "屏蔽" },
+  { value: "REDIRECT", label: "跳转" },
+  { value: "BOOST", label: "提权" },
+  { value: "BURY", label: "降权" },
+];
+const ACTION_LABEL = Object.fromEntries(ACTIONS.map((a) => [a.value, a.label]));
+const BOOST_FIELDS = [
+  { value: "brand_id", label: "品牌 ID" },
+  { value: "category_ids", label: "后台类目 ID" },
+  { value: "tags", label: "活动标签" },
+  { value: "family_id", label: "款 ID" },
+  { value: "product_id", label: "产品 ID" },
+];
+
+function statusTag(status?: string) {
+  return status === "ACTIVE" ? <Tag color="green">启用</Tag> : <Tag>已下线</Tag>;
+}
+
+function nextStatus(status?: string) {
+  return status === "ACTIVE" ? "OFFLINE" : "ACTIVE";
+}
+
+function fmt(iso?: string | null) {
+  return iso ? new Date(iso).toLocaleString() : "—";
+}
+
+/** 本地日期 yyyy-MM-dd（报表按业务日查询，输入框用原生 date）。 */
+export function dateInput(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** 表单里的 "1, 2" → ["1","2"]。 */
+export function parseIds(raw?: string): string[] | undefined {
+  const ids = (raw ?? "")
+    .split(/[\s,，]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return ids.length ? ids : undefined;
+}
+
+export function SearchOpsPage() {
+  return (
+    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+      <Typography.Title level={4} style={{ margin: 0 }}>
+        搜索运营
+      </Typography.Title>
+      <StatusPanel />
+      <Tabs
+        destroyInactiveTabPane
+        items={[
+          { key: "report", label: "零结果报表", children: <ReportTab /> },
+          { key: "synonyms", label: "同义词", children: <SynonymsTab /> },
+          { key: "rules", label: "搜索词干预", children: <RulesTab /> },
+          { key: "hot", label: "热搜词", children: <HotTab /> },
+          { key: "suggest", label: "联想词干预", children: <SuggestTab /> },
+        ]}
+      />
+    </Space>
+  );
+}
+
+function StatusPanel() {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const { data, isError } = useQuery({ queryKey: ["search-ops-status"], queryFn: () => adminApi.searchOpsStatus() });
+  if (isError) return <Alert type="error" message="运行状态加载失败" />;
+  const degraded = data && (data.forcedDegraded || data.breakerState !== "CLOSED" || !data.indexAvailable);
+  return (
+    <>
+      {degraded && (
+        <Alert
+          type="warning"
+          showIcon
+          message="搜索正在降级或索引不可用"
+          description="买家搜索走 MySQL 简单查询（无分面、结果可能不完整），联想词暂停。处置见 docs/runbook/incidents.md。"
+        />
+      )}
+      <Descriptions size="small" bordered column={{ xs: 1, md: 3 }}>
+        <Descriptions.Item label="OpenSearch">{data ? (data.indexAvailable ? <Tag color="green">可用</Tag> : <Tag color="red">不可用</Tag>) : "—"}</Descriptions.Item>
+        <Descriptions.Item label="熔断（本实例）">{data?.breakerState ?? "—"}</Descriptions.Item>
+        <Descriptions.Item label="强制降级开关">{data ? (data.forcedDegraded ? <Tag color="orange">开启</Tag> : "关闭") : "—"}</Descriptions.Item>
+        <Descriptions.Item label="sitemap 在售款">{data?.sitemapActive ?? "—"}</Descriptions.Item>
+        <Descriptions.Item label="sitemap 停产保留款">{data?.sitemapRetired ?? "—"}</Descriptions.Item>
+        <Descriptions.Item label="sitemap 文件">
+          <Space>
+            {data ? (data.sitemapPublished ? "已生成" : "未生成") : "—"}
+            <Button
+              size="small"
+              onClick={async () => {
+                try {
+                  await adminApi.searchOpsRegenerateSitemap();
+                  message.success("sitemap 已重新生成");
+                  void qc.invalidateQueries({ queryKey: ["search-ops-status"] });
+                } catch (e) {
+                  message.error(errorMessage(e, "操作失败"));
+                }
+              }}
+            >
+              立即生成
+            </Button>
+          </Space>
+        </Descriptions.Item>
+      </Descriptions>
+    </>
+  );
+}
+
+function ReportTab() {
+  const [from, setFrom] = useState(() => dateInput(new Date(Date.now() - 7 * 86400000)));
+  const [to, setTo] = useState(() => dateInput(new Date()));
+  const [zeroOnly, setZeroOnly] = useState(true);
+  const [page, setPage] = useState(1);
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ["search-ops-report", from, to, zeroOnly, page],
+    queryFn: () => adminApi.searchOpsQueryReport({ from, to, zeroOnly, page, size: 20 }),
+  });
+  return (
+    <Space direction="vertical" style={{ width: "100%" }}>
+      <Typography.Text type="secondary">
+        只统计无筛选的关键词首屏；零结果指减词重试后仍无结果；疑似个人信息的词不入库。统计每 30 秒写入一次。
+      </Typography.Text>
+      <Space wrap>
+        <Input
+          type="date"
+          aria-label="开始日期"
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
+            setPage(1);
+          }}
+        />
+        <Input
+          type="date"
+          aria-label="结束日期"
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value);
+            setPage(1);
+          }}
+        />
+        <Select
+          value={zeroOnly}
+          style={{ width: 160 }}
+          aria-label="报表范围"
+          onChange={(v) => {
+            setZeroOnly(v);
+            setPage(1);
+          }}
+          options={[
+            { value: true, label: "只看零结果词" },
+            { value: false, label: "全部查询词" },
+          ]}
+        />
+      </Space>
+      {isError && <Alert type="error" message={errorMessage(error, "加载失败")} />}
+      <Table
+        rowKey="query"
+        loading={isLoading}
+        dataSource={data?.items ?? []}
+        pagination={{ current: page, pageSize: 20, total: data?.total ?? 0, onChange: setPage, showSizeChanger: false }}
+        columns={[
+          { title: "查询词", dataIndex: "query" },
+          { title: "搜索次数", dataIndex: "searchCount", width: 110 },
+          { title: "零结果次数", dataIndex: "zeroResultCount", width: 120 },
+          { title: "点击次数", dataIndex: "clickCount", width: 110 },
+        ]}
+      />
+    </Space>
+  );
+}
+
+/** 列表 + 抽屉表单的共用保存逻辑。 */
+function useSave(queryKey: string) {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  return async (save: () => Promise<unknown>, ok = "已保存") => {
+    try {
+      await save();
+      message.success(ok);
+      await qc.invalidateQueries({ queryKey: [queryKey] });
+      return true;
+    } catch (e) {
+      message.error(errorMessage(e, "操作失败"));
+      return false;
+    }
+  };
+}
+
+function SynonymsTab() {
+  const save = useSave("search-ops-synonyms");
+  const { data, isLoading } = useQuery({ queryKey: ["search-ops-synonyms"], queryFn: () => adminApi.searchOpsListSynonyms() });
+  const [editing, setEditing] = useState<SearchOpsSynonym | "new" | null>(null);
+  const [form] = Form.useForm<{ terms: string }>();
+  const open = (r: SearchOpsSynonym | "new") => {
+    setEditing(r);
+    form.setFieldsValue({ terms: r === "new" ? "" : r.terms });
+  };
+  return (
+    <Space direction="vertical" style={{ width: "100%" }}>
+      <Typography.Text type="secondary">一组等价词，逗号分隔。保存后要重建索引才生效：每天 04:20（洛杉矶）自动重建，或点“立即生效”（几分钟）。</Typography.Text>
+      <Space>
+        <Button type="primary" onClick={() => open("new")}>
+          新建同义词
+        </Button>
+        <Button onClick={() => void save(() => adminApi.searchOpsApplySynonyms(), "已开始重建索引，几分钟后生效")}>立即生效（重建索引）</Button>
+      </Space>
+      <Table
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data ?? []}
+        pagination={false}
+        columns={[
+          { title: "等价词", dataIndex: "terms" },
+          { title: "状态", dataIndex: "status", width: 100, render: statusTag },
+          { title: "更新时间", dataIndex: "updatedAt", width: 170, render: fmt },
+          {
+            title: "操作",
+            width: 150,
+            render: (_, r) => (
+              <Space>
+                <Button type="link" size="small" onClick={() => open(r)}>
+                  编辑
+                </Button>
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() =>
+                    void save(() => adminApi.searchOpsUpdateSynonym(r.id as string, { terms: r.terms, status: nextStatus(r.status), version: r.version }))
+                  }
+                >
+                  {r.status === "ACTIVE" ? "下线" : "启用"}
+                </Button>
+              </Space>
+            ),
+          },
+        ]}
+      />
+      <Drawer title={editing === "new" ? "新建同义词" : "编辑同义词"} open={editing !== null} onClose={() => setEditing(null)} destroyOnClose>
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={async (v) => {
+            const row = editing;
+            const ok = await save(() =>
+              row === "new" || row === null
+                ? adminApi.searchOpsCreateSynonym({ terms: v.terms, status: "ACTIVE" })
+                : adminApi.searchOpsUpdateSynonym(row.id as string, { terms: v.terms, status: row.status, version: row.version }),
+            );
+            if (ok) setEditing(null);
+          }}
+        >
+          <Form.Item name="terms" label="等价词" rules={[{ required: true, message: "请填写至少两个词" }]} extra="如 tumbler, travel mug">
+            <Input />
+          </Form.Item>
+          <Button type="primary" htmlType="submit">
+            保存
+          </Button>
+        </Form>
+      </Drawer>
+    </Space>
+  );
+}
+
+interface RuleForm {
+  query: string;
+  action: string;
+  productIds?: string;
+  url?: string;
+  field?: string;
+  value?: string;
+  factor?: number;
+}
+
+/** 表单值 → 接口请求：只带当前动作用到的字段。 */
+export function toRuleRequest(v: RuleForm) {
+  const base = { query: v.query, action: v.action as SearchOpsTermRule["action"] };
+  switch (v.action) {
+    case "PIN":
+    case "BLOCK":
+      return { ...base, productIds: parseIds(v.productIds) };
+    case "REDIRECT":
+      return { ...base, url: v.url };
+    default:
+      return { ...base, field: v.field, value: v.value, factor: v.factor };
+  }
+}
+
+function ruleDetail(r: SearchOpsTermRule) {
+  switch (r.action) {
+    case "PIN":
+      return `产品 ${(r.productIds ?? []).join(", ")}`;
+    case "BLOCK":
+      return r.productIds?.length ? `隐藏产品所在款 ${r.productIds.join(", ")}` : "屏蔽整个词（零结果）";
+    case "REDIRECT":
+      return r.url;
+    default:
+      return `${r.field} = ${r.value} × ${r.factor}`;
+  }
+}
+
+function RulesTab() {
+  const save = useSave("search-ops-rules");
+  const { data, isLoading } = useQuery({ queryKey: ["search-ops-rules"], queryFn: () => adminApi.searchOpsListTermRules() });
+  const [editing, setEditing] = useState<SearchOpsTermRule | "new" | null>(null);
+  const [form] = Form.useForm<RuleForm>();
+  const action = Form.useWatch("action", form);
+  const open = (r: SearchOpsTermRule | "new") => {
+    setEditing(r);
+    form.setFieldsValue(
+      r === "new"
+        ? { query: "", action: "PIN", productIds: "", url: "", field: "brand_id", value: "", factor: undefined }
+        : { query: r.query, action: r.action, productIds: (r.productIds ?? []).join(", "), url: r.url ?? "", field: r.field ?? "brand_id", value: r.value ?? "", factor: r.factor },
+    );
+  };
+  return (
+    <Space direction="vertical" style={{ width: "100%" }}>
+      <Typography.Text type="secondary">按查询词精确匹配（忽略大小写与多余空格），保存后最迟 1 分钟生效。置顶、提权、降权只在综合排序生效；跳转只允许站内路径。</Typography.Text>
+      <Button type="primary" onClick={() => open("new")}>
+        新建干预
+      </Button>
+      <Table
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data ?? []}
+        pagination={false}
+        columns={[
+          { title: "查询词", dataIndex: "query" },
+          { title: "动作", dataIndex: "action", width: 90, render: (a: string) => ACTION_LABEL[a] ?? a },
+          { title: "内容", render: (_, r) => ruleDetail(r) },
+          { title: "状态", dataIndex: "status", width: 100, render: statusTag },
+          {
+            title: "操作",
+            width: 150,
+            render: (_, r) => (
+              <Space>
+                <Button type="link" size="small" onClick={() => open(r)}>
+                  编辑
+                </Button>
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() =>
+                    void save(() =>
+                      adminApi.searchOpsUpdateTermRule(r.id as string, {
+                        query: r.query,
+                        action: r.action,
+                        productIds: r.productIds,
+                        url: r.url,
+                        field: r.field,
+                        value: r.value,
+                        factor: r.factor,
+                        startAt: r.startAt,
+                        endAt: r.endAt,
+                        status: nextStatus(r.status),
+                        version: r.version,
+                      }),
+                    )
+                  }
+                >
+                  {r.status === "ACTIVE" ? "下线" : "启用"}
+                </Button>
+              </Space>
+            ),
+          },
+        ]}
+      />
+      <Drawer title={editing === "new" ? "新建搜索词干预" : "编辑搜索词干预"} open={editing !== null} onClose={() => setEditing(null)} destroyOnClose forceRender>
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={async (v) => {
+            const row = editing;
+            const ok = await save(() =>
+              row === "new" || row === null
+                ? adminApi.searchOpsCreateTermRule({ ...toRuleRequest(v), status: "ACTIVE" })
+                : adminApi.searchOpsUpdateTermRule(row.id as string, { ...toRuleRequest(v), startAt: row.startAt, endAt: row.endAt, status: row.status, version: row.version }),
+            );
+            if (ok) setEditing(null);
+          }}
+        >
+          <Form.Item name="query" label="查询词" rules={[{ required: true, message: "请填写查询词" }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="action" label="动作" rules={[{ required: true }]}>
+            <Select options={ACTIONS} aria-label="动作" />
+          </Form.Item>
+          {(action === "PIN" || action === "BLOCK") && (
+            <Form.Item
+              name="productIds"
+              label="产品 ID（逗号分隔，最多 20 个）"
+              rules={action === "PIN" ? [{ required: true, message: "请填写产品 ID" }] : []}
+              extra={action === "BLOCK" ? "留空表示屏蔽整个词：零结果，不进联想和热搜。填写时对该词隐藏这些产品所在的款。" : "按填写顺序排在最前面。"}
+            >
+              <Input />
+            </Form.Item>
+          )}
+          {action === "REDIRECT" && (
+            <Form.Item name="url" label="跳转地址（站内路径）" rules={[{ required: true, message: "请填写站内路径，如 /c/mugs-12" }]}>
+              <Input placeholder="/c/mugs-12" />
+            </Form.Item>
+          )}
+          {(action === "BOOST" || action === "BURY") && (
+            <>
+              <Form.Item name="field" label="字段" rules={[{ required: true }]}>
+                <Select options={BOOST_FIELDS} aria-label="字段" />
+              </Form.Item>
+              <Form.Item name="value" label="字段值" rules={[{ required: true, message: "请填写字段值" }]}>
+                <Input />
+              </Form.Item>
+              <Form.Item name="factor" label={action === "BOOST" ? "系数（大于 1，最大 10）" : "系数（0 到 1 之间）"} rules={[{ required: true, message: "请填写系数" }]}>
+                <InputNumber min={0.01} max={10} step={0.1} style={{ width: "100%" }} />
+              </Form.Item>
+            </>
+          )}
+          <Button type="primary" htmlType="submit">
+            保存
+          </Button>
+        </Form>
+      </Drawer>
+    </Space>
+  );
+}
+
+function HotTab() {
+  const save = useSave("search-ops-hot");
+  const { data, isLoading } = useQuery({ queryKey: ["search-ops-hot"], queryFn: () => adminApi.searchOpsListHotTerms() });
+  const [editing, setEditing] = useState<SearchOpsHotTerm | "new" | null>(null);
+  const [form] = Form.useForm<{ term: string; sort: number }>();
+  const open = (r: SearchOpsHotTerm | "new") => {
+    setEditing(r);
+    form.setFieldsValue(r === "new" ? { term: "", sort: 100 } : { term: r.term, sort: r.sort });
+  };
+  return (
+    <Space direction="vertical" style={{ width: "100%" }}>
+      <Typography.Text type="secondary">运营配置的词排在前面（排序值小的优先）；统计合成的词每天 03:40（洛杉矶）按近 7 天更新，只能上下线，下线后不会被重新启用。</Typography.Text>
+      <Button type="primary" onClick={() => open("new")}>
+        新建热搜词
+      </Button>
+      <Table
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data ?? []}
+        pagination={false}
+        columns={[
+          { title: "词", dataIndex: "term" },
+          { title: "来源", dataIndex: "source", width: 100, render: (s: string) => (s === "STAT" ? <Tag color="blue">统计</Tag> : <Tag>运营</Tag>) },
+          { title: "排序", dataIndex: "sort", width: 80 },
+          { title: "状态", dataIndex: "status", width: 100, render: statusTag },
+          {
+            title: "操作",
+            width: 150,
+            render: (_, r) => (
+              <Space>
+                {r.source !== "STAT" && (
+                  <Button type="link" size="small" onClick={() => open(r)}>
+                    编辑
+                  </Button>
+                )}
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() =>
+                    void save(() =>
+                      adminApi.searchOpsUpdateHotTerm(r.id as string, { term: r.term, sort: r.sort, startAt: r.startAt, endAt: r.endAt, status: nextStatus(r.status), version: r.version }),
+                    )
+                  }
+                >
+                  {r.status === "ACTIVE" ? "下线" : "启用"}
+                </Button>
+              </Space>
+            ),
+          },
+        ]}
+      />
+      <Drawer title={editing === "new" ? "新建热搜词" : "编辑热搜词"} open={editing !== null} onClose={() => setEditing(null)} destroyOnClose>
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={async (v) => {
+            const row = editing;
+            const ok = await save(() =>
+              row === "new" || row === null
+                ? adminApi.searchOpsCreateHotTerm({ term: v.term, sort: v.sort, status: "ACTIVE" })
+                : adminApi.searchOpsUpdateHotTerm(row.id as string, { term: v.term, sort: v.sort, startAt: row.startAt, endAt: row.endAt, status: row.status, version: row.version }),
+            );
+            if (ok) setEditing(null);
+          }}
+        >
+          <Form.Item name="term" label="词" rules={[{ required: true, message: "请填写词" }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="sort" label="排序（小的优先）" rules={[{ required: true, message: "请填写排序" }]}>
+            <InputNumber min={0} max={999} style={{ width: "100%" }} />
+          </Form.Item>
+          <Button type="primary" htmlType="submit">
+            保存
+          </Button>
+        </Form>
+      </Drawer>
+    </Space>
+  );
+}
+
+function SuggestTab() {
+  const save = useSave("search-ops-suggest");
+  const { data, isLoading } = useQuery({ queryKey: ["search-ops-suggest"], queryFn: () => adminApi.searchOpsListSuggestTerms() });
+  const [editing, setEditing] = useState<SearchOpsSuggestTerm | "new" | null>(null);
+  const [form] = Form.useForm<{ term: string; action: string; targetCategoryId?: string; weight: number }>();
+  const open = (r: SearchOpsSuggestTerm | "new") => {
+    setEditing(r);
+    form.setFieldsValue(
+      r === "new" ? { term: "", action: "ADD", targetCategoryId: "", weight: 100 } : { term: r.term, action: r.action, targetCategoryId: r.targetCategoryId ?? "", weight: r.weight },
+    );
+  };
+  return (
+    <Space direction="vertical" style={{ width: "100%" }}>
+      <Typography.Text type="secondary">“增加”的词每 5 分钟同步到联想索引（可立即同步），排在商品标题联想之前；“隐藏”最迟 1 分钟生效，也作用于商品标题产生的联想与热搜。</Typography.Text>
+      <Space>
+        <Button type="primary" onClick={() => open("new")}>
+          新建联想词
+        </Button>
+        <Button onClick={() => void save(() => adminApi.searchOpsSyncSuggestTerms(), "已同步")}>立即同步</Button>
+      </Space>
+      <Table
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data ?? []}
+        pagination={false}
+        columns={[
+          { title: "词", dataIndex: "term" },
+          { title: "动作", dataIndex: "action", width: 90, render: (a: string) => (a === "HIDE" ? <Tag color="red">隐藏</Tag> : <Tag color="blue">增加</Tag>) },
+          { title: "直达前台类目", dataIndex: "targetCategoryId", width: 140, render: (v?: string | null) => v ?? "—" },
+          { title: "权重", dataIndex: "weight", width: 80 },
+          { title: "状态", dataIndex: "status", width: 100, render: statusTag },
+          {
+            title: "操作",
+            width: 150,
+            render: (_, r) => (
+              <Space>
+                <Button type="link" size="small" onClick={() => open(r)}>
+                  编辑
+                </Button>
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() =>
+                    void save(() =>
+                      adminApi.searchOpsUpdateSuggestTerm(r.id as string, { term: r.term, action: r.action, targetCategoryId: r.targetCategoryId, weight: r.weight, status: nextStatus(r.status), version: r.version }),
+                    )
+                  }
+                >
+                  {r.status === "ACTIVE" ? "下线" : "启用"}
+                </Button>
+              </Space>
+            ),
+          },
+        ]}
+      />
+      <Drawer title={editing === "new" ? "新建联想词" : "编辑联想词"} open={editing !== null} onClose={() => setEditing(null)} destroyOnClose>
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={async (v) => {
+            const row = editing;
+            const body = { term: v.term, action: v.action, targetCategoryId: v.targetCategoryId || undefined, weight: v.weight };
+            const ok = await save(() =>
+              row === "new" || row === null
+                ? adminApi.searchOpsCreateSuggestTerm({ ...body, status: "ACTIVE" })
+                : adminApi.searchOpsUpdateSuggestTerm(row.id as string, { ...body, status: row.status, version: row.version }),
+            );
+            if (ok) setEditing(null);
+          }}
+        >
+          <Form.Item name="term" label="词" rules={[{ required: true, message: "请填写词" }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="action" label="动作" rules={[{ required: true }]}>
+            <Select
+              aria-label="联想动作"
+              options={[
+                { value: "ADD", label: "增加" },
+                { value: "HIDE", label: "隐藏" },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="targetCategoryId" label="直达前台类目 ID（可选）">
+            <Input />
+          </Form.Item>
+          <Form.Item name="weight" label="权重（1–1000，越大越靠前）" rules={[{ required: true, message: "请填写权重" }]}>
+            <InputNumber min={1} max={1000} style={{ width: "100%" }} />
+          </Form.Item>
+          <Button type="primary" htmlType="submit">
+            保存
+          </Button>
+        </Form>
+      </Drawer>
+    </Space>
+  );
+}

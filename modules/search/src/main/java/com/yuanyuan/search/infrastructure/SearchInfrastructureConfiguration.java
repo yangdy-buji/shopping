@@ -1,5 +1,6 @@
 package com.yuanyuan.search.infrastructure;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.time.Clock;
 import java.time.Duration;
 import javax.sql.DataSource;
@@ -28,9 +29,42 @@ public class SearchInfrastructureConfiguration {
     }
 
     @Bean
+    OpenSearchBreaker openSearchBreaker(
+            @Value("${shop.search.breaker.window:PT1M}") Duration window,
+            @Value("${shop.search.breaker.failure-rate:50}") float failureRate,
+            @Value("${shop.search.breaker.minimum-calls:10}") int minimumCalls,
+            @Value("${shop.search.breaker.open-wait:PT30S}") Duration openWait) {
+        return new OpenSearchBreaker(window, failureRate, minimumCalls, openWait);
+    }
+
+    @Bean
     ItemIndexStore itemIndexStore(
-            OpenSearchClient client, @Value("${shop.search.index.replicas:1}") int replicas, Clock clock) {
-        return new ItemIndexStore(client, replicas, clock);
+            OpenSearchClient client,
+            @Value("${shop.search.index.replicas:1}") int replicas,
+            Clock clock,
+            OpenSearchBreaker breaker,
+            SearchSynonymMapper synonyms) {
+        return new ItemIndexStore(
+                client,
+                replicas,
+                clock,
+                breaker,
+                () ->
+                        synonyms
+                                .selectList(new QueryWrapper<SearchSynonymRow>()
+                                        .eq("status", "ACTIVE")
+                                        .orderByAsc("id"))
+                                .stream()
+                                .map(r -> r.terms)
+                                .toList());
+    }
+
+    @Bean
+    SuggestStore suggestStore(
+            OpenSearchClient client,
+            OpenSearchBreaker breaker,
+            @Value("${shop.search.index.replicas:1}") int replicas) {
+        return new SuggestStore(client, breaker, replicas);
     }
 
     @Bean

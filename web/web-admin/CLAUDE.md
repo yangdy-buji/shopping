@@ -28,6 +28,7 @@
 - `/api/admin/v1/system/open-api-keys`：发品协议 API Key 列表、签发、吊销、轮换（open:manage）
 - `/api/admin/v1/risk`（`risk/RiskAdminController`，risk:manage）：`blocks`（列表 / 加入，幂等键 requestId 或 Idempotency-Key）、`blocks/{id}/remove`、`configs`（GET 含默认值）、`configs/{key}`（PUT）、`decisions`；审计在用户模块 RiskAdminApi 内与写操作同事务。响应 record 以 Risk 前缀命名
 - `/api/admin/v1/orders`（`trade/OrderAdminController`，trade:order:read）：运营视角订单查询（订单号、父单号、买家 id、状态、时间）、`orders/{orderNo}`（收货人默认脱敏，持有 user:read 显示明文）、`orders/{orderNo}/logs`；`/api/admin/v1/purchase-limits`（product:offer，商品编辑页限购设置，审计在交易 PurchaseLimitApi 内同事务）。响应 record 以 Order / Limit 前缀命名。迭代 3 切片 4（trade:order:operate）：`orders/{orderNo}/force-close`、`/cancel`、`/complete`、`/postpone-completion`（原因必填，审计在交易内同事务）、`orders/parents/{parent}/address-change/preview` 与 `/address-change`（Idempotency-Key）；详情追加 subText、timeline
+- `/api/admin/v1/search/ops`（search:ops，`cms/SearchOpsAdminController`，切片 U2）：同义词（含 `synonyms/apply` 重建）、`term-rules`、`hot-terms`、`suggest-terms`（含 `sync`）、`query-report`、`status`、`sitemap/regenerate`；写操作记审计
 - `/api/admin/v1/cms/home`（cms:home）：楼层列表、新建、编辑（version）、`publish`、`offline`、`order`、`preview?at=`
 - `/api/admin/v1/search/index`（system:config，记审计）：状态、`rebuild`（异步，202；已有重建在进行时 409）、`products/{id}/reindex`。部署后的首次全量重建由 worker 自动触发（search 的 `IndexBootstrapJob`），无需在这里手动执行
 - `/api/admin/v1/settlement/ledger`（settlement:read，只读）：`journals?bizNo=&bizType=`、`balances?accountPrefix=&asOf=`、`daily-summary?businessDay=`、`revenue-recognition?orderNo=`（迭代 3：子单收入确认核对，无凭证 404）；金额 `MoneyJson`（amount 字符串）

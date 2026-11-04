@@ -18,8 +18,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -104,7 +106,13 @@ class CatalogController {
             List<Facet> facets,
             boolean relaxedQuery,
             String didYouMean,
-            String redirectUrl) {}
+            String redirectUrl,
+            boolean degraded) {}
+
+    /** @param targetCategoryId 可直达的前台类目（字符串 id），没有为空 */
+    record SuggestEntry(String text, String targetCategoryId, String targetCategoryName) {}
+
+    record SuggestResponse(List<SuggestEntry> items) {}
 
     record CategoryNode(
             String id, String parentId, String name, String slug, String image, List<CategoryNode> children) {
@@ -215,8 +223,55 @@ class CatalogController {
                         .toList(),
                 r.relaxedQuery(),
                 r.didYouMean(),
-                r.redirectUrl());
+                r.redirectUrl(),
+                r.degraded());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+    }
+
+    @Operation(
+            operationId = "catalogSearchSuggest",
+            summary = "搜索联想词",
+            description = "词源：运营干预词、热搜词、类目名、商品标题与品牌。OpenSearch 不可用时返回空列表，不报错。limit 上限 10。")
+    @GetMapping("/search/suggest")
+    ResponseEntity<SuggestResponse> suggest(@RequestParam String q, @RequestParam(defaultValue = "8") int limit) {
+        List<SuggestEntry> items = search.suggest(q, limit).stream()
+                .map(i -> new SuggestEntry(
+                        i.text(),
+                        i.targetCategoryId() == null ? null : String.valueOf(i.targetCategoryId()),
+                        i.targetCategoryName()))
+                .toList();
+        return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(new SuggestResponse(items));
+    }
+
+    @Operation(operationId = "catalogSearchHotTerms", summary = "热搜词（运营配置 + 统计合成）")
+    @GetMapping("/search/hot")
+    ResponseEntity<List<String>> hotTerms(@RequestParam(defaultValue = "10") int limit) {
+        return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(search.hotTerms(limit));
+    }
+
+    @Operation(
+            operationId = "catalogSearchClick",
+            summary = "搜索结果点击计数",
+            description = "只累加按天汇总的 click_count，不关联买家、不读会话；用 GET 是因为页面跳转时要用 keepalive 发出且不需要 CSRF 令牌。")
+    @GetMapping("/search/click")
+    ResponseEntity<Void> click(@RequestParam String q) {
+        search.recordClick(q);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @Operation(
+            operationId = "catalogSitemapFile",
+            summary = "sitemap 文件（买家站 /sitemap.xml 与 /sitemap-{name}.xml 回源）",
+            description = "name 为 index、categories、pages 或 products-N；文件由 worker 定期生成写入对象存储。")
+    @GetMapping(value = "/sitemaps/{name}", produces = MediaType.APPLICATION_XML_VALUE)
+    ResponseEntity<byte[]> sitemap(@PathVariable String name) {
+        return search.sitemapFile(name)
+                .map(bytes -> ResponseEntity.ok()
+                        .cacheControl(CacheControl.maxAge(Duration.ofSeconds(0))
+                                .cachePublic()
+                                .sMaxAge(Duration.ofHours(1)))
+                        .body(bytes))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     static Map<Long, List<Long>> attrs(List<String> raw) {

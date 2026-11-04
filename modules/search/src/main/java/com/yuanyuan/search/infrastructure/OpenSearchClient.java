@@ -65,6 +65,11 @@ public class OpenSearchClient {
         return send(slow, HttpMethod.POST, "/_bulk", ndjson, MediaType.parseMediaType("application/x-ndjson"));
     }
 
+    /** _msearch（查询超时）：body 为 NDJSON 文本。 */
+    public Response msearch(String ndjson) {
+        return send(fast, HttpMethod.POST, "/_msearch", ndjson, MediaType.parseMediaType("application/x-ndjson"));
+    }
+
     private Response send(RestClient client, HttpMethod method, String path, Object body, MediaType type) {
         try {
             RestClient.RequestBodySpec spec = client.method(method).uri(path);

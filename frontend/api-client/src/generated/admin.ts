@@ -107,6 +107,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/search/ops/term-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改或上下线搜索词干预（条件更新 version） */
+        put: operations["searchOpsUpdateTermRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/ops/synonyms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改或上下线同义词（条件更新 version） */
+        put: operations["searchOpsUpdateSynonym"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/ops/suggest-terms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改或上下线联想词干预 */
+        put: operations["searchOpsUpdateSuggestTerm"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/ops/hot-terms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改热搜词（统计合成的词只能上下线） */
+        put: operations["searchOpsUpdateHotTerm"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/risk/configs/{key}": {
         parameters: {
             query?: never;
@@ -1038,6 +1106,129 @@ export interface paths {
         put?: never;
         /** 代录服务方到仓提货（发货单出库） */
         post: operations["adminServiceDeliveryPickup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/ops/term-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 搜索词干预列表（可按词过滤） */
+        get: operations["searchOpsListTermRules"];
+        put?: never;
+        /** 新建搜索词干预（PIN / BOOST / BURY / REDIRECT / BLOCK） */
+        post: operations["searchOpsCreateTermRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/ops/synonyms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 同义词列表 */
+        get: operations["searchOpsListSynonyms"];
+        put?: never;
+        /** 新建同义词（下次建索引生效，立即生效用 apply） */
+        post: operations["searchOpsCreateSynonym"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/ops/synonyms/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 同义词立即生效：触发全量重建（已有重建进行中 409） */
+        post: operations["searchOpsApplySynonyms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/ops/suggest-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 联想词干预列表 */
+        get: operations["searchOpsListSuggestTerms"];
+        put?: never;
+        /** 新建联想词干预（ADD 增加 / HIDE 隐藏） */
+        post: operations["searchOpsCreateSuggestTerm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/ops/suggest-terms/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 立即同步联想词到索引（平时每 5 分钟） */
+        post: operations["searchOpsSyncSuggestTerms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/ops/sitemap/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 立即重新生成 sitemap（平时每 15 分钟） */
+        post: operations["searchOpsRegenerateSitemap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/ops/hot-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 热搜词列表（运营配置 + 统计合成） */
+        get: operations["searchOpsListHotTerms"];
+        put?: never;
+        /** 新建热搜词 */
+        post: operations["searchOpsCreateHotTerm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3823,6 +4014,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/search/ops/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 运行状态：熔断、强制降级开关、索引可用性、sitemap */
+        get: operations["searchOpsStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/search/ops/query-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询报表（zeroOnly=true 为零结果报表）
+         * @description from / to 为业务日（America/Los_Angeles），最长 92 天。零结果指减词重试后仍无结果；只统计无筛选的关键词首屏，疑似个人信息的词不入库。
+         */
+        get: operations["searchOpsQueryReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/search/index": {
         parameters: {
             query?: never;
@@ -5072,6 +5300,109 @@ export interface components {
             /** Format: int32 */
             leadDays?: number;
         };
+        SearchOpsTermRuleRequest: {
+            query?: string;
+            /** @enum {string} */
+            action?: "PIN" | "BOOST" | "BURY" | "REDIRECT" | "BLOCK";
+            productIds?: string[];
+            url?: string;
+            field?: string;
+            value?: string;
+            factor?: number;
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SearchOpsTermRule: {
+            id?: string;
+            query?: string;
+            /** @enum {string} */
+            action?: "PIN" | "BOOST" | "BURY" | "REDIRECT" | "BLOCK";
+            productIds?: string[];
+            url?: string;
+            field?: string;
+            value?: string;
+            factor?: number;
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        SearchOpsSynonymRequest: {
+            terms?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SearchOpsSynonym: {
+            id?: string;
+            terms?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        SearchOpsSuggestTermRequest: {
+            term?: string;
+            action?: string;
+            targetCategoryId?: string;
+            /** Format: int32 */
+            weight?: number;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SearchOpsSuggestTerm: {
+            id?: string;
+            term?: string;
+            action?: string;
+            targetCategoryId?: string;
+            /** Format: int32 */
+            weight?: number;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        SearchOpsHotTermRequest: {
+            term?: string;
+            /** Format: int32 */
+            sort?: number;
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SearchOpsHotTerm: {
+            id?: string;
+            term?: string;
+            source?: string;
+            /** Format: int32 */
+            sort?: number;
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
         RiskUpdateConfigRequest: {
             value: {
                 [key: string]: unknown;
@@ -5782,6 +6113,9 @@ export interface components {
         };
         SvcApproveRequest: {
             approved?: boolean;
+        };
+        SearchOpsRebuild: {
+            index?: string;
         };
         RebuildResponse: {
             index?: string;
@@ -7415,6 +7749,34 @@ export interface components {
             /** Format: int32 */
             booked?: number;
             status?: string;
+        };
+        SearchOpsStatus: {
+            breakerState?: string;
+            forcedDegraded?: boolean;
+            indexAvailable?: boolean;
+            /** Format: int64 */
+            sitemapActive?: number;
+            /** Format: int64 */
+            sitemapRetired?: number;
+            sitemapPublished?: boolean;
+        };
+        SearchOpsQueryReport: {
+            items?: components["schemas"]["SearchOpsQueryStat"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        SearchOpsQueryStat: {
+            query?: string;
+            /** Format: int64 */
+            searchCount?: number;
+            /** Format: int64 */
+            zeroResultCount?: number;
+            /** Format: int64 */
+            clickCount?: number;
         };
         IndexStatus: {
             available?: boolean;
@@ -9370,6 +9732,110 @@ export interface operations {
             };
         };
     };
+    searchOpsUpdateTermRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchOpsTermRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsTermRule"];
+                };
+            };
+        };
+    };
+    searchOpsUpdateSynonym: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchOpsSynonymRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsSynonym"];
+                };
+            };
+        };
+    };
+    searchOpsUpdateSuggestTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchOpsSuggestTermRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsSuggestTerm"];
+                };
+            };
+        };
+    };
+    searchOpsUpdateHotTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchOpsHotTermRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsHotTerm"];
+                };
+            };
+        };
+    };
     updateConfig: {
         parameters: {
             query?: never;
@@ -11063,6 +11529,240 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    searchOpsListTermRules: {
+        parameters: {
+            query?: {
+                query?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsTermRule"][];
+                };
+            };
+        };
+    };
+    searchOpsCreateTermRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchOpsTermRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsTermRule"];
+                };
+            };
+        };
+    };
+    searchOpsListSynonyms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsSynonym"][];
+                };
+            };
+        };
+    };
+    searchOpsCreateSynonym: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchOpsSynonymRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsSynonym"];
+                };
+            };
+        };
+    };
+    searchOpsApplySynonyms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsRebuild"];
+                };
+            };
+        };
+    };
+    searchOpsListSuggestTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsSuggestTerm"][];
+                };
+            };
+        };
+    };
+    searchOpsCreateSuggestTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchOpsSuggestTermRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsSuggestTerm"];
+                };
+            };
+        };
+    };
+    searchOpsSyncSuggestTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    searchOpsRegenerateSitemap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    searchOpsListHotTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsHotTerm"][];
+                };
+            };
+        };
+    };
+    searchOpsCreateHotTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchOpsHotTermRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsHotTerm"];
+                };
             };
         };
     };
@@ -15543,6 +16243,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SvcProviderDetail"];
+                };
+            };
+        };
+    };
+    searchOpsStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsStatus"];
+                };
+            };
+        };
+    };
+    searchOpsQueryReport: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                zeroOnly?: boolean;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchOpsQueryReport"];
                 };
             };
         };

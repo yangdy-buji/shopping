@@ -12,6 +12,7 @@ import { RecallDetailPage } from "./pages/product/RecallDetailPage";
 import { RecallsPage } from "./pages/product/RecallsPage";
 import { ReviewPage } from "./pages/product/ReviewPage";
 import { HomeConfigPage } from "./pages/cms/HomeConfigPage";
+import { SearchOpsPage } from "./pages/cms/SearchOpsPage";
 import { AccountsPage } from "./pages/system/AccountsPage";
 import { AuditPage } from "./pages/system/AuditPage";
 import { RolesPage } from "./pages/system/RolesPage";
@@ -73,6 +74,7 @@ export const router = createBrowserRouter([
       { path: "recalls", element: <RecallsPage /> },
       { path: "recalls/:recallNo", element: <RecallDetailPage /> },
       { path: "cms/home", element: <HomeConfigPage /> },
+      { path: "search-ops", element: <SearchOpsPage /> },
       { path: "promotion", element: <PromotionsPage /> },
       { path: "system/accounts", element: <AccountsPage /> },
       { path: "system/roles", element: <RolesPage /> },
