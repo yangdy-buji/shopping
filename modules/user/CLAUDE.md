@@ -118,3 +118,5 @@
 - 表 favorite、browse_history、stock_alert、stock_alert_wave（V202612224501）；sys_config user.stock-alert.batch-size（V202612224503）
 - 错误码 USER_FAVORITE_LIMIT、USER_STOCK_ALERT_LIMIT、USER_STOCK_ALERT_NOT_AVAILABLE
 - 测试 `domain/BuyerAssetRulesTest`；app `BuyerAssetIntegrationTest`
+## 波次 3 切片 U2（变更 iteration-5 #236）
+- 新权限 `search:ops`（搜索运营），迁移 V202612224602 授予预置“自营运营”（角色 id 2）

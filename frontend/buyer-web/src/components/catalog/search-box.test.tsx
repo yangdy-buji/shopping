@@ -1,0 +1,115 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addSearchHistory, clearSearchHistory, readSearchHistory } from "@/lib/search-history";
+import { SearchBox } from "./search-box";
+
+function respond(body: unknown, ok = true) {
+  return Promise.resolve({ ok, json: () => Promise.resolve(body) } as Response);
+}
+
+describe("搜索框联想", () => {
+  const fetchMock = vi.fn();
+  const assign = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    Object.defineProperty(window, "location", { value: { assign }, configurable: true, writable: true });
+    fetchMock.mockReset();
+    assign.mockReset();
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const box = () => screen.getByRole("combobox", { name: "Search products" });
+
+  it("没有脚本时也可提交：是指向 /search 的 GET 表单", () => {
+    render(<SearchBox defaultValue="mug" />);
+    const form = screen.getByRole("search") as HTMLFormElement;
+    expect(form.getAttribute("action")).toBe("/search");
+    expect(form.getAttribute("method")).toBe("get");
+    expect((box() as HTMLInputElement).name).toBe("q");
+    expect((box() as HTMLInputElement).value).toBe("mug");
+  });
+
+  it("输入后防抖请求联想，显示可直达类目，上下键选择、回车进入", async () => {
+    fetchMock.mockImplementation((url: string) => {
+      expect(url).toContain("/api/buyer/v1/catalog/search/suggest?q=mu");
+      return respond({
+        items: [{ text: "Mugs", targetCategoryId: "7", targetCategoryName: "Kitchen" }, { text: "Mug 20oz" }],
+      });
+    });
+    render(<SearchBox />);
+    fireEvent.change(box(), { target: { value: "m" } });
+    fireEvent.change(box(), { target: { value: "mu" } });
+    await screen.findByText("Mugs");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("in Kitchen")).toBeTruthy();
+    expect(box().getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.keyDown(box(), { key: "ArrowDown" });
+    expect(box().getAttribute("aria-activedescendant")).toBeTruthy();
+    expect(screen.getAllByRole("option")[0].getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(assign).toHaveBeenCalledWith("/search?q=Mugs&category=7");
+    expect(readSearchHistory()).toEqual(["Mugs"]);
+  });
+
+  it("Esc 关闭；过期响应被丢弃", async () => {
+    let resolveFirst: (v: Response) => void = () => undefined;
+    fetchMock
+      .mockImplementationOnce(() => new Promise<Response>((r) => (resolveFirst = r)))
+      .mockImplementationOnce(() => respond({ items: [{ text: "Second" }] }));
+    render(<SearchBox />);
+    fireEvent.change(box(), { target: { value: "a" } });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    fireEvent.change(box(), { target: { value: "ab" } });
+    await screen.findByText("Second");
+    await act(async () => {
+      resolveFirst({ ok: true, json: () => Promise.resolve({ items: [{ text: "First" }] }) } as Response);
+    });
+    expect(screen.queryByText("First")).toBeNull();
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(box().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("聚焦且未输入时显示本地历史与热搜，可清除历史", async () => {
+    addSearchHistory("kettle");
+    fetchMock.mockImplementation(() => respond(["Kettle", "Air Fryer"]));
+    render(<SearchBox />);
+    fireEvent.focus(box());
+    await screen.findByText("Air Fryer");
+    expect(screen.getByText("Recent")).toBeTruthy();
+    expect(screen.getByText("Popular")).toBeTruthy();
+    // 与历史重复的热搜只显示一次
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Clear recent searches" }));
+    expect(readSearchHistory()).toEqual([]);
+    expect(screen.queryByText("kettle")).toBeNull();
+  });
+
+  it("联想接口失败时不显示下拉，不影响提交", async () => {
+    fetchMock.mockImplementation(() => Promise.reject(new Error("down")));
+    render(<SearchBox />);
+    fireEvent.change(box(), { target: { value: "mu" } });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(box().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("本地存储不可用时历史读写不抛异常", () => {
+    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    const setSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(readSearchHistory()).toEqual([]);
+    expect(() => addSearchHistory("x")).not.toThrow();
+    spy.mockRestore();
+    setSpy.mockRestore();
+    expect(() => clearSearchHistory()).not.toThrow();
+  });
+});

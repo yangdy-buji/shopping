@@ -42,6 +42,16 @@ public interface SearchCatalogSource {
         return List.of();
     }
 
+    /**
+     * OpenSearch 不可用时的降级候选（商品模块 MySQL 查询）：ACTIVE、非服务、有在售 offer 的产品，标题词前缀匹配且在后台类目（含子类目）下；按 id 倒序。
+     *
+     * @param keyword 为空不按标题过滤
+     * @param backendCategoryIds 为空不按类目过滤
+     */
+    default List<Long> searchCandidates(String keyword, Collection<Long> backendCategoryIds, int limit) {
+        return List.of();
+    }
+
     /** @param average 保留一位小数 */
     record Rating(BigDecimal average, int count) {}
 

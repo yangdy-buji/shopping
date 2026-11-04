@@ -15,6 +15,7 @@ public final class Permissions {
     public static final String INVENTORY_ADJUST = "inventory:adjust";
     public static final String LISTING_SUBMISSION = "listing:submission";
     public static final String CMS_HOME = "cms:home";
+    public static final String SEARCH_OPS = "search:ops";
     public static final String TRADE_ORDER_READ = "trade:order:read";
     public static final String AFTERSALE_HANDLE = "aftersale:handle";
     public static final String CS_CASE = "cs:case";
@@ -105,6 +106,7 @@ public final class Permissions {
             new Definition(INVENTORY_OPENING_BALANCE, "期初库存录入", true),
             new Definition(LISTING_SUBMISSION, "发品提交记录", false),
             new Definition(CMS_HOME, "首页配置", false),
+            new Definition(SEARCH_OPS, "搜索运营", false),
             new Definition(TRADE_ORDER_READ, "订单查看", false),
             new Definition(AFTERSALE_HANDLE, "售后处理", false),
             new Definition(CS_CASE, "客服工单", false),

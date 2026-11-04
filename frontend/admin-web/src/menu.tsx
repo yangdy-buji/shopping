@@ -56,6 +56,7 @@ export const MENU: MenuNode[] = [
     icon: <LayoutOutlined />,
     children: [
       { key: "cms-home", label: "首页配置", path: "/cms/home", permission: "cms:home" },
+      { key: "search-ops", label: "搜索运营", path: "/search-ops", permission: "search:ops" },
       { key: "promotions", label: "营销活动与券", path: "/promotion", permission: "promotion:manage" },
     ],
   },

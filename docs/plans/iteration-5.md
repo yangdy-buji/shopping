@@ -54,5 +54,6 @@
 | 2026-11-04 | 波次 1 完成。dev 演示全部通过：全链路 70、服务券 17、评价 47、召回 36、投诉 34、PayPal 22（PayPal 仅对 mock）。设计变更已回写主文档与 `docs/design/`（分支 docs/wave1-writeback）。外部条件见 `docs/handoff.md`；波次 2、3 未开工 |
 | 2026-11-04 | 切片 6C 完成编码（分支 feat/i6-ftc-delay）：FTC 二次延迟免登录链接与登录态回复、二次延迟截止按旧期限、同意后可取消、后台状态；演示脚本 `scripts/demo/iteration-6/ftc-delay.py`；评估文档 `docs/evaluations/bnpl.md`、`docs/evaluations/phase2-readiness.md`（变更 #170–#179） |
 | 2026-11-04 | 切片 6B 通知偏好、退订与弃购邮件完成编码（分支 feat/i6-preferences）：notification_preference、偏好中心、RFC 8058 一键退订、营销发送关口与页脚、抑制名单联动、邀评退出并入统一偏好、弃购邮件（默认关闭）；SES / Twilio 回调待外部（变更 #150–#169） |
+| 2026-11-04 | 切片 U2 搜索运营完成编码（分支 feat/u2-search-ops）：联想与热搜、同义词、搜索词干预、查询统计与零结果报表、sitemap、OpenSearch 熔断与 MySQL 降级、告警、后台与搜索框；演示脚本 `scripts/demo/iteration-6/search-ops.py`（变更 #220–#239） |
 | 2026-11-04 | 切片 6A 送装与安装完成编码（分支 feat/i6-install）：服务方与时段、可选服务行、PHYSICAL_WITH_INSTALL、服务工单、售后联动与返工、通知、巡检组合 15–17、管理后台与买家端；演示脚本 `scripts/demo/iteration-6/install.py`（变更 #120–#139） |
 | 2026-11-04 | 切片 U1 买家资产完成编码（分支 feat/u1-buyer-assets）：收藏、最近浏览（游客本地 + 登录合并）、到货通知（分批、一次一封、单独退订）、隐私导出删除与留存、账号页 / 详情页 / 首页楼层 / 库存页；演示脚本 `scripts/demo/iteration-6/buyer-assets.py`（变更 #200–#213，迁移 V2026122245xx） |

@@ -273,6 +273,14 @@ shop:
     index:
       # 生产 1 副本；单节点（本地 / dev / staging）为 0，否则集群一直是 yellow
       replicas: ${OPENSEARCH_REPLICAS:1}
+    # OpenSearch 查询熔断（非功能与安全基线 §4：1 分钟失败率 50% 打开）；打开时搜索走 MySQL 降级，联想返回空（切片 U2）
+    breaker:
+      window: PT1M
+      failure-rate: 50
+      minimum-calls: 10
+      open-wait: PT30S
+    query-stat:
+      flush-interval: PT30S
     rebuild:
       # 每日低峰全量重建（worker，America/Los_Angeles）
       cron: ${SEARCH_REBUILD_CRON:0 20 4 * * *}

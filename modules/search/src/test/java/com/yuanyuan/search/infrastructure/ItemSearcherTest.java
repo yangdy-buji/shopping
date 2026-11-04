@@ -15,6 +15,35 @@ import tools.jackson.databind.json.JsonMapper;
 
 class ItemSearcherTest {
 
+    private static ItemSearcher.Criteria ruled(
+            SortType sort, List<Long> excluded, List<com.yuanyuan.search.domain.TermRuleSet.Boost> boosts) {
+        return new ItemSearcher.Criteria(
+                "mug", false, null, null, null, null, null, false, null, null, null, sort, 0, 24, null, false, excluded,
+                boosts);
+    }
+
+    @Test
+    void excludedFamiliesBecomeMustNot() {
+        ItemSearcher s = new ItemSearcher(null, JsonMapper.builder().build());
+        String body = s.buildRequest(ruled(SortType.PRICE_ASC, List.of(7L), List.of()))
+                .toString();
+        org.assertj.core.api.Assertions.assertThat(body).contains("\"must_not\":[{\"terms\":{\"family_id\":[\"7\"]}}]");
+    }
+
+    @Test
+    void boostsWrapRelevanceOnly() {
+        ItemSearcher s = new ItemSearcher(null, JsonMapper.builder().build());
+        var boost = new com.yuanyuan.search.domain.TermRuleSet.Boost("brand_id", "5", new java.math.BigDecimal("2.5"));
+        String relevance = s.buildRequest(ruled(SortType.RELEVANCE, List.of(), List.of(boost)))
+                .toString();
+        org.assertj.core.api.Assertions.assertThat(relevance)
+                .contains("\"filter\":{\"term\":{\"brand_id\":\"5\"}},\"weight\":2.5")
+                .contains("\"boost_mode\":\"multiply\"");
+        String byPrice = s.buildRequest(ruled(SortType.PRICE_ASC, List.of(), List.of(boost)))
+                .toString();
+        org.assertj.core.api.Assertions.assertThat(byPrice).doesNotContain("weight");
+    }
+
     final JsonMapper json = JsonMapper.builder().build();
 
     @Test

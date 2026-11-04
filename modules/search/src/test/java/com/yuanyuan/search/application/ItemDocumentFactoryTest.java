@@ -93,7 +93,7 @@ class ItemDocumentFactoryTest {
                 .singleElement()
                 .extracting(ItemDocument.Attr::attrName)
                 .isEqualTo("Color");
-        assertThat(d.suggestInputs()).containsExactly("Steel Mug", "Acme");
+        assertThat(d.suggestInputs()).containsExactly("Steel Mug", "Acme", "Mug");
         assertThat(d.ratingSort()).isEqualByComparingTo("0");
     }
 

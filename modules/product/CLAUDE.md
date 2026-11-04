@@ -158,3 +158,6 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - 表 offer_service（V202612224402）；`OfferSellerApi.saveOfferServices` / `listOfferServices`；`OfferServiceView`、`ServiceSpec` 追加字段；服务 offer 不要求履约配置（OfferShelfPolicy）；ServiceType 移到 common.model
 ## 波次 3 切片 U1（变更 iteration-5 #204、#211）
 - `application/offer/StockAlertProductAdapter` 实现 user 的 `StockAlertProductSource`（标题、地址、offer 能否购买）；`ProductCardView` 追加 priceHidden
+
+## 波次 3 切片 U2（变更 iteration-5 #234）
+- `OfferInternalApi.searchFallbackProductIds`：OpenSearch 不可用时搜索的降级候选（ACTIVE、非服务、有在售 offer，标题词前缀，类目按 path 含子类目，id 倒序，上限 200）；只给 id，判定与卡片由搜索按建索引的同一套规则组装
