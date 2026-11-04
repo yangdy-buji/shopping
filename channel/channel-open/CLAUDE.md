@@ -41,3 +41,9 @@
 ## 一期收尾切片 U（变更 iteration-4 #300）
 - `HumanVerificationApi`（Cloudflare Turnstile）：`infrastructure/TurnstileVerifier` + `HumanVerificationConfiguration`，配置 shop.channel.turnstile.*（TURNSTILE_ENABLED / SITE_KEY / SECRET_KEY / VERIFY_URL，默认关闭）；只被用户模块风控调用（ArchUnit `channelOnlyFrom(open)` 追加 user）
 - 测试 `infrastructure/TurnstileVerifierTest`（本地桩服务，官方测试 secret 通过 / 失败、不可达按失败）
+
+## 接入外部客服工具时的清单（验收修复 B，变更 iteration-5 #348）
+- 新增 `SupportProvider` 实现；买家端“联系客服”改为调用 `POST /api/buyer/v1/cs/contact-token`，带上令牌打开外部工具（接口已有，前端尚未调用，iteration-3 #127）
+
+## 验收修复 B（变更 iteration-5 #330）
+- `application/SupportInboxRetentionJob`（worker，channel-open.webhook-inbox-retention）：open_webhook_inbox 满 90 天删除；依赖追加 shedlock-spring

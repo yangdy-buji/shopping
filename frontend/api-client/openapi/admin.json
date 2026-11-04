@@ -6407,6 +6407,47 @@
         ]
       }
     },
+    "/api/admin/v1/offers/{offerId}/capabilities": {
+      "put": {
+        "operationId": "updateOfferCapabilities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCapabilitiesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateCapabilitiesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "设置不可搜索 / 隐藏价格（按 version 条件更新，记审计）",
+        "tags": [
+          "admin-offer"
+        ]
+      }
+    },
     "/api/admin/v1/offers/{offerId}/services": {
       "get": {
         "operationId": "adminOfferServicesList",
@@ -19382,12 +19423,18 @@
             "type": "integer",
             "format": "int32"
           },
+          "notSearchable": {
+            "type": "boolean"
+          },
           "offerId": {
             "type": "string"
           },
           "onShelfAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "priceHidden": {
+            "type": "boolean"
           },
           "product": {
             "$ref": "#/components/schemas/ProductItem"
@@ -27392,6 +27439,30 @@
           },
           "label": {
             "type": "string"
+          }
+        }
+      },
+      "UpdateCapabilitiesRequest": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notSearchable": {
+            "type": "boolean"
+          },
+          "priceHidden": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UpdateCapabilitiesResponse": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

@@ -1534,6 +1534,54 @@
         ]
       }
     },
+    "/api/buyer/v1/auth/social/identities": {
+      "get": {
+        "operationId": "listSocialIdentities",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SocialIdentityItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "已绑定的 Google、Apple 登录",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/social/identities/{provider}": {
+      "delete": {
+        "operationId": "unbindSocialIdentity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "解绑 Google 或 Apple 登录（邮箱验证码仍可登录；发安全提醒邮件）",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
     "/api/buyer/v1/auth/step-up/start": {
       "post": {
         "operationId": "start",
@@ -10342,6 +10390,18 @@
           },
           "legalPages": {
             "type": "boolean"
+          }
+        }
+      },
+      "SocialIdentityItem": {
+        "type": "object",
+        "properties": {
+          "boundAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provider": {
+            "type": "string"
           }
         }
       },

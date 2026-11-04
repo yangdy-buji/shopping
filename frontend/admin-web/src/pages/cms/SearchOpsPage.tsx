@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { App, Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
+import { useStaffSession } from "../../session";
 import { toLocalInput } from "./HomeConfigPage";
 import { adminApi, type SearchOpsHotTerm, type SearchOpsSuggestTerm, type SearchOpsSynonym, type SearchOpsTermRule } from "../../api";
 
@@ -82,6 +83,9 @@ function StatusPanel() {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const { data, isError } = useQuery({ queryKey: ["search-ops-status"], queryFn: () => adminApi.searchOpsStatus() });
+  const session = useStaffSession();
+  const perms = new Set(session.data?.permissions ?? []);
+  const canRebuild = perms.has("*") || perms.has("system:config");
   if (isError) return <Alert type="error" message="运行状态加载失败" />;
   const degraded = data && (data.forcedDegraded || data.breakerState !== "CLOSED" || !data.indexAvailable);
   return (
@@ -120,6 +124,39 @@ function StatusPanel() {
           </Space>
         </Descriptions.Item>
       </Descriptions>
+      {canRebuild && (
+        <Space>
+          <Popconfirm
+            title="全量重建搜索索引？重建期间搜索照常，完成后切换。"
+            onConfirm={async () => {
+              try {
+                await adminApi.searchIndexRebuild();
+                message.success("已开始重建");
+              } catch (e) {
+                message.error(errorMessage(e, "操作失败"));
+              }
+            }}
+          >
+            <Button size="small">全量重建索引</Button>
+          </Popconfirm>
+          <Input.Search
+            aria-label="按产品 ID 重建"
+            placeholder="产品 ID"
+            enterButton="重建单个产品"
+            size="small"
+            style={{ width: 280 }}
+            onSearch={async (id) => {
+              if (!id.trim()) return;
+              try {
+                await adminApi.searchIndexReindex(id.trim());
+                message.success("已重建");
+              } catch (e) {
+                message.error(errorMessage(e, "操作失败"));
+              }
+            }}
+          />
+        </Space>
+      )}
     </>
   );
 }

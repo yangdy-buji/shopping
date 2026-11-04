@@ -3,6 +3,7 @@ package com.yuanyuan.payment.application;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelEventView;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
 import com.yuanyuan.payment.infrastructure.PayTransactionRow;
 import com.yuanyuan.payment.infrastructure.RefundMapper;
@@ -68,19 +69,25 @@ public class PaymentCompensation {
     public int queryStaleTxns(LocalDateTime before) {
         List<PayTransactionRow> stale = txns.findStale(before, BATCH);
         for (PayTransactionRow t : stale) {
+            JobRound.item();
             try {
                 if (t.channelPaymentId == null) {
                     results.cancel(t.txnNo);
                     continue;
                 }
-                PaymentResultProcessor.Outcome o =
-                        results.apply(t.txnNo, channels.queryPayment(t.provider, t.channelPaymentId));
+                var query = channels.queryPayment(t.provider, t.channelPaymentId);
+                PaymentResultProcessor.Outcome o = results.apply(t.txnNo, query);
+                if (query.status() == com.yuanyuan.channel.payment.api.ChannelStatus.REQUIRES_ACTION) {
+                    results.actionRequired(t.txnNo);
+                }
                 if (o == PaymentResultProcessor.Outcome.PROCESSING || o == PaymentResultProcessor.Outcome.IGNORED) {
                     s.tx(st -> txns.touchProcessing(t.id, s.nowUtc()));
                 }
             } catch (BizException e) {
+                JobRound.itemFailed();
                 log.warn("pending txn query {} failed: {}", t.txnNo, e.code());
             } catch (RuntimeException e) {
+                JobRound.itemFailed();
                 log.error("pending txn query {} failed unexpectedly", t.txnNo, e);
             }
         }
@@ -91,6 +98,7 @@ public class PaymentCompensation {
     public int queryStaleRefunds(LocalDateTime unsubmittedBefore, LocalDateTime pendingBefore) {
         List<RefundAttemptRow> stale = refunds.findStaleAttempts(unsubmittedBefore, pendingBefore, s.nowUtc(), BATCH);
         for (RefundAttemptRow a : stale) {
+            JobRound.item();
             try {
                 if (a.channelRefundId == null) {
                     refundEngine.submit(a.attemptNo);
@@ -98,8 +106,10 @@ public class PaymentCompensation {
                     refundEngine.query(a.attemptNo);
                 }
             } catch (BizException e) {
+                JobRound.itemFailed();
                 log.warn("pending refund {} failed: {}", a.attemptNo, e.code());
             } catch (RuntimeException e) {
+                JobRound.itemFailed();
                 log.error("pending refund {} failed unexpectedly", a.attemptNo, e);
             }
         }
@@ -111,22 +121,26 @@ public class PaymentCompensation {
         // 每个启用的渠道各拉一次（迭代 5 切片 5E：stripe 与 paypal）；某个渠道不可用不影响其他渠道
         List<ChannelEventView> list = new java.util.ArrayList<>();
         for (String provider : router.providers()) {
+            JobRound.item();
             if (!channels.isReady(provider)) {
                 continue;
             }
             try {
                 list.addAll(channels.listEvents(provider, s.now().minus(window)));
             } catch (BizException e) {
+                JobRound.itemFailed();
                 log.warn("event backfill for {} failed: {}", provider, e.code());
             }
         }
         int fresh = 0;
         for (ChannelEventView v : list) {
+            JobRound.item();
             try {
                 if (events.process(ChannelEventProcessor.Data.of(v))) {
                     fresh++;
                 }
             } catch (RuntimeException e) {
+                JobRound.itemFailed();
                 log.error("event backfill failed for channel event {}", v.eventId(), e);
             }
         }

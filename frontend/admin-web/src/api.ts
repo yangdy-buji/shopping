@@ -147,6 +147,9 @@ export const adminApi = {
   auditLogs: (page: number, size: number, action?: string) =>
     request<S["PageResultAuditItem"]>(`/api/admin/v1/system/audit-logs?page=${page}&size=${size}${action ? `&action=${encodeURIComponent(action)}` : ""}`),
   searchOpsStatus: () => request<SearchOpsStatus>("/api/admin/v1/search/ops/status"),
+  searchIndexRebuild: () => request<void>("/api/admin/v1/search/index/rebuild", { method: "POST" }),
+  searchIndexReindex: (productId: string) =>
+    request<void>(`/api/admin/v1/search/index/products/${encodeURIComponent(productId)}/reindex`, { method: "POST" }),
   searchOpsRegenerateSitemap: () => request<void>("/api/admin/v1/search/ops/sitemap/regenerate", { method: "POST" }),
   searchOpsQueryReport: (q: { from: string; to: string; zeroOnly: boolean; page: number; size: number }) =>
     request<SearchOpsQueryReport>(
@@ -311,6 +314,7 @@ export const catalogApi = {
 };
 
 export const libraryApi = {
+  suggestEdit: (body: S["SuggestEditRequest"]) => request<IdResponse>(`${L}/edit-suggestions`, { method: "POST", body }),
   families: (params: { keyword?: string; categoryId?: string }) =>
     request<S["PageResultFamilyItem"]>(`${L}/families?${qs({ page: 1, size: 50, ...params })}`),
   createFamily: (body: SaveFamilyRequest) => request<IdResponse>(`${L}/families`, { method: "POST", body }),
@@ -341,6 +345,8 @@ export const offerApi = {
   onShelf: (offerIds: string[]) => request<BatchResponse>(`${O}/on-shelf`, { method: "POST", body: { offerIds } }),
   offShelf: (offerIds: string[], reason?: string) =>
     request<BatchResponse>(`${O}/off-shelf`, { method: "POST", body: { offerIds, reason } }),
+  updateCapabilities: (id: string, body: S["UpdateCapabilitiesRequest"]) =>
+    request<S["UpdateCapabilitiesResponse"]>(`${O}/${id}/capabilities`, { method: "PUT", body }),
   warranties: () => request<WarrantyItem[]>(`${O}/warranty-terms`),
   createWarranty: (body: S["SaveWarrantyRequest"]) => request<IdResponse>(`${O}/warranty-terms`, { method: "POST", body }),
   submitBrandAuth: (body: S["BrandAuthorizationRequest"]) =>

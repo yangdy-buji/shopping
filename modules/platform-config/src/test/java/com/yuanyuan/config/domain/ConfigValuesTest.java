@@ -88,4 +88,18 @@ class ConfigValuesTest {
         assertThat(ConfigValues.invalidRules("{\"unknown\":1}")).isNotNull();
         assertThat(ConfigValues.invalidRules("not json")).isNotNull();
     }
+
+    @org.junit.jupiter.api.Test
+    void decimalRejectsWhatWouldBreakMoneyAndRatesAtRuntime() {
+        org.assertj.core.api.Assertions.assertThat(ConfigValues.invalidReason("DECIMAL", "10.00"))
+                .isNull();
+        org.assertj.core.api.Assertions.assertThat(ConfigValues.invalidReason("DECIMAL", " 0.5 "))
+                .isNull();
+        org.assertj.core.api.Assertions.assertThat(ConfigValues.invalidReason("DECIMAL", "$10"))
+                .isEqualTo("number");
+        org.assertj.core.api.Assertions.assertThat(ConfigValues.invalidReason("DECIMAL", "-1"))
+                .isEqualTo("number");
+        org.assertj.core.api.Assertions.assertThat(ConfigValues.invalidReason("DECIMAL", ""))
+                .isEqualTo("number");
+    }
 }

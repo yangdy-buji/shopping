@@ -6,6 +6,7 @@ import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.events.channel.logistics.ChannelCostAdjustedEvent;
 import com.yuanyuan.events.channel.logistics.ChannelTrackingEvent;
 import com.yuanyuan.events.channel.logistics.ChannelVoidResultEvent;
@@ -456,6 +457,7 @@ class TrackingService {
                 .last("LIMIT %d".formatted(limit)));
         int n = 0;
         for (PackageRow p : stale) {
+            JobRound.item();
             try {
                 List<Point> pts = channel
                         .queryTracking(
@@ -471,6 +473,7 @@ class TrackingService {
                 });
                 n++;
             } catch (RuntimeException e) {
+                JobRound.itemFailed();
                 log.warn(
                         "tracking poll failed: package={} error={}",
                         p.packageNo,

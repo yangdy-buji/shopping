@@ -96,6 +96,38 @@ describe("商品管理", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("status=ON_SHELF"))).toBe(true));
   });
 
+  it("能力设置：有权限才显示；勾选带 version 提交（变更 iteration-5 #338）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["product:offer:capability"] } },
+      { method: "PUT", path: "/api/admin/v1/offers/501/capabilities", body: { version: 3 } },
+      { path: "/api/admin/v1/offers/warranty-terms", body: warranties },
+      { path: "/api/admin/v1/offers/501", body: { ...detail, notSearchable: false, priceHidden: true } },
+      { path: "/api/admin/v1/offers?", body: offers },
+    );
+    renderPage(<OffersPage />);
+    expect(await screen.findByText("BRZ-BLK")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /编\s*辑/ })[0]);
+    fireEvent.click(await screen.findByLabelText("不可搜索"));
+    await waitFor(() => {
+      const c = calls.find((x) => x.path.endsWith("/501/capabilities"));
+      expect(c?.body).toEqual({ notSearchable: true, priceHidden: true, expectedVersion: 2 });
+    });
+  });
+
+  it("能力设置：没有权限不显示", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["product:offer"] } },
+      { path: "/api/admin/v1/offers/warranty-terms", body: warranties },
+      { path: "/api/admin/v1/offers/501", body: detail },
+      { path: "/api/admin/v1/offers?", body: offers },
+    );
+    renderPage(<OffersPage />);
+    expect(await screen.findByText("BRZ-BLK")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /编\s*辑/ })[0]);
+    expect(await screen.findByText("暂不能上架")).toBeTruthy();
+    expect(screen.queryByLabelText("不可搜索")).toBeNull();
+  });
+
   it("新建：匹配产品库命中后只填经营信息", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/product-library/match", body: [{ productId: "301", familyId: "201", title: "Coolio Breeze 8000 Black", matchedBy: "GTIN", score: 1, alreadyHasMyOffer: false, status: "ACTIVE" }] },
@@ -206,6 +238,29 @@ describe("商品管理", () => {
     fireEvent.click(screen.getByRole("button", { name: /停\s*产/ }));
     fireEvent.click(await screen.findByRole("button", { name: /确\s*定|OK/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/retire"))).toBe(true));
+  });
+
+  it("产品库：提修改建议只提交改过的标题（变更 iteration-5 #341）", async () => {
+    const family = { familyId: "201", categoryId: "11", brandId: "8", brandName: "Coolio", name: "Breeze 8000", variantAttrs: [], status: "ACTIVE", version: 1 };
+    serve(
+      { method: "POST", path: "/api/admin/v1/product-library/edit-suggestions", status: 201, body: { id: "9" } },
+      { path: "/api/admin/v1/product-library/families", body: { items: [family], total: 1, page: 1, size: 50 } },
+      { path: "/api/admin/v1/product-library/products", body: { items: [{ productId: "301", familyId: "201", title: "Breeze Black", status: "ACTIVE" }], total: 1, page: 1, size: 50 } },
+      { path: "/api/admin/v1/catalog/categories", body: categories },
+      { path: "/api/admin/v1/offers?", body: { items: [], total: 0, page: 1, size: 20 } },
+      { path: "/api/admin/v1/offers/warranty-terms", body: warranties },
+    );
+    renderPage(<OffersPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "产品库" }));
+    fireEvent.click(await screen.findByText("Breeze 8000"));
+    fireEvent.click(await screen.findByRole("button", { name: "提修改建议" }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("标题"), { target: { value: "Breeze Black 2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "提交审核" }));
+    await waitFor(() => {
+      const c = calls.find((x) => x.path.endsWith("/edit-suggestions"));
+      expect(c?.body).toMatchObject({ productId: "301", fields: { title: "Breeze Black 2" } });
+    });
   });
 
   it("保修条款与品牌授权提交", async () => {

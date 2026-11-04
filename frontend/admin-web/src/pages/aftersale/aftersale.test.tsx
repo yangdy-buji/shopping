@@ -164,8 +164,29 @@ describe("售后处理（异常队列）", () => {
     });
   });
 
+  it("安排返工：详情 actions 有 REDO_SERVICE 才显示；仓库看不到买家风险（变更 iteration-5 #322、#340）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "3", permissions: ["aftersale:inspect"] } },
+      { method: "POST", path: "/api/admin/v1/aftersales/AS1/redo-service", body: result },
+      { path: "/api/admin/v1/aftersales/AS1", body: detail({ actions: ["REDO_SERVICE"] }) },
+      { path: "/api/admin/v1/aftersales", body: page },
+    );
+    renderPage(<AftersalePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "AS1" }));
+    const drawer = await lastDialog();
+    fireEvent.click(await within(drawer).findByRole("button", { name: "安排返工" }));
+    expect(within(drawer).queryByLabelText("买家 ID")).toBeNull();
+    fireEvent.change(within(drawer).getByLabelText("返工说明"), { target: { value: "Loose bracket" } });
+    fireEvent.click(within(drawer).getByRole("button", { name: /提\s*交|确\s*认/ }));
+    await waitFor(() => {
+      const c = calls.find((x) => x.path.endsWith("/redo-service"));
+      expect(c?.body).toMatchObject({ reason: "Loose bracket" });
+    });
+  });
+
   it("补发审核（须寄回）与买家退款风险解除", async () => {
     serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"] } },
       { method: "POST", path: "/api/admin/v1/aftersales/AS1/approve", body: result },
       { method: "POST", path: "/api/admin/v1/aftersales/buyers/77/refund-abuse", body: { buyerId: "77", level: "LOW", abuseListed: false, inrCount90d: 0, refundRate: "0" } },
       { path: "/api/admin/v1/aftersales/buyers/77/refund-risk", body: { buyerId: "77", level: "HIGH", abuseListed: true, inrCount90d: 2, refundRate: "0.6" } },

@@ -9,7 +9,12 @@ export type VerifyResponse = S["VerifyResponse"];
 export type SessionItem = S["SessionItem"];
 
 /** 账号相关接口（浏览器直接调用同域 /api/buyer，带会话 Cookie 与 XSRF 头）。 */
+export type SocialIdentity = S["SocialIdentityItem"];
+
 export const accountApi = {
+  socialIdentities: () => request<SocialIdentity[]>("/api/buyer/v1/auth/social/identities"),
+  unbindSocial: (provider: string) =>
+    request<void>(`/api/buyer/v1/auth/social/identities/${encodeURIComponent(provider)}`, { method: "DELETE" }),
   providers: () => request<S["ProvidersResponse"]>("/api/buyer/v1/auth/providers"),
   sendOtp: (email: string, challengeToken?: string) =>
     request<SendOtpResponse>("/api/buyer/v1/auth/otp/send", { method: "POST", body: { email, challengeToken } }),

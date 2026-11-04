@@ -2,7 +2,7 @@ package com.yuanyuan.product.domain.offer;
 
 /**
  * offer.cap_flags 能力位图（商品表结构注释与专题“模型扩展与打标”的 ext_capability_bit）：
- * 0 不可搜索 / 1 不可加购 / 2 不可售 / 3 隐藏价格。一期没有打标入口，恒为 0；判定只在这里，展示与执行共用。
+ * 0 不可搜索 / 1 不可加购 / 2 不可售 / 3 隐藏价格。运营只能改位 0、位 3（后台“能力设置”，变更 iteration-5 #338）；判定只在这里，展示与执行共用。
  */
 public final class CapFlags {
 
@@ -15,6 +15,18 @@ public final class CapFlags {
 
     public static boolean has(long flags, long bit) {
         return (flags & bit) != 0;
+    }
+
+    /** 只改位 0、位 3，其他位不动。 */
+    public static long withCapabilities(long flags, boolean notSearchable, boolean priceHidden) {
+        long out = flags & ~(NOT_SEARCHABLE | HIDE_PRICE);
+        if (notSearchable) {
+            out |= NOT_SEARCHABLE;
+        }
+        if (priceHidden) {
+            out |= HIDE_PRICE;
+        }
+        return out;
     }
 
     public static boolean priceHidden(long flags) {

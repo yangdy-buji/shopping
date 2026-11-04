@@ -270,9 +270,9 @@ class OpsMetricsTest {
                 "4242",
                 null,
                 NOW));
-        m.on(new PayFailed("e3", "P1", NOW, "PAY1", "P1", "ORDER", "T2", "CARD_DECLINED", false, 1));
-        m.on(new PayFailed("e4", "P1", NOW, "PAY1", "P1", "ORDER", "T3", "CHANNEL_ERROR", false, 2));
-        m.on(new PayFailed("e5", "P1", NOW, "PAY1", "P1", "ORDER", "T4", null, false, 3));
+        m.on(new PayFailed("e3", "P1", NOW, "PAY1", "P1", "ORDER", "T2", "CARD_DECLINED", false, 1, 0L));
+        m.on(new PayFailed("e4", "P1", NOW, "PAY1", "P1", "ORDER", "T3", "CHANNEL_ERROR", false, 2, 0L));
+        m.on(new PayFailed("e5", "P1", NOW, "PAY1", "P1", "ORDER", "T4", null, false, 3, 0L));
         m.on(new RefundSucceeded(
                 "e6", "R1", NOW, "R1", "AFTERSALE", "PAY1", "P1", "T1", Money.usd("1.00"), "ORIGINAL", NOW));
         m.on(new RefundFailed("e7", "R2", NOW, "R2", "AFTERSALE", "PAY1", "P1", Money.usd("1.00"), "x", true));
@@ -342,7 +342,7 @@ class OpsMetricsTest {
         TransactionSynchronizationManager.initSynchronization();
         try {
             BusinessEventMetrics m = new BusinessEventMetrics(registry);
-            m.on(new PayFailed("e3", "P1", NOW, "PAY1", "P1", "ORDER", "T2", "RISK_BLOCKED", false, 1));
+            m.on(new PayFailed("e3", "P1", NOW, "PAY1", "P1", "ORDER", "T2", "RISK_BLOCKED", false, 1, 0L));
             assertThat(registry.find("shop_payments").counters()).isEmpty();
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
             assertThat(registry.get("shop_payments")

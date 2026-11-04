@@ -94,10 +94,12 @@ public class ProductIndexer {
                 .map(ProductForIndex::familyId)
                 .distinct()
                 .toList());
+        Map<Long, Long> sales = source.recentSales(offerIds);
         List<ItemDocument> docs = new ArrayList<>();
         for (ProductForIndex p : products) {
             if (candidates.contains(p.productId())) {
-                ItemDocumentFactory.build(p, summaries.get(p.productId()), stock, tree, ratings.get(p.familyId()))
+                ItemDocumentFactory.build(
+                                p, summaries.get(p.productId()), stock, tree, ratings.get(p.familyId()), sales)
                         .ifPresent(docs::add);
             }
         }

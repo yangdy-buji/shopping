@@ -6,6 +6,7 @@ import com.yuanyuan.events.fulfillment.CredentialPoolLow;
 import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
 import com.yuanyuan.events.fulfillment.VoucherExpiring;
 import com.yuanyuan.events.fulfillment.VoucherRedeemed;
+import com.yuanyuan.events.fulfillment.VoucherRedemptionReversed;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.api.RecipientResolver;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
@@ -44,6 +45,7 @@ class VirtualMailListener {
     static final String VOUCHER_ISSUED = "VOUCHER_ISSUED";
     static final String CREDENTIAL_ISSUED = "CREDENTIAL_ISSUED";
     static final String VOUCHER_REDEEMED = "VOUCHER_REDEEMED";
+    static final String VOUCHER_REDEMPTION_REVERSED = "VOUCHER_REDEMPTION_REVERSED";
     static final String VOUCHER_EXPIRY = "VOUCHER_EXPIRY";
     static final String CREDENTIAL_POOL_LOW = "CREDENTIAL_POOL_LOW";
 
@@ -95,6 +97,21 @@ class VirtualMailListener {
         v.put("remainingUses", String.valueOf(e.remainingUses()));
         v.put("voucherUrl", buyerBaseUrl + "/account/vouchers/" + e.voucherNo());
         send("VoucherRedeemed", VOUCHER_REDEEMED, VOUCHER_REDEEMED + ":" + e.redemptionNo(), e.buyerId(), v);
+    }
+
+    /** 撤销核销的更正邮件（变更 iteration-5 #325）：买家已收到“已核销”邮件。旧事件 buyerId 为 0 时 send 跳过。 */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(VoucherRedemptionReversed e) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("orderNo", e.orderNo());
+        v.put("remainingUses", String.valueOf(e.remainingUses()));
+        v.put("voucherUrl", buyerBaseUrl + "/account/vouchers/" + e.voucherNo());
+        send(
+                "VoucherRedemptionReversed",
+                VOUCHER_REDEMPTION_REVERSED,
+                VOUCHER_REDEMPTION_REVERSED + ":" + e.redemptionNo(),
+                e.buyerId(),
+                v);
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)

@@ -70,6 +70,17 @@ class ServiceMailListener {
         this.opsEmail = opsEmail;
     }
 
+    /** INCLUDED 服务（单价 0）没有钱可退，文案不能说退费（变更 iteration-5 #336）；旧事件 feePaid 为空按已付。 */
+    static String refundSentence(Boolean feePaid) {
+        return Boolean.FALSE.equals(feePaid)
+                ? " This service was included with your item, so there is no fee to refund."
+                : " The service fee will be refunded to your original payment method.";
+    }
+
+    static String refundClause(Boolean feePaid) {
+        return Boolean.FALSE.equals(feePaid) ? "" : " and refund the service fee";
+    }
+
     private Map<String, String> vars(String orderNo, String workOrderNo) {
         Map<String, String> v = new LinkedHashMap<>();
         v.put("orderNo", orderNo);
@@ -121,18 +132,17 @@ class ServiceMailListener {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(WorkOrderScheduleOverdue e) {
-        send(
-                "WorkOrderScheduleOverdue",
-                BOOK_REMINDER,
-                BOOK_REMINDER + ":" + e.eventId(),
-                e.buyerId(),
-                vars(e.orderNo(), e.bizNo()));
+        Map<String, String> v = vars(e.orderNo(), e.bizNo());
+        v.put("refundClause", refundClause(e.feePaid()));
+        send("WorkOrderScheduleOverdue", BOOK_REMINDER, BOOK_REMINDER + ":" + e.eventId(), e.buyerId(), v);
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(WorkOrderCancelled e) {
         if ("SCHEDULE_EXPIRED".equals(e.cancelReason())) {
-            send("WorkOrderCancelled", EXPIRED, EXPIRED + ":" + e.bizNo(), e.buyerId(), vars(e.orderNo(), e.bizNo()));
+            Map<String, String> v = vars(e.orderNo(), e.bizNo());
+            v.put("refundSentence", refundSentence(e.feePaid()));
+            send("WorkOrderCancelled", EXPIRED, EXPIRED + ":" + e.bizNo(), e.buyerId(), v);
         }
     }
 
@@ -148,7 +158,9 @@ class ServiceMailListener {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(WorkOrderFailed e) {
-        send("WorkOrderFailed", FAILED, FAILED + ":" + e.bizNo(), e.buyerId(), vars(e.orderNo(), e.bizNo()));
+        Map<String, String> v = vars(e.orderNo(), e.bizNo());
+        v.put("refundSentence", refundSentence(e.feePaid()));
+        send("WorkOrderFailed", FAILED, FAILED + ":" + e.bizNo(), e.buyerId(), v);
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)

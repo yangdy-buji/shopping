@@ -112,3 +112,6 @@
 - `SendLogSweepJob`（`notification.send-log-sweep`，worker，每 15 分钟）：PENDING 超过 6 小时置 FAILED / NOTIFY_STALE_PENDING
 - `NotificationSendMetrics`：`shop_notification_send_failed_total{reason}`，告警 shop-notification-send-failed
 - 测试：`NotificationSendServiceTest`、`SendLogSweepJobTest`；app `notification/application/NotificationRetryIntegrationTest`（脚本化 SMTP `ScriptedSmtpServer`）
+
+## 验收修复 B（变更 iteration-5 #320–#349）
+- 迁移 V202612225101；`application/AftersaleMailListener` 追加 RETURN_APPROVED、REFUND_ISSUED、ORDER_CANCELED、PACKAGE_LOST_CHOICE；`application/LogisticsMailListener`：LOGISTICS_ISSUE、TRACKING_NOT_ACTIVATED、ORDER_ADDRESS_CHANGED、PAYMENT_ACTION_REQUIRED、PROMOTION_ALERT；`InboxListener` 追加丢件选择、物流异常、未揽收；`VirtualMailListener` 追加 VOUCHER_REDEMPTION_REVERSED；`ServiceMailListener` 按 feePaid 写退费文案；`NotificationSendApi.emailMappingEnabled`（sendNow 不查映射的提醒用）。模板 3906、3907、3909 走版本行，已发布版本不改。测试 `application/LogisticsMailListenerTest`

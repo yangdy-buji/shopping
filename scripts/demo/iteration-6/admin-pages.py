@@ -42,57 +42,53 @@ MANUAL_JOB = "promotion.coupon-expiry"
 
 
 class AdminPagesDemo(it3.Demo):
+    def must(self, item: str, ok: bool):
+        """真实断言：进核对表（结尾统计项数），不满足立即中止（变更 iteration-5 #342）。"""
+        self.check(item, "满足", "满足" if ok else "不满足", ok)
+        if not ok:
+            raise DemoError(item)
+
     def expect_code(self, method: str, path: str, body, code: str):
         status, r = self.admin.request(method, path, body, check=False)
-        if status < 400 or (r or {}).get("code") != code:
-            raise DemoError(f"{method} {path} 应返回 {code}：{status} {r}")
+        self.must(f"{method} {path} 应返回 {code}：{status} {r}", not (status < 400 or (r or {}).get("code") != code))
 
     def preflight(self):
         self.step("环境检查")
         status, _ = self.admin.request("GET", PAGES, check=False)
-        if status == 404:
-            raise DemoError("dev 尚未部署本切片（404）：先合并并部署切片 U3")
+        self.must("dev 尚未部署本切片（404）：先合并并部署切片 U3", not (status == 404))
 
     def run_help(self):
         self.step("1 帮助中心版本化发布")
         buyer = self.buyer_probe()
         slugs = [a["slug"] for a in buyer.get(HELP)]
-        if "return-an-item" not in slugs:
-            raise DemoError(f"种子文章缺失：{slugs}")
+        self.must(f"种子文章缺失：{slugs}", not ("return-an-item" not in slugs))
         print(f"  公开目录 {len(slugs)} 篇")
         slug = f"demo-{self.tag.lower()}"
         page = self.admin.post(PAGES, {"slug": slug, "title": "Demo article", "category": "Demo", "body": "Version one"})["page"]
         status, _ = buyer.request("GET", f"{HELP}/{slug}", check=False)
-        if status != 404:
-            raise DemoError(f"草稿不应公开：{status}")
+        self.must(f"草稿不应公开：{status}", not (status != 404))
         print("  草稿：买家 404")
         d = self.admin.post(f"{PAGES}/{page['id']}/publish", {"version": page["version"]})["page"]
-        if buyer.get(f"{HELP}/{slug}")["body"] != "Version one":
-            raise DemoError("发布后买家应看到第 1 版")
+        self.must("发布后买家应看到第 1 版", not (buyer.get(f"{HELP}/{slug}")["body"] != "Version one"))
         print("  发布：买家看到第 1 版")
         d = self.admin.put(f"{PAGES}/{page['id']}/draft", {"title": "Demo article", "body": "Version two", "version": d["version"]})["page"]
-        if buyer.get(f"{HELP}/{slug}")["body"] != "Version one":
-            raise DemoError("草稿不应影响买家")
+        self.must("草稿不应影响买家", not (buyer.get(f"{HELP}/{slug}")["body"] != "Version one"))
         d = self.admin.post(f"{PAGES}/{page['id']}/publish", {"version": d["version"]})["page"]
         live = buyer.get(f"{HELP}/{slug}")
-        if live["body"] != "Version two" or live["versionNo"] != 2:
-            raise DemoError(f"应为第 2 版：{live}")
+        self.must(f"应为第 2 版：{live}", not (live["body"] != "Version two" or live["versionNo"] != 2))
         print("  改版：草稿不影响买家，发布后为第 2 版；第 1 版保留在历史")
         self.admin.post(f"{PAGES}/{page['id']}/archive", {"archived": True, "version": d["version"]})
         status, _ = buyer.request("GET", f"{HELP}/{slug}", check=False)
-        if status != 404:
-            raise DemoError(f"下线后应 404：{status}")
+        self.must(f"下线后应 404：{status}", not (status != 404))
         print("  下线：买家 404")
 
     def run_jobs(self):
         self.step("2 定时任务大盘与手动执行")
         jobs = self.admin.get(JOBS)
-        if not jobs:
-            raise DemoError("大盘为空：worker 启动后应登记任务")
+        self.must("大盘为空：worker 启动后应登记任务", not (not jobs))
         print(f"  大盘 {len(jobs)} 个任务，超期 {sum(1 for j in jobs if j['overdue'])} 个")
         retention = next((j for j in jobs if j["job"] == "user.privacy-retention"), None)
-        if retention and retention["manualAllowed"]:
-            raise DemoError("留存清理不应允许手动执行")
+        self.must("留存清理不应允许手动执行", not (retention and retention["manualAllowed"]))
         self.expect_code("POST", f"{JOBS}/user.privacy-retention/run", {"reason": "demo"}, "CONFIG_JOB_MANUAL_FORBIDDEN")
         print("  留存清理不可手动")
         run_id = self.admin.post(f"{JOBS}/{MANUAL_JOB}/run", {"reason": f"iteration-6 demo {self.tag}"})["runId"]
@@ -104,12 +100,10 @@ class AdminPagesDemo(it3.Demo):
 
         run = self.wait(finished, 60, "worker 认领并执行")
         # 调度正好在跑时记 SKIPPED，属于预期结果
-        if run["status"] not in ("SUCCEEDED", "SKIPPED"):
-            raise DemoError(f"手动执行结果：{run}")
+        self.must(f"手动执行结果：{run}", not (run["status"] not in ("SUCCEEDED", "SKIPPED")))
         print(f"  手动执行 {MANUAL_JOB}：{run['status']}，耗时 {run.get('durationMs')} ms")
         logs = self.admin.get("/api/admin/v1/system/audit-logs?action=system:job:run&page=1&size=20")
-        if not any(i["targetId"] == MANUAL_JOB for i in logs["items"]):
-            raise DemoError("审计日志缺少手动执行")
+        self.must("审计日志缺少手动执行", not (not any(i["targetId"] == MANUAL_JOB for i in logs["items"])))
         print("  审计已记录")
 
     def run_templates(self):
@@ -131,16 +125,14 @@ class AdminPagesDemo(it3.Demo):
         )
         print("  营销页脚去掉退订链接被拒")
         preview = self.admin.post(f"{NOTIFY}/templates/ORDER_SHIPPED/EMAIL/preview", {"subject": "S", "body": "Order {{orderNo}}"})
-        if "[orderNo]" not in preview["body"]:
-            raise DemoError(f"预览：{preview}")
+        self.must(f"预览：{preview}", not ("[orderNo]" not in preview["body"]))
         print("  预览按示例变量渲染")
 
     def run_flows(self):
         self.step("4 交易流程查看")
         flows = self.admin.get("/api/admin/v1/system/flows")
         types = [f["orderFlowType"] for f in flows]
-        if len(types) != 5:
-            raise DemoError(f"应有 5 种流程：{types}")
+        self.must(f"应有 5 种流程：{types}", not (len(types) != 5))
         wait_pay = next(s for s in flows[0]["stages"] if s["code"] == "WAIT_PAY")
         timeout = next(t for t in wait_pay["timeouts"] if t["configKey"] == "trade.pay-timeout")
         print(f"  {', '.join(types)}；付款时限当前值 {timeout['currentValue']}")
@@ -191,8 +183,9 @@ def main():
     except DemoError as e:
         print(f"\n演示失败：{e}", file=sys.stderr)
         return 1
-    print(f"\n演示通过（{time.time() - started:.0f} 秒）")
-    return 0
+    failed = [c for c in demo.checks if not c[4]]
+    print(f"\n演示通过（{time.time() - started:.0f} 秒）：共核对 {len(demo.checks)} 项，{len(failed)} 项未通过")
+    return 0 if demo.checks and not failed else 1
 
 
 if __name__ == "__main__":

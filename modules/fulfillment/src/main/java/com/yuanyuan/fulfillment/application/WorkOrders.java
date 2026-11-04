@@ -898,7 +898,8 @@ class WorkOrders {
                 r.itemId,
                 r.parentItemId,
                 reason,
-                r.redoOf));
+                r.redoOf,
+                feePaid(r)));
         for (ServiceWorkOrderRow c : companions(r.workOrderNo)) {
             fail(c, reason, actor, null, "Combined with " + r.workOrderNo);
         }
@@ -925,13 +926,30 @@ class WorkOrders {
         save(r);
         log(r, from, "CANCEL", actor, null, reason);
         publish(new WorkOrderCancelled(
-                DomainEvent.newEventId(), r.workOrderNo, now, r.orderNo, r.buyerId, r.itemId, reason, r.redoOf));
+                DomainEvent.newEventId(),
+                r.workOrderNo,
+                now,
+                r.orderNo,
+                r.buyerId,
+                r.itemId,
+                reason,
+                r.redoOf,
+                feePaid(r)));
         for (ServiceWorkOrderRow c : companions(r.workOrderNo)) {
             cancel(c, CANCEL_COMBINED, actor);
         }
         afterVisitEnded(r, now);
         closeServiceFulfillment(r);
         return true;
+    }
+
+    /** 服务行有实付（INCLUDED 单价 0 时没有钱可退，邮件不说退费；变更 iteration-5 #336）。查不到行时按已付，与旧文案一致。 */
+    Boolean feePaid(ServiceWorkOrderRow r) {
+        FulfillmentItemRow i = items.selectOne(new QueryWrapper<FulfillmentItemRow>()
+                .eq("fulfillment_no", r.fulfillmentNo)
+                .eq("item_id", r.itemId)
+                .last("LIMIT 1"));
+        return i == null || i.payAmount == null || i.payAmount.signum() > 0;
     }
 
     /**

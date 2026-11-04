@@ -11,6 +11,7 @@ import java.util.List;
  * @param from AftersaleStatus 名称，创建时为空
  * @param returnMethod 进入 WAIT_BUYER_RETURN 时非空
  * @param inspectResult 由到仓验收引起的迁移带验收结果（MISMATCH 计入用户退款滥用记录；切片 3 追加，变更 iteration-3 #84），否则为空
+ * @param systemTrigger SYSTEM 发起时的来源，否则为空（丢件等系统单的 WAIT_SELLER_AUDIT 不是“审核中”，站内信另发选择通知；变更 iteration-5 #321）
  */
 public record AftersaleStatusChanged(
         String eventId,
@@ -26,5 +27,6 @@ public record AftersaleStatusChanged(
         List<Long> itemIds,
         Instant nodeDeadlineAt,
         String returnMethod,
-        String inspectResult)
+        String inspectResult,
+        String systemTrigger)
         implements DomainEvent {}

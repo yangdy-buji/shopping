@@ -41,6 +41,11 @@ export const shippingApi = {
   releaseRisk: (deliveryNo: string) =>
     request<void>(`${base}/deliveries/${encodeURIComponent(deliveryNo)}/risk-release`, { method: "POST" }),
   carriers: () => request<ShipCarrier[]>(`${base}/carriers`),
+  registerShipBy: (deliveryNo: string, newShipBy: string, reason?: string) =>
+    request<void>(`${base}/deliveries/${encodeURIComponent(deliveryNo)}/ship-by`, {
+      method: "POST",
+      body: { newShipBy, reason },
+    }),
   shipBySeller: (deliveryNo: string, body: ShipManualRequest) =>
     request<S["ShipManualResult"]>(`${base}/deliveries/${encodeURIComponent(deliveryNo)}/ship`, { method: "POST", body }),
   importTracking: (csv: string) => request<ShipImportResult>(`${base}/tracking-imports`, { method: "POST", body: { csv } }),

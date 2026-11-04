@@ -62,3 +62,16 @@
 - 生产人工访问经 SSO + MFA 并留记录；数据库不暴露公网，只经堡垒机 / SSM 会话只读查询。
 - 管理后台操作（强制关单、退款重试、改运行参数、改功能开关）都记审计日志；值班修数一律走管理后台。
 - 本机 Docker 阶段（dev / staging）：Grafana、Mailpit、MySQL 端口只绑本机；不要把 secrets 文件内容贴到任何地方。
+
+## 7. 没有页面的后台接口（验收修复 B，变更 iteration-5 #341）
+
+低频操作不做页面，用已登录管理员的会话调接口（操作都记审计）：
+
+| 用途 | 接口 | 权限 |
+| --- | --- | --- |
+| 多仓改派 | `POST /api/admin/v1/inventory/allocations/reallocate` | inventory:warehouse |
+| 降级估算税的补算明细与汇总 | `GET /api/admin/v1/settlement/tax-recalc`、`GET /api/admin/v1/settlement/tax-recalc/summary`（报表页只有汇总数） | settlement:read |
+| 账本每日汇总 | `GET /api/admin/v1/settlement/ledger/daily-summary` | settlement:read |
+| 买家“联系客服”签名令牌 | `POST /api/buyer/v1/cs/contact-token`：外部客服工具接入时前端才调用（iteration-3 #127），接入清单见 channel-open CLAUDE.md | 买家会话 |
+
+搜索索引重建已有页面：管理后台“搜索运营”的状态区（需要 system:config）。

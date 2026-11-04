@@ -112,7 +112,10 @@ class DailySalesListenerTest {
                 "BUYER",
                 true,
                 List.of(new RefundedItem(1, 7, 1, "GOODS", Quantity.of(1), z, true, List.of())),
-                List.of());
+                List.of(),
+                null,
+                null,
+                false);
         listener.on(e);
         verify(sales)
                 .add(

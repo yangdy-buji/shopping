@@ -140,3 +140,6 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 隐私：`application/FulfillmentPrivacyHandler`（处理模块 fulfillment）、`application/ServiceProofPurge`（删除请求与到期共用；序列号保留）；`BuyerServiceApi.exportProofs`；任务 `fulfillment.service-proof-retention`（sys_config `fulfillment.service.proof-retention`，默认 P730D）
 - `WorkOrders.applyWindow`：换服务方时窗口跟随目标时段；`reduceQuantity` + `ServiceAppointmentApi.reduceWorkOrderQuantity`（主商品退部分件数）
 - 测试：`application/ServiceProofFilesTest`、`FulfillmentPrivacyHandlerTest`、`ServiceJobsTest`；app `ServiceAppointmentChainIntegrationTest` Order 10–41
+
+## 验收修复 B（变更 iteration-5 #320–#349）
+- `application/AddressRetentionJob`（fulfillment.address-retention，V202612225104）；事件 WorkOrderFailed / Cancelled / ScheduleOverdue 带 feePaid（`WorkOrders.feePaid`）；VoucherRedemptionReversed 带 buyerId、remainingUses、noRedemptionLeft、itemId

@@ -25,6 +25,23 @@ public interface OfferDailySalesMapper {
             @Param("delta") BigDecimal delta,
             @Param("now") LocalDateTime now);
 
+    /** 近期净销量行（搜索排序，变更 iteration-5 #339）。 */
+    class RecentSales {
+        public Long offerId;
+        public BigDecimal units;
+    }
+
+    @Select("""
+            <script>
+            SELECT offer_id, SUM(units_sold) AS units FROM offer_daily_sales
+            WHERE biz_date >= #{since} AND offer_id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            GROUP BY offer_id
+            </script>
+            """)
+    java.util.List<RecentSales> recent(
+            @Param("ids") java.util.Collection<Long> offerIds, @Param("since") LocalDate since);
+
     @Select("SELECT units_sold FROM offer_daily_sales WHERE offer_id = #{offerId} AND biz_date = #{bizDate}")
     BigDecimal unitsSold(@Param("offerId") long offerId, @Param("bizDate") LocalDate bizDate);
 

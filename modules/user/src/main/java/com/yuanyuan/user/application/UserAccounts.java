@@ -112,6 +112,18 @@ class UserAccounts {
         return u;
     }
 
+    java.util.List<UserIdentityRow> identities(long userId) {
+        return identities.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<UserIdentityRow>()
+                .eq("user_id", userId)
+                .orderByAsc("created_at"));
+    }
+
+    int unbindIdentity(long userId, String provider) {
+        return identities.delete(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<UserIdentityRow>()
+                .eq("user_id", userId)
+                .eq("provider", provider));
+    }
+
     public void bindIdentity(long userId, String provider, String subject) {
         UserIdentityRow row = new UserIdentityRow();
         row.userId = userId;

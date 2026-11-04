@@ -7,6 +7,7 @@ import com.yuanyuan.events.fulfillment.FulfillmentFailed;
 import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
 import com.yuanyuan.events.fulfillment.VoucherExpired;
 import com.yuanyuan.events.fulfillment.VoucherRedeemed;
+import com.yuanyuan.events.fulfillment.VoucherRedemptionReversed;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.OrderTrigger;
@@ -129,6 +130,13 @@ class OrderVirtualListener {
     void on(VoucherRedeemed e) {
         if (guard.firstTime(e.eventId(), "trade.voucherRedeemed")) {
             completion.completeVirtualIfSettled(e.orderNo());
+        }
+    }
+
+    @ApplicationModuleListener
+    void on(VoucherRedemptionReversed e) {
+        if (guard.firstTime(e.eventId(), "trade.voucherReversed")) {
+            completion.reopenVirtualIfUnsettled(e.orderNo());
         }
     }
 

@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.job.JobHeartbeat;
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.trade.api.CloseReason;
 import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.infrastructure.TradeSqlMapper;
@@ -67,6 +68,7 @@ class PayTimeoutCloseJob {
             }
             int progressed = 0;
             for (String parent : due) {
+                JobRound.item();
                 try {
                     OrderCloseService.Result r =
                             closer.close(parent, CloseReason.PAY_TIMEOUT, OperatorType.SYSTEM, null);
@@ -77,6 +79,7 @@ class PayTimeoutCloseJob {
                         progressed++;
                     }
                 } catch (RuntimeException e) {
+                    JobRound.itemFailed();
                     log.warn("pay timeout close failed, will retry next round: parent={}", parent, e);
                 }
             }

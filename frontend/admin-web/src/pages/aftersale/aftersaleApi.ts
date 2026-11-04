@@ -69,6 +69,12 @@ export const aftersaleAdminApi = {
         inspectedAmounts: Object.fromEntries(body.lowered.map((l) => [l.itemId, money(l.amount)])),
       },
     }),
+  redoService: (no: string, reason: string) =>
+    request<AfsResult>(`${base}/${encodeURIComponent(no)}/redo-service`, {
+      method: "POST",
+      idempotencyKey: newIdempotencyKey(),
+      body: { reason },
+    }),
   retryRefund: (no: string) => request<AfsResult>(`${base}/${encodeURIComponent(no)}/retry-refund`, { method: "POST" }),
   onBehalf: (body: { orderNo: string; type: string; items: { itemId: string; quantity: string }[]; reasonCode: string; description?: string; caseNo?: string; force?: boolean }) =>
     request<AfsResult>(`${base}/on-behalf`, { method: "POST", idempotencyKey: newIdempotencyKey(), body }),

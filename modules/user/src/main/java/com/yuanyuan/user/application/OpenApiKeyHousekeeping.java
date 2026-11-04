@@ -38,6 +38,7 @@ class OpenApiKeyHousekeeping {
 
     static final String IDLE_DAYS_KEY = "open.api-key.idle-reminder-days";
     static final String TEMPLATE = "OPEN_API_KEY_UNUSED";
+    static final String MAPPING_EVENT = "OpenApiKeyIdle";
     private static final int BATCH = 200;
     private static final DateTimeFormatter TIME =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneOffset.UTC);
@@ -82,6 +83,10 @@ class OpenApiKeyHousekeeping {
 
     /** @return 本次发出的提醒数 */
     int remindIdle() {
+        // 不是法定通知（#260 的清单之外）：运营在映射页停用后不发，也不记 unused_reminded_at（重新启用后照常提醒，变更 iteration-5 #337）
+        if (!notifications.emailMappingEnabled(MAPPING_EVENT, "OPS", TEMPLATE)) {
+            return 0;
+        }
         int idleDays = config.getInt(IDLE_DAYS_KEY, ApiKeys.DEFAULT_IDLE_REMINDER_DAYS);
         Instant nowInstant = clock.instant();
         LocalDateTime cutoff = LocalDateTime.ofInstant(nowInstant.minus(Duration.ofDays(idleDays)), ZoneOffset.UTC);

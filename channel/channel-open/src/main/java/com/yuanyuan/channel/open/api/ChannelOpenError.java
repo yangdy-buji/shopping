@@ -7,8 +7,6 @@ import com.yuanyuan.common.ErrorCode;
 public enum ChannelOpenError implements ErrorCode {
     /** 未配置或已停用的客服工具（一期未选定前为桩）。 */
     CHANNEL_OPEN_PROVIDER_UNKNOWN(ErrorCategory.INVALID_ARGUMENT, "This support tool is not configured."),
-    /** 外部工具超时、5xx 或熔断。 */
-    CHANNEL_OPEN_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "The support tool is temporarily unavailable."),
     /** webhook 或侧栏请求验签失败。 */
     CHANNEL_OPEN_SIGNATURE_INVALID(ErrorCategory.INVALID_ARGUMENT, "Invalid signature.");
 

@@ -308,6 +308,11 @@ class VoucherService {
         VoucherState st = VirtualStore.state(x);
         st.reverse(r.uses);
         v.save(x, st, at);
+        // 同一行多张券：还有别的券核销过时评价资格不收回
+        long lineRedeemed = v.vouchers.selectCount(new QueryWrapper<VoucherRow>()
+                .eq("order_no", x.orderNo)
+                .eq("item_id", x.itemId)
+                .gt("used_uses", 0));
         v.s.publish(new VoucherRedemptionReversed(
                 DomainEvent.newEventId(),
                 r.redemptionNo,
@@ -316,7 +321,11 @@ class VoucherService {
                 x.orderNo,
                 r.redemptionNo,
                 r.uses,
-                operatorId));
+                operatorId,
+                x.buyerId == null ? 0L : x.buyerId,
+                st.remaining(),
+                lineRedeemed == 0,
+                x.itemId == null ? 0L : x.itemId));
     }
 
     PageResult<RedemptionRowView> list(RedemptionQuery q) {

@@ -100,7 +100,21 @@ class OrderAftersaleLockOrderTest {
 
     private static AftersaleStatusChanged statusChanged(String to) {
         return new AftersaleStatusChanged(
-                "e1", "A1", NOW, "A1", "S1", 1L, 1L, "RETURN_REFUND", "APPROVED", to, List.of(11L), null, null, null);
+                "e1",
+                "A1",
+                NOW,
+                "A1",
+                "S1",
+                1L,
+                1L,
+                "RETURN_REFUND",
+                "APPROVED",
+                to,
+                List.of(11L),
+                null,
+                null,
+                null,
+                null);
     }
 
     private static AftersaleRefunded refunded() {
@@ -132,6 +146,9 @@ class OrderAftersaleLockOrderTest {
                         Money.usd("10.00"),
                         true,
                         List.of(new RefundSplitBrief(11L, "ITEM_PRICE", "", null, Money.usd("10.00"))))),
-                List.of());
+                List.of(),
+                null,
+                null,
+                false);
     }
 }

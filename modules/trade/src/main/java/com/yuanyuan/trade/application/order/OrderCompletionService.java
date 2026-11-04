@@ -220,6 +220,35 @@ public class OrderCompletionService {
         return true;
     }
 
+    /**
+     * 撤销核销（10 分钟窗口内）后权益不再全部到终态：把已完成的子单退回 SHIPPED（变更 iteration-5 #325）。
+     * OrderCompleted 对服务券子单没有不可逆的消费方：评价资格不由它生成（#34），收入确认不看它；买家的退款入口、自动完成口径随状态恢复。
+     */
+    public boolean reopenVirtualIfUnsettled(String orderNo) {
+        TradeOrderRow o = orders.order(orderNo);
+        if (o == null || !OrderStatus.COMPLETED.name().equals(o.status)) {
+            return false;
+        }
+        FulfillmentApi.VirtualOrderState st = fulfillment.virtualState(orderNo);
+        if (st == null || st.settled()) {
+            return false;
+        }
+        LocalDateTime now = now();
+        if (progress.reopenVirtual(orderNo, now) == 0) {
+            return false;
+        }
+        orders.log(
+                orderNo,
+                OrderStatus.COMPLETED.name(),
+                OrderStatus.SHIPPED.name(),
+                OrderTrigger.VOUCHER_REVERSED.name(),
+                OperatorType.SYSTEM.name(),
+                null,
+                CompleteType.VIRTUAL_SETTLED.name(),
+                now);
+        return true;
+    }
+
     /** 运营代为完成：同一条件更新（不看截止时间），存在暂停原因时返回 false。 */
     public boolean completeByOps(TradeOrderRow o, long opsId, String reason) {
         LocalDateTime now = now();

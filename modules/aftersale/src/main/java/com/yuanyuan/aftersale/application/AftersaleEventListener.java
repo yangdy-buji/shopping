@@ -15,11 +15,13 @@ import com.yuanyuan.aftersale.domain.ReturnPolicyEngine;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.BuyerRisk;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.cs.api.CsCaseInternalApi;
 import com.yuanyuan.cs.api.Priority;
+import com.yuanyuan.events.aftersale.AftersaleChoiceRequired;
 import com.yuanyuan.events.fulfillment.InterceptResult;
 import com.yuanyuan.events.fulfillment.LineQuantity;
 import com.yuanyuan.events.fulfillment.OrderShipped;
@@ -418,6 +420,8 @@ class AftersaleEventListener {
         } else {
             Instant d = flow.timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_AUDIT.name(), choiceNode, s.now());
             store.touchNode(a, choiceNode, d);
+            s.publisher.publishEvent(new AftersaleChoiceRequired(
+                    DomainEvent.newEventId(), a.no(), s.now(), a.no(), a.o.orderNo, a.o.userId, choiceNode, d));
         }
         return a.no();
     }

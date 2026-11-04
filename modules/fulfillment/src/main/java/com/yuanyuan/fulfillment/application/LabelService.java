@@ -8,6 +8,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.DeliveryLabeled;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
@@ -128,11 +129,13 @@ class LabelService {
                 .last("LIMIT %d".formatted(limit)));
         int labeled = 0;
         for (DeliveryOrderRow d : due) {
+            JobRound.item();
             try {
                 if (label(d.deliveryNo, List.of(), false).success()) {
                     labeled++;
                 }
             } catch (RuntimeException e) {
+                JobRound.itemFailed();
                 log.warn("auto label failed: delivery={} error={}", d.deliveryNo, e.toString());
             }
         }

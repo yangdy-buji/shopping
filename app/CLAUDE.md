@@ -114,3 +114,6 @@
 ## 验收修复 A（变更 iteration-5 #300–#306）
 - 集成测试里的事件记录器一律用 `RecordedAfterCommit`（提交后记录），不要用普通 `@EventListener`：后者在发布方事务提交前收到事件，立刻读库读到旧值
 - Redis 测试容器统一带 `--notify-keyspace-events Egx`（应用不再 CONFIG SET）。`RedisManagedMode` / `RedisDownAtStartup` / `RedisSlowAtStartup`（`DelayingTcpProxy`）；`SearchWriteBlockedIntegrationTest`；`notification/application/NotificationRetryIntegrationTest`
+
+## 验收修复 B（变更 iteration-5 #320–#349）
+- `app/ops/JobCatalog.MANUAL_DENIED`：不开放手动执行的任务与理由；`app/ops/ScheduledJobGuardTest`（每个 @Scheduled 有唯一锁、上报心跳、有手动决定）、`app/ops/SysConfigSeedGuardTest`（种子 = 代码默认、代码读的键有种子或声明不开放）；`PrivacyRightsIntegrationTest#dataInventoryFieldsAreRealColumns`；`VirtualGoodsChainIntegrationTest` Order 8、9（撤销核销）

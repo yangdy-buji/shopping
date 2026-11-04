@@ -114,8 +114,28 @@ describe("发货中心", () => {
     expect(await screen.findByText(/NOPE：No package matches/)).toBeTruthy();
   });
 
+  it("仓库没有风控复核权限：不显示复核通过；有 fulfillment:ship 时可登记预计发货日（变更 iteration-5 #322、#324）", async () => {
+    serve(
+      { method: "POST", path: `${base}/deliveries/DL1/ship-by`, status: 204 },
+      { path: "/api/admin/v1/session", body: { staffId: "9", permissions: ["fulfillment:ship"] } },
+      { path: `${base}/deliveries`, body: page([row()]) },
+      { path: `${base}/handovers`, body: [] },
+    );
+    renderPage(<ShippingCenterPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "登记预计发货日" }));
+    expect(screen.queryByRole("button", { name: "复核通过" })).toBeNull();
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("预计发货日"), { target: { value: "2026-12-20" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /登\s*记/ }));
+    await waitFor(() => {
+      const c = calls.find((x) => x.path.endsWith("/deliveries/DL1/ship-by"));
+      expect(c?.body).toMatchObject({ newShipBy: "2026-12-20" });
+    });
+  });
+
   it("生成交接单、风控复核、导入运单号", async () => {
     serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"] } },
       { method: "POST", path: `${base}/handovers`, body: { batchNo: "HB9", carrierCode: "USPS", packageCount: 2 } },
       { method: "POST", path: `${base}/deliveries/DL1/risk-release`, status: 204 },
       { method: "POST", path: `${base}/tracking-imports`, body: { succeeded: 1, failed: 1, errors: [{ rowNo: 3, deliveryNo: "DL9", code: "TRACKING_REUSED" }] } },

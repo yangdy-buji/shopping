@@ -528,7 +528,7 @@ class PrivacyRightsIntegrationTest {
                         .param(no)
                         .query(String.class)
                         .single())
-                .isEqualTo("cs:DONE,fulfillment:DONE,notification:DONE,payment:DONE,product:DONE,user:DONE");
+                .isEqualTo("cs:DONE,fulfillment:DONE,notification:DONE,payment:DONE,product:DONE,trade:DONE,user:DONE");
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(mail.last(email).subject()).contains("complete"));
 
@@ -552,8 +552,35 @@ class PrivacyRightsIntegrationTest {
 
         // 后台详情与同意查询
         PrivacyAdminApi.PrivacyRequestDetail d = privacyAdmin.detail(no);
-        assertThat(d.tasks()).hasSize(6);
+        assertThat(d.tasks()).hasSize(7);
         assertThat(privacyAdmin.consents("USER", String.valueOf(uid)).current()).isNotEmpty();
+    }
+
+    /** data_inventory 登记的字段都是实际列（变更 iteration-5 #332，防再次过时）。 */
+    @Test
+    void dataInventoryFieldsAreRealColumns() {
+        java.util.List<String> bad = new java.util.ArrayList<>();
+        jdbc.sql("SELECT table_name, field_name FROM data_inventory")
+                .query()
+                .listOfRows()
+                .forEach(r -> {
+                    String table = String.valueOf(r.get("table_name"));
+                    java.util.Set<String> columns = new java.util.HashSet<>(jdbc.sql(
+                                    "SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE()"
+                                            + " AND table_name = ?")
+                            .param(table)
+                            .query(String.class)
+                            .list());
+                    if (columns.isEmpty()) {
+                        bad.add(table + " 表不存在");
+                    }
+                    for (String f : String.valueOf(r.get("field_name")).split(",")) {
+                        if (!columns.contains(f.strip())) {
+                            bad.add(table + "." + f.strip());
+                        }
+                    }
+                });
+        assertThat(bad).isEmpty();
     }
 
     @Test
@@ -568,6 +595,16 @@ class PrivacyRightsIntegrationTest {
                         + "\"content\":\"PRIVATE-TEXT\"}");
         assertThat(inquiry.statusCode()).as(inquiry.body()).isEqualTo(200);
         String caseNo = body(inquiry).get("caseNo").asString();
+
+        // 购物车：删除后不留存（变更 iteration-5 #330）
+        jdbc.sql("INSERT INTO cart_meta (user_id, version, updated_at) VALUES (?, 1, UTC_TIMESTAMP(3))")
+                .param(uid)
+                .update();
+        jdbc.sql("INSERT INTO cart_item (id, user_id, seller_id, product_id, offer_id, quantity, selected, attr_key,"
+                        + " add_price, currency, created_at, updated_at)"
+                        + " VALUES (?, ?, 1, 1, 1, 1, 1, '', 1.00, 'USD', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .params(uid, uid)
+                .update();
 
         JsonNode check = body(b.get("/api/buyer/v1/account/closure-check"));
         assertThat(check.get("canClose").asBoolean()).isTrue();
@@ -587,6 +624,16 @@ class PrivacyRightsIntegrationTest {
                 .untilAsserted(
                         () -> assertThat(status(no)).as(() -> tasksOf(no)).isEqualTo("COMPLETED"));
         assertThat(mail.last(email).subject()).isEqualTo("Your account has been closed");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM cart_item WHERE user_id = ?")
+                        .param(uid)
+                        .query(Integer.class)
+                        .single())
+                .isZero();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM cart_meta WHERE user_id = ?")
+                        .param(uid)
+                        .query(Integer.class)
+                        .single())
+                .isZero();
         Map<String, Object> user = jdbc.sql("SELECT email, status, closed_at FROM `user` WHERE id = ?")
                 .param(uid)
                 .query()
@@ -608,7 +655,7 @@ class PrivacyRightsIntegrationTest {
                         .param(no)
                         .query(String.class)
                         .single())
-                .isEqualTo("NOT_APPLICABLE");
+                .isEqualTo("DONE");
         assertThat(jdbc.sql("SELECT completion_note FROM privacy_request WHERE request_no = ?")
                         .param(no)
                         .query(String.class)

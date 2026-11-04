@@ -33,6 +33,11 @@ public interface SearchCatalogSource {
     CursorPage<Long> listIndexableProductIds(String cursor, int limit);
 
     /** 款级评分（迭代 5 切片 5B：评价按款汇总）；没有评价的款不在结果中。 */
+    /** offer 近 30 天净销量（综合排序与销量排序用，变更 iteration-5 #339）；没有数据的 offer 不在结果里。 */
+    default java.util.Map<Long, Long> recentSales(Collection<Long> offerIds) {
+        return java.util.Map.of();
+    }
+
     default java.util.Map<Long, Rating> ratings(Collection<Long> familyIds) {
         return java.util.Map.of();
     }

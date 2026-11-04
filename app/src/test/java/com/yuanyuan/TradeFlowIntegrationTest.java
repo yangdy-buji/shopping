@@ -279,7 +279,7 @@ class TradeFlowIntegrationTest {
         }
         jdbc.sql(
                         "INSERT INTO sys_config (config_key, config_value, value_type, created_at, updated_at) VALUES ('trade.unpaid-quota', '50', 'INT',"
-                                + " UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                                + " UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE config_value = '50'")
                 .update();
     }
 
@@ -1350,7 +1350,10 @@ class TradeFlowIntegrationTest {
                 "SELLER",
                 false,
                 items,
-                List.of());
+                List.of(),
+                null,
+                null,
+                false);
     }
 
     @Test

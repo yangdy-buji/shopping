@@ -8,6 +8,7 @@ import java.time.Instant;
  * 交易（二期续费催缴；bizType = NORMAL 二期映射为业务事件 OrderPaymentFailed）。bizNo = parentOrderNo。
  *
  * @param failReason FailReason 名称
+ * @param userId 付款方（通知 PAYMENT_ACTION_REQUIRED 用，变更 iteration-5 #323；发布登记里的旧事件为 0，不发通知）
  */
 public record PayFailed(
         String eventId,
@@ -19,5 +20,6 @@ public record PayFailed(
         String txnNo,
         String failReason,
         boolean offSession,
-        int attemptNo)
+        int attemptNo,
+        long userId)
         implements DomainEvent {}

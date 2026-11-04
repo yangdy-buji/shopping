@@ -11,9 +11,9 @@
 | `deploy/init/catalog.json` | 属性（8 个）、后台类目树（3 级，13 个类目、8 个叶子，税码与默认退货政策 30 天）、叶子类目属性模板、前台类目与绑定 | 属性 code；类目 / 前台类目 = 同一父节点下的名称 | 管理后台接口 |
 | `deploy/init/fulfillment.json` | 平台配送运费模板 Standard shipping（与迁移种子一致）；首个自营仓（`draft`，待运营提供真实地址） | 模板名称；仓库 code | 管理后台接口 |
 | `deploy/init/opening-inventory.json` | 期初库存（变更 iteration-4 #405）：各仓的 offer（offerId 或 sellerSku）、期初件数、单位成本；模板中的仓为 `draft`，待财务 / 运营按实盘填写 | 仓库（每仓只能录入一次，服务端拒绝第二次） | 管理后台接口 `POST /api/admin/v1/inventory/opening-balance`（需 `--opening-inventory`） |
-| `deploy/init/config.sql` | 生产默认值：`tax.stripe` 关、`site.legal-pages` 关（法律页面，律师审阅后开启）、`web.ga4.measurement-id` 空、`trade.pay-timeout` PT15M、`tax.fallback.enabled` true | 主键（INSERT IGNORE，不覆盖已有值） | MySQL 客户端 |
+| `deploy/init/config.sql` | 生产默认值：`tax.stripe` 关、`web.ga4.measurement-id` 空、`tax.fallback.enabled` true。`site.legal-pages`（迁移默认开，#140）与 `trade.pay-timeout`（迁移种子 PT15M，#326）不在这里写，脚本末尾打印实际值供核对 | 主键（INSERT IGNORE，不覆盖已有值） | MySQL 客户端 |
 
-迁移已带的种子不在包内重复：承运商节假日（至 2027 年底；2028 年的须在 2027 年 Q4 补一个迁移）、运输时效、州基础税率、默认运费模板、通知模板、权限点与预置角色。
+迁移已带的种子不在包内重复：业务、合规、风控运行参数（V202612225102，值等于代码默认）、承运商节假日（至 2027 年底；2028 年的须在 2027 年 Q4 补一个迁移）、运输时效、州基础税率、默认运费模板、通知模板、权限点与预置角色。
 
 **待业务确认（外部条件）**：类目树与属性是首批上线的起步结构，运营确认首批商品后替换；税码一律 `txcd_99999999`（General – Tangible Goods），专用税码由财务按 Stripe Tax 税码表与各州登记情况确认；运费价格沿用迁移种子（Standard $5.99 起、Expedited $14.99 起），运营确认；首个自营仓的地址、电话、截单时间由运营提供。迁移种子里的 `OAK1`（Oakland）是开发用占位仓，生产上线前改为真实默认仓或停用。
 
@@ -55,7 +55,7 @@ mysql -h <rds-endpoint> -u <admin> shop < deploy/init/config.sql                
 
 - 管理后台“商品 / 类目”：树与税码；“前台类目”：绑定。
 - “发货设置 / 运费模板”：默认模板规则；“库存 / 仓库”：默认仓为真实仓库，`OAK1` 已停用或改为真实信息。
-- “系统设置 / 参数与功能开关”：`site.legal-pages` 关、`tax.stripe` 按财务进度；脚本输出末尾打印了上线相关键的实际值。
+- “系统设置 / 参数与功能开关”：`site.legal-pages` 开（迁移默认，律师 review 见 docs/legal/review-checklist.md）、`trade.pay-timeout` PT15M、`tax.stripe` 按财务进度；脚本输出末尾打印了上线相关键的实际值。
 - 首批商品由运营经管理后台或发品协议录入（不在初始化包内）。
 
 ## 本地验证（2026-11-02，临时 compose 项目 i4drill，空库 + 当前迁移）

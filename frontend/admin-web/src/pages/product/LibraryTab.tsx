@@ -15,6 +15,7 @@ const STATUS: Record<string, { color?: string; label: string }> = {
 
 /** 产品库（管理后台 #18）：款与变体维护，运营直接建品（创建即 ACTIVE），停产与封禁。 */
 export function LibraryTab() {
+  const [suggesting, setSuggesting] = useState<ProductItem>();
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
   const [keyword, setKeyword] = useState<string>();
@@ -52,6 +53,7 @@ export function LibraryTab() {
         <Input.Search placeholder="搜索款名" aria-label="搜索款名" allowClear onSearch={(v) => setKeyword(v || undefined)} />
         <Button type="primary" onClick={() => setCreatingFamily(true)}>新建款</Button>
       </Space>
+      {suggesting && <SuggestEditModal product={suggesting} onClose={() => setSuggesting(undefined)} />}
       <Table<FamilyItem>
         rowKey="familyId"
         size="small"
@@ -91,6 +93,7 @@ export function LibraryTab() {
                     <Space>
                       <Button size="small" onClick={() => statusAction(p, "retire")}>停产</Button>
                       <Button size="small" danger onClick={() => statusAction(p, "block")}>封禁</Button>
+                      <Button size="small" onClick={() => setSuggesting(p)}>提修改建议</Button>
                     </Space>
                   ) : null,
               },
@@ -164,5 +167,39 @@ export function LibraryTab() {
         </Form>
       </Modal>
     </>
+  );
+}
+
+/** 对已有产品提修改建议（管理后台 #29；变更 iteration-5 #341）：审核通过后生效。 */
+export function SuggestEditModal({ product, onClose }: { product: ProductItem; onClose: () => void }) {
+  const { message } = App.useApp();
+  const [title, setTitle] = useState(product.title ?? "");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal
+      open
+      title="提修改建议"
+      okText="提交审核"
+      okButtonProps={{ disabled: !title.trim() || title === product.title, loading: busy }}
+      onCancel={onClose}
+      onOk={async () => {
+        setBusy(true);
+        try {
+          await libraryApi.suggestEdit({
+            requestId: crypto.randomUUID(),
+            productId: product.productId!,
+            fields: { title: title.trim() },
+          });
+          message.success("已提交，审核通过后生效");
+          onClose();
+        } catch (e) {
+          message.error(errorMessage(e, "提交失败"));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <Input aria-label="标题" value={title} maxLength={255} onChange={(e) => setTitle(e.target.value)} />
+    </Modal>
   );
 }

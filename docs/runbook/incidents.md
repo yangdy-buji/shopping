@@ -145,6 +145,14 @@
 3. 任务都按业务表的截止时间字段扫表、读时判定：恢复后下一轮会补做，不需要手工补跑。需要立即补做的（如超时关单）可重启 worker 触发。
 4. 每日任务（洛杉矶时间）刚部署后 3 天内不会误报：未成功过的任务按本进程开始跟踪的时间计。
 
+## 定时任务逐条失败
+
+告警：`shop-job-items-failed`（P2，`job_items_failed_total{job}` 最近 1 小时增加）。扫表任务逐条容错，单条失败不中断本批；一轮全部失败时还会抛 `JobItemsFailedException`，心跳不更新，`job_status` 记 FAILED（累计 3 个周期触发心跳告警）。
+
+1. 告警标签 `job` = 调度锁名。worker 日志里按任务对应的 `failed` 日志查具体单号（aftersale.compensate 是退款发不出去，优先处理）。
+2. 只有个别单号反复失败：是坏数据，按单号查原因修复；其余单不受影响。
+3. 大面积失败：先看依赖（数据库、Stripe、EasyPost、SMTP）；恢复后下一轮自动补做，不需要手工补跑。
+
 ## 对账与巡检差异
 
 告警：`shop-consistency-diff`（钱货禁止组合巡检，`trade_consistency_open` / `report_consistency_open`）、`shop-reconcile-diff`（金额一致性巡检 `report_amount_check_open`、每日对账汇总 `report_recon_total_diffs`），均 P2。

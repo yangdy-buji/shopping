@@ -8,7 +8,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 运行参数的类型校验、规范化与敏感值掩码（管理后台“系统设置 / 参数与功能开关”，一期收尾切片 F，变更 iteration-4 #396）。
- * 类型取 sys_config.value_type：STRING / INT / LONG / BOOL / DURATION（ISO-8601，如 P7D、PT30M）/ JSON；值最长 2048。
+ * 类型取 sys_config.value_type：STRING / DECIMAL / INT / LONG / BOOL / DURATION（ISO-8601，如 P7D、PT30M）/ JSON；值最长 2048。
  * 敏感键（键名含 secret / password / token / api-key / private-key）在列表与审计中掩码；密钥本应放 Secrets Manager，这里是兜底。
  */
 public final class ConfigValues {
@@ -46,6 +46,12 @@ public final class ConfigValues {
                 case "STRING" -> {}
                 case "INT" -> Integer.parseInt(v);
                 case "LONG" -> Long.parseLong(v);
+                case "DECIMAL" -> {
+                    // 金额、比率（变更 iteration-5 #326）：写错会让售后试算、打单、风控评分每次都抛异常，所以入库前挡住
+                    if (new java.math.BigDecimal(v).signum() < 0) {
+                        return "number";
+                    }
+                }
                 case "BOOL" -> {
                     if (!"true".equalsIgnoreCase(v) && !"false".equalsIgnoreCase(v)) {
                         return "bool";
@@ -59,7 +65,7 @@ public final class ConfigValues {
             }
         } catch (RuntimeException e) {
             return switch (t) {
-                case "INT", "LONG" -> "number";
+                case "INT", "LONG", "DECIMAL" -> "number";
                 case "DURATION" -> "duration";
                 default -> "json";
             };

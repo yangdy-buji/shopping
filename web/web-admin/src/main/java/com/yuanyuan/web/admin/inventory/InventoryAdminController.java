@@ -180,7 +180,7 @@ class InventoryAdminController {
             Instant createdAt) {}
 
     @Operation(summary = "仓库列表")
-    @RequirePermission(Permissions.INVENTORY_ADJUST)
+    @RequirePermission({Permissions.INVENTORY_ADJUST, Permissions.INVENTORY_WAREHOUSE})
     @GetMapping("/warehouses")
     List<WarehouseItem> warehouses() {
         return warehouses.listWarehouses(SELLER).stream()

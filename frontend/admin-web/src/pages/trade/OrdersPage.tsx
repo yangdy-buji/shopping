@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useStaffSession } from "../../session";
 import { Button, Card, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tag, Timeline, message } from "antd";
 import { useState } from "react";
 import { tradeAdminApi, type OrderFilter, type OrderRow } from "../../api";
@@ -157,6 +158,9 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
 /** 内部备注（仅商家与平台可见，只追加；写入需 trade:order:operate，失败按后端原因提示）。 */
 export function RemarksCard({ orderNo }: { orderNo: string }) {
   const client = useQueryClient();
+  const staff = useStaffSession();
+  const staffPerms = new Set(staff.data?.permissions ?? []);
+  const canRemark = staffPerms.has("*") || staffPerms.has("trade:order:operate");
   const [text, setText] = useState("");
   const remarks = useQuery({ queryKey: ["admin-order-remarks", orderNo], queryFn: () => tradeAdminApi.remarks(orderNo) });
   const add = useMutation({
@@ -179,7 +183,7 @@ export function RemarksCard({ orderNo }: { orderNo: string }) {
           </List.Item>
         )}
       />
-      <Space.Compact style={{ width: "100%", marginTop: 8 }}>
+      {canRemark && <Space.Compact style={{ width: "100%", marginTop: 8 }}>
         <Input
           aria-label="新备注"
           maxLength={1000}
@@ -190,7 +194,7 @@ export function RemarksCard({ orderNo }: { orderNo: string }) {
         <Button type="primary" disabled={!text.trim()} loading={add.isPending} onClick={() => add.mutate()}>
           添加
         </Button>
-      </Space.Compact>
+      </Space.Compact>}
     </Card>
   );
 }

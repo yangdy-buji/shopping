@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
+import { useStaffSession } from "../../session";
 import { COMP_STATUS, csApi, errorText, money, time, type CompensationFilter, type CompensationItem } from "./csApi";
 
 const SOURCE: Record<string, string> = {
@@ -17,6 +18,10 @@ const SOURCE: Record<string, string> = {
 export function CompensationsPage() {
   const qc = useQueryClient();
   const { message } = App.useApp();
+  const session = useStaffSession();
+  const perms = new Set(session.data?.permissions ?? []);
+  const canApprove = perms.has("*") || perms.has("cs:compensation:approve");
+  const canPayout = perms.has("*") || perms.has("cs:compensation:payout");
   const [filter, setFilter] = useState<CompensationFilter>({ status: "PENDING_APPROVAL" });
   const [page, setPage] = useState(1);
   const [payout, setPayout] = useState<CompensationItem>();
@@ -98,7 +103,7 @@ export function CompensationsPage() {
             key: "ops",
             render: (_: unknown, r: CompensationItem) => (
               <Space>
-                {r.status === "PENDING_APPROVAL" && (
+                {r.status === "PENDING_APPROVAL" && canApprove && (
                   <>
                     <Button size="small" type="primary" onClick={() => approve(r.compensationNo ?? "", true)}>
                       通过
@@ -108,7 +113,7 @@ export function CompensationsPage() {
                     </Button>
                   </>
                 )}
-                {(r.status === "PENDING_PAYOUT" || (r.status === "APPROVED" && r.payoutMethod === "MANUAL_PAYOUT")) && (
+                {canPayout && (r.status === "PENDING_PAYOUT" || (r.status === "APPROVED" && r.payoutMethod === "MANUAL_PAYOUT")) && (
                   <Button size="small" onClick={() => setPayout(r)}>
                     登记打款
                   </Button>

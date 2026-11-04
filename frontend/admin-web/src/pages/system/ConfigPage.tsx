@@ -13,6 +13,7 @@ const TYPE_HINT: Record<string, string> = {
   DURATION: "ISO-8601 时长，如 P7D（7 天）、PT30M（30 分钟）",
   JSON: "JSON",
   STRING: "文本",
+  DECIMAL: "非负数字，如 10.00（不带货币符号）",
 };
 
 function matches(q: string, ...fields: (string | undefined)[]) {

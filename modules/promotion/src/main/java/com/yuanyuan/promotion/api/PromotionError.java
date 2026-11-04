@@ -9,8 +9,6 @@ public enum PromotionError implements ErrorCode {
     PROMO_QUOTE_CHANGED(ErrorCategory.CONFLICT, "Your discounts have changed. Please review your order."),
     /** 锁定失败（券已被用、预算用尽、名额用尽）；交易不创建订单并提示。 */
     PROMO_LOCK_FAILED(ErrorCategory.CONFLICT, "A discount could not be applied. Please review your order."),
-    /** 券不在有效期或不是可用状态。 */
-    PROMO_COUPON_UNAVAILABLE(ErrorCategory.BUSINESS_RULE, "This coupon is not available."),
     /** 券状态不允许该操作。 */
     PROMO_COUPON_STATE(ErrorCategory.CONFLICT, "This coupon cannot be used for this operation."),
     /** 领券超过每人限领（合并身份）。 */
@@ -36,8 +34,6 @@ public enum PromotionError implements ErrorCode {
     PROMO_BUDGET_REQUIRED(ErrorCategory.INVALID_ARGUMENT, "A budget is required for platform-funded offers."),
     /** 规则非法（阶梯不升序、门槛 ≤ 优惠、赠品池为空、M 选 N 越界、有效期非法等）；details 指出字段。 */
     PROMO_RULE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The promotion rules are invalid."),
-    /** 赠品池中的 offer 未上架且非 gift_only，或缺少生效的原价。 */
-    PROMO_GIFT_INVALID(ErrorCategory.INVALID_ARGUMENT, "A gift item is not available or has no price."),
     /** 活动或模板状态迁移不允许（如已结束再上线）。 */
     PROMO_STATUS_INVALID(ErrorCategory.CONFLICT, "This status change is not allowed."),
     /** expectedVersion 不一致。 */

@@ -49,7 +49,10 @@ class RevenuePostingRulesTest {
                 true,
                 List.of(new RefundedItem(
                         1L, 10L, 100L, "GOODS", new Quantity(BigDecimal.ONE), Money.usd("13.99"), true, splits)),
-                List.<GiftOutcome>of());
+                List.<GiftOutcome>of(),
+                null,
+                null,
+                false);
     }
 
     static Money amount(Journal j, String account, String direction) {

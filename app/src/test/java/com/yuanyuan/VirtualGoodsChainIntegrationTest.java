@@ -444,6 +444,90 @@ class VirtualGoodsChainIntegrationTest {
 
     // ---------------------------------------------------------------- 2. 服务券未核销全额退款 → 关单
 
+    /** 变更 iteration-5 #325：撤销最后一次核销后券恢复可用，子单退回 SHIPPED，评价资格收回，发更正邮件，买家能再申请退款。 */
+    @Test
+    @Order(8)
+    void reversingTheLastRedemptionReopensTheCompletedOrder() throws Exception {
+        String orderNo = placeAndPay(voucherOffer, 1, "ctoken_vc_rev");
+        awaitStatus(orderNo, "SHIPPED");
+        String voucherNo = body(buyer.get("/api/buyer/v1/orders/" + orderNo + "/vouchers"))
+                .get(0)
+                .get("voucherNo")
+                .asString();
+        String req = "rev-" + tag;
+        adminOk(
+                "POST",
+                "/api/admin/v1/fulfillment/vouchers/redeem",
+                Map.of("requestId", req + "a", "voucherNo", voucherNo, "storeId", store, "uses", 2));
+        JsonNode last = adminOk(
+                "POST",
+                "/api/admin/v1/fulfillment/vouchers/redeem",
+                Map.of("requestId", req + "b", "voucherNo", voucherNo, "storeId", store, "uses", 2));
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            Map<String, Object> t = order(orderNo);
+            assertThat(t.get("status")).isEqualTo("COMPLETED");
+            assertThat(t.get("complete_type")).isEqualTo("VIRTUAL_SETTLED");
+        });
+        adminOk(
+                "POST",
+                "/api/admin/v1/fulfillment/vouchers/redemptions/"
+                        + last.get("redemptionNo").asString() + "/reverse",
+                null);
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            Map<String, Object> t = order(orderNo);
+            assertThat(t.get("status")).isEqualTo("SHIPPED");
+            assertThat(t.get("complete_type")).isNull();
+            assertThat(t.get("completed_at")).isNull();
+        });
+        assertThat(voucherRow(voucherNo).get("used_uses")).isEqualTo(2);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(mails(BUYER_EMAIL)).anyMatch(s -> s.contains("was reversed")));
+        // 退款入口恢复：还能退剩余 2 次
+        JsonNode el = body(
+                buyer.get("/api/buyer/v1/aftersales/eligibility?orderNo=" + orderNo + "&itemId=" + itemId(orderNo)));
+        assertThat(el.get("virtual").get("maxUses").asInt()).isEqualTo(2);
+        // 再核销一次，子单重新完成
+        adminOk(
+                "POST",
+                "/api/admin/v1/fulfillment/vouchers/redeem",
+                Map.of("requestId", req + "c", "voucherNo", voucherNo, "storeId", store, "uses", 2));
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(order(orderNo).get("status")).isEqualTo("COMPLETED"));
+    }
+
+    /** 全部撤销后这一行没有核销：评价资格收回；已有其他核销时不收回（#325）。 */
+    @Test
+    @Order(9)
+    void reversingTheOnlyRedemptionWithdrawsReviewEligibility() throws Exception {
+        String orderNo = placeAndPay(voucherOffer, 1, "ctoken_vc_rev2");
+        awaitStatus(orderNo, "SHIPPED");
+        long itemId = itemId(orderNo);
+        String voucherNo = body(buyer.get("/api/buyer/v1/orders/" + orderNo + "/vouchers"))
+                .get(0)
+                .get("voucherNo")
+                .asString();
+        JsonNode r = adminOk(
+                "POST",
+                "/api/admin/v1/fulfillment/vouchers/redeem",
+                Map.of("requestId", "rev2-" + tag, "voucherNo", voucherNo, "storeId", store, "uses", 1));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(eligibilityCount(itemId)).isEqualTo(1));
+        adminOk(
+                "POST",
+                "/api/admin/v1/fulfillment/vouchers/redemptions/"
+                        + r.get("redemptionNo").asString() + "/reverse",
+                null);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(eligibilityCount(itemId)).isZero());
+    }
+
+    private int eligibilityCount(long itemId) {
+        return jdbc.sql("SELECT COUNT(*) FROM review_eligibility WHERE item_id = ?")
+                .param(itemId)
+                .query(Integer.class)
+                .single();
+    }
+
     @Test
     @Order(2)
     void unusedVoucherFullRefundClosesTheOrder() throws Exception {

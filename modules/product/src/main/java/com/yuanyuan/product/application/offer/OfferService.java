@@ -371,6 +371,12 @@ class OfferService implements OfferSellerApi {
         return shelf.offShelf(sellerId, offerIds, reason);
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public int updateCapabilities(long sellerId, UpdateCapabilitiesCommand cmd) {
+        return shelf.updateCapabilities(sellerId, cmd);
+    }
+
     // ---------- 保修条款 ----------
 
     @Override
@@ -598,7 +604,11 @@ class OfferService implements OfferSellerApi {
                 ProductSupport.instant(o.onShelfAt),
                 o.version,
                 summary,
-                shelf.blockers(o));
+                shelf.blockers(o),
+                com.yuanyuan.product.domain.offer.CapFlags.has(
+                        o.capFlags == null ? 0L : o.capFlags,
+                        com.yuanyuan.product.domain.offer.CapFlags.NOT_SEARCHABLE),
+                com.yuanyuan.product.domain.offer.CapFlags.priceHidden(o.capFlags == null ? 0L : o.capFlags));
     }
 
     // ---------------------------------------------------------------- 搭配服务（迭代 6 切片 6A）

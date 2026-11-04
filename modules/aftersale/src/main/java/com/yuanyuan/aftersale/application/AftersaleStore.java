@@ -193,7 +193,8 @@ class AftersaleStore {
                 a.itemIds(),
                 AftersaleSupport.instant(o.nodeDeadlineAt),
                 o.returnMethod,
-                inspectResult);
+                inspectResult,
+                o.systemTrigger);
     }
 
     void log(

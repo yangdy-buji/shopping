@@ -385,6 +385,32 @@ groups:
         annotations:
           summary: '任务 {{ $$labels.job }} 超过 3 个周期没有成功（超出 {{ $$values.A.Value }} 秒）'
           runbook_url: docs/runbook/incidents.md#定时任务心跳缺失
+      - uid: shop-job-items-failed
+        title: 定时任务逐条失败
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (job) (increase(job_items_failed_total[1h]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        labels:
+          severity: P2
+        annotations:
+          summary: '任务 {{ $$labels.job }} 最近 1 小时有 {{ $$values.A.Value }} 条处理失败'
+          runbook_url: docs/runbook/incidents.md#定时任务逐条失败
   - orgId: 1
     name: shop-money
     folder: shop

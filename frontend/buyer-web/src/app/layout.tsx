@@ -5,6 +5,8 @@ import { SearchBox } from "@/components/catalog/search-box";
 import { AnalyticsLoader } from "@/components/consent/analytics-loader";
 import { ChallengeProvider } from "@/components/challenge/challenge";
 import { ConsentProvider } from "@/components/consent/consent-provider";
+import { DeliveryZip } from "@/components/site/delivery-zip";
+import { MobileTabBar } from "@/components/site/mobile-tab-bar";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SkipLink } from "@/components/ui/skip-link";
 import { getSiteSettings } from "@/lib/site";
@@ -37,6 +39,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href="/c" className="text-ink hover:underline">
                 Categories
               </Link>
+              <DeliveryZip />
               <SearchBox />
               <nav aria-label="Account">
                 <AccountNav />
@@ -48,6 +51,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {children}
           </main>
           <SiteFooter legalPages={settings.legalPages} />
+          {/* 手机底部标签栏占位：页脚最后一行不被遮住 */}
+          <div className="h-12 md:hidden" aria-hidden="true" />
+          <MobileTabBar />
           <AnalyticsLoader measurementId={settings.ga4MeasurementId} />
           </ChallengeProvider>
         </ConsentProvider>

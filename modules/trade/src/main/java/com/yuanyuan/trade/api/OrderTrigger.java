@@ -16,5 +16,7 @@ public enum OrderTrigger {
     PAUSE_AUTO_COMPLETE,
     RESUME_AUTO_COMPLETE,
     /** 拒付败诉 / 接受后系统取消未出库子单（迭代 4，变更 iteration-4 #130）。 */
-    DISPUTE_LOST
+    DISPUTE_LOST,
+    /** 撤销最后一次核销后，已完成的虚拟子单退回履约中（变更 iteration-5 #325）。 */
+    VOUCHER_REVERSED
 }

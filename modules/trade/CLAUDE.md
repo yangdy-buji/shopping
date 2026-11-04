@@ -187,3 +187,6 @@
 
 ## 切片 U3（变更 iteration-5 #252）
 - `api/FlowQueryApi`（交易流程查看，只读）：`application/order/FlowQueryService` 读 `BuiltinFlow`（新增 nextStages、timeouts）与 `infrastructure/FlowStatsMapper`（未到终态子单数）
+
+## 验收修复 B（变更 iteration-5 #320–#349）
+- `application/cart/TradePrivacyHandler`（处理模块追加 trade：删除请求清购物车）；`OrderVirtualListener.on(VoucherRedemptionReversed)` → `OrderCompletionService.reopenVirtualIfUnsettled`（VIRTUAL_SETTLED 子单退回 SHIPPED，`OrderTrigger.VOUCHER_REVERSED`）；测试 `application/cart/TradePrivacyHandlerTest`、app `VirtualGoodsChainIntegrationTest`

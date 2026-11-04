@@ -42,6 +42,17 @@ public interface OfferSellerApi {
 
     BatchResult offShelf(long sellerId, List<Long> offerIds, String reason);
 
+    /**
+     * 只改“不可搜索”“隐藏价格”两个能力位（变更 iteration-5 #338；不可加购、不可售随 #22 标签与扩展属性）。按 version 条件更新；发 OfferChanged，搜索重建该产品文档。
+     *
+     * @throws com.yuanyuan.common.BizException PRODUCT_OFFER_NOT_FOUND、PRODUCT_VERSION_CONFLICT
+     */
+    default int updateCapabilities(long sellerId, UpdateCapabilitiesCommand cmd) {
+        throw new UnsupportedOperationException("updateCapabilities");
+    }
+
+    record UpdateCapabilitiesCommand(long offerId, boolean notSearchable, boolean priceHidden, int expectedVersion) {}
+
     long saveWarrantyTerms(long sellerId, SaveWarrantyTermsCommand cmd);
 
     List<WarrantyView> listWarrantyTerms(long sellerId);
@@ -140,5 +151,7 @@ public interface OfferSellerApi {
             Instant onShelfAt,
             int version,
             CatalogAdminApi.ProductSummaryView product,
-            List<ShelfBlocker> blockers) {}
+            List<ShelfBlocker> blockers,
+            boolean notSearchable,
+            boolean priceHidden) {}
 }

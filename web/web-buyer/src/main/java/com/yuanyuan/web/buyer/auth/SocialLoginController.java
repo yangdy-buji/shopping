@@ -168,6 +168,34 @@ class SocialLoginController {
         return new BuyerAuthController.BuyerSessionResponse(String.valueOf(r.userId()), r.displayName(), false);
     }
 
+    record SocialIdentityItem(String provider, java.time.Instant boundAt) {}
+
+    @Operation(operationId = "listSocialIdentities", summary = "已绑定的 Google、Apple 登录")
+    @com.yuanyuan.common.web.auth.BuyerOnly
+    @GetMapping("/social/identities")
+    java.util.List<SocialIdentityItem> identities(HttpServletRequest http) {
+        return auth
+                .listSocialIdentities(
+                        com.yuanyuan.common.web.auth.Auth.buyer(http).accountId())
+                .stream()
+                .map(i -> new SocialIdentityItem(i.provider(), i.boundAt()))
+                .toList();
+    }
+
+    @Operation(operationId = "unbindSocialIdentity", summary = "解绑 Google 或 Apple 登录（邮箱验证码仍可登录；发安全提醒邮件）")
+    @com.yuanyuan.common.web.auth.BuyerOnly
+    @RequestMapping(value = "/social/identities/{provider}", method = RequestMethod.DELETE)
+    void unbind(@org.springframework.web.bind.annotation.PathVariable String provider, HttpServletRequest http) {
+        String p = provider == null ? "" : provider.toUpperCase(java.util.Locale.ROOT);
+        if (!"GOOGLE".equals(p) && !"APPLE".equals(p)) {
+            throw new BizException(
+                    CommonError.COMMON_NOT_FOUND,
+                    com.yuanyuan.common.i18n.MessageText.variant(
+                            CommonError.COMMON_NOT_FOUND, "auth.socialProviderUnknown"));
+        }
+        auth.unbindSocial(com.yuanyuan.common.web.auth.Auth.buyer(http).accountId(), p);
+    }
+
     private OidcProvider enabled(String provider) {
         OidcProvider p = providers.get(provider);
         if (p == null || !p.enabled()) {

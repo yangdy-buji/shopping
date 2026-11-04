@@ -2629,6 +2629,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/offers/{offerId}/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置不可搜索 / 隐藏价格（按 version 条件更新，记审计） */
+        put: operations["updateOfferCapabilities"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/offers/{offerId}/services": {
         parameters: {
             query?: never;
@@ -7474,9 +7491,11 @@ export interface components {
             giftOnly?: boolean;
             /** Format: int32 */
             handlingDays?: number;
+            notSearchable?: boolean;
             offerId?: string;
             /** Format: date-time */
             onShelfAt?: string;
+            priceHidden?: boolean;
             product?: components["schemas"]["ProductItem"];
             productId?: string;
             publishIntent?: boolean;
@@ -10264,6 +10283,16 @@ export interface components {
             /** Format: date-time */
             at?: string;
             label?: string;
+        };
+        UpdateCapabilitiesRequest: {
+            /** Format: int32 */
+            expectedVersion?: number;
+            notSearchable?: boolean;
+            priceHidden?: boolean;
+        };
+        UpdateCapabilitiesResponse: {
+            /** Format: int32 */
+            version?: number;
         };
         UpdateConfigRequest: {
             reason?: string;
@@ -14685,6 +14714,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SaveOfferResponse"];
+                };
+            };
+        };
+    };
+    updateOfferCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCapabilitiesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UpdateCapabilitiesResponse"];
                 };
             };
         };

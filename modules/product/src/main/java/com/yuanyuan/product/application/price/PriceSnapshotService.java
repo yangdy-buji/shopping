@@ -2,6 +2,7 @@ package com.yuanyuan.product.application.price;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.inventory.api.StockQueryApi.OfferStockView;
 import com.yuanyuan.product.application.price.PricedOfferLookup.PricedOffer;
@@ -94,6 +95,7 @@ public class PriceSnapshotService {
             Map<Long, OfferStockView> stocks = stock.batchGetStock(ids).stream()
                     .collect(Collectors.toMap(OfferStockView::offerId, Function.identity(), (a, b) -> a));
             for (Long offerId : ids) {
+                JobRound.item();
                 try {
                     Boolean ok =
                             tx.execute(s -> snapshot(offerId, bizDate, found.get(offerId), stocks.get(offerId), now));
@@ -101,6 +103,7 @@ public class PriceSnapshotService {
                         written++;
                     }
                 } catch (RuntimeException e) {
+                    JobRound.itemFailed();
                     log.warn("price snapshot failed for offer {}: {}", offerId, e.toString());
                 }
             }

@@ -76,7 +76,48 @@ class JobCatalog {
             "report.recon-summary",
             "report.inventory-recon",
             "notification.abandoned-cart",
-            "product.review-invite");
+            "product.review-invite",
+            // 验收修复 B（变更 iteration-5 #329）：都是扫表 + 按状态推进，重跑不重复发信
+            "search.sitemap-generate", // 商品或帮助页发布后想立刻进 sitemap，不等 15 分钟
+            "search.sitemap-reconcile", // 校对，只修正差异
+            "search.suggest-sync", // 同步联想词，幂等
+            "search.hot-terms", // 重算热词，幂等
+            "fulfillment.slot-hold-expire", // 释放到期时段占用，条件更新
+            "fulfillment.service-dispatch", // 服务方恢复后立即重试派单，条件更新
+            "fulfillment.labeled-not-shipped", // 只读告警类扫描
+            "product.review-expire", // 过期资格置 EXPIRED，幂等
+            "user.stock-alert-dispatch"); // 波次按状态推进，发送日志去重
+
+    /**
+     * 不开放手动执行的任务与理由（变更 iteration-5 #329）。新任务必须进 {@link #MANUAL_ALLOWED} 或这里，
+     * 否则 app 的 ScheduledJobGuardTest 失败。
+     */
+    static final Map<String, String> MANUAL_DENIED = Map.ofEntries(
+            Map.entry("events.purge-completed", "事件发布登记清理，不可逆，只按日历执行"),
+            Map.entry("system.job-run-purge", "运行记录清理，不可逆"),
+            Map.entry("notification.send-log-sweep", "把卡住的发送记录收尾，每轮自动跑，没有手动补做的需要"),
+            Map.entry("search.cluster-probe", "只探测集群健康，手动跑没有意义"),
+            Map.entry("events.resubmit-incomplete", "补投，运维按 runbook 处理，手动触发可能放大故障"),
+            Map.entry("search.index-bootstrap", "部署引导，只在首次运行有意义"),
+            Map.entry("cs.retention-anonymize", "留存匿名化，不可逆"),
+            Map.entry("fulfillment.label-batch-purge", "清理，不可逆"),
+            Map.entry("fulfillment.service-proof-retention", "留存删除，不可逆"),
+            Map.entry("fulfillment.address-retention", "地址到期匿名化，不可逆"),
+            Map.entry("inventory.purge-tombstones", "清理，不可逆"),
+            Map.entry("notification.retention-purge", "留存删除，不可逆"),
+            Map.entry("risk.purge-decisions", "留存删除，不可逆"),
+            Map.entry("user.buyer-asset-retention", "留存删除，不可逆"),
+            Map.entry("user.privacy-retention", "留存删除，不可逆"),
+            Map.entry("channel-payment.webhook-inbox-retention", "入站载荷到期清理，不可逆"),
+            Map.entry("channel-logistics.webhook-inbox-retention", "入站载荷到期清理，不可逆"),
+            Map.entry("channel-open.webhook-inbox-retention", "入站载荷到期清理，不可逆"),
+            Map.entry("fulfillment.claim-deadline", "理赔截止提醒，重跑可能重复发信"),
+            Map.entry("fulfillment.service-schedule", "按天扫表发待预约提醒与超期取消，取消不可逆，只按日历执行"),
+            Map.entry("fulfillment.service-visit-remind", "提醒按时段窗口发送，手动提前触发会早发"),
+            Map.entry("fulfillment.provider-license", "提醒按到期日发送，没有手动补做的需要"),
+            Map.entry("product.listing-review-deadline", "超时告警每次带新事件号，手动重跑会重复发信"),
+            Map.entry("user.open-api-key-housekeeping", "提醒与到期清扫，日频足够，没有手动补做的需要"),
+            Map.entry("user.privacy-due-reminder", "法定时限提醒，重跑会重复发信"));
 
     private final ConfigurableListableBeanFactory beans;
     private final Environment env;
