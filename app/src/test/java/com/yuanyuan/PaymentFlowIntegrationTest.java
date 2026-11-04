@@ -336,7 +336,8 @@ class PaymentFlowIntegrationTest {
                 .untilAsserted(() -> assertThat(jdbc.sql("SELECT process_status FROM channel_event WHERE event_id = ?")
                                 .param(evt)
                                 .query(String.class)
-                                .single())
+                                .optional()
+                                .orElse(null))
                         .isEqualTo("IGNORED"));
         assertThat(events.of(PaySucceeded.class, paidParent)).hasSize(1);
         assertThat(count("SELECT COUNT(*) FROM payment_webhook_inbox WHERE channel_event_id = '" + evt + "'"))
@@ -396,7 +397,8 @@ class PaymentFlowIntegrationTest {
                 .untilAsserted(() -> assertThat(jdbc.sql("SELECT process_status FROM channel_event WHERE event_id = ?")
                                 .param(mismatch)
                                 .query(String.class)
-                                .single())
+                                .optional()
+                                .orElse(null))
                         .isEqualTo("AMOUNT_MISMATCH"));
         assertThat(payOrderStatus(p2)).isEqualTo("WAIT_PAY");
 
@@ -768,7 +770,8 @@ class PaymentFlowIntegrationTest {
                 .untilAsserted(() -> assertThat(jdbc.sql("SELECT process_status FROM channel_event WHERE event_id = ?")
                                 .param(revt)
                                 .query(String.class)
-                                .single())
+                                .optional()
+                                .orElse(null))
                         .isEqualTo("DONE"));
         assertThat(events.of(RefundSucceeded.class, paidParent)).hasSize(1);
     }
@@ -785,7 +788,8 @@ class PaymentFlowIntegrationTest {
                 .untilAsserted(() -> assertThat(jdbc.sql("SELECT process_status FROM channel_event WHERE event_id = ?")
                                 .param(unknown)
                                 .query(String.class)
-                                .single())
+                                .optional()
+                                .orElse(null))
                         .isEqualTo("FAILED"));
         assertThat(compensation.retryEvents()).isPositive();
         assertThat(jdbc.sql("SELECT retry_count FROM channel_event WHERE event_id = ?")
