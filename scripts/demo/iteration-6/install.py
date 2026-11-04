@@ -26,6 +26,7 @@ import importlib.util
 import os
 import sys
 import urllib.error
+import urllib.request
 import uuid
 from decimal import Decimal
 from pathlib import Path
@@ -225,10 +226,23 @@ class InstallDemo(I3.Demo):
     def wo_status(self, no) -> str:
         return self.scalar(f"SELECT status FROM service_work_order WHERE work_order_no = '{self.q(no)}'")
 
+    def upload_proof(self, no) -> str:
+        """凭证照片先走预签名上传（iteration-5 #283：登记时只接受本工单签发且已上传的键）。"""
+        photo = b"\xff\xd8\xff\xe0demo-proof\xff\xd9"
+        ticket = self.admin.post(
+            f"/api/admin/v1/service/work-orders/{no}/proof-uploads",
+            {"contentType": "image/jpeg", "contentLength": len(photo)},
+        )
+        req = urllib.request.Request(ticket["putUrl"], data=photo, method="PUT", headers={"Content-Type": "image/jpeg"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            if r.status not in (200, 204):
+                raise DemoError(f"凭证上传失败：{r.status}")
+        return ticket["fileKey"]
+
     def record(self, no, status, files=None):
         body = {"requestId": str(uuid.uuid4()), "status": status}
         if files:
-            body["fileKeys"] = files
+            body["fileKeys"] = [self.upload_proof(no) for _ in files]
         self.admin.post(f"/api/admin/v1/service/work-orders/{no}/record", body)
 
     def holds(self, order) -> int:
@@ -300,9 +314,12 @@ class InstallDemo(I3.Demo):
         self.check("时段占用", "1", self.scalar(f"SELECT held FROM service_capacity_slot WHERE id = {int(slot)}"))
         freight = Decimal(page["components"]["summary"]["data"]["freight"]["amount"])
         self.check("服务方配送不收运费", Decimal("0"), freight, ok=freight == Decimal("0"))
+        booked_before = int(self.scalar(f"SELECT booked FROM service_capacity_slot WHERE id = {int(slot)}"))
         order = self.submit_pay(page)
         wo = self.wait_work_order(order, "DISPATCHED")
-        self.check("付款后转预订", "1", self.scalar(f"SELECT booked FROM service_capacity_slot WHERE id = {int(slot)}"))
+        # 时段跨演示复用，booked 是累计值，核对增量
+        booked_after = int(self.scalar(f"SELECT booked FROM service_capacity_slot WHERE id = {int(slot)}"))
+        self.check("付款后转预订（增量）", "1", str(booked_after - booked_before))
         self.wait(lambda: self.holds(order) == 1, 30, "SERVICE_PENDING 暂停")
         delivery = self.scalar(f"SELECT delivery_no FROM delivery_order WHERE order_no = '{self.q(order)}'")
         self.check(
