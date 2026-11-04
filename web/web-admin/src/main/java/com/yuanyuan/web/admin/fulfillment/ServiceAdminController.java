@@ -11,6 +11,8 @@ import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.CreateProviderCommand
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ExceptionCommand;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.LicenseCommand;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProofCommand;
+import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProofUploadCommand;
+import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProofUploadView;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProviderDetailView;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProviderStatusUpdate;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ServiceAreaCommand;
@@ -192,7 +194,7 @@ class ServiceAdminController {
 
     record SvcLogEntry(String action, String toStatus, String operatorType, Instant at, String remark) {}
 
-    record SvcProofEntry(String proofType, String fileKey, String content, Instant at) {}
+    record SvcProofEntry(String proofType, String fileKey, String url, String content, Instant at) {}
 
     record SvcWorkOrderDetail(
             SvcWorkOrderRow workOrder,
@@ -217,7 +219,7 @@ class ServiceAdminController {
                     d.rescheduleCount(),
                     d.reassignCount(),
                     d.proofs().stream()
-                            .map(p -> new SvcProofEntry(p.proofType(), p.fileKey(), p.content(), p.at()))
+                            .map(p -> new SvcProofEntry(p.proofType(), p.fileKey(), p.url(), p.content(), p.at()))
                             .toList(),
                     d.timeline().stream()
                             .map(l -> new SvcLogEntry(l.action(), l.toStatus(), l.operatorType(), l.at(), l.remark()))
@@ -284,6 +286,14 @@ class ServiceAdminController {
             String remark) {}
 
     record SvcProofRequest(String proofType, String fileKey, String content) {}
+
+    record SvcProofUploadRequest(String contentType, long contentLength) {}
+
+    record SvcProofUploadResponse(String fileKey, String putUrl, String contentType, Instant expiresAt) {
+        static SvcProofUploadResponse of(ProofUploadView v) {
+            return new SvcProofUploadResponse(v.fileKey(), v.putUrl(), v.contentType(), v.expiresAt());
+        }
+    }
 
     record SvcCompleteRequest(String serialNo, String requestId) {}
 
@@ -529,6 +539,14 @@ class ServiceAdminController {
         return SvcWorkOrderRow.of(v, null, null, null);
     }
 
+    @Operation(operationId = "adminServiceWorkOrderProofUpload", summary = "代录：签发凭证照片的预签名上传")
+    @RequirePermission(Permissions.FULFILLMENT_SERVICE_DISPATCH)
+    @PostMapping("/work-orders/{no}/proof-uploads")
+    SvcProofUploadResponse opsProofUpload(@PathVariable String no, @RequestBody SvcProofUploadRequest r) {
+        return SvcProofUploadResponse.of(
+                admin.presignProof(no, new ProofUploadCommand(r.contentType(), r.contentLength())));
+    }
+
     @Operation(operationId = "adminServiceWorkOrderRecord", summary = "代录开工、完工、爽约或失败（requestId 幂等）")
     @RequirePermission(Permissions.FULFILLMENT_SERVICE_DISPATCH)
     @PostMapping("/work-orders/{no}/record")
@@ -581,6 +599,15 @@ class ServiceAdminController {
     @PostMapping("/technician/work-orders/{no}/start")
     void start(@PathVariable String no, HttpServletRequest http) {
         technicians.start(Auth.admin(http).accountId(), no, null);
+    }
+
+    @Operation(operationId = "adminTechnicianProofUpload", summary = "技师端：签发凭证照片的预签名上传")
+    @RequirePermission(Permissions.FULFILLMENT_SERVICE_TECHNICIAN)
+    @PostMapping("/technician/work-orders/{no}/proof-uploads")
+    SvcProofUploadResponse proofUpload(
+            @PathVariable String no, @RequestBody SvcProofUploadRequest r, HttpServletRequest http) {
+        return SvcProofUploadResponse.of(technicians.presignProof(
+                Auth.admin(http).accountId(), no, new ProofUploadCommand(r.contentType(), r.contentLength())));
     }
 
     @Operation(operationId = "adminTechnicianProof", summary = "登记凭证（照片先直传对象存储）")

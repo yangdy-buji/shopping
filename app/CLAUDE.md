@@ -98,3 +98,7 @@
 - `ComplaintReportIntegrationTest#adminEndpointsEnforcePermissionsOverRealHttp`、留存任务断言证据对象删除（ObjectStorage 用替身）；`VirtualGoodsChainIntegrationTest` 追加超时只告警、过期退款转客服、查券限频（Order 99，放最后）；`AftersaleFlowIntegrationTest` 追加单纯封禁、REPLACE 同意后到 RESHIPPED；`InventoryFlowIntegrationTest` 追加期初权限
 ## 迭代 6 切片 6A（变更 iteration-5 #120–#139）
 - `ServiceAppointmentChainIntegrationTest`（MySQL + Redis + stripe-mock + Mailpit，真实 HTTP）：服务方资质与启用、商品页覆盖 → 送装一体（未选时段阻断、HOLD_SLOT 原地续期、提交续期、付款转预订与自动派单、提货、代录完工、签收与解除 SERVICE_PENDING）→ 未付款关单释放时段 → 签收后预约、改约、24 小时限制、两次爽约 FAILED 自动退服务费 → 买家取消服务 → 主商品退款联动（工单取消、联动单、子单关闭、运费全退）→ 质量问题 redoService 与再次退款 → 60 天未预约取消退费；主商品签收由测试发布 OrderDelivered（本类不起 easypost-mock）
+
+## 波次 2 遗留修复 W2F（变更 iteration-5 #280–#289）
+- `AppIntegrationTest#committedOpenApiSpecsAreUpToDate` 比对文本（键序、格式、内容任一漂移都失败）；写出模式与 `generate.mjs` 逐字节相同；`springdoc.writer-with-order-by-keys: true`
+- `ServiceAppointmentChainIntegrationTest` 追加 MinIO + easypost-mock，主商品真实签收、改地址、未提货转快递、旧机回收、INCLUDED、换服务方、已完工与部分件数联动、6 个定时任务入口（`createBean(ServiceJobs.class)`）、完工照片上传与隐私、12 个模板内容、弃购

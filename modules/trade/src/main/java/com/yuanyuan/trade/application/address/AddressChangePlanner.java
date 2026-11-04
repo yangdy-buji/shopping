@@ -260,13 +260,22 @@ class AddressChangePlanner {
     /** 新地址下各子单运费（按“卖家 + 配送方 + 配送方式”一次计算、按重量分摊）；任一分组不可达返回 null。 */
     private Map<String, Money> freight(List<TradeOrderRow> subs, ReceiverSnapshot to) {
         Map<String, List<TradeOrderRow>> groups = new LinkedHashMap<>();
+        Map<String, Money> out = new LinkedHashMap<>();
         for (TradeOrderRow o : subs) {
+            // 服务方配送的子单不收快递运费（配送费含在服务费内，变更 iteration-5 #123、#287）：换地址也不按快递重算
+            if ("PROVIDER_DELIVERY".equals(o.shipMode)) {
+                out.put(o.orderNo, Money.usd(BigDecimal.ZERO));
+                continue;
+            }
             groups.computeIfAbsent(o.sellerId + ":" + o.deliveryBy + ":" + o.shippingMethod, k -> new ArrayList<>())
                     .add(o);
         }
+        if (groups.isEmpty()) {
+            return out;
+        }
         Map<String, List<OrderItemRow>> items = new HashMap<>();
         Set<Long> offerIds = new LinkedHashSet<>();
-        for (TradeOrderRow o : subs) {
+        for (TradeOrderRow o : groups.values().stream().flatMap(List::stream).toList()) {
             List<OrderItemRow> rows = orders.itemsOf(o.orderNo).stream()
                     .filter(i -> !ItemType.SERVICE.name().equals(i.itemType))
                     .toList();
@@ -317,7 +326,6 @@ class AddressChangePlanner {
         for (FulfillmentApi.FreightQuote fq : fulfillment.calculateFreight(queries)) {
             quotes.put(fq.queryKey(), fq);
         }
-        Map<String, Money> out = new LinkedHashMap<>();
         for (Map.Entry<String, List<TradeOrderRow>> e : groups.entrySet()) {
             FulfillmentApi.FreightQuote fq = quotes.get(e.getKey());
             if (fq == null || !fq.deliverable()) {

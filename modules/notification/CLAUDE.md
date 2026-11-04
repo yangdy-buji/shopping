@@ -87,3 +87,8 @@
 - 测试：`application/SendPolicyTest`、`PreferenceServiceTest`、`AbandonedCartServiceTest`；app `NotificationPreferenceIntegrationTest`
 ## 迭代 6 切片 6A（变更 iteration-5 #133）
 - `application/ServiceMailListener` + V202612224406：上门服务买家邮件与运营邮件，只带订单号、时段与链接
+
+## 波次 2 遗留修复 W2F（变更 iteration-5 #288–#291）
+- 待预约提醒与超期取消文案不再说“已送达”（V202612224903）
+- `SuppressionApi` 仍无调用方：写入来源是 SES 退信 / 投诉（SNS → web-hook），待外部账号；SMTP 阶段不写抑制名单（口径见 iteration-5 #290）
+- 弃购端到端（真实购物车行 → 真实 SMTP）：app `ServiceAppointmentChainIntegrationTest#abandonedCartMailListsRealCartLinesFromTheRealCart`

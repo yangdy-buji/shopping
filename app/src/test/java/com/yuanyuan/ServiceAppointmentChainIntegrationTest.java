@@ -5,6 +5,8 @@ import static org.awaitility.Awaitility.await;
 
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
+import com.yuanyuan.fulfillment.application.FulfillmentJobs;
+import com.yuanyuan.fulfillment.application.ServiceJobs;
 import java.math.BigDecimal;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
@@ -13,6 +15,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -43,6 +46,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -60,6 +64,9 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>已完工服务的质量问题：redoService 免费返工；返工完成后再申请可同意退款
  *   <li>超 60 天未预约：履约取消、售后退服务费
  * </ol>
+ *
+ * 切片 W2F 补测（MinIO + easypost-mock，变更 iteration-5 #286–#289）：真实签收开放预约、改地址、未提货转快递、旧机回收、INCLUDED、技师爽约换服务方、
+ * 已完工与部分件数联动、6 个定时任务入口、完工照片上传与隐私、12 个通知模板、弃购邮件（真实购物车）。
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -71,6 +78,25 @@ class ServiceAppointmentChainIntegrationTest {
 
     static final String WEBHOOK_SECRET = "whsec_test_local_only";
     static final String BUYER_EMAIL = "install.buyer@example.test";
+    static final String OPS_EMAIL = "ops.team@example.test";
+    static final String EASYPOST_SECRET = "easypost_whsec_test_local_only";
+    static final byte[] PHOTO = "fake-jpeg-bytes".getBytes(StandardCharsets.UTF_8);
+
+    @SuppressWarnings("resource")
+    static final GenericContainer<?> MINIO = new GenericContainer<>("alpine/minio:RELEASE.2025-10-15T17-29-55Z")
+            .withCommand("server", "/home/minio/data")
+            .withEnv("MINIO_ROOT_USER", "minio-test")
+            .withEnv("MINIO_ROOT_PASSWORD", "minio-test-secret")
+            .withExposedPorts(9000)
+            .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));
+
+    @SuppressWarnings("resource")
+    static final GenericContainer<?> EASYPOST = new GenericContainer<>(new ImageFromDockerfile(
+                            "shop-easypost-mock-it", false)
+                    .withFileFromPath(
+                            ".", Path.of("../deploy/docker/easypost-mock").toAbsolutePath()))
+            .withExposedPorts(12112)
+            .waitingFor(Wait.forHttp("/_mock/health"));
 
     @SuppressWarnings("resource")
     static final GenericContainer<?> STRIPE_MOCK = new GenericContainer<>("stripe/stripe-mock:v0.206.0")
@@ -86,6 +112,19 @@ class ServiceAppointmentChainIntegrationTest {
     static void externals(DynamicPropertyRegistry r) {
         STRIPE_MOCK.start();
         MAILPIT.start();
+        MINIO.start();
+        EASYPOST.start();
+        String s3 = "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000);
+        r.add("shop.storage.s3.endpoint", () -> s3);
+        r.add("shop.storage.s3.public-endpoint", () -> s3);
+        r.add("shop.storage.s3.access-key", () -> "minio-test");
+        r.add("shop.storage.s3.secret-key", () -> "minio-test-secret");
+        r.add("shop.storage.s3.bucket", () -> "service-chain");
+        r.add("shop.storage.s3.auto-create-bucket", () -> "true");
+        r.add(
+                "shop.channel.easypost.base-url",
+                () -> "http://" + EASYPOST.getHost() + ":" + EASYPOST.getMappedPort(12112));
+        r.add("shop.notification.ops-email", () -> OPS_EMAIL);
         r.add(
                 "shop.channel.stripe.base-url",
                 () -> "http://" + STRIPE_MOCK.getHost() + ":" + STRIPE_MOCK.getMappedPort(12111));
@@ -131,6 +170,9 @@ class ServiceAppointmentChainIntegrationTest {
     String deliveryInstall;
     String install;
     int payCounter;
+    long wh;
+    String leaf;
+    String brand;
 
     // ---------------------------------------------------------------- 0. 后台准备
 
@@ -139,7 +181,7 @@ class ServiceAppointmentChainIntegrationTest {
     void adminSetsUpProviderCapacityAndServices() throws Exception {
         admin = new Browser();
         adminLogin(admin);
-        long wh = warehouse();
+        wh = warehouse();
         provider = adminOk(
                         "POST",
                         "/api/admin/v1/service/providers",
@@ -219,16 +261,16 @@ class ServiceAppointmentChainIntegrationTest {
         String root = adminOk("POST", "/api/admin/v1/catalog/categories", Map.of("name", "Home " + tag))
                 .get("id")
                 .asString();
-        String leaf = adminOk(
+        leaf = adminOk(
                         "POST",
                         "/api/admin/v1/catalog/categories",
                         Map.of("parentId", root, "name", "AC " + tag, "taxCode", "txcd_99999999"))
                 .get("id")
                 .asString();
-        String brand = adminOk("POST", "/api/admin/v1/catalog/brands", Map.of("name", "Cool " + tag))
+        brand = adminOk("POST", "/api/admin/v1/catalog/brands", Map.of("name", "Cool " + tag))
                 .get("id")
                 .asString();
-        goods = goodsOffer(leaf, brand);
+        goods = goodsOffer(leaf, brand, "G");
         adminOk("POST", "/api/admin/v1/prices/changes", priceChange(goods, "300.00"));
         inbound(wh, goods, 50);
         deliveryInstall = serviceOffer(leaf, brand, "DI", "DELIVERY_INSTALL", "120.00");
@@ -354,13 +396,7 @@ class ServiceAppointmentChainIntegrationTest {
         adminOk(
                 "POST",
                 "/api/admin/v1/service/work-orders/" + wo + "/record",
-                Map.of(
-                        "requestId",
-                        "c-" + wo,
-                        "status",
-                        "COMPLETED",
-                        "fileKeys",
-                        List.of("service/" + wo + "/after.jpg")));
+                Map.of("requestId", "c-" + wo, "status", "COMPLETED", "fileKeys", List.of(uploadedProof(wo))));
         // 完工 = 发货单签收，解除 SERVICE_PENDING，开始计自动完成
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             Map<String, Object> done = order(p.orderNo);
@@ -511,7 +547,7 @@ class ServiceAppointmentChainIntegrationTest {
         JsonNode slots = body(buyer.get("/api/buyer/v1/service-orders/" + wo + "/slots"));
         schedule(wo, slots.get(0).get("slotId").asString());
         record(wo, "STARTED", null);
-        record(wo, "COMPLETED", List.of("service/" + wo + "/after.jpg"));
+        record(wo, "COMPLETED", List.of(uploadedProof(wo)));
         long item = serviceItem(p.orderNo);
         // 未完工前的取消已不可用；完工后走质量问题
         String no = applyService(p.orderNo, item, "REFUND_ONLY_SHIPPED", "INSTALL_QUALITY", "q1-" + wo);
@@ -534,7 +570,7 @@ class ServiceAppointmentChainIntegrationTest {
         assertThat(status(wo)).isEqualTo("COMPLETED");
         schedule(redo, slots.get(1).get("slotId").asString());
         record(redo, "STARTED", null);
-        record(redo, "COMPLETED", List.of("service/" + redo + "/after.jpg"));
+        record(redo, "COMPLETED", List.of(uploadedProof(redo)));
         String again = applyService(p.orderNo, item, "REFUND_ONLY_SHIPPED", "INSTALL_QUALITY", "q2-" + wo);
         adminOk("POST", "/api/admin/v1/aftersales/" + again + "/approve", Map.of());
         await().atMost(Duration.ofSeconds(30))
@@ -672,12 +708,7 @@ class ServiceAppointmentChainIntegrationTest {
         String wo = await().atMost(Duration.ofSeconds(30))
                 .until(() -> workOrder(p.orderNo, "PENDING_SCHEDULE"), v -> v != null);
         delivered(p.orderNo);
-        await().atMost(Duration.ofSeconds(20))
-                .untilAsserted(() -> assertThat(body(buyer.get("/api/buyer/v1/service-orders/" + wo))
-                                .get("workOrder")
-                                .get("bookable")
-                                .asBoolean())
-                        .isTrue());
+        await().atMost(Duration.ofSeconds(20)).ignoreExceptions().until(() -> bookable(wo));
         return wo;
     }
 
@@ -774,14 +805,21 @@ class ServiceAppointmentChainIntegrationTest {
                 "/api/admin/v1/service/technician/work-orders/" + wo + "/complete",
                 "{\"requestId\":\"t0-" + wo + "\"}");
         assertThat(noProof.statusCode()).as(noProof.body()).isEqualTo(422);
-        adminOk(
-                "POST",
-                "/api/admin/v1/service/technician/work-orders/" + wo + "/proofs",
-                Map.of("proofType", "AFTER_PHOTO", "fileKey", "s/after.jpg"));
-        adminOk(
-                "POST",
-                "/api/admin/v1/service/technician/work-orders/" + wo + "/proofs",
-                Map.of("proofType", "SIGNATURE", "fileKey", "s/sign.png"));
+        for (String proofType : List.of("AFTER_PHOTO", "SIGNATURE")) {
+            JsonNode ticket = adminOk(
+                    "POST",
+                    "/api/admin/v1/service/technician/work-orders/" + wo + "/proof-uploads",
+                    Map.of("contentType", "image/jpeg", "contentLength", PHOTO.length));
+            put(ticket);
+            adminOk(
+                    "POST",
+                    "/api/admin/v1/service/technician/work-orders/" + wo + "/proofs",
+                    Map.of(
+                            "proofType",
+                            proofType,
+                            "fileKey",
+                            ticket.get("fileKey").asString()));
+        }
         adminOk(
                 "POST",
                 "/api/admin/v1/service/technician/work-orders/" + wo + "/complete",
@@ -815,7 +853,7 @@ class ServiceAppointmentChainIntegrationTest {
                         "type",
                         "SITE_NOT_READY",
                         "fileKeys",
-                        List.of("s/site.jpg"),
+                        List.of(uploadedProof(wo2)),
                         "remark",
                         "No outlet",
                         "requestId",
@@ -897,15 +935,1140 @@ class ServiceAppointmentChainIntegrationTest {
         assertThat(slot(slotId, "held")).isEqualTo(held);
     }
 
+    // ================================================================ 补测（切片 W2F，变更 iteration-5 #286–#289）
+
+    String goodsHaul;
+    String goodsIncluded;
+    String haul;
+    String includedInstall;
+    FulfillmentJobs carrierJobs;
+    ServiceJobs serviceJobs;
+
+    @Test
+    @Order(10)
+    void edgeScenarioSetup() throws Exception {
+        adminPut(
+                "/api/admin/v1/service/providers/" + provider + "/areas",
+                List.of(area("DELIVERY_INSTALL"), area("INSTALL"), area("HAUL_AWAY")));
+        // 前面的用例已占满部分时段
+        adminPut(
+                "/api/admin/v1/service/providers/" + provider + "/capacity",
+                Map.of(
+                        "from", LocalDate.now().plusDays(3).toString(),
+                        "to", LocalDate.now().plusDays(10).toString(),
+                        "windows",
+                                List.of(
+                                        Map.of("windowCode", "AM", "start", "08:00", "end", "12:00", "capacity", 60),
+                                        Map.of("windowCode", "PM", "start", "16:00", "end", "20:00", "capacity", 60))));
+        haul = serviceOffer(leaf, brand, "HA", "HAUL_AWAY", "30.00");
+        includedInstall = serviceOffer(leaf, brand, "FREE", "INSTALL", "50.00");
+        goodsHaul = goodsOffer(leaf, brand, "H");
+        goodsIncluded = goodsOffer(leaf, brand, "I");
+        for (String g : List.of(goodsHaul, goodsIncluded)) {
+            adminOk("POST", "/api/admin/v1/prices/changes", priceChange(g, "200.00"));
+            inbound(wh, g, 30);
+        }
+        adminPut(
+                "/api/admin/v1/offers/" + goodsHaul + "/services",
+                List.of(
+                        Map.of(
+                                "serviceOfferId",
+                                install,
+                                "mode",
+                                "OPTIONAL",
+                                "exclusiveGroup",
+                                "INSTALL",
+                                "requiresOnSite",
+                                false,
+                                "sortOrder",
+                                1),
+                        Map.of("serviceOfferId", haul, "mode", "OPTIONAL", "requiresOnSite", true, "sortOrder", 2)));
+        adminPut(
+                "/api/admin/v1/offers/" + goodsIncluded + "/services",
+                List.of(Map.of(
+                        "serviceOfferId",
+                        includedInstall,
+                        "mode",
+                        "INCLUDED",
+                        "requiresOnSite",
+                        false,
+                        "sortOrder",
+                        1)));
+        for (String g : List.of(goodsHaul, goodsIncluded)) {
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(adminOk("GET", "/api/admin/v1/offers/" + g, null)
+                                    .get("status")
+                                    .asString())
+                            .isEqualTo("ON_SHELF"));
+        }
+        JsonNode setting = adminOk("GET", "/api/admin/v1/fulfillment/settings", null);
+        admin.send(
+                "PUT",
+                "/api/admin/v1/fulfillment/settings",
+                "{\"autoLabelEnabled\":" + setting.get("autoLabelEnabled").asBoolean() + ",\"coolingMinutes\":0"
+                        + ",\"labelMode\":\"" + setting.get("labelMode").asString() + "\",\"shipTrigger\":\""
+                        + setting.get("shipTrigger").asString() + "\",\"showTrackingBeforePickup\":"
+                        + setting.get("showTrackingBeforePickup").asBoolean() + ",\"version\":"
+                        + setting.get("version").asInt()
+                        + "}",
+                true);
+        assertThat(adminOk("GET", "/api/admin/v1/fulfillment/settings", null)
+                        .get("coolingMinutes")
+                        .asInt())
+                .isZero();
+        carrierJobs = ctx.getAutowireCapableBeanFactory().createBean(FulfillmentJobs.class);
+        serviceJobs = ctx.getAutowireCapableBeanFactory().createBean(ServiceJobs.class);
+    }
+
+    static Map<String, Object> area(String type) {
+        return Map.of("zipPrefix", "946", "serviceType", type, "timeZone", "America/Los_Angeles", "leadDays", 0);
+    }
+
+    /** 真实发货：自动打单任务（easypost-mock 面单）→ 后台扫码出库，返回运单号。 */
+    String shipViaCarrier(String orderNo) throws Exception {
+        await().atMost(Duration.ofSeconds(20)).until(() -> delivery(orderNo) != null);
+        carrierJobs.autoLabel();
+        String tracking = jdbc.sql("SELECT tracking_no FROM package WHERE order_no = ? AND direction = 'OUTBOUND'")
+                .param(orderNo)
+                .query(String.class)
+                .single();
+        adminOk("POST", "/api/admin/v1/fulfillment/outbound/scan", Map.of("trackingNo", tracking));
+        return tracking;
+    }
+
+    /** 推进模拟服务的轨迹并包成 EasyPost Event 自签投递到 webhook 入口。 */
+    void advance(String tracking, String trackStatus) throws Exception {
+        HttpClient http = HttpClient.newHttpClient();
+        HttpResponse<String> adv = http.send(
+                HttpRequest.newBuilder(URI.create("http://" + EASYPOST.getHost() + ":" + EASYPOST.getMappedPort(12112)
+                                + "/_mock/trackers/" + tracking + "/advance?status=" + trackStatus))
+                        .POST(HttpRequest.BodyPublishers.noBody())
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(adv.statusCode()).as(adv.body()).isEqualTo(200);
+        String event = "{\"id\":\"evt_" + UUID.randomUUID()
+                + "\",\"object\":\"Event\",\"mode\":\"test\",\"description\":\"tracker.updated\",\"result\":"
+                + json.writeValueAsString(json.readTree(adv.body()).get("tracker")) + "}";
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(
+                java.text.Normalizer.normalize(EASYPOST_SECRET, java.text.Normalizer.Form.NFKD)
+                        .getBytes(StandardCharsets.UTF_8),
+                "HmacSHA256"));
+        HttpResponse<String> hook = http.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/webhooks/logistics/easypost"))
+                        .header("Content-Type", "application/json")
+                        .header(
+                                "X-Hmac-Signature",
+                                "hmac-sha256-hex="
+                                        + HexFormat.of().formatHex(mac.doFinal(event.getBytes(StandardCharsets.UTF_8))))
+                        .POST(HttpRequest.BodyPublishers.ofString(event))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(hook.statusCode()).as(hook.body()).isEqualTo(200);
+    }
+
+    Map<String, Object> workOrderRow(String wo) {
+        return jdbc.sql("SELECT * FROM service_work_order WHERE work_order_no = ?")
+                .param(wo)
+                .query()
+                .singleRow();
+    }
+
+    long workOrderItem(String wo) {
+        return ((Number) workOrderRow(wo).get("item_id")).longValue();
+    }
+
+    long goodsItem(String orderNo) {
+        return jdbc.sql("SELECT item_id FROM order_item WHERE order_no = ? AND item_type = 'GOODS'")
+                .param(orderNo)
+                .query(Long.class)
+                .single();
+    }
+
+    boolean bookable(String wo) throws Exception {
+        return body(buyer.get("/api/buyer/v1/service-orders/" + wo))
+                .get("workOrder")
+                .get("bookable")
+                .asBoolean();
+    }
+
+    Placed placeDeliveryInstall() throws Exception {
+        JsonNode page = session(deliveryInstall);
+        JsonNode picker = page.get("components")
+                .get("services")
+                .get("data")
+                .get("slotPickers")
+                .get(0);
+        String slotId = picker.get("slots").get(0).get("slotId").asString();
+        page = hold(page, picker.get("serviceLineKey").asString(), slotId);
+        Placed p = submit(page);
+        pay(p);
+        return p;
+    }
+
+    // ---------------------------------------------------------------- 真实签收 → 开放预约
+
+    @Test
+    @Order(11)
+    void realCarrierDeliveryOpensBookingAndStartsTheClock() throws Exception {
+        Placed p = placeAndPay(install);
+        String wo = await().atMost(Duration.ofSeconds(30))
+                .until(() -> workOrder(p.orderNo, "PENDING_SCHEDULE"), v -> v != null);
+        assertThat(bookable(wo)).isFalse();
+        String tracking = shipViaCarrier(p.orderNo);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(order(p.orderNo).get("status")).isEqualTo("SHIPPED"));
+        assertThat(bookable(wo)).as("发货不等于签收").isFalse();
+        advance(tracking, "in_transit");
+        advance(tracking, "delivered");
+        await().atMost(Duration.ofSeconds(30)).ignoreExceptions().until(() -> bookable(wo));
+        Map<String, Object> row = workOrderRow(wo);
+        assertThat(row.get("goods_delivered_at")).isNotNull();
+        assertThat(row.get("schedule_due_at")).isNotNull();
+        assertThat(row.get("expire_at")).isNotNull();
+        // 签收后“请预约”第一封
+        await().atMost(Duration.ofSeconds(20))
+                .until(() ->
+                        !mails(BUYER_EMAIL, "Book your service appointment").isEmpty());
+        assertThat(holds(p.orderNo)).isEqualTo(1);
+    }
+
+    // ---------------------------------------------------------------- 改地址
+
+    String addressAt(String street, String city, String state, String zip) throws Exception {
+        HttpResponse<String> r = buyer.post(
+                "/api/buyer/v1/addresses",
+                "{\"address\":{\"receiverName\":\"Install Buyer\",\"phone\":\"+14155550123\",\"country\":\"US\","
+                        + "\"region\":\"" + state + "\",\"city\":\"" + city + "\",\"line1\":\"" + street
+                        + "\",\"postalCode\":\"" + zip + "\"},\"verified\":false}");
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(201);
+        return body(r).get("id").asString();
+    }
+
+    @Test
+    @Order(12)
+    void changingTheAddressChecksCoverageAndZipChangeReturnsToPendingSchedule() throws Exception {
+        Placed p = placeDeliveryInstall();
+        String wo =
+                await().atMost(Duration.ofSeconds(30)).until(() -> workOrder(p.orderNo, "DISPATCHED"), v -> v != null);
+        String slotId = String.valueOf(workOrderRow(wo).get("slot_id"));
+        int booked = slot(slotId, "booked");
+        String base = "/api/buyer/v1/orders/parents/" + p.parent + "/address-change";
+
+        // 没有服务方覆盖：预览不可改、提交拒绝、工单不动
+        String far = addressAt("1 Broadway", "New York", "NY", "10001");
+        JsonNode preview = body(buyer.get(base + "/preview?addressId=" + far));
+        assertThat(preview.get("modifiable").asBoolean()).isFalse();
+        assertThat(preview.get("reasonCode").asString()).isEqualTo("SERVICE_NOT_COVERED");
+        HttpResponse<String> rejected = buyer.post(base, "{\"addressId\":\"" + far + "\",\"expectedVersion\":1}");
+        assertThat(rejected.statusCode()).as(rejected.body()).isGreaterThanOrEqualTo(400);
+        assertThat(status(wo)).isEqualTo("DISPATCHED");
+
+        // 同邮编换街道：工单地址更新，时段不动
+        String sameZip = addressAt("9 Clay St", "Oakland", "CA", "94607");
+        HttpResponse<String> moved = buyer.post(base, "{\"addressId\":\"" + sameZip + "\",\"expectedVersion\":1}");
+        assertThat(moved.statusCode()).as(moved.body()).isEqualTo(200);
+        assertThat(status(wo)).isEqualTo("DISPATCHED");
+        assertThat(slot(slotId, "booked")).isEqualTo(booked);
+        assertThat(body(buyer.get("/api/buyer/v1/service-orders/" + wo))
+                        .get("addressLine")
+                        .asString())
+                .contains("9 Clay St");
+
+        // 邮编变化：释放时段、清服务方、回待预约，买家重新选（送装一体不等签收）
+        String newZip = addressAt("5 Hollis St", "Emeryville", "CA", "94608");
+        HttpResponse<String> rezoned = buyer.post(base, "{\"addressId\":\"" + newZip + "\",\"expectedVersion\":2}");
+        assertThat(rezoned.statusCode()).as(rezoned.body()).isEqualTo(200);
+        Map<String, Object> row = workOrderRow(wo);
+        assertThat(row.get("status")).isEqualTo("PENDING_SCHEDULE");
+        assertThat(row.get("provider_id")).isNull();
+        assertThat(row.get("slot_id")).isNull();
+        assertThat(row.get("service_zip")).isEqualTo("94608");
+        assertThat(row.get("schedule_due_at")).isNotNull();
+        assertThat(slot(slotId, "booked")).isEqualTo(booked - 1);
+        assertThat(bookable(wo)).isTrue();
+        await().atMost(Duration.ofSeconds(20))
+                .until(() ->
+                        !mails(BUYER_EMAIL, "News about your service visit").isEmpty());
+        JsonNode slots = body(buyer.get("/api/buyer/v1/service-orders/" + wo + "/slots"));
+        assertThat(schedule(wo, slots.get(0).get("slotId").asString())
+                        .get("status")
+                        .asString())
+                .isEqualTo("DISPATCHED");
+        // 恢复默认地址之外的改动不影响后续：其余用例用 addressId
+    }
+
+    // ---------------------------------------------------------------- #124 未提货转快递
+
+    @Test
+    @Order(13)
+    void cancelledDeliveryInstallBeforePickupConvertsToCarrierAndShips() throws Exception {
+        Placed p = placeDeliveryInstall();
+        String wo =
+                await().atMost(Duration.ofSeconds(30)).until(() -> workOrder(p.orderNo, "DISPATCHED"), v -> v != null);
+        assertThat(delivery(p.orderNo).get("status")).isEqualTo("PENDING_PROVIDER_PICKUP");
+        long item = serviceItem(p.orderNo);
+        applyService(p.orderNo, item, "REFUND_ONLY_UNSHIPPED", "SERVICE_NOT_NEEDED", "c124-" + wo);
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(status(wo)).isEqualTo("CANCELLED");
+            assertThat(aftersale(item)).containsEntry("status", "REFUNDED");
+            assertThat(holds(p.orderNo)).isZero();
+        });
+        Map<String, Object> d = delivery(p.orderNo);
+        assertThat(d.get("ship_mode")).isEqualTo("CARRIER");
+        assertThat(d.get("status")).isEqualTo("PENDING_LABEL");
+        // 商品照常经快递到买家：自动打单、出库、签收
+        String tracking = shipViaCarrier(p.orderNo);
+        advance(tracking, "in_transit");
+        advance(tracking, "delivered");
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(
+                        () -> assertThat(order(p.orderNo).get("delivered_at")).isNotNull());
+        assertThat(order(p.orderNo).get("status")).isNotEqualTo("CLOSED");
+        assertNoStuckListeners();
+    }
+
+    // ---------------------------------------------------------------- 旧机回收合并上门
+
+    @Test
+    @Order(14)
+    void haulAwayFollowsThePrimaryVisitAndIsRefundedWhenItIsCancelled() throws Exception {
+        Placed p = submit(sessionFor(goodsHaul, 1, install, haul));
+        pay(p);
+        await().atMost(Duration.ofSeconds(30)).until(() -> workOrder(p.orderNo, "PENDING_SCHEDULE") != null);
+        String primary = jdbc.sql(
+                        "SELECT work_order_no FROM service_work_order WHERE order_no = ? AND service_type = 'INSTALL'")
+                .param(p.orderNo)
+                .query(String.class)
+                .single();
+        String companion = jdbc.sql(
+                        "SELECT work_order_no FROM service_work_order WHERE order_no = ? AND service_type = 'HAUL_AWAY'")
+                .param(p.orderNo)
+                .query(String.class)
+                .single();
+        assertThat(workOrderRow(companion).get("combined_with")).isEqualTo(primary);
+        delivered(p.orderNo);
+        await().atMost(Duration.ofSeconds(20)).ignoreExceptions().until(() -> bookable(primary));
+        assertThat(bookable(companion)).as("从属工单不单独预约").isFalse();
+        assertThat(workOrderRow(companion).get("schedule_due_at")).as("提醒只对主工单").isNull();
+
+        String slotId = firstSlot(primary);
+        int booked = slot(slotId, "booked");
+        schedule(primary, slotId);
+        assertThat(slot(slotId, "booked")).as("回收不占产能").isEqualTo(booked + 1);
+        Map<String, Object> c = workOrderRow(companion);
+        assertThat(c.get("status")).isEqualTo("DISPATCHED");
+        assertThat(c.get("scheduled_date")).isEqualTo(workOrderRow(primary).get("scheduled_date"));
+        assertThat(c.get("provider_id")).isEqualTo(workOrderRow(primary).get("provider_id"));
+
+        record(primary, "STARTED", null);
+        assertThat(status(companion)).isEqualTo("IN_PROGRESS");
+        record(primary, "COMPLETED", List.of(uploadedProof(primary)));
+        assertThat(status(primary)).isEqualTo("COMPLETED");
+        assertThat(status(companion)).isEqualTo("COMPLETED");
+        await().atMost(Duration.ofSeconds(20)).until(() -> holds(p.orderNo) == 0);
+
+        // 主工单取消：回收一并取消并退费
+        Placed q = submit(sessionFor(goodsHaul, 1, install, haul));
+        pay(q);
+        await().atMost(Duration.ofSeconds(30)).until(() -> workOrder(q.orderNo, "PENDING_SCHEDULE") != null);
+        String primary2 = jdbc.sql(
+                        "SELECT work_order_no FROM service_work_order WHERE order_no = ? AND service_type = 'INSTALL'")
+                .param(q.orderNo)
+                .query(String.class)
+                .single();
+        String companion2 = jdbc.sql(
+                        "SELECT work_order_no FROM service_work_order WHERE order_no = ? AND service_type = 'HAUL_AWAY'")
+                .param(q.orderNo)
+                .query(String.class)
+                .single();
+        applyService(
+                q.orderNo, workOrderItem(primary2), "REFUND_ONLY_UNSHIPPED", "SERVICE_NOT_NEEDED", "h-" + primary2);
+        long haulItem = workOrderItem(companion2);
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(status(companion2)).isEqualTo("CANCELLED");
+            assertThat(workOrderRow(companion2).get("cancel_reason")).isEqualTo("COMBINED_CANCELLED");
+            assertThat(aftersale(haulItem))
+                    .containsEntry("status", "REFUNDED")
+                    .containsEntry("system_trigger", "LINKED_SERVICE");
+        });
+        assertNoStuckListeners();
+    }
+
+    // ---------------------------------------------------------------- INCLUDED 服务
+
+    @Test
+    @Order(15)
+    void includedServiceHasNoRefundButFailureAndMainRefundStillEndTheWorkOrder() throws Exception {
+        Placed p = submit(sessionFor(goodsIncluded, 1));
+        pay(p);
+        String wo = await().atMost(Duration.ofSeconds(30))
+                .until(() -> workOrder(p.orderNo, "PENDING_SCHEDULE"), v -> v != null);
+        long item = serviceItem(p.orderNo);
+        assertThat(new BigDecimal(jdbc.sql("SELECT pay_amount FROM order_item WHERE item_id = ?")
+                                .param(item)
+                                .query(String.class)
+                                .single())
+                        .signum())
+                .isZero();
+        delivered(p.orderNo);
+        await().atMost(Duration.ofSeconds(20)).ignoreExceptions().until(() -> bookable(wo));
+        schedule(wo, firstSlot(wo));
+        record(wo, "SITE_NOT_READY", List.of(uploadedProof(wo)));
+        assertThat(status(wo)).isEqualTo("FAILED");
+        // 没有钱可退：不建售后单；暂停解除，主商品不受影响
+        await().atMost(Duration.ofSeconds(20)).until(() -> holds(p.orderNo) == 0);
+        assertNoStuckListeners();
+        assertThat(aftersale(item)).isEmpty();
+        assertThat(order(p.orderNo).get("status")).isNotEqualTo("CLOSED");
+
+        // 主商品全额退款：直接取消工单，子单关闭
+        Placed q = submit(sessionFor(goodsIncluded, 1));
+        pay(q);
+        String wo2 = await().atMost(Duration.ofSeconds(30))
+                .until(() -> workOrder(q.orderNo, "PENDING_SCHEDULE"), v -> v != null);
+        await().atMost(Duration.ofSeconds(20)).until(() -> delivery(q.orderNo) != null);
+        HttpResponse<String> c = buyer.post("/api/buyer/v1/orders/" + q.orderNo + "/cancel", "{}");
+        assertThat(c.statusCode()).as(c.body()).isBetween(200, 204);
+        await().atMost(Duration.ofSeconds(40)).untilAsserted(() -> {
+            assertThat(status(wo2)).isEqualTo("CANCELLED");
+            assertThat(order(q.orderNo).get("status")).isEqualTo("CLOSED");
+            assertThat(order(q.orderNo).get("refund_status")).isEqualTo("FULL");
+        });
+        assertThat(aftersale(serviceItem(q.orderNo))).isEmpty();
+    }
+
+    // ---------------------------------------------------------------- 技师爽约换服务方
+
+    String createProvider(String code) throws Exception {
+        String id = adminOk(
+                        "POST",
+                        "/api/admin/v1/service/providers",
+                        Map.of(
+                                "providerCode", code + "-" + tag,
+                                "providerType", "THIRD_PARTY",
+                                "name", "Backup " + code,
+                                "contactPhone", "+14155550101",
+                                "contactEmail", "backup@example.test",
+                                "integrationMode", "MANUAL",
+                                "priority", 50))
+                .get("id")
+                .asString();
+        for (String type : List.of("GENERAL_LIABILITY", "WORKERS_COMP")) {
+            String lid = adminOk(
+                            "POST",
+                            "/api/admin/v1/service/providers/" + id + "/licenses",
+                            Map.of(
+                                    "licenseType",
+                                    type,
+                                    "licenseNo",
+                                    type + "-" + code,
+                                    "validFrom",
+                                    LocalDate.now().minusDays(1).toString(),
+                                    "validTo",
+                                    LocalDate.now().plusYears(1).toString()))
+                    .get("id")
+                    .asString();
+            adminOk("POST", "/api/admin/v1/service/licenses/" + lid + "/review", Map.of("approved", true));
+        }
+        adminOk("POST", "/api/admin/v1/service/providers/" + id + "/resume", Map.of());
+        adminPut("/api/admin/v1/service/providers/" + id + "/areas", List.of(area("INSTALL")));
+        return id;
+    }
+
+    /** 服务方 B 的 AM 时段 09:30–13:30（与 A 的 08:00–12:00 不同），容量可调。 */
+    void capacityOfBackup(String id, LocalDate date, int capacity) throws Exception {
+        adminPut(
+                "/api/admin/v1/service/providers/" + id + "/capacity",
+                Map.of(
+                        "from",
+                        date.toString(),
+                        "to",
+                        date.toString(),
+                        "windows",
+                        List.of(Map.of("windowCode", "AM", "start", "09:30", "end", "13:30", "capacity", capacity))));
+    }
+
+    static java.time.LocalDateTime utcOf(LocalDate date, String time) {
+        return date.atTime(java.time.LocalTime.parse(time))
+                .atZone(java.time.ZoneId.of("America/Los_Angeles"))
+                .withZoneSameInstant(java.time.ZoneOffset.UTC)
+                .toLocalDateTime();
+    }
+
+    /** 买家选 A 的 AM 时段。 */
+    String bookWithPrimary(String wo, LocalDate date) throws Exception {
+        String slotId = jdbc.sql(
+                        "SELECT id FROM service_capacity_slot WHERE provider_id = ? AND service_date = ? AND window_code = 'AM'")
+                .params(Long.parseLong(provider), date)
+                .query(String.class)
+                .single();
+        schedule(wo, slotId);
+        return slotId;
+    }
+
+    /** 第一个还有余量的时段。 */
+    String firstSlot(String wo) throws Exception {
+        for (JsonNode s : body(buyer.get("/api/buyer/v1/service-orders/" + wo + "/slots"))) {
+            if (s.path("available").asBoolean(true)) {
+                return s.get("slotId").asString();
+            }
+        }
+        throw new AssertionError("no slot left for " + wo);
+    }
+
+    @Test
+    @Order(16)
+    void technicianNoShowMovesToAnotherProviderOrToManualQueue() throws Exception {
+        String backup = createProvider("BK");
+        LocalDate date = LocalDate.now().plusDays(9);
+        capacityOfBackup(backup, date, 1);
+        int backupBooked = 0;
+        Placed[] h = new Placed[1];
+
+        // 有余量：换到 B，时间窗口按 B 的时段（不能还显示 A 的时间）
+        String wo = deliveredBookable(install, h);
+        String slotA = bookWithPrimary(wo, date);
+        int aBooked = slot(slotA, "booked");
+        record(wo, "TECHNICIAN_NO_SHOW", null);
+        Map<String, Object> row = workOrderRow(wo);
+        assertThat(row.get("status")).isEqualTo("DISPATCHED");
+        assertThat(String.valueOf(row.get("provider_id"))).isEqualTo(backup);
+        assertThat(((Number) row.get("reassign_count")).intValue()).isEqualTo(1);
+        assertThat(slot(slotA, "booked")).isEqualTo(aBooked - 1);
+        String slotB = String.valueOf(row.get("slot_id"));
+        assertThat(slot(slotB, "booked")).isEqualTo(++backupBooked);
+        assertThat(row.get("window_start")).isEqualTo(utcOf(date, "09:30"));
+        assertThat(row.get("window_end")).isEqualTo(utcOf(date, "13:30"));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() ->
+                        !mails(BUYER_EMAIL, "News about your service visit").isEmpty());
+
+        // B 满：转人工（清服务方，留在 SCHEDULED，不进重试派单），运营指派回 A
+        String wo2 = deliveredBookable(install, h);
+        String slotA2 = bookWithPrimary(wo2, date);
+        record(wo2, "TECHNICIAN_NO_SHOW", null);
+        Map<String, Object> manual = workOrderRow(wo2);
+        assertThat(manual.get("status")).isEqualTo("SCHEDULED");
+        assertThat(manual.get("provider_id")).isNull();
+        assertThat(dues("dueDispatch")).doesNotContain(wo2);
+        assertThat(slot(slotA2, "booked")).isEqualTo(aBooked - 1);
+        adminOk("POST", "/api/admin/v1/service/work-orders/" + wo2 + "/dispatch", Map.of("providerId", provider));
+        assertThat(status(wo2)).isEqualTo("DISPATCHED");
+        assertThat(slot(slotA2, "booked")).isEqualTo(aBooked);
+        assertThat(workOrderRow(wo2).get("window_start")).isEqualTo(utcOf(date, "08:00"));
+
+        // 运营手工改派到时段不同的 B：时间窗口跟着换
+        capacityOfBackup(backup, date, 2);
+        adminOk("POST", "/api/admin/v1/service/work-orders/" + wo2 + "/dispatch", Map.of("providerId", backup));
+        assertThat(workOrderRow(wo2).get("window_start")).isEqualTo(utcOf(date, "09:30"));
+        assertThat(slot(slotB, "booked")).isEqualTo(2);
+
+        // 后面的用例只用 A
+        adminOk("POST", "/api/admin/v1/service/providers/" + backup + "/suspend", Map.of("reason", "TEST_DONE"));
+    }
+
+    // ---------------------------------------------------------------- 已完工服务费联动、部分件数联动
+
+    @Test
+    @Order(17)
+    void sellerFaultRefundOfTheMainItemAlsoRefundsACompletedService() throws Exception {
+        Placed[] h = new Placed[1];
+        String wo = deliveredBookable(install, h);
+        Placed p = h[0];
+        schedule(wo, firstSlot(wo));
+        record(wo, "STARTED", null);
+        record(wo, "COMPLETED", List.of(uploadedProof(wo)));
+        long service = serviceItem(p.orderNo);
+        adminOk(
+                "POST",
+                "/api/admin/v1/aftersales/on-behalf",
+                Map.of(
+                        "orderNo",
+                        p.orderNo,
+                        "type",
+                        "REFUND_ONLY_SHIPPED",
+                        "items",
+                        List.of(Map.of("itemId", String.valueOf(goodsItem(p.orderNo)), "quantity", "1")),
+                        "reasonCode",
+                        "DEFECTIVE",
+                        "description",
+                        "Unit arrived broken",
+                        "force",
+                        true));
+        await().atMost(Duration.ofSeconds(40))
+                .untilAsserted(() -> assertThat(aftersale(service))
+                        .containsEntry("status", "REFUNDED")
+                        .containsEntry("system_trigger", "LINKED_SERVICE"));
+        assertThat(aftersale(service).get("linked_aftersale_no")).isNotNull();
+        assertThat(status(wo)).as("工单保持完工").isEqualTo("COMPLETED");
+        assertNoStuckListeners();
+    }
+
+    @Test
+    @Order(18)
+    void partialRefundOfTheMainItemRefundsThatShareAndKeepsTheVisitForTheRest() throws Exception {
+        Placed p = submit(sessionFor(goods, 2, install));
+        pay(p);
+        String wo = await().atMost(Duration.ofSeconds(30))
+                .until(() -> workOrder(p.orderNo, "PENDING_SCHEDULE"), v -> v != null);
+        assertThat(((Number) workOrderRow(wo).get("quantity")).intValue()).isEqualTo(2);
+        await().atMost(Duration.ofSeconds(20)).until(() -> delivery(p.orderNo) != null);
+        long service = serviceItem(p.orderNo);
+        BigDecimal servicePaid = new BigDecimal(jdbc.sql("SELECT pay_amount FROM order_item WHERE item_id = ?")
+                .param(service)
+                .query(String.class)
+                .single());
+        HttpResponse<String> r = buyer.post(
+                "/api/buyer/v1/aftersales",
+                json.writeValueAsString(Map.of(
+                        "requestId",
+                        "part-" + wo,
+                        "orderNo",
+                        p.orderNo,
+                        "type",
+                        "REFUND_ONLY_UNSHIPPED",
+                        "items",
+                        List.of(Map.of("itemId", String.valueOf(goodsItem(p.orderNo)), "quantity", "1")),
+                        "reasonCode",
+                        "CHANGED_MIND",
+                        "description",
+                        "Only need one",
+                        "evidenceKeys",
+                        List.of())));
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        await().atMost(Duration.ofSeconds(40))
+                .untilAsserted(() -> assertThat(aftersale(service))
+                        .containsEntry("status", "REFUNDED")
+                        .containsEntry("system_trigger", "LINKED_SERVICE"));
+        BigDecimal refunded =
+                jdbc.sql("""
+                        SELECT a.refund_total FROM aftersale_order a JOIN aftersale_item i ON i.aftersale_no = a.aftersale_no
+                         WHERE i.item_id = ? ORDER BY a.id DESC LIMIT 1""").param(service).query(BigDecimal.class).single();
+        assertThat(refunded).isEqualByComparingTo(servicePaid.divide(BigDecimal.valueOf(2)));
+        // 工单不取消、不再暂停，上门件数减为剩下的 1 件
+        Map<String, Object> row = workOrderRow(wo);
+        assertThat(row.get("status")).isEqualTo("PENDING_SCHEDULE");
+        assertThat(row.get("hold_biz_no")).isNull();
+        assertThat(((Number) row.get("quantity")).intValue()).isEqualTo(1);
+        assertNoStuckListeners();
+    }
+
+    // ---------------------------------------------------------------- 定时任务入口
+
+    @Test
+    @Order(19)
+    void everyServiceJobRunsThroughItsScheduledEntryPoint() throws Exception {
+        // 派单重试：付款前资质失效 → 留在 SCHEDULED（有服务方）→ 恢复后任务派出
+        long pid = Long.parseLong(provider);
+        JsonNode page = session(deliveryInstall);
+        JsonNode picker = page.get("components")
+                .get("services")
+                .get("data")
+                .get("slotPickers")
+                .get(0);
+        page = hold(
+                page,
+                picker.get("serviceLineKey").asString(),
+                picker.get("slots").get(0).get("slotId").asString());
+        Placed p = submit(page);
+        jdbc.sql("UPDATE provider_license SET valid_to = ? WHERE provider_id = ?")
+                .params(LocalDate.now().minusDays(1), pid)
+                .update();
+        pay(p);
+        String wo =
+                await().atMost(Duration.ofSeconds(30)).until(() -> workOrder(p.orderNo, "SCHEDULED"), v -> v != null);
+        assertThat(workOrderRow(wo).get("provider_id")).isNotNull();
+        serviceJobs.dispatch();
+        assertThat(status(wo)).as("资质失效不派").isEqualTo("SCHEDULED");
+        jdbc.sql("UPDATE provider_license SET valid_to = ? WHERE provider_id = ?")
+                .params(LocalDate.now().plusYears(1), pid)
+                .update();
+        serviceJobs.dispatch();
+        assertThat(status(wo)).isEqualTo("DISPATCHED");
+
+        // 待预约提醒与 60 天到期
+        Placed[] h = new Placed[1];
+        String remind = deliveredBookable(install, h);
+        String expire = deliveredBookable(install, h);
+        long expireItem = workOrderItem(expire);
+        jdbc.sql(
+                        "UPDATE service_work_order SET schedule_due_at = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 1 HOUR) WHERE work_order_no = ?")
+                .param(remind)
+                .update();
+        jdbc.sql(
+                        "UPDATE service_work_order SET expire_at = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 1 HOUR) WHERE work_order_no = ?")
+                .param(expire)
+                .update();
+        Object before = workOrderRow(remind).get("schedule_due_at");
+        serviceJobs.schedule();
+        assertThat(workOrderRow(remind).get("schedule_due_at")).isNotEqualTo(before);
+        assertThat(status(expire)).isEqualTo("CANCELLED");
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(
+                        () -> assertThat(aftersale(expireItem)).containsEntry("system_trigger", "SCHEDULE_EXPIRED"));
+
+        // 上门前一天提醒
+        String visit = deliveredBookable(install, h);
+        schedule(visit, firstSlot(visit));
+        jdbc.sql(
+                        "UPDATE service_work_order SET window_start = DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 3 HOUR) WHERE work_order_no = ?")
+                .param(visit)
+                .update();
+        serviceJobs.visitReminders();
+        assertThat(workOrderRow(visit).get("visit_reminded_at")).isNotNull();
+
+        // 时段占用到期
+        JsonNode holdPage = session(deliveryInstall);
+        JsonNode holdPicker = holdPage.get("components")
+                .get("services")
+                .get("data")
+                .get("slotPickers")
+                .get(0);
+        String holdSlot = holdPicker.get("slots").get(4).get("slotId").asString();
+        int held = slot(holdSlot, "held");
+        hold(holdPage, holdPicker.get("serviceLineKey").asString(), holdSlot);
+        assertThat(slot(holdSlot, "held")).isEqualTo(held + 1);
+        jdbc.sql(
+                        "UPDATE slot_hold SET expires_at = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 1 MINUTE) WHERE slot_id = ? AND status = 'HELD'")
+                .param(Long.parseLong(holdSlot))
+                .update();
+        serviceJobs.expireHolds();
+        assertThat(slot(holdSlot, "held")).isEqualTo(held);
+
+        // 资质扫描：30 天内到期标记并提醒运营
+        jdbc.sql(
+                        "UPDATE provider_license SET valid_to = ?, status = 'VALID' WHERE provider_id = ? AND license_type = 'WORKERS_COMP'")
+                .params(LocalDate.now().plusDays(10), pid)
+                .update();
+        serviceJobs.licenses();
+        assertThat(jdbc.sql(
+                                "SELECT status FROM provider_license WHERE provider_id = ? AND license_type = 'WORKERS_COMP'")
+                        .param(pid)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("EXPIRING");
+        jdbc.sql(
+                        "UPDATE provider_license SET valid_to = ?, status = 'VALID' WHERE provider_id = ? AND license_type = 'WORKERS_COMP'")
+                .params(LocalDate.now().plusYears(1), pid)
+                .update();
+    }
+
+    // ---------------------------------------------------------------- 完工照片：上传、校验、隐私
+
+    /** 走运营上传接口：签发 → 直传 MinIO，返回文件键。 */
+    String uploadedProof(String wo) throws Exception {
+        JsonNode t = adminOk(
+                "POST",
+                "/api/admin/v1/service/work-orders/" + wo + "/proof-uploads",
+                Map.of("contentType", "image/jpeg", "contentLength", PHOTO.length));
+        put(t);
+        return t.get("fileKey").asString();
+    }
+
+    void put(JsonNode ticket) throws Exception {
+        HttpResponse<String> r = HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create(ticket.get("putUrl").asString()))
+                                .header(
+                                        "Content-Type",
+                                        ticket.get("contentType").asString())
+                                .PUT(HttpRequest.BodyPublishers.ofByteArray(PHOTO))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+    }
+
+    int httpGet(String url) throws Exception {
+        return HttpClient.newHttpClient()
+                .send(HttpRequest.newBuilder(URI.create(url)).GET().build(), HttpResponse.BodyHandlers.discarding())
+                .statusCode();
+    }
+
+    String completedInstallWithProof(Placed[] h) throws Exception {
+        String wo = deliveredBookable(install, h);
+        schedule(wo, firstSlot(wo));
+        record(wo, "STARTED", null);
+        record(wo, "COMPLETED", List.of(uploadedProof(wo)));
+        return wo;
+    }
+
+    @Test
+    @Order(30)
+    void proofUploadsOnlyAcceptKeysIssuedForThatWorkOrder() throws Exception {
+        Placed[] h = new Placed[1];
+        String a = deliveredBookable(install, h);
+        String b = deliveredBookable(install, h);
+        String slotsOf = firstSlot(a);
+        schedule(a, slotsOf);
+        schedule(b, slotsOf);
+        record(a, "STARTED", null);
+        // 不支持的类型、超大文件
+        assertThat(admin.post(
+                                "/api/admin/v1/service/work-orders/" + a + "/proof-uploads",
+                                "{\"contentType\":\"application/pdf\",\"contentLength\":10}")
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(admin.post(
+                                "/api/admin/v1/service/work-orders/" + a + "/proof-uploads",
+                                "{\"contentType\":\"image/jpeg\",\"contentLength\":99999999}")
+                        .statusCode())
+                .isEqualTo(400);
+        // 手填的键、别的工单签发的键、签发了但没传上去的键一律拒绝
+        String foreign = uploadedProof(b);
+        JsonNode notUploaded = adminOk(
+                "POST",
+                "/api/admin/v1/service/work-orders/" + a + "/proof-uploads",
+                Map.of("contentType", "image/png", "contentLength", 5));
+        for (String bad : List.of(
+                "s/after.jpg",
+                "product/2026/1.jpg",
+                foreign,
+                notUploaded.get("fileKey").asString())) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("requestId", UUID.randomUUID().toString());
+            m.put("status", "COMPLETED");
+            m.put("fileKeys", List.of(bad));
+            HttpResponse<String> rejected =
+                    admin.post("/api/admin/v1/service/work-orders/" + a + "/record", json.writeValueAsString(m));
+            assertThat(rejected.statusCode()).as(bad).isEqualTo(400);
+            assertThat(rejected.body()).contains("FUL_PROOF_FILE_INVALID");
+        }
+        assertThat(status(a)).isEqualTo("IN_PROGRESS");
+        // 匿名读不到；签名地址读得到；买家详情带完工照片地址
+        String key = uploadedProof(a);
+        record(a, "COMPLETED", List.of(key));
+        JsonNode proof = body(buyer.get("/api/buyer/v1/service-orders/" + a))
+                .get("proofs")
+                .get(0);
+        assertThat(proof.get("proofType").asString()).isEqualTo("AFTER_PHOTO");
+        assertThat(httpGet(proof.get("url").asString())).isEqualTo(200);
+        assertThat(httpGet("http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000) + "/service-chain/" + key))
+                .isEqualTo(403);
+        // 已结束的工单不再签发
+        assertThat(admin.post(
+                                "/api/admin/v1/service/work-orders/" + a + "/proof-uploads",
+                                "{\"contentType\":\"image/jpeg\",\"contentLength\":10}")
+                        .statusCode())
+                .isEqualTo(409);
+    }
+
+    @Test
+    @Order(31)
+    void proofsAreDeletedTwoYearsAfterTheVisitEndsUnlessHeld() throws Exception {
+        Placed[] h = new Placed[1];
+        String expired = completedInstallWithProof(h);
+        jdbc.sql(
+                        "INSERT INTO work_order_proof (id, work_order_no, proof_type, content, operator_type, operator_id, created_at)"
+                                + " VALUES (?, ?, 'SERIAL_NO', 'SN-KEEP', 'OPS', '1', UTC_TIMESTAMP(3))")
+                .params(System.nanoTime(), expired)
+                .update();
+        String recent = completedInstallWithProof(h);
+        String held = completedInstallWithProof(h);
+        String heldOrder = String.valueOf(workOrderRow(held).get("order_no"));
+        for (String wo : List.of(expired, held)) {
+            jdbc.sql(
+                            "UPDATE service_work_order SET completed_at = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 731 DAY) WHERE work_order_no = ?")
+                    .param(wo)
+                    .update();
+        }
+        String expiredKey = jdbc.sql(
+                        "SELECT file_key FROM work_order_proof WHERE work_order_no = ? AND proof_type = 'AFTER_PHOTO'")
+                .param(expired)
+                .query(String.class)
+                .single();
+        String expiredUrl = photoUrl(expired);
+        assertThat(httpGet(expiredUrl)).isEqualTo(200);
+        JsonNode hold = adminOk(
+                "POST",
+                "/api/admin/v1/privacy/holds",
+                Map.of("scopeType", "ORDER", "scopeId", heldOrder, "reason", "Dispute"));
+        serviceJobs.proofRetention();
+        assertThat(proofTypes(expired)).containsExactly("SERIAL_NO");
+        assertThat(httpGet(expiredUrl)).as(expiredKey).isEqualTo(404);
+        assertThat(proofTypes(recent)).contains("AFTER_PHOTO");
+        assertThat(proofTypes(held)).as("法律保留跳过").contains("AFTER_PHOTO");
+        adminOk(
+                "POST",
+                "/api/admin/v1/privacy/holds/" + hold.get("holdNo").asString() + "/release",
+                Map.of("reason", "Closed"));
+        serviceJobs.proofRetention();
+        assertThat(proofTypes(held)).isEmpty();
+    }
+
+    String photoUrl(String wo) throws Exception {
+        for (JsonNode p : body(buyer.get("/api/buyer/v1/service-orders/" + wo)).get("proofs")) {
+            if ("AFTER_PHOTO".equals(p.get("proofType").asString())) {
+                return p.get("url").asString();
+            }
+        }
+        throw new AssertionError("no completion photo on " + wo);
+    }
+
+    List<String> proofTypes(String wo) {
+        return jdbc.sql("SELECT proof_type FROM work_order_proof WHERE work_order_no = ?")
+                .param(wo)
+                .query(String.class)
+                .list();
+    }
+
+    @Test
+    @Order(32)
+    void privacyRequestsExportAndDeleteCompletionPhotosButKeepActiveOnes() throws Exception {
+        Browser original = buyer;
+        String originalAddress = addressId;
+        buyer = new Browser();
+        String email = "proof." + tag + "@example.test";
+        long uid = Long.parseLong(login(buyer, email));
+        addressId = createAddress(buyer);
+        try {
+            Placed[] h = new Placed[1];
+            String done = completedInstallWithProof(h);
+            String url = photoUrl(done);
+            String active = deliveredBookable(install, h);
+            schedule(active, firstSlot(active));
+            record(active, "STARTED", null);
+            adminOk(
+                    "POST",
+                    "/api/admin/v1/service/work-orders/" + active + "/record",
+                    Map.of("requestId", "site-" + active, "status", "BUYER_NO_SHOW"));
+            jdbc.sql(
+                            "INSERT INTO work_order_proof (id, work_order_no, proof_type, file_key, operator_type, operator_id, created_at)"
+                                    + " VALUES (?, ?, 'BEFORE_PHOTO', 'service/legacy-key.jpg', 'OPS', '1', UTC_TIMESTAMP(3))")
+                    .params(System.nanoTime(), active)
+                    .update();
+
+            // 访问请求：回执条数；导出带凭证（类型与签名地址）
+            String access = "acc-" + tag;
+            String accessNo = body(buyer.post(
+                            "/api/buyer/v1/privacy/requests", "{\"requestId\":\"" + access + "\",\"type\":\"ACCESS\"}"))
+                    .get("requestNo")
+                    .asString();
+            await().atMost(Duration.ofSeconds(30))
+                    .until(() -> "DONE"
+                            .equals(jdbc.sql(
+                                            "SELECT status FROM privacy_task WHERE request_no = ? AND module = 'fulfillment'")
+                                    .param(accessNo)
+                                    .query(String.class)
+                                    .single()));
+            await().atMost(Duration.ofSeconds(30))
+                    .until(() -> "COMPLETED"
+                            .equals(jdbc.sql("SELECT status FROM privacy_request WHERE request_no = ?")
+                                    .param(accessNo)
+                                    .query(String.class)
+                                    .single()));
+            JsonNode exported = body(buyer.get("/api/buyer/v1/privacy/requests/" + accessNo + "/export"));
+            assertThat(exported.get("serviceProofs").toString()).contains(done).contains("AFTER_PHOTO");
+
+            // 删除请求须订单都已完结（ClosureGuard）；订单完成后仍可能有进行中的工单（返工）
+            jdbc.sql("UPDATE trade_order SET status = 'COMPLETED' WHERE user_id = ?")
+                    .param(uid)
+                    .update();
+            // 删除请求：已结束工单的照片删除（对象也删）；进行中的保留并写进回执；订单记录保留
+            String deleteNo = body(buyer.post(
+                            "/api/buyer/v1/privacy/requests",
+                            "{\"requestId\":\"del-" + tag + "\",\"type\":\"DELETE\"}"))
+                    .get("requestNo")
+                    .asString();
+            await().atMost(Duration.ofSeconds(30))
+                    .until(() -> "COMPLETED"
+                            .equals(jdbc.sql("SELECT status FROM privacy_request WHERE request_no = ?")
+                                    .param(deleteNo)
+                                    .query(String.class)
+                                    .single()));
+            assertThat(proofTypes(done)).isEmpty();
+            assertThat(httpGet(url)).isEqualTo(404);
+            assertThat(proofTypes(active)).contains("BEFORE_PHOTO");
+            assertThat(jdbc.sql("SELECT completion_note FROM privacy_request WHERE request_no = ?")
+                            .param(deleteNo)
+                            .query(String.class)
+                            .single())
+                    .contains("Shipping and service records kept")
+                    .contains("Service photos needed for a visit in progress");
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM service_work_order WHERE work_order_no = ?")
+                            .param(done)
+                            .query(Integer.class)
+                            .single())
+                    .isEqualTo(1);
+        } finally {
+            buyer = original;
+            addressId = originalAddress;
+        }
+    }
+
+    // ---------------------------------------------------------------- 12 个通知模板的内容（真实 SMTP）
+
+    JsonNode mails(String to, String subject) throws Exception {
+        String base = "http://" + MAILPIT.getHost() + ":" + MAILPIT.getMappedPort(8025);
+        String query =
+                java.net.URLEncoder.encode("to:\"" + to + "\" subject:\"" + subject + "\"", StandardCharsets.UTF_8);
+        return json.readTree(HttpClient.newHttpClient()
+                        .send(
+                                HttpRequest.newBuilder(URI.create(base + "/api/v1/search?query=" + query))
+                                        .GET()
+                                        .build(),
+                                HttpResponse.BodyHandlers.ofString())
+                        .body())
+                .get("messages");
+    }
+
+    String mailText(String id) throws Exception {
+        String base = "http://" + MAILPIT.getHost() + ":" + MAILPIT.getMappedPort(8025);
+        return json.readTree(HttpClient.newHttpClient()
+                        .send(
+                                HttpRequest.newBuilder(URI.create(base + "/api/v1/message/" + id))
+                                        .GET()
+                                        .build(),
+                                HttpResponse.BodyHandlers.ofString())
+                        .body())
+                .get("Text")
+                .asString();
+    }
+
+    @Test
+    @Order(40)
+    void everyServiceTemplateRendersForItsRecipient() throws Exception {
+        // 模板编码 → 主题 → 正文必须出现的文字（变量都已替换，不含 {{，不含地址与电话）
+        Map<String, String> buyerMails = new java.util.LinkedHashMap<>();
+        buyerMails.put("Your service appointment is booked", "is booked for");
+        buyerMails.put("Your service appointment was changed", "is now");
+        buyerMails.put("Your service visit is tomorrow", "someone 18 or older");
+        buyerMails.put("Your service visit has been assigned", "A service provider has been assigned");
+        buyerMails.put("News about your service visit", "change the service provider or time");
+        buyerMails.put("Your service is complete", "request a free fix or a refund");
+        buyerMails.put("Book your service appointment", "within 60 days");
+        buyerMails.put("Your service was canceled and refunded", "not booked within 60 days");
+        buyerMails.put("We missed you", "A second missed visit");
+        buyerMails.put("We could not complete your service", "refunding the service fee");
+        for (Map.Entry<String, String> m : buyerMails.entrySet()) {
+            await().atMost(Duration.ofSeconds(30))
+                    .alias(m.getKey())
+                    .until(() -> !mails(BUYER_EMAIL, m.getKey()).isEmpty());
+            String text =
+                    mailText(mails(BUYER_EMAIL, m.getKey()).get(0).get("ID").asString());
+            assertThat(text)
+                    .as(m.getKey())
+                    .contains(m.getValue())
+                    .containsPattern("order \\S+")
+                    .contains("/account/services/WO")
+                    .doesNotContain("{{")
+                    .doesNotContain("Market St")
+                    .doesNotContain("Clay St")
+                    .doesNotContain("4155550123");
+        }
+        assertThat(mailText(mails(BUYER_EMAIL, "Your service appointment is booked")
+                        .get(0)
+                        .get("ID")
+                        .asString()))
+                .containsPattern("\\d{4}-\\d{2}-\\d{2} \\((AM|PM)\\)");
+        // 待预约提醒不能对还没收到货的送装单说“已送达”（爽约、改地址也会回到待预约）
+        assertThat(mailText(mails(BUYER_EMAIL, "Book your service appointment")
+                        .get(0)
+                        .get("ID")
+                        .asString()))
+                .doesNotContain("has been delivered");
+
+        Map<String, String> opsMails = Map.of(
+                "[Ops] Service provider license expiring", "Jobs stop being assigned",
+                "[Ops] Service provider suspended", "work order(s) need reassigning");
+        for (Map.Entry<String, String> m : opsMails.entrySet()) {
+            await().atMost(Duration.ofSeconds(30))
+                    .alias(m.getKey())
+                    .until(() -> !mails(OPS_EMAIL, m.getKey()).isEmpty());
+            assertThat(mailText(mails(OPS_EMAIL, m.getKey()).get(0).get("ID").asString()))
+                    .contains(m.getValue())
+                    .contains("/fulfillment/")
+                    .doesNotContain("{{");
+        }
+    }
+
+    // ---------------------------------------------------------------- 弃购：真实购物车行到邮件
+
+    @Test
+    @Order(41)
+    void abandonedCartMailListsRealCartLinesFromTheRealCart() throws Exception {
+        Browser b = new Browser();
+        String email = "cart." + tag + "@example.test";
+        String uid = login(b, email);
+        HttpResponse<String> opted = b.send(
+                "PUT", "/api/buyer/v1/account/notification-preferences/MARKETING_EMAIL", "{\"optedIn\":true}", true);
+        assertThat(opted.statusCode()).as(opted.body()).isBetween(200, 204);
+        HttpResponse<String> added =
+                b.post("/api/buyer/v1/cart/items", "{\"offerId\":\"" + goods + "\",\"quantity\":\"2\"}");
+        assertThat(added.statusCode()).as(added.body()).isBetween(200, 201);
+        // 把购物车推到提醒窗口（4–28 小时前）；读购物车不能改变“最近更新”
+        jdbc.sql("UPDATE cart_meta SET updated_at = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 5 HOUR) WHERE user_id = ?")
+                .param(Long.parseLong(uid))
+                .update();
+        Object updatedAt = jdbc.sql("SELECT updated_at FROM cart_meta WHERE user_id = ?")
+                .param(Long.parseLong(uid))
+                .query()
+                .singleRow()
+                .get("updated_at");
+        assertThat(b.get("/api/buyer/v1/cart").statusCode()).isEqualTo(200);
+        assertThat(jdbc.sql("SELECT updated_at FROM cart_meta WHERE user_id = ?")
+                        .param(Long.parseLong(uid))
+                        .query()
+                        .singleRow()
+                        .get("updated_at"))
+                .isEqualTo(updatedAt);
+        config("notification.abandoned-cart.enabled", "true");
+        config("site.legal.address", "30 N Gould St Ste N, Sheridan, WY 82801");
+        try {
+            Object service = ctx.getBean(Class.forName("com.yuanyuan.notification.application.AbandonedCartService"));
+            var run = org.springframework.aop.support.AopUtils.getTargetClass(service)
+                    .getDeclaredMethod("run");
+            run.setAccessible(true);
+            run.invoke(service);
+            await().atMost(Duration.ofSeconds(20))
+                    .until(() -> !mails(email, "left items in your cart").isEmpty());
+            String id = mails(email, "left items in your cart").get(0).get("ID").asString();
+            assertThat(mailText(id))
+                    .contains("Window AC " + tag)
+                    .contains("utm_campaign=abandoned_cart")
+                    .contains("Sheridan, WY")
+                    .doesNotContain("$");
+            String base = "http://" + MAILPIT.getHost() + ":" + MAILPIT.getMappedPort(8025);
+            String headers = HttpClient.newHttpClient()
+                    .send(
+                            HttpRequest.newBuilder(URI.create(base + "/api/v1/message/" + id + "/headers"))
+                                    .GET()
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofString())
+                    .body();
+            assertThat(headers).contains("List-Unsubscribe-Post").contains("One-Click");
+            // 同一轮再跑不重发
+            run.invoke(service);
+            assertThat(mails(email, "left items in your cart")).hasSize(1);
+        } finally {
+            config("notification.abandoned-cart.enabled", "false");
+        }
+    }
+
+    void config(String key, String value) throws Exception {
+        jdbc.sql("UPDATE sys_config SET config_value = ? WHERE config_key = ?")
+                .params(value, key)
+                .update();
+        var c = ctx.getBean(com.yuanyuan.common.config.SysConfig.class);
+        c.getClass().getMethod("invalidate").invoke(c);
+    }
+
     // ---------------------------------------------------------------- 辅助
 
     record Placed(String parent, String orderNo, String pay) {}
 
     JsonNode session(String serviceOffer) throws Exception {
+        return sessionFor(goods, 1, serviceOffer);
+    }
+
+    JsonNode sessionFor(String offer, int quantity, String... services) throws Exception {
+        String chosen = String.join("\",\"", services);
         HttpResponse<String> created = buyer.post(
                 "/api/buyer/v1/checkout/sessions",
-                "{\"source\":\"BUY_NOW\",\"buyNowLines\":[{\"offerId\":\"" + goods + "\",\"quantity\":\"1\","
-                        + "\"serviceOfferIds\":[\"" + serviceOffer + "\"]}],\"addressId\":\"" + addressId + "\"}");
+                "{\"source\":\"BUY_NOW\",\"buyNowLines\":[{\"offerId\":\"" + offer + "\",\"quantity\":\"" + quantity
+                        + "\",\"serviceOfferIds\":[" + (services.length == 0 ? "" : "\"" + chosen + "\"")
+                        + "]}],\"addressId\":\""
+                        + addressId + "\"}");
         assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
         return body(created);
     }
@@ -1131,14 +2294,14 @@ class ServiceAppointmentChainIntegrationTest {
         return Long.parseLong(r.get("warehouseId").asString());
     }
 
-    String goodsOffer(String leaf, String brand) throws Exception {
-        String family = family(leaf, brand, "AC Unit");
+    String goodsOffer(String leaf, String brand, String sku) throws Exception {
+        String family = family(leaf, brand, "AC Unit " + sku);
         Map<String, Object> product = new HashMap<>();
-        product.put("requestId", "sv-" + tag + "-G");
+        product.put("requestId", "sv-" + tag + "-" + sku);
         product.put("familyId", family);
         product.put("type", "GOODS");
-        product.put("modelNumber", "SV-" + tag + "-G");
-        product.put("title", "Window AC " + tag);
+        product.put("modelNumber", "SV-" + tag + "-" + sku);
+        product.put("title", "Window AC " + tag + ("G".equals(sku) ? "" : " " + sku));
         product.put("variantAttrs", List.of());
         product.put("attrs", List.of());
         product.put("weightLb", 60);
@@ -1147,7 +2310,7 @@ class ServiceAppointmentChainIntegrationTest {
                 .get("productId")
                 .asString();
         Map<String, Object> offer = new HashMap<>();
-        offer.put("sellerSku", "SV-" + tag + "-G");
+        offer.put("sellerSku", "SV-" + tag + "-" + sku);
         offer.put("productId", productId);
         offer.put("fulfillmentType", "PHYSICAL");
         offer.put(

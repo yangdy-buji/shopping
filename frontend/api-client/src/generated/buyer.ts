@@ -4,25 +4,7 @@
  */
 
 export interface paths {
-    "/api/buyer/v1/auth/{provider}/callback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 身份提供方回调（Google 为 GET，Apple 为 form_post） */
-        get: operations["callback"];
-        put?: never;
-        /** 身份提供方回调（Google 为 GET，Apple 为 form_post） */
-        post: operations["callback_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/addresses/{addressId}": {
+    "/api/buyer/v1/account/close": {
         parameters: {
             query?: never;
             header?: never;
@@ -30,11 +12,44 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 编辑地址（version 乐观锁） */
-        put: operations["update"];
+        put?: never;
+        /** 注销账户：提交已验证的删除请求并登出（15 分钟内登录过；有未完结订单或售后 422 USER_CLOSURE_BLOCKED）；幂等键 requestId */
+        post: operations["close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/account/closure-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 注销前检查：未完结订单 / 售后、是否需要重新登录 */
+        get: operations["check"];
+        put?: never;
         post?: never;
-        /** 删除地址；删除默认地址时最近编辑的地址成为默认 */
-        delete: operations["delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/account/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 通知偏好中心：全部偏好项 */
+        get: operations["listNotificationPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -57,7 +72,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/vouchers/{voucherNo}/redeem-token": {
+    "/api/buyer/v1/account/recalls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我受召回影响的商品（含已系统退款与已领取的） */
+        get: operations["list_8"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/account/recalls/claims": {
         parameters: {
             query?: never;
             header?: never;
@@ -66,1049 +98,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 动态核销码（二维码内容，约 90 秒有效，页面每 60 秒刷新）与 8 位备用码 */
-        post: operations["redeemToken"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/service-orders/{workOrderNo}/schedule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 预约或改约（Idempotency-Key 幂等） */
-        post: operations["buyerServiceOrderSchedule"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/reviews": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 提交评价（同款已有主评时更新原评价，更新后重新审核） */
-        post: operations["submit"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/reviews/{reviewId}/report": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 举报评价（SPAM / OFFENSIVE / PERSONAL_INFO / NOT_ABOUT_PRODUCT / FAKE / OTHER） */
-        post: operations["report"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/reviews/{reviewId}/helpful": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 有帮助（每人每条一次） */
-        post: operations["helpful"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/reviews/media-uploads": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 评价图片上传：签发预签名 PUT（JPEG / PNG / WebP，≤ 10MB，私有，审核通过后公开） */
-        post: operations["upload"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/reviews/invitations/opt-out": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 不再邀请评价 */
-        post: operations["optOut"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/reviews/invitations/opt-out-by-token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 邀评邮件的一键退出（签名令牌，免登录） */
-        post: operations["optOutByToken"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/reviews/follow-ups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 追评（每条主评一次） */
-        post: operations["followUp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/privacy/requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 我的隐私请求（最近 50 条） */
-        get: operations["mine"];
-        put?: never;
-        /** 提交隐私权利请求：游客只能退出出售 / 共享（OPT_OUT_SALE），访问 / 删除 / 更正 / 导出须登录；幂等键 requestId */
-        post: operations["submit_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/privacy/consents": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 保存 Cookie 同意（分析 / 广告）；带 Sec-GPC: 1 时广告与出售共享记为拒绝（来源 GPC） */
-        post: operations["saveConsent"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/payment-methods/{id}/default": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 设为默认 */
-        post: operations["savedPaymentMethodSetDefault"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/orders/{orderNo}/rebuy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 再次购买：把该订单仍在售的商品按当前价加入购物车（赠品与服务不加回）；加不进的商品返回标题（iteration-4 #335） */
-        post: operations["rebuy"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 回复延迟通知（同意须在截止前且未回复；发货前都可取消；重复同一回复幂等） */
-        post: operations["respond"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/orders/{orderNo}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 取消订单：待支付按父单关闭全部子单（支付处理中 TRADE_PAYMENT_IN_PROGRESS）；已付款未出库的子单发起取消请求（冷静期内一键取消，之后申请取消，售后拦截后退款；已出库 TRADE_CANCEL_NOT_ALLOWED） */
-        post: operations["cancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/orders/parents/{parentOrderNo}/paypal-order": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 重新支付选 PayPal：按父单应付金额建 PayPal 订单，买家批准后带订单号调 /pay（methodType = PAYPAL） */
-        post: operations["orderRepayPayPalOrder"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/orders/parents/{parentOrderNo}/pay": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 重新支付待支付父单（不延长付款时限）；Idempotency-Key 复用支付尝试 */
-        post: operations["pay"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/orders/parents/{parentOrderNo}/address-change": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 付款后改收货地址（Idempotency-Key 幂等；版本冲突 TRADE_ADDRESS_VERSION_CONFLICT；差额退款结果异步） */
-        post: operations["changeAddress"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/notifications/unsubscribe": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 退订落地页：令牌对应的退订项（不改变状态） */
-        get: operations["describeUnsubscribe"];
-        put?: never;
-        /** 一键退订（RFC 8058，签名令牌，免登录，幂等） */
-        post: operations["unsubscribeOneClick"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/inbox/read": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 标记已读（ids 为空 = 全部已读；只影响自己的未读消息） */
-        post: operations["markRead"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/inbox/read-all": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 全部已读 */
-        post: operations["markAllRead"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/delay-responses": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 邮件链接查看延迟通知（只读，免登录） */
-        get: operations["delayResponseByToken"];
-        put?: never;
-        /** 邮件链接回复延迟通知（免登录；判定同登录态） */
-        post: operations["respondDelayByToken"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/csp-reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["report_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cs/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 举报违禁 / 仿冒商品或提交版权、商标侵权通知（免登录；按 IP 与邮箱限频，启用人机验证时须带令牌；幂等键 requestId 或 Idempotency-Key） */
-        post: operations["submitCaseReport"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cs/contact": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 游客联系表单：建客服工单并发送不含正文的受理回执；按 IP 与邮箱限频，启用人机验证时须带令牌；幂等键 requestId 或 Idempotency-Key */
-        post: operations["contact"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cs/contact-token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 联系客服令牌（打开外部客服工具时带上；只含买家与订单号，24 小时有效） */
-        post: operations["contactToken"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cs/complaints": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 发起投诉（订单须属于本人；同一订单同一原因已有未结投诉时返回已有工单；幂等键 requestId 或 Idempotency-Key） */
-        post: operations["complain"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cs/complaints/evidence-uploads": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 投诉证据上传：签发对象存储预签名 PUT（照片或视频，≤ 20MB），发起投诉时提交返回的 fileKey */
-        post: operations["createComplaintEvidenceUpload"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cs/compensations/{no}/switch-to-manual": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 未使用的赔付券改为人工打款（券已用、锁定或过期时 CS_COMPENSATION_SWITCH_DENIED） */
-        post: operations["switchToManual"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cs/cases": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 我的服务单 */
-        get: operations["list"];
-        put?: never;
-        /** 提交咨询（站内表单；orderNo 可选，须是本人订单；幂等键 requestId 或 Idempotency-Key） */
-        post: operations["create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cs/cases/{caseNo}/withdraw": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 撤回 */
-        post: operations["withdraw"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cs/cases/{caseNo}/replies": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 补充说明（结案 7 天内回复即重开） */
-        post: operations["reply"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cs/cases/{caseNo}/rating": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 满意度评价（结案后 7 天内，1–5 分） */
-        post: operations["rate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/credentials/{deliveryNo}/view": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 查看凭证内容（须带二次验证令牌；首次查看后不再支持无理由退款） */
-        post: operations["viewCredential"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/coupons/redeem": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 兑换优惠码为可用券（输错过多 PROMO_CODE_CHALLENGE_REQUIRED，无效 PROMO_CODE_INVALID） */
-        post: operations["redeem"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/coupons/claim": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 领券（幂等键 requestId 或 Idempotency-Key；超每人限领 PROMO_CLAIM_LIMIT，领完 PROMO_TEMPLATE_EXHAUSTED） */
-        post: operations["claim"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/checkout/sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 创建结算会话（FROM_CART 带勾选的购物车行，BUY_NOW 带商品与数量）并首算 */
-        post: operations["create_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/checkout/sessions/{sid}/submit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 提交订单并付款（幂等键 submitToken；价格变化 TRADE_PRICE_CHANGED，details.latest 为最新组件树） */
-        post: operations["submit_2"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/checkout/sessions/{sid}/paypal-order": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单前；同一 token 幂等） */
-        post: operations["checkoutPayPalOrder"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/checkout/sessions/{sid}/actions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 结算页操作列表（同批原子；版本不一致 CHECKOUT_VERSION_CONFLICT，details.latest 为最新组件树） */
-        post: operations["actions"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cart/items": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 加入购物车（同 offer 合并数量；超可售量或限购按上限加入并提示；Idempotency-Key 防重试重复加量） */
-        post: operations["add"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cart/actions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 购物车操作列表（勾选、改数量、换规格、删除、清理失效、留言等，同批原子；版本不一致按最新数据执行） */
-        post: operations["actions_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/step-up/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 校验验证码，返回 10 分钟有效的验证令牌 */
-        post: operations["verify"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/step-up/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 开始二次验证（查看凭证）：向账号邮箱发验证码 */
-        post: operations["start"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/social/bind": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 同邮箱账号：输入发到该邮箱的验证码后绑定并登录 */
-        post: operations["bind"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/sessions/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** “不是我”：凭邮件中的一次性令牌登出该设备 */
-        post: operations["revokeByToken"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/otp/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 校验验证码并登录；邮箱未注册则同时注册 */
-        post: operations["verifyOtp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/otp/send": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 发送邮箱验证码（60 秒冷却） */
-        post: operations["sendOtp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 登出当前设备 */
-        post: operations["logout"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/logout-all": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 登出全部设备 */
-        post: operations["logoutAll"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/email-change/undo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 撤销邮箱更换（原邮箱邮件中的一次性链接，7 天内有效，免登录）：恢复原邮箱并登出全部设备 */
-        post: operations["undo"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/email-change/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 开始更换邮箱：向当前邮箱发验证码（要求 15 分钟内登录过，否则 401 AUTH_REAUTH_REQUIRED） */
-        post: operations["start_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/email-change/confirm-new": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 校验新邮箱验证码并完成更换：其他设备登出，当前会话换新 id，新旧邮箱各发一封安全提醒 */
-        post: operations["confirmNew"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/email-change/confirm-current": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 校验当前邮箱验证码并登记新邮箱，向新邮箱发验证码 */
-        post: operations["confirmCurrent"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/aftersales": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 我的售后单 */
-        get: operations["list_1"];
-        put?: never;
-        /** 申请售后（政策内自动批准并给出退货方式；政策外转客服审核） */
-        post: operations["apply"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/aftersales/{aftersaleNo}/return-shipment": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 自寄退货：填写运单号（运费自理） */
-        post: operations["returnShipment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/aftersales/{aftersaleNo}/redelivery": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 退回发件人后选择：改地址免费重发（只一次）或退款 */
-        post: operations["redelivery"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/aftersales/{aftersaleNo}/modify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 修改（待审核时）或被拒后修改重提 */
-        post: operations["modify"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/aftersales/{aftersaleNo}/escalate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 联系客服（对处理结果有异议）：建客服工单，返回工单号 */
-        post: operations["escalate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/aftersales/{aftersaleNo}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 撤销（待审核、待寄回、已拒绝时；作废未使用的退货面单） */
-        post: operations["cancel_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/aftersales/not-received": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 没收到包裹（签收 48 小时后或过承诺送达上限才可申请；低风险自动退款或补发，其余转客服） */
-        post: operations["notReceived"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/aftersales/evidence-uploads": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 上传凭证：签发对象存储预签名 PUT（照片或视频，≤ 20MB），申请时提交返回的 fileKey */
-        post: operations["upload_1"];
+        /** 领取召回补救（退款免退货 / 换新 / 维修）；requestId 或 Idempotency-Key 幂等 */
+        post: operations["claim_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1150,7 +141,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/account/recalls/claims": {
+    "/api/buyer/v1/addresses/{addressId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 编辑地址（version 乐观锁） */
+        put: operations["update"];
+        post?: never;
+        /** 删除地址；删除默认地址时最近编辑的地址成为默认 */
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的售后单 */
+        get: operations["list_1"];
+        put?: never;
+        /** 申请售后（政策内自动批准并给出退货方式；政策外转客服审核） */
+        post: operations["apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/eligibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 订单行可申请的售后类型、原因、可退上限、退货方式与须退赠品（只读） */
+        get: operations["eligibility"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/evidence-uploads": {
         parameters: {
             query?: never;
             header?: never;
@@ -1159,15 +203,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 领取召回补救（退款免退货 / 换新 / 维修）；requestId 或 Idempotency-Key 幂等 */
-        post: operations["claim_1"];
+        /** 上传凭证：签发对象存储预签名 PUT（照片或视频，≤ 20MB），申请时提交返回的 fileKey */
+        post: operations["upload_1"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/account/close": {
+    "/api/buyer/v1/aftersales/not-received": {
         parameters: {
             query?: never;
             header?: never;
@@ -1176,23 +220,23 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 注销账户：提交已验证的删除请求并登出（15 分钟内登录过；有未完结订单或售后 422 USER_CLOSURE_BLOCKED）；幂等键 requestId */
-        post: operations["close"];
+        /** 没收到包裹（签收 48 小时后或过承诺送达上限才可申请；低风险自动退款或补发，其余转客服） */
+        post: operations["notReceived"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/vouchers": {
+    "/api/buyer/v1/aftersales/{aftersaleNo}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 我的服务券：ACTIVE（待使用）/ USED（已用完）/ CLOSED（已过期或已退款）/ ALL */
-        get: operations["vouchers"];
+        /** 售后详情（进度时间线、退货方式与标签、退款金额） */
+        get: operations["detail_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1201,15 +245,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/vouchers/{voucherNo}": {
+    "/api/buyer/v1/aftersales/{aftersaleNo}/cancel": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 服务券详情：适用门店与核销记录 */
-        get: operations["voucher"];
+        get?: never;
+        put?: never;
+        /** 撤销（待审核、待寄回、已拒绝时；作废未使用的退货面单） */
+        post: operations["cancel_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/{aftersaleNo}/escalate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 联系客服（对处理结果有异议）：建客服工单，返回工单号 */
+        post: operations["escalate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/{aftersaleNo}/modify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 修改（待审核时）或被拒后修改重提 */
+        post: operations["modify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/{aftersaleNo}/redelivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 退回发件人后选择：改地址免费重发（只一次）或退款 */
+        post: operations["redelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/aftersales/{aftersaleNo}/return-label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 退货标签（预付面单 / 二维码）；还没生成时即时生成，没有面单返回空 */
+        get: operations["label"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1218,15 +330,168 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/site/settings": {
+    "/api/buyer/v1/aftersales/{aftersaleNo}/return-shipment": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 买家站运行时设置：法律页面开关、GA4 衡量 ID 与法律页面主体信息（公开，CDN 60 秒） */
-        get: operations["settings"];
+        get?: never;
+        put?: never;
+        /** 自寄退货：填写运单号（运费自理） */
+        post: operations["returnShipment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/email-change/confirm-current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 校验当前邮箱验证码并登记新邮箱，向新邮箱发验证码 */
+        post: operations["confirmCurrent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/email-change/confirm-new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 校验新邮箱验证码并完成更换：其他设备登出，当前会话换新 id，新旧邮箱各发一封安全提醒 */
+        post: operations["confirmNew"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/email-change/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 开始更换邮箱：向当前邮箱发验证码（要求 15 分钟内登录过，否则 401 AUTH_REAUTH_REQUIRED） */
+        post: operations["start_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/email-change/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 撤销邮箱更换（原邮箱邮件中的一次性链接，7 天内有效，免登录）：恢复原邮箱并登出全部设备 */
+        post: operations["undo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登出当前设备 */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/logout-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登出全部设备 */
+        post: operations["logoutAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/otp/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发送邮箱验证码（60 秒冷却） */
+        post: operations["sendOtp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/otp/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 校验验证码并登录；邮箱未注册则同时注册 */
+        post: operations["verifyOtp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 已启用的社交登录方式（google、apple） */
+        get: operations["enabledProviders"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1235,15 +500,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/service-orders/{workOrderNo}": {
+    "/api/buyer/v1/auth/session": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 服务工单详情 */
-        get: operations["buyerServiceOrderDetail"];
+        /** 当前买家会话；未登录返回 401 */
+        get: operations["session"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1252,15 +517,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/service-orders/{workOrderNo}/slots": {
+    "/api/buyer/v1/auth/sessions": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 可约时段 */
-        get: operations["buyerServiceOrderSlots"];
+        /** 登录设备列表 */
+        get: operations["sessions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1269,15 +534,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/reviews/pending": {
+    "/api/buyer/v1/auth/sessions/revoke": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 待评价的订单行（已完成子单的商品行，90 天内；同款已评价的提交即更新原评价） */
-        get: operations["pending"];
+        get?: never;
+        put?: never;
+        /** “不是我”：凭邮件中的一次性令牌登出该设备 */
+        post: operations["revokeByToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 远程登出某个设备 */
+        delete: operations["revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/social/bind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 同邮箱账号：输入发到该邮箱的验证码后绑定并登录 */
+        post: operations["bind"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/step-up/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 开始二次验证（查看凭证）：向账号邮箱发验证码 */
+        post: operations["start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/step-up/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 校验验证码，返回 10 分钟有效的验证令牌 */
+        post: operations["verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/{provider}/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 跳转到身份提供方授权页 */
+        get: operations["authorize"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1286,15 +636,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/reviews/mine": {
+    "/api/buyer/v1/auth/{provider}/callback": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 我的评价（含待审核与未通过） */
-        get: operations["mine_1"];
+        /** 身份提供方回调（Google 为 GET，Apple 为 form_post） */
+        get: operations["callback"];
+        put?: never;
+        /** 身份提供方回调（Google 为 GET，Apple 为 form_post） */
+        post: operations["callback_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车 */
+        get: operations["list_7"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1303,15 +671,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/reviews/invitations": {
+    "/api/buyer/v1/cart/actions": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 邀评邮件设置 */
-        get: operations["invitations"];
+        get?: never;
+        put?: never;
+        /** 购物车操作列表（勾选、改数量、换规格、删除、清理失效、留言等，同批原子；版本不一致按最新数据执行） */
+        post: operations["actions_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cart/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 购物车角标（行数） */
+        get: operations["count"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1320,15 +705,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/recalls": {
+    "/api/buyer/v1/cart/items": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 召回公告列表（进行中在前） */
-        get: operations["list_3"];
+        get?: never;
+        put?: never;
+        /** 加入购物车（同 offer 合并数量；超可售量或限购按上限加入并提示；Idempotency-Key 防重试重复加量） */
+        post: operations["add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cart/lines/{lineKey}/spec-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 换规格候选：同款其他规格的价格、库存与可选状态 */
+        get: operations["specOptions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1337,15 +739,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/recalls/{recallNo}": {
+    "/api/buyer/v1/catalog/categories": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 召回公告详情 */
-        get: operations["detail"];
+        /** 前台类目树 */
+        get: operations["categories"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1354,15 +756,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/purchase-limits": {
+    "/api/buyer/v1/catalog/home": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 限购展示：每人限购与还可买数量（详情页与购物车） */
-        get: operations["purchaseLimits"];
+        /** 首页楼层（已发布且在生效时间内；商品楼层已解析为卡片） */
+        get: operations["home"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1371,15 +773,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/promotions/tags": {
+    "/api/buyer/v1/catalog/search": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 活动标签（详情页、列表页；offerIds 逗号分隔，最多 500） */
-        get: operations["tags"];
+        /**
+         * 搜索与类目列表（按款折叠）
+         * @description attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。page × size ≤ 1000，size ≤ 48。
+         */
+        get: operations["search"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1388,15 +793,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/product-families/{familyId}": {
+    "/api/buyer/v1/checkout/sessions": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 商品详情：产品 + offers + 有效价 + 可售 + 店铺名 + 同款变体；v 为空或不属于该款时取默认变体 */
-        get: operations["detail_1"];
+        get?: never;
+        put?: never;
+        /** 创建结算会话（FROM_CART 带勾选的购物车行，BUY_NOW 带商品与数量）并首算 */
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/checkout/sessions/{sid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 刷新结算页：按会话输入与最新价格、库存重算（过期 CHECKOUT_SESSION_EXPIRED，details.source） */
+        get: operations["get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1405,15 +827,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/product-families/{familyId}/route": {
+    "/api/buyer/v1/checkout/sessions/{sid}/actions": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 详情页路由判定（slug、变体参数、状态），不含价格与库存；供买家端 301 / 410 / 404 判定 */
-        get: operations["route"];
+        get?: never;
+        put?: never;
+        /** 结算页操作列表（同批原子；版本不一致 CHECKOUT_VERSION_CONFLICT，details.latest 为最新组件树） */
+        post: operations["actions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/checkout/sessions/{sid}/paypal-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单前；同一 token 幂等） */
+        post: operations["checkoutPayPalOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/checkout/sessions/{sid}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提交订单并付款（幂等键 submitToken；价格变化 TRADE_PRICE_CHANGED，details.latest 为最新组件树） */
+        post: operations["submit_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/checkout/submit-results/{submitToken}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 提交超时后轮询：PROCESSING / CREATED / ABORTED */
+        get: operations["submitResult"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1422,15 +895,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/product-families/{familyId}/reviews": {
+    "/api/buyer/v1/coupons": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 款级评价列表（已发布主评；sort = NEWEST | MOST_HELPFUL；star 1–5；productId 为“只看此规格”） */
-        get: operations["list_4"];
+        /** 我的券：AVAILABLE / USED / EXPIRED */
+        get: operations["mine_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1439,15 +912,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/product-families/{familyId}/rating-summary": {
+    "/api/buyer/v1/coupons/claim": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 款级评分汇总（平均分保留一位小数、星级分布、评价数） */
-        get: operations["summary"];
+        get?: never;
+        put?: never;
+        /** 领券（幂等键 requestId 或 Idempotency-Key；超每人限领 PROMO_CLAIM_LIMIT，领完 PROMO_TEMPLATE_EXHAUSTED） */
+        post: operations["claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/coupons/claimable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可领的券（offerId 为空为领券中心，否则为商品页该商品可用的券） */
+        get: operations["claimable"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1456,15 +946,680 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/privacy/requests/{requestNo}/export": {
+    "/api/buyer/v1/coupons/redeem": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 下载访问 / 导出请求的数据（JSON，完成后 30 天内；只能下载自己的请求） */
-        get: operations["export"];
+        get?: never;
+        put?: never;
+        /** 兑换优惠码为可用券（输错过多 PROMO_CODE_CHALLENGE_REQUIRED，无效 PROMO_CODE_INVALID） */
+        post: operations["redeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的数字凭证（全部订单，不含凭证内容） */
+        get: operations["credentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/credentials/{deliveryNo}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 查看凭证内容（须带二次验证令牌；首次查看后不再支持无理由退款） */
+        post: operations["viewCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的服务单 */
+        get: operations["list"];
+        put?: never;
+        /** 提交咨询（站内表单；orderNo 可选，须是本人订单；幂等键 requestId 或 Idempotency-Key） */
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/cases/{caseNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 服务单详情（只含对买家可见的记录） */
+        get: operations["detail_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/cases/{caseNo}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 满意度评价（结案后 7 天内，1–5 分） */
+        post: operations["rate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/cases/{caseNo}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 补充说明（结案 7 天内回复即重开） */
+        post: operations["reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/cases/{caseNo}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 撤回 */
+        post: operations["withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/compensations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的赔付 */
+        get: operations["compensations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/compensations/{no}/switch-to-manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 未使用的赔付券改为人工打款（券已用、锁定或过期时 CS_COMPENSATION_SWITCH_DENIED） */
+        post: operations["switchToManual"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/complaints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发起投诉（订单须属于本人；同一订单同一原因已有未结投诉时返回已有工单；幂等键 requestId 或 Idempotency-Key） */
+        post: operations["complain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/complaints/evidence-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 投诉证据上传：签发对象存储预签名 PUT（照片或视频，≤ 20MB），发起投诉时提交返回的 fileKey */
+        post: operations["createComplaintEvidenceUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 游客联系表单：建客服工单并发送不含正文的受理回执；按 IP 与邮箱限频，启用人机验证时须带令牌；幂等键 requestId 或 Idempotency-Key */
+        post: operations["contact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/contact-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 联系客服令牌（打开外部客服工具时带上；只含买家与订单号，24 小时有效） */
+        post: operations["contactToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 举报违禁 / 仿冒商品或提交版权、商标侵权通知（免登录；按 IP 与邮箱限频，启用人机验证时须带令牌；幂等键 requestId 或 Idempotency-Key） */
+        post: operations["submitCaseReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/csp-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["report_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/delay-responses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 邮件链接查看延迟通知（只读，免登录） */
+        get: operations["delayResponseByToken"];
+        put?: never;
+        /** 邮件链接回复延迟通知（免登录；判定同登录态） */
+        post: operations["respondDelayByToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 站内信列表（新到旧，size ≤ 50） */
+        get: operations["list_6"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/inbox/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 标记已读（ids 为空 = 全部已读；只影响自己的未读消息） */
+        post: operations["markRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/inbox/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 全部已读 */
+        post: operations["markAllRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/inbox/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 未读站内信数（顶栏角标） */
+        get: operations["unread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/notifications/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 退订落地页：令牌对应的退订项（不改变状态） */
+        get: operations["describeUnsubscribe"];
+        put?: never;
+        /** 一键退订（RFC 8058，签名令牌，免登录，幂等） */
+        post: operations["unsubscribeOneClick"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/offers/{offerId}/delivery-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 详情页按邮编预计送达（选仓预演 + 履约时效，不锁库存）；不可配送时 deliverable = false 并给原因 */
+        get: operations["delivery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/offers/{offerId}/price-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 详情页预估到手价（DISPLAY 计价；游客 60 秒缓存；以结算页为准）；无有效价时 204 */
+        get: operations["price"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/offers/{offerId}/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商品可选服务（带 zip 校验覆盖） */
+        get: operations["buyerOfferServices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片） */
+        get: operations["list_5"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/address-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 付款后改收货地址（Idempotency-Key 幂等；版本冲突 TRADE_ADDRESS_VERSION_CONFLICT；差额退款结果异步） */
+        post: operations["changeAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/address-change/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 付款后改收货地址试算（父单维度：是否可改、按子单运费与税差额、应退差额、新的预计送达） */
+        get: operations["previewAddressChange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重新支付待支付父单（不延长付款时限）；Idempotency-Key 复用支付尝试 */
+        post: operations["pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/payment-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情 */
+        get: operations["paymentResult"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/paypal-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重新支付选 PayPal：按父单应付金额建 PayPal 订单，买家批准后带订单号调 /pay（methodType = PAYPAL） */
+        post: operations["orderRepayPayPalOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/parents/{parentOrderNo}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 收据（父单维度，付款后可用；按订单快照即时生成，含已退款；买家端渲染为可打印页，iteration-4 #335） */
+        get: operations["receipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 订单详情（含可执行操作） */
+        get: operations["detail_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消订单：待支付按父单关闭全部子单（支付处理中 TRADE_PAYMENT_IN_PROGRESS）；已付款未出库的子单发起取消请求（冷静期内一键取消，之后申请取消，售后拦截后退款；已出库 TRADE_CANCEL_NOT_ALLOWED） */
+        post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单的数字凭证（不含凭证内容） */
+        get: operations["orderCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}/delay-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发货延迟通知（FTC），含是否可回复 */
+        get: operations["delayNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}/delay-notices/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 回复延迟通知（同意须在截止前且未回复；发货前都可取消；重复同一回复幂等） */
+        post: operations["respond"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}/rebuy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 再次购买：把该订单仍在售的商品按当前价加入购物车（赠品与服务不加回）；加不进的商品返回标题（iteration-4 #335） */
+        post: operations["rebuy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单的包裹与物流轨迹（逐包裹） */
+        get: operations["tracking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}/vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单的服务券（订单详情） */
+        get: operations["orderVouchers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1507,15 +1662,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/orders": {
+    "/api/buyer/v1/payment-methods/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片） */
-        get: operations["list_5"];
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除（先在支付渠道解除关联；被订阅使用时 PAY_METHOD_IN_USE） */
+        delete: operations["savedPaymentMethodDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/payment-methods/{id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 设为默认 */
+        post: operations["savedPaymentMethodSetDefault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/privacy/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 保存 Cookie 同意（分析 / 广告）；带 Sec-GPC: 1 时广告与出售共享记为拒绝（来源 GPC） */
+        post: operations["saveConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/privacy/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的隐私请求（最近 50 条） */
+        get: operations["mine"];
+        put?: never;
+        /** 提交隐私权利请求：游客只能退出出售 / 共享（OPT_OUT_SALE），访问 / 删除 / 更正 / 导出须登录；幂等键 requestId */
+        post: operations["submit_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/privacy/requests/{requestNo}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载访问 / 导出请求的数据（JSON，完成后 30 天内；只能下载自己的请求） */
+        get: operations["export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1524,15 +1748,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/orders/{orderNo}": {
+    "/api/buyer/v1/product-families/{familyId}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 订单详情（含可执行操作） */
-        get: operations["detail_2"];
+        /** 商品详情：产品 + offers + 有效价 + 可售 + 店铺名 + 同款变体；v 为空或不属于该款时取默认变体 */
+        get: operations["detail_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1541,15 +1765,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/orders/{orderNo}/vouchers": {
+    "/api/buyer/v1/product-families/{familyId}/rating-summary": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 子单的服务券（订单详情） */
-        get: operations["orderVouchers"];
+        /** 款级评分汇总（平均分保留一位小数、星级分布、评价数） */
+        get: operations["summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1558,15 +1782,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/orders/{orderNo}/tracking": {
+    "/api/buyer/v1/product-families/{familyId}/reviews": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 子单的包裹与物流轨迹（逐包裹） */
-        get: operations["tracking"];
+        /** 款级评价列表（已发布主评；sort = NEWEST | MOST_HELPFUL；star 1–5；productId 为“只看此规格”） */
+        get: operations["list_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1575,15 +1799,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/orders/{orderNo}/delay-notices": {
+    "/api/buyer/v1/product-families/{familyId}/route": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 发货延迟通知（FTC），含是否可回复 */
-        get: operations["delayNotices"];
+        /** 详情页路由判定（slug、变体参数、状态），不含价格与库存；供买家端 301 / 410 / 404 判定 */
+        get: operations["route"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1592,15 +1816,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/orders/{orderNo}/credentials": {
+    "/api/buyer/v1/promotions/tags": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 子单的数字凭证（不含凭证内容） */
-        get: operations["orderCredentials"];
+        /** 活动标签（详情页、列表页；offerIds 逗号分隔，最多 500） */
+        get: operations["tags"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1609,15 +1833,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/orders/parents/{parentOrderNo}/receipt": {
+    "/api/buyer/v1/purchase-limits": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 收据（父单维度，付款后可用；按订单快照即时生成，含已退款；买家端渲染为可打印页，iteration-4 #335） */
-        get: operations["receipt"];
+        /** 限购展示：每人限购与还可买数量（详情页与购物车） */
+        get: operations["purchaseLimits"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1626,15 +1850,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/orders/parents/{parentOrderNo}/payment-result": {
+    "/api/buyer/v1/recalls": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 支付结果（按父单）：SUCCEEDED / PROCESSING / FAILED / CLOSED，附各子单详情 */
-        get: operations["paymentResult"];
+        /** 召回公告列表（进行中在前） */
+        get: operations["list_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1643,15 +1867,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/orders/parents/{parentOrderNo}/address-change/preview": {
+    "/api/buyer/v1/recalls/{recallNo}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 付款后改收货地址试算（父单维度：是否可改、按子单运费与税差额、应退差额、新的预计送达） */
-        get: operations["previewAddressChange"];
+        /** 召回公告详情 */
+        get: operations["detail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1660,15 +1884,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/offers/{offerId}/services": {
+    "/api/buyer/v1/reviews": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 商品可选服务（带 zip 校验覆盖） */
-        get: operations["buyerOfferServices"];
+        get?: never;
+        put?: never;
+        /** 提交评价（同款已有主评时更新原评价，更新后重新审核） */
+        post: operations["submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 追评（每条主评一次） */
+        post: operations["followUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 邀评邮件设置 */
+        get: operations["invitations"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1677,15 +1935,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/offers/{offerId}/price-estimate": {
+    "/api/buyer/v1/reviews/invitations/opt-out": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 详情页预估到手价（DISPLAY 计价；游客 60 秒缓存；以结算页为准）；无有效价时 204 */
-        get: operations["price"];
+        get?: never;
+        put?: never;
+        /** 不再邀请评价 */
+        post: operations["optOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/invitations/opt-out-by-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 邀评邮件的一键退出（签名令牌，免登录） */
+        post: operations["optOutByToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/media-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 评价图片上传：签发预签名 PUT（JPEG / PNG / WebP，≤ 10MB，私有，审核通过后公开） */
+        post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的评价（含待审核与未通过） */
+        get: operations["mine_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1694,443 +2003,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/offers/{offerId}/delivery-estimate": {
+    "/api/buyer/v1/reviews/pending": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 详情页按邮编预计送达（选仓预演 + 履约时效，不锁库存）；不可配送时 deliverable = false 并给原因 */
-        get: operations["delivery"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/inbox": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 站内信列表（新到旧，size ≤ 50） */
-        get: operations["list_6"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/inbox/unread-count": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 未读站内信数（顶栏角标） */
-        get: operations["unread"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cs/compensations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 我的赔付 */
-        get: operations["compensations"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cs/cases/{caseNo}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 服务单详情（只含对买家可见的记录） */
-        get: operations["detail_3"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/credentials": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 我的数字凭证（全部订单，不含凭证内容） */
-        get: operations["credentials"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/coupons": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 我的券：AVAILABLE / USED / EXPIRED */
-        get: operations["mine_2"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/coupons/claimable": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 可领的券（offerId 为空为领券中心，否则为商品页该商品可用的券） */
-        get: operations["claimable"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/checkout/submit-results/{submitToken}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 提交超时后轮询：PROCESSING / CREATED / ABORTED */
-        get: operations["submitResult"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/checkout/sessions/{sid}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 刷新结算页：按会话输入与最新价格、库存重算（过期 CHECKOUT_SESSION_EXPIRED，details.source） */
-        get: operations["get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/catalog/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 搜索与类目列表（按款折叠）
-         * @description attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。page × size ≤ 1000，size ≤ 48。
-         */
-        get: operations["search"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/catalog/home": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 首页楼层（已发布且在生效时间内；商品楼层已解析为卡片） */
-        get: operations["home"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/catalog/categories": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 前台类目树 */
-        get: operations["categories"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cart": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车 */
-        get: operations["list_7"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cart/lines/{lineKey}/spec-options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 换规格候选：同款其他规格的价格、库存与可选状态 */
-        get: operations["specOptions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/cart/count": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 购物车角标（行数） */
-        get: operations["count"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/{provider}/authorize": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 跳转到身份提供方授权页 */
-        get: operations["authorize"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 登录设备列表 */
-        get: operations["sessions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/session": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 当前买家会话；未登录返回 401 */
-        get: operations["session"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/auth/providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 已启用的社交登录方式（google、apple） */
-        get: operations["enabledProviders"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/aftersales/{aftersaleNo}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 售后详情（进度时间线、退货方式与标签、退款金额） */
-        get: operations["detail_4"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/aftersales/{aftersaleNo}/return-label": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 退货标签（预付面单 / 二维码）；还没生成时即时生成，没有面单返回空 */
-        get: operations["label"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/aftersales/eligibility": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 订单行可申请的售后类型、原因、可退上限、退货方式与须退赠品（只读） */
-        get: operations["eligibility"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/account/recalls": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 我受召回影响的商品（含已系统退款与已领取的） */
-        get: operations["list_8"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/account/notification-preferences": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 通知偏好中心：全部偏好项 */
-        get: operations["listNotificationPreferences"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/buyer/v1/account/closure-check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 注销前检查：未完结订单 / 售后、是否需要重新登录 */
-        get: operations["check"];
+        /** 待评价的订单行（已完成子单的商品行，90 天内；同款已评价的提交即更新原评价） */
+        get: operations["pending"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2156,7 +2037,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/payment-methods/{id}": {
+    "/api/buyer/v1/reviews/{reviewId}/helpful": {
         parameters: {
             query?: never;
             header?: never;
@@ -2165,15 +2046,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
-        /** 删除（先在支付渠道解除关联；被订阅使用时 PAY_METHOD_IN_USE） */
-        delete: operations["savedPaymentMethodDelete"];
+        /** 有帮助（每人每条一次） */
+        post: operations["helpful"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/buyer/v1/auth/sessions/{sessionId}": {
+    "/api/buyer/v1/reviews/{reviewId}/report": {
         parameters: {
             query?: never;
             header?: never;
@@ -2182,9 +2063,128 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** 举报评价（SPAM / OFFENSIVE / PERSONAL_INFO / NOT_ABOUT_PRODUCT / FAKE / OTHER） */
+        post: operations["report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/service-orders/{workOrderNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 服务工单详情 */
+        get: operations["buyerServiceOrderDetail"];
+        put?: never;
         post?: never;
-        /** 远程登出某个设备 */
-        delete: operations["revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/service-orders/{workOrderNo}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 预约或改约（Idempotency-Key 幂等） */
+        post: operations["buyerServiceOrderSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/service-orders/{workOrderNo}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可约时段 */
+        get: operations["buyerServiceOrderSlots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/site/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 买家站运行时设置：法律页面开关、GA4 衡量 ID 与法律页面主体信息（公开，CDN 60 秒） */
+        get: operations["settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的服务券：ACTIVE（待使用）/ USED（已用完）/ CLOSED（已过期或已退款）/ ALL */
+        get: operations["vouchers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/vouchers/{voucherNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 服务券详情：适用门店与核销记录 */
+        get: operations["voucher"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/vouchers/{voucherNo}/redeem-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 动态核销码（二维码内容，约 90 秒有效，页面每 60 秒刷新）与 8 位备用码 */
+        post: operations["redeemToken"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2194,561 +2194,708 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        AddressDto: {
-            receiverName?: string;
-            phone?: string;
-            country?: string;
-            region?: string;
-            city?: string;
-            line1?: string;
-            line2?: string;
-            postalCode?: string;
-        };
-        SaveAddressRequest: {
-            address?: components["schemas"]["AddressDto"];
-            verified?: boolean;
-            isDefault?: boolean;
-            /** Format: int32 */
-            version?: number;
-        };
-        AddressResponse: {
-            id?: string;
-            address?: components["schemas"]["AddressDto"];
-            verified?: boolean;
-            isDefault?: boolean;
-            poBox?: boolean;
-            military?: boolean;
-            /** Format: int32 */
-            version?: number;
-        };
-        UpdateNotificationPreferenceRequest: {
-            optedIn?: boolean;
-        };
-        NotificationPreferenceItem: {
-            key?: string;
-            channel?: string;
-            optedIn?: boolean;
-            available?: boolean;
-            /** Format: date-time */
-            updatedAt?: string;
-        };
-        NotificationPreferenceList: {
-            items?: components["schemas"]["NotificationPreferenceItem"][];
-        };
-        RedeemTokenResponse: {
-            voucherNo?: string;
-            token?: string;
-            /** Format: date-time */
-            expiresAt?: string;
-            backupCode?: string;
-            /** Format: int32 */
-            refreshAfterSeconds?: number;
-        };
-        ServiceScheduleRequest: {
-            slotId?: string;
-        };
-        ServiceOrderResponse: {
-            workOrderNo?: string;
-            orderNo?: string;
-            itemId?: string;
-            serviceType?: string;
-            title?: string;
-            status?: string;
-            scheduledDate?: string;
-            windowCode?: string;
-            windowStart?: string;
-            windowEnd?: string;
-            timeZone?: string;
-            providerName?: string;
-            technicianName?: string;
-            failReason?: string;
-            cancelReason?: string;
-            onHold?: boolean;
-            bookable?: boolean;
-            reschedulable?: boolean;
-            redoOf?: string;
-            /** Format: date-time */
-            completedAt?: string;
-        };
-        SubmitReviewRequest: {
-            itemId?: string;
-            /** Format: int32 */
-            rating?: number;
-            content?: string;
-            imageKeys?: string[];
-        };
-        SubmitReviewResponse: {
-            reviewId?: string;
-            status?: string;
-            updated?: boolean;
-        };
-        ReportRequest: {
-            reason?: string;
-        };
-        UploadRequest: {
-            contentType?: string;
-            /** Format: int64 */
-            contentLength?: number;
-        };
-        UploadResponse: {
-            key?: string;
-            uploadUrl?: string;
-            /** Format: date-time */
-            expiresAt?: string;
-            headers?: {
+        ActionRequest: {
+            addressId?: string;
+            code?: string;
+            couponId?: string;
+            extAttrs?: {
                 [key: string]: string;
             };
-        };
-        InvitationSetting: {
-            optedOut?: boolean;
-        };
-        TokenOptOutRequest: {
-            token?: string;
-        };
-        FollowUpRequest: {
-            itemId?: string;
-            content?: string;
-            imageKeys?: string[];
-        };
-        PrivacyRequestBody: {
-            requestId?: string;
+            giftOfferIds?: string[];
+            groupKey?: string;
+            lineKey?: string;
+            lineKeys?: string[];
+            method?: string;
+            mode?: string;
+            newOfferId?: string;
+            path?: string;
+            promotionId?: string;
+            quantity?: string;
+            selected?: boolean;
+            sellerId?: string;
+            serviceLineKey?: string;
+            serviceOfferId?: string;
+            serviceOfferIds?: string[];
+            slotId?: string;
             type?: string;
-            visitorId?: string;
-            jurisdiction?: string;
+            value?: string;
         };
-        PrivacyRequestResponse: {
-            requestNo?: string;
-            status?: string;
+        ActionResponse: {
+            code?: string;
             /** Format: date-time */
-            dueAt?: string;
-        };
-        ConsentRequest: {
-            visitorId?: string;
-            analytics?: boolean;
-            advertising?: boolean;
-            textVersion?: string;
-            source?: string;
-        };
-        ConsentResponse: {
-            analytics?: boolean;
-            advertising?: boolean;
-            gpc?: boolean;
-        };
-        RebuyResponse: {
-            /** Format: int32 */
-            added?: number;
-            unavailableTitles?: string[];
-        };
-        DelayRespondRequest: {
-            deliveryNo?: string;
-            /** Format: int32 */
-            seq?: number;
-            response?: string;
-        };
-        DelayNoticeResponse: {
-            deliveryNo?: string;
-            /** Format: int32 */
-            seq?: number;
-            /** Format: date */
-            originalShipBy?: string;
-            /** Format: date */
-            newShipBy?: string;
-            consentRequired?: boolean;
-            /** Format: date-time */
-            consentDeadlineAt?: string;
-            /** Format: date-time */
-            sentAt?: string;
-            response?: string;
-            /** Format: date-time */
-            respondedAt?: string;
-            respondable?: boolean;
-            canCancel?: boolean;
-            outcome?: string;
-        };
-        CancelRequest: {
+            deadline?: string;
+            enabled?: boolean;
             reason?: string;
         };
-        PayPalOrderResponse: {
-            provider?: string;
-            orderId?: string;
-            approveUrl?: string;
-            amount?: components["schemas"]["TradeMoney"];
+        ActionsRequest: {
+            actions?: components["schemas"]["ActionRequest"][];
+            /** Format: int64 */
+            expectVersion?: number;
+            /** Format: int64 */
+            requestSeq?: number;
         };
-        TradeMoney: {
-            amount?: string;
-            currency?: string;
+        AddCartItemRequest: {
+            extAttrs?: {
+                [key: string]: string;
+            };
+            offerId?: string;
+            quantity?: string;
+            serviceOfferIds?: string[];
         };
-        PayRequest: {
-            paymentMethod?: components["schemas"]["PaymentMethodRequest"];
-            captchaToken?: string;
-        };
-        PaymentMethodRequest: {
-            methodType?: string;
-            confirmationRef?: string;
-            savedMethodId?: string;
-            savePaymentMethod?: boolean;
-        };
-        SubmitResponse: {
-            parentOrderNo?: string;
-            orderNos?: string[];
-            payAmount?: components["schemas"]["TradeMoney"];
-            /** Format: date-time */
-            payDeadline?: string;
-            payNo?: string;
-            paymentStatus?: string;
-            nextActionClientSecret?: string;
-            failReason?: string;
+        AddressChangePreviewResponse: {
+            /** Format: int32 */
+            addressVersion?: number;
+            diffs?: components["schemas"]["FeeDiffResponse"][];
+            modifiable?: boolean;
+            newLatestDelivery?: string;
+            reasonCode?: string;
+            refundAmount?: components["schemas"]["TradeMoney"];
+            /** Format: int32 */
+            remainingChanges?: number;
         };
         AddressChangeRequest: {
             addressId?: string;
+            challengeToken?: string;
             /** Format: int32 */
             expectedVersion?: number;
-            challengeToken?: string;
         };
         AddressChangeResponse: {
-            changeNo?: string;
             /** Format: int32 */
             addressVersion?: number;
+            changeNo?: string;
             refundAmount?: components["schemas"]["TradeMoney"];
             refundNo?: string;
         };
-        UnsubscribeStatus: {
-            topic?: string;
-        };
-        MarkReadRequest: {
-            ids?: string[];
-        };
-        MarkReadResponse: {
-            /** Format: int32 */
-            marked?: number;
-        };
-        DelayLinkRespondRequest: {
-            token?: string;
-            response?: string;
-        };
-        DelayLinkLineResponse: {
-            title?: string;
-            quantity?: string;
-        };
-        DelayLinkResponse: {
-            orderNo?: string;
-            /** Format: int32 */
-            seq?: number;
-            /** Format: date */
-            originalShipBy?: string;
-            /** Format: date */
-            newShipBy?: string;
-            consentRequired?: boolean;
-            /** Format: date-time */
-            consentDeadlineAt?: string;
-            respondable?: boolean;
-            canCancel?: boolean;
-            outcome?: string;
-            lines?: components["schemas"]["DelayLinkLineResponse"][];
-        };
-        CaseReportRequest: {
-            requestId?: string;
-            kind?: string;
-            offerIds?: string[];
-            infringingUrls?: string[];
-            description?: string;
-            workDescription?: string;
-            name?: string;
-            email?: string;
+        AddressDto: {
+            city?: string;
+            country?: string;
+            line1?: string;
+            line2?: string;
             phone?: string;
-            address?: string;
-            goodFaithStatement?: boolean;
-            accuracyStatement?: boolean;
-            signature?: string;
-            challengeToken?: string;
+            postalCode?: string;
+            receiverName?: string;
+            region?: string;
         };
-        CaseReportResponse: {
-            caseNo?: string;
-            caseType?: string;
-            created?: boolean;
+        AddressResponse: {
+            address?: components["schemas"]["AddressDto"];
+            id?: string;
+            isDefault?: boolean;
+            military?: boolean;
+            poBox?: boolean;
+            verified?: boolean;
+            /** Format: int32 */
+            version?: number;
         };
-        ContactRequest: {
-            requestId?: string;
-            email?: string;
-            name?: string;
-            topic?: string;
-            orderNo?: string;
-            subject?: string;
-            content?: string;
-            challengeToken?: string;
-        };
-        ContactResponse: {
-            caseNo?: string;
-            created?: boolean;
-        };
-        CaseContactToken: {
-            token?: string;
-            orderNo?: string;
-            /** Format: date-time */
-            expiresAt?: string;
-        };
-        ComplaintCreateRequest: {
-            requestId?: string;
-            orderNo?: string;
-            target?: string;
-            offerId?: string;
-            reasonCode?: string;
+        AfsApplyRequest: {
             description?: string;
             evidenceFileKeys?: string[];
-        };
-        CaseItem: {
-            caseNo?: string;
-            type?: string;
-            subType?: string;
-            subject?: string;
-            status?: string;
+            giftChoices?: components["schemas"]["AfsGiftChoiceInput"][];
+            items?: components["schemas"]["AfsItemInput"][];
             orderNo?: string;
+            reasonCode?: string;
+            requestId?: string;
+            returnMethod?: string;
+            type?: string;
+        };
+        AfsDetail: {
+            actions?: string[];
+            caseNo?: string;
+            description?: string;
+            giftDeduction?: components["schemas"]["AfsMoney"];
+            gifts?: components["schemas"]["AfsGift"][];
+            items?: components["schemas"]["AfsItem"][];
+            refundFreight?: components["schemas"]["AfsMoney"];
+            refundTo?: string;
+            responsibility?: string;
+            returnLabelFee?: components["schemas"]["AfsMoney"];
+            returnShipment?: components["schemas"]["AfsShipment"];
+            summary?: components["schemas"]["AfsSummary"];
+            systemTrigger?: string;
+            timeline?: components["schemas"]["AfsLog"][];
+        };
+        AfsEligibility: {
+            allowedTypes?: string[];
             /** Format: date-time */
-            createdAt?: string;
+            deadline?: string;
+            estimatedLabelFee?: components["schemas"]["AfsMoney"];
+            giftsToReturn?: components["schemas"]["AfsGiftToReturn"][];
+            maxQuantity?: string;
+            maxRefundable?: components["schemas"]["AfsMoney"];
+            notAllowedReason?: string;
+            policyIn?: boolean;
+            reasons?: components["schemas"]["AfsReason"][];
+            returnMethods?: string[];
+            virtual?: components["schemas"]["AfsVirtual"];
         };
-        ComplaintUploadRequest: {
-            contentType?: string;
-            /** Format: int64 */
-            contentLength?: number;
+        AfsEscalate: {
+            caseNo?: string;
         };
-        ComplaintUpload: {
-            fileKey?: string;
-            uploadUrl?: string;
+        AfsEscalateRequest: {
+            reason?: string;
+            requestId?: string;
+        };
+        AfsGift: {
+            deductValue?: components["schemas"]["AfsMoney"];
+            giftItemId?: string;
+            handling?: string;
+            quantity?: string;
+            result?: string;
+            title?: string;
+        };
+        AfsGiftChoiceInput: {
+            giftItemId?: string;
+            handling?: string;
+        };
+        AfsGiftToReturn: {
+            deductIfNotReturned?: components["schemas"]["AfsMoney"];
+            giftItemId?: string;
+            quantity?: string;
+            title?: string;
+        };
+        AfsItem: {
+            applyAmount?: components["schemas"]["AfsMoney"];
+            approvedAmount?: components["schemas"]["AfsMoney"];
+            inspectedAmount?: components["schemas"]["AfsMoney"];
+            itemId?: string;
+            itemType?: string;
+            maxRefundable?: components["schemas"]["AfsMoney"];
+            offerId?: string;
+            quantity?: string;
+            title?: string;
+        };
+        AfsItemInput: {
+            amount?: components["schemas"]["AfsMoneyInput"];
+            itemId?: string;
+            quantity?: string;
+            /** Format: int32 */
+            uses?: number;
+        };
+        AfsLabel: {
+            carrierCode?: string;
             /** Format: date-time */
             expiresAt?: string;
+            fee?: components["schemas"]["AfsMoney"];
+            labelUrl?: string;
+            qrCodeUrl?: string;
+            trackingNo?: string;
         };
-        CaseRequestIdRequest: {
-            requestId?: string;
-        };
-        CaseCreateRequest: {
-            requestId?: string;
-            subType?: string;
-            orderNo?: string;
-            subject?: string;
+        AfsLog: {
+            action?: string;
+            actorType?: string;
+            /** Format: date-time */
+            at?: string;
             content?: string;
+            evidenceUrls?: string[];
+            proposedAmount?: components["schemas"]["AfsMoney"];
         };
-        CaseReplyRequest: {
+        AfsModifyRequest: {
+            description?: string;
+            evidenceFileKeys?: string[];
+            giftChoices?: components["schemas"]["AfsGiftChoiceInput"][];
+            items?: components["schemas"]["AfsItemInput"][];
+            reasonCode?: string;
             requestId?: string;
-            content?: string;
         };
-        CaseRateRequest: {
-            /** Format: int32 */
-            score?: number;
-            comment?: string;
-        };
-        CredentialViewRequest: {
-            verificationToken?: string;
-        };
-        CredentialSecretResponse: {
-            deliveryNo?: string;
-            title?: string;
-            secret?: string;
-            /** Format: date-time */
-            firstViewedAt?: string;
-            /** Format: int32 */
-            viewCount?: number;
-        };
-        CouponRedeemRequest: {
-            code?: string;
-            requestId?: string;
-            challengeToken?: string;
-        };
-        BuyerCouponItem: {
-            couponId?: string;
-            templateId?: string;
-            name?: string;
-            type?: string;
-            purpose?: string;
-            source?: string;
-            faceValue?: components["schemas"]["CouponMoney"];
-            percentOff?: string;
-            maxDiscount?: components["schemas"]["CouponMoney"];
-            threshold?: components["schemas"]["CouponMoney"];
-            scopeText?: string;
-            /** Format: date-time */
-            validFrom?: string;
-            /** Format: date-time */
-            validTo?: string;
-            status?: string;
-            usedOrderNo?: string;
-            termsVersion?: string;
-            expiringSoon?: boolean;
-        };
-        CouponMoney: {
+        AfsMoney: {
             amount?: string;
             currency?: string;
         };
-        CouponClaimRequest: {
-            templateId?: string;
+        AfsMoneyInput: {
+            amount?: string;
+            currency?: string;
+        };
+        AfsNotReceivedRequest: {
+            description?: string;
+            evidenceFileKeys?: string[];
+            items?: components["schemas"]["AfsItemInput"][];
+            orderNo?: string;
+            preferReship?: boolean;
             requestId?: string;
+        };
+        AfsPage: {
+            items?: components["schemas"]["AfsSummary"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        AfsReason: {
+            code?: string;
+            name?: string;
+            requireEvidence?: boolean;
+            responsibility?: string;
+        };
+        AfsRedeliveryRequest: {
+            addressId?: string;
+            requestId?: string;
+            reship?: boolean;
+        };
+        AfsResult: {
+            actions?: string[];
+            aftersaleNo?: string;
+            /** Format: date-time */
+            nodeDeadlineAt?: string;
+            status?: string;
+        };
+        AfsReturnShipmentRequest: {
+            carrierCode?: string;
+            requestId?: string;
+            trackingNo?: string;
+        };
+        AfsShipment: {
+            carrierCode?: string;
+            inspectRemark?: string;
+            inspectResult?: string;
+            labelFee?: components["schemas"]["AfsMoney"];
+            labelUrl?: string;
+            method?: string;
+            qrCodeUrl?: string;
+            /** Format: date-time */
+            shipBy?: string;
+            /** Format: date-time */
+            shippedAt?: string;
+            /** Format: date-time */
+            signedAt?: string;
+            trackingNo?: string;
+        };
+        AfsSummary: {
+            aftersaleNo?: string;
+            applyAmount?: components["schemas"]["AfsMoney"];
+            /** Format: date-time */
+            createdAt?: string;
+            firstItemTitle?: string;
+            initiator?: string;
+            /** Format: date-time */
+            nodeDeadlineAt?: string;
+            orderNo?: string;
+            policyIn?: boolean;
+            reasonCode?: string;
+            refundStatus?: string;
+            refundTotal?: components["schemas"]["AfsMoney"];
+            status?: string;
+            type?: string;
+        };
+        AfsUpload: {
+            /** Format: date-time */
+            expiresAt?: string;
+            fileKey?: string;
+            uploadUrl?: string;
+        };
+        AfsUploadRequest: {
+            /** Format: int64 */
+            contentLength?: number;
+            contentType?: string;
+        };
+        AfsVirtual: {
+            amount?: components["schemas"]["AfsMoney"];
+            block?: string;
+            maxQuantity?: string;
+            /** Format: int32 */
+            maxUses?: number;
+            refundable?: boolean;
+            type?: string;
+        };
+        Attr: {
+            code?: string;
+            name?: string;
+            number?: string;
+            unit?: string;
+            values?: string[];
+        };
+        Banner: {
+            alt?: string;
+            image?: string;
+            link?: string;
+        };
+        BindRequest: {
+            challengeId: string;
+            code: string;
         };
         BuyNowLineRequest: {
             offerId?: string;
             quantity?: string;
             serviceOfferIds?: string[];
         };
-        CreateSessionRequest: {
+        BuyerCouponItem: {
+            couponId?: string;
+            expiringSoon?: boolean;
+            faceValue?: components["schemas"]["CouponMoney"];
+            maxDiscount?: components["schemas"]["CouponMoney"];
+            name?: string;
+            percentOff?: string;
+            purpose?: string;
+            scopeText?: string;
             source?: string;
-            cartItemIds?: string[];
-            buyNowLines?: components["schemas"]["BuyNowLineRequest"][];
-            addressId?: string;
-            reorderNo?: string;
+            status?: string;
+            templateId?: string;
+            termsVersion?: string;
+            threshold?: components["schemas"]["CouponMoney"];
+            type?: string;
+            usedOrderNo?: string;
+            /** Format: date-time */
+            validFrom?: string;
+            /** Format: date-time */
+            validTo?: string;
+        };
+        BuyerSessionResponse: {
+            displayName?: string;
+            newlyRegistered?: boolean;
+            userId?: string;
+        };
+        CancelRequest: {
+            reason?: string;
+        };
+        CaseCompensation: {
+            amount?: components["schemas"]["CaseMoney"];
+            compensationNo?: string;
+            /** Format: date-time */
+            paidAt?: string;
+            payoutMethod?: string;
+            status?: string;
+            switchable?: boolean;
+        };
+        CaseComplaint: {
+            description?: string;
+            evidenceUrls?: string[];
+            offerId?: string;
+            reasonCode?: string;
+            /** Format: date-time */
+            ruledAt?: string;
+            ruling?: string;
+            rulingReason?: string;
+            target?: string;
+        };
+        CaseContactToken: {
+            /** Format: date-time */
+            expiresAt?: string;
+            orderNo?: string;
+            token?: string;
+        };
+        CaseCreateRequest: {
+            content?: string;
+            orderNo?: string;
+            requestId?: string;
+            subType?: string;
+            subject?: string;
+        };
+        CaseDetail: {
+            actions?: string[];
+            compensations?: components["schemas"]["CaseCompensation"][];
+            complaint?: components["schemas"]["CaseComplaint"];
+            messages?: components["schemas"]["CaseMessage"][];
+            resolutionCode?: string;
+            resolutionSummary?: string;
+            summary?: components["schemas"]["CaseItem"];
+        };
+        CaseItem: {
+            caseNo?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            orderNo?: string;
+            status?: string;
+            subType?: string;
+            subject?: string;
+            type?: string;
+        };
+        CaseMessage: {
+            /** Format: date-time */
+            at?: string;
+            content?: string;
+            eventType?: string;
+            fromSupport?: boolean;
+        };
+        CaseMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        CasePage: {
+            items?: components["schemas"]["CaseItem"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        CaseRateRequest: {
+            comment?: string;
+            /** Format: int32 */
+            score?: number;
+        };
+        CaseReplyRequest: {
+            content?: string;
+            requestId?: string;
+        };
+        CaseReportRequest: {
+            accuracyStatement?: boolean;
+            address?: string;
+            challengeToken?: string;
+            description?: string;
+            email?: string;
+            goodFaithStatement?: boolean;
+            infringingUrls?: string[];
+            kind?: string;
+            name?: string;
+            offerIds?: string[];
+            phone?: string;
+            requestId?: string;
+            signature?: string;
+            workDescription?: string;
+        };
+        CaseReportResponse: {
+            caseNo?: string;
+            caseType?: string;
+            created?: boolean;
+        };
+        CaseRequestIdRequest: {
+            requestId?: string;
+        };
+        CategoryEntry: {
+            id?: string;
+            image?: string;
+            name?: string;
+            slug?: string;
+        };
+        CategoryNode: {
+            children?: components["schemas"]["CategoryNode"][];
+            id?: string;
+            image?: string;
+            name?: string;
+            parentId?: string;
+            slug?: string;
+        };
+        ClaimableCouponItem: {
+            claimed?: boolean;
+            faceValue?: components["schemas"]["CouponMoney"];
+            maxDiscount?: components["schemas"]["CouponMoney"];
+            name?: string;
+            percentOff?: string;
+            templateId?: string;
+            termsVersion?: string;
+            threshold?: components["schemas"]["CouponMoney"];
+            type?: string;
+            validityText?: string;
+        };
+        CloseAccountRequest: {
+            confirm?: boolean;
+            jurisdiction?: string;
+            requestId?: string;
+        };
+        CloseAccountResponse: {
+            /** Format: date-time */
+            dueAt?: string;
+            requestNo?: string;
+            status?: string;
+        };
+        ClosureCheckResponse: {
+            blockers?: string[];
+            canClose?: boolean;
+            reauthRequired?: boolean;
+        };
+        ComplaintCreateRequest: {
+            description?: string;
+            evidenceFileKeys?: string[];
+            offerId?: string;
+            orderNo?: string;
+            reasonCode?: string;
+            requestId?: string;
+            target?: string;
+        };
+        ComplaintUpload: {
+            /** Format: date-time */
+            expiresAt?: string;
+            fileKey?: string;
+            uploadUrl?: string;
+        };
+        ComplaintUploadRequest: {
+            /** Format: int64 */
+            contentLength?: number;
+            contentType?: string;
         };
         Component: {
-            id?: string;
-            type?: string;
+            actions?: components["schemas"]["ComponentAction"][];
             data?: {
                 [key: string]: unknown;
             };
-            actions?: components["schemas"]["ComponentAction"][];
             hash?: string;
+            id?: string;
+            type?: string;
         };
         ComponentAction: {
-            type?: string;
+            disabledReason?: string;
+            enabled?: boolean;
             fixedParams?: {
                 [key: string]: unknown;
             };
             inputParams?: {
                 [key: string]: components["schemas"]["ParamSpec"];
             };
-            enabled?: boolean;
-            disabledReason?: string;
+            type?: string;
         };
-        Hierarchy: {
-            root?: string;
-            children?: {
-                [key: string]: string[];
-            };
+        ConsentRequest: {
+            advertising?: boolean;
+            analytics?: boolean;
+            source?: string;
+            textVersion?: string;
+            visitorId?: string;
         };
-        PageMessage: {
-            level?: string;
-            code?: string;
-            text?: string;
-            componentId?: string;
+        ConsentResponse: {
+            advertising?: boolean;
+            analytics?: boolean;
+            gpc?: boolean;
         };
-        PageView: {
-            pageCode?: string;
-            sid?: string;
-            /** Format: int64 */
-            version?: number;
-            /** Format: int64 */
-            requestSeq?: number;
-            components?: {
-                [key: string]: components["schemas"]["Component"];
-            };
-            hierarchy?: components["schemas"]["Hierarchy"];
-            messages?: components["schemas"]["PageMessage"][];
+        ContactRequest: {
+            challengeToken?: string;
+            content?: string;
+            email?: string;
+            name?: string;
+            orderNo?: string;
+            requestId?: string;
+            subject?: string;
+            topic?: string;
         };
-        ParamSpec: {
-            valueType?: string;
-            min?: unknown;
-            max?: unknown;
-            options?: unknown[];
-            required?: boolean;
+        ContactResponse: {
+            caseNo?: string;
+            created?: boolean;
         };
-        MoneyRequest: {
+        CountResponse: {
+            /** Format: int32 */
+            count?: number;
+        };
+        CouponClaimRequest: {
+            requestId?: string;
+            templateId?: string;
+        };
+        CouponMoney: {
             amount?: string;
             currency?: string;
         };
-        SubmitRequest: {
-            /** Format: int64 */
-            expectVersion?: number;
-            submitToken?: string;
-            expectedPayAmount?: components["schemas"]["MoneyRequest"];
-            acceptedTermsVersions?: string[];
-            captchaToken?: string;
-            marketingSmsOptIn?: boolean;
-            paymentMethod?: components["schemas"]["PaymentMethodRequest"];
+        CouponRedeemRequest: {
+            challengeToken?: string;
+            code?: string;
+            requestId?: string;
         };
-        PayPalOrderRequest: {
-            submitToken?: string;
-        };
-        ActionRequest: {
-            type?: string;
-            lineKeys?: string[];
-            lineKey?: string;
-            quantity?: string;
-            sellerId?: string;
-            selected?: boolean;
-            newOfferId?: string;
-            serviceOfferIds?: string[];
-            extAttrs?: {
-                [key: string]: string;
-            };
-            path?: string;
-            value?: string;
+        CreateSessionRequest: {
             addressId?: string;
-            groupKey?: string;
-            method?: string;
-            couponId?: string;
-            mode?: string;
-            code?: string;
-            promotionId?: string;
-            giftOfferIds?: string[];
-            serviceOfferId?: string;
-            serviceLineKey?: string;
-            slotId?: string;
+            buyNowLines?: components["schemas"]["BuyNowLineRequest"][];
+            cartItemIds?: string[];
+            reorderNo?: string;
+            source?: string;
         };
-        ActionsRequest: {
-            /** Format: int64 */
-            expectVersion?: number;
-            /** Format: int64 */
-            requestSeq?: number;
-            actions?: components["schemas"]["ActionRequest"][];
-        };
-        AddCartItemRequest: {
-            offerId?: string;
-            quantity?: string;
-            extAttrs?: {
-                [key: string]: string;
-            };
-            serviceOfferIds?: string[];
-        };
-        StepUpVerifyRequest: {
-            challengeId?: string;
-            code?: string;
-        };
-        StepUpVerifyResponse: {
-            verificationToken?: string;
+        CredentialResponse: {
+            deliveryNo?: string;
             /** Format: date-time */
-            expiresAt?: string;
+            firstViewedAt?: string;
+            itemId?: string;
+            orderNo?: string;
+            /** Format: date-time */
+            sentAt?: string;
+            status?: string;
+            title?: string;
+            viewable?: boolean;
         };
-        StepUpStartResponse: {
+        CredentialSecretResponse: {
+            deliveryNo?: string;
+            /** Format: date-time */
+            firstViewedAt?: string;
+            secret?: string;
+            title?: string;
+            /** Format: int32 */
+            viewCount?: number;
+        };
+        CredentialViewRequest: {
+            verificationToken?: string;
+        };
+        DelayLinkLineResponse: {
+            quantity?: string;
+            title?: string;
+        };
+        DelayLinkRespondRequest: {
+            response?: string;
+            token?: string;
+        };
+        DelayLinkResponse: {
+            canCancel?: boolean;
+            /** Format: date-time */
+            consentDeadlineAt?: string;
+            consentRequired?: boolean;
+            lines?: components["schemas"]["DelayLinkLineResponse"][];
+            /** Format: date */
+            newShipBy?: string;
+            orderNo?: string;
+            /** Format: date */
+            originalShipBy?: string;
+            outcome?: string;
+            respondable?: boolean;
+            /** Format: int32 */
+            seq?: number;
+        };
+        DelayNoticeResponse: {
+            canCancel?: boolean;
+            /** Format: date-time */
+            consentDeadlineAt?: string;
+            consentRequired?: boolean;
+            deliveryNo?: string;
+            /** Format: date */
+            newShipBy?: string;
+            /** Format: date */
+            originalShipBy?: string;
+            outcome?: string;
+            respondable?: boolean;
+            /** Format: date-time */
+            respondedAt?: string;
+            response?: string;
+            /** Format: date-time */
+            sentAt?: string;
+            /** Format: int32 */
+            seq?: number;
+        };
+        DelayRespondRequest: {
+            deliveryNo?: string;
+            response?: string;
+            /** Format: int32 */
+            seq?: number;
+        };
+        DeliveryEstimateResponse: {
+            beforeCutoff?: boolean;
+            deliverable?: boolean;
+            /** Format: date */
+            earliest?: string;
+            /** Format: date */
+            latest?: string;
+            offerId?: string;
+            reason?: string;
+            reasonCode?: string;
+            shippable?: boolean;
+        };
+        Dimension: {
+            attrId?: string;
+            name?: string;
+        };
+        EmailChangeCurrentRequest: {
             challengeId?: string;
+            changeNo?: string;
+            code?: string;
+            newEmail?: string;
+        };
+        EmailChangeNewRequest: {
+            challengeId?: string;
+            changeNo?: string;
+            code?: string;
+        };
+        EmailChangeStartResponse: {
+            challengeId?: string;
+            changeNo?: string;
+            /** Format: int32 */
+            cooldownSeconds?: number;
             maskedEmail?: string;
-            /** Format: int32 */
-            cooldownSeconds?: number;
         };
-        BindRequest: {
-            challengeId: string;
-            code: string;
-        };
-        BuyerSessionResponse: {
-            userId?: string;
-            displayName?: string;
-            newlyRegistered?: boolean;
-        };
-        RevokeByTokenRequest: {
-            token: string;
-        };
-        RevokeByTokenResponse: {
-            revoked?: boolean;
-        };
-        VerifyOtpRequest: {
-            challengeId: string;
-            email: string;
-            code: string;
-            marketingEmailOptIn?: boolean;
-            challengeToken?: string;
-        };
-        SendOtpRequest: {
-            email: string;
-            challengeToken?: string;
-        };
-        SendOtpResponse: {
+        EmailChangeStepResponse: {
             challengeId?: string;
-            /** Format: int32 */
-            cooldownSeconds?: number;
+            changeNo?: string;
+            maskedEmail?: string;
         };
         EmailChangeUndoRequest: {
             token?: string;
@@ -2756,556 +2903,51 @@ export interface components {
         EmailChangeUndoResponse: {
             reverted?: boolean;
         };
-        EmailChangeStartResponse: {
-            changeNo?: string;
-            challengeId?: string;
-            maskedEmail?: string;
-            /** Format: int32 */
-            cooldownSeconds?: number;
-        };
-        EmailChangeNewRequest: {
-            changeNo?: string;
-            challengeId?: string;
-            code?: string;
-        };
-        EmailChangeCurrentRequest: {
-            changeNo?: string;
-            challengeId?: string;
-            code?: string;
-            newEmail?: string;
-        };
-        EmailChangeStepResponse: {
-            changeNo?: string;
-            challengeId?: string;
-            maskedEmail?: string;
-        };
-        AfsApplyRequest: {
-            requestId?: string;
-            orderNo?: string;
-            type?: string;
-            items?: components["schemas"]["AfsItemInput"][];
-            giftChoices?: components["schemas"]["AfsGiftChoiceInput"][];
-            reasonCode?: string;
-            description?: string;
-            evidenceFileKeys?: string[];
-            returnMethod?: string;
-        };
-        AfsGiftChoiceInput: {
-            giftItemId?: string;
-            handling?: string;
-        };
-        AfsItemInput: {
-            itemId?: string;
-            quantity?: string;
-            amount?: components["schemas"]["AfsMoneyInput"];
-            /** Format: int32 */
-            uses?: number;
-        };
-        AfsMoneyInput: {
-            amount?: string;
-            currency?: string;
-        };
-        AfsResult: {
-            aftersaleNo?: string;
-            status?: string;
-            /** Format: date-time */
-            nodeDeadlineAt?: string;
-            actions?: string[];
-        };
-        AfsReturnShipmentRequest: {
-            requestId?: string;
-            carrierCode?: string;
-            trackingNo?: string;
-        };
-        AfsRedeliveryRequest: {
-            requestId?: string;
-            reship?: boolean;
-            addressId?: string;
-        };
-        AfsModifyRequest: {
-            requestId?: string;
-            items?: components["schemas"]["AfsItemInput"][];
-            giftChoices?: components["schemas"]["AfsGiftChoiceInput"][];
-            reasonCode?: string;
-            description?: string;
-            evidenceFileKeys?: string[];
-        };
-        AfsEscalateRequest: {
-            requestId?: string;
-            reason?: string;
-        };
-        AfsEscalate: {
-            caseNo?: string;
-        };
-        AfsNotReceivedRequest: {
-            requestId?: string;
-            orderNo?: string;
-            items?: components["schemas"]["AfsItemInput"][];
-            preferReship?: boolean;
-            description?: string;
-            evidenceFileKeys?: string[];
-        };
-        AfsUploadRequest: {
-            contentType?: string;
-            /** Format: int64 */
-            contentLength?: number;
-        };
-        AfsUpload: {
-            fileKey?: string;
-            uploadUrl?: string;
-            /** Format: date-time */
-            expiresAt?: string;
-        };
-        VerifyResponse: {
-            deliverable?: boolean;
-            skipped?: boolean;
-            suggested?: components["schemas"]["AddressDto"];
-            poBox?: boolean;
-            military?: boolean;
-            residential?: boolean;
-            messages?: string[];
-        };
-        RecallClaimRequest: {
-            requestId?: string;
-            recallNo?: string;
-            itemId?: string;
-            choice?: string;
-        };
-        RecallMyLine: {
-            recallNo?: string;
-            recallTitle?: string;
-            orderNo?: string;
-            itemId?: string;
-            itemTitle?: string;
-            remedy?: string;
-            /** @enum {string} */
-            status?: "ELIGIBLE" | "AUTO_REFUND" | "CLAIMED" | "SKIPPED";
-            claimable?: boolean;
-            claimedRemedy?: string;
-            aftersaleNo?: string;
-            /** @enum {string} */
-            aftersaleStatus?: "INTERCEPTING" | "WAIT_SELLER_AUDIT" | "WAIT_BUYER_RETURN" | "WAIT_SELLER_RECEIVE" | "REJECTED" | "INTERVENING" | "REFUNDING" | "REFUNDED" | "RESHIPPING" | "RESHIPPED" | "CLOSED";
-            caseNo?: string;
-            /** Format: date-time */
-            createdAt?: string;
-            /** Format: date-time */
-            claimedAt?: string;
-        };
-        CloseAccountRequest: {
-            requestId?: string;
-            confirm?: boolean;
-            jurisdiction?: string;
-        };
-        CloseAccountResponse: {
-            requestNo?: string;
-            status?: string;
-            /** Format: date-time */
-            dueAt?: string;
-        };
-        PageResultVoucherResponse: {
-            items?: components["schemas"]["VoucherResponse"][];
-            /** Format: int64 */
-            total?: number;
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            size?: number;
-        };
-        VoucherResponse: {
-            voucherNo?: string;
-            orderNo?: string;
-            itemId?: string;
-            title?: string;
-            /** Format: int32 */
-            totalUses?: number;
-            /** Format: int32 */
-            usedUses?: number;
-            /** Format: int32 */
-            remainingUses?: number;
-            /** Format: int32 */
-            frozenUses?: number;
-            /** Format: int32 */
-            refundedUses?: number;
-            /** Format: int32 */
-            expiredUses?: number;
-            status?: string;
-            refunding?: boolean;
-            redeemable?: boolean;
-            /** Format: date-time */
-            validFrom?: string;
-            /** Format: date-time */
-            validTo?: string;
-            allStores?: boolean;
-            refundPolicy?: string;
-            /** Format: date-time */
-            createdAt?: string;
-        };
-        RedemptionResponse: {
-            redemptionNo?: string;
-            storeName?: string;
-            /** Format: int32 */
-            uses?: number;
-            /** Format: date-time */
-            redeemedAt?: string;
-            /** Format: date-time */
-            reversedAt?: string;
-        };
-        StoreResponse: {
-            id?: string;
-            name?: string;
-            address?: string;
-            timezone?: string;
-        };
-        VoucherDetailResponse: {
-            voucher?: components["schemas"]["VoucherResponse"];
-            stores?: components["schemas"]["StoreResponse"][];
-            redemptions?: components["schemas"]["RedemptionResponse"][];
-        };
-        SiteSettingsResponse: {
-            legalPages?: boolean;
-            ga4MeasurementId?: string;
-            legalEntityName?: string;
-            legalContactEmail?: string;
-            legalAddress?: string;
-            challengeProvider?: string;
-            challengeSiteKey?: string;
-        };
-        ServiceOrderDetailResponse: {
-            workOrder?: components["schemas"]["ServiceOrderResponse"];
-            addressLine?: string;
-            technicianMaskedPhone?: string;
-            /** Format: int32 */
-            noShowCount?: number;
-            proofs?: components["schemas"]["ServiceProofEntry"][];
-            timeline?: components["schemas"]["ServiceTimelineEntry"][];
-        };
-        ServiceProofEntry: {
-            proofType?: string;
-            /** Format: date-time */
-            at?: string;
-        };
-        ServiceTimelineEntry: {
-            action?: string;
-            status?: string;
-            /** Format: date-time */
-            at?: string;
-        };
-        ServiceSlotResponse: {
-            slotId?: string;
-            date?: string;
-            windowCode?: string;
-            start?: string;
-            end?: string;
-            timeZone?: string;
-            available?: boolean;
-        };
-        PendingItem: {
-            itemId?: string;
-            orderNo?: string;
-            productId?: string;
-            familyId?: string;
-            title?: string;
-            variantText?: string;
-            image?: string;
-            /** Format: date-time */
-            expiresAt?: string;
-            reviewedReviewId?: string;
-            canFollowUp?: boolean;
-        };
-        MyMedia: {
-            key?: string;
-            url?: string;
-            status?: string;
-        };
-        MyReview: {
-            reviewId?: string;
-            followUp?: boolean;
-            itemId?: string;
-            productId?: string;
-            familyId?: string;
-            title?: string;
-            variantText?: string;
-            /** Format: int32 */
-            rating?: number;
-            content?: string;
-            status?: string;
-            rejectReason?: string;
-            images?: components["schemas"]["MyMedia"][];
-            incentivized?: boolean;
-            /** Format: date-time */
-            createdAt?: string;
-            /** Format: date-time */
-            publishedAt?: string;
-        };
-        MyReviewPage: {
-            items?: components["schemas"]["MyReview"][];
-            /** Format: int64 */
-            total?: number;
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            size?: number;
-        };
-        RecallNoticeProduct: {
-            productId?: string;
-            title?: string;
-            mainImage?: string;
-        };
-        RecallNoticeView: {
-            recallNo?: string;
-            title?: string;
-            hazard?: string;
-            /** @enum {string} */
-            remedy?: "REFUND" | "REPLACE" | "REPAIR";
-            cpscRef?: string;
-            noticeUrl?: string;
-            noticeText?: string;
-            /** @enum {string} */
-            status?: "OPEN" | "CLOSED";
-            products?: components["schemas"]["RecallNoticeProduct"][];
-            /** Format: date-time */
-            openedAt?: string;
-            /** Format: date-time */
-            closedAt?: string;
-        };
-        LimitResponse: {
-            offerId?: string;
-            perOrderMax?: string;
-            perBuyerMax?: string;
-            remaining?: string;
-        };
-        PromotionTagItem: {
-            promotionId?: string;
-            type?: string;
-            text?: string;
-            termsVersion?: string;
-        };
-        Attr: {
-            code?: string;
-            name?: string;
-            unit?: string;
-            values?: string[];
-            number?: string;
-        };
-        Dimension: {
-            attrId?: string;
-            name?: string;
-        };
-        Media: {
-            mediaType?: string;
-            url?: string;
-            altText?: string;
-        };
-        MoneyView: {
-            amount?: string;
-            currency?: string;
-        };
-        Offer: {
-            offerId?: string;
-            sellerId?: string;
-            shopId?: string;
-            shopName?: string;
-            condition?: string;
-            /** @enum {string} */
-            fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL" | "SERVICE_APPOINTMENT";
-            /** Format: int32 */
-            handlingDays?: number;
-            returnPolicy?: components["schemas"]["Returns"];
-            warranty?: components["schemas"]["Warranty"];
-            priceHidden?: boolean;
-            price?: components["schemas"]["Price"];
-            inStock?: boolean;
-            purchasable?: boolean;
-            virtualTerms?: {
-                [key: string]: unknown;
-            };
-        };
-        Price: {
-            unitPrice?: components["schemas"]["MoneyView"];
-            regularPrice?: components["schemas"]["MoneyView"];
-            source?: string;
-            strikePrice?: components["schemas"]["MoneyView"];
-            strikeType?: string;
-            /** Format: date-time */
-            saleEndsAt?: string;
-            priceVersion?: string;
-        };
-        ProductPageView: {
-            productId?: string;
-            familyId?: string;
-            title?: string;
-            slug?: string;
-            familySlug?: string;
-            canonicalUrl?: string;
-            url?: string;
-            status?: string;
-            availability?: string;
-            brandName?: string;
-            gtin?: string;
-            modelNumber?: string;
-            productType?: string;
-            mainImage?: string;
-            media?: components["schemas"]["Media"][];
-            attrs?: components["schemas"]["Attr"][];
-            bulletPoints?: string[];
-            inTheBox?: string[];
-            detailHtml?: string;
-            prop65?: components["schemas"]["Prop65"];
-            variantDimensions?: components["schemas"]["Dimension"][];
-            variantAttrs?: components["schemas"]["VariantValue"][];
-            siblings?: components["schemas"]["Sibling"][];
-            offers?: components["schemas"]["Offer"][];
-            similar?: components["schemas"]["SimilarItem"][];
-        };
-        Prop65: {
-            warningType?: string;
-            chemicals?: string[];
-        };
-        Returns: {
-            returnable?: boolean;
-            /** Format: int32 */
-            returnDays?: number;
-            buyerPaysReturnShipping?: boolean;
-        };
-        Sibling: {
-            productId?: string;
-            title?: string;
-            variantAttrs?: components["schemas"]["VariantValue"][];
-            url?: string;
-            status?: string;
-            onSale?: boolean;
-        };
-        SimilarItem: {
-            productId?: string;
-            familyId?: string;
-            title?: string;
-            mainImage?: string;
-            brandName?: string;
-            url?: string;
-            minPrice?: components["schemas"]["MoneyView"];
-            minStrikePrice?: components["schemas"]["MoneyView"];
-            priceHidden?: boolean;
-        };
-        VariantValue: {
-            attrId?: string;
-            valueId?: string;
-            value?: string;
-        };
-        Warranty: {
-            name?: string;
-            /** Format: int32 */
-            durationDays?: number;
-            coverage?: string;
-        };
-        Route: {
-            familyId?: string;
-            familySlug?: string;
-            productId?: string;
-            status?: string;
-            requestedMatched?: boolean;
-            canonicalUrl?: string;
-            url?: string;
-        };
-        ReviewItem: {
-            reviewId?: string;
-            productId?: string;
-            nickname?: string;
-            verifiedPurchase?: boolean;
-            incentivized?: boolean;
-            authorRelation?: string;
-            /** Format: int32 */
-            rating?: number;
-            content?: string;
-            images?: string[];
-            variantText?: string;
-            followUp?: components["schemas"]["ReviewItem"];
-            sellerReply?: string;
-            /** Format: date-time */
-            sellerRepliedAt?: string;
-            /** Format: int32 */
-            helpfulCount?: number;
-            edited?: boolean;
-            /** Format: date-time */
-            publishedAt?: string;
-        };
-        ReviewPage: {
-            items?: components["schemas"]["ReviewItem"][];
-            /** Format: int64 */
-            total?: number;
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            size?: number;
-        };
-        RatingSummaryView: {
-            familyId?: string;
-            average?: number;
-            /** Format: int32 */
-            count?: number;
-            starCounts?: {
-                [key: string]: number;
-            };
-            /** Format: int32 */
-            mediaCount?: number;
-        };
-        PrivacyRequestItem: {
-            requestNo?: string;
-            type?: string;
-            verificationStatus?: string;
-            status?: string;
-            /** Format: date-time */
-            receivedAt?: string;
-            /** Format: date-time */
-            dueAt?: string;
-            /** Format: date-time */
-            completedAt?: string;
-            downloadable?: boolean;
-        };
         ExportAddress: {
-            receiverName?: string;
-            phone?: string;
-            line1?: string;
-            line2?: string;
             city?: string;
-            region?: string;
-            postalCode?: string;
             country?: string;
             isDefault?: boolean;
+            line1?: string;
+            line2?: string;
+            phone?: string;
+            postalCode?: string;
+            receiverName?: string;
+            region?: string;
         };
         ExportCase: {
             caseNo?: string;
-            type?: string;
-            subject?: string;
-            status?: string;
-            orderNo?: string;
+            complaint?: components["schemas"]["ExportComplaint"];
             /** Format: date-time */
             createdAt?: string;
-            complaint?: components["schemas"]["ExportComplaint"];
+            orderNo?: string;
+            status?: string;
+            subject?: string;
+            type?: string;
         };
         ExportComplaint: {
-            target?: string;
-            reason?: string;
             description?: string;
             evidenceFiles?: string[];
-            ruling?: string;
-            rulingReason?: string;
+            reason?: string;
             /** Format: date-time */
             ruledAt?: string;
+            ruling?: string;
+            rulingReason?: string;
+            target?: string;
         };
         ExportConsent: {
-            purpose?: string;
-            status?: string;
-            source?: string;
-            textVersion?: string;
             /** Format: date-time */
             createdAt?: string;
+            purpose?: string;
+            source?: string;
+            status?: string;
+            textVersion?: string;
         };
         ExportMessage: {
-            title?: string;
             body?: string;
             /** Format: date-time */
             createdAt?: string;
             read?: boolean;
+            title?: string;
         };
         ExportNotificationPreference: {
             category?: string;
@@ -3316,321 +2958,453 @@ export interface components {
             updatedAt?: string;
         };
         ExportOrder: {
-            orderNo?: string;
-            parentOrderNo?: string;
-            status?: string;
-            payAmount?: string;
             /** Format: date-time */
             createdAt?: string;
             items?: string[];
+            orderNo?: string;
+            parentOrderNo?: string;
+            payAmount?: string;
+            status?: string;
         };
         ExportPaymentMethod: {
-            method?: string;
             brand?: string;
-            last4?: string;
             /** Format: int32 */
             expMonth?: number;
             /** Format: int32 */
             expYear?: number;
+            last4?: string;
+            method?: string;
         };
         ExportProfile: {
-            /** Format: int64 */
-            userId?: number;
-            email?: string;
-            phone?: string;
-            nickname?: string;
-            registerSource?: string;
-            termsVersion?: string;
             /** Format: date-time */
             createdAt?: string;
+            email?: string;
             /** Format: date-time */
             lastLoginAt?: string;
+            nickname?: string;
+            phone?: string;
+            registerSource?: string;
+            termsVersion?: string;
+            /** Format: int64 */
+            userId?: number;
         };
         ExportReturn: {
             aftersaleNo?: string;
-            orderNo?: string;
-            type?: string;
-            status?: string;
-            refundTotal?: string;
             /** Format: date-time */
             createdAt?: string;
+            orderNo?: string;
+            refundTotal?: string;
+            status?: string;
+            type?: string;
         };
         ExportReview: {
-            reviewId?: string;
+            content?: string;
+            /** Format: date-time */
+            createdAt?: string;
             followUp?: boolean;
             product?: string;
-            /** Format: int32 */
-            rating?: number;
-            content?: string;
-            status?: string;
-            /** Format: date-time */
-            createdAt?: string;
             /** Format: date-time */
             publishedAt?: string;
+            /** Format: int32 */
+            rating?: number;
+            reviewId?: string;
+            status?: string;
+        };
+        ExportServiceProof: {
+            /** Format: date-time */
+            at?: string;
+            fileUrl?: string;
+            orderNo?: string;
+            proofType?: string;
+            workOrderNo?: string;
         };
         ExportSession: {
-            deviceLabel?: string;
-            ipRegion?: string;
             /** Format: date-time */
             createdAt?: string;
+            deviceLabel?: string;
+            ipRegion?: string;
             /** Format: date-time */
             lastSeenAt?: string;
             /** Format: date-time */
             revokedAt?: string;
         };
-        PrivacyDataExport: {
-            requestNo?: string;
-            /** Format: date-time */
-            generatedAt?: string;
-            account?: components["schemas"]["UserDataExport"];
-            messages?: components["schemas"]["ExportMessage"][];
-            supportRequests?: components["schemas"]["ExportCase"][];
-            orders?: components["schemas"]["ExportOrder"][];
-            returns?: components["schemas"]["ExportReturn"][];
-            savedPaymentMethods?: components["schemas"]["ExportPaymentMethod"][];
-            reviews?: components["schemas"]["ExportReview"][];
-            notificationPreferences?: components["schemas"]["ExportNotificationPreference"][];
+        Facet: {
+            buckets?: components["schemas"]["FacetBucket"][];
+            key?: string;
+            name?: string;
         };
-        PrivacyRequestView: {
-            requestNo?: string;
-            /** @enum {string} */
-            type?: "ACCESS" | "DELETE" | "CORRECT" | "EXPORT" | "OPT_OUT_SALE";
-            verificationStatus?: string;
-            /** @enum {string} */
-            status?: "RECEIVED" | "IN_PROGRESS" | "COMPLETED" | "REJECTED";
-            /** Format: date-time */
-            receivedAt?: string;
-            /** Format: date-time */
-            dueAt?: string;
-            /** Format: date-time */
-            completedAt?: string;
+        FacetBucket: {
+            /** Format: int64 */
+            count?: number;
+            label?: string;
+            value?: string;
         };
-        UserDataExport: {
-            requestNo?: string;
-            /** Format: date-time */
-            generatedAt?: string;
-            profile?: components["schemas"]["ExportProfile"];
-            addresses?: components["schemas"]["ExportAddress"][];
-            consents?: components["schemas"]["ExportConsent"][];
-            sessions?: components["schemas"]["ExportSession"][];
-            privacyRequests?: components["schemas"]["PrivacyRequestView"][];
-        };
-        SavedPaymentMethod: {
-            id?: string;
-            method?: string;
-            brand?: string;
-            last4?: string;
-            /** Format: int32 */
-            expMonth?: number;
-            /** Format: int32 */
-            expYear?: number;
-            isDefault?: boolean;
-            usedBySubscription?: boolean;
-        };
-        PaymentOption: {
-            method?: string;
-            provider?: string;
-            clientConfig?: {
-                [key: string]: string;
-            };
-        };
-        ActionResponse: {
-            code?: string;
-            enabled?: boolean;
-            reason?: string;
-            /** Format: date-time */
-            deadline?: string;
-        };
-        LineResponse: {
-            itemId?: string;
-            itemType?: string;
-            parentItemId?: string;
-            offerId?: string;
-            productId?: string;
-            title?: string;
-            image?: string;
-            saleAttrs?: string[];
-            unitPrice?: components["schemas"]["TradeMoney"];
-            quantity?: string;
-            discount?: components["schemas"]["TradeMoney"];
-            payAmount?: components["schemas"]["TradeMoney"];
-            aftersaleStatus?: string;
-            service?: components["schemas"]["ServiceLineStatus"];
-        };
-        OrderCardResponse: {
+        FeeDiffResponse: {
+            freightDiff?: components["schemas"]["TradeMoney"];
             orderNo?: string;
-            parentOrderNo?: string;
-            status?: string;
-            statusText?: string;
-            lines?: components["schemas"]["LineResponse"][];
-            payAmount?: components["schemas"]["TradeMoney"];
-            actions?: components["schemas"]["ActionResponse"][];
+            taxDiff?: components["schemas"]["TradeMoney"];
+        };
+        Floor: {
+            banners?: components["schemas"]["Banner"][];
+            categories?: components["schemas"]["CategoryEntry"][];
+            id?: string;
+            items?: components["schemas"]["ItemCard"][];
+            title?: string;
+            /** @enum {string} */
+            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY";
+        };
+        FollowUpRequest: {
+            content?: string;
+            imageKeys?: string[];
+            itemId?: string;
+        };
+        Hierarchy: {
+            children?: {
+                [key: string]: string[];
+            };
+            root?: string;
+        };
+        HomeResponse: {
+            floors?: components["schemas"]["Floor"][];
+            page?: string;
+        };
+        InboxItem: {
+            body?: string;
+            category?: string;
             /** Format: date-time */
             createdAt?: string;
+            id?: string;
+            link?: string;
+            read?: boolean;
+            title?: string;
         };
-        OrderPageResponse: {
-            items?: components["schemas"]["OrderCardResponse"][];
-            /** Format: int64 */
-            total?: number;
+        InboxPage: {
+            items?: components["schemas"]["InboxItem"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
             size?: number;
+            /** Format: int64 */
+            total?: number;
         };
-        ServiceLineStatus: {
-            workOrderNo?: string;
+        InvitationSetting: {
+            optedOut?: boolean;
+        };
+        ItemCard: {
+            brandName?: string;
+            familyId?: string;
+            hasInstallService?: boolean;
+            inStock?: boolean;
+            lowestOfferId?: string;
+            mainImage?: string;
+            minPrice?: components["schemas"]["MoneyDto"];
+            minStrikePrice?: components["schemas"]["MoneyDto"];
+            /** Format: int32 */
+            offerCount?: number;
+            priceHidden?: boolean;
+            productId?: string;
+            slug?: string;
+            tags?: string[];
+            title?: string;
+            /** Format: int32 */
+            variantCount?: number;
+        };
+        LimitResponse: {
+            offerId?: string;
+            perBuyerMax?: string;
+            perOrderMax?: string;
+            remaining?: string;
+        };
+        LineResponse: {
+            aftersaleStatus?: string;
+            discount?: components["schemas"]["TradeMoney"];
+            image?: string;
+            itemId?: string;
+            itemType?: string;
+            offerId?: string;
+            parentItemId?: string;
+            payAmount?: components["schemas"]["TradeMoney"];
+            productId?: string;
+            quantity?: string;
+            saleAttrs?: string[];
+            service?: components["schemas"]["ServiceLineStatus"];
+            title?: string;
+            unitPrice?: components["schemas"]["TradeMoney"];
+        };
+        MarkReadRequest: {
+            ids?: string[];
+        };
+        MarkReadResponse: {
+            /** Format: int32 */
+            marked?: number;
+        };
+        Media: {
+            altText?: string;
+            mediaType?: string;
+            url?: string;
+        };
+        MoneyDto: {
+            amount?: string;
+            currency?: string;
+        };
+        MoneyRequest: {
+            amount?: string;
+            currency?: string;
+        };
+        MoneyView: {
+            amount?: string;
+            currency?: string;
+        };
+        MyMedia: {
+            key?: string;
             status?: string;
-            appointmentText?: string;
+            url?: string;
         };
-        OrderDetailResponse: {
+        MyReview: {
+            content?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            familyId?: string;
+            followUp?: boolean;
+            images?: components["schemas"]["MyMedia"][];
+            incentivized?: boolean;
+            itemId?: string;
+            productId?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+            /** Format: int32 */
+            rating?: number;
+            rejectReason?: string;
+            reviewId?: string;
+            status?: string;
+            title?: string;
+            variantText?: string;
+        };
+        MyReviewPage: {
+            items?: components["schemas"]["MyReview"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        NotificationPreferenceItem: {
+            available?: boolean;
+            channel?: string;
+            key?: string;
+            optedIn?: boolean;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        NotificationPreferenceList: {
+            items?: components["schemas"]["NotificationPreferenceItem"][];
+        };
+        Offer: {
+            condition?: string;
+            /** @enum {string} */
+            fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL" | "SERVICE_APPOINTMENT";
+            /** Format: int32 */
+            handlingDays?: number;
+            inStock?: boolean;
+            offerId?: string;
+            price?: components["schemas"]["Price"];
+            priceHidden?: boolean;
+            purchasable?: boolean;
+            returnPolicy?: components["schemas"]["Returns"];
+            sellerId?: string;
+            shopId?: string;
+            shopName?: string;
+            virtualTerms?: {
+                [key: string]: unknown;
+            };
+            warranty?: components["schemas"]["Warranty"];
+        };
+        OfferServiceOption: {
+            completedServiceRefund?: string;
+            covered?: boolean;
+            excludes?: string[];
+            exclusiveGroup?: string;
+            includes?: string[];
+            kind?: string;
+            mode?: string;
+            requiresOnSite?: boolean;
+            requiresSlot?: boolean;
+            serviceOfferId?: string;
+            title?: string;
+            unitPrice?: components["schemas"]["TradeMoney"];
+        };
+        OrderCardResponse: {
+            actions?: components["schemas"]["ActionResponse"][];
+            /** Format: date-time */
+            createdAt?: string;
+            lines?: components["schemas"]["LineResponse"][];
             orderNo?: string;
             parentOrderNo?: string;
+            payAmount?: components["schemas"]["TradeMoney"];
+            status?: string;
+            statusText?: string;
+        };
+        OrderDetailResponse: {
+            actions?: components["schemas"]["ActionResponse"][];
+            closeReason?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            lines?: components["schemas"]["LineResponse"][];
+            orderNo?: string;
+            /** Format: date-time */
+            paidAt?: string;
+            parentOrderNo?: string;
+            /** Format: date-time */
+            payDeadline?: string;
+            paymentMethodBrief?: string;
+            price?: components["schemas"]["PriceResponse"];
+            receiver?: components["schemas"]["ReceiverResponse"];
             status?: string;
             statusText?: string;
             subText?: string;
             timeline?: components["schemas"]["TimelineResponse"][];
-            receiver?: components["schemas"]["ReceiverResponse"];
-            lines?: components["schemas"]["LineResponse"][];
-            price?: components["schemas"]["PriceResponse"];
-            paymentMethodBrief?: string;
-            /** Format: date-time */
-            payDeadline?: string;
-            /** Format: date-time */
-            createdAt?: string;
-            /** Format: date-time */
-            paidAt?: string;
-            closeReason?: string;
-            actions?: components["schemas"]["ActionResponse"][];
         };
-        PriceResponse: {
-            itemAmount?: components["schemas"]["TradeMoney"];
-            orderPromo?: components["schemas"]["TradeMoney"];
-            coupon?: components["schemas"]["TradeMoney"];
-            freight?: components["schemas"]["TradeMoney"];
-            shippingDiscount?: components["schemas"]["TradeMoney"];
-            tax?: components["schemas"]["TradeMoney"];
-            regulatoryFee?: components["schemas"]["TradeMoney"];
-            payAmount?: components["schemas"]["TradeMoney"];
-            saved?: components["schemas"]["TradeMoney"];
-        };
-        ReceiverResponse: {
-            name?: string;
-            phone?: string;
-            line1?: string;
-            line2?: string;
-            city?: string;
-            state?: string;
-            zip?: string;
-            country?: string;
-        };
-        TimelineResponse: {
-            label?: string;
-            /** Format: date-time */
-            at?: string;
+        OrderPageResponse: {
+            items?: components["schemas"]["OrderCardResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
         };
         PackageTrackingResponse: {
-            packageNo?: string;
             carrierCode?: string;
             carrierName?: string;
-            serviceLevel?: string;
-            trackingNo?: string;
-            trackingUrl?: string;
-            trackStatus?: string;
-            /** Format: date */
-            estimatedDelivery?: string;
-            /** Format: date-time */
-            shippedAt?: string;
             /** Format: date-time */
             deliveredAt?: string;
-            itemIds?: string[];
+            /** Format: date */
+            estimatedDelivery?: string;
             events?: components["schemas"]["TrackingEventResponse"][];
-        };
-        TrackingEventResponse: {
+            itemIds?: string[];
+            packageNo?: string;
+            serviceLevel?: string;
             /** Format: date-time */
-            eventTime?: string;
-            status?: string;
-            description?: string;
-            location?: string;
+            shippedAt?: string;
+            trackStatus?: string;
+            trackingNo?: string;
+            trackingUrl?: string;
         };
-        CredentialResponse: {
-            deliveryNo?: string;
-            orderNo?: string;
-            itemId?: string;
-            title?: string;
-            status?: string;
-            viewable?: boolean;
-            /** Format: date-time */
-            sentAt?: string;
-            /** Format: date-time */
-            firstViewedAt?: string;
+        PageMessage: {
+            code?: string;
+            componentId?: string;
+            level?: string;
+            text?: string;
         };
-        ReceiptOrderResponse: {
-            orderNo?: string;
-            status?: string;
-            lines?: components["schemas"]["LineResponse"][];
-            price?: components["schemas"]["PriceResponse"];
-            refunded?: components["schemas"]["TradeMoney"];
-        };
-        ReceiptResponse: {
-            receiptNo?: string;
+        PageResultBuyerCouponItem: {
+            items?: components["schemas"]["BuyerCouponItem"][];
             /** Format: int32 */
-            revision?: number;
-            parentOrderNo?: string;
-            /** Format: date-time */
-            orderedAt?: string;
-            /** Format: date-time */
-            paidAt?: string;
-            paymentMethodBrief?: string;
-            giftOrder?: boolean;
-            shipTo?: components["schemas"]["ReceiverResponse"];
-            orders?: components["schemas"]["ReceiptOrderResponse"][];
-            totals?: components["schemas"]["PriceResponse"];
-            refunded?: components["schemas"]["TradeMoney"];
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultCredentialResponse: {
+            items?: components["schemas"]["CredentialResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultVoucherResponse: {
+            items?: components["schemas"]["VoucherResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageView: {
+            components?: {
+                [key: string]: components["schemas"]["Component"];
+            };
+            hierarchy?: components["schemas"]["Hierarchy"];
+            messages?: components["schemas"]["PageMessage"][];
+            pageCode?: string;
+            /** Format: int64 */
+            requestSeq?: number;
+            sid?: string;
+            /** Format: int64 */
+            version?: number;
+        };
+        ParamSpec: {
+            max?: unknown;
+            min?: unknown;
+            options?: unknown[];
+            required?: boolean;
+            valueType?: string;
+        };
+        PayPalOrderRequest: {
+            submitToken?: string;
+        };
+        PayPalOrderResponse: {
+            amount?: components["schemas"]["TradeMoney"];
+            approveUrl?: string;
+            orderId?: string;
+            provider?: string;
+        };
+        PayRequest: {
+            captchaToken?: string;
+            paymentMethod?: components["schemas"]["PaymentMethodRequest"];
+        };
+        PaymentMethodRequest: {
+            confirmationRef?: string;
+            methodType?: string;
+            savePaymentMethod?: boolean;
+            savedMethodId?: string;
+        };
+        PaymentOption: {
+            clientConfig?: {
+                [key: string]: string;
+            };
+            method?: string;
+            provider?: string;
         };
         PaymentResultResponse: {
-            status?: string;
+            failReason?: string;
+            orders?: components["schemas"]["OrderDetailResponse"][];
             parentOrderNo?: string;
             payAmount?: components["schemas"]["TradeMoney"];
             /** Format: date-time */
             payDeadline?: string;
-            failReason?: string;
-            orders?: components["schemas"]["OrderDetailResponse"][];
+            status?: string;
         };
-        AddressChangePreviewResponse: {
-            modifiable?: boolean;
-            reasonCode?: string;
-            diffs?: components["schemas"]["FeeDiffResponse"][];
-            refundAmount?: components["schemas"]["TradeMoney"];
-            newLatestDelivery?: string;
-            /** Format: int32 */
-            addressVersion?: number;
-            /** Format: int32 */
-            remainingChanges?: number;
-        };
-        FeeDiffResponse: {
+        PendingItem: {
+            canFollowUp?: boolean;
+            /** Format: date-time */
+            expiresAt?: string;
+            familyId?: string;
+            image?: string;
+            itemId?: string;
             orderNo?: string;
-            freightDiff?: components["schemas"]["TradeMoney"];
-            taxDiff?: components["schemas"]["TradeMoney"];
-        };
-        OfferServiceOption: {
-            serviceOfferId?: string;
-            kind?: string;
+            productId?: string;
+            reviewedReviewId?: string;
             title?: string;
-            mode?: string;
-            unitPrice?: components["schemas"]["TradeMoney"];
-            exclusiveGroup?: string;
-            requiresOnSite?: boolean;
-            requiresSlot?: boolean;
-            covered?: boolean;
-            includes?: string[];
-            excludes?: string[];
-            completedServiceRefund?: string;
+            variantText?: string;
+        };
+        Price: {
+            priceVersion?: string;
+            regularPrice?: components["schemas"]["MoneyView"];
+            /** Format: date-time */
+            saleEndsAt?: string;
+            source?: string;
+            strikePrice?: components["schemas"]["MoneyView"];
+            strikeType?: string;
+            unitPrice?: components["schemas"]["MoneyView"];
         };
         PriceEstimateResponse: {
-            offerId?: string;
-            regularPrice?: {
-                [key: string]: unknown;
-            };
+            couponClaimRequired?: boolean;
+            couponTemplateId?: string;
             effectivePrice?: {
                 [key: string]: unknown;
             };
@@ -3638,378 +3412,614 @@ export interface components {
                 [key: string]: unknown;
             };
             hasDiscount?: boolean;
-            couponClaimRequired?: boolean;
-            couponTemplateId?: string;
-            promotionTags?: string[];
-        };
-        DeliveryEstimateResponse: {
             offerId?: string;
-            shippable?: boolean;
-            deliverable?: boolean;
-            /** Format: date */
-            earliest?: string;
-            /** Format: date */
-            latest?: string;
-            beforeCutoff?: boolean;
-            reasonCode?: string;
-            reason?: string;
+            promotionTags?: string[];
+            regularPrice?: {
+                [key: string]: unknown;
+            };
         };
-        InboxItem: {
-            id?: string;
-            category?: string;
+        PriceResponse: {
+            coupon?: components["schemas"]["TradeMoney"];
+            freight?: components["schemas"]["TradeMoney"];
+            itemAmount?: components["schemas"]["TradeMoney"];
+            orderPromo?: components["schemas"]["TradeMoney"];
+            payAmount?: components["schemas"]["TradeMoney"];
+            regulatoryFee?: components["schemas"]["TradeMoney"];
+            saved?: components["schemas"]["TradeMoney"];
+            shippingDiscount?: components["schemas"]["TradeMoney"];
+            tax?: components["schemas"]["TradeMoney"];
+        };
+        PrivacyDataExport: {
+            account?: components["schemas"]["UserDataExport"];
+            /** Format: date-time */
+            generatedAt?: string;
+            messages?: components["schemas"]["ExportMessage"][];
+            notificationPreferences?: components["schemas"]["ExportNotificationPreference"][];
+            orders?: components["schemas"]["ExportOrder"][];
+            requestNo?: string;
+            returns?: components["schemas"]["ExportReturn"][];
+            reviews?: components["schemas"]["ExportReview"][];
+            savedPaymentMethods?: components["schemas"]["ExportPaymentMethod"][];
+            serviceProofs?: components["schemas"]["ExportServiceProof"][];
+            supportRequests?: components["schemas"]["ExportCase"][];
+        };
+        PrivacyRequestBody: {
+            jurisdiction?: string;
+            requestId?: string;
+            type?: string;
+            visitorId?: string;
+        };
+        PrivacyRequestItem: {
+            /** Format: date-time */
+            completedAt?: string;
+            downloadable?: boolean;
+            /** Format: date-time */
+            dueAt?: string;
+            /** Format: date-time */
+            receivedAt?: string;
+            requestNo?: string;
+            status?: string;
+            type?: string;
+            verificationStatus?: string;
+        };
+        PrivacyRequestResponse: {
+            /** Format: date-time */
+            dueAt?: string;
+            requestNo?: string;
+            status?: string;
+        };
+        PrivacyRequestView: {
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: date-time */
+            dueAt?: string;
+            /** Format: date-time */
+            receivedAt?: string;
+            requestNo?: string;
+            /** @enum {string} */
+            status?: "RECEIVED" | "IN_PROGRESS" | "COMPLETED" | "REJECTED";
+            /** @enum {string} */
+            type?: "ACCESS" | "DELETE" | "CORRECT" | "EXPORT" | "OPT_OUT_SALE";
+            verificationStatus?: string;
+        };
+        ProductPageView: {
+            attrs?: components["schemas"]["Attr"][];
+            availability?: string;
+            brandName?: string;
+            bulletPoints?: string[];
+            canonicalUrl?: string;
+            detailHtml?: string;
+            familyId?: string;
+            familySlug?: string;
+            gtin?: string;
+            inTheBox?: string[];
+            mainImage?: string;
+            media?: components["schemas"]["Media"][];
+            modelNumber?: string;
+            offers?: components["schemas"]["Offer"][];
+            productId?: string;
+            productType?: string;
+            prop65?: components["schemas"]["Prop65"];
+            siblings?: components["schemas"]["Sibling"][];
+            similar?: components["schemas"]["SimilarItem"][];
+            slug?: string;
+            status?: string;
             title?: string;
-            body?: string;
-            link?: string;
+            url?: string;
+            variantAttrs?: components["schemas"]["VariantValue"][];
+            variantDimensions?: components["schemas"]["Dimension"][];
+        };
+        PromotionTagItem: {
+            promotionId?: string;
+            termsVersion?: string;
+            text?: string;
+            type?: string;
+        };
+        Prop65: {
+            chemicals?: string[];
+            warningType?: string;
+        };
+        ProvidersResponse: {
+            providers?: string[];
+        };
+        RatingSummaryView: {
+            average?: number;
+            /** Format: int32 */
+            count?: number;
+            familyId?: string;
+            /** Format: int32 */
+            mediaCount?: number;
+            starCounts?: {
+                [key: string]: number;
+            };
+        };
+        RebuyResponse: {
+            /** Format: int32 */
+            added?: number;
+            unavailableTitles?: string[];
+        };
+        RecallClaimRequest: {
+            choice?: string;
+            itemId?: string;
+            recallNo?: string;
+            requestId?: string;
+        };
+        RecallMyLine: {
+            aftersaleNo?: string;
+            /** @enum {string} */
+            aftersaleStatus?: "INTERCEPTING" | "WAIT_SELLER_AUDIT" | "WAIT_BUYER_RETURN" | "WAIT_SELLER_RECEIVE" | "REJECTED" | "INTERVENING" | "REFUNDING" | "REFUNDED" | "RESHIPPING" | "RESHIPPED" | "CLOSED";
+            caseNo?: string;
+            claimable?: boolean;
+            /** Format: date-time */
+            claimedAt?: string;
+            claimedRemedy?: string;
             /** Format: date-time */
             createdAt?: string;
-            read?: boolean;
+            itemId?: string;
+            itemTitle?: string;
+            orderNo?: string;
+            recallNo?: string;
+            recallTitle?: string;
+            remedy?: string;
+            /** @enum {string} */
+            status?: "ELIGIBLE" | "AUTO_REFUND" | "CLAIMED" | "SKIPPED";
         };
-        InboxPage: {
-            items?: components["schemas"]["InboxItem"][];
-            /** Format: int64 */
-            total?: number;
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            size?: number;
+        RecallNoticeProduct: {
+            mainImage?: string;
+            productId?: string;
+            title?: string;
         };
-        UnreadCount: {
-            /** Format: int64 */
-            unread?: number;
+        RecallNoticeView: {
+            /** Format: date-time */
+            closedAt?: string;
+            cpscRef?: string;
+            hazard?: string;
+            noticeText?: string;
+            noticeUrl?: string;
+            /** Format: date-time */
+            openedAt?: string;
+            products?: components["schemas"]["RecallNoticeProduct"][];
+            recallNo?: string;
+            /** @enum {string} */
+            remedy?: "REFUND" | "REPLACE" | "REPAIR";
+            /** @enum {string} */
+            status?: "OPEN" | "CLOSED";
+            title?: string;
         };
-        CaseCompensation: {
-            compensationNo?: string;
-            amount?: components["schemas"]["CaseMoney"];
-            payoutMethod?: string;
+        ReceiptOrderResponse: {
+            lines?: components["schemas"]["LineResponse"][];
+            orderNo?: string;
+            price?: components["schemas"]["PriceResponse"];
+            refunded?: components["schemas"]["TradeMoney"];
             status?: string;
+        };
+        ReceiptResponse: {
+            giftOrder?: boolean;
+            /** Format: date-time */
+            orderedAt?: string;
+            orders?: components["schemas"]["ReceiptOrderResponse"][];
             /** Format: date-time */
             paidAt?: string;
-            switchable?: boolean;
-        };
-        CaseMoney: {
-            amount?: string;
-            currency?: string;
-        };
-        CasePage: {
-            items?: components["schemas"]["CaseItem"][];
-            /** Format: int64 */
-            total?: number;
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            size?: number;
-        };
-        CaseComplaint: {
-            target?: string;
-            offerId?: string;
-            reasonCode?: string;
-            description?: string;
-            evidenceUrls?: string[];
-            ruling?: string;
-            rulingReason?: string;
-            /** Format: date-time */
-            ruledAt?: string;
-        };
-        CaseDetail: {
-            summary?: components["schemas"]["CaseItem"];
-            resolutionCode?: string;
-            resolutionSummary?: string;
-            messages?: components["schemas"]["CaseMessage"][];
-            compensations?: components["schemas"]["CaseCompensation"][];
-            complaint?: components["schemas"]["CaseComplaint"];
-            actions?: string[];
-        };
-        CaseMessage: {
-            eventType?: string;
-            fromSupport?: boolean;
-            content?: string;
-            /** Format: date-time */
-            at?: string;
-        };
-        PageResultCredentialResponse: {
-            items?: components["schemas"]["CredentialResponse"][];
-            /** Format: int64 */
-            total?: number;
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            size?: number;
-        };
-        PageResultBuyerCouponItem: {
-            items?: components["schemas"]["BuyerCouponItem"][];
-            /** Format: int64 */
-            total?: number;
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            size?: number;
-        };
-        ClaimableCouponItem: {
-            templateId?: string;
-            name?: string;
-            type?: string;
-            faceValue?: components["schemas"]["CouponMoney"];
-            percentOff?: string;
-            maxDiscount?: components["schemas"]["CouponMoney"];
-            threshold?: components["schemas"]["CouponMoney"];
-            validityText?: string;
-            termsVersion?: string;
-            claimed?: boolean;
-        };
-        SubmitResultResponse: {
-            status?: string;
             parentOrderNo?: string;
-            order?: components["schemas"]["SubmitResponse"];
-            abortReason?: string;
+            paymentMethodBrief?: string;
+            receiptNo?: string;
+            refunded?: components["schemas"]["TradeMoney"];
+            /** Format: int32 */
+            revision?: number;
+            shipTo?: components["schemas"]["ReceiverResponse"];
+            totals?: components["schemas"]["PriceResponse"];
         };
-        Facet: {
+        ReceiverResponse: {
+            city?: string;
+            country?: string;
+            line1?: string;
+            line2?: string;
             name?: string;
-            key?: string;
-            buckets?: components["schemas"]["FacetBucket"][];
+            phone?: string;
+            state?: string;
+            zip?: string;
         };
-        FacetBucket: {
-            value?: string;
-            label?: string;
-            /** Format: int64 */
-            count?: number;
+        RedeemTokenResponse: {
+            backupCode?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: int32 */
+            refreshAfterSeconds?: number;
+            token?: string;
+            voucherNo?: string;
         };
-        ItemCard: {
+        RedemptionResponse: {
+            /** Format: date-time */
+            redeemedAt?: string;
+            redemptionNo?: string;
+            /** Format: date-time */
+            reversedAt?: string;
+            storeName?: string;
+            /** Format: int32 */
+            uses?: number;
+        };
+        ReportRequest: {
+            reason?: string;
+        };
+        Returns: {
+            buyerPaysReturnShipping?: boolean;
+            /** Format: int32 */
+            returnDays?: number;
+            returnable?: boolean;
+        };
+        ReviewItem: {
+            authorRelation?: string;
+            content?: string;
+            edited?: boolean;
+            followUp?: components["schemas"]["ReviewItem"];
+            /** Format: int32 */
+            helpfulCount?: number;
+            images?: string[];
+            incentivized?: boolean;
+            nickname?: string;
             productId?: string;
-            familyId?: string;
-            slug?: string;
-            lowestOfferId?: string;
-            title?: string;
-            mainImage?: string;
-            brandName?: string;
-            minPrice?: components["schemas"]["MoneyDto"];
-            minStrikePrice?: components["schemas"]["MoneyDto"];
-            priceHidden?: boolean;
+            /** Format: date-time */
+            publishedAt?: string;
             /** Format: int32 */
-            offerCount?: number;
-            /** Format: int32 */
-            variantCount?: number;
-            inStock?: boolean;
-            hasInstallService?: boolean;
-            tags?: string[];
+            rating?: number;
+            reviewId?: string;
+            /** Format: date-time */
+            sellerRepliedAt?: string;
+            sellerReply?: string;
+            variantText?: string;
+            verifiedPurchase?: boolean;
         };
-        MoneyDto: {
-            amount?: string;
-            currency?: string;
+        ReviewPage: {
+            items?: components["schemas"]["ReviewItem"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        RevokeByTokenRequest: {
+            token: string;
+        };
+        RevokeByTokenResponse: {
+            revoked?: boolean;
+        };
+        Route: {
+            canonicalUrl?: string;
+            familyId?: string;
+            familySlug?: string;
+            productId?: string;
+            requestedMatched?: boolean;
+            status?: string;
+            url?: string;
+        };
+        SaveAddressRequest: {
+            address?: components["schemas"]["AddressDto"];
+            isDefault?: boolean;
+            verified?: boolean;
+            /** Format: int32 */
+            version?: number;
+        };
+        SavedPaymentMethod: {
+            brand?: string;
+            /** Format: int32 */
+            expMonth?: number;
+            /** Format: int32 */
+            expYear?: number;
+            id?: string;
+            isDefault?: boolean;
+            last4?: string;
+            method?: string;
+            usedBySubscription?: boolean;
         };
         SearchResponse: {
-            /** Format: int64 */
-            total?: number;
+            didYouMean?: string;
+            facets?: components["schemas"]["Facet"][];
+            items?: components["schemas"]["ItemCard"][];
             /** Format: int32 */
             page?: number;
+            redirectUrl?: string;
+            relaxedQuery?: boolean;
             /** Format: int32 */
             size?: number;
-            items?: components["schemas"]["ItemCard"][];
-            facets?: components["schemas"]["Facet"][];
-            relaxedQuery?: boolean;
-            didYouMean?: string;
-            redirectUrl?: string;
+            /** Format: int64 */
+            total?: number;
         };
-        Banner: {
-            image?: string;
-            alt?: string;
-            link?: string;
+        SendOtpRequest: {
+            challengeToken?: string;
+            email: string;
         };
-        CategoryEntry: {
-            id?: string;
-            name?: string;
-            slug?: string;
-            image?: string;
+        SendOtpResponse: {
+            challengeId?: string;
+            /** Format: int32 */
+            cooldownSeconds?: number;
         };
-        Floor: {
-            id?: string;
-            /** @enum {string} */
-            type?: "BANNER" | "CATEGORY_ENTRY" | "PRODUCT_LIST" | "RECENTLY_VIEWED" | "COUPON_ENTRY";
+        ServiceLineStatus: {
+            appointmentText?: string;
+            status?: string;
+            workOrderNo?: string;
+        };
+        ServiceOrderDetailResponse: {
+            addressLine?: string;
+            /** Format: int32 */
+            noShowCount?: number;
+            proofs?: components["schemas"]["ServiceProofEntry"][];
+            technicianMaskedPhone?: string;
+            timeline?: components["schemas"]["ServiceTimelineEntry"][];
+            workOrder?: components["schemas"]["ServiceOrderResponse"];
+        };
+        ServiceOrderResponse: {
+            bookable?: boolean;
+            cancelReason?: string;
+            /** Format: date-time */
+            completedAt?: string;
+            failReason?: string;
+            itemId?: string;
+            onHold?: boolean;
+            orderNo?: string;
+            providerName?: string;
+            redoOf?: string;
+            reschedulable?: boolean;
+            scheduledDate?: string;
+            serviceType?: string;
+            status?: string;
+            technicianName?: string;
+            timeZone?: string;
             title?: string;
-            banners?: components["schemas"]["Banner"][];
-            categories?: components["schemas"]["CategoryEntry"][];
-            items?: components["schemas"]["ItemCard"][];
+            windowCode?: string;
+            windowEnd?: string;
+            windowStart?: string;
+            workOrderNo?: string;
         };
-        HomeResponse: {
-            page?: string;
-            floors?: components["schemas"]["Floor"][];
+        ServiceProofEntry: {
+            /** Format: date-time */
+            at?: string;
+            proofType?: string;
+            url?: string;
         };
-        CategoryNode: {
-            id?: string;
-            parentId?: string;
-            name?: string;
-            slug?: string;
-            image?: string;
-            children?: components["schemas"]["CategoryNode"][];
+        ServiceScheduleRequest: {
+            slotId?: string;
+        };
+        ServiceSlotResponse: {
+            available?: boolean;
+            date?: string;
+            end?: string;
+            slotId?: string;
+            start?: string;
+            timeZone?: string;
+            windowCode?: string;
+        };
+        ServiceTimelineEntry: {
+            action?: string;
+            /** Format: date-time */
+            at?: string;
+            status?: string;
+        };
+        SessionItem: {
+            /** Format: date-time */
+            createdAt?: string;
+            current?: boolean;
+            deviceLabel?: string;
+            ipRegion?: string;
+            sessionId?: string;
+        };
+        Sibling: {
+            onSale?: boolean;
+            productId?: string;
+            status?: string;
+            title?: string;
+            url?: string;
+            variantAttrs?: components["schemas"]["VariantValue"][];
+        };
+        SimilarItem: {
+            brandName?: string;
+            familyId?: string;
+            mainImage?: string;
+            minPrice?: components["schemas"]["MoneyView"];
+            minStrikePrice?: components["schemas"]["MoneyView"];
+            priceHidden?: boolean;
+            productId?: string;
+            title?: string;
+            url?: string;
+        };
+        SiteSettingsResponse: {
+            challengeProvider?: string;
+            challengeSiteKey?: string;
+            ga4MeasurementId?: string;
+            legalAddress?: string;
+            legalContactEmail?: string;
+            legalEntityName?: string;
+            legalPages?: boolean;
         };
         SpecOptionResponse: {
-            offerId?: string;
-            saleAttrs?: string[];
             effectivePrice?: {
                 [key: string]: unknown;
             };
             inStock?: boolean;
             maxPurchasable?: string;
+            offerId?: string;
+            saleAttrs?: string[];
             selectable?: boolean;
             unselectableReason?: string;
         };
         SpecOptionsResponse: {
             lineKey?: string;
-            productFamilyId?: string;
             options?: components["schemas"]["SpecOptionResponse"][];
+            productFamilyId?: string;
         };
-        CountResponse: {
+        StepUpStartResponse: {
+            challengeId?: string;
             /** Format: int32 */
-            count?: number;
+            cooldownSeconds?: number;
+            maskedEmail?: string;
         };
-        SessionItem: {
-            sessionId?: string;
-            deviceLabel?: string;
-            ipRegion?: string;
+        StepUpVerifyRequest: {
+            challengeId?: string;
+            code?: string;
+        };
+        StepUpVerifyResponse: {
             /** Format: date-time */
-            createdAt?: string;
-            current?: boolean;
+            expiresAt?: string;
+            verificationToken?: string;
         };
-        ProvidersResponse: {
-            providers?: string[];
+        StoreResponse: {
+            address?: string;
+            id?: string;
+            name?: string;
+            timezone?: string;
         };
-        AfsMoney: {
+        SubmitRequest: {
+            acceptedTermsVersions?: string[];
+            captchaToken?: string;
+            /** Format: int64 */
+            expectVersion?: number;
+            expectedPayAmount?: components["schemas"]["MoneyRequest"];
+            marketingSmsOptIn?: boolean;
+            paymentMethod?: components["schemas"]["PaymentMethodRequest"];
+            submitToken?: string;
+        };
+        SubmitResponse: {
+            failReason?: string;
+            nextActionClientSecret?: string;
+            orderNos?: string[];
+            parentOrderNo?: string;
+            payAmount?: components["schemas"]["TradeMoney"];
+            /** Format: date-time */
+            payDeadline?: string;
+            payNo?: string;
+            paymentStatus?: string;
+        };
+        SubmitResultResponse: {
+            abortReason?: string;
+            order?: components["schemas"]["SubmitResponse"];
+            parentOrderNo?: string;
+            status?: string;
+        };
+        SubmitReviewRequest: {
+            content?: string;
+            imageKeys?: string[];
+            itemId?: string;
+            /** Format: int32 */
+            rating?: number;
+        };
+        SubmitReviewResponse: {
+            reviewId?: string;
+            status?: string;
+            updated?: boolean;
+        };
+        TimelineResponse: {
+            /** Format: date-time */
+            at?: string;
+            label?: string;
+        };
+        TokenOptOutRequest: {
+            token?: string;
+        };
+        TrackingEventResponse: {
+            description?: string;
+            /** Format: date-time */
+            eventTime?: string;
+            location?: string;
+            status?: string;
+        };
+        TradeMoney: {
             amount?: string;
             currency?: string;
         };
-        AfsPage: {
-            items?: components["schemas"]["AfsSummary"][];
+        UnreadCount: {
             /** Format: int64 */
-            total?: number;
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            size?: number;
+            unread?: number;
         };
-        AfsSummary: {
-            aftersaleNo?: string;
-            orderNo?: string;
-            type?: string;
-            status?: string;
-            initiator?: string;
-            reasonCode?: string;
-            applyAmount?: components["schemas"]["AfsMoney"];
-            refundTotal?: components["schemas"]["AfsMoney"];
-            refundStatus?: string;
-            firstItemTitle?: string;
-            /** Format: date-time */
-            createdAt?: string;
-            /** Format: date-time */
-            nodeDeadlineAt?: string;
-            policyIn?: boolean;
+        UnsubscribeStatus: {
+            topic?: string;
         };
-        AfsDetail: {
-            summary?: components["schemas"]["AfsSummary"];
-            systemTrigger?: string;
-            responsibility?: string;
-            description?: string;
-            items?: components["schemas"]["AfsItem"][];
-            gifts?: components["schemas"]["AfsGift"][];
-            refundFreight?: components["schemas"]["AfsMoney"];
-            returnLabelFee?: components["schemas"]["AfsMoney"];
-            giftDeduction?: components["schemas"]["AfsMoney"];
-            caseNo?: string;
-            returnShipment?: components["schemas"]["AfsShipment"];
-            timeline?: components["schemas"]["AfsLog"][];
-            actions?: string[];
-            refundTo?: string;
+        UpdateNotificationPreferenceRequest: {
+            optedIn?: boolean;
         };
-        AfsGift: {
-            giftItemId?: string;
-            title?: string;
-            quantity?: string;
-            deductValue?: components["schemas"]["AfsMoney"];
-            handling?: string;
-            result?: string;
+        UploadRequest: {
+            /** Format: int64 */
+            contentLength?: number;
+            contentType?: string;
         };
-        AfsItem: {
-            itemId?: string;
-            offerId?: string;
-            title?: string;
-            itemType?: string;
-            quantity?: string;
-            maxRefundable?: components["schemas"]["AfsMoney"];
-            applyAmount?: components["schemas"]["AfsMoney"];
-            approvedAmount?: components["schemas"]["AfsMoney"];
-            inspectedAmount?: components["schemas"]["AfsMoney"];
-        };
-        AfsLog: {
-            actorType?: string;
-            action?: string;
-            content?: string;
-            proposedAmount?: components["schemas"]["AfsMoney"];
-            evidenceUrls?: string[];
-            /** Format: date-time */
-            at?: string;
-        };
-        AfsShipment: {
-            method?: string;
-            carrierCode?: string;
-            trackingNo?: string;
-            labelUrl?: string;
-            qrCodeUrl?: string;
-            labelFee?: components["schemas"]["AfsMoney"];
-            /** Format: date-time */
-            shipBy?: string;
-            /** Format: date-time */
-            shippedAt?: string;
-            /** Format: date-time */
-            signedAt?: string;
-            inspectResult?: string;
-            inspectRemark?: string;
-        };
-        AfsLabel: {
-            carrierCode?: string;
-            trackingNo?: string;
-            labelUrl?: string;
-            qrCodeUrl?: string;
-            fee?: components["schemas"]["AfsMoney"];
+        UploadResponse: {
             /** Format: date-time */
             expiresAt?: string;
+            headers?: {
+                [key: string]: string;
+            };
+            key?: string;
+            uploadUrl?: string;
         };
-        AfsEligibility: {
-            allowedTypes?: string[];
-            reasons?: components["schemas"]["AfsReason"][];
-            maxQuantity?: string;
-            maxRefundable?: components["schemas"]["AfsMoney"];
+        UserDataExport: {
+            addresses?: components["schemas"]["ExportAddress"][];
+            consents?: components["schemas"]["ExportConsent"][];
             /** Format: date-time */
-            deadline?: string;
-            notAllowedReason?: string;
-            returnMethods?: string[];
-            estimatedLabelFee?: components["schemas"]["AfsMoney"];
-            policyIn?: boolean;
-            giftsToReturn?: components["schemas"]["AfsGiftToReturn"][];
-            virtual?: components["schemas"]["AfsVirtual"];
+            generatedAt?: string;
+            privacyRequests?: components["schemas"]["PrivacyRequestView"][];
+            profile?: components["schemas"]["ExportProfile"];
+            requestNo?: string;
+            sessions?: components["schemas"]["ExportSession"][];
         };
-        AfsGiftToReturn: {
-            giftItemId?: string;
-            title?: string;
-            quantity?: string;
-            deductIfNotReturned?: components["schemas"]["AfsMoney"];
+        VariantValue: {
+            attrId?: string;
+            value?: string;
+            valueId?: string;
         };
-        AfsReason: {
-            code?: string;
-            name?: string;
-            responsibility?: string;
-            requireEvidence?: boolean;
+        VerifyOtpRequest: {
+            challengeId: string;
+            challengeToken?: string;
+            code: string;
+            email: string;
+            marketingEmailOptIn?: boolean;
         };
-        AfsVirtual: {
-            type?: string;
-            refundable?: boolean;
+        VerifyResponse: {
+            deliverable?: boolean;
+            messages?: string[];
+            military?: boolean;
+            poBox?: boolean;
+            residential?: boolean;
+            skipped?: boolean;
+            suggested?: components["schemas"]["AddressDto"];
+        };
+        VoucherDetailResponse: {
+            redemptions?: components["schemas"]["RedemptionResponse"][];
+            stores?: components["schemas"]["StoreResponse"][];
+            voucher?: components["schemas"]["VoucherResponse"];
+        };
+        VoucherResponse: {
+            allStores?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
             /** Format: int32 */
-            maxUses?: number;
-            maxQuantity?: string;
-            amount?: components["schemas"]["AfsMoney"];
-            block?: string;
+            expiredUses?: number;
+            /** Format: int32 */
+            frozenUses?: number;
+            itemId?: string;
+            orderNo?: string;
+            redeemable?: boolean;
+            refundPolicy?: string;
+            /** Format: int32 */
+            refundedUses?: number;
+            refunding?: boolean;
+            /** Format: int32 */
+            remainingUses?: number;
+            status?: string;
+            title?: string;
+            /** Format: int32 */
+            totalUses?: number;
+            /** Format: int32 */
+            usedUses?: number;
+            /** Format: date-time */
+            validFrom?: string;
+            /** Format: date-time */
+            validTo?: string;
+            voucherNo?: string;
         };
-        ClosureCheckResponse: {
-            canClose?: boolean;
-            blockers?: string[];
-            reauthRequired?: boolean;
+        Warranty: {
+            coverage?: string;
+            /** Format: int32 */
+            durationDays?: number;
+            name?: string;
         };
     };
     responses: never;
@@ -4020,66 +4030,18 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    callback: {
-        parameters: {
-            query?: {
-                code?: string;
-                state?: string;
-                error?: string;
-            };
-            header?: never;
-            path: {
-                provider: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    callback_1: {
-        parameters: {
-            query?: {
-                code?: string;
-                state?: string;
-                error?: string;
-            };
-            header?: never;
-            path: {
-                provider: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    update: {
+    close: {
         parameters: {
             query?: never;
-            header?: never;
-            path: {
-                addressId: string;
+            header?: {
+                "Idempotency-Key"?: string;
             };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SaveAddressRequest"];
+                "application/json": components["schemas"]["CloseAccountRequest"];
             };
         };
         responses: {
@@ -4089,28 +4051,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["AddressResponse"];
+                    "*/*": components["schemas"]["CloseAccountResponse"];
                 };
             };
         };
     };
-    delete: {
+    check: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                addressId: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
-            204: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "*/*": components["schemas"]["ClosureCheckResponse"];
+                };
+            };
+        };
+    };
+    listNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotificationPreferenceList"];
+                };
             };
         };
     };
@@ -4140,672 +4122,10 @@ export interface operations {
             };
         };
     };
-    redeemToken: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                voucherNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RedeemTokenResponse"];
-                };
-            };
-        };
-    };
-    buyerServiceOrderSchedule: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                workOrderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ServiceScheduleRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ServiceOrderResponse"];
-                };
-            };
-        };
-    };
-    submit: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitReviewRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SubmitReviewResponse"];
-                };
-            };
-        };
-    };
-    report: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                reviewId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReportRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    helpful: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                reviewId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    upload: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UploadRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["UploadResponse"];
-                };
-            };
-        };
-    };
-    optOut: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["InvitationSetting"];
-                };
-            };
-        };
-    };
-    optOutByToken: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TokenOptOutRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["InvitationSetting"];
-                };
-            };
-        };
-    };
-    followUp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FollowUpRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SubmitReviewResponse"];
-                };
-            };
-        };
-    };
-    mine: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PrivacyRequestItem"][];
-                };
-            };
-        };
-    };
-    submit_1: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Sec-GPC"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PrivacyRequestBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PrivacyRequestResponse"];
-                };
-            };
-        };
-    };
-    saveConsent: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Sec-GPC"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ConsentRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ConsentResponse"];
-                };
-            };
-        };
-    };
-    savedPaymentMethodSetDefault: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    rebuy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                orderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RebuyResponse"];
-                };
-            };
-        };
-    };
-    respond: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                orderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DelayRespondRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["DelayNoticeResponse"];
-                };
-            };
-        };
-    };
-    cancel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                orderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["CancelRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    orderRepayPayPalOrder: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                parentOrderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PayPalOrderResponse"];
-                };
-            };
-        };
-    };
-    pay: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                parentOrderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PayRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SubmitResponse"];
-                };
-            };
-        };
-    };
-    changeAddress: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                parentOrderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AddressChangeRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AddressChangeResponse"];
-                };
-            };
-        };
-    };
-    describeUnsubscribe: {
-        parameters: {
-            query: {
-                token: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["UnsubscribeStatus"];
-                };
-            };
-        };
-    };
-    unsubscribeOneClick: {
-        parameters: {
-            query: {
-                token: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["UnsubscribeStatus"];
-                };
-            };
-        };
-    };
-    markRead: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MarkReadRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["MarkReadResponse"];
-                };
-            };
-        };
-    };
-    markAllRead: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["MarkReadResponse"];
-                };
-            };
-        };
-    };
-    delayResponseByToken: {
-        parameters: {
-            query: {
-                token: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["DelayLinkResponse"];
-                };
-            };
-        };
-    };
-    respondDelayByToken: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DelayLinkRespondRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["DelayLinkResponse"];
-                };
-            };
-        };
-    };
-    report_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/csp-report": string;
-                "application/reports+json": string;
-                "application/json": string;
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    submitCaseReport: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CaseReportRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CaseReportResponse"];
-                };
-            };
-        };
-    };
-    contact: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ContactRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ContactResponse"];
-                };
-            };
-        };
-    };
-    contactToken: {
+    list_8: {
         parameters: {
             query?: {
-                orderNo?: string;
+                recallNo?: string;
             };
             header?: never;
             path?: never;
@@ -4819,12 +4139,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["CaseContactToken"];
+                    "*/*": components["schemas"]["RecallMyLine"][];
                 };
             };
         };
     };
-    complain: {
+    claim_1: {
         parameters: {
             query?: never;
             header?: {
@@ -4835,7 +4155,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ComplaintCreateRequest"];
+                "application/json": components["schemas"]["RecallClaimRequest"];
             };
         };
         responses: {
@@ -4845,918 +4165,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["CaseItem"];
-                };
-            };
-        };
-    };
-    createComplaintEvidenceUpload: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ComplaintUploadRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ComplaintUpload"];
-                };
-            };
-        };
-    };
-    switchToManual: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                no: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["CaseRequestIdRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    list: {
-        parameters: {
-            query?: {
-                statuses?: string[];
-                page?: number;
-                /** @description Page size, at most 50; larger values are truncated to 50. */
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CasePage"];
-                };
-            };
-        };
-    };
-    create: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CaseCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CaseItem"];
-                };
-            };
-        };
-    };
-    withdraw: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                caseNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["CaseRequestIdRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    reply: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                caseNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CaseReplyRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    rate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                caseNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CaseRateRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    viewCredential: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                deliveryNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CredentialViewRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CredentialSecretResponse"];
-                };
-            };
-        };
-    };
-    redeem: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CouponRedeemRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["BuyerCouponItem"];
-                };
-            };
-        };
-    };
-    claim: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CouponClaimRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["BuyerCouponItem"];
-                };
-            };
-        };
-    };
-    create_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateSessionRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageView"];
-                };
-            };
-        };
-    };
-    submit_2: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SubmitResponse"];
-                };
-            };
-        };
-    };
-    checkoutPayPalOrder: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PayPalOrderRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PayPalOrderResponse"];
-                };
-            };
-        };
-    };
-    actions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ActionsRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageView"];
-                };
-            };
-        };
-    };
-    add: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AddCartItemRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageView"];
-                };
-            };
-        };
-    };
-    actions_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ActionsRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageView"];
-                };
-            };
-        };
-    };
-    verify: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StepUpVerifyRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["StepUpVerifyResponse"];
-                };
-            };
-        };
-    };
-    start: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["StepUpStartResponse"];
-                };
-            };
-        };
-    };
-    bind: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BindRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["BuyerSessionResponse"];
-                };
-            };
-        };
-    };
-    revokeByToken: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RevokeByTokenRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RevokeByTokenResponse"];
-                };
-            };
-        };
-    };
-    verifyOtp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VerifyOtpRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["BuyerSessionResponse"];
-                };
-            };
-        };
-    };
-    sendOtp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SendOtpRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SendOtpResponse"];
-                };
-            };
-        };
-    };
-    logout: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    logoutAll: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    undo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmailChangeUndoRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["EmailChangeUndoResponse"];
-                };
-            };
-        };
-    };
-    start_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["EmailChangeStartResponse"];
-                };
-            };
-        };
-    };
-    confirmNew: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmailChangeNewRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["BuyerSessionResponse"];
-                };
-            };
-        };
-    };
-    confirmCurrent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmailChangeCurrentRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["EmailChangeStepResponse"];
-                };
-            };
-        };
-    };
-    list_1: {
-        parameters: {
-            query?: {
-                status?: string;
-                orderNo?: string;
-                page?: number;
-                /** @description Page size, at most 50; larger values are truncated to 50. */
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AfsPage"];
-                };
-            };
-        };
-    };
-    apply: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AfsApplyRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AfsResult"];
-                };
-            };
-        };
-    };
-    returnShipment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                aftersaleNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AfsReturnShipmentRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AfsResult"];
-                };
-            };
-        };
-    };
-    redelivery: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                aftersaleNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AfsRedeliveryRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AfsResult"];
-                };
-            };
-        };
-    };
-    modify: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                aftersaleNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AfsModifyRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AfsResult"];
-                };
-            };
-        };
-    };
-    escalate: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                aftersaleNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["AfsEscalateRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AfsEscalate"];
-                };
-            };
-        };
-    };
-    cancel_1: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                aftersaleNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AfsResult"];
-                };
-            };
-        };
-    };
-    notReceived: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AfsNotReceivedRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AfsResult"];
-                };
-            };
-        };
-    };
-    upload_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AfsUploadRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AfsUpload"];
+                    "*/*": components["schemas"]["RecallMyLine"];
                 };
             };
         };
@@ -5829,18 +4238,18 @@ export interface operations {
             };
         };
     };
-    claim_1: {
+    update: {
         parameters: {
             query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
+            header?: never;
+            path: {
+                addressId: string;
             };
-            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RecallClaimRequest"];
+                "application/json": components["schemas"]["SaveAddressRequest"];
             };
         };
         responses: {
@@ -5850,12 +4259,58 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["RecallMyLine"];
+                    "*/*": components["schemas"]["AddressResponse"];
                 };
             };
         };
     };
-    close: {
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                addressId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: {
+                status?: string;
+                orderNo?: string;
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsPage"];
+                };
+            };
+        };
+    };
+    apply: {
         parameters: {
             query?: never;
             header?: {
@@ -5866,7 +4321,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CloseAccountRequest"];
+                "application/json": components["schemas"]["AfsApplyRequest"];
             };
         };
         responses: {
@@ -5876,7 +4331,2809 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["CloseAccountResponse"];
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    eligibility: {
+        parameters: {
+            query: {
+                orderNo: string;
+                itemId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsEligibility"];
+                };
+            };
+        };
+    };
+    upload_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsUpload"];
+                };
+            };
+        };
+    };
+    notReceived: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsNotReceivedRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    detail_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsDetail"];
+                };
+            };
+        };
+    };
+    cancel_1: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    escalate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AfsEscalateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsEscalate"];
+                };
+            };
+        };
+    };
+    modify: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsModifyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    redelivery: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsRedeliveryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    label: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsLabel"];
+                };
+            };
+        };
+    };
+    returnShipment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfsReturnShipmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    confirmCurrent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeCurrentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailChangeStepResponse"];
+                };
+            };
+        };
+    };
+    confirmNew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeNewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerSessionResponse"];
+                };
+            };
+        };
+    };
+    start_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailChangeStartResponse"];
+                };
+            };
+        };
+    };
+    undo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeUndoRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailChangeUndoResponse"];
+                };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    logoutAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sendOtp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendOtpRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SendOtpResponse"];
+                };
+            };
+        };
+    };
+    verifyOtp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyOtpRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerSessionResponse"];
+                };
+            };
+        };
+    };
+    enabledProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProvidersResponse"];
+                };
+            };
+        };
+    };
+    session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerSessionResponse"];
+                };
+            };
+        };
+    };
+    sessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SessionItem"][];
+                };
+            };
+        };
+    };
+    revokeByToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeByTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RevokeByTokenResponse"];
+                };
+            };
+        };
+    };
+    revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerSessionResponse"];
+                };
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StepUpStartResponse"];
+                };
+            };
+        };
+    };
+    verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepUpVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StepUpVerifyResponse"];
+                };
+            };
+        };
+    };
+    authorize: {
+        parameters: {
+            query?: {
+                next?: string;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    callback: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    callback_1: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageView"];
+                };
+            };
+        };
+    };
+    actions_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActionsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageView"];
+                };
+            };
+        };
+    };
+    count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CountResponse"];
+                };
+            };
+        };
+    };
+    add: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddCartItemRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageView"];
+                };
+            };
+        };
+    };
+    specOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lineKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SpecOptionsResponse"];
+                };
+            };
+        };
+    };
+    categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CategoryNode"][];
+                };
+            };
+        };
+    };
+    home: {
+        parameters: {
+            query?: {
+                page?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HomeResponse"];
+                };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query?: {
+                q?: string;
+                categoryId?: string;
+                brand?: string[];
+                minPrice?: number;
+                maxPrice?: number;
+                attr?: string[];
+                inStock?: boolean;
+                fulfillmentType?: string;
+                deliveryBy?: string;
+                sort?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchResponse"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageView"];
+                };
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageView"];
+                };
+            };
+        };
+    };
+    actions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActionsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageView"];
+                };
+            };
+        };
+    };
+    checkoutPayPalOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayPalOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PayPalOrderResponse"];
+                };
+            };
+        };
+    };
+    submit_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmitResponse"];
+                };
+            };
+        };
+    };
+    submitResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submitToken: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmitResultResponse"];
+                };
+            };
+        };
+    };
+    mine_2: {
+        parameters: {
+            query?: {
+                tab?: string;
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultBuyerCouponItem"];
+                };
+            };
+        };
+    };
+    claim: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouponClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerCouponItem"];
+                };
+            };
+        };
+    };
+    claimable: {
+        parameters: {
+            query?: {
+                offerId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ClaimableCouponItem"][];
+                };
+            };
+        };
+    };
+    redeem: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouponRedeemRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerCouponItem"];
+                };
+            };
+        };
+    };
+    credentials: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultCredentialResponse"];
+                };
+            };
+        };
+    };
+    viewCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialViewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CredentialSecretResponse"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: {
+                statuses?: string[];
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CasePage"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CaseItem"];
+                };
+            };
+        };
+    };
+    detail_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CaseDetail"];
+                };
+            };
+        };
+    };
+    rate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseRateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reply: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseReplyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    withdraw: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CaseRequestIdRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    compensations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CaseCompensation"][];
+                };
+            };
+        };
+    };
+    switchToManual: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CaseRequestIdRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    complain: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComplaintCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CaseItem"];
+                };
+            };
+        };
+    };
+    createComplaintEvidenceUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComplaintUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ComplaintUpload"];
+                };
+            };
+        };
+    };
+    contact: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ContactResponse"];
+                };
+            };
+        };
+    };
+    contactToken: {
+        parameters: {
+            query?: {
+                orderNo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CaseContactToken"];
+                };
+            };
+        };
+    };
+    submitCaseReport: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseReportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CaseReportResponse"];
+                };
+            };
+        };
+    };
+    report_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/csp-report": string;
+                "application/json": string;
+                "application/reports+json": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delayResponseByToken: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DelayLinkResponse"];
+                };
+            };
+        };
+    };
+    respondDelayByToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelayLinkRespondRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DelayLinkResponse"];
+                };
+            };
+        };
+    };
+    list_6: {
+        parameters: {
+            query?: {
+                unreadOnly?: boolean;
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InboxPage"];
+                };
+            };
+        };
+    };
+    markRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkReadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MarkReadResponse"];
+                };
+            };
+        };
+    };
+    markAllRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MarkReadResponse"];
+                };
+            };
+        };
+    };
+    unread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UnreadCount"];
+                };
+            };
+        };
+    };
+    describeUnsubscribe: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UnsubscribeStatus"];
+                };
+            };
+        };
+    };
+    unsubscribeOneClick: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UnsubscribeStatus"];
+                };
+            };
+        };
+    };
+    delivery: {
+        parameters: {
+            query: {
+                zip: string;
+                quantity?: string;
+            };
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DeliveryEstimateResponse"];
+                };
+            };
+        };
+    };
+    price: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PriceEstimateResponse"];
+                };
+            };
+        };
+    };
+    buyerOfferServices: {
+        parameters: {
+            query?: {
+                zip?: string;
+            };
+            header?: never;
+            path: {
+                offerId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OfferServiceOption"][];
+                };
+            };
+        };
+    };
+    list_5: {
+        parameters: {
+            query?: {
+                tab?: string;
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderPageResponse"];
+                };
+            };
+        };
+    };
+    changeAddress: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AddressChangeResponse"];
+                };
+            };
+        };
+    };
+    previewAddressChange: {
+        parameters: {
+            query: {
+                addressId: string;
+            };
+            header?: never;
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AddressChangePreviewResponse"];
+                };
+            };
+        };
+    };
+    pay: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmitResponse"];
+                };
+            };
+        };
+    };
+    paymentResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PaymentResultResponse"];
+                };
+            };
+        };
+    };
+    orderRepayPayPalOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PayPalOrderResponse"];
+                };
+            };
+        };
+    };
+    receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parentOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReceiptResponse"];
+                };
+            };
+        };
+    };
+    detail_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderDetailResponse"];
+                };
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    orderCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CredentialResponse"][];
+                };
+            };
+        };
+    };
+    delayNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DelayNoticeResponse"][];
+                };
+            };
+        };
+    };
+    respond: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelayRespondRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DelayNoticeResponse"];
+                };
+            };
+        };
+    };
+    rebuy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RebuyResponse"];
+                };
+            };
+        };
+    };
+    tracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PackageTrackingResponse"][];
+                };
+            };
+        };
+    };
+    orderVouchers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VoucherResponse"][];
+                };
+            };
+        };
+    };
+    savedPaymentMethodList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SavedPaymentMethod"][];
+                };
+            };
+        };
+    };
+    paymentOptionList: {
+        parameters: {
+            query?: {
+                amount?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PaymentOption"][];
+                };
+            };
+        };
+    };
+    savedPaymentMethodDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    savedPaymentMethodSetDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    saveConsent: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Sec-GPC"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConsentResponse"];
+                };
+            };
+        };
+    };
+    mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyRequestItem"][];
+                };
+            };
+        };
+    };
+    submit_1: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Sec-GPC"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyRequestResponse"];
+                };
+            };
+        };
+    };
+    export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrivacyDataExport"];
+                };
+            };
+        };
+    };
+    detail_1: {
+        parameters: {
+            query?: {
+                v?: string;
+            };
+            header?: never;
+            path: {
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProductPageView"];
+                };
+            };
+        };
+    };
+    summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RatingSummaryView"];
+                };
+            };
+        };
+    };
+    list_4: {
+        parameters: {
+            query?: {
+                productId?: string;
+                star?: number;
+                withMedia?: boolean;
+                sort?: string;
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReviewPage"];
+                };
+            };
+        };
+    };
+    route: {
+        parameters: {
+            query?: {
+                v?: string;
+            };
+            header?: never;
+            path: {
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Route"];
+                };
+            };
+        };
+    };
+    tags: {
+        parameters: {
+            query: {
+                offerIds: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: components["schemas"]["PromotionTagItem"][];
+                    };
+                };
+            };
+        };
+    };
+    purchaseLimits: {
+        parameters: {
+            query: {
+                offerIds: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LimitResponse"][];
+                };
+            };
+        };
+    };
+    list_3: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecallNoticeView"][];
+                };
+            };
+        };
+    };
+    detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recallNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecallNoticeView"];
+                };
+            };
+        };
+    };
+    submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmitReviewResponse"];
+                };
+            };
+        };
+    };
+    followUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUpRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmitReviewResponse"];
+                };
+            };
+        };
+    };
+    invitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvitationSetting"];
+                };
+            };
+        };
+    };
+    optOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvitationSetting"];
+                };
+            };
+        };
+    };
+    optOutByToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenOptOutRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvitationSetting"];
+                };
+            };
+        };
+    };
+    upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UploadResponse"];
+                };
+            };
+        };
+    };
+    mine_1: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyReviewPage"];
+                };
+            };
+        };
+    };
+    pending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PendingItem"][];
+                };
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    helpful: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    buyerServiceOrderDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ServiceOrderDetailResponse"];
+                };
+            };
+        };
+    };
+    buyerServiceOrderSchedule: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                workOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ServiceOrderResponse"];
+                };
+            };
+        };
+    };
+    buyerServiceOrderSlots: {
+        parameters: {
+            query?: {
+                from?: string;
+                days?: number;
+            };
+            header?: never;
+            path: {
+                workOrderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ServiceSlotResponse"][];
+                };
+            };
+        };
+    };
+    settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SiteSettingsResponse"];
                 };
             };
         };
@@ -5928,32 +7185,12 @@ export interface operations {
             };
         };
     };
-    settings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SiteSettingsResponse"];
-                };
-            };
-        };
-    };
-    buyerServiceOrderDetail: {
+    redeemToken: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                workOrderNo: string;
+                voucherNo: string;
             };
             cookie?: never;
         };
@@ -5965,1235 +7202,8 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ServiceOrderDetailResponse"];
+                    "*/*": components["schemas"]["RedeemTokenResponse"];
                 };
-            };
-        };
-    };
-    buyerServiceOrderSlots: {
-        parameters: {
-            query?: {
-                from?: string;
-                days?: number;
-            };
-            header?: never;
-            path: {
-                workOrderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ServiceSlotResponse"][];
-                };
-            };
-        };
-    };
-    pending: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PendingItem"][];
-                };
-            };
-        };
-    };
-    mine_1: {
-        parameters: {
-            query?: {
-                page?: number;
-                /** @description Page size, at most 50; larger values are truncated to 50. */
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["MyReviewPage"];
-                };
-            };
-        };
-    };
-    invitations: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["InvitationSetting"];
-                };
-            };
-        };
-    };
-    list_3: {
-        parameters: {
-            query?: {
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RecallNoticeView"][];
-                };
-            };
-        };
-    };
-    detail: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                recallNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RecallNoticeView"];
-                };
-            };
-        };
-    };
-    purchaseLimits: {
-        parameters: {
-            query: {
-                offerIds: string[];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["LimitResponse"][];
-                };
-            };
-        };
-    };
-    tags: {
-        parameters: {
-            query: {
-                offerIds: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": {
-                        [key: string]: components["schemas"]["PromotionTagItem"][];
-                    };
-                };
-            };
-        };
-    };
-    detail_1: {
-        parameters: {
-            query?: {
-                v?: string;
-            };
-            header?: never;
-            path: {
-                familyId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ProductPageView"];
-                };
-            };
-        };
-    };
-    route: {
-        parameters: {
-            query?: {
-                v?: string;
-            };
-            header?: never;
-            path: {
-                familyId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Route"];
-                };
-            };
-        };
-    };
-    list_4: {
-        parameters: {
-            query?: {
-                productId?: string;
-                star?: number;
-                withMedia?: boolean;
-                sort?: string;
-                page?: number;
-                /** @description Page size, at most 50; larger values are truncated to 50. */
-                size?: number;
-            };
-            header?: never;
-            path: {
-                familyId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ReviewPage"];
-                };
-            };
-        };
-    };
-    summary: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                familyId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RatingSummaryView"];
-                };
-            };
-        };
-    };
-    export: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                requestNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PrivacyDataExport"];
-                };
-            };
-        };
-    };
-    savedPaymentMethodList: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SavedPaymentMethod"][];
-                };
-            };
-        };
-    };
-    paymentOptionList: {
-        parameters: {
-            query?: {
-                amount?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PaymentOption"][];
-                };
-            };
-        };
-    };
-    list_5: {
-        parameters: {
-            query?: {
-                tab?: string;
-                page?: number;
-                /** @description Page size, at most 50; larger values are truncated to 50. */
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["OrderPageResponse"];
-                };
-            };
-        };
-    };
-    detail_2: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                orderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["OrderDetailResponse"];
-                };
-            };
-        };
-    };
-    orderVouchers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                orderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["VoucherResponse"][];
-                };
-            };
-        };
-    };
-    tracking: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                orderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PackageTrackingResponse"][];
-                };
-            };
-        };
-    };
-    delayNotices: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                orderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["DelayNoticeResponse"][];
-                };
-            };
-        };
-    };
-    orderCredentials: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                orderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CredentialResponse"][];
-                };
-            };
-        };
-    };
-    receipt: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                parentOrderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ReceiptResponse"];
-                };
-            };
-        };
-    };
-    paymentResult: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                parentOrderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PaymentResultResponse"];
-                };
-            };
-        };
-    };
-    previewAddressChange: {
-        parameters: {
-            query: {
-                addressId: string;
-            };
-            header?: never;
-            path: {
-                parentOrderNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AddressChangePreviewResponse"];
-                };
-            };
-        };
-    };
-    buyerOfferServices: {
-        parameters: {
-            query?: {
-                zip?: string;
-            };
-            header?: never;
-            path: {
-                offerId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["OfferServiceOption"][];
-                };
-            };
-        };
-    };
-    price: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                offerId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PriceEstimateResponse"];
-                };
-            };
-        };
-    };
-    delivery: {
-        parameters: {
-            query: {
-                zip: string;
-                quantity?: string;
-            };
-            header?: never;
-            path: {
-                offerId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["DeliveryEstimateResponse"];
-                };
-            };
-        };
-    };
-    list_6: {
-        parameters: {
-            query?: {
-                unreadOnly?: boolean;
-                page?: number;
-                /** @description Page size, at most 50; larger values are truncated to 50. */
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["InboxPage"];
-                };
-            };
-        };
-    };
-    unread: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["UnreadCount"];
-                };
-            };
-        };
-    };
-    compensations: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CaseCompensation"][];
-                };
-            };
-        };
-    };
-    detail_3: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                caseNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CaseDetail"];
-                };
-            };
-        };
-    };
-    credentials: {
-        parameters: {
-            query?: {
-                page?: number;
-                /** @description Page size, at most 50; larger values are truncated to 50. */
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageResultCredentialResponse"];
-                };
-            };
-        };
-    };
-    mine_2: {
-        parameters: {
-            query?: {
-                tab?: string;
-                page?: number;
-                /** @description Page size, at most 50; larger values are truncated to 50. */
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageResultBuyerCouponItem"];
-                };
-            };
-        };
-    };
-    claimable: {
-        parameters: {
-            query?: {
-                offerId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ClaimableCouponItem"][];
-                };
-            };
-        };
-    };
-    submitResult: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                submitToken: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SubmitResultResponse"];
-                };
-            };
-        };
-    };
-    get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageView"];
-                };
-            };
-        };
-    };
-    search: {
-        parameters: {
-            query?: {
-                q?: string;
-                categoryId?: string;
-                brand?: string[];
-                minPrice?: number;
-                maxPrice?: number;
-                attr?: string[];
-                inStock?: boolean;
-                fulfillmentType?: string;
-                deliveryBy?: string;
-                sort?: string;
-                page?: number;
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SearchResponse"];
-                };
-            };
-        };
-    };
-    home: {
-        parameters: {
-            query?: {
-                page?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["HomeResponse"];
-                };
-            };
-        };
-    };
-    categories: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CategoryNode"][];
-                };
-            };
-        };
-    };
-    list_7: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageView"];
-                };
-            };
-        };
-    };
-    specOptions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                lineKey: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SpecOptionsResponse"];
-                };
-            };
-        };
-    };
-    count: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CountResponse"];
-                };
-            };
-        };
-    };
-    authorize: {
-        parameters: {
-            query?: {
-                next?: string;
-            };
-            header?: never;
-            path: {
-                provider: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    sessions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SessionItem"][];
-                };
-            };
-        };
-    };
-    session: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["BuyerSessionResponse"];
-                };
-            };
-        };
-    };
-    enabledProviders: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ProvidersResponse"];
-                };
-            };
-        };
-    };
-    detail_4: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                aftersaleNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AfsDetail"];
-                };
-            };
-        };
-    };
-    label: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                aftersaleNo: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AfsLabel"];
-                };
-            };
-        };
-    };
-    eligibility: {
-        parameters: {
-            query: {
-                orderNo: string;
-                itemId: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AfsEligibility"];
-                };
-            };
-        };
-    };
-    list_8: {
-        parameters: {
-            query?: {
-                recallNo?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RecallMyLine"][];
-                };
-            };
-        };
-    };
-    listNotificationPreferences: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["NotificationPreferenceList"];
-                };
-            };
-        };
-    };
-    check: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ClosureCheckResponse"];
-                };
-            };
-        };
-    };
-    delete_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                reviewId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    savedPaymentMethodDelete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    revoke: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

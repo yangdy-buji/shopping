@@ -108,3 +108,7 @@
 
 ## 迭代 6 切片 6A（变更 iteration-5 #135）
 - 权限点 fulfillment:service:provider / dispatch / technician；V202612224405 授自营运营（技师端不进预置角色）并登记 data_inventory 3901–3903（RETAINED）
+
+## 波次 2 遗留修复 W2F（变更 iteration-5 #280、#284、#285）
+- completion_note 加长到 VARCHAR(4000)（V202612224901）；`PrivacyTaskService.summaryOf` 按整条原因汇总，不出现半句
+- `PrivacyStore.HANDLER_MODULES` 追加 fulfillment（完工照片）；data_inventory 3902 改由 fulfillment 处理（V202612224902）；履约的保留原因改由处理器回执

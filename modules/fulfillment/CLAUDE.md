@@ -133,3 +133,10 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 表（V202612224401）：service_provider、provider_license、service_technician、service_area、service_capacity_slot、slot_hold、service_work_order、work_order_log、work_order_proof；delivery_order 追加 service_provider_id、work_order_no
 - 事件：WorkOrderCreated / Scheduled / Dispatched / Started / Completed / Failed / Cancelled / Reassigned / NoShow / ScheduleOverdue / VisitUpcoming、ProviderLicenseExpiring、ProviderSuspended
 - 测试：`domain/WorkOrderRulesTest`；app `ServiceAppointmentChainIntegrationTest`
+
+## 波次 2 遗留修复 W2F（变更 iteration-5 #282–#288）
+- 依赖追加 user（`PrivacyTaskApi`、`LegalHoldApi`；无环，用户不依赖履约）
+- 凭证文件：`application/ServiceProofFiles`（预签名上传、`requireIssued` 只收本工单签发且已上传的键、签名 GET）；`TechnicianApi.presignProof`、`ServiceProviderAdminApi.presignProof`、`ProofView.url`；错误码 FUL_PROOF_FILE_INVALID。键 `service/{工单号}/{uuid}.{ext}`，私有
+- 隐私：`application/FulfillmentPrivacyHandler`（处理模块 fulfillment）、`application/ServiceProofPurge`（删除请求与到期共用；序列号保留）；`BuyerServiceApi.exportProofs`；任务 `fulfillment.service-proof-retention`（sys_config `fulfillment.service.proof-retention`，默认 P730D）
+- `WorkOrders.applyWindow`：换服务方时窗口跟随目标时段；`reduceQuantity` + `ServiceAppointmentApi.reduceWorkOrderQuantity`（主商品退部分件数）
+- 测试：`application/ServiceProofFilesTest`、`FulfillmentPrivacyHandlerTest`、`ServiceJobsTest`；app `ServiceAppointmentChainIntegrationTest` Order 10–41

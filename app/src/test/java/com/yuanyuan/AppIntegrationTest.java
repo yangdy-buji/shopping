@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -184,18 +185,46 @@ class AppIntegrationTest {
                     .body(String.class));
             ((ObjectNode) actual).remove("servers");
             Path file = Path.of("..", "frontend", "api-client", "openapi", group + ".json");
+            String rendered = renderLikeJsonStringify(actual, "") + "\n";
             if (Boolean.getBoolean("openapi.write")) {
                 // 生成模式：./mvnw -pl app verify -Dtest=AppIntegrationTest -Dopenapi.write=true（在 Testcontainers 中启动，不连共享库）
-                Files.writeString(file, json.writerWithDefaultPrettyPrinter().writeValueAsString(actual) + "\n");
+                Files.writeString(file, rendered);
                 continue;
             }
-            JsonNode committed = json.readTree(Files.readString(file));
-            assertThat(actual)
+            // 比对文本而不是 JsonNode：ObjectNode.equals 不看键顺序，键序或格式漂移只会变成提交时的噪声 diff（变更 iteration-5 #281）
+            assertThat(Files.readString(file))
                     .as(
                             "OpenAPI '%s' changed: run ./mvnw -pl app verify -Dtest=AppIntegrationTest -Dopenapi.write=true, then npm run api:types in frontend/",
                             group)
-                    .isEqualTo(committed);
+                    .isEqualTo(rendered);
         }
+    }
+
+    /**
+     * 与 frontend/api-client/scripts/generate.mjs 的 JSON.stringify(spec, null, 2) 逐字节相同：两条生成路径写出同一个文件，
+     * 只跑其中一条不再产生数万行格式 diff（变更 iteration-5 #281）。
+     */
+    static String renderLikeJsonStringify(JsonNode node, String indent) {
+        String inner = indent + "  ";
+        if (node.isObject()) {
+            if (node.isEmpty()) {
+                return "{}";
+            }
+            List<String> parts = new ArrayList<>();
+            node.properties()
+                    .forEach(e -> parts.add(inner + new tools.jackson.databind.node.StringNode(e.getKey()) + ": "
+                            + renderLikeJsonStringify(e.getValue(), inner)));
+            return "{\n" + String.join(",\n", parts) + "\n" + indent + "}";
+        }
+        if (node.isArray()) {
+            if (node.isEmpty()) {
+                return "[]";
+            }
+            List<String> parts = new ArrayList<>();
+            node.forEach(v -> parts.add(inner + renderLikeJsonStringify(v, inner)));
+            return "[\n" + String.join(",\n", parts) + "\n" + indent + "]";
+        }
+        return node.toString();
     }
 
     /**

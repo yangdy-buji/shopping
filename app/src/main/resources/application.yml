@@ -92,6 +92,8 @@ mybatis-plus:
       id-type: assign_id
 
 springdoc:
+  # 键按字典序输出：路径与 schema 的默认顺序取决于 Bean 扫描顺序，不能作为提交文件的顺序（变更 iteration-5 #281）
+  writer-with-order-by-keys: true
   api-docs:
     path: /v3/api-docs
   swagger-ui:

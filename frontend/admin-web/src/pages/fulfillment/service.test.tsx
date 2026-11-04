@@ -129,19 +129,55 @@ describe("技师工单", () => {
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/WO1/start"))).toBe(true));
   });
 
-  it("填齐凭证才能完工", async () => {
+  it("照片直传后才能完工，登记的是签发的文件键", async () => {
+    const put = vi.fn(async () => new Response(null, { status: 200 }));
     serve(
       { path: "/api/admin/v1/service/technician/work-orders", body: [{ ...order, status: "IN_PROGRESS" }] },
+      {
+        method: "POST",
+        path: "/api/admin/v1/service/technician/work-orders/WO1/proof-uploads",
+        body: { fileKey: "service/WO1/a.jpg", putUrl: "https://minio.test/put?sig=1", contentType: "image/jpeg" },
+      },
       { method: "POST", path: "/api/admin/v1/service/technician/work-orders/WO1", body: {} },
     );
+    const api = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => (String(url).startsWith("https://minio.test/") ? put() : api(url, init)));
     renderPage(<TechnicianPage />);
-    const done = await screen.findByRole("button", { name: /完\s?工/ });
+    const done = await screen.findByRole("button", { name: /完\s?工$/ });
     expect((done as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("完工照片文件键"), { target: { value: "a.jpg" } });
-    fireEvent.change(screen.getByLabelText("买家签字文件键"), { target: { value: "s.png" } });
-    fireEvent.click(screen.getByRole("button", { name: /完\s?工/ }));
+    const photo = new File(["x"], "a.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("现场照片或完工照片"), { target: { files: [photo] } });
+    await screen.findByRole("button", { name: /现场照片或完工照片：已上传/ });
+    fireEvent.change(screen.getByLabelText("买家签字照片"), { target: { files: [photo] } });
+    await screen.findByRole("button", { name: /买家签字照片：已上传/ });
+    expect(put).toHaveBeenCalledTimes(2);
+    expect((calls.find((c) => c.path.endsWith("/WO1/proof-uploads"))?.body as { contentType: string }).contentType).toBe("image/jpeg");
+    fireEvent.click(screen.getByRole("button", { name: /完\s?工$/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/WO1/complete"))).toBe(true));
-    expect(calls.filter((c) => c.path.endsWith("/WO1/proofs")).map((c) => (c.body as { proofType: string }).proofType)).toEqual(["AFTER_PHOTO", "SIGNATURE"]);
+    const proofs = calls.filter((c) => c.path.endsWith("/WO1/proofs")).map((c) => c.body as { proofType: string; fileKey: string });
+    expect(proofs.map((p) => p.proofType)).toEqual(["AFTER_PHOTO", "SIGNATURE"]);
+    expect(proofs[0].fileKey).toBe("service/WO1/a.jpg");
+  });
+
+  it("上传失败提示且不能完工", async () => {
+    serve(
+      { path: "/api/admin/v1/service/technician/work-orders", body: [{ ...order, status: "IN_PROGRESS" }] },
+      {
+        method: "POST",
+        path: "/api/admin/v1/service/technician/work-orders/WO1/proof-uploads",
+        body: { fileKey: "service/WO1/a.jpg", putUrl: "https://minio.test/put?sig=1", contentType: "image/jpeg" },
+      },
+    );
+    const api = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      String(url).startsWith("https://minio.test/") ? Promise.resolve(new Response(null, { status: 403 })) : api(url, init),
+    );
+    renderPage(<TechnicianPage />);
+    const done = await screen.findByRole("button", { name: /完\s?工$/ });
+    fireEvent.change(screen.getByLabelText("现场照片或完工照片"), { target: { files: [new File(["x"], "a.jpg", { type: "image/jpeg" })] } });
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/proof-uploads"))).toBe(true));
+    expect((done as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /已上传/ })).toBeNull();
   });
 });
 

@@ -24,6 +24,9 @@ import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.GeoPoint;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.LicenseCommand;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.LicenseView;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProofCommand;
+import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProofExportView;
+import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProofUploadCommand;
+import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProofUploadView;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProofView;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProviderDetailView;
 import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi.ProviderStatusUpdate;
@@ -78,12 +81,22 @@ class ServiceAppointmentService
     private final ServiceSlots slots;
     private final FulfillmentStore s;
     private final SecretCipher cipher;
+    private final ServiceProofFiles files;
+    private final ServiceProofPurge purge;
 
-    ServiceAppointmentService(WorkOrders w, ServiceSlots slots, FulfillmentStore s, SecretCipher cipher) {
+    ServiceAppointmentService(
+            WorkOrders w,
+            ServiceSlots slots,
+            FulfillmentStore s,
+            SecretCipher cipher,
+            ServiceProofFiles files,
+            ServiceProofPurge purge) {
         this.w = w;
         this.slots = slots;
         this.s = s;
         this.cipher = cipher;
+        this.files = files;
+        this.purge = purge;
     }
 
     // ================================================================ 交易 / 售后
@@ -173,6 +186,14 @@ class ServiceAppointmentService
 
     @Override
     @Transactional
+    public WorkOrderView reduceWorkOrderQuantity(ReduceWorkOrderQuantityCommand cmd) {
+        ServiceWorkOrderRow r = w.require(cmd.workOrderNo());
+        w.reduceQuantity(r, cmd.quantity().value(), cmd.bizNo(), WorkOrders.Actor.SYSTEM);
+        return w.view(r);
+    }
+
+    @Override
+    @Transactional
     public WorkOrderView createRedoWorkOrder(RedoWorkOrderCommand cmd) {
         return w.view(w.redo(w.require(cmd.workOrderNo()), cmd.bizNo(), cmd.remark(), WorkOrders.Actor.SYSTEM));
     }
@@ -222,6 +243,26 @@ class ServiceAppointmentService
                 false);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProofExportView> exportProofs(long buyerId) {
+        List<ProofExportView> out = new ArrayList<>();
+        for (ServiceWorkOrderRow r :
+                w.orders.selectList(new QueryWrapper<ServiceWorkOrderRow>().eq("buyer_id", buyerId))) {
+            for (var p : w.proofsOf(r.workOrderNo)) {
+                if (!"SERIAL_NO".equals(p.proofType)) {
+                    out.add(new ProofExportView(
+                            r.workOrderNo,
+                            r.orderNo,
+                            p.proofType,
+                            files.url(p.fileKey),
+                            FulfillmentStore.instant(p.createdAt)));
+                }
+            }
+        }
+        return out;
+    }
+
     /** @param withAddress 买家本人、运营、已派给的技师才带地址（工单完成 90 天后对服务方不再开放，由调用方决定） */
     private WorkOrderDetailView detail(ServiceWorkOrderRow r, boolean withAddress) {
         String line = null;
@@ -235,7 +276,8 @@ class ServiceAppointmentService
         }
         ServiceTechnicianRow t = r.technicianId == null ? null : w.technicians.selectById(r.technicianId);
         List<ProofView> proofs = w.proofsOf(r.workOrderNo).stream()
-                .map(p -> new ProofView(p.proofType, p.fileKey, p.content, FulfillmentStore.instant(p.createdAt)))
+                .map(p -> new ProofView(
+                        p.proofType, p.fileKey, files.url(p.fileKey), p.content, FulfillmentStore.instant(p.createdAt)))
                 .toList();
         List<WorkOrderLogView> logs = w
                 .logs
@@ -308,6 +350,25 @@ class ServiceAppointmentService
         ServiceWorkOrderRow r = assigned(technicianUserId, workOrderNo);
         WorkOrders.Actor actor = WorkOrders.Actor.technician(r.technicianId);
         w.start(r, null, actor, null);
+    }
+
+    private ProofUploadView presignFor(ServiceWorkOrderRow r, ProofUploadCommand cmd) {
+        if (WorkOrders.status(r).terminal()) {
+            throw new BizException(FulfillmentError.FUL_WORK_ORDER_STATE);
+        }
+        return files.presign(r.workOrderNo, cmd);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProofUploadView presignProof(long technicianUserId, String workOrderNo, ProofUploadCommand cmd) {
+        return presignFor(assigned(technicianUserId, workOrderNo), cmd);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProofUploadView presignProof(String workOrderNo, ProofUploadCommand cmd) {
+        return presignFor(w.require(workOrderNo), cmd);
     }
 
     @Override
@@ -834,6 +895,11 @@ class ServiceAppointmentService
     }
 
     // ================================================================ 定时任务（ServiceJobs 调用；逐条隔离，每条一个事务）
+
+    /** 对象存储调用不开事务（{@link ServiceProofPurge}）。 */
+    void purgeExpiredProofs() {
+        purge.purgeExpired();
+    }
 
     List<String> dueHolds(int limit) {
         return slots.due(limit).stream().map(h -> h.holdNo).toList();

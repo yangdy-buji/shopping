@@ -10,6 +10,7 @@ import com.yuanyuan.cs.api.BuyerCaseApi;
 import com.yuanyuan.cs.api.CaseSummaryView;
 import com.yuanyuan.cs.api.CaseType;
 import com.yuanyuan.cs.api.ComplaintView;
+import com.yuanyuan.fulfillment.api.ServiceWorkOrderOpsApi;
 import com.yuanyuan.notification.api.NotificationPrivacyApi;
 import com.yuanyuan.payment.api.SavedMethodApi;
 import com.yuanyuan.product.api.CustomerReviewApi;
@@ -39,6 +40,7 @@ class PrivacyExportAssembler {
     private final AftersaleBuyerApi aftersales;
     private final SavedMethodApi savedMethods;
     private final CustomerReviewApi reviews;
+    private final ServiceWorkOrderOpsApi.BuyerServiceApi services;
 
     PrivacyExportAssembler(
             PrivacyRequestApi requests,
@@ -47,7 +49,9 @@ class PrivacyExportAssembler {
             BuyerOrderApi orders,
             AftersaleBuyerApi aftersales,
             SavedMethodApi savedMethods,
-            CustomerReviewApi reviews) {
+            CustomerReviewApi reviews,
+            ServiceWorkOrderOpsApi.BuyerServiceApi services) {
+        this.services = services;
         this.savedMethods = savedMethods;
         this.reviews = reviews;
         this.requests = requests;
@@ -106,6 +110,9 @@ class PrivacyExportAssembler {
             Instant createdAt,
             Instant publishedAt) {}
 
+    /** 上门服务的完工照片、签名（变更 iteration-5 #284）；fileUrl 为短时签名地址（10 分钟）。 */
+    record ExportServiceProof(String workOrderNo, String orderNo, String proofType, String fileUrl, Instant at) {}
+
     /** 下载内容（买家本人的数据；toString 不输出明细）。 */
     record PrivacyDataExport(
             String requestNo,
@@ -117,7 +124,8 @@ class PrivacyExportAssembler {
             List<ExportReturn> returns,
             List<ExportPaymentMethod> savedPaymentMethods,
             List<ExportReview> reviews,
-            List<ExportNotificationPreference> notificationPreferences) {
+            List<ExportNotificationPreference> notificationPreferences,
+            List<ExportServiceProof> serviceProofs) {
 
         @Override
         public String toString() {
@@ -232,6 +240,9 @@ class PrivacyExportAssembler {
                 notifications.exportPreferences("BUYER", userId).stream()
                         .map(p -> new ExportNotificationPreference(
                                 p.category(), p.channel(), p.optedIn(), p.source(), p.updatedAt()))
+                        .toList(),
+                services.exportProofs(userId).stream()
+                        .map(p -> new ExportServiceProof(p.workOrderNo(), p.orderNo(), p.proofType(), p.url(), p.at()))
                         .toList());
     }
 

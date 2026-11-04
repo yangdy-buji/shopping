@@ -526,7 +526,7 @@ class PrivacyRightsIntegrationTest {
                         .param(no)
                         .query(String.class)
                         .single())
-                .isEqualTo("cs:DONE,notification:DONE,payment:DONE,product:DONE,user:DONE");
+                .isEqualTo("cs:DONE,fulfillment:DONE,notification:DONE,payment:DONE,product:DONE,user:DONE");
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(mail.last(email).subject()).contains("complete"));
 
@@ -550,7 +550,7 @@ class PrivacyRightsIntegrationTest {
 
         // 后台详情与同意查询
         PrivacyAdminApi.PrivacyRequestDetail d = privacyAdmin.detail(no);
-        assertThat(d.tasks()).hasSize(5);
+        assertThat(d.tasks()).hasSize(6);
         assertThat(privacyAdmin.consents("USER", String.valueOf(uid)).current()).isNotEmpty();
     }
 
@@ -612,6 +612,18 @@ class PrivacyRightsIntegrationTest {
                         .query(String.class)
                         .single())
                 .contains("tax and accounting");
+        // 回执不能被截成半句（变更 iteration-5 #280）：每个模块的保留原因都完整进入完成说明
+        String note = jdbc.sql("SELECT completion_note FROM privacy_request WHERE request_no = ?")
+                .param(no)
+                .query(String.class)
+                .single();
+        assertThat(jdbc.sql(
+                                "SELECT retained_reason FROM privacy_task WHERE request_no = ? AND retained_reason IS NOT NULL")
+                        .param(no)
+                        .query(String.class)
+                        .list())
+                .isNotEmpty()
+                .allSatisfy(reason -> assertThat(note).contains(reason.trim()));
         // 已注销的邮箱可以重新注册（新账号，新 id）
         assertThat(login(new Browser(), email)).isNotEqualTo(uid);
     }
