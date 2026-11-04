@@ -147,3 +147,14 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 - **开放接口（#60、#62）**：`/mcp` 共用开放接口限流区，一期 api-key 鉴权，401 带 `WWW-Authenticate: Bearer`。
 - **命名（#86）**：OpenAPI schema `CaseReportRequest`、`CaseReportResponse`（与评价的 ReportRequest 区分）。
 - **缓存（#24、#72）**：核销令牌、凭证查看 no-store；公开召回接口 no-cache（GET 会下发 XSRF Cookie）。
+
+### 波次 2–3（2026-11-04）
+
+明细见代码库 `docs/design-changes/iteration-5.md`。
+
+- **OpenAPI 文件稳定（#281）**：噪声来自两条写出路径格式不同：测试写出模式用 Jackson 美化，`npm run api:types` 用 `JSON.stringify`。键序原本取决于 Bean 扫描顺序，现由 `springdoc.writer-with-order-by-keys: true` 固定。测试写出模式与 `JSON.stringify(spec, null, 2)` 逐字节相同，`committedOpenApiSpecsAreUpToDate` 改为比对文本。
+- **schema 同名防护（#188）**：`openApiSchemaNamesAreUniqueWithinEachGroup` 按分组失败；枚举不算。合并了 web-admin `MoneyJson` 一处既有重名。
+- **公开接口**：`/notifications/unsubscribe`（GET 只读、POST 免 CSRF，#152）；`/delay-responses`（令牌、限频、no-store，#172）；`/catalog/search/suggest`（public 60 秒）、`/catalog/search/click`（204，#224、#230）；`/catalog/product-cards`（no-store，#207）；`/catalog/sitemaps/{name}`（#238）；`/help/articles`（public 60 秒，#243）；`/offers/{id}/services`（#137）。
+- **限频（#180）**：web-admin `VoucherLookupRateLimiter`（`PublicRateLimiter` 在 web-buyer，不能依赖）。
+- **闲置 Key（#276）**：`ApiKeyItem.idle`，只提醒不吊销，见“用户”。
+- **DTO 前缀**：`Svc`（#137）、`SearchOps`（#236）、`SkillRelease`（U4）。

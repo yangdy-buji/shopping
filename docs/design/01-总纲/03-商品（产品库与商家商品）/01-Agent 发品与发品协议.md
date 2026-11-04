@@ -41,3 +41,17 @@
 - **发现文件（#63）**：`/.well-known/agent-skills.json` 的 mcp 标为可用，`auth` 为 api-key；llms.txt 链接 `/mcp`。
 - **虚拟商品配置（#27）**：offer 段追加 `fulfillmentConfig`，VOUCHER / CREDENTIAL 用 `VirtualConfig` 同一套校验；凭证内容不经发品协议导入。
 - **技能包**：1.3.0 增加 MCP（#63），1.4.0 增加 `fulfillmentConfig`（#27）。
+
+### 波次 2–3（2026-11-04）
+
+明细见代码库 `docs/design-changes/iteration-5.md`。技能包升到 1.5.0。
+
+- **发布表（#270）**：`listing_skill_release` 追加 archive_key、base_url、rejected_by、reject_note、deprecated_by、download_count、row_version，状态追加 REJECTED。暂存即发起发布；驳回后同版本可重新暂存；已发布或已废弃不能再暂存。暂存前用生产校验器跑包内全部示例，并要求 CHANGELOG 有本版本段落。**偏差**：设计的“CI 上传并刷新 CDN”改为后台暂存时由应用写对象存储（一期无 CDN）。
+- **快照下发（#271）**：有发布记录后 v1、latest、固定版本一律由快照下发，代码升版本不影响线上；vN 指该主版本最新已发布；只有固定版本目录是 immutable。没有任何发布记录时退回运行时生成。**请用户确认：上线前发布首版。**
+- **公网地址（#272）**：暂存时写死 base_url（优先 `shop.open.public-base-url`，否则操作人必填）。校验和对应写死后的内容，下发不再按请求替换。
+- **双人复核（#273）**：权限 `listing:skill:release`；发布人不能复核（同 DualControl 口径，未抽公共类）；通过带 archiveSha256 防替换；废弃单人操作，不能废弃最后一个已发布版本。
+- **审核超时（#274、#275）**：`product.listing-review-deadline` 每 15 分钟；每个提交只告警一次（review_escalated_at），一批合并为一个 ListingReviewOverdue，不改提交状态。**偏差**：专题事件列原为“—”，商品不依赖通知，只能发事件。工作台待办读时判定，任务停了也准。
+- **统计（#277）**：下载量只计经应用的 zip 与 SKILL.md 请求。首次校验通过率**偏差**：dryRun 不落库，口径是 revision = 1 未 VALIDATION_FAILED 的比例，近 30 天按客户端，不按版本拆。
+- **serviceOptions（#278，取代 #121）**：写了才整体替换 offer_service（空列表清空，没写不动），保留后台配的互斥组与排序，内容没变不发事件。校验前移为 Issue。按“offer 交易配置即时生效”**不经审核**。**请用户确认 INCLUDED 不经审核。** **已知限制**：`listApplicableServices` 未做，serviceOfferId 需商家从后台获取；协议不能设互斥组与依赖。
+- **巡检（#256、#257）**：`GET /listing/metrics` 最小指标已有。规则库外置未做（`ContentRules` 是内置词表，外置会改变校验行为并牵涉技能包升版），建议单独切片。
+- **未做（#279）**：CDN 上传与刷新、agent-skills 多主版本条目；技能包待复核不发邮件。
