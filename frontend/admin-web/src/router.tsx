@@ -40,6 +40,7 @@ import { PromotionsPage } from "./pages/promotion/PromotionsPage";
 import { CaseDetailPage } from "./pages/cs/CaseDetailPage";
 import { CasesPage } from "./pages/cs/CasesPage";
 import { CompensationsPage } from "./pages/cs/CompensationsPage";
+import { CustomerReviewsPage } from "./pages/review/CustomerReviewsPage";
 import { ShippingSettingsPage } from "./pages/fulfillment/ShippingSettingsPage";
 import { PrivacyPage, PrivacyRequestPage } from "./pages/privacy/PrivacyPage";
 
@@ -79,6 +80,7 @@ export const router = createBrowserRouter([
       { path: "cs/cases", element: <CasesPage /> },
       { path: "cs/cases/:caseNo", element: <CaseDetailPage /> },
       { path: "cs/compensations", element: <CompensationsPage /> },
+      { path: "customer-reviews", element: <CustomerReviewsPage /> },
       { path: "aftersales", element: <AftersalePage /> },
       { path: "listing/submissions", element: <SubmissionsPage /> },
       { path: "listing/submissions/:submissionNo", element: <SubmissionDetailPage /> },

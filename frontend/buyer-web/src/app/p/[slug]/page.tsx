@@ -5,6 +5,7 @@ import { cache } from "react";
 import { ProductDetail } from "@/components/product/product-detail";
 import { ProductUnavailable } from "@/components/product/product-unavailable";
 import { fetchProductPage, parseProductSegment, type ProductPage } from "@/lib/product";
+import { fetchRatingSummary } from "@/lib/reviews";
 
 /**
  * 商品详情（买家端页面清单 #4；URL /p/{familySlug}-{familyId}?v={productId}）。
@@ -57,5 +58,6 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 export default async function ProductPageRoute(props: Props) {
   const loaded = await load(props);
   if (loaded.kind === "gone") return <ProductUnavailable />;
-  return <ProductDetail page={loaded.page} />;
+  const summary = loaded.page.familyId ? await fetchRatingSummary(loaded.page.familyId) : null;
+  return <ProductDetail page={loaded.page} ratingSummary={summary} />;
 }

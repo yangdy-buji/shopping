@@ -122,7 +122,8 @@ describe("类目与属性", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.path.endsWith("/bindings"))).toBe(true));
     expect(calls.find((c) => c.path.endsWith("/bindings"))!.body).toEqual({ categoryIds: ["11"] });
-  });
+    // 负载高时（并行全量测试）多弹窗流程会超过默认 5 秒
+  }, 20_000);
 
   it("保存失败时提示后端文案", async () => {
     serve(

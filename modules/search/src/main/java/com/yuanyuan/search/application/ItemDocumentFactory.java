@@ -41,6 +41,16 @@ public final class ItemDocumentFactory {
      */
     public static Optional<ItemDocument> build(
             ProductForIndex p, ProductPriceSummaryView price, Map<Long, OfferStockView> stock, CategoryTree tree) {
+        return build(p, price, stock, tree, null);
+    }
+
+    /** @param rating 款级评分（评价按款汇总，迭代 5 切片 5B）；为空表示没有评价 */
+    public static Optional<ItemDocument> build(
+            ProductForIndex p,
+            ProductPriceSummaryView price,
+            Map<Long, OfferStockView> stock,
+            CategoryTree tree,
+            SearchCatalogSource.Rating rating) {
         List<OfferForIndex> offers = eligibleOffers(p);
         if (offers.isEmpty() || price == null || price.minPrice() == null) {
             return Optional.empty();
@@ -63,8 +73,8 @@ public final class ItemDocumentFactory {
         List<String> suggest = new ArrayList<>();
         addIfText(suggest, p.title());
         addIfText(suggest, p.brandName());
-        int reviewCount = 0;
-        BigDecimal ratingAvg = null;
+        int reviewCount = rating == null ? 0 : rating.count();
+        BigDecimal ratingAvg = rating == null || rating.count() == 0 ? null : rating.average();
         return Optional.of(new ItemDocument(
                 p.productId(),
                 p.familyId(),

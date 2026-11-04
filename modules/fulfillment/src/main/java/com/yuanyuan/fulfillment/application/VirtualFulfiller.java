@@ -3,6 +3,7 @@ package com.yuanyuan.fulfillment.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
@@ -168,7 +169,11 @@ class VirtualFulfiller {
                 fo.fulfillmentType,
                 now,
                 units,
-                validTo));
+                validTo,
+                goods.stream()
+                        .map(r -> new FulfillmentSucceeded.Line(
+                                r.itemId, r.offerId, r.productId, r.title, Money.usd(r.payAmount.toPlainString())))
+                        .toList()));
     }
 
     // ---------------- 服务券 ----------------

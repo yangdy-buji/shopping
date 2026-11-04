@@ -129,9 +129,14 @@ const SCHEMA_AVAILABILITY: Record<string, string> = {
 
 /**
  * schema.org Product（商品领域页“URL 与 SEO”）：name、image、gtin、brand、sku 取产品（产品没有 sku 字段，用 productId；型号作 mpn），
- * offers.price 取当前有效价（隐藏价格不输出 price），availability 取可售标志。评价（aggregateRating）迭代 5。
+ * offers.price 取当前有效价（隐藏价格不输出 price），availability 取可售标志。aggregateRating 只在有真实评价时输出（迭代 5 切片 5B，
+ * 评分按款汇总，数据来自评价模块的公开接口）。
  */
-export function productJsonLd(page: ProductPage, siteUrl: string): Record<string, unknown> {
+export function productJsonLd(
+  page: ProductPage,
+  siteUrl: string,
+  aggregateRating?: Record<string, unknown>,
+): Record<string, unknown> {
   const abs = (u?: string) => (u ? new URL(u, siteUrl).toString() : undefined);
   const images = [page.mainImage, ...(page.media ?? []).map((m) => m.url)].filter((u): u is string => !!u);
   const offer = primaryOffer(page);
@@ -159,6 +164,7 @@ export function productJsonLd(page: ProductPage, siteUrl: string): Record<string
     ...(page.brandName ? { brand: { "@type": "Brand", name: page.brandName } } : {}),
     ...(page.bulletPoints?.length ? { description: page.bulletPoints.join(" ") } : {}),
     offers: offerLd,
+    ...(aggregateRating ? { aggregateRating } : {}),
   };
 }
 

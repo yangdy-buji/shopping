@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.CursorPage;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.product.api.CustomerReviewApi;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
@@ -16,7 +17,10 @@ import com.yuanyuan.product.api.ServiceType;
 import com.yuanyuan.search.application.SearchCatalogSource;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -40,10 +44,33 @@ public class ProductCatalogSource implements SearchCatalogSource {
 
     private final OfferInternalApi offers;
     private final ProductBuyerApi buyer;
+    private final CustomerReviewApi reviews;
 
     public ProductCatalogSource(OfferInternalApi offers, ProductBuyerApi buyer) {
+        this(offers, buyer, null);
+    }
+
+    /** reviews 为评价读接口（款级评分，迭代 5 切片 5B）；为空时不带评分。 */
+    @Autowired
+    public ProductCatalogSource(OfferInternalApi offers, ProductBuyerApi buyer, CustomerReviewApi reviews) {
         this.offers = offers;
         this.buyer = buyer;
+        this.reviews = reviews;
+    }
+
+    @Override
+    public Map<Long, Rating> ratings(Collection<Long> familyIds) {
+        if (reviews == null || familyIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Rating> out = new HashMap<>();
+        reviews.summaries(familyIds).forEach((f, s) -> out.put(f, new Rating(s.average(), s.count())));
+        return out;
+    }
+
+    @Override
+    public List<Long> productIdsOfFamily(long familyId) {
+        return reviews == null ? List.of() : reviews.productIdsOfFamily(familyId);
     }
 
     @Override

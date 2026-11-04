@@ -77,6 +77,11 @@ public final class Permissions {
     public static final String FULFILLMENT_CREDENTIAL = "fulfillment:credential";
     /** 门店管理（服务券适用门店）。 */
     public static final String MERCHANT_STORE = "merchant:store";
+    // ---- 迭代 5 切片 5B 追加（变更 iteration-5 #48） ----
+    /** 评价审核：人工队列、通过 / 不通过、举报处理、作者身份标注（审核标准与星级无关）。 */
+    public static final String REVIEW_MODERATE = "review:moderate";
+    /** 评价的商家回复（自营：运营代商家回复；商家不能删除或隐藏评价）。 */
+    public static final String REVIEW_REPLY = "review:reply";
 
     public record Definition(String code, String name, boolean sensitive) {}
 
@@ -121,7 +126,9 @@ public final class Permissions {
             new Definition(PAYMENT_RECONCILE, "渠道对账与差异处置", true),
             new Definition(FULFILLMENT_VOUCHER_REDEEM, "服务券核销", false),
             new Definition(FULFILLMENT_CREDENTIAL, "数字凭证池", true),
-            new Definition(MERCHANT_STORE, "门店管理", false));
+            new Definition(MERCHANT_STORE, "门店管理", false),
+            new Definition(REVIEW_MODERATE, "评价审核", false),
+            new Definition(REVIEW_REPLY, "评价回复", false));
 
     private Permissions() {}
 }

@@ -6004,6 +6004,129 @@
         }
       }
     },
+    "/api/admin/v1/customer-reviews/{reviewId}/reply": {
+      "post": {
+        "tags": [
+          "admin-customer-review"
+        ],
+        "summary": "商家回复（每条评价一条，可修改；只能回复已发布的主评）",
+        "operationId": "reply",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrReplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/customer-reviews/{reviewId}/decision": {
+      "post": {
+        "tags": [
+          "admin-customer-review"
+        ],
+        "summary": "人工审核：通过（可逐张驳回图片）或不通过（须选原因）",
+        "operationId": "decide",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/customer-reviews/{reviewId}/author-relation": {
+      "post": {
+        "tags": [
+          "admin-customer-review"
+        ],
+        "summary": "标注作者身份（BUYER / EMPLOYEE / AFFILIATE；员工与关联方须披露）",
+        "operationId": "relation",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrRelationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/cs/tool-sidebar/{provider}": {
       "post": {
         "tags": [
@@ -10598,6 +10721,187 @@
         }
       }
     },
+    "/api/admin/v1/customer-reviews": {
+      "get": {
+        "tags": [
+          "admin-customer-review"
+        ],
+        "summary": "全部评价（status、star、replied、familyId、productId 筛选）",
+        "operationId": "list_9",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "star",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "replied",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "familyId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultCrReview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/customer-reviews/{reviewId}": {
+      "get": {
+        "tags": [
+          "admin-customer-review"
+        ],
+        "summary": "评价详情（待审核图片为 10 分钟签名地址）",
+        "operationId": "detail_3",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/customer-reviews/reject-reasons": {
+      "get": {
+        "tags": [
+          "admin-customer-review"
+        ],
+        "summary": "不通过原因（公开的评价规则，与星级无关）",
+        "operationId": "reasons",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrRejectReasons"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/customer-reviews/queue": {
+      "get": {
+        "tags": [
+          "admin-customer-review"
+        ],
+        "summary": "审核队列（待审核评价、待审核图片、有未处理举报的评价；先到先审）",
+        "operationId": "queue",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultCrTask"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/cs/compensations/{no}": {
       "get": {
         "tags": [
@@ -10659,7 +10963,7 @@
           "admin-cs"
         ],
         "summary": "统一队列（按处理时限剩余时间排序；sla = BREACHING 即将超时 / BREACHED 已超时；默认不含已关闭）",
-        "operationId": "queue",
+        "operationId": "queue_1",
         "parameters": [
           {
             "name": "queue",
@@ -10766,7 +11070,7 @@
           "admin-cs"
         ],
         "summary": "工单详情（时间线、赔付、可执行动作）与侧栏（订单、物流、售后、赔付摘要，个人信息脱敏）；每次查看记审计",
-        "operationId": "detail_3",
+        "operationId": "detail_4",
         "parameters": [
           {
             "name": "caseNo",
@@ -10838,7 +11142,7 @@
           "admin-aftersale"
         ],
         "summary": "售后队列与列表（queue：POLICY_REVIEW / NOT_RECEIVED_REVIEW / WAIT_INSPECT / RESHIP / INTERCEPT_FAILED / REFUND_FAILED / ALL）",
-        "operationId": "list_9",
+        "operationId": "list_10",
         "parameters": [
           {
             "name": "queue",
@@ -10922,7 +11226,7 @@
           "admin-aftersale"
         ],
         "summary": "售后详情（含内部备注、风控标记与退款拆分）",
-        "operationId": "detail_4",
+        "operationId": "detail_5",
         "parameters": [
           {
             "name": "aftersaleNo",
@@ -15638,6 +15942,221 @@
           "availableAfter": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "CrReplyRequest": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          }
+        }
+      },
+      "CrDetail": {
+        "type": "object",
+        "properties": {
+          "review": {
+            "$ref": "#/components/schemas/CrReview"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "incentiveSource": {
+            "type": "string"
+          },
+          "followUp": {
+            "$ref": "#/components/schemas/CrReview"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrImage"
+            }
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrRevision"
+            }
+          },
+          "moderations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrModeration"
+            }
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrReport"
+            }
+          }
+        }
+      },
+      "CrImage": {
+        "type": "object",
+        "properties": {
+          "imageId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "CrModeration": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "ruleCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "operatorId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CrReport": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CrReview": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "type": "string"
+          },
+          "followUp": {
+            "type": "boolean"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "familyId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variantText": {
+            "type": "string"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "rejectReason": {
+            "type": "string"
+          },
+          "incentivized": {
+            "type": "boolean"
+          },
+          "authorRelation": {
+            "type": "string"
+          },
+          "helpfulCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hasImages": {
+            "type": "boolean"
+          },
+          "reply": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CrRevision": {
+        "type": "object",
+        "properties": {
+          "rating": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CrDecisionRequest": {
+        "type": "object",
+        "properties": {
+          "pass": {
+            "type": "boolean"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "rejectedImageIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CrRelationRequest": {
+        "type": "object",
+        "properties": {
+          "relation": {
+            "type": "string"
           }
         }
       },
@@ -20919,6 +21438,111 @@
           },
           "metrics": {
             "$ref": "#/components/schemas/DashMetrics"
+          }
+        }
+      },
+      "PageResultCrReview": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrReview"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CrRejectReasons": {
+        "type": "object",
+        "properties": {
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CrTask": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "type": "string"
+          },
+          "followUp": {
+            "type": "boolean"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "familyId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "ruleCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reportCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingImageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PageResultCrTask": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrTask"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

@@ -32,6 +32,19 @@ public interface SearchCatalogSource {
      */
     CursorPage<Long> listIndexableProductIds(String cursor, int limit);
 
+    /** 款级评分（迭代 5 切片 5B：评价按款汇总）；没有评价的款不在结果中。 */
+    default java.util.Map<Long, Rating> ratings(Collection<Long> familyIds) {
+        return java.util.Map.of();
+    }
+
+    /** 款下全部产品 id（评价事件后按款重建）。 */
+    default List<Long> productIdsOfFamily(long familyId) {
+        return List.of();
+    }
+
+    /** @param average 保留一位小数 */
+    record Rating(BigDecimal average, int count) {}
+
     /** 前台类目全部启用节点（扁平列表，parentId 为空是一级类目），按 sort 升序。 */
     List<FrontendCategory> frontendCategories();
 

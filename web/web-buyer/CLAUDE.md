@@ -101,3 +101,7 @@
 - `trade/VirtualGoodsController`：`/vouchers?tab=`、`/vouchers/{no}`、`POST /vouchers/{no}/redeem-token`（no-store）、`/orders/{no}/vouchers`、`/orders/{no}/credentials`、`/credentials`、`POST /credentials/{no}/view`（带 verificationToken，no-store）
 - `auth/StepUpController`：`/auth/step-up/start`、`/auth/step-up/verify`
 - 售后：申请行 `uses`（服务券）、资格响应 `virtual`（`AfsVirtual`）；商品详情 Offer 追加 `virtualTerms`，凭证可售看凭证池（`ProductPageAssembler` 依赖 FulfillmentApi）
+
+## 迭代 5 切片 5B 评价（变更 iteration-5 #51、#52）
+- `review/ReviewController`：公开 `GET /product-families/{familyId}/reviews`（star、withMedia、productId、sort、page / size ≤ 50）、`/rating-summary`、`POST /reviews/invitations/opt-out-by-token`；登录 `/reviews/pending`、`/reviews/mine`、`POST /reviews`（昵称经 BuyerApi 取后交评价模块脱敏）、`/reviews/follow-ups`、`DELETE /reviews/{id}`、`/{id}/helpful`、`/{id}/report`、`/reviews/media-uploads`、`/reviews/invitations`、`/reviews/invitations/opt-out`
+- 隐私导出 `site/PrivacyExportAssembler` 追加 `reviews`

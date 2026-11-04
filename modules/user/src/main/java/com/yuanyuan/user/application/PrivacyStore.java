@@ -21,8 +21,9 @@ class PrivacyStore {
     /**
      * 执行处理器的模块（账号级个人信息所在的模块；其余按法定保留登记）。payment：已保存的支付方式与渠道客户
      * （一期收尾切片 F，变更 iteration-4 #398；支付单等仍按法定保留，由支付处理器在回执中注明）。
+     * product：评价（迭代 5 切片 5B，变更 iteration-5 #46：评价匿名化、图片与历史版本删除）。
      */
-    static final List<String> HANDLER_MODULES = List.of("user", "notification", "cs", "payment");
+    static final List<String> HANDLER_MODULES = List.of("user", "notification", "cs", "payment", "product");
 
     static final String RETAINED = "RETAINED";
 

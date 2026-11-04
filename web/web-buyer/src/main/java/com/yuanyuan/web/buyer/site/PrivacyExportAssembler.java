@@ -10,6 +10,7 @@ import com.yuanyuan.cs.api.BuyerCaseApi;
 import com.yuanyuan.cs.api.CaseSummaryView;
 import com.yuanyuan.notification.api.NotificationPrivacyApi;
 import com.yuanyuan.payment.api.SavedMethodApi;
+import com.yuanyuan.product.api.CustomerReviewApi;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.BuyerOrderTab;
 import com.yuanyuan.user.api.PrivacyRequestApi;
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Component;
 /**
  * 访问 / 导出请求的数据下载（隐私与合规“权利请求编排”：各模块返回本模块数据；一期收尾 A1，设计变更 iteration-4 #306）：
  * 下载时经各模块只读接口实时汇总——账号、地址、同意、登录设备与隐私请求（用户）、站内信（通知）、客服工单（客服）、订单与售后摘要
- * （交易、售后：按法定保留的记录同样属于本人数据，访问请求一并提供）、已保存的支付方式（支付：品牌、尾号、有效期，一期收尾切片 F #398）。不在服务端另存导出副本；每次下载先由用户模块校验请求归属与 30 天有效期。
+ * （交易、售后：按法定保留的记录同样属于本人数据，访问请求一并提供）、已保存的支付方式（支付：品牌、尾号、有效期，一期收尾切片 F #398）、评价（商品：迭代 5 切片 5B）。不在服务端另存导出副本；每次下载先由用户模块校验请求归属与 30 天有效期。
  */
 @Component
 class PrivacyExportAssembler {
@@ -35,6 +36,7 @@ class PrivacyExportAssembler {
     private final BuyerOrderApi orders;
     private final AftersaleBuyerApi aftersales;
     private final SavedMethodApi savedMethods;
+    private final CustomerReviewApi reviews;
 
     PrivacyExportAssembler(
             PrivacyRequestApi requests,
@@ -42,8 +44,10 @@ class PrivacyExportAssembler {
             BuyerCaseApi cases,
             BuyerOrderApi orders,
             AftersaleBuyerApi aftersales,
-            SavedMethodApi savedMethods) {
+            SavedMethodApi savedMethods,
+            CustomerReviewApi reviews) {
         this.savedMethods = savedMethods;
+        this.reviews = reviews;
         this.requests = requests;
         this.notifications = notifications;
         this.cases = cases;
@@ -68,6 +72,17 @@ class PrivacyExportAssembler {
 
     record ExportPaymentMethod(String method, String brand, String last4, Integer expMonth, Integer expYear) {}
 
+    /** 本人的评价与追评（迭代 5 切片 5B，变更 iteration-5 #46）。 */
+    record ExportReview(
+            String reviewId,
+            boolean followUp,
+            String product,
+            Integer rating,
+            String content,
+            String status,
+            Instant createdAt,
+            Instant publishedAt) {}
+
     /** 下载内容（买家本人的数据；toString 不输出明细）。 */
     record PrivacyDataExport(
             String requestNo,
@@ -77,7 +92,8 @@ class PrivacyExportAssembler {
             List<ExportCase> supportRequests,
             List<ExportOrder> orders,
             List<ExportReturn> returns,
-            List<ExportPaymentMethod> savedPaymentMethods) {
+            List<ExportPaymentMethod> savedPaymentMethods,
+            List<ExportReview> reviews) {
 
         @Override
         public String toString() {
@@ -140,8 +156,27 @@ class PrivacyExportAssembler {
                 .map(m -> new ExportPaymentMethod(
                         m.method() == null ? null : m.method().name(), m.brand(), m.last4(), m.expMonth(), m.expYear()))
                 .toList();
+        List<ExportReview> reviewItems = reviews.exportForPrivacy(userId).stream()
+                .map(r -> new ExportReview(
+                        String.valueOf(r.reviewId()),
+                        r.seq() == 1,
+                        r.title(),
+                        r.rating(),
+                        r.content(),
+                        r.status().name(),
+                        r.createdAt(),
+                        r.publishedAt()))
+                .toList();
         return new PrivacyDataExport(
-                requestNo, account.generatedAt(), account, messages, caseItems, orderItems, returnItems, methods);
+                requestNo,
+                account.generatedAt(),
+                account,
+                messages,
+                caseItems,
+                orderItems,
+                returnItems,
+                methods,
+                reviewItems);
     }
 
     private static String money(Money m) {

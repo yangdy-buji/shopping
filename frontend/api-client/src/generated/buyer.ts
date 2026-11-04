@@ -57,6 +57,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提交评价（同款已有主评时更新原评价，更新后重新审核） */
+        post: operations["submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/{reviewId}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 举报评价（SPAM / OFFENSIVE / PERSONAL_INFO / NOT_ABOUT_PRODUCT / FAKE / OTHER） */
+        post: operations["report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/{reviewId}/helpful": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 有帮助（每人每条一次） */
+        post: operations["helpful"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/media-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 评价图片上传：签发预签名 PUT（JPEG / PNG / WebP，≤ 10MB，私有，审核通过后公开） */
+        post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/invitations/opt-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 不再邀请评价 */
+        post: operations["optOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/invitations/opt-out-by-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 邀评邮件的一键退出（签名令牌，免登录） */
+        post: operations["optOutByToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 追评（每条主评一次） */
+        post: operations["followUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/privacy/requests": {
         parameters: {
             query?: never;
@@ -68,7 +187,7 @@ export interface paths {
         get: operations["mine"];
         put?: never;
         /** 提交隐私权利请求：游客只能退出出售 / 共享（OPT_OUT_SALE），访问 / 删除 / 更正 / 导出须登录；幂等键 requestId */
-        post: operations["submit"];
+        post: operations["submit_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -237,7 +356,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["report"];
+        post: operations["report_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -442,7 +561,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 提交订单并付款（幂等键 submitToken；价格变化 TRADE_PRICE_CHANGED，details.latest 为最新组件树） */
-        post: operations["submit_1"];
+        post: operations["submit_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -834,7 +953,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 上传凭证：签发对象存储预签名 PUT（照片或视频，≤ 20MB），申请时提交返回的 fileKey */
-        post: operations["upload"];
+        post: operations["upload_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -961,6 +1080,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/reviews/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 待评价的订单行（已完成子单的商品行，90 天内；同款已评价的提交即更新原评价） */
+        get: operations["pending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的评价（含待审核与未通过） */
+        get: operations["mine_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 邀评邮件设置 */
+        get: operations["invitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/recalls": {
         parameters: {
             query?: never;
@@ -1063,6 +1233,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/product-families/{familyId}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 款级评价列表（已发布主评；sort = NEWEST | MOST_HELPFUL；star 1–5；productId 为“只看此规格”） */
+        get: operations["list_4"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/product-families/{familyId}/rating-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 款级评分汇总（平均分保留一位小数、星级分布、评价数） */
+        get: operations["summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/privacy/requests/{requestNo}/export": {
         parameters: {
             query?: never;
@@ -1105,7 +1309,7 @@ export interface paths {
             cookie?: never;
         };
         /** 订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片） */
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1292,7 +1496,7 @@ export interface paths {
             cookie?: never;
         };
         /** 站内信列表（新到旧，size ≤ 50） */
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1377,7 +1581,7 @@ export interface paths {
             cookie?: never;
         };
         /** 我的券：AVAILABLE / USED / EXPIRED */
-        get: operations["mine_1"];
+        get: operations["mine_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1499,7 +1703,7 @@ export interface paths {
             cookie?: never;
         };
         /** 购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车 */
-        get: operations["list_6"];
+        get: operations["list_7"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1669,7 +1873,7 @@ export interface paths {
             cookie?: never;
         };
         /** 我受召回影响的商品（含已系统退款与已领取的） */
-        get: operations["list_7"];
+        get: operations["list_8"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1690,6 +1894,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/reviews/{reviewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除自己的评价（主评连同追评） */
+        delete: operations["delete_1"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1768,6 +1989,46 @@ export interface components {
             backupCode?: string;
             /** Format: int32 */
             refreshAfterSeconds?: number;
+        };
+        SubmitReviewRequest: {
+            itemId?: string;
+            /** Format: int32 */
+            rating?: number;
+            content?: string;
+            imageKeys?: string[];
+        };
+        SubmitReviewResponse: {
+            reviewId?: string;
+            status?: string;
+            updated?: boolean;
+        };
+        ReportRequest: {
+            reason?: string;
+        };
+        UploadRequest: {
+            contentType?: string;
+            /** Format: int64 */
+            contentLength?: number;
+        };
+        UploadResponse: {
+            key?: string;
+            uploadUrl?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            headers?: {
+                [key: string]: string;
+            };
+        };
+        InvitationSetting: {
+            optedOut?: boolean;
+        };
+        TokenOptOutRequest: {
+            token?: string;
+        };
+        FollowUpRequest: {
+            itemId?: string;
+            content?: string;
+            imageKeys?: string[];
         };
         PrivacyRequestBody: {
             requestId?: string;
@@ -2348,6 +2609,53 @@ export interface components {
             challengeProvider?: string;
             challengeSiteKey?: string;
         };
+        PendingItem: {
+            itemId?: string;
+            orderNo?: string;
+            productId?: string;
+            familyId?: string;
+            title?: string;
+            variantText?: string;
+            image?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            reviewedReviewId?: string;
+            canFollowUp?: boolean;
+        };
+        MyMedia: {
+            key?: string;
+            url?: string;
+            status?: string;
+        };
+        MyReview: {
+            reviewId?: string;
+            followUp?: boolean;
+            itemId?: string;
+            productId?: string;
+            familyId?: string;
+            title?: string;
+            variantText?: string;
+            /** Format: int32 */
+            rating?: number;
+            content?: string;
+            status?: string;
+            rejectReason?: string;
+            images?: components["schemas"]["MyMedia"][];
+            incentivized?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+        };
+        MyReviewPage: {
+            items?: components["schemas"]["MyReview"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
         RecallNoticeProduct: {
             productId?: string;
             title?: string;
@@ -2508,6 +2816,48 @@ export interface components {
             canonicalUrl?: string;
             url?: string;
         };
+        ReviewItem: {
+            reviewId?: string;
+            productId?: string;
+            nickname?: string;
+            verifiedPurchase?: boolean;
+            incentivized?: boolean;
+            authorRelation?: string;
+            /** Format: int32 */
+            rating?: number;
+            content?: string;
+            images?: string[];
+            variantText?: string;
+            followUp?: components["schemas"]["ReviewItem"];
+            sellerReply?: string;
+            /** Format: date-time */
+            sellerRepliedAt?: string;
+            /** Format: int32 */
+            helpfulCount?: number;
+            edited?: boolean;
+            /** Format: date-time */
+            publishedAt?: string;
+        };
+        ReviewPage: {
+            items?: components["schemas"]["ReviewItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        RatingSummaryView: {
+            familyId?: string;
+            average?: number;
+            /** Format: int32 */
+            count?: number;
+            starCounts?: {
+                [key: string]: number;
+            };
+            /** Format: int32 */
+            mediaCount?: number;
+        };
         PrivacyRequestItem: {
             requestNo?: string;
             type?: string;
@@ -2596,6 +2946,19 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
+        ExportReview: {
+            reviewId?: string;
+            followUp?: boolean;
+            product?: string;
+            /** Format: int32 */
+            rating?: number;
+            content?: string;
+            status?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+        };
         ExportSession: {
             deviceLabel?: string;
             ipRegion?: string;
@@ -2616,6 +2979,7 @@ export interface components {
             orders?: components["schemas"]["ExportOrder"][];
             returns?: components["schemas"]["ExportReturn"][];
             savedPaymentMethods?: components["schemas"]["ExportPaymentMethod"][];
+            reviews?: components["schemas"]["ExportReview"][];
         };
         PrivacyRequestView: {
             requestNo?: string;
@@ -3322,6 +3686,166 @@ export interface operations {
             };
         };
     };
+    submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmitReviewResponse"];
+                };
+            };
+        };
+    };
+    report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    helpful: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UploadResponse"];
+                };
+            };
+        };
+    };
+    optOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvitationSetting"];
+                };
+            };
+        };
+    };
+    optOutByToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenOptOutRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvitationSetting"];
+                };
+            };
+        };
+    };
+    followUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUpRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubmitReviewResponse"];
+                };
+            };
+        };
+    };
     mine: {
         parameters: {
             query?: never;
@@ -3342,7 +3866,7 @@ export interface operations {
             };
         };
     };
-    submit: {
+    submit_1: {
         parameters: {
             query?: never;
             header?: {
@@ -3586,7 +4110,7 @@ export interface operations {
             };
         };
     };
-    report: {
+    report_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -3913,7 +4437,7 @@ export interface operations {
             };
         };
     };
-    submit_1: {
+    submit_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -4495,7 +5019,7 @@ export interface operations {
             };
         };
     };
-    upload: {
+    upload_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -4706,6 +5230,70 @@ export interface operations {
             };
         };
     };
+    pending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PendingItem"][];
+                };
+            };
+        };
+    };
+    mine_1: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyReviewPage"];
+                };
+            };
+        };
+    };
+    invitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InvitationSetting"];
+                };
+            };
+        };
+    };
     list_3: {
         parameters: {
             query?: {
@@ -4844,6 +5432,58 @@ export interface operations {
             };
         };
     };
+    list_4: {
+        parameters: {
+            query?: {
+                productId?: string;
+                star?: number;
+                withMedia?: boolean;
+                sort?: string;
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReviewPage"];
+                };
+            };
+        };
+    };
+    summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RatingSummaryView"];
+                };
+            };
+        };
+    };
     export: {
         parameters: {
             query?: never;
@@ -4886,7 +5526,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: {
                 tab?: string;
@@ -5136,7 +5776,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: {
                 unreadOnly?: boolean;
@@ -5247,7 +5887,7 @@ export interface operations {
             };
         };
     };
-    mine_1: {
+    mine_2: {
         parameters: {
             query?: {
                 tab?: string;
@@ -5413,7 +6053,7 @@ export interface operations {
             };
         };
     };
-    list_6: {
+    list_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -5624,7 +6264,7 @@ export interface operations {
             };
         };
     };
-    list_7: {
+    list_8: {
         parameters: {
             query?: {
                 recallNo?: string;
@@ -5663,6 +6303,26 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ClosureCheckResponse"];
                 };
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
