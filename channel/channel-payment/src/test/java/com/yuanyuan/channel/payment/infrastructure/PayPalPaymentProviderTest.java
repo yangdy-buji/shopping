@@ -493,7 +493,7 @@ class PayPalPaymentProviderTest {
     }
 
     /** 测试证书：运行时用 JDK keytool 生成自签证书（不进仓库）。 */
-    record TestCert(PrivateKey key, X509Certificate cert) {
+    record TestCert(X509Certificate cert, PrivateKey signer) {
 
         static TestCert generate(Path dir, String alias, String dname) throws Exception {
             File ks = dir.resolve(alias + ".p12").toFile();
@@ -532,8 +532,8 @@ class PayPalPaymentProviderTest {
             try (var in = Files.newInputStream(ks.toPath())) {
                 store.load(in, "changeit".toCharArray());
             }
-            return new TestCert((PrivateKey) store.getKey(alias, "changeit".toCharArray()), (X509Certificate)
-                    store.getCertificate(alias));
+            X509Certificate cert = (X509Certificate) store.getCertificate(alias);
+            return new TestCert(cert, (PrivateKey) store.getKey(alias, "changeit".toCharArray()));
         }
 
         byte[] pem() throws Exception {
@@ -545,7 +545,7 @@ class PayPalPaymentProviderTest {
 
         String sign(String base) throws Exception {
             Signature s = Signature.getInstance("SHA256withRSA");
-            s.initSign(key);
+            s.initSign(signer);
             s.update(base.getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(s.sign());
         }
