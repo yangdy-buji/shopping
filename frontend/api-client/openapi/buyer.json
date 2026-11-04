@@ -193,6 +193,209 @@
         }
       }
     },
+    "/api/buyer/v1/reviews": {
+      "post": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "提交评价（同款已有主评时更新原评价，更新后重新审核）",
+        "operationId": "submit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitReviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/reviews/{reviewId}/report": {
+      "post": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "举报评价（SPAM / OFFENSIVE / PERSONAL_INFO / NOT_ABOUT_PRODUCT / FAKE / OTHER）",
+        "operationId": "report",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/reviews/{reviewId}/helpful": {
+      "post": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "有帮助（每人每条一次）",
+        "operationId": "helpful",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/reviews/media-uploads": {
+      "post": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "评价图片上传：签发预签名 PUT（JPEG / PNG / WebP，≤ 10MB，私有，审核通过后公开）",
+        "operationId": "upload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/reviews/invitations/opt-out": {
+      "post": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "不再邀请评价",
+        "operationId": "optOut",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationSetting"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/reviews/invitations/opt-out-by-token": {
+      "post": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "邀评邮件的一键退出（签名令牌，免登录）",
+        "operationId": "optOutByToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenOptOutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationSetting"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/reviews/follow-ups": {
+      "post": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "追评（每条主评一次）",
+        "operationId": "followUp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitReviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/privacy/requests": {
       "get": {
         "tags": [
@@ -221,7 +424,7 @@
           "buyer-privacy"
         ],
         "summary": "提交隐私权利请求：游客只能退出出售 / 共享（OPT_OUT_SALE），访问 / 删除 / 更正 / 导出须登录；幂等键 requestId",
-        "operationId": "submit",
+        "operationId": "submit_1",
         "parameters": [
           {
             "name": "Sec-GPC",
@@ -581,7 +784,7 @@
         "tags": [
           "csp-report-controller"
         ],
-        "operationId": "report",
+        "operationId": "report_1",
         "requestBody": {
           "content": {
             "application/csp-report": {
@@ -1092,7 +1295,7 @@
           "buyer-checkout"
         ],
         "summary": "提交订单并付款（幂等键 submitToken；价格变化 TRADE_PRICE_CHANGED，details.latest 为最新组件树）",
-        "operationId": "submit_1",
+        "operationId": "submit_2",
         "parameters": [
           {
             "name": "sid",
@@ -1930,7 +2133,7 @@
           "buyer-aftersale"
         ],
         "summary": "上传凭证：签发对象存储预签名 PUT（照片或视频，≤ 20MB），申请时提交返回的 fileKey",
-        "operationId": "upload",
+        "operationId": "upload_1",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2226,6 +2429,95 @@
         }
       }
     },
+    "/api/buyer/v1/reviews/pending": {
+      "get": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "待评价的订单行（已完成子单的商品行，90 天内；同款已评价的提交即更新原评价）",
+        "operationId": "pending",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PendingItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/reviews/mine": {
+      "get": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "我的评价（含待审核与未通过）",
+        "operationId": "mine_1",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 50; larger values are truncated to 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyReviewPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/reviews/invitations": {
+      "get": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "邀评邮件设置",
+        "operationId": "invitations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationSetting"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/recalls": {
       "get": {
         "tags": [
@@ -2445,6 +2737,124 @@
         }
       }
     },
+    "/api/buyer/v1/product-families/{familyId}/reviews": {
+      "get": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "款级评价列表（已发布主评；sort = NEWEST | MOST_HELPFUL；star 1–5；productId 为“只看此规格”）",
+        "operationId": "list_4",
+        "parameters": [
+          {
+            "name": "familyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "star",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "withMedia",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "NEWEST"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 50; larger values are truncated to 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/product-families/{familyId}/rating-summary": {
+      "get": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "款级评分汇总（平均分保留一位小数、星级分布、评价数）",
+        "operationId": "summary",
+        "parameters": [
+          {
+            "name": "familyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingSummaryView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/privacy/requests/{requestNo}/export": {
       "get": {
         "tags": [
@@ -2506,7 +2916,7 @@
           "buyer-order"
         ],
         "summary": "订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片）",
-        "operationId": "list_4",
+        "operationId": "list_5",
         "parameters": [
           {
             "name": "tab",
@@ -2904,7 +3314,7 @@
           "buyer-inbox"
         ],
         "summary": "站内信列表（新到旧，size ≤ 50）",
-        "operationId": "list_5",
+        "operationId": "list_6",
         "parameters": [
           {
             "name": "unreadOnly",
@@ -3077,7 +3487,7 @@
           "buyer-coupon"
         ],
         "summary": "我的券：AVAILABLE / USED / EXPIRED",
-        "operationId": "mine_1",
+        "operationId": "mine_2",
         "parameters": [
           {
             "name": "tab",
@@ -3412,7 +3822,7 @@
           "buyer-cart"
         ],
         "summary": "购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车",
-        "operationId": "list_6",
+        "operationId": "list_7",
         "responses": {
           "200": {
             "description": "OK",
@@ -3684,7 +4094,7 @@
           "buyer-recall"
         ],
         "summary": "我受召回影响的商品（含已系统退款与已领取的）",
-        "operationId": "list_7",
+        "operationId": "list_8",
         "parameters": [
           {
             "name": "recallNo",
@@ -3729,6 +4139,30 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/reviews/{reviewId}": {
+      "delete": {
+        "tags": [
+          "buyer-review"
+        ],
+        "summary": "删除自己的评价（主评连同追评）",
+        "operationId": "delete_1",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -3877,6 +4311,115 @@
           "refreshAfterSeconds": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "SubmitReviewRequest": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content": {
+            "type": "string"
+          },
+          "imageKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SubmitReviewResponse": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReportRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "UploadRequest": {
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "contentLength": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UploadResponse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "uploadUrl": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "InvitationSetting": {
+        "type": "object",
+        "properties": {
+          "optedOut": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TokenOptOutRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "FollowUpRequest": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "imageKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -5517,6 +6060,135 @@
           }
         }
       },
+      "PendingItem": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "familyId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variantText": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedReviewId": {
+            "type": "string"
+          },
+          "canFollowUp": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MyMedia": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "MyReview": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "type": "string"
+          },
+          "followUp": {
+            "type": "boolean"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "familyId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variantText": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "rejectReason": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyMedia"
+            }
+          },
+          "incentivized": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MyReviewPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyReview"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "RecallNoticeProduct": {
         "type": "object",
         "properties": {
@@ -6006,6 +6678,115 @@
           }
         }
       },
+      "ReviewItem": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "verifiedPurchase": {
+            "type": "boolean"
+          },
+          "incentivized": {
+            "type": "boolean"
+          },
+          "authorRelation": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "variantText": {
+            "type": "string"
+          },
+          "followUp": {
+            "$ref": "#/components/schemas/ReviewItem"
+          },
+          "sellerReply": {
+            "type": "string"
+          },
+          "sellerRepliedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "helpfulCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "edited": {
+            "type": "boolean"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReviewPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RatingSummaryView": {
+        "type": "object",
+        "properties": {
+          "familyId": {
+            "type": "string"
+          },
+          "average": {
+            "type": "number"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "starCounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "mediaCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PrivacyRequestItem": {
         "type": "object",
         "properties": {
@@ -6238,6 +7019,38 @@
           }
         }
       },
+      "ExportReview": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "type": "string"
+          },
+          "followUp": {
+            "type": "boolean"
+          },
+          "product": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ExportSession": {
         "type": "object",
         "properties": {
@@ -6302,6 +7115,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ExportPaymentMethod"
+            }
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportReview"
             }
           }
         }

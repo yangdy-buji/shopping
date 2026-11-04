@@ -14,8 +14,11 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.todo.TodoCountApi;
 import com.yuanyuan.common.todo.TodoScope;
+import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
+import com.yuanyuan.events.fulfillment.VoucherRedeemed;
 import com.yuanyuan.events.trade.OrderCompleted;
 import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.product.api.CustomerReviewApi;
@@ -68,7 +71,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 迭代 5 切片 5B 评价端到端（MySQL + Redis + MinIO，真实实现，不用替身；搜索监听因未启动 OpenSearch 不核对）：
  * <ol>
- *   <li>OrderCompleted（实物子单）→ 商品行生成可评价资格（赠品行不生成、虚拟子单不生成、重放不重复）；实付为 0 的行判定为激励；</li>
+ *   <li>OrderCompleted（实物子单）→ 商品行生成可评价资格（赠品行不生成、虚拟子单不生成、重放不重复）；服务券首次核销与凭证发放生成资格；实付为 0 的行判定为激励；</li>
  *   <li>提交 → 自动审核通过即发布 → 款级汇总与 ReviewPublished；同款再次购买提交 = 更新原评价（历史版本、重新审核）；追评一次；</li>
  *   <li>可疑内容（个人信息）进人工队列、工作台待办计数；人工不通过（原因）/ 通过；同样内容 1 星与 5 星审核结果相同；</li>
  *   <li>带图评价：预签名直传 MinIO（私有，匿名 403）→ 人工通过后转存公开前缀（匿名 200，EXIF 去除）；</li>
@@ -530,6 +533,103 @@ class ReviewFlowIntegrationTest {
                         .single())
                 .as("投票随隐私删除撤回")
                 .isZero();
+    }
+
+    // ---------------------------------------------------------------- 虚拟商品的资格
+
+    @Test
+    void voucherFirstRedemptionAndCredentialIssueOpenEligibility() {
+        Family f = family();
+        long u = user();
+        long voucherItem = IDS.incrementAndGet();
+        String voucherOrder = orderNo();
+        // 发券不生成资格（等首次核销）
+        tx.executeWithoutResult(st -> publisher.publishEvent(new FulfillmentSucceeded(
+                DomainEvent.newEventId(),
+                voucherOrder,
+                Instant.now(),
+                "F1",
+                voucherOrder,
+                "P1",
+                u,
+                1L,
+                1,
+                FulfillmentType.VOUCHER,
+                Instant.now(),
+                1,
+                null,
+                List.of(new FulfillmentSucceeded.Line(voucherItem, 5L, f.productA(), "Spa", Money.usd("20.00"))))));
+        // 非首次核销不生成
+        redeem(voucherOrder, voucherItem, u, f.productA(), false);
+        // 首次核销生成；同一行第二张券的首次核销不重复
+        redeem(voucherOrder, voucherItem, u, f.productA(), true);
+        redeem(voucherOrder, voucherItem, u, f.productA(), true);
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(reviews.pendingToReview(u))
+                        .singleElement()
+                        .satisfies(e -> assertThat(e.itemId()).isEqualTo(voucherItem)));
+        assertThat(eligibilitySource(voucherItem)).isEqualTo("VOUCHER_FIRST_REDEEMED");
+        CustomerReviewApi.SubmitResult r = submit(u, voucherItem, 5, "Great massage.", List.of());
+        assertThat(r.status()).isEqualTo(ReviewStatus.PUBLISHED);
+
+        // 凭证发放即可评；实付为 0 判定为激励
+        Family g = family();
+        long u2 = user();
+        long credItem = IDS.incrementAndGet();
+        String credOrder = orderNo();
+        tx.executeWithoutResult(st -> publisher.publishEvent(new FulfillmentSucceeded(
+                DomainEvent.newEventId(),
+                credOrder,
+                Instant.now(),
+                "F2",
+                credOrder,
+                "P2",
+                u2,
+                1L,
+                1,
+                FulfillmentType.CREDENTIAL,
+                Instant.now(),
+                1,
+                null,
+                List.of(new FulfillmentSucceeded.Line(credItem, 6L, g.productA(), "Course", Money.usd("0.00"))))));
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(reviews.pendingToReview(u2)).hasSize(1));
+        assertThat(eligibilitySource(credItem)).isEqualTo("CREDENTIAL_ISSUED");
+        submit(u2, credItem, 4, "Useful course.", List.of());
+        assertThat(reviews.listByFamily(
+                                new ReviewListQuery(g.familyId(), null, null, false, ReviewSort.NEWEST),
+                                new PageQuery(1, 10))
+                        .items())
+                .singleElement()
+                .satisfies(x -> assertThat(x.incentivized()).isTrue());
+    }
+
+    void redeem(String order, long item, long user, long product, boolean first) {
+        tx.executeWithoutResult(st -> publisher.publishEvent(new VoucherRedeemed(
+                DomainEvent.newEventId(),
+                "RD" + IDS.incrementAndGet(),
+                Instant.now(),
+                "V1",
+                order,
+                item,
+                user,
+                1L,
+                "RD1",
+                1,
+                0,
+                1L,
+                first,
+                5L,
+                product,
+                "Spa",
+                Money.usd("20.00"))));
+    }
+
+    String eligibilitySource(long itemId) {
+        return jdbc.sql("SELECT source_event FROM review_eligibility WHERE item_id = ?")
+                .param(itemId)
+                .query(String.class)
+                .single();
     }
 
     // ---------------------------------------------------------------- 买家接口（真实 HTTP + 登录会话 + CSRF）

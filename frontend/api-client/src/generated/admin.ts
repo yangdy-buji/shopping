@@ -2402,6 +2402,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/customer-reviews/{reviewId}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 商家回复（每条评价一条，可修改；只能回复已发布的主评） */
+        post: operations["reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/customer-reviews/{reviewId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 人工审核：通过（可逐张驳回图片）或不通过（须选原因） */
+        post: operations["decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/customer-reviews/{reviewId}/author-relation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 标注作者身份（BUYER / EMPLOYEE / AFFILIATE；员工与关联方须披露） */
+        post: operations["relation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cs/tool-sidebar/{provider}": {
         parameters: {
             query?: never;
@@ -4142,6 +4193,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/customer-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 全部评价（status、star、replied、familyId、productId 筛选） */
+        get: operations["list_9"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/customer-reviews/{reviewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 评价详情（待审核图片为 10 分钟签名地址） */
+        get: operations["detail_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/customer-reviews/reject-reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 不通过原因（公开的评价规则，与星级无关） */
+        get: operations["reasons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/customer-reviews/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 审核队列（待审核评价、待审核图片、有未处理举报的评价；先到先审） */
+        get: operations["queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cs/compensations/{no}": {
         parameters: {
             query?: never;
@@ -4184,7 +4303,7 @@ export interface paths {
             cookie?: never;
         };
         /** 统一队列（按处理时限剩余时间排序；sla = BREACHING 即将超时 / BREACHED 已超时；默认不含已关闭） */
-        get: operations["queue"];
+        get: operations["queue_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4201,7 +4320,7 @@ export interface paths {
             cookie?: never;
         };
         /** 工单详情（时间线、赔付、可执行动作）与侧栏（订单、物流、售后、赔付摘要，个人信息脱敏）；每次查看记审计 */
-        get: operations["detail_3"];
+        get: operations["detail_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4235,7 +4354,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后队列与列表（queue：POLICY_REVIEW / NOT_RECEIVED_REVIEW / WAIT_INSPECT / RESHIP / INTERCEPT_FAILED / REFUND_FAILED / ALL） */
-        get: operations["list_9"];
+        get: operations["list_10"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4252,7 +4371,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后详情（含内部备注、风控标记与退款拆分） */
-        get: operations["detail_4"];
+        get: operations["detail_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5832,6 +5951,80 @@ export interface components {
             rejected?: number;
             /** Format: int32 */
             availableAfter?: number;
+        };
+        CrReplyRequest: {
+            content?: string;
+        };
+        CrDetail: {
+            review?: components["schemas"]["CrReview"];
+            orderNo?: string;
+            incentiveSource?: string;
+            followUp?: components["schemas"]["CrReview"];
+            images?: components["schemas"]["CrImage"][];
+            revisions?: components["schemas"]["CrRevision"][];
+            moderations?: components["schemas"]["CrModeration"][];
+            reports?: components["schemas"]["CrReport"][];
+        };
+        CrImage: {
+            imageId?: string;
+            status?: string;
+            url?: string;
+        };
+        CrModeration: {
+            stage?: string;
+            result?: string;
+            ruleCodes?: string[];
+            reasonCode?: string;
+            operatorId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        CrReport: {
+            reason?: string;
+            status?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        CrReview: {
+            reviewId?: string;
+            followUp?: boolean;
+            userId?: string;
+            productId?: string;
+            familyId?: string;
+            title?: string;
+            variantText?: string;
+            nickname?: string;
+            /** Format: int32 */
+            rating?: number;
+            content?: string;
+            status?: string;
+            rejectReason?: string;
+            incentivized?: boolean;
+            authorRelation?: string;
+            /** Format: int32 */
+            helpfulCount?: number;
+            hasImages?: boolean;
+            reply?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+        };
+        CrRevision: {
+            /** Format: int32 */
+            rating?: number;
+            content?: string;
+            itemId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        CrDecisionRequest: {
+            pass?: boolean;
+            reasonCode?: string;
+            rejectedImageIds?: string[];
+        };
+        CrRelationRequest: {
+            relation?: string;
         };
         CsCaseItem: {
             caseNo?: string;
@@ -7712,6 +7905,45 @@ export interface components {
         DashboardView: {
             todos?: components["schemas"]["DashTodo"][];
             metrics?: components["schemas"]["DashMetrics"];
+        };
+        PageResultCrReview: {
+            items?: components["schemas"]["CrReview"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        CrRejectReasons: {
+            reasons?: string[];
+        };
+        CrTask: {
+            reviewId?: string;
+            followUp?: boolean;
+            productId?: string;
+            familyId?: string;
+            title?: string;
+            /** Format: int32 */
+            rating?: number;
+            content?: string;
+            status?: string;
+            ruleCodes?: string[];
+            /** Format: int32 */
+            reportCount?: number;
+            /** Format: int32 */
+            pendingImageCount?: number;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        PageResultCrTask: {
+            items?: components["schemas"]["CrTask"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
         };
         CsCompensationPage: {
             items?: components["schemas"]["CsCompensationItem"][];
@@ -12100,6 +12332,84 @@ export interface operations {
             };
         };
     };
+    reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrReplyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CrDetail"];
+                };
+            };
+        };
+    };
+    decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CrDetail"];
+                };
+            };
+        };
+    };
+    relation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrRelationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CrDetail"];
+                };
+            };
+        };
+    };
     sidebar: {
         parameters: {
             query?: never;
@@ -14681,6 +14991,101 @@ export interface operations {
             };
         };
     };
+    list_9: {
+        parameters: {
+            query?: {
+                status?: string;
+                star?: number;
+                replied?: boolean;
+                familyId?: string;
+                productId?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultCrReview"];
+                };
+            };
+        };
+    };
+    detail_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CrDetail"];
+                };
+            };
+        };
+    };
+    reasons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CrRejectReasons"];
+                };
+            };
+        };
+    };
+    queue: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultCrTask"];
+                };
+            };
+        };
+    };
     getCompensation: {
         parameters: {
             query?: never;
@@ -14723,7 +15128,7 @@ export interface operations {
             };
         };
     };
-    queue: {
+    queue_1: {
         parameters: {
             query?: {
                 queue?: string;
@@ -14754,7 +15159,7 @@ export interface operations {
             };
         };
     };
-    detail_3: {
+    detail_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -14799,7 +15204,7 @@ export interface operations {
             };
         };
     };
-    list_9: {
+    list_10: {
         parameters: {
             query?: {
                 queue?: string;
@@ -14828,7 +15233,7 @@ export interface operations {
             };
         };
     };
-    detail_4: {
+    detail_5: {
         parameters: {
             query?: never;
             header?: never;

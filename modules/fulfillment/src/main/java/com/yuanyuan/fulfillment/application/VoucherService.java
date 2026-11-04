@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.crypto.Hashes;
@@ -270,7 +271,11 @@ class VoucherService {
                 r.uses,
                 st.remaining(),
                 r.storeId,
-                first));
+                first,
+                x.offerId,
+                x.productId,
+                x.title,
+                Money.usd(x.payAmount.toPlainString())));
         return redemptionView(r, null);
     }
 

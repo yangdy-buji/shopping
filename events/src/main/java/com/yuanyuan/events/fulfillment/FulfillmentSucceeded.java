@@ -1,8 +1,10 @@
 package com.yuanyuan.events.fulfillment;
 
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.model.FulfillmentType;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * 虚拟子单交付完成（服务券全部发券、数字凭证全部发放；迭代 5 切片 5A，变更 iteration-5 #3）。bizNo = orderNo。
@@ -11,6 +13,7 @@ import java.time.Instant;
  *
  * @param units 发放的券张数或凭证份数
  * @param validTo 服务券最早到期时间（凭证为空）
+ * @param lines 交付的商品行（切片 5B 追加，评价资格用，变更 iteration-5 #34；发布登记里的旧事件为空）
  */
 public record FulfillmentSucceeded(
         String eventId,
@@ -25,5 +28,10 @@ public record FulfillmentSucceeded(
         FulfillmentType type,
         Instant fulfilledAt,
         int units,
-        Instant validTo)
-        implements DomainEvent {}
+        Instant validTo,
+        List<Line> lines)
+        implements DomainEvent {
+
+    /** @param payAmount 行实付，评价的激励判定用（实付为 0 视为免费获得） */
+    public record Line(long itemId, long offerId, long productId, String title, Money payAmount) {}
+}
