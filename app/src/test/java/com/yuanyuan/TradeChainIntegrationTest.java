@@ -104,10 +104,33 @@ class TradeChainIntegrationTest {
             .withExposedPorts(1025, 8025)
             .waitingFor(Wait.forHttp("/livez").forPort(8025));
 
+    /** PayPal 本地模拟服务（迭代 5 切片 5E）：从 deploy/docker/paypal-mock 构建，不连真实 PayPal。 */
+    @SuppressWarnings("resource")
+    static final GenericContainer<?> PAYPAL_MOCK = new GenericContainer<>(
+                    new org.testcontainers.images.builder.ImageFromDockerfile("shop-paypal-mock-chain", false)
+                            .withFileFromPath(
+                                    ".",
+                                    java.nio.file.Path.of("../deploy/docker/paypal-mock")
+                                            .toAbsolutePath()))
+            .withEnv("PAYPAL_MOCK_CLIENT_ID", "chain-client")
+            .withEnv("PAYPAL_MOCK_CLIENT_SECRET", "chain-secret")
+            .withEnv("PAYPAL_MOCK_WEBHOOK_ID", "WH-CHAIN")
+            .withExposedPorts(12113)
+            .waitingFor(Wait.forHttp("/_mock/health").forPort(12113));
+
+    static String paypalBase() {
+        return "http://" + PAYPAL_MOCK.getHost() + ":" + PAYPAL_MOCK.getMappedPort(12113);
+    }
+
     @DynamicPropertySource
     static void externals(DynamicPropertyRegistry r) {
         STRIPE_MOCK.start();
         MAILPIT.start();
+        PAYPAL_MOCK.start();
+        r.add("shop.channel.paypal.base-url", TradeChainIntegrationTest::paypalBase);
+        r.add("shop.channel.paypal.client-id", () -> "chain-client");
+        r.add("shop.channel.paypal.client-secret", () -> "chain-secret");
+        r.add("shop.channel.paypal.webhook-id", () -> "WH-CHAIN");
         r.add(
                 "shop.channel.stripe.base-url",
                 () -> "http://" + STRIPE_MOCK.getHost() + ":" + STRIPE_MOCK.getMappedPort(12111));
@@ -709,6 +732,109 @@ class TradeChainIntegrationTest {
             adminOk("POST", "/api/admin/v1/promotion/promotions/" + promotionId + "/status", Map.of("status", "ENDED"));
             adminOk("POST", "/api/admin/v1/promotion/templates/" + templateId + "/status", Map.of("status", "ENDED"));
         }
+    }
+
+    // ---------------------------------------------------------------- 6. PayPal（迭代 5 切片 5E）：买家真实 HTTP 全链路
+
+    /**
+     * 结算页选 PayPal：收银台选项 → 落单前建 PayPal 订单（金额 = 应付）→ 模拟服务批准 → 提交（methodType = PAYPAL）→ capture 同步成功 →
+     * 父单 PAID、子单 WAIT_SHIP、订单详情“PayPal”；付款风控按 PAYPAL 身份类型（限购身份写入父单，合并身份登记在 CARD 类、以 PAYPAL: 前缀区分）。
+     */
+    @Test
+    @Order(6)
+    void buyerPaysWithPayPalThroughTheCheckoutPage() throws Exception {
+        add(offerA, 1);
+        add(offerB, 1);
+        JsonNode page = checkoutFromCart();
+        String sid = page.get("sid").asString();
+        String token =
+                component(page, "submitBar").get("data").get("submitToken").asString();
+        String pay = component(page, "summary")
+                .get("data")
+                .get("payAmount")
+                .get("amount")
+                .asString();
+
+        JsonNode options = body(buyer.get("/api/buyer/v1/payment-methods/options?amount=" + pay));
+        JsonNode paypal = null;
+        for (JsonNode o : options) {
+            if ("PAYPAL".equals(o.get("method").asString())) {
+                paypal = o;
+            }
+        }
+        assertThat(paypal).as(options.toString()).isNotNull();
+        assertThat(paypal.get("provider").asString()).isEqualTo("paypal");
+        assertThat(paypal.get("clientConfig").get("environment").asString()).isEqualTo("mock");
+
+        HttpResponse<String> created = buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + sid + "/paypal-order", "{\"submitToken\":\"" + token + "\"}");
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
+        String orderId = body(created).get("orderId").asString();
+        assertThat(body(created).get("amount").get("amount").asString()).isEqualTo(pay);
+        // 不是当前提交令牌：拒绝
+        HttpResponse<String> stale =
+                buyer.post("/api/buyer/v1/checkout/sessions/" + sid + "/paypal-order", "{\"submitToken\":\"stale\"}");
+        assertThat(stale.statusCode()).isEqualTo(409);
+        assertThat(body(stale).get("code").asString()).isEqualTo("CHECKOUT_SUBMIT_TOKEN_INVALID");
+
+        HttpResponse<String> approved = HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create(paypalBase() + "/_mock/orders/" + orderId + "/approve"))
+                                .POST(HttpRequest.BodyPublishers.noBody())
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+        assertThat(approved.statusCode()).as(approved.body()).isEqualTo(200);
+
+        HttpResponse<String> submitted = buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + sid + "/submit",
+                "{\"expectVersion\":" + page.get("version").asLong() + ",\"submitToken\":\"" + token
+                        + "\",\"expectedPayAmount\":{\"amount\":\"" + pay + "\",\"currency\":\"USD\"},"
+                        + "\"paymentMethod\":{\"methodType\":\"PAYPAL\",\"confirmationRef\":\"" + orderId + "\"}}");
+        assertThat(submitted.statusCode()).as(submitted.body()).isEqualTo(200);
+        JsonNode r = body(submitted);
+        assertThat(r.get("paymentStatus").asString()).isEqualTo("SUCCEEDED");
+        String parent = r.get("parentOrderNo").asString();
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(column("SELECT pay_status FROM parent_order WHERE parent_order_no = ?", parent))
+                    .isEqualTo("PAID");
+            assertThat(jdbc.sql("SELECT status FROM trade_order WHERE parent_order_no = ?")
+                            .param(parent)
+                            .query(String.class)
+                            .list())
+                    .containsOnly("WAIT_SHIP");
+        });
+        String orderNo = r.get("orderNos").get(0).asString();
+        assertThat(body(buyer.get("/api/buyer/v1/orders/" + orderNo))
+                        .get("paymentMethodBrief")
+                        .asString())
+                .isEqualTo("PayPal");
+
+        // 付款风控：支付方式身份（payer id 的 HMAC）写入父单；合并身份按 PAYPAL 类型规范化后登记在 CARD 类
+        String identity = jdbc.sql(
+                        "SELECT t.card_fingerprint FROM pay_transaction t JOIN pay_order o ON o.pay_no = t.pay_no"
+                                + " WHERE o.parent_order_no = ? AND t.status = 'SUCCEEDED'")
+                .param(parent)
+                .query(String.class)
+                .single();
+        assertThat(column(
+                        "SELECT JSON_UNQUOTE(JSON_EXTRACT(risk_identity, '$.paymentIdentityHash')) FROM parent_order"
+                                + " WHERE parent_order_no = ?",
+                        parent))
+                .isEqualTo(identity);
+        String linked = ctx.getBean(com.yuanyuan.user.api.RiskApi.class)
+                .identityKeys(null, null, null, new com.yuanyuan.user.api.RiskApi.PaymentIdentity("PAYPAL", identity))
+                .paymentIdentityHash();
+        assertThat(linked).isNotNull();
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(jdbc.sql("SELECT COUNT(*) FROM risk_identity_link WHERE identity_type = 'CARD'"
+                                                + " AND identity_hash = ? AND user_id = ?")
+                                        .param(linked)
+                                        .param(Long.parseLong(buyerId))
+                                        .query(Long.class)
+                                        .single())
+                                .isEqualTo(1L));
+        assertNoStuckEventListeners();
     }
 
     /**

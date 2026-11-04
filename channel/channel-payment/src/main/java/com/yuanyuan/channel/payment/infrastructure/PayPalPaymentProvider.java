@@ -544,7 +544,7 @@ class PayPalPaymentProvider implements PaymentProvider {
         }
         JsonNode evt;
         try {
-            evt = PayPalJson.parse(new String(raw, StandardCharsets.UTF_8));
+            evt = PayPalJson.parseWebhookBody(new String(raw, StandardCharsets.UTF_8));
         } catch (RuntimeException e) {
             throw new BizException(ChannelPaymentError.CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID);
         }

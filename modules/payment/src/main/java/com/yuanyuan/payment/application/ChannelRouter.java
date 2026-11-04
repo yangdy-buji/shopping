@@ -68,10 +68,18 @@ class ChannelRouter {
         this.s = s;
     }
 
-    /** 选 provider；没有命中且就绪的渠道抛 PAY_CAPABILITY_UNSUPPORTED。 */
+    /**
+     * 选 provider。没有任何规则命中（支付方式 / 金额不在范围）抛 PAY_CAPABILITY_UNSUPPORTED；有规则命中但渠道都未就绪（密钥未配置）
+     * 抛 PAY_CHANNEL_UNAVAILABLE（与迭代 2 未配置 Stripe key 时的语义一致：渠道暂不可用，不是不支持）。
+     */
     String route(PaymentMethodType method, Money amount, long payerId) {
-        return find(method, amount, payerId)
-                .orElseThrow(() -> new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED));
+        Optional<String> p = find(method, amount, payerId);
+        if (p.isPresent()) {
+            return p.get();
+        }
+        boolean matched = rules().stream().anyMatch(r -> r.matches(method, amount, payerId));
+        throw new BizException(
+                matched ? PaymentError.PAY_CHANNEL_UNAVAILABLE : PaymentError.PAY_CAPABILITY_UNSUPPORTED);
     }
 
     Optional<String> find(PaymentMethodType method, Money amount, long payerId) {

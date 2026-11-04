@@ -12,7 +12,7 @@ export function utcYesterday(now = new Date()): string {
 }
 
 /**
- * 渠道对账（切片 P A18）：每日 UTC 03:00 自动对前一 UTC 日的 Stripe 余额交易逐笔比对；跨日时点差先“待次日复核”，仍不一致转“待处理”。
+ * 渠道对账（切片 P A18；迭代 5 切片 5E 追加 PayPal Transaction Search，手动对账可选渠道）：每日 UTC 03:00 自动对前一 UTC 日的渠道明细逐笔比对；跨日时点差先“待次日复核”，仍不一致转“待处理”。
  * 查看需 payment:read；手动重跑与差异处置需 payment:reconcile，处置须另一人复核（后端校验复核人 ≠ 发起人）。
  */
 export function ReconcilePage() {
@@ -25,6 +25,7 @@ export function ReconcilePage() {
   const [page, setPage] = useState(1);
   const [day, setDay] = useState(utcYesterday());
   const [running, setRunning] = useState(false);
+  const [provider, setProvider] = useState<"stripe" | "paypal">("stripe");
   const [resolving, setResolving] = useState<ReconcileDiff>();
   const counts = useQuery({ queryKey: ["reconcile-counts"], queryFn: paymentOpsApi.reconcileCounts });
   const batches = useQuery({ queryKey: ["reconcile-batches"], queryFn: () => paymentOpsApi.batches(1) });
@@ -40,7 +41,7 @@ export function ReconcilePage() {
   const run = async () => {
     setRunning(true);
     try {
-      const b = await paymentOpsApi.run(day);
+      const b = await paymentOpsApi.run(day, provider);
       message.success(`对账完成：${b.lineCount} 笔，新差异 ${b.diffCount}，自动补单 ${b.autoCount}`);
       await refresh();
     } catch (e) {
@@ -67,6 +68,15 @@ export function ReconcilePage() {
           <Statistic title="待次日复核" value={counts.data?.pendingNextDay ?? 0} />
           {canManage && (
             <Space>
+              <Segmented
+                aria-label="对账渠道"
+                value={provider}
+                onChange={(v) => setProvider(v as "stripe" | "paypal")}
+                options={[
+                  { label: "Stripe", value: "stripe" },
+                  { label: "PayPal", value: "paypal" },
+                ]}
+              />
               <Input type="date" aria-label="对账日（UTC）" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
               <Button loading={running} onClick={run}>
                 手动对账

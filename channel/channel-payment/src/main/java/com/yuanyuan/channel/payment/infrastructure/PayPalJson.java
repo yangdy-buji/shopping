@@ -47,8 +47,21 @@ final class PayPalJson {
 
     private PayPalJson() {}
 
+    /** 解析 webhook 原文：必须恰好是一个 JSON 对象（尾随内容会被拼进验签请求，造成字段注入），否则抛异常。 */
+    static final JsonMapper STRICT = JsonMapper.builder()
+            .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
+
     static JsonNode parse(String body) {
         return JSON.readTree(body);
+    }
+
+    static JsonNode parseWebhookBody(String body) {
+        JsonNode n = STRICT.readTree(body);
+        if (n == null || !n.isObject()) {
+            throw new IllegalArgumentException("webhook body is not a JSON object");
+        }
+        return n;
     }
 
     // ---------- 金额与时间 ----------

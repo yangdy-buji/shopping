@@ -351,6 +351,101 @@ class PayPalPaymentProviderTest {
                 .contains("end_date=2026-11-21T00%3A00%3A00%2B0000");
     }
 
+    @Test
+    void webhookBodyMustBeExactlyOneJsonObjectBeforeItIsSplicedIntoTheVerifyRequest() {
+        routes.put(
+                "POST /v1/notifications/verify-webhook-signature",
+                ex -> new Reply(200, "{\"verification_status\":\"SUCCESS\"}"));
+        for (String bad : List.of(EVENT + ",\"webhook_id\":\"WH-EVIL\"", "[" + EVENT + "]", "\"x\"")) {
+            assertThatThrownBy(() -> provider.parseWebhook(headers(), bad.getBytes(StandardCharsets.UTF_8)))
+                    .extracting("code")
+                    .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID.code());
+        }
+        synchronized (requests) {
+            assertThat(requests).noneMatch(r -> r.path().startsWith("/v1/notifications/verify-webhook-signature"));
+        }
+    }
+
+    static final String DISPUTE = """
+            {"dispute_id":"PP-D-1","disputed_transactions":[{"seller_transaction_id":"CAP1"}],"reason":"UNAUTHORISED",
+             "status":"UNDER_REVIEW","dispute_amount":{"currency_code":"USD","value":"40.00"},"dispute_life_cycle_stage":"CHARGEBACK",
+             "seller_response_due_date":"2026-12-01T00:00:00Z"}
+            """;
+
+    @Test
+    void disputeQueryAcceptAndEvidence() {
+        routes.put("GET /v1/customer/disputes/PP-D-1", ex -> new Reply(200, DISPUTE));
+        routes.put("POST /v1/customer/disputes/PP-D-1/accept-claim", ex -> new Reply(200, "{\"links\":[]}"));
+        routes.put("POST /v1/customer/disputes/PP-D-1/provide-evidence", ex -> new Reply(200, "{\"links\":[]}"));
+
+        var q = provider.queryDispute("PP-D-1");
+        assertThat(q.status()).isEqualTo("under_review");
+        assertThat(q.channelChargeId()).isEqualTo("CAP1");
+        assertThat(q.amount()).isEqualTo(Money.usd("40.00"));
+        assertThat(q.evidenceDueBy()).isNotNull();
+
+        provider.acceptDispute("PP-D-1");
+        assertThat(last("/v1/customer/disputes/PP-D-1/accept-claim").headers())
+                .containsEntry("paypal-request-id", "accept:PP-D-1");
+
+        provider.submitDisputeEvidence(new com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeEvidenceCommand(
+                "paypal",
+                "PP-D-1",
+                "EV1",
+                new java.util.LinkedHashMap<>(Map.of(
+                        "shipping_carrier", "USPS",
+                        "shipping_tracking_number", "9400111",
+                        "product_description", "Kettle")),
+                true));
+        Recorded ev = last("/v1/customer/disputes/PP-D-1/provide-evidence");
+        assertThat(ev.headers()).containsEntry("paypal-request-id", "EV1");
+        assertThat(ev.headers().get("content-type"))
+                .startsWith("multipart/form-data")
+                .contains("boundary=----yy");
+        assertThat(ev.body())
+                .contains("name=\"input\"")
+                .contains("\"evidence_type\":\"PROOF_OF_FULFILLMENT\"")
+                .contains("\"tracking_number\":\"9400111\"")
+                .contains("\"carrier_name_other\":\"USPS\"")
+                .contains("\"evidence_type\":\"OTHER\"")
+                .contains("product_description: Kettle")
+                .doesNotContain("shipping_tracking_number:");
+
+        routes.put(
+                "POST /v1/customer/disputes/PP-D-1/provide-evidence",
+                ex -> new Reply(422, "{\"details\":[{\"issue\":\"DISPUTE_ALREADY_RESOLVED\"}]}"));
+        assertThatThrownBy(() -> provider.submitDisputeEvidence(
+                        new com.yuanyuan.channel.payment.api.ChannelPaymentApi.DisputeEvidenceCommand(
+                                "paypal", "PP-D-1", "EV2", Map.of("uncategorized_text", "x"), true)))
+                .extracting("code")
+                .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_STATE.code());
+        assertThat(provider.ready()).isTrue();
+        assertThat(provider.clientConfig()).containsEntry("clientId", "cid");
+        assertThatThrownBy(() -> provider.ensureCustomer("BUYER:1"))
+                .extracting("code")
+                .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_PROVIDER_UNKNOWN.code());
+        assertThatThrownBy(() -> provider.createPayment(null))
+                .extracting("code")
+                .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_STATE.code());
+    }
+
+    @Test
+    void inspectNeedsAnApprovedOrderAndRefundQueryMapsStatus() {
+        routes.put("GET /v2/checkout/orders/ABC", ex -> new Reply(200, PayPalJsonTest.CREATED));
+        assertThatThrownBy(() -> provider.inspect("ABC"))
+                .extracting("code")
+                .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_TOKEN_INVALID.code());
+        routes.put("GET /v2/checkout/orders/ABC", ex -> new Reply(200, PayPalJsonTest.APPROVED));
+        assertThat(provider.inspect("ABC").fingerprint()).isEqualTo("paypal:QYR5Z8XDVJNXQ");
+        routes.put(
+                "GET /v2/payments/refunds/R1",
+                ex -> new Reply(
+                        200, "{\"id\":\"R1\",\"status\":\"FAILED\",\"status_details\":{\"reason\":\"ECHECK\"}}"));
+        ChannelRefundResult r = provider.queryRefund("R1");
+        assertThat(r.status()).isEqualTo(RefundChannelStatus.FAILED);
+        assertThat(r.channelFailCode()).isEqualTo("ECHECK");
+    }
+
     // ---------- cert 模式 ----------
 
     @Test

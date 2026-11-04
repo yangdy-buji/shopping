@@ -935,6 +935,21 @@ class FulfillmentReturnChainIntegrationTest {
         assertThat(csv.body()).startsWith("account_code,account_name,opening,debit,credit,closing,currency");
         assertThat(count("SELECT COUNT(*) FROM operation_log WHERE action = 'report:finance:export'"))
                 .isEqualTo(1);
+        // 按支付方式拆分（迭代 5 切片 5E）：本链路全部经 stripe 收款与退款
+        JsonNode methods = adminOk("GET", "/api/admin/v1/reports/finance/payment-methods?" + range, null);
+        assertThat(methods.get("totals").toString()).contains("\"provider\":\"stripe\"");
+        JsonNode stripeTotal = null;
+        for (JsonNode t : methods.get("totals")) {
+            if ("stripe".equals(t.get("provider").asString())) {
+                stripeTotal = t;
+            }
+        }
+        assertThat(money(stripeTotal, "collected")).isPositive();
+        assertThat(money(stripeTotal, "refunded")).isPositive();
+        HttpResponse<String> methodsCsv =
+                admin.send("GET", "/api/admin/v1/reports/finance/payment-methods.csv?" + range, null, false);
+        assertThat(methodsCsv.statusCode()).as(methodsCsv.body()).isEqualTo(200);
+        assertThat(methodsCsv.body()).startsWith("business_day,provider,method,payments,collected");
         assertThat(admin.send("GET", "/api/admin/v1/reports/finance/unknown.csv?" + range, null, false)
                         .statusCode())
                 .isEqualTo(404);

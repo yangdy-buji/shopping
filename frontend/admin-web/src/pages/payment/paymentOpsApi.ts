@@ -71,8 +71,9 @@ export const paymentOpsApi = {
   diffs: (q: { status?: string; day?: string; page: number }) =>
     request<S["PageResultReconcileDiff"]>(`${base}/reconcile/diffs?${qs({ ...q, size: 20 })}`),
   reconcileCounts: () => request<S["ReconcileCounts"]>(`${base}/reconcile/counts`),
-  run: (day: string) =>
-    request<ReconcileBatch>(`${base}/reconcile/runs`, { method: "POST", body: { provider: "stripe", day } }),
+  /** 手动对账：provider = stripe / paypal（迭代 5 切片 5E）。 */
+  run: (day: string, provider: "stripe" | "paypal" = "stripe") =>
+    request<ReconcileBatch>(`${base}/reconcile/runs`, { method: "POST", body: { provider, day } }),
   resolveDiff: (id: string, ignore: boolean, resolution: string) =>
     request<ReconcileDiff>(`${base}/reconcile/diffs/${encodeURIComponent(id)}/resolve`, {
       method: "POST",

@@ -202,3 +202,63 @@ describe("重新支付 PayPal", () => {
     expect(calls.find((c) => c.path.includes("/payment-methods/options"))?.path).toContain("amount=25.00");
   });
 });
+
+describe("结算页 PayPal（沙箱 / 生产：JS SDK）", () => {
+  const SANDBOX = [{ method: "PAYPAL", provider: "paypal", clientConfig: { clientId: "sb-client", environment: "sandbox" } }];
+  const routesFor = (): Route[] => [
+    { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } },
+    { path: "/api/buyer/v1/addresses", body: [] },
+    { path: "/api/buyer/v1/payment-methods", body: [] },
+    { path: "/api/buyer/v1/payment-methods/options", body: SANDBOX },
+    { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() },
+    { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/submit", body: { parentOrderNo: "P6", paymentStatus: "SUCCEEDED" } },
+    { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/paypal-order", body: { provider: "paypal", orderId: "SDKORDER" } },
+  ];
+
+  /** 拦截 SDK 脚本插入：onload / onerror 由用例决定，记录脚本地址与 nonce 属性。 */
+  function interceptScript(outcome: "load" | "error") {
+    const appended: HTMLScriptElement[] = [];
+    const original = document.head.appendChild.bind(document.head);
+    vi.spyOn(document.head, "appendChild").mockImplementation(<T extends Node>(node: T): T => {
+      if (node instanceof HTMLScriptElement && node.src.includes("paypal.com/sdk/js")) {
+        appended.push(node);
+        setTimeout(() => (outcome === "load" ? node.onload?.(new Event("load")) : node.onerror?.(new Event("error"))), 0);
+        return node;
+      }
+      return original(node);
+    });
+    return appended;
+  }
+
+  it("SDK 加载失败：提示暂不可用（不影响卡支付）", async () => {
+    serve(...routesFor());
+    const scripts = interceptScript("error");
+    render(<CheckoutView sid="sid-1" />);
+    fireEvent.click(await screen.findByLabelText("PayPal"));
+    expect(await screen.findByText(/PayPal is temporarily unavailable/)).toBeTruthy();
+    expect(scripts[0]?.src).toBe(sdkUrl("sb-client"));
+    vi.restoreAllMocks();
+  });
+
+  it("SDK 按钮：createOrder 调后端建单、onApprove 带订单号提交", async () => {
+    serve(...routesFor());
+    let opts: { createOrder: () => Promise<string>; onApprove: (d: { orderID: string }) => Promise<void> } | undefined;
+    const render$ = vi.fn(async () => {});
+    vi.stubGlobal("paypal", {
+      Buttons: (o: typeof opts) => {
+        opts = o;
+        return { render: render$, close: vi.fn() };
+      },
+    });
+    interceptScript("load");
+    render(<CheckoutView sid="sid-1" />);
+    fireEvent.click(await screen.findByLabelText("PayPal"));
+    await waitFor(() => expect(render$).toHaveBeenCalled());
+    expect(screen.getByTestId("paypal-sdk-buttons")).toBeTruthy();
+    await expect(opts!.createOrder()).resolves.toBe("SDKORDER");
+    await opts!.onApprove({ orderID: "SDKORDER" });
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout/result?parent=P6"));
+    expect(calls.find((c) => c.path.endsWith("/submit"))?.body?.paymentMethod).toEqual({ methodType: "PAYPAL", confirmationRef: "SDKORDER" });
+    vi.restoreAllMocks();
+  });
+});

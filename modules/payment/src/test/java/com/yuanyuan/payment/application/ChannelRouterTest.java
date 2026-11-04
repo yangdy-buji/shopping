@@ -82,8 +82,11 @@ class ChannelRouterTest {
                         PaymentMethodType.GOOGLE_PAY,
                         PaymentMethodType.PAYPAL);
 
-        // 未配置凭证的渠道不展示、不路由
+        // 未配置凭证的渠道不展示、不路由：规则命中但渠道未就绪 → 渠道暂不可用（不是“不支持”）
         when(channels.isReady("paypal")).thenReturn(false);
+        assertThatThrownBy(() -> router.route(PaymentMethodType.PAYPAL, Money.usd("10"), 7))
+                .extracting("code")
+                .isEqualTo("PAY_CHANNEL_UNAVAILABLE");
         assertThat(router.options(Money.usd("10"), 7))
                 .extracting(ChannelRouter.Option::method)
                 .doesNotContain(PaymentMethodType.PAYPAL);
